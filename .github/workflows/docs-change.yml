@@ -1,0 +1,74 @@
+# Opens a type:docs-change issue for the task planner on every docs-sync commit.
+# While an open docs-change issue is unassigned, later syncs update it instead of opening a new one.
+# Plain code, no Claude: the task planner works the issue in the daily cycle.
+name: docs-change
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**"]
+
+concurrency:
+  group: docs-change
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  docs-change:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BEFORE: ${{ github.event.before }}
+      HEAD_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Open or update the docs-change issue
+        run: |
+          set -euo pipefail
+
+          # Open, unassigned docs-change issue, opened by this workflow (not by the owner).
+          existing=$(gh api "repos/$REPO/issues?labels=type:docs-change&state=open&per_page=100" \
+            --jq '[.[] | select(.pull_request == null and (.assignees | length) == 0
+                   and (.body // "" | contains("<!-- docs-change:auto -->")))] | first | .number // empty')
+
+          base="$BEFORE"
+          if [ -n "$existing" ]; then
+            base=$(gh api "repos/$REPO/issues/$existing" --jq '.body' | sed -n 's/^Base: `\([0-9a-f]*\)`.*/\1/p' | head -1)
+          fi
+
+          pages=$(git diff --name-status "$base" "$HEAD_SHA" -- docs/ | awk '{
+            s = $1 == "A" ? "added" : $1 == "D" ? "deleted" : $1 ~ /^R/ ? "renamed" : "changed";
+            print "- " s ": `" $NF "`" }')
+          count=$(printf '%s\n' "$pages" | grep -c . || true)
+          subject=$(git log -1 --format=%s "$HEAD_SHA")
+
+          body=$(cat <<MD
+          <!-- docs-change:auto -->
+          Documentation in \`docs/\` changed (synced from my_docs). Work for the task planner: plan stories and tasks, ask the owner in comments with \`needs-owner\`, close with links to what was created.
+
+          Base: \`$base\`
+          Head: \`$HEAD_SHA\`
+          Compare: https://github.com/$REPO/compare/$base...$HEAD_SHA
+
+          ## Changed pages ($count)
+          $pages
+          MD
+          )
+          body=$(printf '%s\n' "$body" | sed 's/^          //')
+
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/$existing" -f body="$body" >/dev/null
+            gh api "repos/$REPO/issues/$existing/comments" -f body="New sync: $subject (\`${HEAD_SHA::7}\`). Head and page list updated." >/dev/null
+            echo "Updated issue #$existing"
+          else
+            num=$(gh api "repos/$REPO/issues" -f title="Docs change: ${subject#docs: sync from }" -f body="$body" \
+              -f "labels[]=type:docs-change" --jq .number)
+            echo "Opened issue #$num"
+          fi

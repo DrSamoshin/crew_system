@@ -37,3 +37,4 @@ Crew System is not part of crew (the `crew` topic, see `external`) and shares no
 with it. The topic `crew/crew_operations` describes a different service, planned earlier, whose
 code was committed on 2026-08-17/18 and never deployed. Whether that topic is retired in favour of this one is an open decision — see
 [_todo.md](_todo.md).
+test

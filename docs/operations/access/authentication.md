@@ -3,8 +3,8 @@ title: Authentication
 type: page
 tags: [crew_system, operations, access, authentication, oauth, devices]
 sources: []
-related: [_index.md, rights-and-roles.md, sessions.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md]
-updated: 2026-11-20
+related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -19,11 +19,12 @@ a platform to do it — a separate deployment that leans on somebody else's sign
 **OAuth with Google and Apple. No passwords.** Not storing a password is cheaper than storing one
 properly, and recovery, complexity rules and the consequences of a leak belong to the provider.
 
-Signing in produces a **person**, who exists above the tenant — see
+Signing in produces a **[user](users.md)**, who exists above the tenant — see
 [tenancy](../organisation/tenancy.md). Which organisation they are acting in is a second step,
-skipped when they belong to one, and **every request afterwards runs inside exactly one
-organisation**. The model always has the step even when the interface hides it, because a person
-working for two businesses is a case it was built for.
+skipped when they are an [employee](employees.md) of one, and **every request afterwards runs inside
+exactly one organisation, as that employee**. The model always has the step even when the interface
+hides it, because a person working for two businesses — one user, two employees — is a case it was
+built for.
 
 ## A point device
 

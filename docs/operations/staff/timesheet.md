@@ -3,20 +3,20 @@ title: Shifts and Timesheet
 type: page
 tags: [crew_system, operations, staff, timesheet, schedule, shifts]
 sources: []
-related: [_index.md, shifts.md, pay.md, positions.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md]
-updated: 2026-12-02
+related: [_index.md, shifts.md, pay.md, ../access/memberships.md, ../points/points.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md, ../../first-feature.md]
+updated: 2026-12-07
 stable: false
 ---
 
 # Shifts and Timesheet
 
-A shift ties people, a point and working time together. It exists so that labour can be costed at
+A shift ties employees, a point and working time together. It exists so that labour can be costed at
 the point where it was spent — see [pay](pay.md). Decided 2026-11-20, replacing the earlier
 decision that a shift is not an entity.
 
 ## One shift per point per day
 
-**A shift is a point's working day.** Inside it each person has their own time:
+**A shift is a point's working day.** Inside it each employee has their own time:
 
 ```
 Point A, 20 Nov — shift 08:00–22:00
@@ -33,26 +33,33 @@ Point A, 20 Nov — shift 08:00–22:00
   [schema](../schema.md#conventions)
 - **Time that runs past midnight belongs to the day it started**
 
-## A week template gives the defaults
+## The point's hours give the defaults
 
-A point has a template of default working hours for each day of the week — Monday to Friday
-08:00–22:00, Saturday and Sunday 09:00–21:00. **The template creates nothing.** When a person is
-assigned to a day, the template's time for that weekday is filled in, and the manager narrows it.
+A point has opening hours for each day of the week — Monday to Friday 08:00–22:00, Saturday and
+Sunday 09:00–21:00 — see [points](../points/points.md#hours-are-reference-data-checked-by-some-operations).
+**The hours create nothing.** When an employee is put on a day, that weekday's hours are filled in,
+and the manager narrows or widens them. Decided 2026-12-03, replacing a separate week template that
+was a second weekly schedule of the same point.
 
-Changing the template changes only the defaults offered from then on. Shifts already created keep
-the times they were given.
+Changing the hours changes only the defaults offered from then on. Shifts already created keep the
+times they were given.
 
-## An assignment names a position
+The same hours decide which days the point worked when shared costs are distributed — see
+[profit](../economics/profit.md#shared-costs-are-distributed-by-working-days).
 
-**An assignment is a person, a position and a time.** The person's position decides the hourly
-rate — see [positions](positions.md).
+## An assignment names a role
 
-- **Only a position with an hourly rate is assigned to a shift.** A salary does not depend on hours
-  and is not costed from shifts; its days come from its own weekly schedule
-- **A person with one such position gets it filled in**; choosing is needed only when they hold
+**An assignment is an employee, a role and a time.** The employee's role decides the hourly rate —
+see [employee_roles](../access/memberships.md#employee_roles).
+
+- **Only a role with an hourly rate is put on a shift.** A salary does not depend on hours and is not
+  costed from shifts; its days come from its own weekly schedule
+- **Only at a point of the role.** A point role is held at a list of points; an organisation role
+  reaches every point
+- **An employee with one such role gets it filled in**; choosing is needed only when they hold
   several
 - **Nobody is assigned on a day of their absence** — see [absence](absence.md#an-absence-blocks-shifts)
-- **A person may have two assignments in one shift** under different positions — a baker in the
+- **An employee may have two assignments in one shift** under different roles — a baker in the
   morning and a barista in the afternoon
 
 ## The plan is the fact unless corrected

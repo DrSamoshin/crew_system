@@ -3,8 +3,8 @@ title: loyalty_programmes, loyalty_entries, coupons
 type: reference
 tags: [crew_system, operations, entity, customers, loyalty, stamps, coupons]
 sources: []
-related: [_index.md, loyalty.md, identification.md, ../discounts/discounts.md, ../selling/orders.md, ../access/people.md, ../schema.md, ../_todo.md]
-updated: 2026-09-20
+related: [_index.md, loyalty.md, identification.md, ../discounts/discounts.md, ../selling/orders.md, ../access/users.md, ../schema.md, ../_todo.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -38,7 +38,7 @@ Accumulation is a **ledger, not a counter**.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
-| `person_id` | `UUID NOT NULL REFERENCES people(id)` | |
+| `user_id` | `UUID NOT NULL REFERENCES users(id)` | |
 | `programme_id` | `UUID NOT NULL REFERENCES loyalty_programmes(id)` | |
 | `order_id` | `UUID NOT NULL REFERENCES orders(id)` | What earned or spent it |
 | `delta` | `INTEGER NOT NULL` | `+1` on a qualifying purchase, `−required_count` on a reward |
@@ -59,7 +59,7 @@ answer — the same reasoning that keeps a balance's history in
 | `org_id` | `UUID NOT NULL REFERENCES organisations(id)` | |
 | `discount_id` | `UUID NOT NULL REFERENCES discounts(id)` | |
 | `code` | `VARCHAR(32) NOT NULL UNIQUE` | |
-| `person_id` | `UUID REFERENCES people(id)` | Null means anybody holding it |
+| `user_id` | `UUID REFERENCES users(id)` | Null means anybody holding it |
 | `expires_at` | `TIMESTAMPTZ` | |
 | `used_at` | `TIMESTAMPTZ` | |
 | `used_order_id` | `UUID REFERENCES orders(id)` | |
@@ -70,6 +70,6 @@ It stays its own table for the reason the others do — see [schema](../schema.m
 
 ## There is no `customers` table
 
-A customer is a [person](../access/people.md), and being a customer of a business is having bought
+A customer is a [user](../access/users.md), and being a customer of a business is having bought
 from it: `orders.customer_id` is the whole relationship. A row asserting it would be a second answer
 to a question the orders already settle.

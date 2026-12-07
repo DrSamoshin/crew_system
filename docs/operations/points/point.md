@@ -3,7 +3,7 @@ title: The Point
 type: page
 tags: [crew_system, operations, points, kitchen, economics]
 sources: []
-related: [_index.md, capabilities.md, ../organisation/income-and-costs.md, ../economics/profit.md, ../transfers/shipment-and-receipt.md, ../overview/concept.md]
+related: [_index.md, capabilities.md, ../organisation/income-and-costs.md, ../economics/profit.md, ../transfers/shipment-and-receipt.md, ../overview/concept.md, points.md]
 updated: 2026-09-19
 stable: false
 ---

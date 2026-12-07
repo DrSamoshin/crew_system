@@ -3,8 +3,8 @@ title: costs, cost_categories, acquiring_rates
 type: reference
 tags: [crew_system, operations, entity, economics, costs, acquiring]
 sources: []
-related: [_index.md, costs.md, profit.md, periods.md, ../organisation/organisations.md, ../points/points.md, ../selling/orders.md, ../schema.md]
-updated: 2026-11-20
+related: [_index.md, costs.md, profit.md, periods.md, ../organisation/organisations.md, ../points/points.md, ../selling/orders.md, ../schema.md, ../access/memberships.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -68,7 +68,7 @@ The cost of selling, which is calculated rather than entered — see
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-Non-overlapping per method, enforced as for [person_positions](../staff/positions.md):
+Non-overlapping per method, enforced as for [employee_roles](../access/memberships.md#employee_roles):
 
 ```sql
 EXCLUDE USING gist (

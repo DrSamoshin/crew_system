@@ -3,8 +3,8 @@ title: Tenancy
 type: page
 tags: [crew_system, operations, organisation, multi-tenancy, isolation]
 sources: []
-related: [_index.md, income-and-costs.md, ../points/point.md, ../access/rights-and-roles.md, ../overview/scope.md, ../_todo.md]
-updated: 2026-09-19
+related: [_index.md, ../access/users.md, ../access/employees.md, income-and-costs.md, ../points/point.md, ../access/rights-and-roles.md, ../overview/scope.md, ../_todo.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -25,8 +25,9 @@ Isolation is a predicate on every query, not a screen that hides what it has alr
   exist — see [transfers](../transfers/shipment-and-receipt.md)
 - **The month closes per organisation**, on that organisation's own conditions rather than on a
   schedule shared by every tenant — see [month-close](../economics/month-close.md)
-- **A person exists above the tenant.** The same human may work for two businesses that both use
-  Crew System, so a person is not owned by an organisation; a membership attaches them to one —
+- **A user exists above the tenant; an employee belongs to it.** The same human may work for two
+  businesses that both use Crew System: one [user](../access/users.md), two
+  [employees](../access/employees.md), each owned by its organisation and invisible to the other —
   see [rights-and-roles](../access/rights-and-roles.md)
 
 ## Not decided

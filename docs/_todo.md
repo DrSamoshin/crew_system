@@ -3,7 +3,7 @@ title: Crew System
 type: todo
 tags: [crew_system, todo]
 sources: []
-related: [_index.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
+related: [_index.md, first-feature.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
 updated: 2026-12-07
@@ -44,7 +44,8 @@ stable: false
 - **Review of the whole product before implementation** *(from 2026-11-19)* — stage 1 the system,
   stage 2 the stack and architecture, stage 3 testing, environments and deployment, stage 4 tasks.
   The first release is complete: everything crew does today plus the new design. Access, shifts,
-  positions, profit, absences and events are done; the other blocks follow — see [operations/_todo.md](operations/_todo.md)
+  positions, profit, absences and events are done; the other blocks follow — see [operations/_todo.md](operations/_todo.md).
+  The first piece built is staff, shifts, salaries and payroll — see [first-feature.md](first-feature.md)
 
 ## Resolved
 

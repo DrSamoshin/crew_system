@@ -3,7 +3,7 @@ title: The Order
 type: page
 tags: [crew_system, operations, selling, order, numbering, payment]
 sources: []
-related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md]
+related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md]
 updated: 2026-09-20
 stable: false
 ---

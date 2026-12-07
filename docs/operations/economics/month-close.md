@@ -3,7 +3,7 @@ title: The Month Close
 type: page
 tags: [crew_system, operations, economics, period, close, report]
 sources: []
-related: [_index.md, profit.md, costs.md, variance.md, ../transfers/shipment-and-receipt.md, ../staff/timesheet.md, ../catalog/pricing.md, ../organisation/tenancy.md, ../stock/balances.md, ../stock/movements.md]
+related: [_index.md, profit.md, costs.md, variance.md, ../transfers/shipment-and-receipt.md, ../staff/timesheet.md, ../catalog/pricing.md, ../organisation/tenancy.md, ../stock/balances.md, ../stock/movements.md, ../../first-feature.md, ../points/points.md]
 updated: 2026-11-20
 stable: false
 ---

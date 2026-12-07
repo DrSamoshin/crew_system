@@ -3,8 +3,8 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [_index.md, ../_todo.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md]
-updated: 2026-12-02
+related: [_index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -49,6 +49,12 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Open questions
 
+- **A point has no closing date.** Working days run from the point's creation, but a deactivated
+  point has only a flag, so the day it stopped working is unknown. Distribution needs a date — see
+  [profit](economics/profit.md#shared-costs-are-distributed-by-working-days)
+- **Opening hours carry no history.** Changing a point's hours moves the distribution of past months
+  as well, which matters once months close — see [points](points/points.md)
+
 - **Paid vacation beyond the balance.** Whether it is refused, or allowed as vacation in advance
   with a negative balance. Nothing checks it now — see [absence](staff/absence.md#open)
 - **A change of the vacation norm.** The norm is one number on the organisation with no history, so
@@ -64,7 +70,7 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 - **Whether provider accounts can be linked.** Signing in with Apple after Google produces a second
   person. A deliberate linking action would fix it; nothing merges by email, because Apple's private
-  relay makes that unsafe — see [people](access/people.md)
+  relay makes that unsafe — see [users](access/users.md)
 
 - **Which operations are checked against a point's opening hours.** Selling is not one of them. The
   certain case is a pickup time for ordering ahead, which is deferred; whether anything described
@@ -79,15 +85,33 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Users and employees** *(2026-12-03)* — a user is an account on the platform, an employee is
+  somebody working for one organisation; `employees.user_id` links them and may be null. An
+  invitation is written for an employee; the owner is an employee too. Replaces one `people` table —
+  see [employees](access/employees.md), [users](access/users.md)
+- **A role is also a position** *(2026-12-03)* — a role carries default pay; an employee's role
+  carries their own pay, a period, a salary schedule and, for a point role, the points that decide
+  access, where the salary is charged and where shifts may be worked. Several roles at one point are
+  allowed. Giving a role is `staff.edit`, setting pay is `payroll.edit`. Platform and device roles
+  carry no pay. Supersedes positions of 2026-11-20 and 2026-12-02 — see
+  [memberships](access/memberships.md), [rights-and-roles](access/rights-and-roles.md)
+- **Shift defaults and working days** *(2026-12-03)* — both come from the point's opening hours; the
+  week template is removed — see [timesheet](staff/timesheet.md),
+  [profit](economics/profit.md#shared-costs-are-distributed-by-working-days)
+- **The first feature** *(2026-12-03)* — staff, shifts, salaries and payroll, without the month
+  close; the vacation average is taken over full calendar months — see
+  [first feature](../first-feature.md)
+
 - **Absences** *(2026-12-02)* — paid vacation, unpaid vacation and sick leave on a person in an
   organisation, entered by a manager. They block shifts and reduce every salary by its schedule
-  days. Paid vacation is suggested from average daily earnings over 12 closed months and is
+  days. Paid vacation is suggested from average daily earnings over 12 months (full calendar months
+  since 2026-12-03) and is
   editable; the amount is split across months by days and across points by where the person earned.
   A vacation norm on the organisation drives the balance — see [absence](staff/absence.md)
 - **Pay on a person's position** *(2026-12-02)* — a salary, an hourly rate or both; a salary has a
   weekly schedule and is charged equally to the points on the person's position, or shared when it
   has none. Labour is counted at the organisation and charged to points — see
-  [pay](staff/pay.md), [positions](staff/positions.md)
+  [pay](staff/pay.md); the position itself is now a role, see above
 - **Events and a person's calendar** *(2026-12-02)* — an event is a name, a time and an optional
   address, with participants and no money. The calendar shows salary days, shifts, absences and
   events and stores nothing — see [events](staff/events.md), [calendar](staff/calendar.md)

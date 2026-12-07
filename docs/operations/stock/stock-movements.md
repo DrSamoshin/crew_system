@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
 related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md]
-updated: 2026-09-20
+updated: 2026-12-07
 stable: false
 ---
 
@@ -21,7 +21,7 @@ Every change to a balance, and nothing changes a balance without one. See
 | `type` | `VARCHAR(20) NOT NULL` | See below |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | Signed: positive in, negative out |
 | `unit_price` | `NUMERIC(10,2)` | The effective price of what moved; null when nothing was costed |
-| `person_id` | `UUID REFERENCES people(id)` | **Null when a device did it** |
+| `user_id` | `UUID REFERENCES users(id)` | **Null when a device did it** |
 | `order_id` | `UUID REFERENCES orders(id)` | |
 | `production_id` | `UUID REFERENCES productions(id)` | |
 | `occurred_on` | `DATE NOT NULL` | The point's day — see [points](../points/points.md) |
@@ -51,7 +51,7 @@ shipment is an order, so its movements at both points carry the same `order_id` 
 
 ## A person only when a person did it
 
-`person_id` is null for a sale, because a till is a device and nobody signs into it — **who took an
+`user_id` is null for a sale, because a till is a device and nobody signs into it — **who took an
 order does not matter**, see [authentication](../access/authentication.md).
 
 It is set for anything that needed a signed-in person: an inventory adjustment, a change of a

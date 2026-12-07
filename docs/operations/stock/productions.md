@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, stock, production, recipes]
 sources: []
 related: [_index.md, movements.md, stock-movements.md, ../catalog/recipes.md, ../catalog/recipe-lines.md, ../points/points.md, ../schema.md]
-updated: 2026-09-20
+updated: 2026-12-07
 stable: false
 ---
 
@@ -20,7 +20,7 @@ A point turning products into a product by recipe: baking, roasting, grinding, p
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | The output. Must be `is_stored` |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | How many were made |
 | `occurred_on` | `DATE NOT NULL` | The point's business day |
-| `person_id` | `UUID REFERENCES people(id)` | Null when a tablet did it |
+| `user_id` | `UUID REFERENCES users(id)` | Null when a tablet did it |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
 - `CHECK (quantity > 0)`

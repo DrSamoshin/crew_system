@@ -3,7 +3,7 @@ title: Capabilities
 type: page
 tags: [crew_system, operations, points, capabilities]
 sources: []
-related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md]
+related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md]
 updated: 2026-09-19
 stable: false
 ---

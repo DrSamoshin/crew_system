@@ -3,8 +3,8 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md]
-updated: 2026-12-02
+related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -22,28 +22,25 @@ logic that justifies it.
 | [organisations](organisation/organisations.md) | organisation | One coffee business, and the tenant boundary |
 | [organisation_incomes](organisation/organisation-incomes.md) | organisation | A recurring income that is not the points' profit |
 | [points](points/points.md) | points | A place where selling happens, and what it may do |
-| [people](access/people.md) | access | A human — staff and guest alike |
-| [oauth_accounts](access/people.md) | access | The provider link that is the only identity key |
-| [roles](access/memberships.md) | access | A named set of rights on one level: platform, organisation, point or device |
+| [users](access/users.md) | access | An account on the platform — sign-in, platform roles, a guest |
+| [oauth_accounts](access/users.md) | access | The provider link that is the only identity key |
+| [employees](access/employees.md) | access | Somebody working for one organisation, with a user or without |
+| [roles](access/memberships.md) | access | A named set of rights on one level, and default pay — a role is also a position |
 | [role_rights](access/memberships.md) | access | The rights in a role |
-| [platform_assignments](access/memberships.md) | access | A person and a platform role |
-| [org_assignments](access/memberships.md) | access | A person, an organisation and a role |
-| [point_assignments](access/memberships.md) | access | A person, a point and a role |
-| [invitations](access/memberships.md) | access | A link or code that becomes an assignment |
+| [platform_assignments](access/memberships.md) | access | A user and a platform role |
+| [employee_roles](access/memberships.md) | access | An employee holding a role, with their own pay, for a period |
+| [employee_role_points](access/memberships.md) | access | The points a point role is held at: access, salary, shifts |
+| [employee_role_schedules](access/memberships.md) | access | The weekly days and hours of a salary |
+| [invitations](access/memberships.md) | access | A link or code that links a user to an employee |
 | [registration_invitations](access/memberships.md) | access | A link or code that creates an organisation |
 | [sessions](access/sessions.md) | access | A person signed in |
 | [devices](access/sessions.md) | access | A tablet connected to a point, with its own role |
 | [connection_codes](access/sessions.md) | access | Six digits that turn a tablet into a device |
-| [positions](staff/positions.md) | staff | What a person works as, with default pay |
-| [person_positions](staff/positions.md) | staff | A person holding a position with a salary and/or an hourly rate, from when |
-| [person_position_schedules](staff/positions.md) | staff | The weekly days and hours of a salary |
-| [person_position_points](staff/positions.md) | staff | The points a salary is charged to, equally |
-| [shift_templates](staff/shifts.md) | staff | A point's default hours per weekday |
 | [shifts](staff/shifts.md) | staff | One point's working day |
-| [shift_assignments](staff/shifts.md) | staff | A person, a position and their time in a shift |
+| [shift_assignments](staff/shifts.md) | staff | An employee, a role and their time in a shift |
 | [absences](staff/absences.md) | staff | Paid or unpaid vacation or sick leave, with its amount |
 | [events](staff/events.md) | staff | A work-related event: a name, a time, an address |
-| [event_participants](staff/events.md) | staff | The people taking part in an event |
+| [event_participants](staff/events.md) | staff | The employees taking part in an event |
 | [products](catalog/products.md) | catalog | Everything a business handles |
 | [product_categories](catalog/product-categories.md) | catalog | A flat list, used as a filter |
 | [recipe_lines](catalog/recipe-lines.md) | catalog | What one unit of a product is made of |
@@ -85,7 +82,7 @@ table either — a customer is a person, and the relationship is the orders
 - **A value that is both fixed and revised is a row with a period**, closed and reopened rather than
   edited: an amount changed in place would move months already reported. Where two such rows must
   not overlap, an `EXCLUDE` constraint over a `daterange` enforces it — see
-  [person_positions](staff/positions.md)
+  [employee_roles](access/memberships.md#employee_roles)
 - **No table stores a token**, only a hash — see [sessions](access/sessions.md)
 - **A movement is append-only**, and a mistake is another movement rather than an edit — see
   [stock_movements](stock/stock-movements.md)

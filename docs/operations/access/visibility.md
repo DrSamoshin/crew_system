@@ -3,8 +3,8 @@ title: Money Visibility
 type: page
 tags: [crew_system, operations, access, visibility, cost, margin]
 sources: []
-related: [_index.md, rights-and-roles.md, ../economics/profit.md, ../catalog/pricing.md, ../staff/pay.md, ../staff/calendar.md]
-updated: 2026-12-02
+related: [_index.md, rights-and-roles.md, ../economics/profit.md, ../catalog/pricing.md, ../staff/pay.md, ../staff/calendar.md, memberships.md, employees.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -30,9 +30,15 @@ profit belong to economics. A role that sells holds the selling feature and not 
 cost of every product is not in front of every member of staff — see
 [pricing](../catalog/pricing.md).
 
-## A person always sees themselves
+## Pay is its own feature
+
+**Who works where is `staff`; what they are paid is `payroll`.** A manager who arranges people at a
+point sees their roles and their shifts, not their amounts. Seeing pay needs `payroll.view` in a
+scope the employee's roles reach; at a point it shows that point's labour, at the organisation every
+figure including shared costs. Decided 2026-12-03 — see
+[rights-and-roles](rights-and-roles.md#features-of-the-first-release).
+
+## An employee always sees themselves
 
 Their own [calendar](../staff/calendar.md) — salary days, shifts with their amounts, absences and
-events — and their own pay calculation, whatever else they hold. Seeing somebody else's
-pay requires the `view` right of the staff feature in a scope that person belongs to — see
-[pay](../staff/pay.md).
+events — and their own pay calculation, whatever else they hold — see [pay](../staff/pay.md).

@@ -3,8 +3,8 @@ title: orders, order_lines, order_attach_codes
 type: reference
 tags: [crew_system, operations, entity, selling, orders, refunds]
 sources: []
-related: [_index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md]
-updated: 2026-09-20
+related: [_index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -22,7 +22,7 @@ One document for a guest, a business and another point alike — see [order](ord
 | `occurred_on` | `DATE NOT NULL` | The point's business day |
 | `counterparty` | `VARCHAR(10) NOT NULL` | `guest`, `business`, `point` |
 | `counterparty_point_id` | `UUID REFERENCES points(id)` | Set only for `point` |
-| `customer_id` | `UUID REFERENCES people(id)` | A guest who attached themselves |
+| `customer_id` | `UUID REFERENCES users(id)` | A guest who attached themselves |
 | `status` | `VARCHAR(12) NOT NULL` | Below |
 | `dispatched_at` | `TIMESTAMPTZ` | Set when the goods leave |
 | `payment_method` | `VARCHAR(20)` | One per order. Null for `point` |

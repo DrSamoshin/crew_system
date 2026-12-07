@@ -3,8 +3,8 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [_index.md, memberships.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md]
-updated: 2026-12-02
+related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -13,6 +13,12 @@ stable: false
 Access is evaluated on three levels — the platform, an organisation and a point — with one
 mechanism. A right says **what** it acts on; the level a role is bound to says **how far** it
 reaches. Decided 2026-11-19.
+
+**A role is also a position.** The same "Barista" says what an employee may do and what they are
+paid by default, so a business keeps one list rather than two with the same names. Decided
+2026-12-03, replacing pay on separate positions — see [memberships](memberships.md#roles).
+Organisation and point roles are held by an [employee](employees.md); platform roles by a
+[user](users.md).
 
 ## Three levels
 
@@ -23,8 +29,8 @@ reaches. Decided 2026-11-19.
 | **Point** | One coffee shop or kitchen — the smallest unit of management | Roles the organisation creates |
 
 **A point is the smallest unit access is granted on.** Roles for points are defined once per
-organisation and assigned on a particular point, so ten coffee shops share one "Barista" role
-rather than holding ten copies that drift apart at the first edit.
+organisation and given to an employee on a list of points, so ten coffee shops share one "Barista"
+role rather than holding ten copies that drift apart at the first edit.
 
 **Devices hold roles of their own.** A tablet at a counter is a subject separate from any person,
 and its roles are a separate set — see [Devices](#devices).
@@ -40,10 +46,30 @@ and its roles are a separate set — see [Devices](#devices).
   confirming a receipt are covered by the feature's `edit`. Control comes from the audit log, which
   records who did what — not from splitting a feature into finer rights
 
-The list of features is assembled block by block, as each block's rights are described. The staff
-block names `org.absences` ([absence](../staff/absence.md)) and `org.events`
-([events](../staff/events.md)) — both on the organisation, because a person's absence and an event
-belong to no single point.
+The list of features is assembled block by block, as each block's rights are described.
+
+### Features of the first release
+
+The [first feature](../../first-feature.md) — staff, shifts, salaries and payroll — needs these:
+
+| Feature | Levels | `view` | `edit` adds |
+|---|---|---|---|
+| `orgs` | platform | Organisations of the platform | Registration invitations |
+| `roles` | org | Roles, their rights and default pay | Creating and changing roles |
+| `staff` | org, point | Employees and the roles they hold, without amounts | Creating employees, giving roles at default pay, invitations, unlinking a user |
+| `shifts` | point | The point's schedule | Arranging shifts, correcting actual times |
+| `absences` | org | Absences of employees | Recording vacation and sick leave |
+| `events` | org | Events | Creating events and choosing participants |
+| `payroll` | org, point | Pay of employees and payroll figures in the scope | Personal salary and hourly rate, absence amounts |
+
+- **Giving a role and setting pay are different rights.** A manager who arranges people need not
+  decide what they are paid — see [memberships](memberships.md#writing-an-assignment-checks-the-assigner)
+- **`payroll` at a point** shows the labour of that point and the pay of employees whose roles reach
+  it; at the organisation, everything including shared costs — see [pay](../staff/pay.md)
+- **Absences and events are organisation features** because an employee's absence and an event
+  belong to no single point
+- **An employee always sees their own calendar and pay** with no right at all — see
+  [visibility](visibility.md)
 
 ### Money is a feature like any other
 
@@ -58,15 +84,20 @@ how far those rights reach:
 
 | Role bound to | May hold | Reaches |
 |---|---|---|
-| A point P | `point.*` | P only |
+| Points P1…Pn | `point.*` | Those points only |
 | An organisation O | `org.*`, `point.*` | O and **every point of O**, including points created later |
 | The platform | `platform.*`, `org.*`, `point.*` | Every organisation and every point |
 
 So `point.stock.edit` in an organisation role means stock at every point of that organisation, and
-the same right in a point role means stock at that point only.
+the same right in a point role means stock at the points that role is held at. A point role is held
+at a list of points, and the same list decides where its salary is charged and where the employee
+may work shifts under it — see [employee_role_points](memberships.md#employee_role_points).
 
-**Rights add up and never subtract.** A person with a point role and an organisation role holds the
-union. There are no denying rights: a point role cannot narrow what an organisation role grants.
+**A role grants only while it is valid.** An employee's role has a period; outside it the role grants
+nothing.
+
+**Rights add up and never subtract.** An employee with a point role and an organisation role holds
+the union. There are no denying rights: a point role cannot narrow what an organisation role grants.
 
 ## How it is checked in code
 
@@ -75,9 +106,9 @@ One function answers every access question: **does this subject hold right X on 
 ```go
 // each right knows what it acts on
 var catalogue = map[string]Level{
-    "point.stock.edit":     Point,
-    "org.employees.edit":   Org,
-    "platform.orgs.invite": Platform,
+    "point.shifts.edit":  Point,
+    "org.staff.edit":     Org,
+    "platform.orgs.edit": Platform,
 }
 
 // a resource and everything above it: point -> its organisation -> platform
@@ -104,13 +135,16 @@ func can(subject Subject, right string, target Resource) bool {
 }
 
 // a service operation starts with the check
-if !can(subject, "point.stock.edit", point) {
+if !can(subject, "point.shifts.edit", point) {
     return ErrNotFound
 }
 ```
 
 - **Roles are loaded once per request**, right after authentication, and the check runs in memory. A
   changed role is seen from the next request
+- **A signed-in user's roles** are their platform roles, plus the valid roles of their employee in
+  the organisation they are acting in, each bound to the organisation or to its listed points. A
+  user who is neither an employee of an organisation nor holds a platform role holds nothing in it
 - **The check sits at the start of every service operation**, not in the router and not in the
   interface. A client receives its effective rights only to hide what it cannot do
 - **A resource outside the subject's access answers 404, not 403**, so the existence of another
@@ -128,7 +162,7 @@ OpenFGA models the same thing as a `parent` relation the check walks up
 
 ## The platform
 
-- **Base** — given automatically on a person's first sign-in. What it opens — the platform's shop,
+- **Base** — given automatically on a user's first sign-in. What it opens — the platform's shop,
   news — is decided with the shop, see [_todo.md](../../_todo.md)
 - **Administrator** — assigned by hand. Holds every right on every level, so it sees and does
   everything inside every organisation and point
@@ -138,19 +172,29 @@ so a narrower role — support, for instance — can later be cut out of it with
 
 **Crossing the tenant boundary is explicit and audited.** Every query is filtered by the
 organisations the subject may see. When a right comes from a platform role, the filter is lifted for
-that operation and the audit log records the person, the right, the organisation, the point and the
+that operation and the audit log records the user, the right, the organisation, the point and the
 action.
+
+## Roles of the platform and of devices carry no pay
+
+**A platform role is access only.** The platform is not an organisation: it has no points, no
+payroll and no economics, so Base and Administrator make nobody an employee. If Crew ever pays
+people of its own through the product, it registers itself as an organisation like any other
+business. Decided 2026-12-03.
+
+**A device role is access only**, for the same reason: a tablet is not paid.
 
 ## The organisation
 
 **A new organisation holds one role: Owner.** Everything else — other organisation roles, roles for
 points, roles for devices — is created by the organisation itself. Decided 2026-11-19.
 
-**Owner is fixed.** It holds every `org.*` and `point.*` right, cannot be edited, and an
-organisation always has at least one person holding it. Without the rule, the last owner removes
+**Owner is fixed.** It holds every `org.*` and `point.*` right, its rights cannot be edited, and an
+organisation always has at least one employee holding it with a user linked. Without the rule, the last owner removes
 their own rights and the organisation becomes unmanageable without touching the database.
 
-**An owner needs no assignments at points.** Their organisation role already reaches every point.
+**An owner needs no roles at points.** Their organisation role already reaches every point. The owner
+is an employee like everybody else — see [employees](employees.md#the-owner-is-an-employee).
 
 ## Nobody grants more than they hold
 
@@ -158,8 +202,12 @@ Creating roles and assigning them are rights like any other. Without a limit, a 
 assign roles at a point assembles a role with every point right and gives it to themselves.
 
 - **A role can be assembled only from rights its author holds** in that scope
-- **A role can be assigned only if the assigner holds every right in it** in that scope
-- **Nobody assigns a role to themselves**
+- **A role can be given only if the giver holds every right in it** in that scope — for a point
+  role, at every point it is given on — together with `staff.edit` there
+- **Pay is a right of its own.** Giving a role at other than its default pay, and changing pay
+  later, needs `payroll.edit` — decided 2026-12-03
+- **Nobody gives a role to their own employee**, and nobody invites a user into an employee whose
+  roles they could not have given — see [invitations](memberships.md#invitations)
 
 Decided 2026-11-19. This replaces the earlier rule that a manager does not appoint managers: with
 roles as data there is no "manager" to name, and the limit has to be on rights. Kubernetes RBAC uses
@@ -172,16 +220,16 @@ A tablet at a point is a subject of its own, connected by a code — see
 
 - **A point may have several devices with different rights** — a till and a stock tablet, for
   example
-- **Device roles are a separate set** from the roles of people, so a person's role is never given to
-  a device by mistake. Decided 2026-11-19
+- **Device roles are a separate set** from the roles of employees, so an employee's role is never
+  given to a device by mistake. Decided 2026-11-19
 - **Device roles are defined per organisation and hold only `point.*` rights.** A device is assigned
   one on its own point, and it never reaches beyond that point
 - The same limit applies: nobody gives a device a role holding rights they do not hold themselves
 
 ## Rules carried over
 
-- **A person exists above the tenant.** The same human may work for two businesses; an assignment is
-  what attaches them to one. Rights are always evaluated inside a single organisation — see
+- **A user exists above the tenant; an employee belongs to it.** The same human may work for two
+  businesses as two employees linked to one user. Rights are always evaluated inside a single organisation — see
   [tenancy](../organisation/tenancy.md)
 - **A discount entry names the rights it needs** — see [discounts](../discounts/directory.md). How
   that fits rights that are only `view` and `edit` per feature is settled with the discounts block,

@@ -3,8 +3,8 @@ title: periods
 type: reference
 tags: [crew_system, operations, entity, economics, month-close, reports]
 sources: []
-related: [_index.md, month-close.md, profit.md, costs-tables.md, ../access/people.md, ../organisation/organisations.md, ../schema.md, ../staff/absence.md, ../staff/absences.md]
-updated: 2026-09-20
+related: [_index.md, month-close.md, profit.md, costs-tables.md, ../access/users.md, ../organisation/organisations.md, ../schema.md, ../staff/absence.md, ../staff/absences.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -21,9 +21,9 @@ One month of one organisation, and whether it is still open — see
 | `month` | `SMALLINT NOT NULL` | `CHECK (month BETWEEN 1 AND 12)` |
 | `status` | `VARCHAR(8) NOT NULL DEFAULT 'open'` | `open` or `closed` |
 | `costs_confirmed_at` | `TIMESTAMPTZ` | A person's word that the costs are complete |
-| `costs_confirmed_by` | `UUID REFERENCES people(id)` | |
+| `costs_confirmed_by` | `UUID REFERENCES users(id)` | |
 | `closed_at` | `TIMESTAMPTZ` | |
-| `closed_by` | `UUID REFERENCES people(id)` | **Null when it closed on its own** |
+| `closed_by` | `UUID REFERENCES users(id)` | **Null when it closed on its own** |
 | `forced` | `BOOLEAN NOT NULL DEFAULT false` | Closed despite an unmet condition |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |

@@ -1,0 +1,63 @@
+---
+title: First Feature
+type: page
+tags: [crew_system, scope, staff, payroll, release]
+sources: []
+related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md]
+updated: 2026-12-07
+stable: false
+---
+
+# First Feature
+
+The first thing built of Crew System: **organising the work of employees — shifts, salaries and
+everything payroll is calculated from.** Decided 2026-12-03. The rest of the product follows on top
+of it; the first release as a whole is still everything crew does today plus the new design — see
+[_todo.md](_todo.md).
+
+## In scope
+
+| Area | What is built | Described in |
+|---|---|---|
+| **Organisations** | Registration by invitation, the owner as an employee, the vacation norm | [memberships](operations/access/memberships.md#registration_invitations), [organisations](operations/organisation/organisations.md) |
+| **Points** | A point with its timezone and opening hours; no selling capabilities are used yet | [points](operations/points/points.md) |
+| **Users and employees** | Signing in, employees with and without a user, invitations, linking and unlinking | [users](operations/access/users.md), [employees](operations/access/employees.md) |
+| **Roles and rights** | Roles that are also positions, with default pay; employees' roles with pay, points and a salary schedule; the features below | [rights-and-roles](operations/access/rights-and-roles.md), [memberships](operations/access/memberships.md) |
+| **Shifts** | One shift per point per day, defaults from the point's hours, plan as fact | [timesheet](operations/staff/timesheet.md), [shifts](operations/staff/shifts.md) |
+| **Absences** | Paid and unpaid vacation, sick leave, the vacation balance, suggested amounts | [absence](operations/staff/absence.md) |
+| **Events** | Name, time, address, participants | [events](operations/staff/events.md) |
+| **Calendar** | An employee's salary days, shifts, absences and events | [calendar](operations/staff/calendar.md) |
+| **Payroll** | An employee's payroll in three parts, the organisation's, and each point's labour with shared costs distributed by working days | [pay](operations/staff/pay.md), [profit](operations/economics/profit.md#shared-costs-are-distributed-by-working-days) |
+
+Features: `orgs`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll` — see
+[rights-and-roles](operations/access/rights-and-roles.md#features-of-the-first-release).
+
+## Out of scope
+
+- **The month close.** No period is closed and nothing is frozen — see below
+- **Selling, stock, supply, catalogue, discounts, customers.** Nothing that produces revenue or cost
+  of goods
+- **Economics beyond labour.** A point's profit needs revenue; only the labour line and its
+  distribution are calculated
+- **Devices.** A tablet at a counter has nothing to do until selling exists
+
+## Without a month close
+
+The design assumes months that close and freeze what they read — see
+[month-close](operations/economics/month-close.md). The first feature works without them:
+
+- **The average for vacation pay** is taken over the 12 full calendar months before the vacation,
+  not closed ones — see [absence](operations/staff/absence.md#the-amount-of-paid-vacation). The rule
+  holds once closing exists, so nothing changes then
+- **Nothing is frozen.** Payroll is recalculated when read, so correcting a shift in an old month
+  changes that month's payroll. Recorded changes are visible in the audit log
+- **An absence's amount is stored** and does not move when old shifts are corrected
+- **Rules that refuse writes to a closed period** have no closed period to refuse; they start working
+  when the close is built
+
+## Done when
+
+An owner registers an organisation, creates points with hours and roles with default pay, adds
+employees — some never signing in — gives them roles at points, arranges shifts, records absences and
+events, and reads for any month: each employee's payroll with its calculation, each point's labour,
+the shared costs and their distribution, and the organisation's total.

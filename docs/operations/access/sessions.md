@@ -3,8 +3,8 @@ title: sessions, devices, connection_codes
 type: reference
 tags: [crew_system, operations, entity, access, sessions, devices]
 sources: []
-related: [_index.md, authentication.md, rights-and-roles.md, memberships.md, people.md, ../points/points.md, ../schema.md, ../_todo.md]
-updated: 2026-11-20
+related: [_index.md, authentication.md, rights-and-roles.md, memberships.md, users.md, employees.md, ../points/points.md, ../schema.md, ../_todo.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -20,19 +20,20 @@ credentials.
 
 ## `sessions`
 
-A person signed in — see [authentication](authentication.md).
+A user signed in — see [authentication](authentication.md).
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
-| `person_id` | `UUID NOT NULL REFERENCES people(id)` | |
+| `user_id` | `UUID NOT NULL REFERENCES users(id)` | |
 | `refresh_hash` | `VARCHAR(64) NOT NULL` | |
 | `expires_at` | `TIMESTAMPTZ NOT NULL` | |
 | `revoked_at` | `TIMESTAMPTZ` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
 - **Refresh rotates**: one use, then the row is replaced
-- A session belongs to a person, not to an organisation. Which organisation they are acting in is
+- A session belongs to a user, not to an organisation. Which organisation they are acting in — and so
+  which of their employees they act as — is
   chosen after signing in and is not stored here
 
 ## `devices`

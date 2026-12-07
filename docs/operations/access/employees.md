@@ -1,0 +1,64 @@
+---
+title: employees
+type: reference
+tags: [crew_system, operations, entity, access, staff, employees]
+sources: []
+related: [_index.md, users.md, memberships.md, rights-and-roles.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absences.md, ../staff/events.md, ../staff/calendar.md, ../organisation/tenancy.md, ../schema.md, ../../first-feature.md, visibility.md]
+updated: 2026-12-07
+stable: false
+---
+
+# employees
+
+Somebody who works for one organisation. An employee holds the roles, the pay, the shifts and the
+absences; a [user](users.md) is only how they sign in. Decided 2026-12-03.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `UUID PRIMARY KEY` | |
+| `org_id` | `UUID NOT NULL REFERENCES organisations(id)` | |
+| `user_id` | `UUID REFERENCES users(id)` | Null until somebody accepts an invitation |
+| `display_name` | `VARCHAR(100) NOT NULL` | As the business knows them |
+| `is_active` | `BOOLEAN NOT NULL DEFAULT true` | |
+| `created_by` | `UUID REFERENCES users(id)` | Null for the founder of the organisation |
+| `created_at` | `TIMESTAMPTZ NOT NULL` | |
+| `updated_at` | `TIMESTAMPTZ NOT NULL` | |
+
+## Rules
+
+- **An employee is data of the organisation.** It is created by a user holding `staff.edit` in a
+  scope of that organisation, and tenant isolation applies to it like any other row — see
+  [tenancy](../organisation/tenancy.md)
+- `UNIQUE (org_id, user_id)` — one user is at most one employee of a business. Null `user_id` is
+  not unique, so any number of employees may have no user
+- **An employee without a user is an ordinary state.** Roles, pay, shifts, absences and events work
+  the same; the employee simply cannot sign in
+- **An employee is never deleted, only deactivated.** Shifts and absences reference them
+- **Employed for as long as they hold a valid role.** There is no separate employment record; the
+  periods of their [roles](memberships.md#employee_roles) say when they worked
+
+## Linking and unlinking a user
+
+**A user is linked by an invitation written for this employee** — see
+[invitations](memberships.md#invitations). Accepting it signs the person in and sets `user_id`.
+
+- An invitation for an employee who already has a user is refused
+- Accepting is refused if the user is already another employee of the same organisation
+- **Unlinking** sets `user_id` back to null — a wrong person was linked, or somebody lost access to
+  their account. The employee, their pay and their history stay. Recorded in the audit log, which is
+  the whole history of links
+
+Nothing is merged and nothing is moved between rows: the employee was the same row from the start.
+
+## The owner is an employee
+
+An organisation is created by a registration invitation, and in the same transaction the person
+accepting it becomes an employee of the new organisation, linked to their user, holding the fixed
+Owner role — see [registration_invitations](memberships.md#registration_invitations). Owner carries no
+pay unless somebody with `payroll.edit` gives it one.
+
+## Rights are evaluated through the employee
+
+A signed-in user acting in an organisation acts as their employee there. Their organisation and point
+rights are the rights of that employee's valid roles; their platform rights come from the user — see
+[rights-and-roles](rights-and-roles.md#how-it-is-checked-in-code).

@@ -44,8 +44,8 @@ decided without reopening them; the ones that cannot be isolated say so.
 | [overview](overview/_index.md) | Purpose, audience, scope, rejected shapes | described |
 | [organisation](organisation/_index.md) | Tenant boundary, the organisation's own income and costs | described, **tables written** |
 | [points](points/_index.md) | The point as the unit of economics, capabilities instead of types | described, **tables written** |
-| [access](access/_index.md) | Signing in, rights, roles, areas, money visibility | described, **tables written** |
-| [staff](staff/_index.md) | Positions and payroll, cost attribution, shifts, absences, events, a person's calendar | described, **tables written** |
+| [access](access/_index.md) | Users and employees, signing in, roles that are also positions, money visibility | described, **tables written** |
+| [staff](staff/_index.md) | Payroll and cost attribution, shifts, absences, events, an employee's calendar | described, **tables written** |
 | [catalog](catalog/_index.md) | The product and its two flags, recipes, units, prices per channel | described, **tables written** |
 | [transfers](transfers/_index.md) | Shipment, receipt, losses in transit | described, **and needs no tables** |
 | [discounts](discounts/_index.md) | The directory, channels, who bears a discount | described, **tables written** |

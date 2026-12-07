@@ -3,8 +3,8 @@ title: Concept
 type: page
 tags: [crew_system, operations, concept, economics, purpose]
 sources: []
-related: [_index.md, scope.md, ../_index.md, ../economics/_index.md, ../points/_index.md, ../organisation/tenancy.md, ../access/rights-and-roles.md, ../customers/cabinet.md]
-updated: 2026-12-02
+related: [_index.md, scope.md, ../_index.md, ../economics/_index.md, ../points/_index.md, ../organisation/tenancy.md, ../access/rights-and-roles.md, ../customers/cabinet.md, ../access/employees.md, ../staff/timesheet.md, ../economics/profit.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -45,9 +45,11 @@ Two consequences follow, and both shaped the design.
 An operational system that leaves selling to something else cannot calculate a point's profit and
 cannot value what it holds.
 
-**Staff are an economic subject, not an access-control subject.** A person without a position and
-recorded shifts removes what is usually the second largest cost of a coffee shop. Roles and
-permissions are a by-product of people existing in the system, not the reason they are there.
+**Staff are an economic subject, not an access-control subject.** An employee without a role and
+recorded shifts removes what is usually the second largest cost of a coffee shop. A role carries pay
+first and rights second, and an employee may never sign in at all — rights are a by-product of
+employees existing in the system, not the reason they are there — see
+[employees](../access/employees.md).
 
 Order of work follows the dependency: points, then staff, then stock, then supply, then selling,
 then economics. Economics is written last because it produces nothing of its own and only reads.

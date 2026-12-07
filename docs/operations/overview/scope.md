@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, scope, non-goals, boundary]
 sources: []
 related: [_index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md]
-updated: 2026-11-20
+updated: 2026-12-07
 stable: false
 ---
 
@@ -20,7 +20,7 @@ profit to exist at all.
 |---|---|---|
 | **Points** | Coffee shops and kitchens, what each is allowed to do, movement of goods between them | [points/](../points/_index.md), [transfers/](../transfers/_index.md) |
 | **Access** | Signing in, rights, roles, what is visible about money | [access/](../access/_index.md) |
-| **Staff** | Positions and rates, shifts at points, a person's view of their own pay | [staff/](../staff/_index.md) |
+| **Staff** | Employees, roles with pay, shifts at points, absences, events, an employee's own calendar and pay | [staff/](../staff/_index.md) |
 | **Stock** | Batches, movements, negative balances, inventory counts | [stock/](../stock/_index.md) |
 | **Supply** | Goods arriving from outside; corrections | [supply/](../supply/_index.md) |
 | **Economics** | Costs, variance, a point's profit, the organisation's profit, the month close | [economics/](../economics/_index.md) |
@@ -45,8 +45,8 @@ What follows:
 - **A point ships only to points of its own organisation**
 - **The month closes per organisation**, on that organisation's own conditions, not on a schedule
   shared by all of them
-- **A person exists above the tenant.** The same human may work for two businesses; a membership is
-  what attaches them to one
+- **A user exists above the tenant; an employee belongs to it.** The same human may work for two
+  businesses as two employees linked to one user — see [employees](../access/employees.md)
 
 ## Out of scope
 
@@ -86,7 +86,7 @@ with a window for guests, and on the first coffee shop that sends a bag of beans
 Replaced by capabilities the point is granted — see [capabilities](../points/capabilities.md).
 
 **A shift opened and closed on a device.** A shift is now an entity — one per point per day, with
-each person's own time — but it opens and closes by nothing: it exists while people are assigned to
+each employee's own time — but it opens and closes by nothing: it exists while people are assigned to
 it, and actions at a counter are not tied to it. An explicit open and close was proposed for cash
 reconciliation and for marking actions, and dropped on 2026-11-20 — see
 [timesheet](../staff/timesheet.md). It replaced the earlier shape of days and hours against a person

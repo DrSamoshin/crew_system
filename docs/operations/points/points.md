@@ -3,8 +3,8 @@ title: points
 type: reference
 tags: [crew_system, operations, entity, points, capabilities, timezone]
 sources: []
-related: [_index.md, point.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md]
-updated: 2026-09-20
+related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md]
+updated: 2026-12-07
 stable: false
 ---
 
@@ -78,6 +78,11 @@ A weekly schedule in one column rather than a table of seven rows, which would b
 20:05 must not be refused by its own till; hours describe when a place is open, they do not police
 it. Which operations *are* checked against them is open, and the one certain case is a pickup time
 for [ordering ahead](../customers/cabinet.md), which is deferred — see [_todo.md](../_todo.md).
+
+**Staff read them twice.** A shift's default time for a weekday is the point's hours for it — see
+[timesheet](../staff/timesheet.md#the-points-hours-give-the-defaults) — and a day the hours cover is a
+working day when shared costs are distributed — see
+[profit](../economics/profit.md#shared-costs-are-distributed-by-working-days). Decided 2026-12-03.
 
 A guest reading their history is the other reader: the address and the hours are what turns "bought
 at Downtown" into somewhere they can go back to.

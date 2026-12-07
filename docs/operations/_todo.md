@@ -1,0 +1,167 @@
+---
+title: Operations
+type: todo
+tags: [crew_system, operations, todo]
+sources: []
+related: [_index.md, ../_todo.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md]
+updated: 2026-12-02
+stable: false
+---
+
+# Open Ideas & Tasks
+
+## Blocks not yet described
+
+The spine is complete. What is left sits outside it. Order of work is in
+[_index.md](_index.md#order-of-work).
+
+
+## Gaps inside what is already written
+
+
+
+- **What a forecast cost includes.** A forecast can be calculated when the owner is setting a price;
+  whether it is recipe materials at the current stock valuation, or those plus labour and upkeep
+  from the last closed month, is settled when the point's own costs are written — see
+  [pricing](catalog/pricing.md)
+- **A recipe has one output, and is stated per one unit of it.** A roast yielding beans and loss, a
+  cake cut into pieces of different sizes, and a dough batch that makes forty are all unmodelled;
+  the last would need a yield on a header row that deliberately does not exist — see
+  [recipe_lines](catalog/recipe-lines.md)
+- **Nothing records who goods were bought from.** A supply carries no supplier, so the system cannot
+  say where the money went or whether one roastery is cheaper than another. Deliberate — see
+  [supply](supply/supply.md#there-is-no-supplier)
+- **No traceability of lots.** A batch is keyed by price, so two deliveries at one price merge and
+  neither a roast date nor an expiry can be answered. Deliberate, and worth revisiting only if the
+  business starts needing it — see [balances](stock/balances.md)
+- **Which actions need a specific person, and how they are identified** — telephone, PIN or tag.
+  Also what staff recording their own arrival would need — see
+  [authentication](access/authentication.md#a-point-device)
+- **A bonus budget at the organisation.** Planned, and settled with the economics block — see
+  [pay](staff/pay.md)
+- **Cash reconciliation.** About 30% of takings are cash. A shift counts no money, so
+  reconciliation would be an action of its own — see [timesheet](staff/timesheet.md#cash-reconciliation)
+- **A discount entry names the rights it needs**, while rights are now only `view` and `edit` per
+  feature. Settled with the discounts block — see [rights-and-roles](access/rights-and-roles.md#rules-carried-over)
+- **A shipment discrepancy report by person.** The text says a receipt carries only the point's
+  name; who was working can now be read from shifts. Revisited with the transfers block — see
+  [shipment-and-receipt](transfers/shipment-and-receipt.md)
+
+## Open questions
+
+- **Paid vacation beyond the balance.** Whether it is refused, or allowed as vacation in advance
+  with a negative balance. Nothing checks it now — see [absence](staff/absence.md#open)
+- **A change of the vacation norm.** The norm is one number on the organisation with no history, so
+  changing it re-accrues every balance from the start. Whether a norm needs a period of its own —
+  see [absence](staff/absence.md#the-vacation-balance)
+
+- **What the FIFO order is keyed on.** Batches are walked oldest first, and `updated_at` — what the
+  legacy system uses — sends a topped-up batch to the back of the queue, so the oldest stock is
+  consumed last. `created_at` keeps it in place and is closer to what the words mean. Nothing binds
+  this design to the legacy behaviour, since there is no data to migrate — see
+  [stock_balances](stock/stock-balances.md#open-what-the-fifo-order-is-keyed-on)
+
+
+- **Whether provider accounts can be linked.** Signing in with Apple after Google produces a second
+  person. A deliberate linking action would fix it; nothing merges by email, because Apple's private
+  relay makes that unsafe — see [people](access/people.md)
+
+- **Which operations are checked against a point's opening hours.** Selling is not one of them. The
+  certain case is a pickup time for ordering ahead, which is deferred; whether anything described
+  today should be refused outside hours is unanswered — see [points](points/points.md#hours-are-reference-data-checked-by-some-operations)
+
+- **Whether a discount can reach a completed order.** Attaching a guest before completion applies
+  discounts; after it, only history and stamps. Reaching back would break the rule that a completed
+  order is not edited — see [identification](customers/identification.md)
+
+- **A standing personal percentage on a customer.** Fits the same mechanism as stamps and coupons
+  and was simply not taken — see [loyalty](customers/loyalty.md)
+
+## Resolved
+
+- **Absences** *(2026-12-02)* — paid vacation, unpaid vacation and sick leave on a person in an
+  organisation, entered by a manager. They block shifts and reduce every salary by its schedule
+  days. Paid vacation is suggested from average daily earnings over 12 closed months and is
+  editable; the amount is split across months by days and across points by where the person earned.
+  A vacation norm on the organisation drives the balance — see [absence](staff/absence.md)
+- **Pay on a person's position** *(2026-12-02)* — a salary, an hourly rate or both; a salary has a
+  weekly schedule and is charged equally to the points on the person's position, or shared when it
+  has none. Labour is counted at the organisation and charged to points — see
+  [pay](staff/pay.md), [positions](staff/positions.md)
+- **Events and a person's calendar** *(2026-12-02)* — an event is a name, a time and an optional
+  address, with participants and no money. The calendar shows salary days, shifts, absences and
+  events and stores nothing — see [events](staff/events.md), [calendar](staff/calendar.md)
+
+- **Shifts** *(2026-11-20)* — one shift per point per day, existing while people are assigned to it,
+  each person with their own time. A week template gives default hours; the plan is the fact unless
+  the manager corrects it. Actions at a counter are not tied to a shift — see
+  [timesheet](staff/timesheet.md)
+- **Positions and pay** *(2026-11-20)* — pay forms belong to positions, not to access roles; a person
+  may hold several. Hourly labour is charged to the shift's point, a salary to the point on its
+  position or shared — see [pay](staff/pay.md)
+- **Profit** *(2026-11-20)* — the organisation's net profit is the main figure. A point has a profit
+  before distribution (fact) and after it (estimate), with shared costs distributed by working
+  days — see [profit](economics/profit.md)
+
+- **Rights and roles** *(2026-11-19)* — three levels: platform, organisation, point. A right's
+  prefix names what it acts on, the level a role is bound to says how far it reaches. Rights are
+  `view` and `edit` per feature, `edit` includes `view`, and there are no special actions — control
+  is the audit log. Nobody grants more than they hold. A new organisation has only a fixed Owner
+  role. Closes the questions of right dependencies and of which presets hold the newer rights — see
+  [rights-and-roles](access/rights-and-roles.md)
+- **Devices** *(2026-11-19)* — a point may have several, each with a device role from a set separate
+  from people's, holding only `point.*` — see [rights-and-roles](access/rights-and-roles.md#devices)
+
+- **How somebody is invited into a business** *(2026-09-20)* — a link or a code that carries the
+  area and the role, accepted by signing in. A bearer credential, because the invited person has no
+  account to bind it to — see [memberships](access/memberships.md)
+
+- **What each timezone governs** *(2026-09-20)* — only a point has one. A sale belongs to its
+  point's day, the day to a month, and an organisation's month is the union of its points'. An
+  organisation needs no timezone, because the close is attempted days away from any midnight — see
+  [organisations](organisation/organisations.md#no-timezone-here)
+- **Currency** *(2026-09-20)* — an environment setting rather than a column, and with it a boundary
+  of the product: one installation serves one currency — see
+  [organisations](organisation/organisations.md#currency-is-an-environment-setting)
+
+- **Who took an order** *(2026-09-20, superseded 2026-11-20)* — an action on a device records the
+  device and the time; who was working is read from shifts — see
+  [authentication](access/authentication.md#who-was-at-the-counter)
+
+- **How anybody signs in** *(2026-09-20)* — OAuth for people and guests with no passwords at all, a
+  connection code for a tablet that becomes a point subject, and a guest identified by scanning a
+  link the till shows. See [authentication](access/authentication.md)
+- **The customer client** *(2026-09-20)* — a web cabinet instead of a native application, which also
+  settles branding — see [cabinet](customers/cabinet.md)
+
+- **A customer across organisations** *(2026-09-20)* — one platform identity, exactly as a member of
+  staff exists above the tenant; participation in a programme is a record per organisation. The
+  platform holds the identity, the organisation holds the relationship — see
+  [identification](customers/identification.md)
+- **Whose brand the cabinet carries** *(2026-09-20)* — Crew's, and nobody else's. Per-network
+  branding was considered twice and dropped both times; one cabinet serves every network — see
+  [cabinet](customers/cabinet.md)
+- **Whether the till works without a network** *(2026-09-20)* — it does not. A queue held on a
+  device would need numbers issued away from the database, stock deducted twice and a way to settle
+  the disagreement — a permanent complication bought against an outage — see
+  [concept](overview/concept.md#clients)
+- **What a loyalty programme is** *(2026-09-20)* — stamps and coupons, both of them conditions on a
+  discount. Cashback refused: points are a debt to the customer — see
+  [loyalty](customers/loyalty.md)
+
+- **Where the point's own costs live** *(2026-09-19)* — one cost record in three shapes, shared by
+  points and the organisation, with depreciation as a recurring cost that ends. The cost of selling
+  is calculated from a rate per payment method rather than entered — see
+  [costs](economics/costs.md)
+
+- **Who fills in the planned cost** *(2026-09-19)* — the question disappeared with the planned cost
+  itself. The channel price is the benchmark, revised from the month report, and it has to exist
+  anyway — see [pricing](catalog/pricing.md#there-is-no-planned-cost)
+- **Where the planned volume comes from** *(2026-09-19)* — internal orders. The sum of what points
+  order from a kitchen for a period is the plan — see [variance](economics/variance.md)
+- **A shipment crossing a period** *(2026-09-19)* — settled by deducting stock on receipt rather than
+  on dispatch: nothing moves in the old month and everything moves in the new one, so cost and
+  revenue never separate — see [movements](stock/movements.md#a-shipment-does-not-touch-stock-the-receipt-does)
+- **Whether a sale snapshots its cost** *(2026-09-19)* — it does not. Material cost is calculated at
+  the month close by walking that month's movements, which is also correct when a delivery was
+  entered late — see [month-close](economics/month-close.md#the-close-is-where-cost-is-calculated)

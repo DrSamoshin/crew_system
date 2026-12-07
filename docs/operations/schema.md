@@ -1,0 +1,116 @@
+---
+title: Schema
+type: reference
+tags: [crew_system, operations, schema, entities, postgresql]
+sources: []
+related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md]
+updated: 2026-12-02
+stable: false
+---
+
+# Schema
+
+Every table, in one list. Each one is described in the folder of the block that owns it, beside the
+logic that justifies it.
+
+**PostgreSQL.** Types in the entity documents are its own.
+
+## Tables
+
+| Table | Block | Holds |
+|---|---|---|
+| [organisations](organisation/organisations.md) | organisation | One coffee business, and the tenant boundary |
+| [organisation_incomes](organisation/organisation-incomes.md) | organisation | A recurring income that is not the points' profit |
+| [points](points/points.md) | points | A place where selling happens, and what it may do |
+| [people](access/people.md) | access | A human — staff and guest alike |
+| [oauth_accounts](access/people.md) | access | The provider link that is the only identity key |
+| [roles](access/memberships.md) | access | A named set of rights on one level: platform, organisation, point or device |
+| [role_rights](access/memberships.md) | access | The rights in a role |
+| [platform_assignments](access/memberships.md) | access | A person and a platform role |
+| [org_assignments](access/memberships.md) | access | A person, an organisation and a role |
+| [point_assignments](access/memberships.md) | access | A person, a point and a role |
+| [invitations](access/memberships.md) | access | A link or code that becomes an assignment |
+| [registration_invitations](access/memberships.md) | access | A link or code that creates an organisation |
+| [sessions](access/sessions.md) | access | A person signed in |
+| [devices](access/sessions.md) | access | A tablet connected to a point, with its own role |
+| [connection_codes](access/sessions.md) | access | Six digits that turn a tablet into a device |
+| [positions](staff/positions.md) | staff | What a person works as, with default pay |
+| [person_positions](staff/positions.md) | staff | A person holding a position with a salary and/or an hourly rate, from when |
+| [person_position_schedules](staff/positions.md) | staff | The weekly days and hours of a salary |
+| [person_position_points](staff/positions.md) | staff | The points a salary is charged to, equally |
+| [shift_templates](staff/shifts.md) | staff | A point's default hours per weekday |
+| [shifts](staff/shifts.md) | staff | One point's working day |
+| [shift_assignments](staff/shifts.md) | staff | A person, a position and their time in a shift |
+| [absences](staff/absences.md) | staff | Paid or unpaid vacation or sick leave, with its amount |
+| [events](staff/events.md) | staff | A work-related event: a name, a time, an address |
+| [event_participants](staff/events.md) | staff | The people taking part in an event |
+| [products](catalog/products.md) | catalog | Everything a business handles |
+| [product_categories](catalog/product-categories.md) | catalog | A flat list, used as a filter |
+| [recipe_lines](catalog/recipe-lines.md) | catalog | What one unit of a product is made of |
+| [product_point_prices](catalog/product-point-prices.md) | catalog | What it costs at a point, per channel |
+| [stock_balances](stock/stock-balances.md) | stock | A batch: a product at a point at a price |
+| [stock_movements](stock/stock-movements.md) | stock | Every change to a balance, append-only |
+| [productions](stock/productions.md) | stock | A recipe run as a document |
+| [orders](selling/orders.md) | selling | One document for every counterparty |
+| [order_lines](selling/orders.md) | selling | What was sold, snapshotted, refunds included |
+| [order_attach_codes](selling/orders.md) | selling | The code a till shows a guest to scan |
+| [discounts](discounts/discounts.md) | discounts | The directory a till chooses from |
+| [discount_rights](discounts/discounts.md) | discounts | Which rights an entry needs |
+| [loyalty_programmes](customers/loyalty-programmes.md) | customers | Stamps: what counts and what it earns |
+| [loyalty_entries](customers/loyalty-programmes.md) | customers | Accumulation as a ledger |
+| [coupons](customers/loyalty-programmes.md) | customers | A one-time code and its discount |
+| [cost_categories](economics/costs-tables.md) | economics | A flat list that makes a report readable |
+| [costs](economics/costs-tables.md) | economics | One record in three shapes |
+| [acquiring_rates](economics/costs-tables.md) | economics | What selling through a method costs |
+| [periods](economics/periods.md) | economics | A month of an organisation, open or closed |
+
+**Two blocks have no tables**, both because what they describe already exists as something else: an
+internal shipment **is** an order ([transfers](transfers/_index.md#no-tables-of-its-own)), and a
+supply **is** a movement ([supply](supply/_index.md#no-tables-of-its-own)). There is no `customers`
+table either — a customer is a person, and the relationship is the orders
+([loyalty_programmes](customers/loyalty-programmes.md#there-is-no-customers-table)).
+
+## Conventions
+
+- **`UUID` primary keys**, `created_at` and `updated_at` as `TIMESTAMPTZ` on every table
+- **Money is `NUMERIC(_,2)`.** Currency is one per deployment and comes from configuration, not
+  from a column — see [organisations](organisation/organisations.md#currency-is-an-environment-setting)
+- **Quantity is `NUMERIC(14,4)`**, carrying more decimals than money because a recipe may call for a
+  fraction of a base unit — see [units](catalog/units.md)
+- **A fixed set the code owns is a constant, not a table.** Rights and units are both strings
+  validated on write; a table would be a copy of a source of truth living in the code — see
+  [role_rights](access/memberships.md) and [products](catalog/products.md#units-are-constants-not-a-table)
+- **Rows that anything else references are deactivated, never deleted.** A point, a product or an
+  organisation that once appeared in an order stays for as long as the order does
+- **A value that is both fixed and revised is a row with a period**, closed and reopened rather than
+  edited: an amount changed in place would move months already reported. Where two such rows must
+  not overlap, an `EXCLUDE` constraint over a `daterange` enforces it — see
+  [person_positions](staff/positions.md)
+- **No table stores a token**, only a hash — see [sessions](access/sessions.md)
+- **A movement is append-only**, and a mistake is another movement rather than an edit — see
+  [stock_movements](stock/stock-movements.md)
+- **A code with an expiry and one use is its own small table**, not a shared one with a kind and a
+  polymorphic target: five of them exist — a tablet's connection code, an invitation, a
+  registration invitation, an order's attach code and a coupon — and referential integrity is worth more than three saved tables
+- **Nothing derived is stored.** No cost on an order line, no payroll, no vacation balance, no stamp counter, no month
+  report: each is recomputed from rows that are themselves frozen. Where inputs cannot change, a
+  stored summary would be safe — and that is the only case where it would be. One exception: a
+  shift's start and end are stored and recalculated with its assignments, so a schedule lists
+  without aggregating — see [shifts](staff/shifts.md). An absence's amount is not an exception: it is
+  a payment decided on a date, not a value derived from other rows — see [absences](staff/absences.md)
+- **A day is stored, not derived.** Anything a report reads by day keeps the point's business day as
+  a column, resolved when the row is written, because deriving it later would re-decide it against
+  whatever timezone the point has by then
+
+## What writing tables surfaced
+
+Three things the discussion never raised, all of them consequences of serving more than one
+business:
+
+- **Currency**, which turned out to be an environment setting — and with it a boundary of the
+  product: one installation, one currency
+- **A timezone on a point**, without which a day has no end and daily numbering, "today" and the
+  month close all take the server's date
+- **Configuration itself.** Currency is the first value to live outside the database, which is what
+  prompted [configuration.md](../configuration.md) and the rule it carries for deciding where a
+  value belongs

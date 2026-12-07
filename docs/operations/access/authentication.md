@@ -1,0 +1,75 @@
+---
+title: Authentication
+type: page
+tags: [crew_system, operations, access, authentication, oauth, devices]
+sources: []
+related: [_index.md, rights-and-roles.md, sessions.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md]
+updated: 2026-11-20
+stable: false
+---
+
+# Authentication
+
+Three subjects prove who they are, and they are different kinds of thing: a person, a device
+standing at a counter, and a guest. Crew System authenticates all three itself rather than borrowing
+a platform to do it — a separate deployment that leans on somebody else's sign-in is not separate.
+
+## A person
+
+**OAuth with Google and Apple. No passwords.** Not storing a password is cheaper than storing one
+properly, and recovery, complexity rules and the consequences of a leak belong to the provider.
+
+Signing in produces a **person**, who exists above the tenant — see
+[tenancy](../organisation/tenancy.md). Which organisation they are acting in is a second step,
+skipped when they belong to one, and **every request afterwards runs inside exactly one
+organisation**. The model always has the step even when the interface hides it, because a person
+working for two businesses is a case it was built for.
+
+## A point device
+
+A tablet at a counter is shared, and several people pass through it in a day. Asking each of them to
+sign in before a sale is not workable, so the device is a subject in its own right.
+
+- **`sub = device:<uuid>`.** The prefix keeps a device from ever parsing as a person, whose subject
+  is a bare UUID. A device belongs to one point
+- **Obtained by a connection code.** A person holding the right asks for one in the web; it is six
+  digits, short-lived, single-use and rate-limited, and is typed into the tablet, which exchanges it
+  for access
+- **Access refreshes with rotation** — one use, then invalid
+- **A point may have several devices, each with its own rights.** A device holds a device role,
+  defined by the organisation and limited to `point.*` rights — see
+  [rights-and-roles](rights-and-roles.md#devices). Decided 2026-11-19
+
+The shape is taken from `crew_auth`'s device grant, which solved the same problem for the same kind
+of tablet.
+
+### Revocation works both ways
+
+A device can end its own session, and **a person holding the right can revoke a device from the
+web**.
+
+The second is a deliberate departure. The original design allowed only the first, so that one
+counter could not sign another out — but a tablet that has been lost is exactly the case the first
+cannot answer, because whoever took it holds the token.
+
+### Who was at the counter
+
+**An action on a device records the device and the time, not a shift.** Shifts are loosely coupled
+to actions: when the question is who was working when a refund was made, a report intersects the
+action's time with the shift's assignments at that point — see
+[timesheet](../staff/timesheet.md#actions-at-a-counter-carry-no-shift). Decided 2026-11-20.
+
+The audit log is what controls a counter: who refunded, who wrote off, who confirmed a receipt.
+
+**An action that needs a specific person** identifies them on the spot — by their telephone, a PIN
+or a tag — and runs with that person's rights rather than the device's. Which actions, and which
+method, are open — see [_todo.md](../_todo.md).
+
+## A guest
+
+**OAuth, in a web cabinet.** There is no native application — see
+[cabinet](../customers/cabinet.md).
+
+A guest is never identified by the counter. The till shows a link to the order, the guest scans it,
+and attachment happens on their own telephone — see
+[identification](../customers/identification.md).

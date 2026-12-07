@@ -1,0 +1,92 @@
+---
+title: Profit
+type: page
+tags: [crew_system, operations, economics, profit, consolidation]
+sources: []
+related: [_index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../staff/positions.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md]
+updated: 2026-12-02
+stable: false
+---
+
+# Profit
+
+**The organisation's net profit is the main figure.** It is exact, assembled from everything that
+happened. A point's profit comes in two figures: an exact one before distribution and an estimate
+after it. Decided 2026-11-20.
+
+## A point's profit
+
+```
+revenue
+  less cost of goods sold
+  less labour of the point
+  less the point's own costs
+  less losses
+= the point's profit before distribution        (fact)
+  less its share of the organisation's shared costs
+= the point's profit after distribution         (estimate)
+```
+
+Revenue covers all three channels — guests, businesses and other points — each priced separately on
+the product and otherwise handled alike ([pricing](../catalog/pricing.md)). Cost of goods comes from recipes and stock. Labour of the point is the shifts worked at
+it, its equal share of every salary charged to it, and its part of absence pay in proportion to
+where each absent person earned ([pay](../staff/pay.md)). The point's
+own costs — rent, utilities, acquiring, tax, depreciation — are [costs](costs.md).
+
+**Before distribution is a fact.** It holds only what happened at the point, and decisions about the
+point are made on it: a negative figure means the point does not pay for itself.
+
+**After distribution is an estimate.** It answers whether the point also carries its part of the
+shared infrastructure. It changes when the share changes — a fourth point opens and the divisor
+moves — although nothing happened at the point, which is why it is never treated as a fact.
+
+## Shared costs are distributed by working days
+
+The organisation's shared costs — salaries charged to no point, absence pay of people who earned at
+no point, and every cost of the organisation itself, such as marketing, accounting or an office — are distributed onto points **in
+proportion to the days each point worked in the month**. A point opened on the fifteenth carries
+about half a share; a kitchen carries a share like any other point.
+
+The distribution is calculated when the report is read, the rule is named in the report, and nothing
+of it is stored.
+
+## The organisation's profit
+
+```
+the points' profit before distribution
+  plus the organisation's own income
+  less the organisation's shared costs
+= the organisation's net profit
+```
+
+**Distributed shares never enter it.** It is built from the points' figures before distribution, so
+a shared cost is counted once — at the organisation — and not again inside the points.
+
+## Revenue does not sum, profit does
+
+A kitchen's revenue is a coffee shop's cost. Adding up the revenue of every point counts internal
+turnover twice and makes the business look larger than it is.
+
+Profit adds up correctly without any adjustment: the kitchen's `+X` and the coffee shop's `−X`
+cancel. Taking the points' profit before distribution as the organisation's income is therefore
+arithmetically sound.
+
+The consolidated report separates two figures that must never be added together:
+
+- **External revenue** — sales to guests and to businesses
+- **Internal turnover** — movement between points, shown on its own line
+
+This is the only place the internal mark on a sale is read — see
+[transfers](../transfers/shipment-and-receipt.md).
+
+## Discounts never touch a point's profit
+
+Every discount is borne by the organisation: the point records the sale at its channel price, and
+the difference appears as a marketing cost one level up, broken down by point so it stays visible.
+See [bearers](../discounts/bearers.md).
+
+## Exact over a month, approximate over a day
+
+Hourly labour is exact for any day, because it comes from that day's shifts. A salary is a fixed sum
+for a month, so a daily report either omits it or carries a notional share of it. Nothing is wrong
+with either choice, but it is better known now than discovered in the first daily report.

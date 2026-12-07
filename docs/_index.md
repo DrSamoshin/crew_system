@@ -5,8 +5,8 @@ tags: [crew_system, projects]
 sources: []
 related: [_todo.md, operations/_index.md, configuration.md]
 external:
-  - https://github.com/DrSamoshin/my_docs/blob/e441803552a740835782026dc9bef509285376ab/docs/wiki/topics/agentic-development/_index.md
-  - https://github.com/DrSamoshin/my_docs/blob/e441803552a740835782026dc9bef509285376ab/docs/wiki/topics/crew/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/1e1e7616e14ef831f28d68607d492abd2eda15c1/docs/wiki/topics/agentic-development/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/1e1e7616e14ef831f28d68607d492abd2eda15c1/docs/wiki/topics/crew/_index.md
 updated: 2026-12-07
 stable: false
 ---

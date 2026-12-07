@@ -5,9 +5,9 @@ tags: [crew_system, projects]
 sources: []
 related: [_todo.md, operations/_index.md, configuration.md]
 external:
-  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/agentic-development/_index.md
-  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/crew/_index.md
-  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/crew/crew_operations/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/b4f257a87a689f71c57f13cf46b9a22091379cca/docs/wiki/topics/agentic-development/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/b4f257a87a689f71c57f13cf46b9a22091379cca/docs/wiki/topics/crew/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/b4f257a87a689f71c57f13cf46b9a22091379cca/docs/wiki/topics/crew/crew_operations/_index.md
 updated: 2026-12-07
 stable: false
 ---
@@ -31,6 +31,14 @@ operational parts are its inputs.
 ## Project
 
 - [configuration.md](configuration.md) — what lives outside the database, and the rule for deciding
+
+## Development
+
+Crew System is developed by agents under the process of the `agentic-development` topic (see `external`):
+
+- **Code** — repository `DrSamoshin/crew_system`.
+- **Documentation** — this topic is the source of truth; a read-only copy lives in `docs/` of the repository, synced on every push to my_docs main.
+- **Tasks** — GitHub Issues of the repository; each documentation sync opens a `type:docs-change` issue that the task planner turns into stories and tasks.
 
 ## Relation to the Crew platform
 

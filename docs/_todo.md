@@ -5,7 +5,7 @@ tags: [crew_system, todo]
 sources: []
 related: [_index.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
 external:
-  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/crew/crew_operations/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/b4f257a87a689f71c57f13cf46b9a22091379cca/docs/wiki/topics/crew/crew_operations/_index.md
 updated: 2026-12-07
 stable: false
 ---

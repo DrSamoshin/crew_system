@@ -4,7 +4,9 @@ type: todo
 tags: [crew_system, todo]
 sources: []
 related: [_index.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
-updated: 2026-12-02
+external:
+  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/crew/crew_operations/_index.md
+updated: 2026-12-07
 stable: false
 ---
 
@@ -12,7 +14,7 @@ stable: false
 
 ## Open decisions
 
-- **Relation to `crew/crew_operations`** — that topic plans a multi-tenant back office for a coffee
+- **Relation to `crew/crew_operations`** (see `external`) — that topic plans a multi-tenant back office for a coffee
   business covering organisations, points, members, catalogue, stock and reporting. Its tasks record
   code committed on 2026-08-17/18, never deployed; production still runs the legacy services. With multi-tenancy decided here, the two are now the same shape of product, not merely
   overlapping ones. Either that topic is retired and pointed here, or the two are declared different

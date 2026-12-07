@@ -5,8 +5,9 @@ tags: [crew_system, projects]
 sources: []
 related: [_todo.md, operations/_index.md, configuration.md]
 external:
-  - https://github.com/DrSamoshin/my_docs/blob/1e1e7616e14ef831f28d68607d492abd2eda15c1/docs/wiki/topics/agentic-development/_index.md
-  - https://github.com/DrSamoshin/my_docs/blob/1e1e7616e14ef831f28d68607d492abd2eda15c1/docs/wiki/topics/crew/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/agentic-development/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/crew/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/3ffadce6e4a43aa9b15657dde4f3cb7feb74b020/docs/wiki/topics/crew/crew_operations/_index.md
 updated: 2026-12-07
 stable: false
 ---
@@ -34,6 +35,6 @@ operational parts are its inputs.
 ## Relation to the Crew platform
 
 Crew System is not part of crew (the `crew` topic, see `external`) and shares no deployment, database or client
-with it. The topic `crew/crew_operations` describes a different service, planned earlier, whose
+with it. The topic `crew/crew_operations` (see `external`) describes a different service, planned earlier, whose
 code was committed on 2026-08-17/18 and never deployed. Whether that topic is retired in favour of this one is an open decision — see
 [_todo.md](_todo.md).

@@ -1,5 +1,5 @@
 # Opens a type:docs-change issue for the task planner on every docs-sync commit.
-# While an open docs-change issue is unassigned, later syncs update it instead of opening a new one.
+# While an open docs-change issue is not claimed (no status:in-progress), later syncs update it instead of opening a new one.
 # Plain code, no Claude: the task planner works the issue in the daily cycle.
 name: docs-change
 
@@ -33,9 +33,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Open, unassigned docs-change issue, opened by this workflow (not by the owner).
+          # Open, unclaimed docs-change issue, opened by this workflow (not by the owner).
           existing=$(gh api "repos/$REPO/issues?labels=type:docs-change&state=open&per_page=100" \
-            --jq '[.[] | select(.pull_request == null and (.assignees | length) == 0
+            --jq '[.[] | select(.pull_request == null and ([.labels[].name] | index("status:in-progress") | not)
                    and (.body // "" | contains("<!-- docs-change:auto -->")))] | first | .number // empty')
 
           base="$BEFORE"

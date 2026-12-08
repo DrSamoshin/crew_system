@@ -10,6 +10,8 @@ Turn documentation into implementation tasks. Read `CLAUDE.md` first; its rules 
 
 ## Principle
 
+**Only the current scope.** The documentation defines what is being built now (for example, a page such as `first-feature.md`). The planner plans and asks only within that scope; other pages are read for context. If the documentation does not say what the current scope is, that is the first question.
+
 Implementation tasks are created **only when the whole change is clear** in `docs/`. While anything is unclear, nothing is planned: one `type:clarification` issue holds the open questions and blocks the `type:docs-change` issue. Its goal is current and fully clear documentation; the owner and the product agent work it in my_docs.
 
 ## Mode
@@ -45,11 +47,12 @@ Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are wa
 1. **Claim** — add `status:in-progress`, remove `docs-updated`. A sync during the run adds `docs-updated` again, so the next run reviews again.
 2. **Read** — the body has `Base` and `Head`: read `git diff <base> <head> -- docs/` and the affected pages in full (for the whole documentation, all pages). Ignore changes that only rewrite links in frontmatter `external:`.
 3. **Compare with the code** — what exists, what changes, what is new.
-4. **Find every open question** — missing behaviour or edge cases, contradictions between pages or with current behaviour, anything on the escalation list (`CLAUDE.md`), any decision the documentation leaves to the implementer. Each question is about the documentation: the answer is a documentation change.
+4. **Limit to the current scope** — the part of the change that falls inside what the documentation defines as being built now. A change entirely outside it needs no questions and no tasks.
+5. **Find every open question** within the scope — missing behaviour or edge cases, contradictions between pages or with current behaviour, anything on the escalation list (`CLAUDE.md`), any decision the documentation leaves to the implementer. Each question is about the documentation: the answer is a documentation change.
 
 ## 4a. Questions Remain
 
-- **No clarification issue yet** — create one (`type:clarification`) with the body below; link it as a blocker of the docs-change issue and add `blocked` to the docs-change issue:
+- **No clarification issue yet** — create one with the label `type:clarification` only (no `needs-owner`: the type already says it is for the owner) and the body below; link it as a blocker of the docs-change issue and add `blocked` to the docs-change issue:
 
   ```bash
   gh api -X POST "$R/issues/<docs-change>/dependencies/blocked_by" -F issue_id=<clarification .id>
@@ -115,6 +118,7 @@ Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path
 
 - Never edit `docs/`, never set `status:ready`, never write code.
 - No implementation task while any question of the change is open.
+- Nothing outside the current scope is planned or asked about.
 - No comments with summaries or history; issue bodies hold the current state.
 
 ## Result

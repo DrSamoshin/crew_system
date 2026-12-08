@@ -28,6 +28,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - A migration is its own task; backend tasks that use it are blocked by it.
 - At most 5 acceptance criteria per task, each traced to `docs/` with a link.
 - Implementation tasks exist only when the documentation of the change is fully clear; until then a `type:clarification` issue holds the open questions.
+- Only the current scope, as the documentation defines it, is planned.
 
 ## Blockers
 
@@ -50,7 +51,7 @@ Every agent comment starts with its role in bold, for example `**Task planner**`
 
 ## Questions
 
-- **About the documentation** (unclear, missing, contradictory) — not a comment: the question goes into the open `type:clarification` issue, whose body is the current list of open questions. Answered questions are deleted from it; no history is kept.
+- **About the documentation** (unclear, missing, contradictory) — not a comment: the question goes into the open `type:clarification` issue, whose body is the current list of open questions. Answered questions are deleted from it; no history is kept. It carries only `type:clarification`, no `needs-owner`.
 - **Other questions to the owner** (for example, in a pull request) — a comment plus the `needs-owner` label:
 
 ```markdown

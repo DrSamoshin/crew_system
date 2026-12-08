@@ -10,15 +10,35 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Repository:** `DrSamoshin/crew_system`, default branch `main`.
 - **Escalate to the owner, never decide alone:** database schema and migrations, new dependencies, public API, money and personal data, removing functionality, agent rules and permissions, CI gates and thresholds.
 - **Language:** English in issues, comments, code and commits.
+- **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
+- **No milestones.** Order comes from priority and blockers.
 
 ## Labels
 
 - **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:ready` (owner only), `status:in-progress`, `status:in-review`, `status:deployed`.
 - **Story status:** `status:draft`, `status:in-progress`, `status:deployed`, `status:released`.
 - **Overlays:** `needs-owner` (question waits for the owner), `owner-later`, `blocked`.
-- **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change`.
+- **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change`, `type:docs-request` (documentation change for the owner and the product agent).
 - **Other:** `support`, `release-ready`, priority `p0` / `p1` / `p2`.
 - Agents never set `status:ready`.
+
+## Tasks
+
+- One task, one pull request, one layer: backend or web. A web task is blocked by its backend task.
+- A migration is its own task; backend tasks that use it are blocked by it.
+- At most 5 acceptance criteria per task, each traced to `docs/` with a link.
+- A development task exists only when its documentation is clear; otherwise there is a `type:docs-request`.
+
+## Blockers
+
+A dependency is a native GitHub dependency plus the `blocked` label:
+
+```bash
+gh api -X POST repos/DrSamoshin/crew_system/issues/<blocked>/dependencies/blocked_by -F issue_id=<blocker .id>
+gh api -X POST repos/DrSamoshin/crew_system/issues/<blocked>/labels -f "labels[]=blocked"
+```
+
+Whoever closes an issue checks the issues it blocks (`.../issues/<n>/dependencies/blocking`) and removes `blocked` from those with no open blockers left.
 
 ## Claiming
 

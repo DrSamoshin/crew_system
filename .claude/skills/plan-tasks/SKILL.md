@@ -1,21 +1,21 @@
 ---
 name: plan-tasks
-description: Task planner. Turns open type:docs-change issues into stories with small draft tasks, and into docs-request issues where the documentation is not clear enough. Use in the nightly cloud run or locally with an optional issue number.
+description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates stories and small draft tasks. Use in the nightly cloud run or locally.
 ---
 
-# /plan-tasks [issue]
+# /plan-tasks
 
-Turn documentation changes into stories and tasks. Read `CLAUDE.md` first; its rules apply.
+Turn documentation into implementation tasks. Read `CLAUDE.md` first; its rules apply.
 `R=repos/DrSamoshin/crew_system` below.
 
 ## Principle
 
-A development task is created **only when everything it needs is clear in `docs/`**. Where the documentation is unclear, contradictory or missing, the planner creates no development task for that part: it opens a `type:docs-request` for the owner and the product agent instead, and plans that part after the documentation change arrives.
+Implementation tasks are created **only when the whole change is clear** in `docs/`. While anything is unclear, nothing is planned: one `type:clarification` issue holds the open questions and blocks the `type:docs-change` issue. Its goal is current and fully clear documentation; the owner and the product agent work it in my_docs.
 
 ## Mode
 
-- **Local** — a person is in the chat. Ask questions in the chat and wait for the answer.
-- **Cloud** — scheduled run, nobody answers. Ask questions as comments with `needs-owner` and move on.
+- **Local** — a person is in the chat. Discuss the questions in the chat first; whatever stays open or needs a documentation change goes into the clarification issue.
+- **Cloud** — scheduled run, nobody answers. Questions go only into the clarification issue.
 
 ## 1. Update the Repository
 
@@ -25,38 +25,59 @@ git fetch origin && git switch main && git pull --ff-only origin main
 
 If the working tree has local changes or the pull fails, stop and report; do not stash or reset.
 
-## 2. Pick Issues
+## 2. Pick the Issue
 
-- With an argument: that issue only (it must be open and have `type:docs-change`).
-- Without: open `type:docs-change` issues, oldest first, that have no `status:in-progress` — plus those with `status:in-progress` and `needs-owner` where the owner has answered since the last task planner comment.
+There is at most one open `type:docs-change` issue (CI keeps it so).
 
 ```bash
-gh api "$R/issues?labels=type:docs-change&state=open&sort=created&direction=asc&per_page=100" \
-  --jq '.[] | select(.pull_request == null) | {number, title, labels: [.labels[].name]}'
+gh api "$R/issues?labels=type:docs-change&state=open&per_page=100" \
+  --jq '.[] | select(.pull_request == null) | {number, labels: [.labels[].name]}'
 ```
 
-Also read all open `type:docs-request` issues: a docs change may resolve them (step 3.3).
+Work it when:
+- it has no `blocked` label (new, not reviewed yet), or
+- it has `docs-updated` (documentation changed since the last review).
 
-Nothing to do: report that and stop.
+Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are waiting: report and stop. Skip it as well if it has `status:in-progress` (another run).
 
-## 3. For Each docs-change Issue
+## 3. Review
 
-1. **Claim** — add `status:in-progress`. From now on new syncs open a new issue.
-2. **Read the change.**
-   - Auto-opened issue: the body has `Base` and `Head`; read `git diff <base> <head> -- docs/` and the changed pages in full.
-   - Opened by the owner: the body names pages or sections; read them in full.
-   - Read comments: earlier questions and answers.
-   - Ignore changes that only rewrite links in frontmatter `external:`.
-3. **Resolve docs-requests.** For each open `type:docs-request` whose requested change is now in `docs/`: comment `**Task planner** — resolved by #<docs-change>`, close it, and add its "Plan after" scope to the work of this run. If the change is only partly there, comment what is still missing and leave it open.
-4. **Compare with the code** — what exists, what changes, what is new. Check open issues that cover the same pages: update them instead of creating duplicates; tasks already `status:in-progress` are not changed silently, ask.
-5. **Check the documentation** for each part of the change: missing behaviour or edge cases, contradictions between pages or with current behaviour, anything on the escalation list (`CLAUDE.md`).
-   - **Needs a documentation change** → a `type:docs-request` (section 5). No development task for that part in this run.
-   - **Needs only an owner decision that does not change documented behaviour** (for example, approving a dependency) → a question (Questions in `CLAUDE.md`); in the cloud, plan nothing for that part until it is answered.
-   - In a local session, discuss with the owner first; whatever changes behaviour still becomes a `docs-request`, because `docs/` is the source of truth, not the chat.
-6. **Plan what is clear** — stories and tasks (section 4).
-7. **Close** — a comment `**Task planner** — planned` listing stories, tasks and docs-requests created or updated (or the reason nothing was needed), remove `status:in-progress`, close the issue. If a question without a docs-request is still open, keep the issue claimed with `needs-owner` instead of closing it.
+1. **Claim** — add `status:in-progress`, remove `docs-updated`. A sync during the run adds `docs-updated` again, so the next run reviews again.
+2. **Read** — the body has `Base` and `Head`: read `git diff <base> <head> -- docs/` and the affected pages in full (for the whole documentation, all pages). Ignore changes that only rewrite links in frontmatter `external:`.
+3. **Compare with the code** — what exists, what changes, what is new.
+4. **Find every open question** — missing behaviour or edge cases, contradictions between pages or with current behaviour, anything on the escalation list (`CLAUDE.md`), any decision the documentation leaves to the implementer. Each question is about the documentation: the answer is a documentation change.
 
-## 4. Stories and Tasks
+## 4a. Questions Remain
+
+- **No clarification issue yet** — create one (`type:clarification`) with the body below; link it as a blocker of the docs-change issue and add `blocked` to the docs-change issue:
+
+  ```bash
+  gh api -X POST "$R/issues/<docs-change>/dependencies/blocked_by" -F issue_id=<clarification .id>
+  gh api -X POST "$R/issues/<docs-change>/labels" -f "labels[]=blocked"
+  ```
+
+- **Clarification issue exists** (the docs-change issue's blocker) — rewrite its body so it holds exactly the questions open now: delete answered ones, add new ones. No comments.
+- Remove `status:in-progress` from the docs-change issue. Create no stories or tasks.
+
+Clarification body:
+
+```markdown
+Documentation questions that block planning of #<docs-change>. When all are resolved in my_docs, the task planner closes this issue and plans.
+
+### 1. <short title>
+**Pages:** [<page>.md#<section>](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md#<section>)
+**Question:** what is unclear or contradictory.
+**Options:** 1. ... — consequence; 2. ... — consequence
+**Recommendation:** option N, because ...
+```
+
+## 4b. Everything Is Clear
+
+1. If a clarification issue exists: close it, remove `blocked` from the docs-change issue.
+2. Create stories and tasks (section 5).
+3. Remove `status:in-progress` and close the docs-change issue. No summary comment: stories link to it in `Source`.
+
+## 5. Stories and Tasks
 
 **Story** — `type:story` + `status:draft`; one feature flag. Body:
 
@@ -72,11 +93,10 @@ Nothing to do: report that and stop.
 
 **Tasks** — sub-issues of the story (`gh api -X POST $R/issues/<story>/sub_issues -F sub_issue_id=<task .id>`), each `status:draft`:
 
-- **One layer per task.** Backend (`type:feature`, title starts with `Backend:`) — service, API, tests. Web (`type:feature`, title starts with `Web:`) — screen, client, e2e; blocked by its backend task. A task with no user interface (rights check, audit log) is backend only.
-- **Migration is its own task** — `type:migration`, body is the expand–contract plan with rollback; the backend tasks that use the tables are blocked by it.
+- **One layer per task.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
+- **Migration is its own task** — `type:migration`, body is the expand–contract plan with rollback; the backend tasks that use it are blocked by it.
 - **Chore** — `type:chore` for work without behaviour (skeleton, CI, flags).
-- **At most 5 acceptance criteria.** More → split the task.
-- **Every criterion traces to the documentation** with a link to the page and section. Nothing invented: behaviour missing from `docs/` is a `docs-request`, not a criterion.
+- **At most 5 acceptance criteria**, each linked to the documentation. More → split the task.
 
 Task body:
 
@@ -89,40 +109,14 @@ Story: #<story>
 Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md)
 ```
 
-**Blockers** — every dependency between issues is a native GitHub dependency plus the `blocked` label; no "Blocked by" lines in text:
-
-```bash
-gh api -X POST "$R/issues/<blocked>/dependencies/blocked_by" -F issue_id=<blocker .id, not number>
-gh api -X POST "$R/issues/<blocked>/labels" -f "labels[]=blocked"
-```
-
-Only an issue can block an issue. No milestones.
-
-## 5. docs-request
-
-`type:docs-request` — a documentation change for the owner and the product agent in my_docs. Body:
-
-```markdown
-## What to change
-Pages and sections in my_docs (crew_system topic) and the change needed.
-## Why
-The gap or conflict found, with links to the synced pages.
-## Proposed resolution
-What the planner recommends; options if there is a real choice.
-## Plan after
-What the planner will plan when this change arrives (pages, story or flag).
-## Source
-#<docs-change issue>
-```
-
-Existing tasks that cannot proceed without it (rare: normally there are none, because unclear parts are not planned) get it as a native blocker.
+**Blockers** between tasks — native dependency plus `blocked` (see `CLAUDE.md`). No "blocked by" lines in text.
 
 ## Rules
 
 - Never edit `docs/`, never set `status:ready`, never write code.
-- No development task while its part of the documentation has an open question.
-- A large change may produce several stories, one per feature flag.
+- No implementation task while any question of the change is open.
+- No comments with summaries or history; issue bodies hold the current state.
 
 ## Result
 
-Report per issue: stories, tasks and docs-requests created, updated or closed; questions asked; issues closed or left waiting.
+Report: the docs-change issue reviewed; questions open (count) or stories and tasks created.

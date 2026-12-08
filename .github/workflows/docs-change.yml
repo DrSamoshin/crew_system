@@ -1,12 +1,21 @@
-# Opens a type:docs-change issue for the task planner on every docs-sync commit.
-# While an open docs-change issue is not claimed (no status:in-progress), later syncs update it instead of opening a new one.
-# Plain code, no Claude: the task planner works the issue in the daily cycle.
+# Keeps one open type:docs-change issue for the task planner.
+# - A docs-sync commit with no open docs-change issue opens one.
+# - A docs-sync commit while one is open updates it (head, page list) and adds docs-updated,
+#   so the planner reviews it again, even if it is claimed or blocked.
+# - Manual run with full=true describes the whole docs/ (base: empty tree), for the first planning.
+# Plain code, no Claude.
 name: docs-change
 
 on:
   push:
     branches: [main]
     paths: ["docs/**"]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Plan the whole docs/ (base = empty tree)"
+        type: boolean
+        default: true
 
 concurrency:
   group: docs-change
@@ -24,6 +33,7 @@ jobs:
       REPO: ${{ github.repository }}
       BEFORE: ${{ github.event.before }}
       HEAD_SHA: ${{ github.sha }}
+      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,43 +42,49 @@ jobs:
       - name: Open or update the docs-change issue
         run: |
           set -euo pipefail
+          EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
-          # Open, unclaimed docs-change issue, opened by this workflow (not by the owner).
-          existing=$(gh api "repos/$REPO/issues?labels=type:docs-change&state=open&per_page=100" \
-            --jq '[.[] | select(.pull_request == null and ([.labels[].name] | index("status:in-progress") | not)
-                   and (.body // "" | contains("<!-- docs-change:auto -->")))] | first | .number // empty')
+          existing=$(gh api "repos/$REPO/issues?labels=type:docs-change&state=open&sort=created&direction=asc&per_page=100" \
+            --jq '[.[] | select(.pull_request == null)] | first | .number // empty')
 
-          base="$BEFORE"
-          if [ -n "$existing" ]; then
+          if [ "$FULL" = "true" ]; then
+            base=$EMPTY_TREE
+          elif [ -n "$existing" ]; then
             base=$(gh api "repos/$REPO/issues/$existing" --jq '.body' | sed -n 's/^Base: `\([0-9a-f]*\)`.*/\1/p' | head -1)
+          else
+            base="$BEFORE"
           fi
 
           pages=$(git diff --name-status "$base" "$HEAD_SHA" -- docs/ | awk '{
             s = $1 == "A" ? "added" : $1 == "D" ? "deleted" : $1 ~ /^R/ ? "renamed" : "changed";
             print "- " s ": `" $NF "`" }')
           count=$(printf '%s\n' "$pages" | grep -c . || true)
-          subject=$(git log -1 --format=%s "$HEAD_SHA")
+          if [ "$base" = "$EMPTY_TREE" ]; then
+            compare="whole documentation"
+          else
+            compare="https://github.com/$REPO/compare/$base...$HEAD_SHA"
+          fi
 
           body=$(cat <<MD
-          <!-- docs-change:auto -->
-          Documentation in \`docs/\` changed (synced from my_docs). Work for the task planner: plan stories and tasks, ask the owner in comments with \`needs-owner\`, close with links to what was created.
+          Documentation in \`docs/\` changed. Work for the task planner.
 
           Base: \`$base\`
           Head: \`$HEAD_SHA\`
-          Compare: https://github.com/$REPO/compare/$base...$HEAD_SHA
+          Compare: $compare
 
           ## Changed pages ($count)
           $pages
           MD
           )
-          body=$(printf '%s\n' "$body" | sed 's/^          //')
 
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$REPO/issues/$existing" -f body="$body" >/dev/null
-            gh api "repos/$REPO/issues/$existing/comments" -f body="New sync: $subject (\`${HEAD_SHA::7}\`). Head and page list updated." >/dev/null
+            gh api -X POST "repos/$REPO/issues/$existing/labels" -f "labels[]=docs-updated" >/dev/null
             echo "Updated issue #$existing"
           else
-            num=$(gh api "repos/$REPO/issues" -f title="Docs change: ${subject#docs: sync from }" -f body="$body" \
+            title="Docs change: ${HEAD_SHA::7}"
+            [ "$base" = "$EMPTY_TREE" ] && title="Docs change: whole documentation"
+            num=$(gh api "repos/$REPO/issues" -f title="$title" -f body="$body" \
               -f "labels[]=type:docs-change" --jq .number)
             echo "Opened issue #$num"
           fi

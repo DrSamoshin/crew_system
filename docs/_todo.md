@@ -6,11 +6,17 @@ sources: []
 related: [_index.md, first-feature.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-07
+updated: 2026-12-08
 stable: false
 ---
 
 # Open Ideas & Tasks
+
+## Questions from development
+
+Documentation questions found during planning are kept in the code repository, not here:
+[open clarification issues](https://github.com/DrSamoshin/crew_system/issues?q=is%3Aissue+is%3Aopen+label%3Atype%3Aclarification).
+They are answered by editing this topic; the task planner removes answered questions from the issue.
 
 ## Open decisions
 

@@ -24,3 +24,22 @@ WHERE er.employee_id = @employee_id
   AND r.org_id = @org_id
   AND er.starts_on <= @day
   AND (er.ends_on IS NULL OR er.ends_on >= @day);
+
+-- name: MyEmployeeOrganisations :many
+-- The active organisations where the user is an employee, with the names of their roles valid on
+-- the day there (one row per role; a role name is null when they hold none that day).
+SELECT o.id, o.name, e.id AS employee_id, r.name AS role_name
+FROM employees e
+JOIN organisations o ON o.id = e.org_id
+LEFT JOIN employee_roles er ON er.employee_id = e.id
+  AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+LEFT JOIN roles r ON r.id = er.role_id
+WHERE e.user_id = @user_id AND o.is_active
+ORDER BY o.name, o.id, r.name;
+
+-- name: SearchOrganisations :many
+-- Every organisation of the platform whose name contains the search, active or not.
+SELECT id, name, is_active
+FROM organisations
+WHERE @search::text = '' OR name ILIKE '%' || @search::text || '%' ESCAPE '\'
+ORDER BY name, id;

@@ -1,0 +1,72 @@
+package server
+
+import (
+	"bytes"
+	"net/http"
+	"slices"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+)
+
+// ListMyOrganisations lists the organisations the user may enter.
+func (s *Server) ListMyOrganisations(w http.ResponseWriter, r *http.Request,
+	params api.ListMyOrganisationsParams) {
+	subject := s.subject(w, r, pgtype.UUID{})
+	if subject == nil {
+		return
+	}
+	search := ""
+	if params.Search != nil {
+		search = *params.Search
+	}
+	mine, err := access.MyOrganisations(r.Context(), s.orgs.Pool, subject, search, s.orgs.Now().UTC())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.MyOrganisations{Platform: mine.Platform, Organisations: []api.MyOrganisation{}}
+	for _, o := range mine.List {
+		out.Organisations = append(out.Organisations, api.MyOrganisation{
+			Id: o.ID.Bytes, Name: o.Name, Active: o.Active, Employee: o.Employee, Roles: o.Roles,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetMyAccess answers the user's effective rights in the organisation of the path.
+func (s *Server) GetMyAccess(w http.ResponseWriter, r *http.Request, orgID openapi_types.UUID) {
+	subject := s.subject(w, r, pgtype.UUID{Bytes: orgID, Valid: true})
+	if subject == nil {
+		return
+	}
+	eff := subject.Effective()
+	if !subject.EmployeeID.Valid && len(eff.Org) == 0 {
+		// Neither an employee nor a platform role that reaches it: not disclosed.
+		notFound(w, r)
+		return
+	}
+	out := api.MyAccess{Rights: []api.EffectiveRight{}, Points: []api.PointRights{}}
+	if subject.EmployeeID.Valid {
+		id := openapi_types.UUID(subject.EmployeeID.Bytes)
+		out.EmployeeId = &id
+	}
+	for _, e := range eff.Org {
+		out.Rights = append(out.Rights, api.EffectiveRight{Right: string(e.Right),
+			ViaPlatformRole: e.ViaPlatformRole})
+	}
+	for point, rights := range eff.Points {
+		pr := api.PointRights{PointId: point.Bytes, Rights: []string{}}
+		for _, r := range rights {
+			pr.Rights = append(pr.Rights, string(r))
+		}
+		out.Points = append(out.Points, pr)
+	}
+	slices.SortFunc(out.Points, func(a, b api.PointRights) int {
+		return bytes.Compare(a.PointId[:], b.PointId[:])
+	})
+	writeJSON(w, http.StatusOK, out)
+}

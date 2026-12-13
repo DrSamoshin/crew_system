@@ -8,6 +8,64 @@ info:
     openapi-typescript generates from it. Health probes (/health/ready,
     /health/live) are infrastructure and are not part of this contract.
 paths:
+  /v1/me/organisations:
+    get:
+      operationId: listMyOrganisations
+      summary: The organisations the user may enter
+      description: >-
+        The active organisations where the user is an employee, each with their
+        roles valid today. A user whose platform role sees the platform's
+        organisations (platform.orgs.view) gets every organisation of the
+        platform, active or not, their own first. Empty for a user with neither.
+      security:
+        - bearer: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Part of an organisation's name
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The organisations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyOrganisations"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The feature is not released
+  /v1/orgs/{org_id}/me/access:
+    get:
+      operationId: getMyAccess
+      summary: What the user may do in the organisation
+      description: >-
+        The user's effective rights in the organisation, for the client to hide
+        what they cannot do; the check at the start of every operation still
+        decides. `edit` lists its `view` too. A deactivated organisation, or one
+        the user is not in and has no platform role for, is not found.
+      security:
+        - bearer: []
+      parameters:
+        - name: org_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The effective rights
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyAccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found
   /v1/platform/registration-invitations:
     get:
       operationId: listRegistrationInvitations
@@ -248,6 +306,80 @@ components:
           type: integer
           description: Seconds the access token is valid
           example: 3600
+    MyOrganisations:
+      type: object
+      required: [platform, organisations]
+      properties:
+        platform:
+          type: boolean
+          description: True when a platform role shows every organisation of the platform
+        organisations:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyOrganisation"
+    MyOrganisation:
+      type: object
+      required: [id, name, active, employee, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        active:
+          type: boolean
+        employee:
+          type: boolean
+          description: >-
+            The user is an employee there. False for a deactivated organisation,
+            which a platform role enters as the platform
+        roles:
+          type: array
+          description: The names of the user's roles valid today
+          items:
+            type: string
+    MyAccess:
+      type: object
+      required: [rights, points]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+          description: >-
+            The user's employee in the organisation. Absent when the user entered
+            only through a platform role: the client shows the bar that marks
+            somebody else's organisation
+        rights:
+          type: array
+          description: Rights that reach the whole organisation and every point of it
+          items:
+            $ref: "#/components/schemas/EffectiveRight"
+        points:
+          type: array
+          description: Rights of point roles, at the points they are held at
+          items:
+            $ref: "#/components/schemas/PointRights"
+    EffectiveRight:
+      type: object
+      required: [right, via_platform_role]
+      properties:
+        right:
+          type: string
+          example: org.staff.view
+        via_platform_role:
+          type: boolean
+          description: Only a platform role grants it
+    PointRights:
+      type: object
+      required: [point_id, rights]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        rights:
+          type: array
+          items:
+            type: string
     RegistrationInvitation:
       type: object
       required: [id, code, link, status, expires_at, created_at]

@@ -57,10 +57,11 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
 
 | Column | Type | Notes |
 |---|---|---|
+| `id` | `UUID PRIMARY KEY` | |
 | `role_id` | `UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE` | |
 | `right` | `VARCHAR(64) NOT NULL` | A constant, e.g. `point.shifts.edit` |
 
-`PRIMARY KEY (role_id, right)`.
+`UNIQUE (role_id, right)`.
 
 ### A right is a constant, not a table
 
@@ -83,11 +84,12 @@ has no employees.
 
 | Column | Type | Notes |
 |---|---|---|
+| `id` | `UUID PRIMARY KEY` | |
 | `user_id` | `UUID NOT NULL REFERENCES users(id)` | |
 | `role_id` | `UUID NOT NULL REFERENCES roles(id)` | A `platform` role |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- `PRIMARY KEY (user_id, role_id)`
+- `UNIQUE (user_id, role_id)`
 - **Base is written on a user's first sign-in.** The first Administrator is granted by a command in
   the binary, once, after the owner has signed in — see
   [deployment](../../deployment.md#one-time-setup); every later one is appointed by an administrator

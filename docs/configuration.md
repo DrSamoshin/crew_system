@@ -62,7 +62,7 @@ Acquiring rates are **not** here: they differ between businesses and are data â€
 ## Defaults live in the code
 
 **Every value has a default in the code, and configuration only overrides it.** Decided 2026-12-13.
-Locally and in an ephemeral environment the application runs with nothing configured except what
+Locally and in CI the application runs with nothing configured except what
 has no default.
 
 **Secrets and values tied to an environment have no default**: the database connection, the public
@@ -81,7 +81,7 @@ they came from Helm, Docker Compose or a file.
 | Environment | Ordinary values | Secrets |
 |---|---|---|
 | **Production** | `values-prod.yaml` in `crew_system_infra`, rendered by Helm into the pod's environment | Sealed Secrets in the same repository, encrypted with the cluster's key |
-| **Ephemeral, in CI** | The Docker Compose file in `crew_system`, with test values | Test values generated in CI; no real secret |
+| **CI** | The workflow of the pull request checks, with test values | Test values generated in CI; no real secret |
 | **Local** | `.env`, ignored by git, copied from `.env.example` | The same `.env` |
 
 - **`.env.example` in `crew_system` is the one list of variables**: each name, what it means and an

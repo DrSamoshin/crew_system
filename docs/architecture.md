@@ -130,8 +130,8 @@ not named here is a decision for the owner.
   organisation's rows, a wrong amount — live in SQL and in constraints, where a mock does not look
 - **Seeds are the data tests need to run.** They grow with the tests and may not be needed at all at
   first; many tests create their own data. For now they take the simplest form that works
-- **No end-to-end tests on real data, and no permanent environments.** Environments are ephemeral;
-  where they run and what tests run against them is part of deployment, see [_todo.md](_todo.md)
+- **No end-to-end tests and no ephemeral environments for now**, and no permanent environment besides
+  production. Where each check runs is in [deployment](deployment.md#before-merge)
 
 ## Code standards
 

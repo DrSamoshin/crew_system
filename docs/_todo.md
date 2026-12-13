@@ -35,8 +35,8 @@ They are answered by editing this topic; the task planner removes answered quest
 
 ## Research Needed
 
-- **A test sign-in provider for end-to-end tests** — real Google and Apple sign-in cannot run in an
-  ephemeral environment, so end-to-end tests need a stand-in. Settled with the quality gates — see
+- **A test sign-in provider for end-to-end tests** — later, with end-to-end tests: real Google and
+  Apple sign-in cannot run in CI, so they will need a stand-in — see
   [deployment](deployment.md#before-merge)
 - **Client applications** — the tablet at a point and the guest cabinet. The web for managers,
   owners and employees is described — see [web](web/_index.md)

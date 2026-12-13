@@ -59,12 +59,14 @@ accepts nothing but pull requests.
 On every pull request to `crew_system`:
 
 1. `make generate` — the code generated from the contract and the SQL — then the build
-2. Backend and web tests
-3. Migrations applied to an empty database, then seeds
-4. The image built, and end-to-end tests against an ephemeral environment in the runner — the
-   application and PostgreSQL in Docker
+2. Linters
+3. Unit tests, and integration tests against PostgreSQL in the runner
+4. Migrations applied to an empty database, then seeds
+5. Dependency audit and secret scanning
 
-A failure of any of them stops the merge.
+A failure of any of them stops the merge. Formatting and the guard on `docs/` run earlier, in the
+pre-commit hook of the agent's session; end-to-end tests and ephemeral environments are not built
+for now.
 
 ## After merge
 
@@ -113,7 +115,7 @@ while an issue labelled `deploy-blocked` is open:
 | Environment | What it is | Data |
 |---|---|---|
 | **Production** | The cluster above | Real |
-| **Ephemeral** | The application and PostgreSQL in Docker inside a CI run, removed with it | Seeds and test data only |
+| **CI** | PostgreSQL in the runner for the tests of a pull request, removed with the run | Seeds and test data only |
 | **Local** | The same Docker setup on a developer's machine | Seeds and test data only |
 
 **There is no staging.** Nothing is deployed anywhere between a pull request and production. How

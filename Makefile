@@ -10,13 +10,13 @@ VERSION      ?= dev
 
 generate: generate-backend generate-web
 
-# sqlc and oapi-codegen into backend/internal/gen/, then go mod tidy: go.mod and go.sum are
-# committed, and tidy changes them only when a task adds an import (CI regenerates them then).
+# sqlc and oapi-codegen into backend/internal/gen/. Generation writes only generated code: it never
+# touches go.mod or go.sum, so CI and the image build with exactly the committed go.sum. A task that
+# adds a Go dependency runs `go mod tidy` itself, and the pre-commit hook checks it did.
 generate-backend:
 	cd backend && go run $(SQLC) generate
 	mkdir -p backend/internal/gen/api
 	cd backend && go run $(OAPI_CODEGEN) -config oapi-codegen.yaml ../api/openapi.yaml
-	cd backend && go mod tidy
 
 # openapi-typescript into web/src/api/.
 generate-web: web/node_modules

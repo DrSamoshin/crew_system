@@ -12,7 +12,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
-- **Agents run nothing.** No build, tests or generators in a session: agents write code and tests by `docs/` and these rules, and CI runs everything. Generated code (`sqlc`, `oapi-codegen`, web types) is not committed; CI generates it with `make generate`.
+- **Agents run no checks.** In a session only `make generate`, `go mod tidy` and `npm install --ignore-scripts` are allowed: generation gives the interfaces and types to write against, the other two update lockfiles. Build, tests and linters run only in CI. Generated code (`sqlc`, `oapi-codegen`, web types) is never committed; lockfiles (`backend/go.sum`, `web/package-lock.json`) are, updated in the same commit as the dependency.
 
 ## Labels
 
@@ -92,9 +92,9 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Checks
 
-- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): formats staged files and refuses a commit that changes `docs/`. Never bypass it with `--no-verify`.
+- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
 - **Pull request** (CI): code generation, build, linters, unit and integration tests with a database, migrations and seeds, dependency audit, secret scanning.
-- Each check runs at one level only. No end-to-end tests for now.
+- A check is not repeated across pull request, merge and deploy. Pre-commit is the exception: it can be skipped and guarantees nothing, so it may repeat a pull request check to fail earlier. No end-to-end tests for now.
 
 ## Developer and CI
 

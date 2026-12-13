@@ -66,6 +66,131 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found
+  /v1/orgs/{org_id}/roles:
+    get:
+      operationId: listRoles
+      summary: The organisation's roles, Owner first
+      description: >-
+        Needs org.roles.view. Each role with its level, rights, default pay and
+        the number of employees holding it today (the UTC day).
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Role"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+    post:
+      operationId: createRole
+      summary: Creates a role of the organisation
+      description: >-
+        Needs org.roles.edit. The level is org or point and is fixed after
+        creation; device roles are not created yet. Every right must be in the
+        catalogue and not above the role's level (a point role holds only
+        point.* rights), and the author must hold every right of the role in
+        the organisation.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRole"
+      responses:
+        "201":
+          description: The role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing, the level is not org or
+            point, a right is unknown or above the level, or a pay is malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The author does not hold every right of the role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+        "409":
+          description: A role of that level already has the name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/roles/{role_id}:
+    put:
+      operationId: updateRole
+      summary: Changes a role's name, rights and default pay
+      description: >-
+        Needs org.roles.edit. The level does not change. New rights apply at
+        once to everybody holding the role; default pay changes nobody's
+        current pay. The rules of creating apply. Owner's rights are refused
+        any change.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/RoleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleChange"
+      responses:
+        "200":
+          description: The role as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Role"
+        "400":
+          description: As for creating
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The author does not hold every right of the role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not found — no such role in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: A role of that level already has the name, or Owner's rights would change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/platform/organisations:
     get:
       operationId: listPlatformOrganisations
@@ -644,6 +769,13 @@ components:
       schema:
         type: string
         format: uuid
+    RoleId:
+      name: role_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
     AccessToken:
       type: object
@@ -762,6 +894,63 @@ components:
           additionalProperties:
             type: object
             additionalProperties: true
+    Money:
+      type: string
+      pattern: "^[0-9]{1,8}(\\.[0-9]{1,2})?$"
+      description: An amount in the deployment's currency, up to two decimals
+      example: "1200.00"
+    Role:
+      type: object
+      required: [id, name, level, owner, rights, employees]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        level:
+          type: string
+          enum: [org, point]
+        owner:
+          type: boolean
+          description: The fixed Owner role, whose rights do not change
+        rights:
+          type: array
+          items:
+            type: string
+          description: Rights of the catalogue, sorted
+        default_salary:
+          $ref: "#/components/schemas/Money"
+        default_hourly_rate:
+          $ref: "#/components/schemas/Money"
+        employees:
+          type: integer
+          description: How many employees hold the role today
+    RoleChange:
+      type: object
+      required: [name, rights]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        rights:
+          type: array
+          items:
+            type: string
+        default_salary:
+          $ref: "#/components/schemas/Money"
+        default_hourly_rate:
+          $ref: "#/components/schemas/Money"
+    NewRole:
+      allOf:
+        - $ref: "#/components/schemas/RoleChange"
+        - type: object
+          required: [level]
+          properties:
+            level:
+              type: string
+              enum: [org, point]
     MyOrganisations:
       type: object
       required: [platform, organisations]

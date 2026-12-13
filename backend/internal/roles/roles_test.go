@@ -1,0 +1,290 @@
+package roles
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
+)
+
+var now = time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+
+const (
+	orgID   = "00000000-0000-0000-0000-00000000aa01"
+	otherID = "00000000-0000-0000-0000-00000000bb01"
+	owner   = "00000000-0000-0000-0000-0000000000c1" // holds Owner
+	manager = "00000000-0000-0000-0000-0000000000c2" // org.roles.edit, org.staff.view, point.shifts.edit
+	viewer  = "00000000-0000-0000-0000-0000000000c3" // org.roles.view only
+)
+
+func uuid(t *testing.T, s string) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := id.Scan(s); err != nil {
+		t.Fatalf("uuid %q: %v", s, err)
+	}
+	return id
+}
+
+// fixture: an organisation with Owner, Manager and Viewer roles, each held by one employee since
+// 2026-01-01, and another organisation with a role of its own. It returns the id of that role.
+func fixture(t *testing.T) (*pgxpool.Pool, pgtype.UUID) {
+	t.Helper()
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, o := range []string{orgID, otherID} {
+		exec(`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ($1, 'Org', now(), now())`, o)
+	}
+	role := func(org, name string, isOwner bool, rights []access.Right) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, is_owner, default_salary,
+			created_at, updated_at) VALUES (gen_random_uuid(), 'org', $1, $2, $3, 1500, now(), now())
+			RETURNING id::text`, org, name, isOwner).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rights {
+			exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`, id, string(r))
+		}
+		return id
+	}
+	give := func(user, roleID string) {
+		t.Helper()
+		exec(`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, user)
+		var empID string
+		if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, user_id, display_name, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, $2, 'E', now(), now()) RETURNING id::text`,
+			orgID, user).Scan(&empID); err != nil {
+			t.Fatal(err)
+		}
+		exec(`INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, '2026-01-01', now(), now())`, empID, roleID)
+	}
+	give(owner, role(orgID, "Owner", true, access.OwnerRights()))
+	give(manager, role(orgID, "Manager", false, []access.Right{access.OrgRolesEdit, access.OrgStaffView,
+		access.PointShiftsEdit}))
+	give(viewer, role(orgID, "Viewer", false, []access.Right{access.OrgRolesView}))
+	foreign := role(otherID, "Theirs", false, nil)
+	return pool, uuid(t, foreign)
+}
+
+func load(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
+	t.Helper()
+	s, err := access.Load(context.Background(), pool, uuid(t, user), uuid(t, orgID), now)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return s
+}
+
+func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return n
+}
+
+func TestList(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	list, err := List(ctx, pool, load(t, pool, viewer), now)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var names []string
+	for _, r := range list {
+		names = append(names, r.Name)
+	}
+	if want := []string{"Owner", "Manager", "Viewer"}; !slices.Equal(names, want) {
+		t.Fatalf("roles = %v, want %v (Owner first, then by name)", names, want)
+	}
+	if !list[0].Owner || len(list[0].Rights) != len(access.OwnerRights()) || list[0].Employees != 1 ||
+		list[0].DefaultSalary != "1500.00" || list[0].DefaultHourlyRate != "" || list[0].Level != LevelOrg {
+		t.Errorf("Owner = %+v", list[0])
+	}
+	if want := []access.Right{access.OrgRolesEdit, access.OrgStaffView, access.PointShiftsEdit}; !slices.Equal(list[1].Rights, want) {
+		t.Errorf("Manager rights = %v, want %v", list[1].Rights, want)
+	}
+	// Nobody holds a role on a day before the assignments start.
+	before, err := List(ctx, pool, load(t, pool, viewer), time.Date(2025, 12, 31, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before[0].Employees != 0 {
+		t.Errorf("employees before the assignments = %d, want 0", before[0].Employees)
+	}
+	if _, err := List(ctx, pool, load(t, pool, manager), now); err != nil {
+		t.Errorf("with org.roles.edit (edit includes view): %v", err)
+	}
+}
+
+func TestListNeedsTheRight(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, display_name, created_at, updated_at)
+		VALUES ('00000000-0000-0000-0000-0000000000c9', 'Admin-less', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-0000000000c9', 'E', now(), now())`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	none := load(t, pool, "00000000-0000-0000-0000-0000000000c9")
+	if _, err := List(ctx, pool, none, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("without org.roles.view: error %v, want %v", err, access.ErrNotFound)
+	}
+}
+
+func TestCreate(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, owner)
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: " Barista ",
+		Rights: []string{"point.shifts.view", "point.shifts.edit", "point.shifts.view"}, DefaultHourlyRate: "9.5"}, now)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if r.Name != "Barista" || r.Level != LevelPoint || r.Owner || r.Employees != 0 ||
+		r.DefaultHourlyRate != "9.50" || r.DefaultSalary != "" ||
+		!slices.Equal(r.Rights, []access.Right{access.PointShiftsEdit, access.PointShiftsView}) {
+		t.Errorf("created = %+v", r)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'createRole' AND org_id = $1
+		AND target_id = $2`, orgID, r.ID); n != 1 {
+		t.Error("the creation was not recorded")
+	}
+	// The same name at another level is another role; at the same level, in any case, it is taken.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "barista", Rights: []string{}}, now); err != nil {
+		t.Errorf("the name at the other level: %v", err)
+	}
+	if _, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "BARISTA", Rights: []string{}}, now); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("the name taken: error %v, want %v", err, ErrNameTaken)
+	}
+	// A role may carry no pay and no rights at all.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Accountant", Rights: []string{"org.payroll.view"}}, now); err != nil {
+		t.Errorf("an access-only role: %v", err)
+	}
+}
+
+func TestCreateValidates(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, owner)
+	for _, c := range []struct {
+		what  string
+		level string
+		d     Draft
+		want  error
+	}{
+		{"a device role", "device", Draft{Name: "Till"}, ErrLevel},
+		{"a platform role", "platform", Draft{Name: "Admin"}, ErrLevel},
+		{"no name", LevelOrg, Draft{Name: "  "}, ErrName},
+		{"a long name", LevelOrg, Draft{Name: strings.Repeat("a", 101)}, ErrName},
+		{"an unknown right", LevelOrg, Draft{Name: "A", Rights: []string{"org.stock.view"}}, ErrRight},
+		{"a platform right", LevelOrg, Draft{Name: "B", Rights: []string{"platform.orgs.view"}}, ErrRight},
+		{"an org right in a point role", LevelPoint, Draft{Name: "C", Rights: []string{"org.staff.view"}}, ErrRight},
+		{"a malformed salary", LevelOrg, Draft{Name: "D", DefaultSalary: "-5"}, ErrPay},
+		{"three decimals", LevelOrg, Draft{Name: "E", DefaultHourlyRate: "9.505"}, ErrPay},
+	} {
+		if _, err := Create(ctx, pool, s, c.level, c.d, now); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v, want %v", c.what, err, c.want)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM roles WHERE org_id = $1`, orgID); n != 3 {
+		t.Errorf("roles = %d, want the three of the fixture", n)
+	}
+}
+
+func TestNobodyAssemblesMoreThanTheyHold(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	m := load(t, pool, manager)
+	if _, err := Create(ctx, pool, m, LevelOrg, Draft{Name: "Payroll", Rights: []string{"org.payroll.view"}}, now); !errors.Is(err, ErrNotHeld) {
+		t.Errorf("a right the author lacks: error %v, want %v", err, ErrNotHeld)
+	}
+	// point.shifts.edit held in an org role reaches every point, and edit includes view.
+	if _, err := Create(ctx, pool, m, LevelPoint, Draft{Name: "Barista", Rights: []string{"point.shifts.view"}}, now); err != nil {
+		t.Errorf("a right the author holds: %v", err)
+	}
+	if _, err := Create(ctx, pool, load(t, pool, viewer), LevelOrg, Draft{Name: "X"}, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("without org.roles.edit: error %v, want %v", err, access.ErrNotFound)
+	}
+}
+
+func TestUpdate(t *testing.T) {
+	pool, foreign := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, owner)
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Barista", Rights: []string{"point.shifts.view"},
+		DefaultSalary: "1000"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := Update(ctx, pool, s, r.ID, Draft{Name: "Senior barista",
+		Rights: []string{"point.shifts.edit", "point.staff.view"}, DefaultHourlyRate: "10"}, now)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if u.Name != "Senior barista" || u.Level != LevelPoint || u.DefaultSalary != "" || u.DefaultHourlyRate != "10.00" ||
+		!slices.Equal(u.Rights, []access.Right{access.PointShiftsEdit, access.PointStaffView}) {
+		t.Errorf("updated = %+v", u)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'updateRole' AND target_id = $1
+		AND payload ? 'before' AND payload ? 'after'`, r.ID); n != 1 {
+		t.Error("the change was not recorded")
+	}
+	// The level is fixed: a point role takes no org right.
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Senior barista", Rights: []string{"org.staff.view"}}, now); !errors.Is(err, ErrRight) {
+		t.Errorf("an org right in a point role: error %v, want %v", err, ErrRight)
+	}
+	if _, err := Update(ctx, pool, s, foreign, Draft{Name: "Mine"}, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("a role of another organisation: error %v, want %v", err, access.ErrNotFound)
+	}
+	if _, err := Update(ctx, pool, load(t, pool, manager), r.ID, Draft{Name: "Senior barista",
+		Rights: []string{"point.payroll.view"}}, now); !errors.Is(err, ErrNotHeld) {
+		t.Errorf("a right the author lacks: error %v, want %v", err, ErrNotHeld)
+	}
+}
+
+func TestOwnersRightsDoNotChange(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, owner)
+	list, err := List(ctx, pool, s, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerRole := list[0]
+	all := make([]string, 0, len(ownerRole.Rights))
+	for _, r := range ownerRole.Rights {
+		all = append(all, string(r))
+	}
+	if _, err := Update(ctx, pool, s, ownerRole.ID, Draft{Name: "Owner", Rights: all[1:]}, now); !errors.Is(err, ErrOwnerRights) {
+		t.Errorf("removing a right of Owner: error %v, want %v", err, ErrOwnerRights)
+	}
+	// Its name and default pay change; the manager, who lacks most of its rights, may do it too.
+	u, err := Update(ctx, pool, load(t, pool, manager), ownerRole.ID, Draft{Name: "Founder", Rights: all,
+		DefaultSalary: "2000"}, now)
+	if err != nil {
+		t.Fatalf("renaming Owner: %v", err)
+	}
+	if !u.Owner || u.Name != "Founder" || u.DefaultSalary != "2000.00" || len(u.Rights) != len(all) {
+		t.Errorf("Owner after = %+v", u)
+	}
+}

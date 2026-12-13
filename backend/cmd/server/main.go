@@ -81,6 +81,9 @@ func run() error {
 			if flags.PlatformAdmin {
 				api.WithPlatformAdmin()
 			}
+			if flags.Roles {
+				api.WithRoles()
+			}
 		}
 	}
 

@@ -68,11 +68,16 @@ func run() error {
 
 	api := server.New(database.NewHealth(pool), version)
 	if flags := feature.Production(); flags.SignIn {
-		h, err := newSignIn(ctx, pool)
+		h, tokens, signInCfg, err := newSignIn(ctx, pool)
 		if err != nil {
 			return err
 		}
 		api.WithSignIn(h)
+		// The organisation endpoints need a signed-in user, so they come with sign-in.
+		if flags.Orgs {
+			api.WithOrgs(&server.Orgs{Pool: pool, Tokens: tokens, PublicURL: signInCfg.PublicURL,
+				RegistrationTTL: cfg.RegistrationInvitationTTL})
+		}
 	}
 
 	srv := &http.Server{

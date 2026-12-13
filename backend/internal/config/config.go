@@ -6,7 +6,9 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"time"
 )
 
 // Config is the configuration of one process.
@@ -15,7 +17,13 @@ type Config struct {
 	DatabaseURL string
 	// HTTPAddr is the address the server listens on.
 	HTTPAddr string
+	// RegistrationInvitationTTL is how long an invitation to register an organisation is valid.
+	RegistrationInvitationTTL time.Duration
 }
+
+// DefaultRegistrationInvitationTTL is 14 days: a single-use link with nobody bound to it, so a
+// short life is what limits a leak.
+const DefaultRegistrationInvitationTTL = 14 * 24 * time.Hour
 
 // DefaultHTTPAddr is the listen address when HTTP_ADDR is not set.
 const DefaultHTTPAddr = ":8080"
@@ -28,9 +36,18 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		DatabaseURL: getenv("DATABASE_URL"),
 		HTTPAddr:    DefaultHTTPAddr,
+
+		RegistrationInvitationTTL: DefaultRegistrationInvitationTTL,
 	}
 	if v := getenv("HTTP_ADDR"); v != "" {
 		cfg.HTTPAddr = v
+	}
+	if v := getenv("REGISTRATION_INVITATION_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return Config{}, fmt.Errorf("REGISTRATION_INVITATION_TTL: %q is not a positive duration", v)
+		}
+		cfg.RegistrationInvitationTTL = d
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, ErrNoDatabaseURL

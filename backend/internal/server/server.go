@@ -22,6 +22,7 @@ type Server struct {
 	db      Pinger
 	version string
 	signIn  SignIn
+	orgs    *Orgs
 }
 
 var _ api.ServerInterface = (*Server)(nil)

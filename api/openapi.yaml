@@ -8,6 +8,72 @@ info:
     openapi-typescript generates from it. Health probes (/health/ready,
     /health/live) are infrastructure and are not part of this contract.
 paths:
+  /v1/platform/registration-invitations:
+    get:
+      operationId: listRegistrationInvitations
+      summary: Every invitation to register an organisation, with its status
+      description: Needs platform.orgs.edit. Newest first.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The invitations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RegistrationInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
+    post:
+      operationId: createRegistrationInvitation
+      summary: Creates an invitation to register an organisation
+      description: >-
+        Needs platform.orgs.edit. Valid for 14 days by default (configuration).
+        The link is `/register/{code}` on the service's public address.
+      security:
+        - bearer: []
+      responses:
+        "201":
+          description: The new invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
+  /v1/platform/registration-invitations/{invitation_id}/revoke:
+    post:
+      operationId: revokeRegistrationInvitation
+      summary: Revokes a valid invitation; the row stays
+      description: Needs platform.orgs.edit.
+      security:
+        - bearer: []
+      parameters:
+        - name: invitation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such invitation, no right, or the feature is not released
+        "409":
+          description: The invitation is used, expired or already revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/version:
     get:
       operationId: getVersion
@@ -146,6 +212,19 @@ paths:
         "404":
           description: Unknown provider, or sign-in is not released
 components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The access token from the refresh endpoint, kept in the page's memory
+  responses:
+    Unauthorized:
+      description: No access token, or an invalid or expired one — refresh or sign in again
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   parameters:
     Provider:
       name: provider
@@ -169,6 +248,41 @@ components:
           type: integer
           description: Seconds the access token is valid
           example: 3600
+    RegistrationInvitation:
+      type: object
+      required: [id, code, link, status, expires_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: K7Q2M9XW4H
+        link:
+          type: string
+          description: The link to share, on the service's public address
+          example: https://crew.example/register/K7Q2M9XW4H
+        status:
+          type: string
+          enum: [valid, used, expired, revoked]
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        organisation:
+          $ref: "#/components/schemas/OrganisationRef"
+    OrganisationRef:
+      type: object
+      description: The organisation a used invitation created
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     Error:
       type: object
       required: [error]

@@ -41,6 +41,24 @@ const Roles = false
 // Declared false 2026-12-13.
 const Staff = false
 
+// Shifts is the shifts flag: managers arranging employees on a point's days, with defaults from the
+// point's hours, and recording what actually happened. Story #129. Declared false 2026-12-13.
+const Shifts = false
+
+// Payroll is the payroll flag: each employee's monthly payroll in three parts charged to points,
+// the organisation's payroll and each point's labour with shared costs distributed by working days,
+// and the CSV export. Story #140. Declared false 2026-12-13.
+const Payroll = false
+
+// Absences is the absences flag: paid and unpaid vacation and sick leave, dates by absences.edit
+// and money by payroll.edit, the vacation balance and the suggested amount. Story #149. Declared
+// false 2026-12-13.
+const Absences = false
+
+// Calendar is the calendar flag: an employee's calendar and My calendar (salary days, shifts,
+// absences and events) and the events managers create in it. Story #159. Declared false 2026-12-13.
+const Calendar = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -50,6 +68,10 @@ type Flags struct {
 	Settings      bool
 	Roles         bool
 	Staff         bool
+	Shifts        bool
+	Payroll       bool
+	Absences      bool
+	Calendar      bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -62,5 +84,9 @@ func Production() Flags {
 		Settings:      Settings,
 		Roles:         Roles,
 		Staff:         Staff,
+		Shifts:        Shifts,
+		Payroll:       Payroll,
+		Absences:      Absences,
+		Calendar:      Calendar,
 	}
 }

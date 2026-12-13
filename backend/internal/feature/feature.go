@@ -24,11 +24,16 @@ const Orgs = false
 // 2026-12-13.
 const PlatformAdmin = false
 
+// Points is the points flag: points with a timezone, an opening date and opening hours that have a
+// history, and closing them. Story #100. Declared false 2026-12-13.
+const Points = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
 	Orgs          bool
 	PlatformAdmin bool
+	Points        bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -37,5 +42,6 @@ func Production() Flags {
 		SignIn:        SignIn,
 		Orgs:          Orgs,
 		PlatformAdmin: PlatformAdmin,
+		Points:        Points,
 	}
 }

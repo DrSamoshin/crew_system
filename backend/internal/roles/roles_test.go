@@ -82,7 +82,7 @@ func fixture(t *testing.T) (*pgxpool.Pool, pgtype.UUID) {
 	return pool, uuid(t, foreign)
 }
 
-func load(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
+func subject(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
 	t.Helper()
 	s, err := access.Load(context.Background(), pool, uuid(t, user), uuid(t, orgID), now)
 	if err != nil {
@@ -103,7 +103,7 @@ func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 func TestList(t *testing.T) {
 	pool, _ := fixture(t)
 	ctx := context.Background()
-	list, err := List(ctx, pool, load(t, pool, viewer), now)
+	list, err := List(ctx, pool, subject(t, pool, viewer), now)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -122,14 +122,14 @@ func TestList(t *testing.T) {
 		t.Errorf("Manager rights = %v, want %v", list[1].Rights, want)
 	}
 	// Nobody holds a role on a day before the assignments start.
-	before, err := List(ctx, pool, load(t, pool, viewer), time.Date(2025, 12, 31, 12, 0, 0, 0, time.UTC))
+	before, err := List(ctx, pool, subject(t, pool, viewer), time.Date(2025, 12, 31, 12, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if before[0].Employees != 0 {
 		t.Errorf("employees before the assignments = %d, want 0", before[0].Employees)
 	}
-	if _, err := List(ctx, pool, load(t, pool, manager), now); err != nil {
+	if _, err := List(ctx, pool, subject(t, pool, manager), now); err != nil {
 		t.Errorf("with org.roles.edit (edit includes view): %v", err)
 	}
 }
@@ -145,7 +145,7 @@ func TestListNeedsTheRight(t *testing.T) {
 		VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-0000000000c9', 'E', now(), now())`, orgID); err != nil {
 		t.Fatal(err)
 	}
-	none := load(t, pool, "00000000-0000-0000-0000-0000000000c9")
+	none := subject(t, pool, "00000000-0000-0000-0000-0000000000c9")
 	if _, err := List(ctx, pool, none, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.roles.view: error %v, want %v", err, access.ErrNotFound)
 	}
@@ -154,7 +154,7 @@ func TestListNeedsTheRight(t *testing.T) {
 func TestCreate(t *testing.T) {
 	pool, _ := fixture(t)
 	ctx := context.Background()
-	s := load(t, pool, owner)
+	s := subject(t, pool, owner)
 	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: " Barista ",
 		Rights: []string{"point.shifts.view", "point.shifts.edit", "point.shifts.view"}, DefaultHourlyRate: "9.5"}, now)
 	if err != nil {
@@ -185,7 +185,7 @@ func TestCreate(t *testing.T) {
 func TestCreateValidates(t *testing.T) {
 	pool, _ := fixture(t)
 	ctx := context.Background()
-	s := load(t, pool, owner)
+	s := subject(t, pool, owner)
 	for _, c := range []struct {
 		what  string
 		level string
@@ -214,7 +214,7 @@ func TestCreateValidates(t *testing.T) {
 func TestNobodyAssemblesMoreThanTheyHold(t *testing.T) {
 	pool, _ := fixture(t)
 	ctx := context.Background()
-	m := load(t, pool, manager)
+	m := subject(t, pool, manager)
 	if _, err := Create(ctx, pool, m, LevelOrg, Draft{Name: "Payroll", Rights: []string{"org.payroll.view"}}, now); !errors.Is(err, ErrNotHeld) {
 		t.Errorf("a right the author lacks: error %v, want %v", err, ErrNotHeld)
 	}
@@ -222,7 +222,7 @@ func TestNobodyAssemblesMoreThanTheyHold(t *testing.T) {
 	if _, err := Create(ctx, pool, m, LevelPoint, Draft{Name: "Barista", Rights: []string{"point.shifts.view"}}, now); err != nil {
 		t.Errorf("a right the author holds: %v", err)
 	}
-	if _, err := Create(ctx, pool, load(t, pool, viewer), LevelOrg, Draft{Name: "X"}, now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Create(ctx, pool, subject(t, pool, viewer), LevelOrg, Draft{Name: "X"}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.roles.edit: error %v, want %v", err, access.ErrNotFound)
 	}
 }
@@ -230,7 +230,7 @@ func TestNobodyAssemblesMoreThanTheyHold(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	pool, foreign := fixture(t)
 	ctx := context.Background()
-	s := load(t, pool, owner)
+	s := subject(t, pool, owner)
 	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Barista", Rights: []string{"point.shifts.view"},
 		DefaultSalary: "1000"}, now)
 	if err != nil {
@@ -256,7 +256,7 @@ func TestUpdate(t *testing.T) {
 	if _, err := Update(ctx, pool, s, foreign, Draft{Name: "Mine"}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a role of another organisation: error %v, want %v", err, access.ErrNotFound)
 	}
-	if _, err := Update(ctx, pool, load(t, pool, manager), r.ID, Draft{Name: "Senior barista",
+	if _, err := Update(ctx, pool, subject(t, pool, manager), r.ID, Draft{Name: "Senior barista",
 		Rights: []string{"point.payroll.view"}}, now); !errors.Is(err, ErrNotHeld) {
 		t.Errorf("a right the author lacks: error %v, want %v", err, ErrNotHeld)
 	}
@@ -265,7 +265,7 @@ func TestUpdate(t *testing.T) {
 func TestOwnersRightsDoNotChange(t *testing.T) {
 	pool, _ := fixture(t)
 	ctx := context.Background()
-	s := load(t, pool, owner)
+	s := subject(t, pool, owner)
 	list, err := List(ctx, pool, s, now)
 	if err != nil {
 		t.Fatal(err)
@@ -279,7 +279,7 @@ func TestOwnersRightsDoNotChange(t *testing.T) {
 		t.Errorf("removing a right of Owner: error %v, want %v", err, ErrOwnerRights)
 	}
 	// Its name and default pay change; the manager, who lacks most of its rights, may do it too.
-	u, err := Update(ctx, pool, load(t, pool, manager), ownerRole.ID, Draft{Name: "Founder", Rights: all,
+	u, err := Update(ctx, pool, subject(t, pool, manager), ownerRole.ID, Draft{Name: "Founder", Rights: all,
 		DefaultSalary: "2000"}, now)
 	if err != nil {
 		t.Fatalf("renaming Owner: %v", err)

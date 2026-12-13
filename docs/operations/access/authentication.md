@@ -42,6 +42,32 @@ The refresh token — **30 days** by default, renewed with every use — is an `
 site can send it. The web and the API share one host, so the cookie needs nothing more. Decided
 2026-12-13.
 
+### The sign-in flow
+
+**A server-side authorization-code flow**, as crew does it. Decided 2026-12-13.
+
+1. `GET /v1/auth/{provider}` (`google` or `apple`) redirects the browser to the provider, with a
+   **signed `state`**, a **PKCE** challenge and an OIDC **`nonce`**
+2. The provider returns to `/v1/auth/{provider}/callback` — `GET` for Google, a cross-site `POST`
+   (`form_post`) for Apple. The server checks the `state`, exchanges the code with the PKCE verifier,
+   verifies the ID token against the provider's keys and its `nonce`, finds or creates the user,
+   sets the refresh cookie and redirects to `/` — or to the invitation or registration page the
+   sign-in started from
+3. The page asks the refresh endpoint for its first access token. **The refresh endpoint is the only
+   place an access token is issued**; no token ever travels in a URL
+
+- **The `state` is signed, not stored in a cookie**: an HMAC over the provider, the page to return to,
+  a random value and the time, valid **10 minutes**. The PKCE verifier and the `nonce` are derived
+  from it with the same key, so the callback recomputes them and nothing is stored between the two
+  requests. A signed value survives Apple's
+  cross-site `POST`, which a `SameSite=Strict` cookie would not; nothing has to be relaxed to
+  `SameSite=None`. The signing key is required configuration with no default
+- **PKCE and `nonce`** are used with both providers — crew used neither
+- **An email counts only when the provider says it is verified.** It is never used to match a user —
+  see [users](users.md)
+- **Apple sends the person's name only on the first sign-in.** It is read then and stored on the user;
+  crew lost it
+
 ## A point device
 
 A tablet at a counter is shared, and several people pass through it in a day. Asking each of them to

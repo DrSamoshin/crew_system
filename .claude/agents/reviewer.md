@@ -34,7 +34,7 @@ Look for departures from the documentation and the rules:
 4. **Migrations** — follow the approved `type:migration` plan and stay backward compatible.
 5. **Security** — no secrets or personal data leaked, no unsafe handling of money.
 6. **Documentation** — the change matches `docs/`; never suggest changing `docs/`.
-7. **Escalation list** (`CLAUDE.md`) — say if the change touches it.
+7. **Escalation list** (`CLAUDE.md`) — say if the change touches it beyond what the task describes.
 
 Naming, small refactoring and readability may be listed as minor. Style is the linters' job in CI.
 Generated code is not in the repository; do not ask for it.

@@ -3,7 +3,7 @@ title: A Point's Schedule
 type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
-related: [_index.md, staff.md, calendar.md, onboarding.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md]
+related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md]
 updated: 2026-12-13
 stable: false
 ---

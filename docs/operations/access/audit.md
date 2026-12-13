@@ -31,25 +31,26 @@ changes something; reads are not recorded, except an administrator's reading of 
   something fails between the two
 - **Commands outside the API are recorded too**: the command that grants the first administrator is
   a system action — see [deployment](../../deployment.md#one-time-setup)
+- **Signing in, signing out and accepting an invitation are recorded**; a first sign-in also records
+  the user it creates. **Refreshing a token is not**: it changes no data of the business and would be
+  a record per person per hour. Decided 2026-12-13
 
 ## `audit_records`
+
+**A column only for what the log is searched by** — organisation, who acted, action, target, period;
+everything else about an event is in the payload. Decided 2026-12-13, so the log depends on no other
+table but organisations and users, and a new detail needs no migration.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `occurred_at` | `TIMESTAMPTZ NOT NULL` | |
-| `actor_kind` | `VARCHAR(10) NOT NULL` | `user`, `device` or `system` |
-| `user_id` | `UUID REFERENCES users(id)` | Set when a user acted |
-| `device_id` | `UUID REFERENCES devices(id)` | Set when a device acted |
-| `employee_id` | `UUID REFERENCES employees(id)` | The employee the user acted as, when acting in an organisation |
 | `org_id` | `UUID REFERENCES organisations(id)` | The organisation acted in; null for platform actions |
-| `point_id` | `UUID REFERENCES points(id)` | The point acted at, when there is one |
-| `via_platform_role` | `BOOLEAN NOT NULL DEFAULT false` | The right came from a platform role — an administrator acting inside an organisation |
+| `user_id` | `UUID REFERENCES users(id)` | Set when a user acted |
 | `action` | `VARCHAR(100) NOT NULL` | The `operationId`, or the name of a system command |
-| `target_type` | `VARCHAR(50)` | The table of the row changed |
-| `target_id` | `UUID` | The row changed |
-| `payload` | `JSONB NOT NULL` | See below |
-| `request_id` | `VARCHAR(64)` | Ties the record to the request's logs |
+| `target_type` | `VARCHAR(50)` | The table of the row the operation is about |
+| `target_id` | `UUID` | That row |
+| `payload` | `JSONB NOT NULL` | Everything else — see below |
 
 - **Append-only, enforced by the database.** A trigger created by a migration refuses `UPDATE`,
   `DELETE` and `TRUNCATE` on this table, whoever sends them. Privileges could not do it: the
@@ -58,8 +59,9 @@ changes something; reads are not recorded, except an administrator's reading of 
   owner approves. Decided 2026-12-13
 - **No `updated_at`.** A record is never changed, which is the one exception to the convention of
   the schema — see [schema](../schema.md#conventions)
-- **References are kept, not cascaded.** Users, employees, devices, organisations and points are
-  deactivated rather than deleted, so a record always points at something
+- **Two references only, never cascaded**: organisations and users are never deleted, so a record
+  always points at something. Employees, points and devices appear by id in the payload, with no
+  reference — devices are not built yet, and the log needs no migration when they are
 
 ### The payload
 
@@ -67,12 +69,30 @@ One JSONB field, so the log's schema does not change with every operation:
 
 ```json
 {
-  "request": { "hourly_rate": "9.50" },
-  "before":  { "hourly_rate": "8.00" },
-  "after":   { "hourly_rate": "9.50" }
+  "actor": { "kind": "user", "employee_id": "c4e9…", "via_platform_role": false },
+  "point_id": null,
+  "request_id": "01JF…",
+  "request": { "hourly_rate": "9.50", "from": "2026-12-01" },
+  "before": {
+    "employee_roles/7f3a…": { "ends_on": null }
+  },
+  "after": {
+    "employee_roles/7f3a…": { "ends_on": "2026-11-30" },
+    "employee_roles/b21c…": { "hourly_rate": "9.50", "starts_on": "2026-12-01" }
+  }
 }
 ```
 
+**One operation is one record**, however many rows it changes — accepting a registration
+invitation creates five, copying a week creates many assignments. `before` and `after` are keyed by
+`<table>/<id>` for every row changed, and the record's `target` is the row the operation is about.
+Decided 2026-12-13.
+
+- **`actor`** — `kind` is `user`, `device` or `system`; for a user, the employee they acted as and
+  whether the right came from a platform role (an administrator inside somebody else's
+  organisation); for a device, its id
+- **`point_id`** — the point acted at, when there is one; **`request_id`** — ties the record to the
+  request's logs
 - **`request`** — the body of the request: what was asked for
 - **`before` and `after`** — the fields that changed, with their old and new values, whenever an
   existing row changes. A created row has only `after`, a deleted one only `before`

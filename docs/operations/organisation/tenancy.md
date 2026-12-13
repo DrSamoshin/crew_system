@@ -34,5 +34,5 @@ Isolation is a predicate on every query, not a screen that hides what it has alr
 
 How the product charges for itself — recorded in [_todo.md](../../_todo.md). Registering an
 organisation is by invitation from the platform — see
-[registration_invitations](../access/memberships.md#registration_invitations) — and what a new owner
-does first is in [first steps](../../web/onboarding.md).
+[registration_invitations](../access/memberships.md#registration_invitations) ; what a new owner is guided
+through first is left for later.

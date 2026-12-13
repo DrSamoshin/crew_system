@@ -3,7 +3,7 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, onboarding.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md]
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -20,7 +20,7 @@ these rules. Decided 2026-12-13.
 |---|---|---|
 | 1 | Sign-in, an employee's invitation, registering an organisation | [sign-in](sign-in.md) |
 | 2 | Choosing an organisation | [sign-in](sign-in.md#choosing-an-organisation) |
-| 3 | First steps of a new owner | [onboarding](onboarding.md) |
+| 3 | First steps of a new owner — removed on 2026-12-13, to be thought through later | [_todo](../_todo.md) |
 | 4 | Points | [organisation](organisation.md#points) |
 | 5 | Settings | [organisation](organisation.md#settings) |
 | 6 | Roles | [organisation](organisation.md#roles) |

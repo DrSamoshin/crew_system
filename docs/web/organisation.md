@@ -3,7 +3,7 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [_index.md, onboarding.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md]
+related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -27,7 +27,8 @@ Screens 4 to 6 of the [web](_index.md), in the Organisation section. Decided 202
     of days already past
   - **Opening date** changes only while it is in the future
   - **Hours** — the current ones, "change from a date" (today or later) and their history
-  - **Close the point** — a closing date of today or later, confirmed. **A closed point does not
+  - **Close the point** — a closing date of today or later, confirmed; refused while shifts exist on
+    or after that date, which are named. **A closed point does not
     reopen**; a coffee shop working again is a new point
 - **What a point sells and produces** — the capability flags — is not shown in the first feature;
   only selling needs it

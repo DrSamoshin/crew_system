@@ -236,4 +236,4 @@ An organisation is registered only by invitation from the platform. Decided 2026
   [employees](employees.md#the-owner-is-an-employee)
 - Single use, revocable through `revoked_at` the same way, and a bearer credential, for the same
   reasons as an invitation for an employee
-- What the new owner sees first is a checklist of first steps — see [onboarding](../../web/onboarding.md)
+- What a new owner is guided through first is left for later — see [_todo.md](../../_todo.md)

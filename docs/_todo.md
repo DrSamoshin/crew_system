@@ -20,6 +20,9 @@ They are answered by editing this topic; the task planner removes answered quest
 
 ## Open decisions
 
+- **First steps of a new owner** — what guides an owner through an empty organisation after
+  registration. A checklist was designed and removed on 2026-12-13, to be thought through later; until
+  then the owner lands in the Organisation section
 - **Relation to `crew/crew_operations`** (see `external`) — that topic plans a multi-tenant back office for a coffee
   business covering organisations, points, members, catalogue, stock and reporting. Its tasks record
   code committed on 2026-08-17/18, never deployed; production still runs the legacy services. With multi-tenancy decided here, the two are now the same shape of product, not merely
@@ -55,8 +58,7 @@ They are answered by editing this topic; the task planner removes answered quest
 ## Resolved
 
 - **The web client of the first feature** *(2026-12-13)* — twelve screens, navigation by rights,
-  addresses repeating the API, phone first for sign-in and Mine; first steps after registration as a
-  checklist; roles archived rather than deleted; copying a week of shifts; payroll exported to CSV;
+  addresses repeating the API, phone first for sign-in and Mine; roles archived rather than deleted; copying a week of shifts; payroll exported to CSV;
   administrators appointed on a screen — see [web](web/_index.md)
 
 - **The organisation in a request, and the access token** *(2026-12-13)* — the organisation is a path segment, `/v1/orgs/{org_id}/...`; the access token is a short-lived signed JWT with only the user, rights loaded on every request — see [architecture.md](architecture.md#api)

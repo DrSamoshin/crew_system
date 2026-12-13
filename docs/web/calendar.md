@@ -33,7 +33,9 @@ no money; and, with `payroll.view`, a link to the month's [calculation](payroll.
 `absences.edit` — see [absence](../operations/staff/absence.md#three-kinds).
 
 - **Kind and dates**
-- **Before saving** the screen shows what the balance will become — and warns if it goes negative —
+- **Before saving** the screen shows the balance on the vacation's first day and what remains after it
+  — "by 1 March 16 days accrued; 2 left after this vacation" — and warns if it goes negative
+  ([absence](../operations/staff/absence.md#the-vacation-balance)) —
   the suggested amount with `payroll.view`, and any shifts in the way. It cannot be saved until those
   shifts are removed
 - **Changing or deleting** an absence is done here too. The amount changes only with `payroll.edit`

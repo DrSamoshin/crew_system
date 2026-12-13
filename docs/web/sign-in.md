@@ -3,7 +3,7 @@ title: Sign-in and Invitations
 type: page
 tags: [crew_system, web, ui, sign-in, invitations]
 sources: []
-related: [_index.md, onboarding.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md]
+related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -52,8 +52,9 @@ After signing in:
 
 - **Before signing in**: an invitation to create an organisation, with the sign-in buttons
 - **After signing in**: one field, the organisation's name, and Create. The organisation, its Owner
-  role and the owner's employee are created in one transaction, and the owner lands on the
-  [first steps](onboarding.md)
+  role and the owner's employee are created in one transaction, and the owner lands in the
+  organisation's Organisation section, to create the first point. A guided first-steps screen is left
+  for later — see [_todo.md](../_todo.md)
 - **Failures** as for an employee's invitation
 
 ## Choosing an organisation

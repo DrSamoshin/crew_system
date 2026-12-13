@@ -75,6 +75,8 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Planner's questions of 2026-12-13, second round** — one audit record per operation with every changed row in `before`/`after`; sign-in, sign-out and accepting an invitation are recorded, a token refresh is not; the audit table keeps columns only for what it is searched by, the rest in the payload; the vacation balance is counted on a day — today in the calendar, the vacation's first day when one is added; no shift at a closed point, shifts before opening allowed; the first-steps checklist removed for now — see [audit](access/audit.md), [absence](staff/absence.md#the-vacation-balance), [shifts](staff/shifts.md#shift_assignments)
+
 - **Planner's questions of 2026-12-13** — the audit log is protected by a trigger refusing `UPDATE`, `DELETE`, `TRUNCATE`; a person's tokens live 60 minutes and 30 days, the refresh token in an `HttpOnly` cookie, a reused one refused; an organisation role is offered organisation and point features; a deactivated organisation answers 404 to its employees; `employees.is_active` removed; invitations get `revoked_at` — see [audit](access/audit.md), [authentication](access/authentication.md#a-person), [employees](access/employees.md), [memberships](access/memberships.md#invitations)
 
 - **Device roles and the catalogue of rights** *(2026-12-13)* — the `device` level is reserved until devices are in scope; the catalogue of the first feature is complete and closed — see [rights-and-roles](access/rights-and-roles.md#features-of-the-first-release)

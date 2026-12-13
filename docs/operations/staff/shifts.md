@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, staff, shifts, timesheet]
 sources: []
 related: [_index.md, timesheet.md, ../access/memberships.md, ../access/employees.md, pay.md, absence.md, absences.md, calendar.md, ../points/points.md, ../access/users.md, ../economics/profit.md, ../schema.md, events.md, ../../web/schedule.md]
-updated: 2026-12-07
+updated: 2026-12-13
 stable: false
 ---
 
@@ -58,6 +58,10 @@ that held them before was a second weekly schedule of the same point and was rem
   [employee_role_points](../access/memberships.md#employee_role_points)
 - **Not on a day of absence**: the shift's date lies outside every absence of the employee in the
   organisation, checked on write — see [absence](absence.md#an-absence-blocks-shifts)
+- **Not at a closed point**: the shift's date is before the point's `closes_on`, checked on write.
+  Before `opens_on` shifts are allowed — preparing a new point is real labour of it, while shared
+  costs still start only at opening. A shift's time is not limited by the opening hours either.
+  Decided 2026-12-13 — see [points](../points/points.md#a-point-works-within-a-period)
 - **The role must be valid on the shift's date** — see [employee_roles](../access/memberships.md#employee_roles)
 - `CHECK (planned_to > planned_from)`, and the same for actual times when both are set
 - **An employee may hold two rows in one shift** under different roles. Overlapping rows for the

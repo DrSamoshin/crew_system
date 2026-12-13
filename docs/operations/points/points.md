@@ -37,7 +37,9 @@ A place where selling happens: a coffee shop, a kitchen, or both — see [point]
 - A point belongs to exactly one organisation and never moves between them
 - **The timezone changes only before the point opens**, and **`opens_on` only while it is in the
   future**: either change after opening would move days already past. **A closed point does not
-  reopen** — a coffee shop working again is a new point. Decided 2026-12-13 — see
+  reopen** — a coffee shop working again is a new point. **No shift on or after `closes_on`**, and a
+  point cannot be closed from a date that already has shifts: the shifts are named and removed
+  first; shifts before `opens_on` are allowed, for preparing the point. Decided 2026-12-13 — see
   [web](../../web/organisation.md#points)
 - **Created, changed and closed with `org.points.edit`** — an organisation right, because the
   hours decide the point's share of shared costs. An employee sees the points their roles are held at

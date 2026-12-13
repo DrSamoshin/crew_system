@@ -72,10 +72,19 @@ instead of the salary, not on top of it.
 organisation:
 
 ```
-accrued = Σ over each day holding any valid role in the organisation: norm in force that day / 365
-used    = days of paid vacation
-balance = accrued − used
+balance on day D:
+  accrued = Σ over each day up to D holding any valid role in the organisation:
+            norm in force that day / 365
+  used    = days of paid vacation that started before D
+  balance = accrued − used
 ```
+
+**D depends on what is asked.** Decided 2026-12-13:
+
+- **The calendar header** shows the balance on today
+- **Adding a paid vacation** checks the balance on its first day: everything accrued until then, less
+  the paid vacations before it. A summer vacation planned in spring sees the days that accrue by
+  summer. The warning names the day: "by 1 March 16 days accrued; 2 left after this vacation"
 
 - **A change of the norm counts from its date.** Days before it accrue at the old norm, days after it
   at the new one, so nothing accrued is recalculated. Decided 2026-12-13

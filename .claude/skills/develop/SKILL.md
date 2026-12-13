@@ -39,8 +39,12 @@ If the working tree has local changes or the pull fails, stop and report; do not
 
 Take one item at a time, in this order, until nothing is left:
 
-1. **Answered questions** — draft pull requests of yours whose task has `needs-owner` and a comment
-   from the owner after your question. Continue on the same branch (section 5, then 6).
+1. **Answered questions** — draft pull requests from `task/` branches whose task **no longer has
+   `needs-owner`** and has a comment from the owner (`**Owner**`) after your question: the owner's
+   `/review` session removes the label when it answers. Continue on the same branch: apply the
+   answer, take the reviewer's notes (section 5), push, and mark the pull request ready for review
+   (`gh api -X PATCH "$R/pulls/<pr>" -F draft=false`), then wait for CI (section 7). A draft whose
+   task still has `needs-owner` is still waiting: skip it.
 2. **Failed CI** — open pull requests from `task/` branches whose latest commit has a failed check run, **only when the task has no `needs-owner`** (one that does waits for the answer, as in 1):
 
    ```bash

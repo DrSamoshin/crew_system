@@ -1,6 +1,6 @@
 ---
 name: develop
-description: Developer. Works through approved tasks one by one - reads the documentation, writes code and tests, passes the reviewer subagent, pushes a branch and opens a pull request with the agent-review check run. Runs nothing; CI builds and tests. Use in the nightly cloud run (/cycle) or locally.
+description: Developer. Works through approved tasks one at a time - reads the documentation, writes code and tests, takes the reviewer subagent's notes, opens a pull request, waits for CI and the merge. Runs nothing; CI builds and tests. Use in the nightly cloud run (/cycle) or locally.
 ---
 
 # /develop
@@ -11,8 +11,14 @@ Implement approved tasks. Read `CLAUDE.md` first; its rules apply.
 ## Principle
 
 **You run nothing.** No build, no tests, no generators, no `make`, `go`, `npm` or `docker`. You write
-code and tests by the documentation and the rules, and pass the `reviewer` subagent. CI builds, tests
-and raises the database once the branch is on GitHub. Review and tests are independent.
+code and tests by the documentation and the rules. CI builds, tests and raises the database once the
+branch is on GitHub.
+
+**You decide what is committed.** The `reviewer` subagent hands you a list of inaccuracies; it informs
+and never blocks.
+
+**One task at a time.** The next task starts only after this one's pull request is merged, left for a
+later pass, or waiting for the owner.
 
 **The documentation comes first.** The task and the reviewer are read against `docs/`, never the other
 way round.
@@ -42,8 +48,8 @@ Take one item at a time, in this order, until nothing is left:
    gh api "$R/commits/<sha>/check-runs" --jq '.check_runs[] | {name, conclusion}'
    ```
 
-   Read the failed job's log (`gh api "$R/actions/jobs/<job_id>/logs"`), fix on the same branch, and
-   send only the fix to the reviewer.
+   Read the failed job's log (`gh api "$R/actions/jobs/<job_id>/logs"`), fix on the same branch, then
+   continue from section 7.
 3. **`p0` tasks**, then **`p1`**, then other ready tasks:
 
    ```bash
@@ -75,58 +81,66 @@ git switch -c task/<n>-<short-name> origin/main
    changes to CI or `docs/`.
 5. **A question you cannot answer from `docs/`**, or a change on the escalation list: go to 6b.
 
-## 5. Review
+## 5. Review Notes
 
-Call the `reviewer` subagent with the task number and the branch.
+Call the `reviewer` subagent with the task number. For each note:
 
-- **Approved** → 6a.
-- **Changes needed** — for each blocking remark:
-  - you agree: fix it;
-  - it contradicts the documentation or a rule: do not follow it; write an answer with a link to the
-    page or rule.
-
-  Call the reviewer again with your answers. **At most two rounds.** Still not approved → 6b.
-- **Question for the owner** → 6b.
+- **you agree** — fix it;
+- **you disagree** — leave it; the documentation decides, not the reviewer;
+- **you are no longer sure how it should work**, or the change touches the escalation list → 6b.
 
 ## 6. Finish
 
 Commit with the task in the message: `<type>: <short description> (#<n>)`.
 
-### 6a. Approved
+### 6a. Pull Request
 
 ```bash
 git push -u origin task/<n>-<short-name>
 gh api -X POST "$R/pulls" -f title="<task title>" -f head="task/<n>-<short-name>" -f base=main \
-  -f body="Closes #<n>
-
-<the reviewer's report, verbatim>"
-gh api -X POST "$R/check-runs" -f name=agent-review -f head_sha="$(git rev-parse HEAD)" \
-  -f status=completed -f conclusion=success \
-  -f "output[title]=Approved by the reviewer" -f "output[summary]=<the reviewer's report>"
+  -f body="Closes #<n>"
 gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:in-review"
 gh api -X DELETE "$R/issues/<n>/labels/status:in-progress"
 ```
 
-**If creating the check run fails**, stop and report the error: the check run is how the merge rule
-knows the reviewer approved, and its fallback is the owner's decision.
-
-Every later push to the branch needs a new review and a new check run on the new commit.
+**If creating the pull request is refused**, stop and report the exact error: it has not been verified
+from a cloud session yet.
 
 ### 6b. Open Question
 
-Push, open the pull request with `-F draft=true` and **no** check run. Its body holds the reviewer's
-report and, after two rounds, your answers. Ask in the task with `needs-owner`, in the format of
-`CLAUDE.md` (Questions). A disagreement left after two rounds means the documentation allows two
-readings: say which pages, and both readings. Then take the next item.
+Push, open the pull request with `-F draft=true`, ask in the task with `needs-owner` in the format of
+`CLAUDE.md` (Questions), and take the next task that does not depend on this one. A draft never merges.
+
+## 7. Wait for CI
+
+Poll every one to two minutes with short calls — never one long wait, an idle session may be paused:
+
+```bash
+gh api "$R/commits/$(git rev-parse HEAD)/check-runs" --jq '.check_runs[] | {name, status, conclusion}'
+```
+
+- **All completed and successful** → 8.
+- **A check failed** → read its log (`gh api "$R/actions/jobs/<job_id>/logs"`), fix, commit, push,
+  wait again. **At most three fixes.** Still failing → `needs-owner` in the task with what fails and
+  what you tried; take the next task that does not depend on this one.
+- **Still running after 30 minutes** → leave it for a later pass; take the next task that does not
+  depend on this one.
+
+## 8. Merged
+
+CI merges when everything is green. Check it, then take the next task:
+
+```bash
+gh api "$R/pulls/<pr>" --jq '{merged, state}'
+gh api "$R/issues/<n>" --jq '.state'
+```
 
 ## Rules
 
 - Run nothing; CI runs everything.
 - One task, one branch, one pull request.
-- Never create `agent-review` without the reviewer's approval in this run, and always publish its
-  report.
 - Never edit `docs/`, never set `status:ready`, never merge.
 
 ## Result
 
-Report: pull requests opened (with numbers), drafts with questions, CI failures fixed, what is left.
+Report: pull requests merged (with numbers), drafts with questions, CI failures fixed or left, what is left.

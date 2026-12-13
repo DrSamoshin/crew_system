@@ -86,16 +86,20 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Review
 
-- Every task passes the `reviewer` subagent (`.claude/agents/reviewer.md`) before it is committed. Only a departure from `docs/` or these rules blocks; everything else is non-blocking.
-- The developer may answer a remark with the documentation or a rule instead of following it. **At most two rounds**; a disagreement left after them goes to the owner as a draft pull request with `needs-owner`.
-- The reviewer's approval is the **check run `agent-review`**, created by the developer on the pushed commit with the reviewer's report. Without it nothing merges; a new push needs a new review.
+- Before committing, the developer calls the `reviewer` subagent (`.claude/agents/reviewer.md`). It returns a list of inaccuracies against `docs/` and these rules. **It informs and never blocks**; the developer decides what is committed.
+- A question the notes raise, or a change on the escalation list, goes to the owner as a draft pull request with `needs-owner`.
+- Every gate before `main` is CI. A cloud session cannot create check runs or commit statuses.
+
+## Developer and CI
+
+- One task at a time: after opening a pull request the developer waits for CI (at most 30 minutes, short polls), fixes failures (at most three attempts), and takes the next task only after the merge — or after leaving the pull request with `needs-owner`.
 
 ## Skills
 
 - `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The scheduled cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear.
-- `/develop` — developer: works through ready tasks, passes the reviewer, opens pull requests with `agent-review`.
+- `/develop` — developer: one task at a time, takes the reviewer's notes, opens a pull request, waits for CI and the merge.
 
 ## Subagents
 
-- `reviewer` — independent review of one task's change; read-only.
+- `reviewer` — notes on one task's change against `docs/` and the rules; read-only, informs only.

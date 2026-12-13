@@ -3,7 +3,7 @@ title: roles, role_rights, assignments, invitations
 type: reference
 tags: [crew_system, operations, entity, access, roles, rights, payroll]
 sources: []
-related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md]
+related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md, audit.md]
 updated: 2026-12-13
 stable: false
 ---

@@ -3,8 +3,8 @@ title: employees
 type: reference
 tags: [crew_system, operations, entity, access, staff, employees]
 sources: []
-related: [_index.md, users.md, memberships.md, rights-and-roles.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absences.md, ../staff/events.md, ../staff/calendar.md, ../organisation/tenancy.md, ../schema.md, ../../first-feature.md, visibility.md, ../_todo.md, authentication.md, sessions.md, ../staff/_index.md, ../overview/concept.md]
-updated: 2026-12-07
+related: [_index.md, users.md, memberships.md, rights-and-roles.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absences.md, ../staff/events.md, ../staff/calendar.md, ../organisation/tenancy.md, ../schema.md, ../../first-feature.md, visibility.md, ../_todo.md, authentication.md, sessions.md, ../staff/_index.md, ../overview/concept.md, audit.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -45,8 +45,8 @@ absences; a [user](users.md) is only how they sign in. Decided 2026-12-03.
 - An invitation for an employee who already has a user is refused
 - Accepting is refused if the user is already another employee of the same organisation
 - **Unlinking** sets `user_id` back to null — a wrong person was linked, or somebody lost access to
-  their account. The employee, their pay and their history stay. Recorded in the audit log, which is
-  the whole history of links
+  their account. The employee, their pay and their history stay. Recorded in the [audit log](audit.md),
+  which is the whole history of links
 
 Nothing is merged and nothing is moved between rows: the employee was the same row from the start.
 

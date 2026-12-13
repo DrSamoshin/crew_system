@@ -3,7 +3,7 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md]
+related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -43,8 +43,8 @@ and its roles are a separate set — see [Devices](#devices).
   employees or economics: `point.stock.view`, `point.stock.edit`, `org.employees.edit`
 - **`edit` includes `view`.** This is the only dependency between rights
 - **There are no special actions inside a feature.** Refunding, applying an inventory difference or
-  confirming a receipt are covered by the feature's `edit`. Control comes from the audit log, which
-  records who did what — not from splitting a feature into finer rights
+  confirming a receipt are covered by the feature's `edit`. Control comes from the [audit log](audit.md),
+  which records who did what — not from splitting a feature into finer rights
 
 The list of features is assembled block by block, as each block's rights are described.
 
@@ -55,6 +55,7 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 | Feature | Levels | `view` | `edit` adds |
 |---|---|---|---|
 | `orgs` | platform | Organisations of the platform | Registration invitations |
+| `audit` | platform | The [audit log](audit.md) of every organisation; the reading is itself recorded | — no `edit` exists |
 | `roles` | org | Roles, their rights and default pay | Creating and changing roles |
 | `staff` | org, point | Employees and the roles they hold, without amounts | Creating employees, giving roles at default pay, invitations, unlinking a user |
 | `shifts` | point | The point's schedule | Arranging shifts, correcting actual times |
@@ -173,7 +174,7 @@ so a narrower role — support, for instance — can later be cut out of it with
 
 **Crossing the tenant boundary is explicit and audited.** Every query is filtered by the
 organisations the subject may see. When a right comes from a platform role, the filter is lifted for
-that operation and the audit log records the user, the right, the organisation, the point and the
+that operation and the [audit log](audit.md) records the user, the right, the organisation, the point and the
 action.
 
 ## Roles of the platform and of devices carry no pay

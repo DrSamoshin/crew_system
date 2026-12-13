@@ -3,7 +3,7 @@ title: Architecture
 type: reference
 tags: [crew_system, architecture, stack, go, react, openapi, testing]
 sources: []
-related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md]
+related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md, operations/access/audit.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/tech-stack.md

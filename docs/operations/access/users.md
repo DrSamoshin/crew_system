@@ -3,7 +3,7 @@ title: users, oauth_accounts
 type: reference
 tags: [crew_system, operations, entity, access, identity, oauth]
 sources: []
-related: [_index.md, employees.md, memberships.md, sessions.md, authentication.md, ../customers/identification.md, ../customers/loyalty-programmes.md, ../selling/orders.md, ../organisation/tenancy.md, ../schema.md, ../_todo.md, ../staff/shifts.md, rights-and-roles.md, ../economics/periods.md]
+related: [_index.md, employees.md, memberships.md, sessions.md, authentication.md, ../customers/identification.md, ../customers/loyalty-programmes.md, ../selling/orders.md, ../organisation/tenancy.md, ../schema.md, ../_todo.md, ../staff/shifts.md, rights-and-roles.md, ../economics/periods.md, audit.md]
 updated: 2026-12-07
 stable: false
 ---

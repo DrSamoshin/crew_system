@@ -3,8 +3,8 @@ title: First Feature
 type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
-related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md]
-updated: 2026-12-07
+related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -27,6 +27,7 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Absences** | Paid and unpaid vacation, sick leave, the vacation balance, suggested amounts | [absence](operations/staff/absence.md) |
 | **Events** | Name, time, address, participants | [events](operations/staff/events.md) |
 | **Calendar** | An employee's salary days, shifts, absences and events | [calendar](operations/staff/calendar.md) |
+| **Audit log** | A record of every write, with old and new values, read by the platform Administrator | [audit](operations/access/audit.md) |
 | **Payroll** | An employee's payroll in three parts, the organisation's, and each point's labour with shared costs distributed by working days | [pay](operations/staff/pay.md), [profit](operations/economics/profit.md#shared-costs-are-distributed-by-working-days) |
 
 Features: `orgs`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll` — see
@@ -50,7 +51,8 @@ The design assumes months that close and freeze what they read — see
   not closed ones — see [absence](operations/staff/absence.md#the-amount-of-paid-vacation). The rule
   holds once closing exists, so nothing changes then
 - **Nothing is frozen.** Payroll is recalculated when read, so correcting a shift in an old month
-  changes that month's payroll. Recorded changes are visible in the audit log
+  changes that month's payroll. Every change is recorded in the [audit log](operations/access/audit.md), with its old and new
+  values
 - **An absence's amount is stored** and does not move when old shifts are corrected
 - **Rules that refuse writes to a closed period** have no closed period to refuse; they start working
   when the close is built

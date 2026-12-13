@@ -3,8 +3,8 @@ title: Authentication
 type: page
 tags: [crew_system, operations, access, authentication, oauth, devices]
 sources: []
-related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md]
-updated: 2026-12-07
+related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md, audit.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -60,7 +60,7 @@ to actions: when the question is who was working when a refund was made, a repor
 action's time with the shift's assignments at that point — see
 [timesheet](../staff/timesheet.md#actions-at-a-counter-carry-no-shift). Decided 2026-11-20.
 
-The audit log is what controls a counter: who refunded, who wrote off, who confirmed a receipt.
+The [audit log](audit.md) is what controls a counter: who refunded, who wrote off, who confirmed a receipt.
 
 **An action that needs a specific person** identifies them on the spot — by their telephone, a PIN
 or a tag — and runs with that person's rights rather than the device's. Which actions, and which

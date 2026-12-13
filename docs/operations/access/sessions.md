@@ -3,7 +3,7 @@ title: sessions, devices, connection_codes
 type: reference
 tags: [crew_system, operations, entity, access, sessions, devices]
 sources: []
-related: [_index.md, authentication.md, rights-and-roles.md, memberships.md, users.md, employees.md, ../points/points.md, ../schema.md, ../_todo.md]
+related: [_index.md, authentication.md, rights-and-roles.md, memberships.md, users.md, employees.md, ../points/points.md, ../schema.md, ../_todo.md, audit.md]
 updated: 2026-12-07
 stable: false
 ---

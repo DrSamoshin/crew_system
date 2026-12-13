@@ -3,8 +3,8 @@ title: Access
 type: topic-index
 tags: [crew_system, operations, access]
 sources: []
-related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md, ../overview/scope.md]
-updated: 2026-12-07
+related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md, ../overview/scope.md, audit.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -27,4 +27,5 @@ an organisation and at a point.
 - [employees](employees.md) — somebody working for one organisation, linked to a user or not
 - [roles, role_rights, assignments, invitations](memberships.md) — roles that are also positions,
   employees' roles with pay, points and schedules, invitations, registering an organisation
+- [audit_records](audit.md) — every change, append-only, read only by the platform Administrator
 - [sessions, devices, connection_codes](sessions.md) — what a browser and a tablet hold

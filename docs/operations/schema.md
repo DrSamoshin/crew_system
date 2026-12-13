@@ -3,8 +3,8 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/productions.md, stock/_index.md]
-updated: 2026-12-07
+related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/productions.md, stock/_index.md, access/audit.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -33,6 +33,7 @@ logic that justifies it.
 | [employee_role_schedules](access/memberships.md) | access | The weekly days and hours of a salary |
 | [invitations](access/memberships.md) | access | A link or code that links a user to an employee |
 | [registration_invitations](access/memberships.md) | access | A link or code that creates an organisation |
+| [audit_records](access/audit.md) | access | Every change: who, as whom, what it was before and after |
 | [sessions](access/sessions.md) | access | A person signed in |
 | [devices](access/sessions.md) | access | A tablet connected to a point, with its own role |
 | [connection_codes](access/sessions.md) | access | Six digits that turn a tablet into a device |

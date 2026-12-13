@@ -3,7 +3,7 @@ title: Deployment
 type: reference
 tags: [crew_system, deployment, kubernetes, argocd, ci, environments, rollback]
 sources: []
-related: [_index.md, _todo.md, architecture.md, configuration.md, first-feature.md, operations/access/memberships.md, operations/access/rights-and-roles.md]
+related: [_index.md, _todo.md, architecture.md, configuration.md, first-feature.md, operations/access/memberships.md, operations/access/rights-and-roles.md, operations/access/audit.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/quality-gates.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
@@ -134,5 +134,5 @@ Done once by hand, following a runbook written when it is done:
   kubectl exec deploy/crew-system -- crew-system admin grant <user-id>
   ```
 
-  Every later administrator is appointed by an administrator. The command is recorded in the audit
+  Every later administrator is appointed by an administrator. The command is recorded in the [audit](operations/access/audit.md)
   log — see [memberships](operations/access/memberships.md#platform_assignments)

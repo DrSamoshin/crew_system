@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,7 +77,7 @@ func TestRegistrationInvitationsOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if created.Link != "https://crew.example/register/"+created.Code || created.Status != api.Valid {
+	if created.Link != "https://crew.example/register/"+created.Code || created.Status != api.RegistrationInvitationStatusValid {
 		t.Errorf("created = %+v", created)
 	}
 
@@ -94,7 +95,7 @@ func TestRegistrationInvitationsOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("list: %d %v", rec.Code, err)
 	}
-	if len(list) != 1 || list[0].Status != api.Revoked {
+	if len(list) != 1 || list[0].Status != api.RegistrationInvitationStatusRevoked {
 		t.Errorf("list = %+v", list)
 	}
 }
@@ -160,5 +161,69 @@ func TestPlatformOrganisationsAnswer404WhileOff(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s = %d, want 404", r.Method, r.URL, rec.Code)
 		}
+	}
+}
+
+func TestRegistrationEndpointsAnswer404WhileOff(t *testing.T) {
+	h := Handler(New(pinger{}, "abc"), web)
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/v1/registration-invitations/ABC", nil),
+		httptest.NewRequest(http.MethodPost, "/v1/registration-invitations/ABC/accept", nil),
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", r.Method, r.URL, rec.Code)
+		}
+	}
+}
+
+func TestRegistrationOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const userID = "00000000-0000-0000-0000-0000000000d1"
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, display_name, created_at, updated_at)
+		VALUES ($1, 'Anna', now(), now())`, userID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ code, expires string }{{"VALIDCODE", "2099-01-01"}, {"OLDCODE", "2000-01-01"}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO registration_invitations (id, code, expires_at, created_by,
+			created_at) VALUES (gen_random_uuid(), $1, $2, $3, now())`, c.code, c.expires, userID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(userID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	do := func(method, target, auth, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		if auth != "" {
+			r.Header.Set("Authorization", "Bearer "+auth)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	// Before signing in: no token needed.
+	rec := do(http.MethodGet, "/v1/registration-invitations/VALIDCODE", "", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"valid"`) {
+		t.Errorf("public read: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/v1/registration-invitations/NOPE", "", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown code: %d, want 404", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/v1/registration-invitations/VALIDCODE/accept", "", `{"name":"Coffee"}`); rec.Code != http.StatusUnauthorized {
+		t.Errorf("accept without a token: %d, want 401", rec.Code)
+	}
+	rec = do(http.MethodPost, "/v1/registration-invitations/OLDCODE/accept", bearer, `{"name":"Coffee"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"expired"`) {
+		t.Errorf("accept expired: %d %s, want 409 expired", rec.Code, rec.Body)
+	}
+	rec = do(http.MethodPost, "/v1/registration-invitations/VALIDCODE/accept", bearer, `{"name":" Coffee "}`)
+	var org api.OrganisationRef
+	if err := json.NewDecoder(rec.Body).Decode(&org); err != nil || rec.Code != http.StatusCreated || org.Name != "Coffee" {
+		t.Errorf("accept: %d %+v %v", rec.Code, org, err)
 	}
 }

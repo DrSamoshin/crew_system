@@ -141,6 +141,65 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/registration-invitations/{code}:
+    get:
+      operationId: getRegistrationInvitation
+      summary: What a registration link says, before signing in
+      description: >-
+        Public: says whether the code is an invitation to create an
+        organisation that can still be used, or why not.
+      parameters:
+        - $ref: "#/components/parameters/InvitationCode"
+      responses:
+        "200":
+          description: The invitation's status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationStatus"
+        "404":
+          description: No such code, or the feature is not released
+  /v1/registration-invitations/{code}/accept:
+    post:
+      operationId: acceptRegistrationInvitation
+      summary: Creates the organisation, with the signed-in user as its owner
+      description: >-
+        In one transaction: the organisation, its Owner role (every org.* and
+        point.* right), an employee linked to the user holding Owner from today,
+        and a vacation norm of 24 days from today. The invitation is used.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationCode"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewOrganisation"
+      responses:
+        "201":
+          description: The organisation was created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganisationRef"
+        "400":
+          description: The name is empty or longer than 100 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such code, or the feature is not released
+        "409":
+          description: The invitation is expired, used or revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationStatus"
   /v1/platform/registration-invitations:
     get:
       operationId: listRegistrationInvitations
@@ -359,6 +418,13 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   parameters:
+    InvitationCode:
+      name: code
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 32
     OrgId:
       name: org_id
       in: path
@@ -388,6 +454,21 @@ components:
           type: integer
           description: Seconds the access token is valid
           example: 3600
+    InvitationStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [valid, used, expired, revoked]
+    NewOrganisation:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
     PlatformOrganisation:
       type: object
       required: [id, name, created_at, active, employees]

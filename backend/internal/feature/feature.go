@@ -50,6 +50,11 @@ const Shifts = false
 // and the CSV export. Story #140. Declared false 2026-12-13.
 const Payroll = false
 
+// Absences is the absences flag: paid and unpaid vacation and sick leave, dates by absences.edit
+// and money by payroll.edit, the vacation balance and the suggested amount. Story #149. Declared
+// false 2026-12-13.
+const Absences = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -61,6 +66,7 @@ type Flags struct {
 	Staff         bool
 	Shifts        bool
 	Payroll       bool
+	Absences      bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -75,5 +81,6 @@ func Production() Flags {
 		Staff:         Staff,
 		Shifts:        Shifts,
 		Payroll:       Payroll,
+		Absences:      Absences,
 	}
 }

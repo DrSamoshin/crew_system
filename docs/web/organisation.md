@@ -54,8 +54,9 @@ Deactivating an organisation is not here: the platform does it — see [platform
   - **Name**
   - **Level** — organisation or point, chosen when the role is created and fixed after: whether it is
     given on points depends on it, and employees already hold it
-  - **Rights**, grouped by feature, each as none, view or edit. Only features of the role's level are
-    offered. A right the editor does not hold is shown disabled with a note: a role is assembled only
+  - **Rights**, grouped by feature, each as none, view or edit. Features of the role's level and below are
+    offered: an organisation role gets organisation and point features — a `point.*` right in it
+    reaches every point — and a point role gets point features only. A right the editor does not hold is shown disabled with a note: a role is assembled only
     from rights its author holds
   - **Default pay** — a salary, an hourly rate, both or neither, with a note that it is the default
     for new assignments and changes nobody's current pay

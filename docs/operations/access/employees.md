@@ -19,7 +19,6 @@ absences; a [user](users.md) is only how they sign in. Decided 2026-12-03.
 | `org_id` | `UUID NOT NULL REFERENCES organisations(id)` | |
 | `user_id` | `UUID REFERENCES users(id)` | Null until somebody accepts an invitation |
 | `display_name` | `VARCHAR(100) NOT NULL` | As the business knows them |
-| `is_active` | `BOOLEAN NOT NULL DEFAULT true` | |
 | `created_by` | `UUID REFERENCES users(id)` | Null for the founder of the organisation |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -33,9 +32,12 @@ absences; a [user](users.md) is only how they sign in. Decided 2026-12-03.
   not unique, so any number of employees may have no user
 - **An employee without a user is an ordinary state.** Roles, pay, shifts, absences and events work
   the same; the employee simply cannot sign in
-- **An employee is never deleted, only deactivated.** Shifts and absences reference them
+- **An employee is never deleted.** Shifts and absences reference them
 - **Employed for as long as they hold a valid role.** There is no separate employment record; the
-  periods of their [roles](memberships.md#employee_roles) say when they worked
+  periods of their [roles](memberships.md#employee_roles) say when they worked. **There is no active flag**:
+  a former employee is one with no valid role left, and dismissal ends the roles — one source of
+  truth. A former employee with a linked user still sees their own history in Mine, with no rights;
+  unlinking the user ends that. Decided 2026-12-13
 
 ## Linking and unlinking a user
 

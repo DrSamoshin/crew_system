@@ -51,8 +51,11 @@ changes something; reads are not recorded, except an administrator's reading of 
 | `payload` | `JSONB NOT NULL` | See below |
 | `request_id` | `VARCHAR(64)` | Ties the record to the request's logs |
 
-- **Append-only, enforced by the database.** The application's database role holds `INSERT` on this
-  table and neither `UPDATE` nor `DELETE`
+- **Append-only, enforced by the database.** A trigger created by a migration refuses `UPDATE`,
+  `DELETE` and `TRUNCATE` on this table, whoever sends them. Privileges could not do it: the
+  application applies its own migrations, so its database role owns the table, and an owner holds
+  every privilege. The trigger could only be dropped by a migration, and a migration is a task the
+  owner approves. Decided 2026-12-13
 - **No `updated_at`.** A record is never changed, which is the one exception to the convention of
   the schema — see [schema](../schema.md#conventions)
 - **References are kept, not cascaded.** Users, employees, devices, organisations and points are

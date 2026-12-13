@@ -75,6 +75,8 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Planner's questions of 2026-12-13** — the audit log is protected by a trigger refusing `UPDATE`, `DELETE`, `TRUNCATE`; a person's tokens live 60 minutes and 30 days, the refresh token in an `HttpOnly` cookie, a reused one refused; an organisation role is offered organisation and point features; a deactivated organisation answers 404 to its employees; `employees.is_active` removed; invitations get `revoked_at` — see [audit](access/audit.md), [authentication](access/authentication.md#a-person), [employees](access/employees.md), [memberships](access/memberships.md#invitations)
+
 - **Device roles and the catalogue of rights** *(2026-12-13)* — the `device` level is reserved until devices are in scope; the catalogue of the first feature is complete and closed — see [rights-and-roles](access/rights-and-roles.md#features-of-the-first-release)
 
 - **When a point works, and its hours** *(2026-12-13)* — `opens_on` and `closes_on` replace `is_active`; opening hours live in `point_hours` with a period; working days are read from both as they stood on each day — see [points](points/points.md#a-point-works-within-a-period)

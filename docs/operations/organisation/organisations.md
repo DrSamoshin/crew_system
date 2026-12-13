@@ -26,6 +26,12 @@ directly or through a point — see [tenancy](tenancy.md).
 
 - **Deactivation is reversible**: the platform deactivates and reactivates an organisation with
   `platform.orgs.edit`, and nothing is removed either way — see [web](../../web/platform.md#organisations)
+- **A deactivated organisation disappears for its employees**, the owner included: every request
+  under `/v1/orgs/{org_id}` from them answers 404, Mine included, as for an organisation they do not
+  belong to; it is left out of choosing an organisation, and its open invitations are refused as
+  expired. A platform role still enters it, with the bar that marks somebody else's organisation
+  and every action in the audit log. One condition in the access check — the organisation is active
+  unless the right comes from a platform role. Decided 2026-12-13
 - **An organisation is never deleted, only deactivated.** Orders, movements and reports reference it
   for as long as they exist
 - **Its name and settings change with `org.settings.edit`; it is deactivated only by the platform**,

@@ -199,6 +199,7 @@ with their roles; the invitation grants no role of its own. Decided 2026-12-03.
 | `code` | `VARCHAR(32) NOT NULL UNIQUE` | Also what the link carries |
 | `expires_at` | `TIMESTAMPTZ NOT NULL` | 7 days by default — accepted by a person, not a device; see [configuration](../../configuration.md#what-is-configured-so-far) |
 | `used_at` | `TIMESTAMPTZ` | |
+| `revoked_at` | `TIMESTAMPTZ` | Set when it is revoked before use; the row stays |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -207,7 +208,9 @@ with their roles; the invitation grants no role of its own. Decided 2026-12-03.
 - **The creator is checked when it is created**: `staff.edit` in a scope of the employee, and every
   right of every valid role the employee holds. Otherwise a manager invites themselves into a richer
   employee
-- **Single use**, and revocable before it is used
+- **Single use**, and revocable before it is used: revoking sets `revoked_at` and keeps the row, so a
+  list shows it as revoked and opening its link says it was revoked — ask for a new one. Decided
+  2026-12-13
 - **It is a bearer credential.** Whoever holds the link becomes the employee's user, because there is
   nobody to bind it to: the invited person may have no account yet, and binding it to an email would
   rest on a value that is deliberately not identity. Short life and single use are what limit the
@@ -223,6 +226,7 @@ An organisation is registered only by invitation from the platform. Decided 2026
 | `code` | `VARCHAR(32) NOT NULL UNIQUE` | Also what the link carries |
 | `expires_at` | `TIMESTAMPTZ NOT NULL` | 14 days by default — see [configuration](../../configuration.md#what-is-configured-so-far) |
 | `used_at` | `TIMESTAMPTZ` | |
+| `revoked_at` | `TIMESTAMPTZ` | Set when it is revoked before use; the row stays |
 | `org_id` | `UUID REFERENCES organisations(id)` | The organisation it created, once used |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | A user holding `platform.orgs.edit` |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -230,5 +234,6 @@ An organisation is registered only by invitation from the platform. Decided 2026
 - **Accepting it signs the person in and, in one transaction, creates the organisation, its Owner
   role, an employee linked to the user and that employee's Owner role** — see
   [employees](employees.md#the-owner-is-an-employee)
-- Single use and a bearer credential, for the same reasons as an invitation for an employee
-- What the first screens after registration are is not described — see [_todo.md](../../_todo.md)
+- Single use, revocable through `revoked_at` the same way, and a bearer credential, for the same
+  reasons as an invitation for an employee
+- What the new owner sees first is a checklist of first steps — see [onboarding](../../web/onboarding.md)

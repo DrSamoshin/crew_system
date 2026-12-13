@@ -33,7 +33,10 @@ the access token is a short-lived JWT that is not stored anywhere — see
 | `revoked_at` | `TIMESTAMPTZ` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- **Refresh rotates**: one use, then the row is replaced
+- **Refresh rotates**: each use writes the new token's hash over the old one in the same row and moves
+  `expires_at` 30 days on; no row is added. **A used refresh token is simply refused** — the person
+  signs in again. Two tabs refreshing at once can sign somebody out; that is accepted. Decided
+  2026-12-13
 - A session belongs to a user, not to an organisation. Which organisation they are acting in — and so
   which of their employees they act as — is
   chosen after signing in and is not stored here

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, organisation, multi-tenancy, isolation]
 sources: []
 related: [_index.md, ../access/users.md, ../access/employees.md, income-and-costs.md, ../points/point.md, ../access/rights-and-roles.md, ../overview/scope.md, ../_todo.md, ../customers/identification.md, ../access/authentication.md, ../access/_index.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, organisations.md, ../economics/month-close.md, ../overview/concept.md]
-updated: 2026-12-07
+updated: 2026-12-13
 stable: false
 ---
 
@@ -32,5 +32,7 @@ Isolation is a predicate on every query, not a screen that hides what it has alr
 
 ## Not decided
 
-Registering an organisation — who may create one and what happens first — is undescribed, and so is
-how the product charges for itself. Both are recorded in [_todo.md](../../_todo.md).
+How the product charges for itself — recorded in [_todo.md](../../_todo.md). Registering an
+organisation is by invitation from the platform — see
+[registration_invitations](../access/memberships.md#registration_invitations) — and what a new owner
+does first is in [first steps](../../web/onboarding.md).

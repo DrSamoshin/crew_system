@@ -10,8 +10,15 @@ import (
 	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
 )
+
+// refreshCookie is the cookie as the browser holds it.
+func refreshCookie(value string) *http.Cookie {
+	return &http.Cookie{Name: RefreshCookie, Value: value, Path: RefreshPath, HttpOnly: true,
+		Secure: true, SameSite: http.SameSiteStrictMode}
+}
 
 func TestRefreshRotatesInTheSameRow(t *testing.T) {
 	pool := dbtest.New(t)
@@ -111,18 +118,18 @@ func TestHandlerRefreshIssuesAnAccessTokenAndRotatesTheCookie(t *testing.T) {
 	h.now = func() time.Time { return now }
 
 	r := httptest.NewRequest(http.MethodPost, RefreshPath, nil)
-	r.AddCookie(&http.Cookie{Name: RefreshCookie, Value: s.RefreshToken})
+	r.AddCookie(refreshCookie(s.RefreshToken))
 	rec := httptest.NewRecorder()
 	h.Refresh(rec, r)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
-	var body accessToken
+	var body api.AccessToken
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("body: %v", err)
 	}
 	user, err := signer.User(body.AccessToken, now)
-	if err != nil || user != uuidString(s.UserID) || body.ExpiresIn != 3600 || body.TokenType != "Bearer" {
+	if err != nil || user != uuidString(s.UserID) || body.ExpiresIn != 3600 || body.TokenType != api.Bearer {
 		t.Errorf("access token for %q (%v), body %+v", user, err, body)
 	}
 	cookies := rec.Result().Cookies()
@@ -143,7 +150,7 @@ func TestHandlerSignOutClearsTheCookie(t *testing.T) {
 	s := signIn(t, pool, Google, Identity{Subject: "g-1"})
 	h := NewHandler(pool, states(t), nil, nil, 0)
 	r := httptest.NewRequest(http.MethodDelete, RefreshPath, nil)
-	r.AddCookie(&http.Cookie{Name: RefreshCookie, Value: s.RefreshToken})
+	r.AddCookie(refreshCookie(s.RefreshToken))
 	rec := httptest.NewRecorder()
 	h.SignOut(rec, r, "signOut")
 	if rec.Code != http.StatusNoContent {

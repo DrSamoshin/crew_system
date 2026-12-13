@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
 )
 
@@ -95,13 +96,6 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	return true
 }
 
-// accessToken is the AccessToken schema of the contract.
-type accessToken struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int    `json:"expires_in"`
-}
-
 // Refresh issues an access token from the refresh cookie and rotates the cookie: the only place
 // an access token is issued.
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -131,9 +125,9 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, now)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(accessToken{
+	_ = json.NewEncoder(w).Encode(api.AccessToken{
 		AccessToken: access,
-		TokenType:   "Bearer",
+		TokenType:   api.Bearer,
 		ExpiresIn:   int(h.tokens.TTL().Seconds()),
 	})
 }

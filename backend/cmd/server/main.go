@@ -1,7 +1,8 @@
 // Command server is the Crew System service: the API under /v1, the health probes under
 // /health and the web under /.
 //
-// On start it applies the embedded migrations under an advisory lock, then serves.
+// On start it applies the embedded migrations under an advisory lock, then serves. Given
+// arguments, it runs a one-off command instead — see command.
 package main
 
 import (
@@ -14,8 +15,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/config"
 	"github.com/DrSamoshin/crew_system/backend/internal/database"
+	"github.com/DrSamoshin/crew_system/backend/internal/feature"
 	"github.com/DrSamoshin/crew_system/backend/internal/server"
 	"github.com/DrSamoshin/crew_system/backend/internal/webui"
 	"github.com/DrSamoshin/crew_system/backend/migrations"
@@ -27,7 +30,7 @@ var version = "dev"
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	if err := run(); err != nil {
-		slog.Error("server stopped", "error", err)
+		slog.Error("stopped", "error", err)
 		os.Exit(1)
 	}
 }
@@ -40,6 +43,18 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Without a command the binary only serves; commands so far all belong to sign_in.
+	if flags, args := feature.Production(), os.Args[1:]; flags.SignIn && len(args) > 0 {
+		return command(ctx, flags, args,
+			func(ctx context.Context) (audit.Beginner, func(), error) {
+				pool, err := database.Open(ctx, cfg.DatabaseURL)
+				if err != nil {
+					return nil, nil, err
+				}
+				return pool, pool.Close, nil
+			})
+	}
 
 	pool, err := database.Open(ctx, cfg.DatabaseURL)
 	if err != nil {

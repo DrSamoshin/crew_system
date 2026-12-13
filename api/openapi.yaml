@@ -1,0 +1,55 @@
+openapi: 3.0.3
+info:
+  title: Crew System API
+  version: "1"
+  description: >-
+    The contract between the backend and the web. The backend implements the
+    interfaces oapi-codegen generates from this file; the web uses the types
+    openapi-typescript generates from it.
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Whether the service can serve requests, the database included
+      responses:
+        "200":
+          description: The service and its database are reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: The database is not reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /v1/version:
+    get:
+      operationId: getVersion
+      summary: The commit the running binary was built from
+      responses:
+        "200":
+          description: The running version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: "`ok` when the database answers, `unavailable` otherwise"
+          example: ok
+    Version:
+      type: object
+      required: [sha]
+      properties:
+        sha:
+          type: string
+          description: The commit sha of the build, `dev` for a local build
+          example: 27ebea6

@@ -1,0 +1,6 @@
+# Server interfaces and models from the contract at the repository root.
+package: api
+output: internal/gen/api/api.gen.go
+generate:
+  std-http-server: true
+  models: true

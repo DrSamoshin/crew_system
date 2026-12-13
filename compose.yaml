@@ -1,0 +1,28 @@
+# Local setup: PostgreSQL and the one image. Variables are listed in .env.example.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: crew
+      POSTGRES_PASSWORD: crew
+      POSTGRES_DB: crew
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crew -d crew"]
+      interval: 2s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      args:
+        VERSION: local
+    environment:
+      DATABASE_URL: postgres://crew:crew@db:5432/crew?sslmode=disable
+      HTTP_ADDR: ":8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy

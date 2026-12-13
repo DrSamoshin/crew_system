@@ -1,0 +1,44 @@
+// Package config reads the configuration once at start, from environment variables only.
+//
+// Every value has a default here, and the environment only overrides it. Secrets and values
+// tied to an environment have no default: without them the application refuses to start.
+package config
+
+import (
+	"errors"
+	"os"
+)
+
+// Config is the configuration of one process.
+type Config struct {
+	// DatabaseURL is the PostgreSQL connection string. Tied to an environment: no default.
+	DatabaseURL string
+	// HTTPAddr is the address the server listens on.
+	HTTPAddr string
+}
+
+// DefaultHTTPAddr is the listen address when HTTP_ADDR is not set.
+const DefaultHTTPAddr = ":8080"
+
+// ErrNoDatabaseURL is returned when DATABASE_URL is not set.
+var ErrNoDatabaseURL = errors.New("DATABASE_URL is not set")
+
+// Load reads the configuration through getenv, normally os.Getenv.
+func Load(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		DatabaseURL: getenv("DATABASE_URL"),
+		HTTPAddr:    DefaultHTTPAddr,
+	}
+	if v := getenv("HTTP_ADDR"); v != "" {
+		cfg.HTTPAddr = v
+	}
+	if cfg.DatabaseURL == "" {
+		return Config{}, ErrNoDatabaseURL
+	}
+	return cfg, nil
+}
+
+// FromEnv reads the configuration from the process environment.
+func FromEnv() (Config, error) {
+	return Load(os.Getenv)
+}

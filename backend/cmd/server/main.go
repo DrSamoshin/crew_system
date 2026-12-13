@@ -1,0 +1,77 @@
+// Command server is the Crew System service: the API under /v1 and the web under /.
+//
+// On start it applies the embedded migrations under an advisory lock, then serves.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/config"
+	"github.com/DrSamoshin/crew_system/backend/internal/database"
+	"github.com/DrSamoshin/crew_system/backend/internal/server"
+	"github.com/DrSamoshin/crew_system/backend/internal/webui"
+	"github.com/DrSamoshin/crew_system/backend/migrations"
+)
+
+// version is the commit sha, set at build time: -ldflags "-X main.version=<sha>".
+var version = "dev"
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := database.Migrate(ctx, pool, migrations.FS); err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           server.Handler(server.New(database.NewHealth(pool), version), webui.Handler()),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	errs := make(chan error, 1)
+	go func() {
+		slog.Info("listening", "addr", cfg.HTTPAddr, "version", version)
+		errs <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errs:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+	}
+
+	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
+}

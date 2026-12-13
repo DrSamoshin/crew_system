@@ -79,7 +79,8 @@ var (
 )
 
 // fixture: organisation A with a point role Barista (point.shifts.edit at A1) and an org role
-// Manager (org.staff.view, point.shifts.view); organisation B; a platform Administrator.
+// Manager (org.staff.view, point.shifts.view); organisation B; points A1, A2 and B1; a platform
+// Administrator.
 func fixture(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t)
@@ -92,6 +93,12 @@ func fixture(t *testing.T) *pgxpool.Pool {
 	}
 	for _, o := range []string{orgA, orgB} {
 		exec(`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ($1, 'Org', now(), now())`, o)
+	}
+	for _, p := range []struct{ id, org, name string }{
+		{pointA1, orgA, "A1"}, {pointA2, orgA, "A2"}, {pointB1, orgB, "B1"},
+	} {
+		exec(`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+			VALUES ($1, $2, $3, 'Europe/Vilnius', '2026-01-01', now(), now())`, p.id, p.org, p.name)
 	}
 	for _, u := range []string{barista, manager, admin, former} {
 		exec(`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, u)

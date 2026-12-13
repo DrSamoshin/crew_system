@@ -14,9 +14,8 @@ runs:
       uses: actions/setup-go@v6
       with:
         go-version-file: backend/go.mod
-        # The latest patch of the go.mod version, not the runner's cached one: the audit
-        # checks the standard library the build uses.
-        check-latest: true
+        # setup-go takes the toolchain line of go.mod (the Dockerfile's version), so the audit
+        # checks the standard library the image ships.
         cache-dependency-path: backend/go.sum
     - if: inputs.node == 'true'
       uses: actions/setup-node@v5

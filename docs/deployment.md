@@ -54,6 +54,18 @@ needs no CORS. See [architecture](architecture.md).
 separate repository keeps deploy commits out of the product's history, and `main` of `crew_system`
 accepts nothing but pull requests.
 
+## Health probes
+
+**Two infrastructure endpoints, outside `/v1` and outside the API contract** — they belong to the
+platform that runs the service, not to the product. Decided 2026-12-13.
+
+| Path | Answers 200 when | Used by |
+|---|---|---|
+| `/health/live` | The process is up; nothing else is checked | Kubernetes liveness: a failing pod is restarted |
+| `/health/ready` | The database answers | Kubernetes readiness: a pod takes traffic only then; the checks after deploy |
+
+`/v1/version`, the commit sha, is part of the contract: CI waits on it after a deploy.
+
 ## Before merge
 
 On every pull request to `crew_system`:
@@ -78,7 +90,7 @@ for now.
    when `/health/ready` reports the database reachable. Old pods serve until the rollout ends
 4. **Wait** — CI polls `/v1/version` in production until it reports the new `sha`, for about ten
    minutes. No ArgoCD credential is needed
-5. **Check** — read-only checks against production: health, readiness, service endpoints. No real
+5. **Check** — read-only checks against production: `/health/live`, `/health/ready`, service endpoints. No real
    data is touched
 6. **On failure or timeout** — CI reverts the tag commit in `crew_system_infra`, ArgoCD returns the
    previous image, CI waits for the previous `sha`, and opens a `type:bug` with `p0` and

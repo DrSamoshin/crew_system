@@ -62,7 +62,8 @@ func TestVerifierAndNonceDerivedFromTheState(t *testing.T) {
 	if a == b {
 		t.Fatal("two states are equal: the random value is missing")
 	}
-	if s.Verifier(a) != s.Verifier(a) || s.Nonce(a) != s.Nonce(a) {
+	again, _ := NewStates(stateKey)
+	if s.Verifier(a) != again.Verifier(a) || s.Nonce(a) != again.Nonce(a) {
 		t.Error("the verifier or the nonce is not recomputed the same")
 	}
 	if s.Verifier(a) == s.Verifier(b) || s.Nonce(a) == s.Nonce(b) || s.Verifier(a) == s.Nonce(a) {

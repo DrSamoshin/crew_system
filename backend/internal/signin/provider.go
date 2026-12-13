@@ -108,12 +108,12 @@ func (p *oidcProvider) Identify(ctx context.Context, code, verifier, nonce strin
 }
 
 const (
-	googleIssuer = "https://accounts.google.com"
-	googleKeys   = "https://www.googleapis.com/oauth2/v3/certs"
-	appleIssuer  = "https://appleid.apple.com"
-	appleKeys    = "https://appleid.apple.com/auth/keys"
-	appleAuth    = "https://appleid.apple.com/auth/authorize"
-	appleToken   = "https://appleid.apple.com/auth/token"
+	googleIssuer      = "https://accounts.google.com"
+	googleKeys        = "https://www.googleapis.com/oauth2/v3/certs"
+	appleIssuer       = "https://appleid.apple.com"
+	appleKeys         = "https://appleid.apple.com/auth/keys"
+	appleAuth         = "https://appleid.apple.com/auth/authorize"
+	appleCodeExchange = "https://appleid.apple.com/auth/token"
 )
 
 // NewGoogle returns Google sign-in. The provider's keys are fetched when first needed.
@@ -173,7 +173,7 @@ func NewApple(ctx context.Context, clientID string, key AppleKey, redirectURL st
 	return &oidcProvider{
 		config: oauth2.Config{
 			ClientID:    clientID,
-			Endpoint:    oauth2.Endpoint{AuthURL: appleAuth, TokenURL: appleToken, AuthStyle: oauth2.AuthStyleInParams},
+			Endpoint:    oauth2.Endpoint{AuthURL: appleAuth, TokenURL: appleCodeExchange, AuthStyle: oauth2.AuthStyleInParams},
 			RedirectURL: redirectURL,
 			Scopes:      []string{"name", "email"},
 		},

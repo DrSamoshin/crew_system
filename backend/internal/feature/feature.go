@@ -19,16 +19,23 @@ const SignIn = false
 // them. Story #81. Declared false 2026-12-13.
 const Orgs = false
 
+// PlatformAdmin is the platform_admin flag: administrators appointing and removing other
+// administrators, and reading the audit log of every organisation. Story #93. Declared false
+// 2026-12-13.
+const PlatformAdmin = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
-	SignIn bool
-	Orgs   bool
+	SignIn        bool
+	Orgs          bool
+	PlatformAdmin bool
 }
 
 // Production returns the flags as declared in the constants above.
 func Production() Flags {
 	return Flags{
-		SignIn: SignIn,
-		Orgs:   Orgs,
+		SignIn:        SignIn,
+		Orgs:          Orgs,
+		PlatformAdmin: PlatformAdmin,
 	}
 }

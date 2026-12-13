@@ -41,7 +41,7 @@ Take one item at a time, in this order, until nothing is left:
 
 1. **Answered questions** — draft pull requests of yours whose task has `needs-owner` and a comment
    from the owner after your question. Continue on the same branch (section 5, then 6).
-2. **Failed CI** — open pull requests from `task/` branches whose latest commit has a failed check run:
+2. **Failed CI** — open pull requests from `task/` branches whose latest commit has a failed check run, **only when the task has no `needs-owner`** (one that does waits for the answer, as in 1):
 
    ```bash
    gh api "$R/pulls?state=open&per_page=100" --jq '.[] | select(.head.ref | startswith("task/")) | {number, sha: .head.sha, draft}'

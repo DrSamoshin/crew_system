@@ -84,7 +84,7 @@ One JSONB field, so the log's schema does not change with every operation:
 ```
 
 **One operation is one record**, however many rows it changes — accepting a registration
-invitation creates five, copying a week creates many assignments. `before` and `after` are keyed by
+invitation creates five, a change of a role from a date closes one row and opens another. `before` and `after` are keyed by
 `<table>/<id>` for every row changed, and the record's `target` is the row the operation is about.
 Decided 2026-12-13.
 

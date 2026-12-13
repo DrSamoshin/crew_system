@@ -147,3 +147,18 @@ func TestMyAccessOverHTTP(t *testing.T) {
 		t.Errorf("an organisation the user is not in: %d, want 404", rec.Code)
 	}
 }
+
+func TestPlatformOrganisationsAnswer404WhileOff(t *testing.T) {
+	h := Handler(New(pinger{}, "abc"), web)
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/v1/platform/organisations", nil),
+		httptest.NewRequest(http.MethodPost, "/v1/platform/organisations/00000000-0000-0000-0000-000000000001/deactivate", nil),
+		httptest.NewRequest(http.MethodPost, "/v1/platform/organisations/00000000-0000-0000-0000-000000000001/reactivate", nil),
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", r.Method, r.URL, rec.Code)
+		}
+	}
+}

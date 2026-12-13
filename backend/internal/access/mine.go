@@ -29,8 +29,8 @@ type Organisations struct {
 	List     []Organisation
 }
 
-// escapeLike makes a search match its characters literally in ILIKE.
-func escapeLike(s string) string {
+// EscapeLike makes a search match its characters literally in ILIKE.
+func EscapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
@@ -71,7 +71,7 @@ func MyOrganisations(ctx context.Context, conn db.DBTX, s *Subject, search strin
 		return out, nil
 	}
 	out.Platform = true
-	all, err := q.SearchOrganisations(ctx, escapeLike(search))
+	all, err := q.SearchOrganisations(ctx, EscapeLike(search))
 	if err != nil {
 		return Organisations{}, fmt.Errorf("access: search organisations: %w", err)
 	}

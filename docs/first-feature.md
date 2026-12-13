@@ -3,7 +3,7 @@ title: First Feature
 type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
-related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md]
+related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -28,9 +28,10 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Events** | Name, time, address, participants | [events](operations/staff/events.md) |
 | **Calendar** | An employee's salary days, shifts, absences and events | [calendar](operations/staff/calendar.md) |
 | **Audit log** | A record of every write, with old and new values, read by the platform Administrator | [audit](operations/access/audit.md) |
+| **Web** | The screens of all of the above, with navigation by rights | [web](web/_index.md) |
 | **Payroll** | An employee's payroll in three parts, the organisation's, and each point's labour with shared costs distributed by working days | [pay](operations/staff/pay.md), [profit](operations/economics/profit.md#shared-costs-are-distributed-by-working-days) |
 
-Features: `orgs`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll` — see
+Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll` — see
 [rights-and-roles](operations/access/rights-and-roles.md#features-of-the-first-release).
 
 ## Out of scope

@@ -3,7 +3,7 @@ title: Architecture
 type: reference
 tags: [crew_system, architecture, stack, go, react, openapi, testing]
 sources: []
-related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md, operations/access/audit.md]
+related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md, operations/access/audit.md, operations/access/authentication.md, operations/access/sessions.md, web/_index.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/tech-stack.md
@@ -60,7 +60,13 @@ see [deployment](deployment.md#one-image).
 - **REST with JSON**, versioned under `/v1`
 - **The contract is `api/openapi.yaml`.** The backend implements the generated interfaces, the web
   uses the generated types; neither describes the API on its own
-- How a request names the organisation it acts in is open — see [_todo.md](_todo.md)
+- **The organisation is in the path**: `/v1/orgs/{org_id}/points/{point_id}/shifts`. Decided
+  2026-12-13. It is visible in every request, log line and audit record, and two organisations can be
+  open in two browser tabs at once — an administrator's case and that of a person working for two
+  businesses. A point in the path that does not belong to the organisation in the path answers 404
+- **The access token is a short-lived signed JWT carrying only the user** — no organisation, no
+  rights. Rights are loaded from the database on every request, so a revoked role stops working at
+  once — see [authentication](operations/access/authentication.md#a-person)
 
 ## Repository
 
@@ -73,6 +79,9 @@ web/                  React app; src/api/ generated from api/openapi.yaml
 docs/                 synced from my_docs, read-only
 ```
 
+- **Two branches**: `dev` collects agents' work, `main` is production and changes only by a
+  promotion the owner approves, a fix for a bug found in production, or the documentation sync — see
+  [deployment](deployment.md#two-branches)
 - **The contract sits at the root**, not inside `backend/`: it is an agreement between two layers
 - **A change of API is a backend task**, and the web task that uses it is blocked by it
 - **Generated code is committed.** CI regenerates it — `sqlc`, `oapi-codegen`, the web types — and

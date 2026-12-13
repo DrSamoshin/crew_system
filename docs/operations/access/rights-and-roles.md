@@ -3,7 +3,7 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md]
+related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -54,12 +54,15 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 
 | Feature | Levels | `view` | `edit` adds |
 |---|---|---|---|
-| `orgs` | platform | Organisations of the platform | Registration invitations |
+| `orgs` | platform | Organisations of the platform | Registration invitations, deactivating and reactivating an organisation |
+| `admins` | platform | The platform's administrators | Appointing and removing one — never oneself, never the last |
 | `audit` | platform | The [audit log](audit.md) of every organisation; the reading is itself recorded | — no `edit` exists |
+| `points` | org | Every point of the organisation: address, hours, timezone | Creating a point, changing it and its hours, closing it |
+| `settings` | org | The organisation's name and settings | Changing them, the vacation norm among them |
 | `roles` | org | Roles, their rights and default pay | Creating and changing roles |
 | `staff` | org, point | Employees and the roles they hold, without amounts | Creating employees, giving roles at default pay, invitations, unlinking a user |
 | `shifts` | point | The point's schedule | Arranging shifts, correcting actual times |
-| `absences` | org | Absences of employees | Recording vacation and sick leave |
+| `absences` | org | Absences of employees, without amounts | Recording vacation and sick leave: kind and dates |
 | `events` | org | Events | Creating events and choosing participants |
 | `payroll` | org, point | Pay of employees and payroll figures in the scope | Personal salary and hourly rate, absence amounts |
 
@@ -67,6 +70,12 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
   decide what they are paid — see [memberships](memberships.md#writing-an-assignment-checks-the-assigner)
 - **`payroll` at a point** shows the labour of that point and the pay of employees whose roles reach
   it; at the organisation, everything including shared costs — see [pay](../staff/pay.md)
+- **Points and settings are organisation features.** A point's hours decide its working days and so
+  its share of shared costs, which a point manager must not set for their own point; the vacation
+  norm changes every employee's balance. **Deactivating an organisation** stops a whole business and
+  belongs to the platform, through `orgs.edit`. Decided 2026-12-13
+- **An employee sees the points their roles are held at** — name, address, hours — with no right at
+  all; `points.view` is for seeing every point of the organisation
 - **Absences and events are organisation features** because an employee's absence and an event
   belong to no single point
 - **An employee always sees their own calendar and pay** with no right at all — see

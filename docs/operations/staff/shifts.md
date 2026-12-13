@@ -3,7 +3,7 @@ title: shifts, shift_assignments
 type: reference
 tags: [crew_system, operations, entity, staff, shifts, timesheet]
 sources: []
-related: [_index.md, timesheet.md, ../access/memberships.md, ../access/employees.md, pay.md, absence.md, absences.md, calendar.md, ../points/points.md, ../access/users.md, ../economics/profit.md, ../schema.md, events.md]
+related: [_index.md, timesheet.md, ../access/memberships.md, ../access/employees.md, pay.md, absence.md, absences.md, calendar.md, ../points/points.md, ../access/users.md, ../economics/profit.md, ../schema.md, events.md, ../../web/schedule.md]
 updated: 2026-12-07
 stable: false
 ---

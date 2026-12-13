@@ -3,8 +3,8 @@ title: Shifts and Timesheet
 type: page
 tags: [crew_system, operations, staff, timesheet, schedule, shifts]
 sources: []
-related: [_index.md, shifts.md, pay.md, ../access/memberships.md, ../points/points.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md, ../../first-feature.md, ../access/_index.md]
-updated: 2026-12-07
+related: [_index.md, shifts.md, pay.md, ../access/memberships.md, ../points/points.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md, ../../first-feature.md, ../access/_index.md, ../../web/schedule.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -37,7 +37,8 @@ Point A, 20 Nov — shift 08:00–22:00
 
 A point has opening hours for each day of the week — Monday to Friday 08:00–22:00, Saturday and
 Sunday 09:00–21:00 — see [points](../points/points.md#hours-are-reference-data-checked-by-some-operations).
-**The hours create nothing.** When an employee is put on a day, that weekday's hours are filled in,
+**The hours create nothing.** When an employee is put on a day, the hours in force that day for that
+weekday are filled in,
 and the manager narrows or widens them. Decided 2026-12-03, replacing a separate week template that
 was a second weekly schedule of the same point.
 

@@ -3,8 +3,8 @@ title: Pay
 type: page
 tags: [crew_system, operations, staff, payroll, cost-attribution]
 sources: []
-related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md]
-updated: 2026-12-07
+related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md, ../../web/payroll.md, ../../web/staff.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -37,7 +37,7 @@ amount of an absence, and even there the system's suggestion is kept beside it �
 
 | Part | Calculated as | Charged to |
 |---|---|---|
-| **Salary** | Salary × (schedule days − absence days on them) / schedule days, for each salaried role | The points the role is held at, equally; an organisation role makes it a shared cost |
+| **Salary** | Salary × (schedule days in the role's period − absence days on them) / schedule days of the whole month, for each row of a salaried role — see [below](#part-of-a-month) | The points the role is held at, equally; an organisation role makes it a shared cost |
 | **Shifts** | Hourly rate × hours of each shift assignment | The point of the shift |
 | **Absences** | The amount of each absence, split by its days across months | The points in proportion to what the employee earned at each over the averaging period — see [absence](absence.md#which-point-carries-it) |
 
@@ -74,6 +74,44 @@ working the whole month.
 | Shared, distributed by working days | 400.00 | 400.00 | 400.00 | |
 
 Anna's payroll is 1823; the organisation's is 3023.
+
+## Part of a month
+
+**Each row of an employee's role is calculated on its own.** Decided 2026-12-13:
+
+```
+salary × (schedule days inside the row's period − absence days on them)
+       / schedule days of the whole month, by that row's schedule
+```
+
+The numerator counts the days the row is valid; the denominator counts the month as if it were
+valid throughout. A hire, a departure or a raise in the middle of a month then splits the month
+exactly, and no change has to wait for the first of a month.
+
+A schedule of Monday to Friday, 20 such days in the month:
+
+| Case | Calculation | Salary |
+|---|---|---|
+| Hired on the 15th, 10 schedule days left | 1500 × 10/20 | 750 |
+| Raised from 1500 to 1800 from the 16th, 10 days on each row | 1500 × 10/20 + 1800 × 10/20 | 1650 |
+| Hired on the 15th, 2 of those 10 days on sick leave | 1500 × 8/20 | 600 |
+
+## Rounding
+
+Decided 2026-12-13.
+
+- **Calculated exactly, rounded only where a figure is shown or stored.** Everything in between is
+  exact decimal arithmetic — see [architecture](../../architecture.md#backend)
+- **Each line of an employee's monthly calculation is rounded to cents**: a salary for each row of a
+  role, shifts for the month at each point, each absence's share of the month. **The total is the
+  sum of the rounded lines**, so a calculation an employee reads always adds up to the cent
+- **A stored amount is rounded when it is stored** — an absence's amount, `NUMERIC(10,2)`
+- **Half-up**: 0.005 becomes 0.01. It is what an accountant or a calculator does, so a figure can be
+  checked by hand
+- **Dividing a sum keeps every cent — the largest remainder.** Every share is rounded down, and the
+  cents still missing go one by one to the shares with the largest remainder dropped; on a tie, to
+  the point created first. A salary of 1000 over three points is 333.34, 333.33 and 333.33. Shares
+  always add up to what was divided, so the points' figures add up to the organisation's
 
 ## Not modelled
 

@@ -3,7 +3,7 @@ title: Concept
 type: page
 tags: [crew_system, operations, concept, economics, purpose]
 sources: []
-related: [_index.md, scope.md, ../_index.md, ../economics/_index.md, ../points/_index.md, ../organisation/tenancy.md, ../access/rights-and-roles.md, ../customers/cabinet.md, ../access/employees.md, ../staff/timesheet.md, ../economics/profit.md, ../points/point.md]
+related: [_index.md, scope.md, ../_index.md, ../economics/_index.md, ../points/_index.md, ../organisation/tenancy.md, ../access/rights-and-roles.md, ../customers/cabinet.md, ../access/employees.md, ../staff/timesheet.md, ../economics/profit.md, ../points/point.md, ../../web/_index.md]
 updated: 2026-12-07
 stable: false
 ---

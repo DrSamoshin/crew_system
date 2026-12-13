@@ -26,7 +26,7 @@ an installation is given before anybody signs in. The distinction matters becaus
 changed by different people at different times, and a value in the wrong one is either unreachable
 or editable by the wrong hands.
 
-The first such setting is the vacation norm, a column on
+The first such setting is the vacation norm, kept with a period beside
 [organisations](operations/organisation/organisations.md#settings-are-columns-and-are-data): days of
 paid vacation differ by country and contract, so they are data — see
 [absence](operations/staff/absence.md#the-vacation-balance). There is no per-network branding, so
@@ -81,6 +81,7 @@ they came from Helm, Docker Compose or a file.
 | Environment | Ordinary values | Secrets |
 |---|---|---|
 | **Production** | `values-prod.yaml` in `crew_system_infra`, rendered by Helm into the pod's environment | Sealed Secrets in the same repository, encrypted with the cluster's key |
+| **Preview** | The preview template in `crew_system_infra` | Sealed Secrets there too — the preview's own database, and its own OAuth client registered for the one fixed preview address — see [deployment](deployment.md#a-preview) |
 | **Ephemeral, in CI** | The Docker Compose file in `crew_system`, with test values | Test values generated in CI; no real secret |
 | **Local** | `.env`, ignored by git, copied from `.env.example` | The same `.env` |
 

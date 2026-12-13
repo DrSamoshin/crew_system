@@ -3,8 +3,8 @@ title: Absence
 type: page
 tags: [crew_system, operations, staff, absence, vacation, sick-leave, payroll]
 sources: []
-related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md, ../../configuration.md]
-updated: 2026-12-07
+related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md, ../../configuration.md, ../../web/calendar.md, ../../web/payroll.md, ../../web/schedule.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -19,7 +19,7 @@ shifts, reduces salaries and, when it is paid, is a labour cost of its own. Deci
 |---|---|---|
 | **Paid vacation** | Suggested by the system from average earnings, editable | Yes |
 | **Unpaid vacation** | Always zero | No |
-| **Sick leave** | Entered by the manager | No |
+| **Sick leave** | Entered by hand, with `payroll.edit` | No |
 
 The kind is chosen when the absence is created in an employee's [calendar](calendar.md). Every kind
 blocks shifts and reduces salaries in the same way; they differ only in money and in the balance.
@@ -27,9 +27,18 @@ blocks shifts and reduces salaries in the same way; they differ only in money an
 **An absence belongs to an employee in an organisation**, not to one of their roles. An employee
 holding several roles is away from all of them at once.
 
-**A manager records it.** The `edit` right of the absences feature of the organisation —
-`org.absences.edit`, see [rights-and-roles](../access/rights-and-roles.md). An employee does not
-request their own absence in the system.
+**Dates and money are different rights.** Decided 2026-12-13, by the same rule as giving a role and
+setting pay — see [rights-and-roles](../access/rights-and-roles.md#features-of-the-first-release).
+
+- **`org.absences.edit` records the kind and the dates.** From that moment shifts are blocked and
+  salaries reduced. A paid vacation is saved with the system's suggestion, an unpaid one with zero,
+  a sick leave **with no amount yet**, waiting for one
+- **`payroll.edit` decides the money**: enters a sick leave's amount and changes a paid vacation's
+  suggestion
+- **Without `payroll.view` no amount is shown.** A manager sees the absence in the calendar, not what
+  it costs
+
+An employee does not request their own absence in the system.
 
 Days are calendar days, from the first to the last inclusive. Absences of one employee do not
 overlap.
@@ -49,7 +58,7 @@ A salary is a fixed sum per month, worked on the days of its weekly schedule —
 [employee_roles](../access/memberships.md#employee_roles). For each salaried role separately:
 
 ```
-salary × (schedule days in the month − absence days on schedule days) / schedule days in the month
+salary × (schedule days in the role's period − absence days on them) / schedule days of the whole month
 ```
 
 A buyer's salary worked only on Mondays is untouched by sick leave from Tuesday to Thursday. The
@@ -58,14 +67,21 @@ instead of the salary, not on top of it.
 
 ## The vacation balance
 
-**An organisation has a norm** — vacation days per year, a column on
-[organisations](../organisation/organisations.md). The balance of an employee in that organisation:
+**An organisation has a norm** — vacation days per year, with a period of its own in
+[vacation_norms](../organisation/organisations.md#vacation_norms). The balance of an employee in that
+organisation:
 
 ```
-accrued = norm × days holding any valid role in the organisation / 365
+accrued = Σ over each day holding any valid role in the organisation: norm in force that day / 365
 used    = days of paid vacation
 balance = accrued − used
 ```
+
+- **A change of the norm counts from its date.** Days before it accrue at the old norm, days after it
+  at the new one, so nothing accrued is recalculated. Decided 2026-12-13
+- **The balance may go negative.** Paid vacation beyond it is allowed — vacation in advance — and the
+  manager is warned with what the balance will become before saving. What happens to a negative
+  balance when somebody leaves is settled outside the product. Decided 2026-12-13
 
 Calculated when read, never stored. Unpaid vacation and sick leave do not touch it.
 
@@ -89,21 +105,25 @@ suggested    = daily × days of the vacation
 Full calendar months rather than closed ones, decided 2026-12-03: the first release has no month
 close, and the average must not wait for one — see [first feature](../../first-feature.md).
 
-**The manager may change it.** The row keeps both the suggestion and the final amount; when they
-differ, the employee sees both — their pay has to stay explainable, see [pay](pay.md).
+**Somebody with `payroll.edit` may change it.** The row keeps both the suggestion and the final
+amount; when they differ, the employee sees both — their pay has to stay explainable, see
+[pay](pay.md).
 
 The amount is calculated once, when the absence is written, and stored. It is a payment decided on a
 date: recalculating it later — after an old shift is corrected, for instance — would move an amount
-already paid. Changing the dates
-recalculates the suggestion; the final amount is not replaced silently, the manager confirms it.
+already paid. **Changing the dates recalculates the suggestion.** If the final amount was never changed by hand,
+it follows the new suggestion; if it was, it stays and is shown as differing from the calculation,
+for somebody with `payroll.edit` to settle.
 
-Sick leave has no suggestion. Its amount is what the organisation pays and is entered by hand, so
+Sick leave has no suggestion. Its amount is what the organisation pays and is entered by hand with
+`payroll.edit`; until then it counts as zero and is shown as waiting for an amount, so
 the rules for who pays which days of sickness stay with the accountant rather than in the product.
 
 ## Which month carries it
 
 **The amount is split by days.** A vacation from 25 November to 8 December puts 6/14 of its amount
-into November and 8/14 into December. The cost lands in the month the employee was away.
+into November and 8/14 into December. The cost lands in the month the employee was away. The
+months' shares add up to the amount to the cent — see [pay](pay.md#rounding).
 
 An absence touching a closed month cannot be created, changed or removed — see
 [periods](../economics/periods.md). A late absence is entered from the open month on.
@@ -122,7 +142,3 @@ where their absence costs.
 Calculated when the report is read. Once months close, the rows it reads are frozen; until then a
 correction to an old shift moves it — see [first feature](../../first-feature.md).
 
-## Open
-
-Whether paid vacation beyond the balance is refused, and what a change of the norm does to balances
-already accrued — see [_todo.md](../_todo.md).

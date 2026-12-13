@@ -3,7 +3,7 @@ title: Authentication
 type: page
 tags: [crew_system, operations, access, authentication, oauth, devices]
 sources: []
-related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md, audit.md]
+related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md, audit.md, ../../architecture.md, ../../web/sign-in.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -25,6 +25,16 @@ skipped when they are an [employee](employees.md) of one, and **every request af
 exactly one organisation, as that employee**. The model always has the step even when the interface
 hides it, because a person working for two businesses — one user, two employees — is a case it was
 built for.
+
+**The organisation travels in the path** of each request, `/v1/orgs/{org_id}/...`, not in the token
+and not in the session. Decided 2026-12-13 — see [architecture](../../architecture.md#api).
+
+**The access token is a signed JWT carrying only the user**, short-lived — minutes, set in
+[configuration](../../configuration.md#what-is-configured-so-far) with a default in the code. It
+holds no organisation and no rights: those are loaded on every request, so a revoked role is gone
+from the next request rather than when the token expires. The refresh token is what lasts — see
+[sessions](sessions.md#sessions). Signing out revokes the refresh token; the access token lives out
+its minutes with nothing in it to misuse.
 
 ## A point device
 

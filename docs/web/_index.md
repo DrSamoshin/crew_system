@@ -1,0 +1,70 @@
+---
+title: Web
+type: topic-index
+tags: [crew_system, web, ui, navigation]
+sources: []
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, onboarding.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md]
+updated: 2026-12-13
+stable: false
+---
+
+# Web
+
+The screens of the web client for the [first feature](../first-feature.md): what each shows, what can
+be done on it and which right each action needs. No mock-ups — layout is the implementer's, within
+these rules. Decided 2026-12-13.
+
+## Screens
+
+| # | Screen | Page |
+|---|---|---|
+| 1 | Sign-in, an employee's invitation, registering an organisation | [sign-in](sign-in.md) |
+| 2 | Choosing an organisation | [sign-in](sign-in.md#choosing-an-organisation) |
+| 3 | First steps of a new owner | [onboarding](onboarding.md) |
+| 4 | Points | [organisation](organisation.md#points) |
+| 5 | Settings | [organisation](organisation.md#settings) |
+| 6 | Roles | [organisation](organisation.md#roles) |
+| 7 | Employees | [staff](staff.md) |
+| 8 | A point's schedule | [schedule](schedule.md) |
+| 9 | An employee's calendar | [calendar](calendar.md) |
+| 10 | Payroll | [payroll](payroll.md) |
+| 11 | My calendar and my pay | [calendar](calendar.md#my-calendar), [payroll](payroll.md#an-employees-calculation) |
+| 12 | Platform administration | [platform](platform.md) |
+
+## The frame
+
+- **A top bar**: the current organisation with a switcher — shown only when there is more than one —
+  and the user's menu with sign-out
+- **A side menu of sections**, each shown only to whoever holds a right for it. The interface follows
+  the rights, not a chosen mode — see
+  [concept](../operations/overview/concept.md#who-uses-it)
+
+| Section | Screens | Shown with |
+|---|---|---|
+| **Mine** | My calendar, my pay | Always, to an employee |
+| **Schedule** | A point's schedule, with a choice of point | `shifts` at any point |
+| **Employees** | List and cards, employees' calendars | `staff` |
+| **Payroll** | The month's payroll | `payroll` |
+| **Organisation** | Points, roles, settings | `points`, `roles` or `settings` |
+| **Platform** | Organisations, invitations, administrators, audit log | A platform role |
+
+Rights are in [rights-and-roles](../operations/access/rights-and-roles.md#features-of-the-first-release).
+An action a person may not take is not shown; the server checks every action regardless.
+
+## Addresses
+
+**Page addresses repeat the API**: `/orgs/{org_id}/points/{point_id}/schedule` — see
+[architecture](../architecture.md#api). A link sent to somebody opens in the same organisation, and
+two tabs can show two organisations.
+
+**A point is chosen inside a screen, not globally.** The schedule and payroll show the point chosen
+there; whoever has one point sees it at once, with no choice.
+
+## Devices
+
+A barista opens an invitation and their calendar on a phone; a manager arranges the schedule and reads
+payroll at a computer.
+
+- **Sign-in, invitations and Mine are built for a phone first**
+- **Every other section is built for a computer** and has to work on a phone, not necessarily
+  comfortably

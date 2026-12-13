@@ -3,8 +3,8 @@ title: Profit
 type: page
 tags: [crew_system, operations, economics, profit, consolidation]
 sources: []
-related: [_index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../access/memberships.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../access/visibility.md, ../points/points.md, ../catalog/pricing.md, ../organisation/organisation-incomes.md, ../organisation/_index.md, periods.md, costs-tables.md, ../staff/_index.md]
-updated: 2026-12-07
+related: [_index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../access/memberships.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../access/visibility.md, ../points/points.md, ../catalog/pricing.md, ../organisation/organisation-incomes.md, ../organisation/_index.md, periods.md, costs-tables.md, ../staff/_index.md, ../../web/payroll.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -48,12 +48,15 @@ office — are distributed onto points **in proportion to the days each point wo
 A point opened on the fifteenth carries about half a share; a kitchen carries a share like any other
 point.
 
-**A working day is a day the point's opening hours cover** — a weekday with hours in
-[points](../points/points.md#hours-are-reference-data-checked-by-some-operations), from the day the
-point was created. Decided 2026-12-03, in preference to days with a shift: the share is known before
-the schedule is filled. A point closed for a repair keeps its share unless its hours are changed.
-Hours carry no history, so changing them moves the distribution of past months too; points also carry
-no closing date yet — see [_todo.md](../_todo.md).
+**A working day is a day inside the point's working period that its opening hours cover** — a
+weekday with hours in the [point_hours](../points/points.md#point_hours) in force that day, between
+[`opens_on` and `closes_on`](../points/points.md#a-point-works-within-a-period). Decided 2026-12-03,
+in preference to days with a shift: the share is known before the schedule is filled. A point closed
+for a repair keeps its share unless its hours are changed. Both the period and the hours have
+history, decided 2026-12-13, so a change never moves the distribution of a past month.
+
+Shares are rounded so that they add up to the cost distributed — see
+[pay](../staff/pay.md#rounding).
 
 The distribution is calculated when the report is read, the rule is named in the report, and nothing
 of it is stored.

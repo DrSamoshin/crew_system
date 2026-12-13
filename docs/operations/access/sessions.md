@@ -3,8 +3,8 @@ title: sessions, devices, connection_codes
 type: reference
 tags: [crew_system, operations, entity, access, sessions, devices]
 sources: []
-related: [_index.md, authentication.md, rights-and-roles.md, memberships.md, users.md, employees.md, ../points/points.md, ../schema.md, ../_todo.md, audit.md]
-updated: 2026-12-07
+related: [_index.md, authentication.md, rights-and-roles.md, memberships.md, users.md, employees.md, ../points/points.md, ../schema.md, ../_todo.md, audit.md, ../../architecture.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -20,7 +20,9 @@ credentials.
 
 ## `sessions`
 
-A user signed in — see [authentication](authentication.md).
+A user signed in — see [authentication](authentication.md). The session holds the refresh token;
+the access token is a short-lived JWT that is not stored anywhere — see
+[authentication](authentication.md#a-person).
 
 | Column | Type | Notes |
 |---|---|---|

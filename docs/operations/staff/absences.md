@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, staff, absence, vacation, sick-leave]
 sources: []
 related: [_index.md, absence.md, ../access/memberships.md, shifts.md, calendar.md, ../access/employees.md, ../organisation/organisations.md, ../economics/periods.md, ../schema.md, pay.md]
-updated: 2026-12-07
+updated: 2026-12-13
 stable: false
 ---
 
@@ -20,7 +20,7 @@ An employee away from work in one organisation — see [absence](absence.md).
 | `starts_on` | `DATE NOT NULL` | |
 | `ends_on` | `DATE NOT NULL` | Inclusive |
 | `calculated_amount` | `NUMERIC(10,2)` | The system's suggestion. Paid vacation only |
-| `amount` | `NUMERIC(10,2) NOT NULL` | What is paid. Starts as the suggestion |
+| `amount` | `NUMERIC(10,2)` | What is paid. Starts as the suggestion; null only for a sick leave still waiting for its amount |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -31,6 +31,10 @@ An employee away from work in one organisation — see [absence](absence.md).
 - `CHECK (kind = 'paid_vacation' OR calculated_amount IS NULL)` — only paid vacation has a
   suggestion
 - `CHECK (kind <> 'unpaid_vacation' OR amount = 0)`
+- `CHECK (kind = 'sick_leave' OR amount IS NOT NULL)` — a null amount counts as zero and is shown as
+  waiting for one
+- **The kind and dates are written with `absences.edit`; `amount` only with `payroll.edit`** — see
+  [absence](absence.md#three-kinds)
 - **Absences of one employee do not overlap:**
 
   ```sql

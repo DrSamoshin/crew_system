@@ -3,7 +3,7 @@ title: roles, role_rights, assignments, invitations
 type: reference
 tags: [crew_system, operations, entity, access, roles, rights, payroll]
 sources: []
-related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md, audit.md]
+related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md, audit.md, ../../web/organisation.md, ../../web/platform.md, ../../web/sign-in.md, ../../web/staff.md]
 updated: 2026-12-13
 stable: false
 ---
@@ -27,6 +27,7 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
 | `default_salary` | `NUMERIC(10,2)` | Per month |
 | `default_hourly_rate` | `NUMERIC(10,2)` | Per hour |
 | `is_owner` | `BOOLEAN NOT NULL DEFAULT false` | The fixed Owner role, one per organisation |
+| `archived_at` | `TIMESTAMPTZ` | Set when a role with a history is retired |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -41,6 +42,10 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
   them changes nobody's pay
 - **`level = 'point'` and `level = 'device'` are both bound to points**, and are kept as separate
   levels so an employee's role is never given to a device
+- **A role nobody has ever held is deleted; a role with a history is archived.** An archived role is
+  not offered when roles are given, assignments already holding it run on to their end, and past
+  assignments and payroll keep referring to it. Owner is never archived. Decided 2026-12-13 — see
+  [web](../../web/organisation.md#roles)
 - **Owner has `is_owner = true`**, holds every `org.*` and `point.*` right, and its rights are
   refused any edit. `UNIQUE (org_id) WHERE is_owner`
 - **Saving a role validates its rights**: each exists in the catalogue and none sits above the role's

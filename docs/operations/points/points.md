@@ -1,14 +1,14 @@
 ---
-title: points
+title: points, point_hours
 type: reference
 tags: [crew_system, operations, entity, points, capabilities, timezone]
 sources: []
-related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md, ../access/sessions.md, ../selling/orders.md, ../catalog/product-point-prices.md, ../economics/costs-tables.md, ../stock/stock-balances.md, ../stock/productions.md]
-updated: 2026-12-07
+related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md, ../access/sessions.md, ../selling/orders.md, ../catalog/product-point-prices.md, ../economics/costs-tables.md, ../stock/stock-balances.md, ../stock/productions.md, ../access/rights-and-roles.md, ../../web/organisation.md, ../../web/schedule.md]
+updated: 2026-12-13
 stable: false
 ---
 
-# points
+# points, point_hours
 
 A place where selling happens: a coffee shop, a kitchen, or both — see [point](point.md).
 
@@ -21,20 +21,27 @@ A place where selling happens: a coffee shop, a kitchen, or both — see [point]
 | `address` | `TEXT` | One line, as it is written on the sign |
 | `latitude` | `NUMERIC(9,6)` | Optional, for a map |
 | `longitude` | `NUMERIC(9,6)` | Optional |
-| `hours` | `JSONB NOT NULL DEFAULT '{}'` | Weekly opening hours |
 | `sells_to_guests` | `BOOLEAN NOT NULL DEFAULT false` | |
 | `sells_to_businesses` | `BOOLEAN NOT NULL DEFAULT false` | |
 | `ships_to_points` | `BOOLEAN NOT NULL DEFAULT false` | |
 | `produces` | `BOOLEAN NOT NULL DEFAULT false` | Runs recipes as a document |
-| `is_active` | `BOOLEAN NOT NULL DEFAULT true` | |
+| `opens_on` | `DATE NOT NULL` | The first day the point works; may lie in the future |
+| `closes_on` | `DATE` | The first day it no longer works; null while it works |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
 ## Rules
 
-- **A point is never deleted, only deactivated.** Orders, stock movements and balances reference it
+- **A point is never deleted, only closed.** Orders, stock movements and balances reference it
   forever
 - A point belongs to exactly one organisation and never moves between them
+- **The timezone changes only before the point opens**, and **`opens_on` only while it is in the
+  future**: either change after opening would move days already past. **A closed point does not
+  reopen** — a coffee shop working again is a new point. Decided 2026-12-13 — see
+  [web](../../web/organisation.md#points)
+- **Created, changed and closed with `org.points.edit`** — an organisation right, because the
+  hours decide the point's share of shared costs. An employee sees the points their roles are held at
+  without any right — see [rights-and-roles](../access/rights-and-roles.md#features-of-the-first-release)
 - It is also the subject a tablet authenticates as — see
   [authentication](../access/authentication.md)
 
@@ -72,7 +79,8 @@ belongs to a month, and an organisation's month is the union — see
 }
 ```
 
-A weekly schedule in one column rather than a table of seven rows, which would buy nothing.
+A weekly schedule in one JSONB column of [point_hours](#point_hours) rather than seven rows, which
+would buy nothing.
 
 **Selling is not checked against them.** A shop that closes at 20:00 and rings up its last order at
 20:05 must not be refused by its own till; hours describe when a place is open, they do not police
@@ -84,8 +92,44 @@ for [ordering ahead](../customers/cabinet.md), which is deferred — see [_todo.
 working day when shared costs are distributed — see
 [profit](../economics/profit.md#shared-costs-are-distributed-by-working-days). Decided 2026-12-03.
 
+**The hours in force on a day are the ones read** — for that day's shift defaults and for whether it
+was a working day — so a change never reaches back into past months.
+
 A guest reading their history is the other reader: the address and the hours are what turns "bought
 at Downtown" into somewhere they can go back to.
+
+## A point works within a period
+
+**`opens_on` and `closes_on` replace an active flag.** Decided 2026-12-13. A point is working on the
+days from `opens_on` up to the day before `closes_on`, and only those days can be its working days
+when shared costs are distributed — see
+[profit](../economics/profit.md#shared-costs-are-distributed-by-working-days).
+
+- **A point set up ahead of opening** — roles and a schedule prepared a month before — carries no
+  shared costs until it opens
+- **A closed point** stops carrying them from the day it closes, instead of for ever
+- `CHECK (closes_on IS NULL OR closes_on > opens_on)`
+
+## `point_hours`
+
+The weekly opening hours of a point, and from when. Decided 2026-12-13: hours decide working days and
+so money between points, and a change must not move months already shown.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `UUID PRIMARY KEY` | |
+| `point_id` | `UUID NOT NULL REFERENCES points(id)` | |
+| `hours` | `JSONB NOT NULL` | The weekly schedule shown above |
+| `starts_on` | `DATE NOT NULL` | In force from this day until the next row's |
+| `created_by` | `UUID REFERENCES users(id)` | |
+| `created_at` | `TIMESTAMPTZ NOT NULL` | |
+| `updated_at` | `TIMESTAMPTZ NOT NULL` | |
+
+- `UNIQUE (point_id, starts_on)`. The hours in force on a day are the row with the latest
+  `starts_on` not after it
+- **A new point gets one row** from its `opens_on`
+- **A change is a new row from today or a later day**; rows in force are not edited and none is added
+  in the past — the same rule as [vacation_norms](../organisation/organisations.md#vacation_norms)
 
 ## Not modelled
 

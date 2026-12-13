@@ -3,7 +3,7 @@ title: Crew System
 type: todo
 tags: [crew_system, todo]
 sources: []
-related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md]
+related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md, web/_index.md, web/onboarding.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
 updated: 2026-12-13
@@ -26,8 +26,6 @@ They are answered by editing this topic; the task planner removes answered quest
   overlapping ones. Either that topic is retired and pointed here, or the two are declared different
   products with a stated difference. Two topics describing the work of coffee shops break the
   single-source-of-truth rule either way.
-- **The first screens after registration** — what a new owner sees and sets up first. Registration
-  itself is decided — see [memberships](operations/access/memberships.md#registration_invitations)
 - **The platform's online shop** — the platform has a shop of its own, separate from any
   organisation's selling. Discussed separately
 - **What the base platform role opens** — the shop and news, decided with the shop — see
@@ -35,16 +33,13 @@ They are answered by editing this topic; the task planner removes answered quest
 - **How the product earns, later** — the first clients use it free; a pricing model and whether a
   billing area exists are decided when that changes
 
-- **How a request names the organisation it acts in** — a path segment, a header or a claim in the
-  access token, and what the access token is. Public API — see [architecture.md](architecture.md#api)
-
 ## Research Needed
 
 - **A test sign-in provider for end-to-end tests** — real Google and Apple sign-in cannot run in an
   ephemeral environment, so end-to-end tests need a stand-in. Settled with the quality gates — see
   [deployment](deployment.md#before-merge)
-- **Client applications** — the tablet at a point, the web for managers and owners, the guest
-  cabinet
+- **Client applications** — the tablet at a point and the guest cabinet. The web for managers,
+  owners and employees is described — see [web](web/_index.md)
 
 ## In Progress
 
@@ -58,6 +53,15 @@ They are answered by editing this topic; the task planner removes answered quest
   [deployment.md](deployment.md)
 
 ## Resolved
+
+- **Two branches and a preview** *(2026-12-13)* — agents merge into `dev`; a promotion pull request from `dev` to `main` opens every morning, the label `preview` brings up an ephemeral environment on DigitalOcean, and the owner's approval promotes the same image to production; a fix goes into the branch where the bug was found — see [deployment.md](deployment.md#two-branches)
+
+- **The web client of the first feature** *(2026-12-13)* — twelve screens, navigation by rights,
+  addresses repeating the API, phone first for sign-in and Mine; first steps after registration as a
+  checklist; roles archived rather than deleted; copying a week of shifts; payroll exported to CSV;
+  administrators appointed on a screen — see [web](web/_index.md)
+
+- **The organisation in a request, and the access token** *(2026-12-13)* — the organisation is a path segment, `/v1/orgs/{org_id}/...`; the access token is a short-lived signed JWT with only the user, rights loaded on every request — see [architecture.md](architecture.md#api)
 
 - **Deployment** *(2026-12-13)* — its own DOKS cluster; one image with the web inside; GitOps
   through ArgoCD from `crew_system_infra`; CI waits for the new version, checks it and reverts the

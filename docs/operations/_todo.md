@@ -51,18 +51,6 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 - **A job that removes old audit records.** Records are kept for good for now; a cleanup job may come later — see [audit](access/audit.md#how-long-records-live)
 
-- **A point has no closing date.** Working days run from the point's creation, but a deactivated
-  point has only a flag, so the day it stopped working is unknown. Distribution needs a date — see
-  [profit](economics/profit.md#shared-costs-are-distributed-by-working-days)
-- **Opening hours carry no history.** Changing a point's hours moves the distribution of past months
-  as well, which matters once months close — see [points](points/points.md)
-
-- **Paid vacation beyond the balance.** Whether it is refused, or allowed as vacation in advance
-  with a negative balance. Nothing checks it now — see [absence](staff/absence.md#open)
-- **A change of the vacation norm.** The norm is one number on the organisation with no history, so
-  changing it re-accrues every balance from the start. Whether a norm needs a period of its own —
-  see [absence](staff/absence.md#the-vacation-balance)
-
 - **What the FIFO order is keyed on.** Batches are walked oldest first, and `updated_at` — what the
   legacy system uses — sends a topped-up batch to the back of the queue, so the oldest stock is
   consumed last. `created_at` keeps it in place and is closer to what the words mean. Nothing binds
@@ -86,6 +74,18 @@ The spine is complete. What is left sits outside it. Order of work is in
   and was simply not taken — see [loyalty](customers/loyalty.md)
 
 ## Resolved
+
+- **When a point works, and its hours** *(2026-12-13)* — `opens_on` and `closes_on` replace `is_active`; opening hours live in `point_hours` with a period; working days are read from both as they stood on each day — see [points](points/points.md#a-point-works-within-a-period)
+
+- **Vacation beyond the balance, and a change of the norm** *(2026-12-13)* — paid vacation beyond the balance is allowed with a warning; the norm has a period in `vacation_norms`, so a change counts from its date — see [absence](staff/absence.md#the-vacation-balance)
+
+- **Rounding** *(2026-12-13)* — exact decimal arithmetic, half-up to cents only for shown and stored figures; an employee's total is the sum of rounded lines; a divided sum keeps every cent by the largest remainder — see [pay](staff/pay.md#rounding)
+
+- **A salary for part of a month** *(2026-12-13)* — each row of a role is calculated on its own: schedule days inside its period, less absences, over the schedule days of the whole month — see [pay](staff/pay.md#part-of-a-month)
+
+- **Who sets an absence amount** *(2026-12-13)* — `absences.edit` records the kind and dates, `payroll.edit` decides the amount; a sick leave waits for its amount; without `payroll.view` no amount is shown; a hand-changed amount survives a change of dates — see [absence](staff/absence.md#three-kinds)
+
+- **Who manages points and settings** *(2026-12-13)* — features `points` and `settings` on the organisation level; an employee sees the points their roles are held at with no right; deactivating an organisation is the platform's, through `orgs.edit` — see [rights-and-roles](access/rights-and-roles.md#features-of-the-first-release)
 
 - **Audit log** *(2026-12-13)* — every write operation, recorded in the same transaction: actor, employee, organisation, point, the `operationId`, the target and a JSONB payload of request, before and after. Append-only, read only by the platform Administrator, kept for good with personal data in the clear — see [audit](access/audit.md)
 

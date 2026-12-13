@@ -20,8 +20,10 @@ logic that justifies it.
 | Table | Block | Holds |
 |---|---|---|
 | [organisations](organisation/organisations.md) | organisation | One coffee business, and the tenant boundary |
+| [vacation_norms](organisation/organisations.md) | organisation | Vacation days per year, from when |
 | [organisation_incomes](organisation/organisation-incomes.md) | organisation | A recurring income that is not the points' profit |
-| [points](points/points.md) | points | A place where selling happens, and what it may do |
+| [points](points/points.md) | points | A place where selling happens, what it may do, and when it works |
+| [point_hours](points/points.md) | points | Weekly opening hours, from when |
 | [users](access/users.md) | access | An account on the platform — sign-in, platform roles, a guest |
 | [oauth_accounts](access/users.md) | access | The provider link that is the only identity key |
 | [employees](access/employees.md) | access | Somebody working for one organisation, with a user or without |

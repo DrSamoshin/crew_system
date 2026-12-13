@@ -50,7 +50,7 @@ export async function signOut(): Promise<void> {
 }
 
 // Every request but the refresh endpoint's own carries the access token.
-const withToken: Middleware = {
+export const withToken: Middleware = {
   async onRequest({ request, schemaPath }) {
     if (schemaPath === "/v1/auth/refresh") {
       return undefined;

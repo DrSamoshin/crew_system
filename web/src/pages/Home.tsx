@@ -54,18 +54,20 @@ export function Home() {
   if (session.data === false) {
     return <Navigate to="/sign-in" replace />;
   }
-  if (mine.data === undefined) {
-    return (
-      <p className="p-6 text-sm text-gray-500">
-        {mine.isError ? "Something went wrong." : "…"}
-      </p>
-    );
+  if (session.data !== true) {
+    return <p className="p-6 text-sm text-gray-500">Loading…</p>;
   }
-  const none = !mine.data.platform && mine.data.organisations.length === 0;
+  // The user's menu, with sign-out, is there whatever the organisations request answers.
+  const none =
+    mine.data !== undefined &&
+    !mine.data.platform &&
+    mine.data.organisations.length === 0;
   return (
     <div className="min-h-svh">
       <UserMenu />
       <main className="mx-auto max-w-xl p-6">
+        {mine.isError && <p>Something went wrong.</p>}
+        {mine.isPending && <p className="text-sm text-gray-500">Loading…</p>}
         {none && (
           <p>
             You have access to no organisation yet. Ask your manager for an

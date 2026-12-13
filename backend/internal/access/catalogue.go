@@ -9,7 +9,10 @@
 // See docs/operations/access/rights-and-roles.md.
 package access
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Level is where a right acts and where a role is bound: the platform, an organisation or a
 // point.
@@ -124,4 +127,17 @@ func (s rightSet) has(r Right) bool {
 		}
 	}
 	return false
+}
+
+// OwnerRights are the rights of an organisation's fixed Owner role: every org.* and point.*
+// right of the catalogue, sorted.
+func OwnerRights() []Right {
+	var out []Right
+	for r, level := range catalogue {
+		if level == Org || level == Point {
+			out = append(out, r)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

@@ -91,6 +91,8 @@ type Fields map[string]any
 type Change struct {
 	err        error
 	actedBy    pgtype.UUID
+	actedIn    pgtype.UUID
+	actedAs    pgtype.UUID
 	targetType string
 	targetID   pgtype.UUID
 	before     map[string]Fields
@@ -101,6 +103,18 @@ type Change struct {
 // in does; it overrides Operation.UserID.
 func (c *Change) ActedBy(userID pgtype.UUID) {
 	c.actedBy = userID
+}
+
+// ActedIn sets the organisation acted in when the operation itself creates it, as registering
+// an organisation does; it overrides Operation.OrgID.
+func (c *Change) ActedIn(orgID pgtype.UUID) {
+	c.actedIn = orgID
+}
+
+// ActedAs sets the employee the user acted as when the operation itself creates them, as
+// registering an organisation does with its founder; it overrides Operation.Actor.EmployeeID.
+func (c *Change) ActedAs(employeeID pgtype.UUID) {
+	c.actedAs = employeeID
 }
 
 // Target names the row the operation is about.
@@ -249,6 +263,9 @@ func Write(ctx context.Context, conn Beginner, op Operation,
 }
 
 func record(ctx context.Context, tx pgx.Tx, op Operation, change *Change) error {
+	if change.actedAs.Valid {
+		op.Actor.EmployeeID = change.actedAs
+	}
 	body, err := json.Marshal(payload{
 		Actor:     op.Actor,
 		PointID:   op.PointID,
@@ -264,8 +281,12 @@ func record(ctx context.Context, tx pgx.Tx, op Operation, change *Change) error 
 	if change.actedBy.Valid {
 		userID = change.actedBy
 	}
+	orgID := op.OrgID
+	if change.actedIn.Valid {
+		orgID = change.actedIn
+	}
 	err = db.New(tx).InsertAuditRecord(ctx, db.InsertAuditRecordParams{
-		OrgID:      op.OrgID,
+		OrgID:      orgID,
 		UserID:     userID,
 		Action:     op.Action,
 		TargetType: pgtype.Text{String: change.targetType, Valid: change.targetType != ""},

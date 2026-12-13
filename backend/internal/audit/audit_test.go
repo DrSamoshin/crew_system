@@ -336,3 +336,19 @@ func TestActedBySetsTheRecordsUser(t *testing.T) {
 		t.Fatalf("records = %+v, want one by %v", got, userID)
 	}
 }
+
+func TestActedInSetsTheRecordsOrganisation(t *testing.T) {
+	pool := fixture(t)
+	op := Operation{Action: "acceptRegistrationInvitation", UserID: userID, Actor: Actor{Kind: ActorUser}}
+	err := Write(context.Background(), pool, op, func(_ context.Context, _ pgx.Tx, c *Change) error {
+		c.ActedIn(orgID)
+		c.Target("organisations", orgID)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if got := records(t, pool); len(got) != 1 || got[0].OrgID != orgID {
+		t.Fatalf("records = %+v, want one in %v", got, orgID)
+	}
+}

@@ -66,6 +66,81 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found
+  /v1/platform/organisations:
+    get:
+      operationId: listPlatformOrganisations
+      summary: Every organisation of the platform
+      description: >-
+        Needs platform.orgs.view. Name, created, status and number of
+        employees, by name.
+      security:
+        - bearer: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Part of an organisation's name
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The organisations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformOrganisation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
+  /v1/platform/organisations/{org_id}/deactivate:
+    post:
+      operationId: deactivateOrganisation
+      summary: Deactivates an organisation; nothing is removed
+      description: >-
+        Needs platform.orgs.edit. The organisation disappears for its
+        employees; a platform role still enters it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "204":
+          description: Deactivated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+        "409":
+          description: Already deactivated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/platform/organisations/{org_id}/reactivate:
+    post:
+      operationId: reactivateOrganisation
+      summary: Reactivates an organisation as it was
+      description: Needs platform.orgs.edit.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "204":
+          description: Reactivated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+        "409":
+          description: Already active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/platform/registration-invitations:
     get:
       operationId: listRegistrationInvitations
@@ -284,6 +359,13 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   parameters:
+    OrgId:
+      name: org_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     Provider:
       name: provider
       in: path
@@ -306,6 +388,24 @@ components:
           type: integer
           description: Seconds the access token is valid
           example: 3600
+    PlatformOrganisation:
+      type: object
+      required: [id, name, created_at, active, employees]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: Working, or deactivated
+        employees:
+          type: integer
+          description: The number of employees
     MyOrganisations:
       type: object
       required: [platform, organisations]

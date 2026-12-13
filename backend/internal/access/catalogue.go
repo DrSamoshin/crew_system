@@ -1,0 +1,127 @@
+// Package access answers every access question with one function: does this subject hold right X
+// on resource Y. Roles are loaded once per request, right after authentication, and the check
+// runs in memory at the start of every service operation. A resource outside the subject's
+// access is not found, so the existence of another business's data is not disclosed.
+//
+// Rights come only from role_rights rows: Owner holds every org.* and point.* right because the
+// rows are written with the role when an organisation is registered.
+//
+// See docs/operations/access/rights-and-roles.md.
+package access
+
+import "strings"
+
+// Level is where a right acts and where a role is bound: the platform, an organisation or a
+// point.
+type Level int
+
+// The three levels.
+const (
+	Platform Level = iota + 1
+	Org
+	Point
+)
+
+// Right is a constant of the catalogue: `<level>.<feature>.<view|edit>`.
+type Right string
+
+// The catalogue of the first feature: every right there is. Each feature has view and edit,
+// except audit, which has view only. A new right appears only with the documentation of the
+// feature that needs it.
+const (
+	PlatformOrgsView   Right = "platform.orgs.view"
+	PlatformOrgsEdit   Right = "platform.orgs.edit"
+	PlatformAdminsView Right = "platform.admins.view"
+	PlatformAdminsEdit Right = "platform.admins.edit"
+	PlatformAuditView  Right = "platform.audit.view"
+
+	OrgPointsView    Right = "org.points.view"
+	OrgPointsEdit    Right = "org.points.edit"
+	OrgSettingsView  Right = "org.settings.view"
+	OrgSettingsEdit  Right = "org.settings.edit"
+	OrgRolesView     Right = "org.roles.view"
+	OrgRolesEdit     Right = "org.roles.edit"
+	OrgStaffView     Right = "org.staff.view"
+	OrgStaffEdit     Right = "org.staff.edit"
+	OrgAbsencesView  Right = "org.absences.view"
+	OrgAbsencesEdit  Right = "org.absences.edit"
+	OrgEventsView    Right = "org.events.view"
+	OrgEventsEdit    Right = "org.events.edit"
+	OrgPayrollView   Right = "org.payroll.view"
+	OrgPayrollEdit   Right = "org.payroll.edit"
+	PointStaffView   Right = "point.staff.view"
+	PointStaffEdit   Right = "point.staff.edit"
+	PointShiftsView  Right = "point.shifts.view"
+	PointShiftsEdit  Right = "point.shifts.edit"
+	PointPayrollView Right = "point.payroll.view"
+	PointPayrollEdit Right = "point.payroll.edit"
+)
+
+// catalogue is every right and the level it acts on.
+var catalogue = map[Right]Level{
+	PlatformOrgsView:   Platform,
+	PlatformOrgsEdit:   Platform,
+	PlatformAdminsView: Platform,
+	PlatformAdminsEdit: Platform,
+	PlatformAuditView:  Platform,
+	OrgPointsView:      Org,
+	OrgPointsEdit:      Org,
+	OrgSettingsView:    Org,
+	OrgSettingsEdit:    Org,
+	OrgRolesView:       Org,
+	OrgRolesEdit:       Org,
+	OrgStaffView:       Org,
+	OrgStaffEdit:       Org,
+	OrgAbsencesView:    Org,
+	OrgAbsencesEdit:    Org,
+	OrgEventsView:      Org,
+	OrgEventsEdit:      Org,
+	OrgPayrollView:     Org,
+	OrgPayrollEdit:     Org,
+	PointStaffView:     Point,
+	PointStaffEdit:     Point,
+	PointShiftsView:    Point,
+	PointShiftsEdit:    Point,
+	PointPayrollView:   Point,
+	PointPayrollEdit:   Point,
+}
+
+// Catalogue returns every right of the catalogue.
+func Catalogue() []Right {
+	out := make([]Right, 0, len(catalogue))
+	for r := range catalogue {
+		out = append(out, r)
+	}
+	return out
+}
+
+// LevelOf returns the level a right acts on, and false for a string that is not a right.
+func LevelOf(r Right) (Level, bool) {
+	l, ok := catalogue[r]
+	return l, ok
+}
+
+// implied returns the rights that also grant r: `edit` includes `view`, the only dependency
+// between rights.
+func implied(r Right) []Right {
+	out := []Right{r}
+	if feature, ok := strings.CutSuffix(string(r), ".view"); ok {
+		if edit := Right(feature + ".edit"); catalogue[edit] != 0 {
+			out = append(out, edit)
+		}
+	}
+	return out
+}
+
+// rightSet is a set of rights held in one scope.
+type rightSet map[Right]bool
+
+// has reports whether the set grants r, edit including view.
+func (s rightSet) has(r Right) bool {
+	for _, g := range implied(r) {
+		if s[g] {
+			return true
+		}
+	}
+	return false
+}

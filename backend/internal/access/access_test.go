@@ -1,0 +1,262 @@
+package access
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sort"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
+)
+
+func TestCatalogueIsTheFirstFeature(t *testing.T) {
+	var got []string
+	for _, r := range Catalogue() {
+		got = append(got, string(r))
+	}
+	sort.Strings(got)
+	want := []string{
+		"org.absences.edit", "org.absences.view", "org.events.edit", "org.events.view",
+		"org.payroll.edit", "org.payroll.view", "org.points.edit", "org.points.view",
+		"org.roles.edit", "org.roles.view", "org.settings.edit", "org.settings.view",
+		"org.staff.edit", "org.staff.view",
+		"platform.admins.edit", "platform.admins.view", "platform.audit.view",
+		"platform.orgs.edit", "platform.orgs.view",
+		"point.payroll.edit", "point.payroll.view", "point.shifts.edit", "point.shifts.view",
+		"point.staff.edit", "point.staff.view",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("catalogue =\n%v\nwant\n%v", got, want)
+	}
+	if _, ok := LevelOf("platform.audit.edit"); ok {
+		t.Error("audit has an edit right")
+	}
+	if l, _ := LevelOf(PointShiftsEdit); l != Point {
+		t.Errorf("level of %s = %v, want Point", PointShiftsEdit, l)
+	}
+}
+
+func TestEditIncludesView(t *testing.T) {
+	s := rightSet{OrgStaffEdit: true}
+	if !s.has(OrgStaffView) || !s.has(OrgStaffEdit) {
+		t.Error("edit does not grant view")
+	}
+	if (rightSet{OrgStaffView: true}).has(OrgStaffEdit) {
+		t.Error("view grants edit")
+	}
+	if s.has(OrgPayrollView) {
+		t.Error("a right of another feature was granted")
+	}
+}
+
+func id(t *testing.T, s string) pgtype.UUID {
+	t.Helper()
+	var u pgtype.UUID
+	if err := u.Scan(s); err != nil {
+		t.Fatalf("uuid %q: %v", s, err)
+	}
+	return u
+}
+
+var (
+	today = time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+
+	orgA    = "00000000-0000-0000-0000-00000000aa01"
+	orgB    = "00000000-0000-0000-0000-00000000bb01"
+	pointA1 = "00000000-0000-0000-0000-00000000aa11"
+	pointA2 = "00000000-0000-0000-0000-00000000aa12"
+	pointB1 = "00000000-0000-0000-0000-00000000bb11"
+	barista = "00000000-0000-0000-0000-0000000000c1" // a user with a point role at A1
+	manager = "00000000-0000-0000-0000-0000000000c2" // a user with an org role in A
+	admin   = "00000000-0000-0000-0000-0000000000c3" // a platform Administrator
+	former  = "00000000-0000-0000-0000-0000000000c4" // a role that ended yesterday
+)
+
+// fixture: organisation A with a point role Barista (point.shifts.edit at A1) and an org role
+// Manager (org.staff.view, point.shifts.view); organisation B; a platform Administrator.
+func fixture(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, o := range []string{orgA, orgB} {
+		exec(`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ($1, 'Org', now(), now())`, o)
+	}
+	for _, u := range []string{barista, manager, admin, former} {
+		exec(`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, u)
+	}
+	exec(`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+		SELECT gen_random_uuid(), $1, id, now() FROM roles WHERE level = 'platform' AND name = 'Administrator'`, admin)
+	role := func(level, name string, rights ...Right) string {
+		var roleID string
+		if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, now(), now()) RETURNING id::text`,
+			level, orgA, name).Scan(&roleID); err != nil {
+			t.Fatalf("role: %v", err)
+		}
+		for _, r := range rights {
+			exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`, roleID, string(r))
+		}
+		return roleID
+	}
+	baristaRole := role("point", "Barista", PointShiftsEdit)
+	managerRole := role("org", "Manager", OrgStaffView, PointShiftsView)
+	give := func(user, roleID, starts string, ends any, points ...string) {
+		var empID, erID string
+		if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, user_id, display_name,
+			created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'E', now(), now())
+			RETURNING id::text`, orgA, user).Scan(&empID); err != nil {
+			t.Fatalf("employee: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `INSERT INTO employee_roles (id, employee_id, role_id, starts_on,
+			ends_on, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now())
+			RETURNING id::text`, empID, roleID, starts, ends).Scan(&erID); err != nil {
+			t.Fatalf("employee role: %v", err)
+		}
+		for _, p := range points {
+			exec(`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+				VALUES (gen_random_uuid(), $1, $2, now())`, erID, p)
+		}
+	}
+	give(barista, baristaRole, "2026-01-01", nil, pointA1)
+	give(manager, managerRole, "2026-01-01", nil)
+	give(former, managerRole, "2026-01-01", "2026-12-12")
+	return pool
+}
+
+func load(t *testing.T, pool *pgxpool.Pool, user, org string) *Subject {
+	t.Helper()
+	var orgID pgtype.UUID
+	if org != "" {
+		orgID = id(t, org)
+	}
+	s, err := Load(context.Background(), pool, id(t, user), orgID, today)
+	if err != nil {
+		t.Fatalf("Load(%s, %s): %v", user, org, err)
+	}
+	return s
+}
+
+func check(t *testing.T, s *Subject, r Right, target Resource, wantOK, wantVia bool) {
+	t.Helper()
+	g, err := s.Can(r, target)
+	if wantOK && (err != nil || g.ViaPlatformRole != wantVia) {
+		t.Errorf("Can(%s, %+v) = %+v, %v; want allowed, via platform %v", r, target, g, err, wantVia)
+	}
+	if !wantOK && !errors.Is(err, ErrNotFound) {
+		t.Errorf("Can(%s, %+v) error = %v, want %v", r, target, err, ErrNotFound)
+	}
+}
+
+func TestPointRoleReachesOnlyItsPoints(t *testing.T) {
+	pool := fixture(t)
+	s := load(t, pool, barista, orgA)
+	a1 := PointResource{ID: id(t, pointA1), OrgID: id(t, orgA)}
+	a2 := PointResource{ID: id(t, pointA2), OrgID: id(t, orgA)}
+	check(t, s, PointShiftsEdit, a1, true, false)
+	check(t, s, PointShiftsView, a1, true, false) // edit includes view
+	check(t, s, PointShiftsEdit, a2, false, false)
+	check(t, s, OrgStaffView, OrgResource{ID: id(t, orgA)}, false, false)
+	if !s.EmployeeID.Valid {
+		t.Error("the employee was not loaded")
+	}
+}
+
+func TestOrgRoleReachesEveryPoint(t *testing.T) {
+	pool := fixture(t)
+	s := load(t, pool, manager, orgA)
+	check(t, s, OrgStaffView, OrgResource{ID: id(t, orgA)}, true, false)
+	check(t, s, OrgStaffEdit, OrgResource{ID: id(t, orgA)}, false, false)
+	// A point created later is reached too.
+	later := PointResource{ID: id(t, "00000000-0000-0000-0000-00000000aa99"), OrgID: id(t, orgA)}
+	check(t, s, PointShiftsView, later, true, false)
+	check(t, s, PointShiftsEdit, later, false, false)
+}
+
+func TestPointOfAnotherOrganisationIsNotFound(t *testing.T) {
+	pool := fixture(t)
+	s := load(t, pool, manager, orgA)
+	foreign := PointResource{ID: id(t, pointB1), OrgID: id(t, orgB)}
+	check(t, s, PointShiftsView, foreign, false, false)
+	check(t, s, OrgStaffView, OrgResource{ID: id(t, orgB)}, false, false)
+	// The same user in organisation B, where they are nobody, holds nothing.
+	inB := load(t, pool, manager, orgB)
+	check(t, inB, OrgStaffView, OrgResource{ID: id(t, orgB)}, false, false)
+}
+
+func TestRoleGrantsOnlyWhileValid(t *testing.T) {
+	pool := fixture(t)
+	s := load(t, pool, former, orgA)
+	check(t, s, OrgStaffView, OrgResource{ID: id(t, orgA)}, false, false)
+}
+
+func TestPlatformRoleReachesEverythingAndIsMarked(t *testing.T) {
+	pool := fixture(t)
+	s := load(t, pool, admin, orgB)
+	check(t, s, OrgStaffEdit, OrgResource{ID: id(t, orgB)}, true, true)
+	check(t, s, PointShiftsEdit, PointResource{ID: id(t, pointB1), OrgID: id(t, orgB)}, true, true)
+	platform := load(t, pool, admin, "")
+	check(t, platform, PlatformOrgsEdit, PlatformResource{}, true, true)
+	g, err := s.Can(OrgStaffEdit, OrgResource{ID: id(t, orgB)})
+	if err != nil {
+		t.Fatalf("Can: %v", err)
+	}
+	recorded, err := json.Marshal(s.Actor(g))
+	if err != nil {
+		t.Fatalf("actor: %v", err)
+	}
+	if want := `{"kind":"user","employee_id":null,"via_platform_role":true}`; string(recorded) != want {
+		t.Errorf("recorded actor = %s, want %s", recorded, want)
+	}
+	g, _ = load(t, pool, manager, orgA).Can(OrgStaffView, OrgResource{ID: id(t, orgA)})
+	if g.ViaPlatformRole {
+		t.Error("an employee's own right was marked as coming from a platform role")
+	}
+	check(t, load(t, pool, manager, ""), PlatformOrgsView, PlatformResource{}, false, false)
+}
+
+func TestDeactivatedOrganisationDisappearsForItsEmployees(t *testing.T) {
+	pool := fixture(t)
+	if _, err := pool.Exec(context.Background(),
+		"UPDATE organisations SET is_active = false WHERE id = $1", orgA); err != nil {
+		t.Fatalf("deactivate: %v", err)
+	}
+	for _, user := range []string{manager, barista} {
+		if _, err := Load(context.Background(), pool, id(t, user), id(t, orgA), today); !errors.Is(err, ErrNotFound) {
+			t.Errorf("an employee of a deactivated organisation: error %v, want %v", err, ErrNotFound)
+		}
+	}
+	// A platform role still enters it, as the platform and marked so.
+	s := load(t, pool, admin, orgA)
+	check(t, s, OrgStaffView, OrgResource{ID: id(t, orgA)}, true, true)
+	if s.EmployeeID.Valid {
+		t.Error("a platform role entered a deactivated organisation as an employee")
+	}
+}
+
+func TestUnknownOrganisationIsNotFound(t *testing.T) {
+	pool := fixture(t)
+	_, err := Load(context.Background(), pool, id(t, admin),
+		id(t, "00000000-0000-0000-0000-00000000ffff"), today)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("error = %v, want %v", err, ErrNotFound)
+	}
+}
+
+func TestUnknownRightIsAnError(t *testing.T) {
+	s := &Subject{}
+	if _, err := s.Can("org.coffee.edit", PlatformResource{}); err == nil || errors.Is(err, ErrNotFound) {
+		t.Errorf("error = %v, want a programming error", err)
+	}
+}

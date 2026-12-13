@@ -124,6 +124,11 @@ Flags are not configuration and are not switched in production without a deploy 
 this page is the agreed choice for when that happens, not a list to install up front. A dependency
 not named here is a decision for the owner.
 
+**A module an approved tool requires comes with it**: `oapi-codegen/runtime`, which the generated
+server imports to bind path and query parameters, and any indirect dependency `go mod tidy` or
+`npm install` pulls in for an approved one. Only a new direct dependency is the owner's decision.
+Decided 2026-12-13.
+
 ## Testing
 
 | Layer | With | Covers |

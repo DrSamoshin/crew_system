@@ -22,17 +22,10 @@ Implementation tasks are created **only when the whole change is clear** in `doc
 ## 1. Update the Repository
 
 ```bash
-git fetch origin && git switch dev && git pull --ff-only origin dev
+git fetch origin && git switch main && git pull --ff-only origin main
 ```
 
 If the working tree has local changes or the pull fails, stop and report; do not stash or reset.
-
-**Two sources.** The code is the working tree on `dev`, where agents' work collects. The documentation is always read from `origin/main`, where the sync writes it: `dev` gets it only through the merge back from `main`, which may lag. Never read documentation from the working tree:
-
-```bash
-git ls-tree -r --name-only origin/main docs/      # list the pages
-git show origin/main:docs/<path>.md               # read a page
-```
 
 ## 2. Pick the Issue
 
@@ -52,8 +45,8 @@ Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are wa
 ## 3. Review
 
 1. **Claim** — add `status:in-progress`, remove `docs-updated`. A sync during the run adds `docs-updated` again, so the next run reviews again.
-2. **Read** — the body has `Base` and `Head`: read `git diff <base> <head> -- docs/` and the affected pages in full from `origin/main` (for the whole documentation, all pages). Ignore changes that only rewrite links in frontmatter `external:`.
-3. **Compare with the code** on `dev` — what exists, what changes, what is new.
+2. **Read** — the body has `Base` and `Head`: read `git diff <base> <head> -- docs/` and the affected pages in full (for the whole documentation, all pages). Ignore changes that only rewrite links in frontmatter `external:`.
+3. **Compare with the code** — what exists, what changes, what is new.
 4. **Limit to the current scope** — the part of the change that falls inside what the documentation defines as being built now. A change entirely outside it needs no questions and no tasks.
 5. **Find every open question** within the scope — missing behaviour or edge cases, contradictions between pages or with current behaviour, anything on the escalation list (`CLAUDE.md`), any decision the documentation leaves to the implementer. Each question is about the documentation: the answer is a documentation change.
 

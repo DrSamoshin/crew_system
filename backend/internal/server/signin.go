@@ -1,0 +1,64 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+)
+
+// SignIn serves the two steps of signing in; see package signin. Each answers false when the
+// provider is unknown.
+type SignIn interface {
+	Start(w http.ResponseWriter, r *http.Request, provider, returnTo string) bool
+	Callback(w http.ResponseWriter, r *http.Request, action, provider, code, state, appleUser string) bool
+}
+
+// WithSignIn turns the sign-in endpoints on; without it they answer 404. It is given only while
+// the sign_in flag is on.
+func (s *Server) WithSignIn(h SignIn) *Server {
+	s.signIn = h
+	return s
+}
+
+// StartSignIn sends the browser to Google or Apple.
+func (s *Server) StartSignIn(w http.ResponseWriter, r *http.Request, provider api.StartSignInParamsProvider,
+	params api.StartSignInParams) {
+	returnTo := ""
+	if params.ReturnTo != nil {
+		returnTo = *params.ReturnTo
+	}
+	if s.signIn == nil || !s.signIn.Start(w, r, string(provider), returnTo) {
+		notFound(w, r)
+	}
+}
+
+// SignInCallback is where Google returns.
+func (s *Server) SignInCallback(w http.ResponseWriter, r *http.Request,
+	provider api.SignInCallbackParamsProvider, params api.SignInCallbackParams) {
+	if s.signIn == nil ||
+		!s.signIn.Callback(w, r, "signInCallback", string(provider), params.Code, params.State, "") {
+		notFound(w, r)
+	}
+}
+
+// SignInCallbackForm is where Apple returns, with a cross-site form_post.
+func (s *Server) SignInCallbackForm(w http.ResponseWriter, r *http.Request,
+	provider api.SignInCallbackFormParamsProvider) {
+	if s.signIn == nil {
+		notFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the form could not be read"})
+		return
+	}
+	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
+	if code == "" || state == "" {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the sign-in could not be completed"})
+		return
+	}
+	if !s.signIn.Callback(w, r, "signInCallbackForm", string(provider), code, state,
+		r.PostForm.Get("user")) {
+		notFound(w, r)
+	}
+}

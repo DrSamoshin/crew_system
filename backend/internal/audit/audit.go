@@ -90,10 +90,17 @@ type Fields map[string]any
 // creates, updates or deletes; after holds what the server decided, not only what was sent.
 type Change struct {
 	err        error
+	actedBy    pgtype.UUID
 	targetType string
 	targetID   pgtype.UUID
 	before     map[string]Fields
 	after      map[string]Fields
+}
+
+// ActedBy sets the user who acted when the operation itself establishes who that is, as signing
+// in does; it overrides Operation.UserID.
+func (c *Change) ActedBy(userID pgtype.UUID) {
+	c.actedBy = userID
 }
 
 // Target names the row the operation is about.
@@ -253,9 +260,13 @@ func record(ctx context.Context, tx pgx.Tx, op Operation, change *Change) error 
 	if err != nil {
 		return fmt.Errorf("audit: payload: %w", err)
 	}
+	userID := op.UserID
+	if change.actedBy.Valid {
+		userID = change.actedBy
+	}
 	err = db.New(tx).InsertAuditRecord(ctx, db.InsertAuditRecordParams{
 		OrgID:      op.OrgID,
-		UserID:     op.UserID,
+		UserID:     userID,
 		Action:     op.Action,
 		TargetType: pgtype.Text{String: change.targetType, Valid: change.targetType != ""},
 		TargetID:   change.targetID,

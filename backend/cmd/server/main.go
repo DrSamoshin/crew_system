@@ -66,9 +66,18 @@ func run() error {
 		return err
 	}
 
+	api := server.New(database.NewHealth(pool), version)
+	if flags := feature.Production(); flags.SignIn {
+		h, err := newSignIn(ctx, pool)
+		if err != nil {
+			return err
+		}
+		api.WithSignIn(h)
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           server.Handler(server.New(database.NewHealth(pool), version), webui.Handler()),
+		Handler:           server.Handler(api, webui.Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

@@ -19,8 +19,122 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Version"
+  /v1/auth/{provider}:
+    get:
+      operationId: startSignIn
+      summary: Starts signing in with Google or Apple
+      description: >-
+        Redirects the browser to the provider with a signed state, a PKCE
+        challenge and an OIDC nonce. Answers 404 while sign-in is not released.
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+        - name: return_to
+          in: query
+          required: false
+          description: >-
+            The page to come back to: `/` (the default), or the invitation or
+            registration page the sign-in started from.
+          schema:
+            type: string
+            example: /invite/K7Q2M9
+      responses:
+        "302":
+          description: To the provider
+        "400":
+          description: The page to return to is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Unknown provider, or sign-in is not released
+  /v1/auth/{provider}/callback:
+    get:
+      operationId: signInCallback
+      summary: Where Google returns after signing in
+      description: >-
+        Checks the state, exchanges the code with the PKCE verifier, verifies
+        the ID token and its nonce, finds or creates the user, sets the refresh
+        cookie and redirects to the page the sign-in started from.
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: >-
+            Signed in: the refresh cookie is set; to `/` or the invitation or
+            registration page
+        "400":
+          description: The sign-in could not be completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Unknown provider, or sign-in is not released
+    post:
+      operationId: signInCallbackForm
+      summary: Where Apple returns after signing in (form_post)
+      description: As the GET callback; Apple posts the form cross-site.
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/SignInCallbackForm"
+      responses:
+        "302":
+          description: >-
+            Signed in: the refresh cookie is set; to `/` or the invitation or
+            registration page
+        "400":
+          description: The sign-in could not be completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Unknown provider, or sign-in is not released
 components:
+  parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [google, apple]
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: What went wrong, in plain words
+    SignInCallbackForm:
+      type: object
+      required: [code, state]
+      properties:
+        code:
+          type: string
+        state:
+          type: string
+        user:
+          type: string
+          description: >-
+            Apple only, on the first sign-in: JSON with the person's name
     Version:
       type: object
       required: [sha]

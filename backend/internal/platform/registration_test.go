@@ -12,7 +12,6 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/config"
-	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
 )
 
 var regNow = time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)

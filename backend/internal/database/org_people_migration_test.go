@@ -21,7 +21,8 @@ const (
 	peoplePointID = "00000000-0000-0000-0000-000000000207"
 )
 
-// peoplePool has an organisation, two users, an employee, a point role and one employee role.
+// peoplePool has an organisation, two users, an employee, a point role, a point and one employee
+// role.
 func peoplePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := migratedPool(t)
@@ -37,6 +38,9 @@ func peoplePool(t *testing.T) *pgxpool.Pool {
 			VALUES ($1, $2, $3, 'Ann', now(), now())`, []any{peopleEmpID, peopleOrgID, peopleUserID}},
 		{`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
 			VALUES ($1, 'point', $2, 'Barista', now(), now())`, []any{peopleRoleID, peopleOrgID}},
+		{`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+			VALUES ($1, $2, 'Mira', 'Europe/Vilnius', '2026-01-01', now(), now())`,
+			[]any{peoplePointID, peopleOrgID}},
 		{`INSERT INTO employee_roles (id, employee_id, role_id, salary, starts_on, ends_on,
 			created_at, updated_at)
 			VALUES ($1, $2, $3, 1000, '2026-01-01', '2026-04-30', now(), now())`,
@@ -208,29 +212,4 @@ func TestRegistrationInvitationCodeUnique(t *testing.T) {
 		created_at) VALUES (gen_random_uuid(), $1, now() + interval '14 days', $2, now())`
 	assertAccepted(t, pool, true, "an invitation", insert, "ABC123", peopleUserID)
 	assertAccepted(t, pool, false, "the same code twice", insert, "ABC123", peopleUserID)
-}
-
-// point_id has no reference until the points migration creates points.
-func TestEmployeeRolePointsReferenceOnlyTheirRole(t *testing.T) {
-	pool := migratedPool(t)
-	var targets []string
-	rows, err := pool.Query(context.Background(), `SELECT confrelid::regclass::text FROM pg_constraint
-		WHERE conrelid = 'public.employee_role_points'::regclass AND contype = 'f'`)
-	if err != nil {
-		t.Fatalf("foreign keys: %v", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var target string
-		if err := rows.Scan(&target); err != nil {
-			t.Fatalf("scan: %v", err)
-		}
-		targets = append(targets, target)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("foreign keys: %v", err)
-	}
-	if want := []string{"employee_roles"}; !slices.Equal(targets, want) {
-		t.Errorf("employee_role_points references %v, want %v", targets, want)
-	}
 }

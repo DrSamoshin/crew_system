@@ -87,7 +87,7 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 ```markdown
 ## Goal
 ## Feature flag
-`<flag_name>` — off until the owner runs /release
+`<flag_name>` — off until the release task (on from the start for a single-task story)
 ## Documentation
 - [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md)
 ## Source
@@ -98,7 +98,8 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 - **One layer per task.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
 - **Migration is its own task** — `type:migration`, body is the expand–contract plan with rollback; the backend tasks that use it are blocked by it.
-- **Chore** — `type:chore` for work without behaviour (skeleton, CI, flags).
+- **Chore** — `type:chore` for work without behaviour (skeleton, CI).
+- **Feature flag** (see `CLAUDE.md`). A story of several tasks starts with a chore `Flag: declare <flag_name> off` that blocks every other task of the story, and ends with a chore `Release: turn <flag_name> on` blocked by all of them. A single-task story declares its flag on in that task; it has no flag or release chore.
 - **At most 5 acceptance criteria**, each linked to the documentation. More → split the task.
 
 Task body:

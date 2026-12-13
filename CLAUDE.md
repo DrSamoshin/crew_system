@@ -17,10 +17,10 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 
 - **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:ready` (owner only), `status:in-progress`, `status:in-review`, `status:deployed`.
 - **Story status:** `status:draft`, `status:in-progress`, `status:deployed`, `status:released`.
-- **Overlays:** `needs-owner` (question waits for the owner), `owner-later`, `blocked`.
+- **Overlays:** `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
-- Agents never set `status:ready`.
+- Agents set `status:ready` only on a `type:bug` whose expected behaviour is clear from `docs/` (triage). Never on any other task.
 
 ## Tasks
 
@@ -29,6 +29,23 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - At most 5 acceptance criteria per task, each traced to `docs/` with a link.
 - Implementation tasks exist only when the documentation of the change is fully clear; until then a `type:clarification` issue holds the open questions.
 - Only the current scope, as the documentation defines it, is planned.
+
+## Feature Flags
+
+Process: [principles](https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md#feature-flags) in my_docs.
+
+- **Every feature has a flag**, a constant in the code; the feature's logic sits behind it. Flags are not configuration and are never switched in production without a deploy.
+- **A story of several tasks** starts with a chore that declares its flag `false` — it blocks every other task of the story — and ends with the **release task** that sets it `true`, blocked by all the others. The release task is the release: the owner releases by approving it.
+- **A single-task story** declares its flag `true` in that task.
+- **Flags are never deleted.** A released feature with a bug is fixed, never switched off. Retiring a feature (flag `false`, code removed by a separate task) is the owner's decision.
+- **Rewriting existing behaviour is a new feature** with its own flag; the old code is removed by a separate task.
+- Tests turn flags on themselves.
+
+## Bugs and Deploy
+
+- **Bugs are fixed without the owner's approval** when the expected behaviour is clear from `docs/`; otherwise ask with `needs-owner`. A fix touching the escalation list still waits for the owner before it merges.
+- **One merge, one deploy.** The next pull request merges only after the previous deploy is confirmed healthy.
+- **Deploy freeze.** After a rollback CI opens a `p0` `type:bug` with `deploy-blocked`. While it is open nothing merges except the pull request that closes it. The fix goes forward; never revert the faulty commit. The developer takes it first.
 
 ## Blockers
 

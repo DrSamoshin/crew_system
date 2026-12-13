@@ -66,6 +66,98 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found
+  /v1/orgs/{org_id}/settings:
+    get:
+      operationId: getOrganisationSettings
+      summary: The organisation's name and vacation norm, with its history
+      description: >-
+        Needs org.settings.view. The norm in force today is the one with the
+        latest start not after today (the UTC day); the history lists every
+        norm, the latest first, future ones included.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganisationSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+  /v1/orgs/{org_id}/name:
+    put:
+      operationId: renameOrganisation
+      summary: Changes the organisation's name
+      description: Needs org.settings.edit.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewOrganisation"
+      responses:
+        "204":
+          description: Renamed
+        "400":
+          description: The name is empty or longer than 100 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+  /v1/orgs/{org_id}/vacation-norms:
+    post:
+      operationId: createVacationNorm
+      summary: Changes the vacation norm from a day
+      description: >-
+        Needs org.settings.edit. A change is a new norm from today (the UTC
+        day) or a later day; norms already there are not edited and none is
+        added in the past, so balances already accrued do not change.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewVacationNorm"
+      responses:
+        "201":
+          description: The new norm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationNorm"
+        "400":
+          description: A day in the past, or days outside 0 to 32767
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+        "409":
+          description: A norm from that day already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/platform/organisations:
     get:
       operationId: listPlatformOrganisations
@@ -762,6 +854,45 @@ components:
           additionalProperties:
             type: object
             additionalProperties: true
+    VacationNorm:
+      type: object
+      required: [id, days_per_year, starts_on]
+      properties:
+        id:
+          type: string
+          format: uuid
+        days_per_year:
+          type: integer
+          description: Calendar days of paid vacation accrued per year
+        starts_on:
+          type: string
+          format: date
+          description: In force from this day until the next norm's
+    NewVacationNorm:
+      type: object
+      required: [days_per_year, starts_on]
+      properties:
+        days_per_year:
+          type: integer
+          minimum: 0
+          maximum: 32767
+        starts_on:
+          type: string
+          format: date
+          description: Today or a later day
+    OrganisationSettings:
+      type: object
+      required: [name, vacation_norms]
+      properties:
+        name:
+          type: string
+        vacation_norm:
+          $ref: "#/components/schemas/VacationNorm"
+        vacation_norms:
+          type: array
+          description: Every norm, the latest first
+          items:
+            $ref: "#/components/schemas/VacationNorm"
     MyOrganisations:
       type: object
       required: [platform, organisations]

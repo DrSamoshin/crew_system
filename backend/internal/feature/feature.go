@@ -28,12 +28,17 @@ const PlatformAdmin = false
 // history, and closing them. Story #100. Declared false 2026-12-13.
 const Points = false
 
+// Settings is the settings flag: the organisation's name and its vacation norm, changed from a date
+// with a history. Story #107. Declared false 2026-12-13.
+const Settings = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
 	Orgs          bool
 	PlatformAdmin bool
 	Points        bool
+	Settings      bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -43,5 +48,6 @@ func Production() Flags {
 		Orgs:          Orgs,
 		PlatformAdmin: PlatformAdmin,
 		Points:        Points,
+		Settings:      Settings,
 	}
 }

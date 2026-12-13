@@ -81,7 +81,6 @@ they came from Helm, Docker Compose or a file.
 | Environment | Ordinary values | Secrets |
 |---|---|---|
 | **Production** | `values-prod.yaml` in `crew_system_infra`, rendered by Helm into the pod's environment | Sealed Secrets in the same repository, encrypted with the cluster's key |
-| **Preview** | The preview template in `crew_system_infra` | Sealed Secrets there too — the preview's own database, and its own OAuth client registered for the one fixed preview address — see [deployment](deployment.md#a-preview) |
 | **Ephemeral, in CI** | The Docker Compose file in `crew_system`, with test values | Test values generated in CI; no real secret |
 | **Local** | `.env`, ignored by git, copied from `.env.example` | The same `.env` |
 

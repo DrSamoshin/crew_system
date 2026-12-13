@@ -75,6 +75,8 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Device roles and the catalogue of rights** *(2026-12-13)* — the `device` level is reserved until devices are in scope; the catalogue of the first feature is complete and closed — see [rights-and-roles](access/rights-and-roles.md#features-of-the-first-release)
+
 - **When a point works, and its hours** *(2026-12-13)* — `opens_on` and `closes_on` replace `is_active`; opening hours live in `point_hours` with a period; working days are read from both as they stood on each day — see [points](points/points.md#a-point-works-within-a-period)
 
 - **Vacation beyond the balance, and a change of the norm** *(2026-12-13)* — paid vacation beyond the balance is allowed with a warning; the norm has a period in `vacation_norms`, so a change counts from its date — see [absence](staff/absence.md#the-vacation-balance)

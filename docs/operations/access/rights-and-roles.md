@@ -40,7 +40,7 @@ and its roles are a separate set — see [Devices](#devices).
 - **A right is a constant in the code**, never a table — see [memberships](memberships.md#a-right-is-a-constant-not-a-table)
 - **Its prefix names what it acts on:** `point.`, `org.` or `platform.`
 - **Rights are `view` and `edit` per feature.** A feature is an isolated area such as stock,
-  employees or economics: `point.stock.view`, `point.stock.edit`, `org.employees.edit`
+  employees or economics: `point.stock.view`, `point.stock.edit`, `org.staff.edit`
 - **`edit` includes `view`.** This is the only dependency between rights
 - **There are no special actions inside a feature.** Refunding, applying an inventory difference or
   confirming a receipt are covered by the feature's `edit`. Control comes from the [audit log](audit.md),
@@ -65,6 +65,18 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 | `absences` | org | Absences of employees, without amounts | Recording vacation and sick leave: kind and dates |
 | `events` | org | Events | Creating events and choosing participants |
 | `payroll` | org, point | Pay of employees and payroll figures in the scope | Personal salary and hourly rate, absence amounts |
+
+**The catalogue of the first feature is complete** — every right constant there is, each with `view`
+and `edit` except `audit`, which has `view` only. Decided 2026-12-13:
+
+| Level | Constants |
+|---|---|
+| Platform | `platform.orgs`, `platform.admins`, `platform.audit` |
+| Organisation | `org.points`, `org.settings`, `org.roles`, `org.staff`, `org.absences`, `org.events`, `org.payroll` |
+| Point | `point.staff`, `point.shifts`, `point.payroll` |
+
+A `point.*` right in an organisation role reaches every point of the organisation, so there is no
+`org.shifts`. **A new right appears only with the documentation of the feature that needs it.**
 
 - **Giving a role and setting pay are different rights.** A manager who arranges people need not
   decide what they are paid — see [memberships](memberships.md#writing-an-assignment-checks-the-assigner)
@@ -233,6 +245,9 @@ A tablet at a point is a subject of its own, connected by a code — see
   example
 - **Device roles are a separate set** from the roles of employees, so an employee's role is never
   given to a device by mistake. Decided 2026-11-19
+- **The `device` level is reserved in the first feature**: it exists in the schema, but no device
+  role can be created — in the API or on the roles screen — until devices are in scope. Decided
+  2026-12-13
 - **Device roles are defined per organisation and hold only `point.*` rights.** A device is assigned
   one on its own point, and it never reaches beyond that point
 - The same limit applies: nobody gives a device a role holding rights they do not hold themselves

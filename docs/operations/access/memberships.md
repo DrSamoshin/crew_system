@@ -40,6 +40,8 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
 - **A role may carry no pay at all** — an access-only role for an outside accountant, for instance
 - **Its pay values are defaults only**, copied into an employee's role when it is given. Changing
   them changes nobody's pay
+- **`level = 'device'` is reserved in the first feature**: no device role is created until devices
+  are in scope — see [rights-and-roles](rights-and-roles.md#devices)
 - **`level = 'point'` and `level = 'device'` are both bound to points**, and are kept as separate
   levels so an employee's role is never given to a device
 - **A role nobody has ever held is deleted; a role with a history is archived.** An archived role is

@@ -54,8 +54,6 @@ They are answered by editing this topic; the task planner removes answered quest
 
 ## Resolved
 
-- **Two branches and a preview** *(2026-12-13)* — agents merge into `dev`; a promotion pull request from `dev` to `main` opens every morning, the label `preview` brings up an ephemeral environment on DigitalOcean, and the owner's approval promotes the same image to production; a fix goes into the branch where the bug was found — see [deployment.md](deployment.md#two-branches)
-
 - **The web client of the first feature** *(2026-12-13)* — twelve screens, navigation by rights,
   addresses repeating the API, phone first for sign-in and Mine; first steps after registration as a
   checklist; roles archived rather than deleted; copying a week of shifts; payroll exported to CSV;

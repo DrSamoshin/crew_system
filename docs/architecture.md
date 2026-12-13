@@ -79,9 +79,6 @@ web/                  React app; src/api/ generated from api/openapi.yaml
 docs/                 synced from my_docs, read-only
 ```
 
-- **Two branches**: `dev` collects agents' work, `main` is production and changes only by a
-  promotion the owner approves, a fix for a bug found in production, or the documentation sync — see
-  [deployment](deployment.md#two-branches)
 - **The contract sits at the root**, not inside `backend/`: it is an agreement between two layers
 - **A change of API is a backend task**, and the web task that uses it is blocked by it
 - **Generated code is committed.** CI regenerates it — `sqlc`, `oapi-codegen`, the web types — and

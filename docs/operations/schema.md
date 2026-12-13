@@ -72,7 +72,10 @@ table either — a customer is a person, and the relationship is the orders
 
 ## Conventions
 
-- **`UUID` primary keys**, `created_at` and `updated_at` as `TIMESTAMPTZ` on every table
+- **Every table has an `id UUID PRIMARY KEY`**, link tables included: a natural key such as
+  `(user_id, role_id)` is a `UNIQUE` constraint beside it, so the audit log names every row as
+  `<table>/<id>` — see [audit](access/audit.md#the-payload). Decided 2026-12-13
+- `created_at` and `updated_at` as `TIMESTAMPTZ` on every table
 - **Money is `NUMERIC(_,2)`.** Currency is one per deployment and comes from configuration, not
   from a column — see [organisations](organisation/organisations.md#currency-is-an-environment-setting)
 - **Quantity is `NUMERIC(14,4)`**, carrying more decimals than money because a recipe may call for a

@@ -14,14 +14,34 @@ package feature
 // Declared false 2026-12-13.
 const SignIn = false
 
+// Orgs is the orgs flag: registering an organisation by invitation, the access check, choosing
+// an organisation, and the platform's list of organisations with deactivating and reactivating
+// them. Story #81. Declared false 2026-12-13.
+const Orgs = false
+
+// PlatformAdmin is the platform_admin flag: administrators appointing and removing other
+// administrators, and reading the audit log of every organisation. Story #93. Declared false
+// 2026-12-13.
+const PlatformAdmin = false
+
+// Points is the points flag: points with a timezone, an opening date and opening hours that have a
+// history, and closing them. Story #100. Declared false 2026-12-13.
+const Points = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
-	SignIn bool
+	SignIn        bool
+	Orgs          bool
+	PlatformAdmin bool
+	Points        bool
 }
 
 // Production returns the flags as declared in the constants above.
 func Production() Flags {
 	return Flags{
-		SignIn: SignIn,
+		SignIn:        SignIn,
+		Orgs:          Orgs,
+		PlatformAdmin: PlatformAdmin,
+		Points:        Points,
 	}
 }

@@ -86,7 +86,9 @@ One JSONB field, so the log's schema does not change with every operation:
 **One operation is one record**, however many rows it changes — accepting a registration
 invitation creates five, a change of a role from a date closes one row and opens another. `before` and `after` are keyed by
 `<table>/<id>` for every row changed, and the record's `target` is the row the operation is about.
-Decided 2026-12-13.
+Decided 2026-12-13. **Every table therefore has an `id UUID PRIMARY KEY`**; a link table's natural
+key, such as `(user_id, role_id)`, is a `UNIQUE` constraint beside it — one key format in the log
+for every row, kept for good — see [schema](../schema.md).
 
 - **`actor`** — `kind` is `user`, `device` or `system`; for a user, the employee they acted as and
   whether the right came from a platform role (an administrator inside somebody else's

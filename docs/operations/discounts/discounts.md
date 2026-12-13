@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, discounts, channels]
 sources: []
 related: [_index.md, directory.md, bearers.md, ../customers/loyalty-programmes.md, ../selling/orders.md, ../access/memberships.md, ../schema.md]
-updated: 2026-09-20
+updated: 2026-12-13
 stable: false
 ---
 
@@ -38,10 +38,11 @@ The directory a till chooses from. Nothing is typed by hand — see
 
 | Column | Type | Notes |
 |---|---|---|
+| `id` | `UUID PRIMARY KEY` | |
 | `discount_id` | `UUID NOT NULL REFERENCES discounts(id) ON DELETE CASCADE` | |
 | `right` | `VARCHAR(64) NOT NULL` | A constant, as in [role_rights](../access/memberships.md) |
 
-`PRIMARY KEY (discount_id, right)`. Empty means anybody who may sell may apply it; a campaign only a
+`UNIQUE (discount_id, right)`. Empty means anybody who may sell may apply it; a campaign only a
 manager may grant names the right here rather than relying on who happens to be standing there.
 
 ## A condition points at a programme, and the programme points back

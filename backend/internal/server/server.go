@@ -23,6 +23,8 @@ type Server struct {
 	version string
 	signIn  SignIn
 	orgs    *Orgs
+	// platformAdmin turns on the administrators endpoints (the platform_admin feature).
+	platformAdmin bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

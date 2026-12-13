@@ -94,7 +94,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 - **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
 - **Pull request** (CI): code generation, build, linters, unit and integration tests with a database, migrations and seeds, dependency audit, secret scanning.
-- Each check runs at one level only. No end-to-end tests for now.
+- A check is not repeated across pull request, merge and deploy. Pre-commit is the exception: it can be skipped and guarantees nothing, so it may repeat a pull request check to fail earlier. No end-to-end tests for now.
 
 ## Developer and CI
 

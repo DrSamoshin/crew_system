@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func env(values map[string]string) func(string) string {
@@ -39,5 +40,22 @@ func TestLoadOverridesDefaults(t *testing.T) {
 	}
 	if cfg.HTTPAddr != ":9090" {
 		t.Errorf("HTTPAddr = %q, want %q", cfg.HTTPAddr, ":9090")
+	}
+}
+
+func TestLoadRegistrationInvitationTTL(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": "postgres://localhost/crew"}))
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.RegistrationInvitationTTL != 14*24*time.Hour {
+		t.Errorf("RegistrationInvitationTTL = %v, want 14 days", cfg.RegistrationInvitationTTL)
+	}
+	cfg, err = Load(env(map[string]string{"DATABASE_URL": "x", "REGISTRATION_INVITATION_TTL": "48h"}))
+	if err != nil || cfg.RegistrationInvitationTTL != 48*time.Hour {
+		t.Errorf("override: %v, %v", cfg.RegistrationInvitationTTL, err)
+	}
+	if _, err := Load(env(map[string]string{"DATABASE_URL": "x", "REGISTRATION_INVITATION_TTL": "soon"})); err == nil {
+		t.Error("a bad lifetime was accepted")
 	}
 }

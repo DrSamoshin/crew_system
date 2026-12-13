@@ -224,7 +224,8 @@ func TestAuditRecordsAreAppendOnly(t *testing.T) {
 	}
 }
 
-func TestAccessMigrationRollsBack(t *testing.T) {
+// The migrations roll back: their tables and the audit trigger function are gone.
+func TestMigrationsRollBack(t *testing.T) {
 	pool := migratedPool(t)
 	ctx := context.Background()
 	db := stdlib.OpenDBFromPool(pool)
@@ -239,7 +240,8 @@ func TestAccessMigrationRollsBack(t *testing.T) {
 	var tables, functions int
 	err = pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables
 		WHERE table_schema = 'public' AND table_name IN
-		('organisations', 'users', 'oauth_accounts', 'sessions', 'audit_records')`).Scan(&tables)
+		('organisations', 'users', 'oauth_accounts', 'sessions', 'audit_records',
+		'roles', 'role_rights', 'platform_assignments')`).Scan(&tables)
 	if err != nil {
 		t.Fatalf("tables: %v", err)
 	}

@@ -54,11 +54,13 @@ func TestRolesTablesAsDocumented(t *testing.T) {
 			"updated_at timestamp with time zone NOT NULL",
 		},
 		"role_rights": {
+			"id uuid NOT NULL",
 			"right character varying(64) NOT NULL",
 			"role_id uuid NOT NULL",
 		},
 		"platform_assignments": {
 			"created_at timestamp with time zone NOT NULL",
+			"id uuid NOT NULL",
 			"role_id uuid NOT NULL",
 			"user_id uuid NOT NULL",
 		},
@@ -162,8 +164,8 @@ func TestRoleRightsCascadeWithTheRole(t *testing.T) {
 	if err := insertRole(pool, "point", rolesOrgID, "Barista", nil, nil, false); err != nil {
 		t.Fatalf("role: %v", err)
 	}
-	const insertRight = `INSERT INTO role_rights (role_id, "right")
-		SELECT id, $1 FROM roles WHERE name = 'Barista'`
+	const insertRight = `INSERT INTO role_rights (id, role_id, "right")
+		SELECT gen_random_uuid(), id, $1 FROM roles WHERE name = 'Barista'`
 	if _, err := pool.Exec(ctx, insertRight, "point.shifts.view"); err != nil {
 		t.Fatalf("right: %v", err)
 	}
@@ -187,8 +189,8 @@ func TestRoleRightsCascadeWithTheRole(t *testing.T) {
 
 func TestPlatformAssignmentsOncePerUserAndRole(t *testing.T) {
 	pool := rolesPool(t)
-	const assign = `INSERT INTO platform_assignments (user_id, role_id, created_at)
-		SELECT $1, id, now() FROM roles WHERE level = 'platform' AND name = $2`
+	const assign = `INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+		SELECT gen_random_uuid(), $1, id, now() FROM roles WHERE level = 'platform' AND name = $2`
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, assign, rolesUserID, "Base"); err != nil {
 		t.Fatalf("Base: %v", err)

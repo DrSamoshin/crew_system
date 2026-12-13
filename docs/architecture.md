@@ -64,6 +64,8 @@ see [deployment](deployment.md#one-image).
   2026-12-13. It is visible in every request, log line and audit record, and two organisations can be
   open in two browser tabs at once — an administrator's case and that of a person working for two
   businesses. A point in the path that does not belong to the organisation in the path answers 404
+- **Health probes are not part of the contract**: `/health/live` and `/health/ready` live outside
+  `/v1` — see [deployment](deployment.md#health-probes)
 - **The access token is a short-lived signed JWT carrying only the user** — no organisation, no
   rights. Rights are loaded from the database on every request, so a revoked role stops working at
   once — see [authentication](operations/access/authentication.md#a-person)

@@ -35,6 +35,8 @@ generation or compilation can catch is not left to tests and review.
 | Migrations | `goose`, SQL files embedded in the binary, applied on start under an advisory lock | Deploying the image is deploying the schema; the same SQL is what `sqlc` reads |
 | Money | `NUMERIC(_,2)` in the database, `shopspring/decimal` in Go | Salaries and absences are divided by days and points; a float accumulates error, and integer cents would need rounding at every division |
 | UUIDs | `google/uuid` | |
+| Sign-in | `golang.org/x/oauth2` for the OAuth flow, `coreos/go-oidc/v3` to verify Google and Apple ID tokens against their keys | Verifying signatures and key rotation by hand is where sign-in goes wrong; these are the standard libraries for it |
+| Access tokens | `golang-jwt/jwt/v5` to sign and check our own JWT | The same reason; the token carries only the user — see [sessions](operations/access/sessions.md) |
 
 The database is PostgreSQL — see [schema](operations/schema.md).
 

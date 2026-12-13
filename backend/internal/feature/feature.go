@@ -36,6 +36,11 @@ const Settings = false
 // fixed; roles with a history archived. Story #112. Declared false 2026-12-13.
 const Roles = false
 
+// Staff is the staff flag: an organisation's employees, the roles given to them with pay, points
+// and a salary schedule, changing and ending them, and linking a user by invitation. Story #118.
+// Declared false 2026-12-13.
+const Staff = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -44,6 +49,7 @@ type Flags struct {
 	Points        bool
 	Settings      bool
 	Roles         bool
+	Staff         bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -55,5 +61,6 @@ func Production() Flags {
 		Points:        Points,
 		Settings:      Settings,
 		Roles:         Roles,
+		Staff:         Staff,
 	}
 }

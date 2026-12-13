@@ -241,7 +241,9 @@ func TestMigrationsRollBack(t *testing.T) {
 	err = pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables
 		WHERE table_schema = 'public' AND table_name IN
 		('organisations', 'users', 'oauth_accounts', 'sessions', 'audit_records',
-		'roles', 'role_rights', 'platform_assignments')`).Scan(&tables)
+		'roles', 'role_rights', 'platform_assignments',
+		'vacation_norms', 'employees', 'employee_roles', 'employee_role_points',
+		'employee_role_schedules', 'registration_invitations')`).Scan(&tables)
 	if err != nil {
 		t.Fatalf("tables: %v", err)
 	}

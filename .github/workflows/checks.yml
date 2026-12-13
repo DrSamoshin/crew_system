@@ -1,0 +1,215 @@
+# The pull request level of the checks: nothing reaches main that does not generate, build,
+# pass the linters and the tests, apply its migrations to an empty database, and pass the
+# dependency audit and secret scanning. Each job is one check with a stable name; the owner
+# makes them required in the main ruleset.
+# See docs/deployment.md#before-merge and docs/architecture.md#testing.
+name: checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GOLANGCI_LINT_VERSION: v2.16.0
+  GOVULNCHECK: golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+jobs:
+  # Every other job generates what it needs; this one is the named check that the whole of
+  # `make generate` succeeds.
+  generate:
+    name: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: make generate
+
+  build-backend:
+    name: build / backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - run: make generate-backend
+      - run: go build ./...
+        working-directory: backend
+
+  build-web:
+    name: build / web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: make generate-web
+      - run: npm run build
+        working-directory: web
+
+  # The artifact that ships: one image, the web embedded in the binary.
+  build-image:
+    name: build / image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --build-arg VERSION=${{ github.sha }} -t crew-system:check .
+
+  lint-go:
+    name: lint / golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - run: make generate-backend
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          working-directory: backend
+
+  lint-eslint:
+    name: lint / eslint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: make generate-web
+      - run: npm run lint
+        working-directory: web
+
+  lint-tsc:
+    name: lint / tsc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: make generate-web
+      - run: npm run typecheck
+        working-directory: web
+
+  # Unit tests and integration tests: testcontainers-go starts a real PostgreSQL in the
+  # runner's Docker. No mocked database.
+  test-backend:
+    name: test / backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - run: make generate-backend
+      - run: go test -race -count=1 ./...
+        working-directory: backend
+
+  # The binary applies the embedded migrations on start, as a pod does in production; ready
+  # means they are applied. Seeds (backend/seeds/*.sql, in name order) follow, if any.
+  migrations:
+    name: migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: crew
+          POSTGRES_PASSWORD: crew
+          POSTGRES_DB: crew
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crew -d crew"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://crew:crew@localhost:5432/crew?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - run: make generate-backend
+      - run: go build -o "$RUNNER_TEMP/crew-system" ./cmd/server
+        working-directory: backend
+      - name: Apply migrations to the empty database
+        run: |
+          "$RUNNER_TEMP/crew-system" > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          ready=""
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health/ready >/dev/null 2>&1; then
+              ready=yes
+              break
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server.log"
+          kill "$pid" 2>/dev/null || true
+          if [ -z "$ready" ]; then
+            echo "::error::the server did not become ready: migrations failed or it did not start"
+            exit 1
+          fi
+      - name: Seeds
+        run: |
+          shopt -s nullglob
+          seeds=(backend/seeds/*.sql)
+          if [ ${#seeds[@]} -eq 0 ]; then
+            echo "no seeds"
+            exit 0
+          fi
+          for f in "${seeds[@]}"; do
+            echo "seed $f"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+  audit-go:
+    name: audit / govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          node: "false"
+      - run: make generate-backend
+      - run: go run "$GOVULNCHECK" ./...
+        working-directory: backend
+
+  audit-web:
+    name: audit / npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: web
+
+  secrets:
+    name: secrets / gitleaks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # the action lists the pull request's commits
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

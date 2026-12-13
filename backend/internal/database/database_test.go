@@ -74,9 +74,9 @@ func TestMigrateAppliesPendingMigrationsOnce(t *testing.T) {
 	if n := appliedVersions(t, pool); n != 2 {
 		t.Errorf("applied migrations = %d, want 2", n)
 	}
-	for _, table := range []string{"first", "second"} {
-		if _, err := pool.Exec(ctx, "SELECT 1 FROM "+table); err != nil {
-			t.Errorf("table %s: %v", table, err)
+	for _, query := range []string{"SELECT 1 FROM first", "SELECT 1 FROM second"} {
+		if _, err := pool.Exec(ctx, query); err != nil {
+			t.Errorf("%s: %v", query, err)
 		}
 	}
 }

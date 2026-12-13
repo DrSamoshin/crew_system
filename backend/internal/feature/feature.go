@@ -45,6 +45,11 @@ const Staff = false
 // point's hours, and recording what actually happened. Story #129. Declared false 2026-12-13.
 const Shifts = false
 
+// Payroll is the payroll flag: each employee's monthly payroll in three parts charged to points,
+// the organisation's payroll and each point's labour with shared costs distributed by working days,
+// and the CSV export. Story #140. Declared false 2026-12-13.
+const Payroll = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -55,6 +60,7 @@ type Flags struct {
 	Roles         bool
 	Staff         bool
 	Shifts        bool
+	Payroll       bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -68,5 +74,6 @@ func Production() Flags {
 		Roles:         Roles,
 		Staff:         Staff,
 		Shifts:        Shifts,
+		Payroll:       Payroll,
 	}
 }

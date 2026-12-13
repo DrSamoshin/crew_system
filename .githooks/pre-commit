@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Pre-commit level of the checks: formatting, and docs/ is read-only.
+# Switched on by the SessionStart hook in .claude/settings.json (core.hooksPath).
+set -euo pipefail
+
+# docs/ is a copy of my_docs written only by the documentation sync.
+changed_docs=$(git diff --cached --name-only -- docs/)
+if [ -n "$changed_docs" ]; then
+  echo "pre-commit: docs/ is synced from my_docs and read-only. Unstage these files:" >&2
+  echo "$changed_docs" >&2
+  exit 1
+fi
+
+# Formatting of staged files; a missing formatter is skipped, CI linters still catch it.
+# while-read instead of mapfile: works with the bash 3.2 of macOS too
+go_files=()
+while IFS= read -r -d '' f; do go_files+=("$f"); done \
+  < <(git diff --cached --name-only -z --diff-filter=ACMR -- '*.go')
+if [ ${#go_files[@]} -gt 0 ]; then
+  if command -v goimports >/dev/null 2>&1; then
+    goimports -w "${go_files[@]}"
+  elif command -v gofmt >/dev/null 2>&1; then
+    gofmt -w "${go_files[@]}"
+  else
+    echo "pre-commit: no gofmt or goimports, Go files not formatted" >&2
+  fi
+  git add -- "${go_files[@]}"
+fi
+
+web_files=()
+while IFS= read -r -d '' f; do web_files+=("$f"); done \
+  < <(git diff --cached --name-only -z --diff-filter=ACMR -- \
+    'web/*.ts' 'web/*.tsx' 'web/*.js' 'web/*.jsx' 'web/*.css' 'web/*.json' 'api/*.yaml')
+if [ ${#web_files[@]} -gt 0 ]; then
+  if [ -x web/node_modules/.bin/prettier ]; then
+    prettier=web/node_modules/.bin/prettier
+  elif command -v prettier >/dev/null 2>&1; then
+    prettier=prettier
+  else
+    prettier=""
+    echo "pre-commit: no prettier, files not formatted" >&2
+  fi
+  if [ -n "$prettier" ]; then
+    "$prettier" --write --ignore-unknown "${web_files[@]}" >/dev/null
+    git add -- "${web_files[@]}"
+  fi
+fi

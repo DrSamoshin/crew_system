@@ -4,7 +4,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 
 ## Rules for All Agents
 
-- **`docs/` is read-only.** It is a copy of the crew_system topic from my_docs, synced by CI; pull requests that change it fail. If documentation is wrong, unclear or missing, it goes into a `type:clarification` issue (see Questions).
+- **`docs/` is read-only.** It is a copy of the crew_system topic from my_docs, synced by CI and replaced as a whole on every sync. The pre-commit hook refuses a commit that changes it. If documentation is wrong, unclear or missing, it goes into a `type:clarification` issue (see Questions).
 - **Documentation first.** Behaviour comes from `docs/`; tasks are derived from it, never the other way round.
 - **GitHub through REST only.** Use `gh api repos/DrSamoshin/crew_system/...`. Do not use `gh issue`, `gh pr`, `gh project` or GraphQL: they are blocked for the cloud agent. Same commands locally and in the cloud.
 - **Repository:** `DrSamoshin/crew_system`, default branch `main`.
@@ -89,6 +89,12 @@ In a local chat session, discuss with the owner in the chat first; anything that
 - Before committing, the developer calls the `reviewer` subagent (`.claude/agents/reviewer.md`). It returns a list of inaccuracies against `docs/` and these rules. **It informs and never blocks**; the developer decides what is committed.
 - A question the notes raise, or a change on the escalation list, goes to the owner as a draft pull request with `needs-owner`.
 - Every gate before `main` is CI. A cloud session cannot create check runs or commit statuses.
+
+## Checks
+
+- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): formats staged files and refuses a commit that changes `docs/`. Never bypass it with `--no-verify`.
+- **Pull request** (CI): code generation, build, linters, unit and integration tests with a database, migrations and seeds, dependency audit, secret scanning.
+- Each check runs at one level only. No end-to-end tests for now.
 
 ## Developer and CI
 

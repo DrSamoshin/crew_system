@@ -20,6 +20,10 @@ They are answered by editing this topic; the task planner removes answered quest
 
 ## Open decisions
 
+- **Test data for a local run** — an organisation, points, roles, employees and a week of shifts
+  loaded by one command, so a local run can be clicked through at once. Postponed on 2026-12-13;
+  loaded through the same code as production, never a separate path — see
+  [deployment](deployment.md#environments)
 - **First steps of a new owner** — what guides an owner through an empty organisation after
   registration. A checklist was designed and removed on 2026-12-13, to be thought through later; until
   then the owner lands in the Organisation section

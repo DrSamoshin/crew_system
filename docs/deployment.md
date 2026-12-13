@@ -130,6 +130,11 @@ while an issue labelled `deploy-blocked` is open:
 | **CI** | PostgreSQL in the runner for the tests of a pull request, removed with the run | Seeds and test data only |
 | **Local** | The same Docker setup on a developer's machine | Seeds and test data only |
 
+**Local runs the production code, unchanged.** No sign-in that works only locally, no switch that
+exists only for development: locally a person signs in with Google through an OAuth client of their
+own, and becomes the first administrator with the same command as in production. Decided 2026-12-13.
+Test data for a local run is added later — see [_todo](_todo.md#open-decisions).
+
 **There is no staging.** Nothing is deployed anywhere between a pull request and production. How
 configuration reaches each environment is in [configuration](configuration.md).
 

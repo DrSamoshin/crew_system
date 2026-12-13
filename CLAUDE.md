@@ -92,7 +92,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Checks
 
-- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): formats staged files and refuses a commit that changes `docs/`. Never bypass it with `--no-verify`.
+- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
 - **Pull request** (CI): code generation, build, linters, unit and integration tests with a database, migrations and seeds, dependency audit, secret scanning.
 - Each check runs at one level only. No end-to-end tests for now.
 

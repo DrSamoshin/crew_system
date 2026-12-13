@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-commit level of the checks: formatting, and docs/ is read-only.
+# Pre-commit level of the checks: docs/ is read-only, lockfiles match their manifests, formatting.
 # Switched on by the SessionStart hook in .claude/settings.json (core.hooksPath).
 set -euo pipefail
 
@@ -9,6 +9,28 @@ if [ -n "$changed_docs" ]; then
   echo "pre-commit: docs/ is synced from my_docs and read-only. Unstage these files:" >&2
   echo "$changed_docs" >&2
   exit 1
+fi
+
+# Lockfiles match their manifests, checked only when one of them is staged.
+staged() { git diff --cached --name-only -- "$@" | grep -q .; }
+
+if staged backend/go.mod backend/go.sum; then
+  if [ ! -d backend/internal/gen ]; then
+    echo "pre-commit: run 'make generate' first; go mod tidy needs the generated code" >&2
+    exit 1
+  fi
+  if ! (cd backend && go mod tidy -diff >/dev/null 2>&1); then
+    echo "pre-commit: backend/go.mod and go.sum are not tidy. Run: cd backend && go mod tidy" >&2
+    exit 1
+  fi
+fi
+
+if staged web/package.json web/package-lock.json; then
+  if ! (cd web && npm ci --dry-run --ignore-scripts --no-audit --no-fund >/dev/null 2>&1); then
+    echo "pre-commit: web/package-lock.json does not match package.json." >&2
+    echo "Run: cd web && npm install --ignore-scripts" >&2
+    exit 1
+  fi
 fi
 
 # Formatting of staged files; a missing formatter is skipped, CI linters still catch it.

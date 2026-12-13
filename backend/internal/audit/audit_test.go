@@ -319,3 +319,20 @@ func TestPlatformAndSystemOperationsHaveNoOrganisation(t *testing.T) {
 		t.Error("before present although no row changed")
 	}
 }
+
+func TestActedBySetsTheRecordsUser(t *testing.T) {
+	pool := fixture(t)
+	op := Operation{Action: "signInCallback", Actor: Actor{Kind: ActorUser}}
+	err := Write(context.Background(), pool, op, func(_ context.Context, _ pgx.Tx, c *Change) error {
+		c.ActedBy(userID)
+		c.Target("users", userID)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	got := records(t, pool)
+	if len(got) != 1 || got[0].UserID != userID {
+		t.Fatalf("records = %+v, want one by %v", got, userID)
+	}
+}

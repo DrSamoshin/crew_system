@@ -3,12 +3,12 @@ title: Crew System
 type: topic-index
 tags: [crew_system, projects]
 sources: []
-related: [_todo.md, operations/_index.md, configuration.md, first-feature.md]
+related: [_todo.md, operations/_index.md, configuration.md, first-feature.md, architecture.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-07
+updated: 2026-12-13
 stable: false
 ---
 
@@ -32,6 +32,7 @@ operational parts are its inputs.
 
 - [configuration.md](configuration.md) — what lives outside the database, and the rule for deciding
 - [first-feature.md](first-feature.md) — the first piece built: staff, shifts, salaries and payroll
+- [architecture.md](architecture.md) — the stack, the repository layout and how the code is tested
 
 ## Development
 

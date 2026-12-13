@@ -3,10 +3,10 @@ title: Crew System
 type: todo
 tags: [crew_system, todo]
 sources: []
-related: [_index.md, first-feature.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
+related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-08
+updated: 2026-12-13
 stable: false
 ---
 
@@ -35,6 +35,9 @@ They are answered by editing this topic; the task planner removes answered quest
 - **How the product earns, later** — the first clients use it free; a pricing model and whether a
   billing area exists are decided when that changes
 
+- **How a request names the organisation it acts in** — a path segment, a header or a claim in the
+  access token, and what the access token is. Public API — see [architecture.md](architecture.md#api)
+
 ## Research Needed
 
 - **Deployment** — where it runs, what builds it, what deploys it. Separate from the Crew platform
@@ -51,9 +54,17 @@ They are answered by editing this topic; the task planner removes answered quest
   stage 2 the stack and architecture, stage 3 testing, environments and deployment, stage 4 tasks.
   The first release is complete: everything crew does today plus the new design. Access, shifts,
   positions, profit, absences and events are done; the other blocks follow — see [operations/_todo.md](operations/_todo.md).
-  The first piece built is staff, shifts, salaries and payroll — see [first-feature.md](first-feature.md)
+  The first piece built is staff, shifts, salaries and payroll — see [first-feature.md](first-feature.md).
+  Stage 2: the stack, the repository layout and testing are decided — see
+  [architecture.md](architecture.md); environments and deployment remain
 
 ## Resolved
+
+- **Stack and architecture** *(2026-12-13)* — Go with `net/http`, a spec-first contract through
+  `oapi-codegen`, `sqlc` over `pgx`, `goose`, `shopspring/decimal`; React with Vite, TanStack Query and
+  a client from `openapi-typescript`; one repository with `api/`, `backend/` and `web/`; tests against
+  a real PostgreSQL, no mocked database, seeds as the tests need them — see
+  [architecture.md](architecture.md)
 
 - **Where an organisation's settings live** *(2026-12-02)* — as columns on `organisations`. The
   first is the vacation norm — see

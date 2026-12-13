@@ -3,7 +3,7 @@ title: Configuration
 type: reference
 tags: [crew_system, configuration, environment, deployment, secrets]
 sources: []
-related: [_index.md, _todo.md, operations/organisation/organisations.md, operations/access/authentication.md, operations/customers/identification.md, operations/economics/month-close.md, operations/staff/absence.md]
+related: [_index.md, _todo.md, operations/organisation/organisations.md, operations/access/authentication.md, operations/customers/identification.md, operations/economics/month-close.md, operations/staff/absence.md, architecture.md]
 updated: 2026-12-02
 stable: false
 ---

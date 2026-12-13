@@ -37,7 +37,8 @@ Look for departures from the documentation and the rules:
 7. **Escalation list** (`CLAUDE.md`) — say if the change touches it beyond what the task describes.
 
 Naming, small refactoring and readability may be listed as minor. Style is the linters' job in CI.
-Generated code is not in the repository; do not ask for it.
+Generated code is not in the repository; do not ask for it. A dependency added without its updated
+lockfile is a note.
 
 ## Output
 

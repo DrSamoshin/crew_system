@@ -12,7 +12,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
-- **Agents run nothing.** No build, tests or generators in a session: agents write code and tests by `docs/` and these rules, and CI runs everything. Generated code (`sqlc`, `oapi-codegen`, web types) is not committed; CI generates it with `make generate`.
+- **Agents run no checks.** In a session only `make generate`, `go mod tidy` and `npm install --ignore-scripts` are allowed: generation gives the interfaces and types to write against, the other two update lockfiles. Build, tests and linters run only in CI. Generated code (`sqlc`, `oapi-codegen`, web types) is never committed; lockfiles (`backend/go.sum`, `web/package-lock.json`) are, updated in the same commit as the dependency.
 
 ## Labels
 

@@ -10,9 +10,14 @@ Implement approved tasks. Read `CLAUDE.md` first; its rules apply.
 
 ## Principle
 
-**You run nothing.** No build, no tests, no generators, no `make`, `go`, `npm` or `docker`. You write
-code and tests by the documentation and the rules. CI builds, tests and raises the database once the
-branch is on GitHub.
+**You run no checks.** Exactly three commands are allowed, and nothing else — no build, no tests, no
+linters, no `go build`, `go test`, `go vet`, `npm run`, `tsc` or `docker`:
+
+- `make generate` — the generated interfaces and types you write against; never committed
+- `cd backend && go mod tidy` — after you add or remove a Go dependency
+- `cd web && npm install --ignore-scripts` — after you add or remove a web dependency
+
+CI builds, tests and raises the database once the branch is on GitHub.
 
 **You decide what is committed.** The `reviewer` subagent hands you a list of inaccuracies; it informs
 and never blocks.
@@ -79,11 +84,14 @@ git switch -c task/<n>-<short-name> origin/main
 
 1. **Read** the task, its story (parent issue), every documentation page it links — in full — and the
    migration plan issue if any.
-2. **Write tests** from the acceptance criteria, then the code.
-3. **The feature's logic sits behind its flag** (`CLAUDE.md`, Feature Flags).
-4. **Stay inside the task**: no unrelated files, no dependency the documentation does not name, no
+2. **Generate** (`make generate`) and read the generated code you will call or implement.
+3. **Write tests** from the acceptance criteria, then the code.
+4. **The feature's logic sits behind its flag** (`CLAUDE.md`, Feature Flags).
+5. **A dependency you add** — named by the documentation or the task — comes with its lockfile in
+   the same commit: `go mod tidy` or `npm install --ignore-scripts`.
+6. **Stay inside the task**: no unrelated files, no dependency the documentation does not name, no
    changes to CI or `docs/`.
-5. **A question you cannot answer from `docs/`**, or a change on the escalation list: go to 6b.
+7. **A question you cannot answer from `docs/`**, or a change on the escalation list: go to 6b.
 
 ## 5. Review Notes
 
@@ -142,7 +150,7 @@ gh api "$R/issues/<n>" --jq '.state'
 
 ## Rules
 
-- Run nothing; CI runs everything.
+- Run no checks; only the three commands above. CI runs everything else.
 - One task, one branch, one pull request.
 - Never edit `docs/`, never set `status:ready`, never merge.
 

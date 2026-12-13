@@ -14,14 +14,21 @@ package feature
 // Declared false 2026-12-13.
 const SignIn = false
 
+// Orgs is the orgs flag: registering an organisation by invitation, the access check, choosing
+// an organisation, and the platform's list of organisations with deactivating and reactivating
+// them. Story #81. Declared false 2026-12-13.
+const Orgs = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn bool
+	Orgs   bool
 }
 
 // Production returns the flags as declared in the constants above.
 func Production() Flags {
 	return Flags{
 		SignIn: SignIn,
+		Orgs:   Orgs,
 	}
 }

@@ -125,7 +125,9 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, now)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(api.AccessToken{
+	// Returning the access token is this endpoint's purpose (the contract's AccessToken), sent
+	// with no-store over the same origin.
+	_ = json.NewEncoder(w).Encode(api.AccessToken{ //nolint:gosec // G117: the token is the response
 		AccessToken: access,
 		TokenType:   api.Bearer,
 		ExpiresIn:   int(h.tokens.TTL().Seconds()),

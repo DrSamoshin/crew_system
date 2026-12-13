@@ -72,7 +72,7 @@ On every pull request to `crew_system`:
 
 1. `make generate` — the code generated from the contract and the SQL — then the build
 2. Linters
-3. Unit tests, and integration tests against PostgreSQL in the runner
+3. Unit tests of the backend and the web (Vitest), and integration tests against PostgreSQL in the runner
 4. Migrations applied to an empty database, then seeds
 5. Dependency audit and secret scanning
 

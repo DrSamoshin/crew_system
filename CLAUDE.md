@@ -12,6 +12,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
+- **Agents run nothing.** No build, tests or generators in a session: agents write code and tests by `docs/` and these rules, and CI runs everything. Generated code (`sqlc`, `oapi-codegen`, web types) is not committed; CI generates it with `make generate`.
 
 ## Labels
 
@@ -83,6 +84,18 @@ Every agent comment starts with its role in bold, for example `**Task planner**`
 
 In a local chat session, discuss with the owner in the chat first; anything that changes documented behaviour still goes to the documentation through a clarification issue.
 
+## Review
+
+- Every task passes the `reviewer` subagent (`.claude/agents/reviewer.md`) before it is committed. Only a departure from `docs/` or these rules blocks; everything else is non-blocking.
+- The developer may answer a remark with the documentation or a rule instead of following it. **At most two rounds**; a disagreement left after them goes to the owner as a draft pull request with `needs-owner`.
+- The reviewer's approval is the **check run `agent-review`**, created by the developer on the pushed commit with the reviewer's report. Without it nothing merges; a new push needs a new review.
+
 ## Skills
 
+- `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The scheduled cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear.
+- `/develop` — developer: works through ready tasks, passes the reviewer, opens pull requests with `agent-review`.
+
+## Subagents
+
+- `reviewer` — independent review of one task's change; read-only.

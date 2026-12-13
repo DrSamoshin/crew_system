@@ -98,3 +98,52 @@ func TestRegistrationInvitationsOverHTTP(t *testing.T) {
 		t.Errorf("list = %+v", list)
 	}
 }
+
+func TestMyEndpointsAnswer404WhileOff(t *testing.T) {
+	h := Handler(New(pinger{}, "abc"), web)
+	for _, target := range []string{"/v1/me/organisations",
+		"/v1/orgs/00000000-0000-0000-0000-000000000001/me/access"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", target, rec.Code)
+		}
+	}
+}
+
+func TestMyAccessOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const userID = "00000000-0000-0000-0000-0000000000b1"
+	const orgID = "00000000-0000-0000-0000-0000000000b2"
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + userID + `', 'U', now(), now())`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + orgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(userID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	get := func(target string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	rec := get("/v1/me/organisations")
+	var mine api.MyOrganisations
+	if err := json.NewDecoder(rec.Body).Decode(&mine); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("mine: %d %v", rec.Code, err)
+	}
+	if mine.Platform || len(mine.Organisations) != 0 {
+		t.Errorf("a user with no organisation got %+v", mine)
+	}
+	if rec := get("/v1/orgs/" + orgID + "/me/access"); rec.Code != http.StatusNotFound {
+		t.Errorf("an organisation the user is not in: %d, want 404", rec.Code)
+	}
+}

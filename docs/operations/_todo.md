@@ -77,6 +77,8 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Planner's questions of 2026-12-13, fifth round** — salary hours are compared with a shift in the timezone of the shift's point; the calendar shows a `missed` shift beside the absence of its day — see [shifts](staff/shifts.md#shift_assignments), [calendar](staff/calendar.md)
+
 - **Planner's questions of 2026-12-13, fourth round** — a `missed` assignment does not block an absence; nobody is in two places at once: assignments of an employee never overlap at any point (a database constraint on planned times), nor the hours of their salary schedule; copying a week and recurring shifts removed, added when needed — see [shifts](staff/shifts.md#shift_assignments)
 
 - **Planner's questions of 2026-12-13, third round** — attendance on an assignment is a status (`scheduled`, `missed`) and marks (`late`, `left_early`), not a trick with times; an assignment refers to the employee and the role, the rate from the row in force on its day; a change never invalidates what is scheduled — it is refused, naming what is in the way; copying a week adds and skips what would be refused — see [shifts](staff/shifts.md#a-change-never-invalidates-what-is-scheduled)

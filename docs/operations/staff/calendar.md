@@ -26,7 +26,8 @@ own.
 | **Event** | [events](events.md) the employee takes part in | Name, time, address |
 
 - **An absence replaces salary days.** A day of absence shows the absence instead of the salary
-  schedule, and no shift can be on it — see [absence](absence.md)
+  schedule. A shift on it can only be `missed`, and is shown beside the absence, marked as not come,
+  with zero amount — the calendar matches the schedule — see [absence](absence.md#an-absence-blocks-shifts)
 - **A salary day and a shift may share a day, not the same hours.** A salaried manager who also
   works shifts as an hourly barista has both, one after the other — see
   [shifts](shifts.md#shift_assignments)

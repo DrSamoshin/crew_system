@@ -91,7 +91,9 @@ that held them before was a second weekly schedule of the same point and was rem
     afternoon — are fine as long as their times do not meet
   - **No assignment overlaps the hours of the employee's salary schedule** on that day, checked on
     write: a manager on a salary 09:00–13:00 may work a shift as a barista 14:00–20:00 the same day,
-    not 12:00–20:00
+    not 12:00–20:00. **The salary hours are placed in the timezone of the shift's point** — where the
+    employee physically is — for the shift's date, and the previous date's hours that run past
+    midnight are counted too. Decided 2026-12-13
 
 ## A change never invalidates what is scheduled
 

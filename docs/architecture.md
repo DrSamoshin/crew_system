@@ -81,9 +81,11 @@ docs/                 synced from my_docs, read-only
 
 - **The contract sits at the root**, not inside `backend/`: it is an agreement between two layers
 - **A change of API is a backend task**, and the web task that uses it is blocked by it
-- **Generated code is committed.** CI regenerates it — `sqlc`, `oapi-codegen`, the web types — and
-  fails when the result differs from what is committed, so nothing generated falls behind the
-  migrations or the contract
+- **Generated code is not committed.** `make generate` runs `sqlc`, `oapi-codegen` and the web types
+  generator as the first step of CI, in the build stage of the Dockerfile, and locally for whoever
+  builds by hand; the generated folders are in `.gitignore`. Decided 2026-12-13: agents run nothing,
+  so they write code against the sources — the contract and the SQL — and a wrong name or type is a
+  build failure CI reports. The reviewer reads only what was written by hand
 
 ## Feature flags
 
@@ -123,7 +125,6 @@ not named here is a decision for the owner.
 | Backend logic | Standard `testing` | Calculations with no database: salary, absence amounts, distribution by point, rounding |
 | Backend with a database | `testing` and a real PostgreSQL in a container (`testcontainers-go`) | `sqlc` queries, schema constraints, rights checks, isolation between organisations |
 | Web | Vitest and Testing Library | Components and screens against a stubbed API |
-| Generated code | CI regeneration check | Generated code matches the migrations and the contract |
 
 - **No mocked database.** The mistakes that matter most here — overlapping periods, another
   organisation's rows, a wrong amount — live in SQL and in constraints, where a mock does not look

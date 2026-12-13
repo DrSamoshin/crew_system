@@ -58,9 +58,10 @@ accepts nothing but pull requests.
 
 On every pull request to `crew_system`:
 
-1. Backend and web tests; generated code matches what is committed
-2. Migrations applied to an empty database, then seeds
-3. The image built, and end-to-end tests against an ephemeral environment in the runner — the
+1. `make generate` — the code generated from the contract and the SQL — then the build
+2. Backend and web tests
+3. Migrations applied to an empty database, then seeds
+4. The image built, and end-to-end tests against an ephemeral environment in the runner — the
    application and PostgreSQL in Docker
 
 A failure of any of them stops the merge.

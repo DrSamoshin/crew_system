@@ -41,6 +41,10 @@ const Roles = false
 // Declared false 2026-12-13.
 const Staff = false
 
+// Shifts is the shifts flag: managers arranging employees on a point's days, with defaults from the
+// point's hours, and recording what actually happened. Story #129. Declared false 2026-12-13.
+const Shifts = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -50,6 +54,7 @@ type Flags struct {
 	Settings      bool
 	Roles         bool
 	Staff         bool
+	Shifts        bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -62,5 +67,6 @@ func Production() Flags {
 		Settings:      Settings,
 		Roles:         Roles,
 		Staff:         Staff,
+		Shifts:        Shifts,
 	}
 }

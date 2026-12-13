@@ -47,10 +47,14 @@ overlap.
 
 **Nobody is assigned to a shift on a day of their absence.** The check runs both ways:
 
-- An assignment whose shift date falls inside an absence of that employee is refused
-- An absence covering days on which the employee is already assigned is refused, naming those
-  assignments. The manager removes them first, so a shift never loses an employee without anybody
-  deciding it
+- A `scheduled` assignment whose shift date falls inside an absence of that employee is refused
+- An absence covering days on which the employee has a `scheduled` assignment is refused, naming
+  those assignments. The manager removes them or marks them `missed` first, so a shift never loses an
+  employee without anybody deciding it
+- **A `missed` assignment does not block an absence.** The usual reason for not coming is illness: the
+  manager marks the shift `missed`, then records the sick leave over that day, and both stay — who was
+  expected, and why they were not there. On a day of absence an assignment can only be `missed`.
+  Decided 2026-12-13
 
 ## An absence reduces every salary
 

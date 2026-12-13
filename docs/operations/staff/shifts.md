@@ -73,8 +73,8 @@ that held them before was a second weekly schedule of the same point and was rem
 - **At a point of the role**: the shift's point is among the role's points, or the role is an
   organisation role, which reaches every point — see
   [employee_role_points](../access/memberships.md#employee_role_points)
-- **Not on a day of absence**: the shift's date lies outside every absence of the employee in the
-  organisation, checked on write — see [absence](absence.md#an-absence-blocks-shifts)
+- **Not on a day of absence**, unless `missed`: a `scheduled` assignment's date lies outside every
+  absence of the employee, checked on write; a `missed` one may lie inside it — see [absence](absence.md#an-absence-blocks-shifts)
 - **Not at a closed point**: the shift's date is before the point's `closes_on`, checked on write.
   Before `opens_on` shifts are allowed — preparing a new point is real labour of it, while shared
   costs still start only at opening. A shift's time is not limited by the opening hours either.
@@ -82,8 +82,16 @@ that held them before was a second weekly schedule of the same point and was rem
 - **The role must be valid on the shift's date**: a row of that employee and role covers it, checked
   on write
 - `CHECK (planned_to > planned_from)`, and the same for actual times when both are set
-- **An employee may hold two rows in one shift** under different roles. Overlapping rows for the
-  same employee in one shift are refused
+- **Nobody is in two places at once.** Decided 2026-12-13:
+  - **No two assignments of one employee overlap**, at any point of the organisation, around midnight
+    included, compared on planned times and with `missed` ones counted — the plan is what the manager
+    arranges. Enforced by the database:
+    `EXCLUDE USING gist (employee_id WITH =, tstzrange(planned_from, planned_to) WITH &&)`.
+    Two rows in one shift under different roles — a baker in the morning, a barista in the
+    afternoon — are fine as long as their times do not meet
+  - **No assignment overlaps the hours of the employee's salary schedule** on that day, checked on
+    write: a manager on a salary 09:00–13:00 may work a shift as a barista 14:00–20:00 the same day,
+    not 12:00–20:00
 
 ## A change never invalidates what is scheduled
 
@@ -95,14 +103,16 @@ Nothing is corrected silently. Decided 2026-12-13.
 | Change | Checked against what is scheduled |
 |---|---|
 | Ending a role, dismissing | Assignments of that role, and absences, after the end date — see [employee_roles](../access/memberships.md#employee_roles) |
-| A role changed from a date | Assignments after the date: the new row has an hourly rate and holds each one's point |
-| An absence created or moved | Assignments of the employee on its days — see [absence](absence.md#an-absence-blocks-shifts) |
+| A role changed from a date | Assignments after the date: the new row has an hourly rate and holds each one's point, and its salary hours overlap none of them |
+| An absence created or moved | `scheduled` assignments of the employee on its days; `missed` ones do not block it — see [absence](absence.md#an-absence-blocks-shifts) |
 | A point's closing date | Assignments on or after it — see [points](../points/points.md#a-point-works-within-a-period) |
 | A point's opening date or hours | Nothing: shifts before opening and outside the hours are allowed |
 | A role's rights or default pay | Nothing: an employee's pay is their own |
 | Archiving a role | Nothing: assignments already holding it run on |
 
-**Copying the previous week** applies the same rules to every copy: a copy that would be refused —
+**Copying the previous week copies the plan only**: every assignment, a `missed` one included, becomes
+a `scheduled` assignment a week later with the same employee, role and planned times, and no actual
+times or marks — what happened last week is not repeated. It applies the same rules to every copy: a copy that would be refused —
 one overlapping an assignment already there included — is skipped and listed with its reason, and
 nothing existing changes — see [schedule](../../web/schedule.md#actions).
 

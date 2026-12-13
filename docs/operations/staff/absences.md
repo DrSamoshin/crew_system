@@ -48,7 +48,7 @@ An employee away from work in one organisation — see [absence](absence.md).
   is absent from each separately — see [employees](../access/employees.md)
 - **The employee holds a valid role in the organisation** on every day of the absence, checked on
   write — see [employee_roles](../access/memberships.md#employee_roles)
-- **No shift assignment of the employee falls inside it**, checked on write — see [shifts](shifts.md)
+- **No `scheduled` assignment of the employee falls inside it**, checked on write; `missed` ones may — see [shifts](shifts.md)
 - **Every day of it lies in an open period**, for create, change and delete — see
   [periods](../economics/periods.md)
 - **`amount` is stored, not derived.** It is a payment decided on a date; recomputing it after

@@ -75,6 +75,8 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Planner's questions of 2026-12-13, fourth round** — a `missed` assignment does not block an absence; nobody is in two places at once: assignments of an employee never overlap at any point (a database constraint on planned times), nor the hours of their salary schedule; copying a week copies the plan only — see [shifts](staff/shifts.md#shift_assignments)
+
 - **Planner's questions of 2026-12-13, third round** — attendance on an assignment is a status (`scheduled`, `missed`) and marks (`late`, `left_early`), not a trick with times; an assignment refers to the employee and the role, the rate from the row in force on its day; a change never invalidates what is scheduled — it is refused, naming what is in the way; copying a week adds and skips what would be refused — see [shifts](staff/shifts.md#a-change-never-invalidates-what-is-scheduled)
 
 - **Planner's questions of 2026-12-13, second round** — one audit record per operation with every changed row in `before`/`after`; sign-in, sign-out and accepting an invitation are recorded, a token refresh is not; the audit table keeps columns only for what it is searched by, the rest in the payload; the vacation balance is counted on a day — today in the calendar, the vacation's first day when one is added; no shift at a closed point, shifts before opening allowed; the first-steps checklist removed for now — see [audit](access/audit.md), [absence](staff/absence.md#the-vacation-balance), [shifts](staff/shifts.md#shift_assignments)

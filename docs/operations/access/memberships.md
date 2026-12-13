@@ -170,7 +170,7 @@ The weekly days and hours of a salary.
 
 - `UNIQUE (employee_role_id, weekday)`
 - **Only for a salary.** The referenced row has a `salary`, checked on write. Hourly work is planned
-  in [shifts](../staff/shifts.md), not here
+  in [shifts](../staff/shifts.md), not here, and no shift of the employee may fall within these hours
 - **The salary does not depend on how many days the month has.** The schedule decides the days shown
   in the [calendar](../staff/calendar.md) and the divisor when an absence reduces the salary
 

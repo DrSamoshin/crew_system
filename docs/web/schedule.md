@@ -30,7 +30,8 @@ choice.
 
 - **Assign**: tapping a cell fills in the role when there is one and the time from the point's hours
   for that day, both editable. It is refused — with the reason — on a day of absence, when it overlaps
-  another assignment, or when the role is not valid that day — see
+  another assignment of the employee at any point or the hours of their salary schedule, or when the
+  role is not valid that day — see
   [shifts](../operations/staff/shifts.md#shift_assignments)
 - **Record what happened**, on the day of the shift or later — see
   [shifts](../operations/staff/shifts.md#shift_assignments):
@@ -38,7 +39,9 @@ choice.
   - **Did not come** — the assignment becomes `missed`: zero hours, the plan kept
   - **Change the time** with no mark — a change by agreement, no fault recorded
   - Marked assignments are visible in the grid
-- **Copy the previous week**: one action adds last week's assignments to this one. Every copy is
+- **Copy the previous week**: one action adds last week's plan to this one — every assignment,
+  `missed` ones included, as a `scheduled` assignment with its planned times, no actual times or
+  marks. Every copy is
   checked as an assignment is; one that would be refused — an absence, a role no longer valid, a
   closed point, an overlap with an assignment already there — is skipped and shown with its reason.
   Nothing already in the week changes — see

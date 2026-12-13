@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, calendar, schedule]
 sources: []
 related: [_index.md, ../access/memberships.md, shifts.md, timesheet.md, absence.md, absences.md, events.md, pay.md, ../access/visibility.md, ../../first-feature.md, ../access/employees.md, ../_todo.md, ../../web/calendar.md]
-updated: 2026-12-07
+updated: 2026-12-13
 stable: false
 ---
 
@@ -27,8 +27,9 @@ own.
 
 - **An absence replaces salary days.** A day of absence shows the absence instead of the salary
   schedule, and no shift can be on it — see [absence](absence.md)
-- **A salary day and a shift may share a day.** A salaried manager who also works shifts as an
-  hourly barista has both
+- **A salary day and a shift may share a day, not the same hours.** A salaried manager who also
+  works shifts as an hourly barista has both, one after the other — see
+  [shifts](shifts.md#shift_assignments)
 - **Events overlap anything.** They block nothing
 
 ## Whose calendar

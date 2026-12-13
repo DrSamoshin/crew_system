@@ -65,7 +65,7 @@ site can send it. The web and the API share one host, so the cookie needs nothin
 - **PKCE and `nonce`** are used with both providers — crew used neither
 - **An email counts only when the provider says it is verified.** It is never used to match a user —
   see [users](users.md)
-- **Apple sends the person's name only on the first sign-in.** It is read then and stored on the user;
+- **Apple sends the person's name only on the first sign-in.** It is read then and stored as the user's `display_name`;
   crew lost it
 
 ## A point device

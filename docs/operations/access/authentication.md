@@ -3,7 +3,7 @@ title: Authentication
 type: page
 tags: [crew_system, operations, access, authentication, oauth, devices]
 sources: []
-related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md]
+related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md]
 updated: 2026-12-07
 stable: false
 ---

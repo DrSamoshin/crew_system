@@ -3,7 +3,7 @@ title: Transfers
 type: topic-index
 tags: [crew_system, operations, transfers]
 sources: []
-related: [../_index.md, shipment-and-receipt.md, ../selling/orders.md, ../stock/stock-movements.md, ../points/capabilities.md, ../catalog/pricing.md, ../schema.md]
+related: [../_index.md, shipment-and-receipt.md, ../selling/orders.md, ../stock/stock-movements.md, ../points/capabilities.md, ../catalog/pricing.md, ../schema.md, ../supply/_index.md]
 updated: 2026-09-20
 stable: false
 ---

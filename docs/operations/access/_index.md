@@ -3,7 +3,7 @@ title: Access
 type: topic-index
 tags: [crew_system, operations, access]
 sources: []
-related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md]
+related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md, ../overview/scope.md]
 updated: 2026-12-07
 stable: false
 ---

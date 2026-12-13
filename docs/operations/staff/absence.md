@@ -3,7 +3,7 @@ title: Absence
 type: page
 tags: [crew_system, operations, staff, absence, vacation, sick-leave, payroll]
 sources: []
-related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md]
+related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md, ../../configuration.md]
 updated: 2026-12-07
 stable: false
 ---

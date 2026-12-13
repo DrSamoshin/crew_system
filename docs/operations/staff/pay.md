@@ -3,7 +3,7 @@ title: Pay
 type: page
 tags: [crew_system, operations, staff, payroll, cost-attribution]
 sources: []
-related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md]
+related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md]
 updated: 2026-12-07
 stable: false
 ---

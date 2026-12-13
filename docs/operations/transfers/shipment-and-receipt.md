@@ -3,7 +3,7 @@ title: Shipment and Receipt
 type: page
 tags: [crew_system, operations, transfers, movement, losses]
 sources: []
-related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md]
+related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md]
 updated: 2026-09-20
 stable: false
 ---

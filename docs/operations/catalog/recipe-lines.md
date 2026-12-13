@@ -3,7 +3,7 @@ title: recipe_lines
 type: reference
 tags: [crew_system, operations, entity, catalog, recipes]
 sources: []
-related: [_index.md, recipes.md, products.md, units.md, ../stock/movements.md, ../schema.md, ../_todo.md]
+related: [_index.md, recipes.md, products.md, units.md, ../stock/movements.md, ../schema.md, ../_todo.md, ../stock/productions.md]
 updated: 2026-09-20
 stable: false
 ---

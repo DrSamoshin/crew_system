@@ -3,7 +3,7 @@ title: Scope
 type: reference
 tags: [crew_system, operations, scope, non-goals, boundary]
 sources: []
-related: [_index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md]
+related: [_index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md]
 updated: 2026-12-07
 stable: false
 ---

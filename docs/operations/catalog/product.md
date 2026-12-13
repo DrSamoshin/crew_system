@@ -3,7 +3,7 @@ title: The Product
 type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
-related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md]
+related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md]
 updated: 2026-09-19
 stable: false
 ---

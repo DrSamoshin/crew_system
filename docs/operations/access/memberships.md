@@ -3,8 +3,8 @@ title: roles, role_rights, assignments, invitations
 type: reference
 tags: [crew_system, operations, entity, access, roles, rights, payroll]
 sources: []
-related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md]
-updated: 2026-12-07
+related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -81,7 +81,9 @@ has no employees.
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
 - `PRIMARY KEY (user_id, role_id)`
-- **Base is written on a user's first sign-in**; Administrator is written by hand
+- **Base is written on a user's first sign-in.** The first Administrator is granted by a command in
+  the binary, once, after the owner has signed in — see
+  [deployment](../../deployment.md#one-time-setup); every later one is appointed by an administrator
 
 ### `employee_roles`
 
@@ -188,7 +190,7 @@ with their roles; the invitation grants no role of its own. Decided 2026-12-03.
 | `id` | `UUID PRIMARY KEY` | |
 | `employee_id` | `UUID NOT NULL REFERENCES employees(id)` | |
 | `code` | `VARCHAR(32) NOT NULL UNIQUE` | Also what the link carries |
-| `expires_at` | `TIMESTAMPTZ NOT NULL` | Days, not minutes — it is accepted by a person, not a device |
+| `expires_at` | `TIMESTAMPTZ NOT NULL` | 7 days by default — accepted by a person, not a device; see [configuration](../../configuration.md#what-is-configured-so-far) |
 | `used_at` | `TIMESTAMPTZ` | |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -212,7 +214,7 @@ An organisation is registered only by invitation from the platform. Decided 2026
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `code` | `VARCHAR(32) NOT NULL UNIQUE` | Also what the link carries |
-| `expires_at` | `TIMESTAMPTZ NOT NULL` | |
+| `expires_at` | `TIMESTAMPTZ NOT NULL` | 14 days by default — see [configuration](../../configuration.md#what-is-configured-so-far) |
 | `used_at` | `TIMESTAMPTZ` | |
 | `org_id` | `UUID REFERENCES organisations(id)` | The organisation it created, once used |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | A user holding `platform.orgs.edit` |

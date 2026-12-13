@@ -3,7 +3,7 @@ title: events, event_participants
 type: reference
 tags: [crew_system, operations, entity, staff, events, calendar]
 sources: []
-related: [_index.md, calendar.md, shifts.md, absence.md, ../access/employees.md, ../access/rights-and-roles.md, ../schema.md]
+related: [_index.md, calendar.md, shifts.md, absence.md, ../access/employees.md, ../access/rights-and-roles.md, ../schema.md, ../_todo.md]
 updated: 2026-12-07
 stable: false
 ---

@@ -3,7 +3,7 @@ title: stock_movements
 type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
-related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md]
+related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, productions.md]
 updated: 2026-12-07
 stable: false
 ---

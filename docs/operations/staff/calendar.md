@@ -3,7 +3,7 @@ title: An Employee's Calendar
 type: page
 tags: [crew_system, operations, staff, calendar, schedule]
 sources: []
-related: [_index.md, ../access/memberships.md, shifts.md, timesheet.md, absence.md, absences.md, events.md, pay.md, ../access/visibility.md, ../../first-feature.md, ../access/employees.md]
+related: [_index.md, ../access/memberships.md, shifts.md, timesheet.md, absence.md, absences.md, events.md, pay.md, ../access/visibility.md, ../../first-feature.md, ../access/employees.md, ../_todo.md]
 updated: 2026-12-07
 stable: false
 ---

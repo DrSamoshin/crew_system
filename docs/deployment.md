@@ -1,0 +1,138 @@
+---
+title: Deployment
+type: reference
+tags: [crew_system, deployment, kubernetes, argocd, ci, environments, rollback]
+sources: []
+related: [_index.md, _todo.md, architecture.md, configuration.md, first-feature.md, operations/access/memberships.md, operations/access/rights-and-roles.md]
+external:
+  - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/quality-gates.md
+  - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
+  - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/cicd/_index.md
+  - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/secrets/_index.md
+updated: 2026-12-13
+stable: false
+---
+
+# Deployment
+
+Where Crew System runs, how a merged change reaches production, and how it is taken back. Decided
+2026-12-13. Every merge deploys on its own and every failure rolls back on its own; nobody is
+involved in either. The guarantees this relies on are the quality gates of the agentic-development
+process (see `external`).
+
+## Where it runs
+
+**Its own DigitalOcean Kubernetes cluster**, shared with nothing. Crew System has its own deployment
+and database, separate from the Crew platform, and when Crew is retired its cluster goes without
+touching this one.
+
+| Part | What |
+|---|---|
+| Cluster | DOKS, Crew System only |
+| Database | Managed PostgreSQL, one database |
+| Delivery | ArgoCD in the cluster, automatic sync with self-heal |
+| Images | GitHub Container Registry, `ghcr.io/drsamoshin/crew-system` |
+| Secrets | Sealed Secrets controller in the cluster |
+
+The shape repeats the Crew platform's CI/CD (see `external`), which is known and documented, with
+two additions: checks after deploy and a rollback CI performs on its own.
+
+## One image
+
+**The web is built into the Go binary** with `go:embed`, and the one process serves `/` and `/v1`.
+The web and the API are always the same version, there is one rollback rather than two, and one host
+needs no CORS. See [architecture](architecture.md).
+
+## Two repositories
+
+| Repository | Holds | Who writes |
+|---|---|---|
+| `crew_system` | Code. CI builds, checks and deploys from here, with no access to the cluster | Agents, through pull requests |
+| `crew_system_infra` | The Helm chart, `values-prod.yaml` with the image tag and configuration, sealed secrets | CI writes the image tag; everything else is the owner's, through a pull request |
+
+**ArgoCD watches `crew_system_infra` only.** It is the one place production learns what to run. A
+separate repository keeps deploy commits out of the product's history, and `main` of `crew_system`
+accepts nothing but pull requests.
+
+## Before merge
+
+On every pull request to `crew_system`:
+
+1. Backend and web tests; generated code matches what is committed
+2. Migrations applied to an empty database, then seeds
+3. The image built, and end-to-end tests against an ephemeral environment in the runner — the
+   application and PostgreSQL in Docker
+
+A failure of any of them stops the merge.
+
+## After merge
+
+1. **Build** — the image is pushed as `main-<sha>`
+2. **Deploy** — CI commits the tag to `crew_system_infra` with a deploy key that can write to that
+   repository only
+3. **Roll out** — ArgoCD performs a rolling update with `maxUnavailable: 0`. A new pod applies
+   migrations first, under an advisory lock and each in its own transaction, and takes traffic only
+   when `/health/ready` reports the database reachable. Old pods serve until the rollout ends
+4. **Wait** — CI polls `/v1/version` in production until it reports the new `sha`, for about ten
+   minutes. No ArgoCD credential is needed
+5. **Check** — read-only checks against production: health, readiness, service endpoints. No real
+   data is touched
+6. **On failure or timeout** — CI reverts the tag commit in `crew_system_infra`, ArgoCD returns the
+   previous image, CI waits for the previous `sha`, and opens a `type:bug` with `p0` and
+   `deploy-blocked`, linking the run
+
+**Rollback restores code only.** The schema stays, which is safe because every migration follows
+the expand–contract plan (see `external`).
+
+**A failed migration** leaves the new pod never ready while the old ones keep serving; the wait
+times out and the rollback runs. PostgreSQL rolls DDL back with its transaction, so the schema is
+never left half changed.
+
+## One merge, one deploy
+
+**The next merge waits until the previous deploy is confirmed healthy.** A failed deploy then points
+at exactly one pull request. Deploys form a strict queue with nothing skipped; with a night's worth
+of tasks the wait is minutes.
+
+## Deploy freeze
+
+After a rollback the faulty code is still on `main`, and the next merge would build it again. So
+while an issue labelled `deploy-blocked` is open:
+
+- **Nothing merges except the pull request that closes it.** Other pull requests pass their gates
+  and wait
+- **The fix goes forward**, not by reverting the commit: a revert breaks on a migration already
+  applied in production and can conflict with later merges, while a fix passes the same gates as
+  everything else
+- **When the fix deploys and its checks pass**, the freeze lifts and the waiting pull requests merge
+  one by one
+
+## Environments
+
+| Environment | What it is | Data |
+|---|---|---|
+| **Production** | The cluster above | Real |
+| **Ephemeral** | The application and PostgreSQL in Docker inside a CI run, removed with it | Seeds and test data only |
+| **Local** | The same Docker setup on a developer's machine | Seeds and test data only |
+
+**There is no staging.** Nothing is deployed anywhere between a pull request and production. How
+configuration reaches each environment is in [configuration](configuration.md).
+
+## One-time setup
+
+Done once by hand, following a runbook written when it is done:
+
+- The cluster, the managed database, DNS and the TLS certificate
+- ArgoCD and its application pointing at `crew_system_infra`
+- The Sealed Secrets controller, **with its private key saved outside the cluster** — in the
+  owner's password manager. A cluster lost together with that key means every secret is sealed again
+- The deploy key from `crew_system` to `crew_system_infra`
+- **The first platform Administrator.** After the owner signs in once and exists as an ordinary user,
+  a command in the binary grants the role:
+
+  ```bash
+  kubectl exec deploy/crew-system -- crew-system admin grant <user-id>
+  ```
+
+  Every later administrator is appointed by an administrator. The command is recorded in the audit
+  log — see [memberships](operations/access/memberships.md#platform_assignments)

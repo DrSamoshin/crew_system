@@ -3,7 +3,7 @@ title: Variance
 type: page
 tags: [crew_system, operations, economics, variance, kitchen, volume]
 sources: []
-related: [_index.md, profit.md, month-close.md, ../catalog/pricing.md, ../points/point.md, ../transfers/shipment-and-receipt.md, ../_todo.md]
+related: [_index.md, profit.md, month-close.md, ../catalog/pricing.md, ../points/point.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../selling/statuses.md, ../catalog/_index.md]
 updated: 2026-09-19
 stable: false
 ---

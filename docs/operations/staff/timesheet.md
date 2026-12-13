@@ -3,7 +3,7 @@ title: Shifts and Timesheet
 type: page
 tags: [crew_system, operations, staff, timesheet, schedule, shifts]
 sources: []
-related: [_index.md, shifts.md, pay.md, ../access/memberships.md, ../points/points.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md, ../../first-feature.md]
+related: [_index.md, shifts.md, pay.md, ../access/memberships.md, ../points/points.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md, ../../first-feature.md, ../access/_index.md]
 updated: 2026-12-07
 stable: false
 ---

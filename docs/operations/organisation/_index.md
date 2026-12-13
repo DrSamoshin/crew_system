@@ -3,7 +3,7 @@ title: Organisation
 type: topic-index
 tags: [crew_system, operations, organisation]
 sources: []
-related: [../_index.md, tenancy.md, income-and-costs.md, organisations.md, organisation-incomes.md, ../points/_index.md, ../economics/profit.md, ../schema.md]
+related: [../_index.md, tenancy.md, income-and-costs.md, organisations.md, organisation-incomes.md, ../points/_index.md, ../economics/profit.md, ../schema.md, ../overview/scope.md]
 updated: 2026-09-20
 stable: false
 ---

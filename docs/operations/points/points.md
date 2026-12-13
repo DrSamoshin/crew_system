@@ -3,7 +3,7 @@ title: points
 type: reference
 tags: [crew_system, operations, entity, points, capabilities, timezone]
 sources: []
-related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md]
+related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md, ../access/sessions.md, ../selling/orders.md, ../catalog/product-point-prices.md, ../economics/costs-tables.md, ../stock/stock-balances.md, ../stock/productions.md]
 updated: 2026-12-07
 stable: false
 ---

@@ -3,7 +3,7 @@ title: Points
 type: topic-index
 tags: [crew_system, operations, points]
 sources: []
-related: [../_index.md, point.md, capabilities.md, points.md, ../organisation/_index.md, ../economics/costs.md, ../transfers/shipment-and-receipt.md, ../schema.md]
+related: [../_index.md, point.md, capabilities.md, points.md, ../organisation/_index.md, ../economics/costs.md, ../transfers/shipment-and-receipt.md, ../schema.md, ../overview/concept.md, ../overview/scope.md]
 updated: 2026-09-20
 stable: false
 ---

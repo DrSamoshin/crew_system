@@ -3,7 +3,7 @@ title: Statuses
 type: page
 tags: [crew_system, operations, selling, statuses, cancellation]
 sources: []
-related: [_index.md, order.md, refunds.md, ../transfers/shipment-and-receipt.md, ../stock/movements.md, ../economics/variance.md]
+related: [_index.md, order.md, refunds.md, ../transfers/shipment-and-receipt.md, ../stock/movements.md, ../economics/variance.md, ../customers/cabinet.md, orders.md]
 updated: 2026-09-20
 stable: false
 ---

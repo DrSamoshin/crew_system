@@ -3,7 +3,7 @@ title: Movements
 type: page
 tags: [crew_system, operations, stock, movements, production, shipment]
 sources: []
-related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md]
+related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md, ../selling/statuses.md, ../selling/order.md, ../selling/_index.md, ../catalog/recipe-lines.md, stock-movements.md, productions.md]
 updated: 2026-09-19
 stable: false
 ---

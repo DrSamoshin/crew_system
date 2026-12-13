@@ -3,7 +3,7 @@ title: Refunds
 type: page
 tags: [crew_system, operations, selling, refunds, stock]
 sources: []
-related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md]
+related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md]
 updated: 2026-09-20
 stable: false
 ---

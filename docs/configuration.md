@@ -3,8 +3,8 @@ title: Configuration
 type: reference
 tags: [crew_system, configuration, environment, deployment, secrets]
 sources: []
-related: [_index.md, _todo.md, operations/organisation/organisations.md, operations/access/authentication.md, operations/customers/identification.md, operations/economics/month-close.md, operations/staff/absence.md, architecture.md]
-updated: 2026-12-02
+related: [_index.md, _todo.md, operations/organisation/organisations.md, operations/access/authentication.md, operations/customers/identification.md, operations/economics/month-close.md, operations/staff/absence.md, architecture.md, deployment.md, operations/access/memberships.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -51,6 +51,7 @@ Assembled from what the design already requires, not from a template.
 | **Public address** | The web, the cabinet and every tablet reach one host |
 | **OAuth credentials** for Google and Apple | People and guests sign in with no passwords — see [authentication](operations/access/authentication.md) |
 | **Token lifetimes** | Access and refresh for a person and for a device |
+| **Invitation lifetimes** | 7 days for an employee's invitation, 14 for a registration invitation — single-use links with nobody bound to them, so a short life is what limits a leak — see [memberships](operations/access/memberships.md#invitations) |
 | **Connection code lifetime and rate limit** | A tablet's six digits are short-lived and throttled |
 | **Order link lifetime** | Single-use and short-lived, or a photographed screen takes the order — see [identification](operations/customers/identification.md) |
 | **The day a month close is attempted** | The fifth of the following month is a figure, not a law — see [month-close](operations/economics/month-close.md) |
@@ -58,15 +59,42 @@ Assembled from what the design already requires, not from a template.
 Acquiring rates are **not** here: they differ between businesses and are data — see
 [costs](operations/economics/costs.md#the-cost-of-selling-is-calculated-not-entered).
 
+## Defaults live in the code
+
+**Every value has a default in the code, and configuration only overrides it.** Decided 2026-12-13.
+Locally and in an ephemeral environment the application runs with nothing configured except what
+has no default.
+
+**Secrets and values tied to an environment have no default**: the database connection, the public
+address, OAuth credentials and the key that signs tokens. A default secret is a secret in the code,
+and a default address is production quietly running on a development one. Without them the
+application refuses to start.
+
+**Feature flags are not configuration.** They are constants in the code and change with a deploy —
+see [architecture](architecture.md#feature-flags).
+
+## How a value reaches the process
+
+**Only through environment variables**, read once at start. The application does not know whether
+they came from Helm, Docker Compose or a file.
+
+| Environment | Ordinary values | Secrets |
+|---|---|---|
+| **Production** | `values-prod.yaml` in `crew_system_infra`, rendered by Helm into the pod's environment | Sealed Secrets in the same repository, encrypted with the cluster's key |
+| **Ephemeral, in CI** | The Docker Compose file in `crew_system`, with test values | Test values generated in CI; no real secret |
+| **Local** | `.env`, ignored by git, copied from `.env.example` | The same `.env` |
+
+- **`.env.example` in `crew_system` is the one list of variables**: each name, what it means and an
+  example. This page says why a value is configuration; values for production live only in
+  `crew_system_infra`
+- **A new variable is added to `.env.example` and to the Compose file in one pull request.** Its
+  production value, when it differs from the default, is a pull request to `crew_system_infra`
+  approved by the owner — see [deployment](deployment.md#two-repositories)
+
 ## Secrets
 
-Never in git. Which store holds them, and how they reach a running process, is part of deployment
-and is not described yet.
-
-## Not described
-
-- **Deployment** — where it runs, what builds it, what deploys it
-- **Environments** — whether there is anything besides one production installation
-- **How configuration is supplied** — environment variables, a file, or something else
-
-All three are recorded in [_todo.md](_todo.md).
+**Never in git in the clear.** A secret is sealed with the public key of the cluster's Sealed Secrets
+controller and committed to `crew_system_infra` encrypted; only the cluster can open it. Production,
+secrets included, is rebuilt from git, and agents see that a secret exists without seeing its value.
+The controller's private key is kept outside the cluster — see
+[deployment](deployment.md#one-time-setup).

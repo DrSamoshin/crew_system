@@ -3,7 +3,7 @@ title: Identification
 type: page
 tags: [crew_system, operations, customers, identification, sale]
 sources: []
-related: [_index.md, loyalty.md, cabinet.md, ../access/authentication.md, ../organisation/tenancy.md, ../selling/order.md, ../_todo.md, ../access/users.md]
+related: [_index.md, loyalty.md, cabinet.md, ../access/authentication.md, ../organisation/tenancy.md, ../selling/order.md, ../_todo.md, ../access/users.md, ../../configuration.md, loyalty-programmes.md, ../selling/orders.md]
 updated: 2026-09-20
 stable: false
 ---

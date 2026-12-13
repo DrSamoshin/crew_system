@@ -3,7 +3,7 @@ title: Loyalty
 type: page
 tags: [crew_system, operations, customers, loyalty, stamps, coupons]
 sources: []
-related: [_index.md, identification.md, cabinet.md, ../discounts/bearers.md, ../discounts/directory.md, ../organisation/income-and-costs.md, ../overview/scope.md]
+related: [_index.md, identification.md, cabinet.md, ../discounts/bearers.md, ../discounts/directory.md, ../organisation/income-and-costs.md, ../overview/scope.md, loyalty-programmes.md, ../discounts/_index.md]
 updated: 2026-09-20
 stable: false
 ---

@@ -3,7 +3,7 @@ title: Income and Costs
 type: page
 tags: [crew_system, operations, organisation, costs, income]
 sources: []
-related: [_index.md, tenancy.md, ../economics/profit.md, ../economics/costs.md, ../points/point.md, ../staff/pay.md]
+related: [_index.md, tenancy.md, ../economics/profit.md, ../economics/costs.md, ../points/point.md, ../staff/pay.md, ../customers/loyalty.md, ../discounts/bearers.md, organisation-incomes.md, organisations.md]
 updated: 2026-09-19
 stable: false
 ---

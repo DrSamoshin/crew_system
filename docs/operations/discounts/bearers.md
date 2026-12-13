@@ -3,7 +3,7 @@ title: Who Bears a Discount
 type: page
 tags: [crew_system, operations, discounts, marketing, economics]
 sources: []
-related: [_index.md, directory.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../customers/loyalty.md, ../access/rights-and-roles.md]
+related: [_index.md, directory.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../customers/loyalty.md, ../access/rights-and-roles.md, ../customers/_index.md, discounts.md]
 updated: 2026-09-19
 stable: false
 ---

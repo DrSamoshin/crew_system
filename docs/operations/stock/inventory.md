@@ -3,7 +3,7 @@ title: Inventory
 type: page
 tags: [crew_system, operations, stock, inventory, rights]
 sources: []
-related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md]
+related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md]
 updated: 2026-09-19
 stable: false
 ---

@@ -3,7 +3,7 @@ title: The Discount Directory
 type: page
 tags: [crew_system, operations, discounts, directory, channels]
 sources: []
-related: [_index.md, bearers.md, ../catalog/pricing.md, ../access/rights-and-roles.md, ../customers/loyalty.md]
+related: [_index.md, bearers.md, ../catalog/pricing.md, ../access/rights-and-roles.md, ../customers/loyalty.md, ../selling/order.md, discounts.md]
 updated: 2026-09-19
 stable: false
 ---

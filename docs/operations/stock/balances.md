@@ -3,7 +3,7 @@ title: Balances and Batches
 type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
-related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md]
+related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md]
 updated: 2026-09-19
 stable: false
 ---

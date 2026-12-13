@@ -3,7 +3,7 @@ title: Costs
 type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
-related: [_index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md]
+related: [_index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md]
 updated: 2026-09-19
 stable: false
 ---

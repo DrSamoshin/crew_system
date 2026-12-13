@@ -3,7 +3,7 @@ title: Crew System
 type: todo
 tags: [crew_system, todo]
 sources: []
-related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md]
+related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
 updated: 2026-12-13
@@ -40,11 +40,9 @@ They are answered by editing this topic; the task planner removes answered quest
 
 ## Research Needed
 
-- **Deployment** — where it runs, what builds it, what deploys it. Separate from the Crew platform
-  and not described
-- **Environments** — whether anything exists besides one production installation
-- **How configuration reaches a process** — environment variables, a file, or something else — and
-  where secrets are kept. See [configuration.md](configuration.md)
+- **A test sign-in provider for end-to-end tests** — real Google and Apple sign-in cannot run in an
+  ephemeral environment, so end-to-end tests need a stand-in. Settled with the quality gates — see
+  [deployment](deployment.md#before-merge)
 - **Client applications** — the tablet at a point, the web for managers and owners, the guest
   cabinet
 
@@ -56,9 +54,21 @@ They are answered by editing this topic; the task planner removes answered quest
   positions, profit, absences and events are done; the other blocks follow — see [operations/_todo.md](operations/_todo.md).
   The first piece built is staff, shifts, salaries and payroll — see [first-feature.md](first-feature.md).
   Stage 2: the stack, the repository layout and testing are decided — see
-  [architecture.md](architecture.md); environments and deployment remain
+  [architecture.md](architecture.md); deployment, environments and configuration too — see
+  [deployment.md](deployment.md)
 
 ## Resolved
+
+- **Deployment** *(2026-12-13)* — its own DOKS cluster; one image with the web inside; GitOps
+  through ArgoCD from `crew_system_infra`; CI waits for the new version, checks it and reverts the
+  tag on failure; one merge, one deploy; a deploy freeze fixed forward; production plus ephemeral
+  environments, no staging; the first administrator by a command — see [deployment.md](deployment.md)
+- **Configuration** *(2026-12-13)* — environment variables only; every value has a default in the
+  code except secrets and environment-bound values; Sealed Secrets in `crew_system_infra`;
+  invitations live 7 and 14 days — see [configuration.md](configuration.md)
+- **Feature flags** *(2026-12-13)* — a constant in the code for every feature, `false` while a
+  feature is built in parts and `true` from its last task; never deleted; not used to switch off a
+  released feature — see [architecture.md](architecture.md#feature-flags)
 
 - **Stack and architecture** *(2026-12-13)* — Go with `net/http`, a spec-first contract through
   `oapi-codegen`, `sqlc` over `pgx`, `goose`, `shopspring/decimal`; React with Vite, TanStack Query and

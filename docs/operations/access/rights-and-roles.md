@@ -3,8 +3,8 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md]
-updated: 2026-12-07
+related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md]
+updated: 2026-12-13
 stable: false
 ---
 
@@ -164,7 +164,8 @@ OpenFGA models the same thing as a `parent` relation the check walks up
 
 - **Base** — given automatically on a user's first sign-in. What it opens — the platform's shop,
   news — is decided with the shop, see [_todo.md](../../_todo.md)
-- **Administrator** — assigned by hand. Holds every right on every level, so it sees and does
+- **Administrator** — the first one is granted by a command in the binary after the owner's first
+  sign-in ([deployment](../../deployment.md#one-time-setup)), later ones by an administrator. Holds every right on every level, so it sees and does
   everything inside every organisation and point
 
 **The administrator is an ordinary role, not a flag.** It is a platform role that lists all rights,

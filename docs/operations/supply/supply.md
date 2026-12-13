@@ -3,7 +3,7 @@ title: Receiving Goods
 type: page
 tags: [crew_system, operations, supply, batches, corrections]
 sources: []
-related: [_index.md, ../stock/balances.md, ../stock/inventory.md, ../stock/movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../_todo.md]
+related: [_index.md, ../stock/balances.md, ../stock/inventory.md, ../stock/movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../_todo.md, ../stock/stock-balances.md]
 updated: 2026-09-19
 stable: false
 ---

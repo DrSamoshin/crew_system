@@ -3,8 +3,9 @@ title: Architecture
 type: reference
 tags: [crew_system, architecture, stack, go, react, openapi, testing]
 sources: []
-related: [_index.md, _todo.md, first-feature.md, configuration.md, operations/schema.md, operations/access/rights-and-roles.md]
+related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md]
 external:
+  - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/tech-stack.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/architecture.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/standards/_index.md
@@ -50,6 +51,10 @@ The database is PostgreSQL — see [schema](operations/schema.md).
 Client state gets a library only when something needs it; there is no cart here to justify one from
 the start.
 
+**The web ships inside the backend.** The built web is embedded in the Go binary with `go:embed`,
+and one process serves `/` and `/v1` — one image, one version, one rollback, one host and no CORS —
+see [deployment](deployment.md#one-image).
+
 ## API
 
 - **REST with JSON**, versioned under `/v1`
@@ -73,6 +78,31 @@ docs/                 synced from my_docs, read-only
 - **Generated code is committed.** CI regenerates it — `sqlc`, `oapi-codegen`, the web types — and
   fails when the result differs from what is committed, so nothing generated falls behind the
   migrations or the contract
+
+## Feature flags
+
+A flag is the boundary of a feature. Decided 2026-12-13.
+
+- **Every feature has a flag**, a constant in the code — including a feature built in one task,
+  whose flag is `true` from the start
+- **A feature built in parts starts with its flag `false`.** The first task of the story declares
+  it, the last one sets it to `true`, and that change is the release. Parts reach production one by
+  one and stay hidden until then
+- **The feature's logic sits behind its flag**, so where a feature begins and ends is visible in the
+  code
+- **Flags are never deleted.** The list of flags is the history of features: what each one is, when
+  it appeared, when it was turned on
+- **A released feature is not turned off to deal with a bug**; the bug is fixed
+- **A feature that is no longer needed** has its flag set to `false`, and its code is removed by a
+  separate task — the owner's decision, since removing functionality is on the escalation list (see
+  `external`)
+- **Rewriting existing behaviour is a new feature** with its own flag. When it is ready, its flag
+  turns `true` and the old one `false` in one change, and a separate task removes the old code. The
+  two implementations never share a branch of code
+- **Tests turn a flag on themselves**, so a feature still hidden in production is tested all along
+
+Flags are not configuration and are not switched in production without a deploy — see
+[configuration](configuration.md#defaults-live-in-the-code).
 
 ## Dependencies
 

@@ -3,7 +3,7 @@ title: product_point_prices
 type: reference
 tags: [crew_system, operations, entity, catalog, pricing, channels]
 sources: []
-related: [_index.md, pricing.md, products.md, ../points/points.md, ../selling/order.md, ../schema.md]
+related: [_index.md, pricing.md, products.md, ../points/points.md, ../selling/order.md, ../schema.md, ../selling/orders.md]
 updated: 2026-09-20
 stable: false
 ---

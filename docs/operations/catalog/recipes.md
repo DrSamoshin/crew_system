@@ -3,7 +3,7 @@ title: Recipes
 type: page
 tags: [crew_system, operations, catalog, recipes, production, packaging]
 sources: []
-related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md]
+related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/productions.md, ../stock/movements.md]
 updated: 2026-09-19
 stable: false
 ---

@@ -3,7 +3,7 @@ title: orders, order_lines, order_attach_codes
 type: reference
 tags: [crew_system, operations, entity, selling, orders, refunds]
 sources: []
-related: [_index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md]
+related: [_index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md]
 updated: 2026-12-07
 stable: false
 ---

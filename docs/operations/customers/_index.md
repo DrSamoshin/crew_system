@@ -3,7 +3,7 @@ title: Customers
 type: topic-index
 tags: [crew_system, operations, customers, loyalty]
 sources: []
-related: [../_index.md, identification.md, loyalty.md, cabinet.md, loyalty-programmes.md, ../discounts/bearers.md, ../access/authentication.md, ../schema.md, ../_todo.md]
+related: [../_index.md, identification.md, loyalty.md, cabinet.md, loyalty-programmes.md, ../discounts/bearers.md, ../access/authentication.md, ../schema.md, ../_todo.md, ../overview/scope.md]
 updated: 2026-09-20
 stable: false
 ---

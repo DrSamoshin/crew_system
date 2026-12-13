@@ -3,7 +3,7 @@ title: Operations
 type: topic-index
 tags: [crew_system, operations]
 sources: []
-related: [_todo.md, schema.md, ../_index.md, overview/_index.md, organisation/_index.md, points/_index.md, access/_index.md, staff/_index.md, catalog/_index.md, stock/_index.md, supply/_index.md, selling/_index.md, transfers/_index.md, discounts/_index.md, customers/_index.md, economics/_index.md]
+related: [_todo.md, schema.md, ../_index.md, overview/_index.md, organisation/_index.md, points/_index.md, access/_index.md, staff/_index.md, catalog/_index.md, stock/_index.md, supply/_index.md, selling/_index.md, transfers/_index.md, discounts/_index.md, customers/_index.md, economics/_index.md, overview/concept.md, overview/scope.md]
 updated: 2026-12-02
 stable: false
 ---

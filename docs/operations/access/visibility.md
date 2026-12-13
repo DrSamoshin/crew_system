@@ -3,7 +3,7 @@ title: Money Visibility
 type: page
 tags: [crew_system, operations, access, visibility, cost, margin]
 sources: []
-related: [_index.md, rights-and-roles.md, ../economics/profit.md, ../catalog/pricing.md, ../staff/pay.md, ../staff/calendar.md, memberships.md, employees.md]
+related: [_index.md, rights-and-roles.md, ../economics/profit.md, ../catalog/pricing.md, ../staff/pay.md, ../staff/calendar.md, memberships.md, employees.md, ../staff/_index.md]
 updated: 2026-12-07
 stable: false
 ---

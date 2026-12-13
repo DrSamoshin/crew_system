@@ -3,7 +3,7 @@ title: organisations
 type: reference
 tags: [crew_system, operations, entity, organisation, tenant]
 sources: []
-related: [_index.md, ../staff/absence.md, ../../configuration.md, tenancy.md, income-and-costs.md, organisation-incomes.md, ../points/points.md, ../schema.md, ../_todo.md, ../staff/absences.md, ../access/memberships.md]
+related: [_index.md, ../staff/absence.md, ../../configuration.md, tenancy.md, income-and-costs.md, organisation-incomes.md, ../points/points.md, ../schema.md, ../_todo.md, ../staff/absences.md, ../access/memberships.md, ../catalog/product-categories.md, ../economics/periods.md, ../economics/costs-tables.md]
 updated: 2026-12-02
 stable: false
 ---

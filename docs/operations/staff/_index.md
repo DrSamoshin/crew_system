@@ -3,7 +3,7 @@ title: Staff
 type: topic-index
 tags: [crew_system, operations, staff]
 sources: []
-related: [../_index.md, pay.md, timesheet.md, ../access/employees.md, ../access/memberships.md, shifts.md, absence.md, absences.md, events.md, calendar.md, ../access/visibility.md, ../economics/profit.md, ../schema.md]
+related: [../_index.md, pay.md, timesheet.md, ../access/employees.md, ../access/memberships.md, shifts.md, absence.md, absences.md, events.md, calendar.md, ../access/visibility.md, ../economics/profit.md, ../schema.md, ../overview/scope.md]
 updated: 2026-12-07
 stable: false
 ---

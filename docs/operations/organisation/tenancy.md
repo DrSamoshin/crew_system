@@ -3,7 +3,7 @@ title: Tenancy
 type: page
 tags: [crew_system, operations, organisation, multi-tenancy, isolation]
 sources: []
-related: [_index.md, ../access/users.md, ../access/employees.md, income-and-costs.md, ../points/point.md, ../access/rights-and-roles.md, ../overview/scope.md, ../_todo.md]
+related: [_index.md, ../access/users.md, ../access/employees.md, income-and-costs.md, ../points/point.md, ../access/rights-and-roles.md, ../overview/scope.md, ../_todo.md, ../customers/identification.md, ../access/authentication.md, ../access/_index.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, organisations.md, ../economics/month-close.md, ../overview/concept.md]
 updated: 2026-12-07
 stable: false
 ---

@@ -11,6 +11,17 @@ import (
 // fakeSignIn records what the server passes on.
 type fakeSignIn struct {
 	started, action, provider, code, state, appleUser string
+	refreshed                                         bool
+}
+
+func (f *fakeSignIn) Refresh(w http.ResponseWriter, _ *http.Request) {
+	f.refreshed = true
+	w.WriteHeader(http.StatusOK)
+}
+
+func (f *fakeSignIn) SignOut(w http.ResponseWriter, _ *http.Request, action string) {
+	f.action = action
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (f *fakeSignIn) Start(w http.ResponseWriter, _ *http.Request, provider, returnTo string) bool {
@@ -35,6 +46,8 @@ func TestSignInEndpointsAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodGet, "/v1/auth/google", nil),
 		httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback?code=c&state=s", nil),
 		form("/v1/auth/apple/callback", url.Values{"code": {"c"}, "state": {"s"}}),
+		httptest.NewRequest(http.MethodPost, "/v1/auth/refresh", nil),
+		httptest.NewRequest(http.MethodDelete, "/v1/auth/refresh", nil),
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
@@ -79,5 +92,20 @@ func TestSignInEndpointsPassOn(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/github", nil))
 	if rec.Code == http.StatusFound {
 		t.Error("an unknown provider was started")
+	}
+}
+
+func TestRefreshAndSignOutPassOn(t *testing.T) {
+	f := &fakeSignIn{}
+	h := Handler(New(pinger{}, "abc").WithSignIn(f), web)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/auth/refresh", nil))
+	if rec.Code != http.StatusOK || !f.refreshed {
+		t.Errorf("refresh: %d, refreshed %v", rec.Code, f.refreshed)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/auth/refresh", nil))
+	if rec.Code != http.StatusNoContent || f.action != "signOut" {
+		t.Errorf("sign out: %d, action %q", rec.Code, f.action)
 	}
 }

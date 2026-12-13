@@ -175,7 +175,7 @@ func TestHandlerSignsInAndSetsTheRefreshCookie(t *testing.T) {
 	pool := dbtest.New(t)
 	st := states(t)
 	apple := &fakeProvider{id: Identity{Subject: "a-7"}}
-	h := NewHandler(pool, st, map[string]Provider{Apple: apple}, 0)
+	h := NewHandler(pool, st, nil, map[string]Provider{Apple: apple}, 0)
 	h.now = func() time.Time { return now }
 
 	rec := httptest.NewRecorder()
@@ -231,7 +231,7 @@ func TestHandlerSignsInAndSetsTheRefreshCookie(t *testing.T) {
 
 func TestHandlerRefusesABadState(t *testing.T) {
 	pool := dbtest.New(t)
-	h := NewHandler(pool, states(t), map[string]Provider{Google: &fakeProvider{id: Identity{Subject: "g"}}}, 0)
+	h := NewHandler(pool, states(t), nil, map[string]Provider{Google: &fakeProvider{id: Identity{Subject: "g"}}}, 0)
 	rec := httptest.NewRecorder()
 	h.Callback(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback", nil),
 		"signInCallback", Google, "code", "forged", "")
@@ -244,7 +244,7 @@ func TestHandlerRefusesABadState(t *testing.T) {
 }
 
 func TestHandlerUnknownProviderAndPage(t *testing.T) {
-	h := NewHandler(nil, states(t), map[string]Provider{Google: &fakeProvider{}}, 0)
+	h := NewHandler(nil, states(t), nil, map[string]Provider{Google: &fakeProvider{}}, 0)
 	if h.Start(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), "github", "/") {
 		t.Error("an unknown provider was started")
 	}

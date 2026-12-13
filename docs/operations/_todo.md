@@ -75,7 +75,7 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
-- **Planner's questions of 2026-12-13, fourth round** — a `missed` assignment does not block an absence; nobody is in two places at once: assignments of an employee never overlap at any point (a database constraint on planned times), nor the hours of their salary schedule; copying a week copies the plan only — see [shifts](staff/shifts.md#shift_assignments)
+- **Planner's questions of 2026-12-13, fourth round** — a `missed` assignment does not block an absence; nobody is in two places at once: assignments of an employee never overlap at any point (a database constraint on planned times), nor the hours of their salary schedule; copying a week replaced by recurring shifts of an employee, made 28 days ahead — see [shifts](staff/shifts.md#shift_assignments)
 
 - **Planner's questions of 2026-12-13, third round** — attendance on an assignment is a status (`scheduled`, `missed`) and marks (`late`, `left_early`), not a trick with times; an assignment refers to the employee and the role, the rate from the row in force on its day; a change never invalidates what is scheduled — it is refused, naming what is in the way; copying a week adds and skips what would be refused — see [shifts](staff/shifts.md#a-change-never-invalidates-what-is-scheduled)
 

@@ -39,14 +39,11 @@ choice.
   - **Did not come** — the assignment becomes `missed`: zero hours, the plan kept
   - **Change the time** with no mark — a change by agreement, no fault recorded
   - Marked assignments are visible in the grid
-- **Copy the previous week**: one action adds last week's plan to this one — every assignment,
-  `missed` ones included, as a `scheduled` assignment with its planned times, no actual times or
-  marks. Every copy is
-  checked as an assignment is; one that would be refused — an absence, a role no longer valid, a
-  closed point, an overlap with an assignment already there — is skipped and shown with its reason.
-  Nothing already in the week changes — see
-  [shifts](../operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled). Managers of coffee shops
-  arrange a week this way; without it every week is filled in from nothing
+- **Make it recurring**: an assignment can be turned into a recurring shift — the weekdays it repeats
+  on, from a date and optionally until one. The schedule then fills itself four weeks ahead; days that
+  cannot take it — a vacation, a closed point — are skipped and shown on the pattern. An occurrence
+  can be changed or removed on its own; changing the recurring shift changes its future occurrences
+  that nobody touched — see [shift_patterns](../operations/staff/shifts.md#shift_patterns)
 - **Amounts** — each assignment's cost and the day's total — only with `payroll.view`
 - **Past weeks can be edited**, since there is no month close; every change is in the
   [audit log](../operations/access/audit.md)

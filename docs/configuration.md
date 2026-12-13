@@ -51,6 +51,7 @@ Assembled from what the design already requires, not from a template.
 | **Public address** | The web, the cabinet and every tablet reach one host |
 | **OAuth credentials** for Google and Apple | People and guests sign in with no passwords — see [authentication](operations/access/authentication.md) |
 | **Token lifetimes** | A person's access token 60 minutes, refresh token 30 days by default — see [authentication](operations/access/authentication.md#a-person); a device's with devices |
+| **Recurring shift horizon** | How far ahead recurring shifts are made, 28 days by default — see [shift_patterns](operations/staff/shifts.md#shift_patterns) |
 | **Invitation lifetimes** | 7 days for an employee's invitation, 14 for a registration invitation — single-use links with nobody bound to them, so a short life is what limits a leak — see [memberships](operations/access/memberships.md#invitations) |
 | **Connection code lifetime and rate limit** | A tablet's six digits are short-lived and throttled |
 | **Order link lifetime** | Single-use and short-lived, or a photographed screen takes the order — see [identification](operations/customers/identification.md) |

@@ -254,6 +254,91 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+  /v1/platform/audit-records:
+    get:
+      operationId: listAuditRecords
+      summary: The audit log of every organisation, newest first
+      description: >-
+        Needs platform.audit.view; no organisation role reads the log. Every
+        filter given must match. Reading the log is itself recorded, as a
+        platform action with the filters as its request.
+      security:
+        - bearer: []
+      parameters:
+        - name: org_id
+          in: query
+          required: false
+          description: The organisation acted in
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: query
+          required: false
+          description: The user who acted
+          schema:
+            type: string
+            format: uuid
+        - name: action
+          in: query
+          required: false
+          description: The operationId, or the name of a system command
+          schema:
+            type: string
+        - name: target_type
+          in: query
+          required: false
+          description: The table of the row the operation is about
+          schema:
+            type: string
+        - name: target_id
+          in: query
+          required: false
+          description: That row
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          description: The start of the period, inclusive
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: The end of the period, exclusive
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          description: How many records at most; 100 when absent
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        "200":
+          description: The records, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditRecord"
+        "400":
+          description: A filter could not be read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
   /v1/registration-invitations/{code}:
     get:
       operationId: getRegistrationInvitation
@@ -626,6 +711,57 @@ components:
         user_id:
           type: string
           format: uuid
+    AuditRecord:
+      type: object
+      required: [id, occurred_at, action, actor, before, after]
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        org_id:
+          type: string
+          format: uuid
+          description: The organisation acted in; absent for platform actions
+        user_id:
+          type: string
+          format: uuid
+          description: The user who acted; absent when no user did
+        action:
+          type: string
+          description: The operationId, or the name of a system command
+        target_type:
+          type: string
+        target_id:
+          type: string
+          format: uuid
+        actor:
+          type: object
+          additionalProperties: true
+          description: >-
+            kind (user, device or system); for a user, the employee they acted
+            as and whether the right came from a platform role
+        point_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+        request:
+          description: The body of the request; absent when there was none
+        before:
+          type: object
+          description: The changed rows' fields before, keyed by table/id
+          additionalProperties:
+            type: object
+            additionalProperties: true
+        after:
+          type: object
+          description: The changed rows' fields after, keyed by table/id
+          additionalProperties:
+            type: object
+            additionalProperties: true
     MyOrganisations:
       type: object
       required: [platform, organisations]

@@ -3,8 +3,11 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
@@ -34,8 +37,10 @@ func TestListAuditRecords(t *testing.T) {
 		t.Errorf("accept record = %+v", accepted)
 	}
 	if accepted.Payload.Actor["kind"] != "user" || accepted.Payload.Request == nil ||
-		len(accepted.Payload.After) == 0 || len(accepted.Payload.Before) != 0 {
-		t.Errorf("accept payload = %+v, want its actor, request and the rows created", accepted.Payload)
+		len(accepted.Payload.After) == 0 ||
+		accepted.Payload.Before["registration_invitations/"+uuidText(inv.ID)] == nil {
+		t.Errorf("accept payload = %+v, want its actor, request, the rows created and the invitation before",
+			accepted.Payload)
 	}
 
 	byOrg, err := ListAuditRecords(ctx, pool, admin, AuditFilter{OrgID: orgID})
@@ -135,4 +140,10 @@ func TestOnlyThePlatformReadsTheAuditLog(t *testing.T) {
 	if _, err := ListAuditRecords(ctx, pool, admin, AuditFilter{Limit: MaxAuditLimit + 1}); !errors.Is(err, ErrAuditLimit) {
 		t.Errorf("limit %d: error %v, want %v", MaxAuditLimit+1, err, ErrAuditLimit)
 	}
+}
+
+// uuidText is the form of an id in the keys of before and after.
+func uuidText(id pgtype.UUID) string {
+	b := id.Bytes
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }

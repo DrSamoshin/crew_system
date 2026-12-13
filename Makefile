@@ -10,8 +10,8 @@ VERSION      ?= dev
 
 generate: generate-backend generate-web
 
-# sqlc and oapi-codegen into backend/internal/gen/, then the module's requirements and sums
-# for what the generated code imports.
+# sqlc and oapi-codegen into backend/internal/gen/, then go mod tidy: go.mod and go.sum are
+# committed, and tidy changes them only when a task adds an import (CI regenerates them then).
 generate-backend:
 	cd backend && go run $(SQLC) generate
 	mkdir -p backend/internal/gen/api
@@ -22,8 +22,9 @@ generate-backend:
 generate-web: web/node_modules
 	cd web && npm run generate
 
-web/node_modules: web/package.json
-	cd web && npm install
+# Installs exactly what web/package-lock.json records.
+web/node_modules: web/package.json web/package-lock.json
+	cd web && npm ci
 	touch web/node_modules
 
 # The web is built and embedded in one binary, as the Dockerfile does.

@@ -1,4 +1,5 @@
-// Command server is the Crew System service: the API under /v1 and the web under /.
+// Command server is the Crew System service: the API under /v1, the health probes under
+// /health and the web under /.
 //
 // On start it applies the embedded migrations under an advisory lock, then serves.
 package main

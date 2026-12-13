@@ -33,8 +33,8 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]string {
 	return body
 }
 
-func TestHealth(t *testing.T) {
-	rec := serve(t, pinger{}, "/v1/health")
+func TestReady(t *testing.T) {
+	rec := serve(t, pinger{}, "/health/ready")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -43,13 +43,29 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-func TestHealthDatabaseUnreachable(t *testing.T) {
-	rec := serve(t, pinger{err: errors.New("down")}, "/v1/health")
+func TestReadyDatabaseUnreachable(t *testing.T) {
+	rec := serve(t, pinger{err: errors.New("down")}, "/health/ready")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", rec.Code)
 	}
 	if got := decode(t, rec)["status"]; got != "unavailable" {
 		t.Errorf("status field = %q, want unavailable", got)
+	}
+}
+
+func TestLiveDoesNotTouchTheDatabase(t *testing.T) {
+	rec := serve(t, pinger{err: errors.New("down")}, "/health/live")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := decode(t, rec)["status"]; got != "ok" {
+		t.Errorf("status field = %q, want ok", got)
+	}
+}
+
+func TestHealthIsNotUnderV1(t *testing.T) {
+	if rec := serve(t, pinger{}, "/v1/health"); rec.Code != http.StatusNotFound {
+		t.Errorf("GET /v1/health = %d, want 404", rec.Code)
 	}
 }
 
@@ -63,10 +79,11 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestUnknownAPIPathIsNotTheWeb(t *testing.T) {
-	rec := serve(t, pinger{}, "/v1/nothing")
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404", rec.Code)
+func TestUnknownAPIOrProbePathIsNotTheWeb(t *testing.T) {
+	for _, target := range []string{"/v1/nothing", "/health/readyy", "/health/"} {
+		if rec := serve(t, pinger{}, target); rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", target, rec.Code)
+		}
 	}
 }
 

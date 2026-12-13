@@ -87,12 +87,12 @@ func TestEffectiveRights(t *testing.T) {
 		t.Errorf("org rights = %v, want %v", org, want)
 	}
 
-	barista := load(t, pool, barista, orgA).Effective()
-	if got := barista.Points[id(t, pointA1)]; !slices.Equal(got, []Right{PointShiftsEdit, PointShiftsView}) {
+	baristaEff := load(t, pool, barista, orgA).Effective()
+	if got := baristaEff.Points[id(t, pointA1)]; !slices.Equal(got, []Right{PointShiftsEdit, PointShiftsView}) {
 		t.Errorf("point rights = %v, want shifts edit and view", got)
 	}
-	if len(barista.Org) != 0 {
-		t.Errorf("org rights = %v, want none", barista.Org)
+	if len(baristaEff.Org) != 0 {
+		t.Errorf("org rights = %v, want none", baristaEff.Org)
 	}
 
 	adminIn := load(t, pool, admin, orgB).Effective()

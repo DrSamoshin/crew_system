@@ -35,6 +35,11 @@ func NewSigner(key []byte, ttl time.Duration) (*Signer, error) {
 	return &Signer{key: key, ttl: ttl}, nil
 }
 
+// TTL is how long an access token is valid.
+func (s *Signer) TTL() time.Duration {
+	return s.ttl
+}
+
 // Issue signs an access token for the user, valid from now for the signer's lifetime.
 func (s *Signer) Issue(userID string, now time.Time) (string, error) {
 	claims := jwt.RegisteredClaims{

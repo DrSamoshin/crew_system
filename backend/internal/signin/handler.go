@@ -2,11 +2,13 @@ package signin
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/token"
 )
 
 // The refresh cookie: HttpOnly, Secure, SameSite=Strict and scoped to the refresh path, so script
@@ -16,20 +18,22 @@ const (
 	RefreshPath   = "/v1/auth/refresh"
 )
 
-// Handler serves the two steps of a sign-in.
+// Handler serves signing in, refreshing a session and signing out.
 type Handler struct {
 	conn       audit.Beginner
 	states     *States
+	tokens     *token.Signer
 	providers  map[string]Provider
 	refreshTTL time.Duration
 	now        func() time.Time
 }
 
-// NewHandler returns the sign-in endpoints for the given providers, by name.
-func NewHandler(conn audit.Beginner, states *States, providers map[string]Provider,
-	refreshTTL time.Duration) *Handler {
-	return &Handler{conn: conn, states: states, providers: providers, refreshTTL: refreshTTL,
-		now: time.Now}
+// NewHandler returns the sign-in endpoints for the given providers, by name. tokens signs the
+// access tokens the refresh endpoint issues.
+func NewHandler(conn audit.Beginner, states *States, tokens *token.Signer,
+	providers map[string]Provider, refreshTTL time.Duration) *Handler {
+	return &Handler{conn: conn, states: states, tokens: tokens, providers: providers,
+		refreshTTL: refreshTTL, now: time.Now}
 }
 
 // Start sends the browser to the provider. It answers false when the provider is unknown.
@@ -89,6 +93,77 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, h.now())
 	http.Redirect(w, r, page, http.StatusFound)
 	return true
+}
+
+// accessToken is the AccessToken schema of the contract.
+type accessToken struct {
+	AccessToken string `json:"access_token"`
+	TokenType   string `json:"token_type"`
+	ExpiresIn   int    `json:"expires_in"`
+}
+
+// Refresh issues an access token from the refresh cookie and rotates the cookie: the only place
+// an access token is issued.
+func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	old := ""
+	if c, err := r.Cookie(RefreshCookie); err == nil {
+		old = c.Value
+	}
+	now := h.now()
+	session, err := Refresh(ctx, h.conn, old, h.refreshTTL, now)
+	if errors.Is(err, ErrNoSession) {
+		ClearRefreshCookie(w)
+		writeError(w, http.StatusUnauthorized, "the session has ended: sign in again")
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "refresh", "error", err)
+		writeError(w, http.StatusInternalServerError, "refreshing the session failed")
+		return
+	}
+	access, err := h.tokens.Issue(uuidString(session.UserID), now)
+	if err != nil {
+		slog.ErrorContext(ctx, "refresh: issue the access token", "error", err)
+		writeError(w, http.StatusInternalServerError, "refreshing the session failed")
+		return
+	}
+	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, now)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(accessToken{
+		AccessToken: access,
+		TokenType:   "Bearer",
+		ExpiresIn:   int(h.tokens.TTL().Seconds()),
+	})
+}
+
+// SignOut revokes the session of the refresh cookie and clears the cookie. action is the
+// operation's operationId.
+func (h *Handler) SignOut(w http.ResponseWriter, r *http.Request, action string) {
+	ctx := r.Context()
+	if c, err := r.Cookie(RefreshCookie); err == nil {
+		err := SignOut(ctx, h.conn, action, c.Value, h.now())
+		if err != nil && !errors.Is(err, ErrNoSession) {
+			slog.ErrorContext(ctx, "sign out", "error", err)
+			writeError(w, http.StatusInternalServerError, "signing out failed")
+			return
+		}
+	}
+	ClearRefreshCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ClearRefreshCookie removes the refresh token from the browser.
+func ClearRefreshCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     RefreshCookie,
+		Path:     RefreshPath,
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteStrictMode,
+	})
 }
 
 // SetRefreshCookie gives the browser the refresh token.

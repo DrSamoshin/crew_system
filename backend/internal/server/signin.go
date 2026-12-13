@@ -11,6 +11,26 @@ import (
 type SignIn interface {
 	Start(w http.ResponseWriter, r *http.Request, provider, returnTo string) bool
 	Callback(w http.ResponseWriter, r *http.Request, action, provider, code, state, appleUser string) bool
+	Refresh(w http.ResponseWriter, r *http.Request)
+	SignOut(w http.ResponseWriter, r *http.Request, action string)
+}
+
+// RefreshSession issues an access token from the refresh cookie.
+func (s *Server) RefreshSession(w http.ResponseWriter, r *http.Request) {
+	if s.signIn == nil {
+		notFound(w, r)
+		return
+	}
+	s.signIn.Refresh(w, r)
+}
+
+// SignOut ends the session of the refresh cookie.
+func (s *Server) SignOut(w http.ResponseWriter, r *http.Request) {
+	if s.signIn == nil {
+		notFound(w, r)
+		return
+	}
+	s.signIn.SignOut(w, r, "signOut")
 }
 
 // WithSignIn turns the sign-in endpoints on; without it they answer 404. It is given only while

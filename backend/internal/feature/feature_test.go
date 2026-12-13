@@ -37,3 +37,9 @@ func TestRolesIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().Roles = true, want false until the roles release task")
 	}
 }
+
+func TestStaffIsOffInProduction(t *testing.T) {
+	if Production().Staff {
+		t.Fatal("Production().Staff = true, want false until the staff release task")
+	}
+}

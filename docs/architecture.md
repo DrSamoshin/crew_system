@@ -85,9 +85,11 @@ docs/                 synced from my_docs, read-only
 - **A change of API is a backend task**, and the web task that uses it is blocked by it
 - **Generated code is not committed.** `make generate` runs `sqlc`, `oapi-codegen` and the web types
   generator as the first step of CI, in the build stage of the Dockerfile, and locally for whoever
-  builds by hand; the generated folders are in `.gitignore`. Decided 2026-12-13: agents run nothing,
-  so they write code against the sources — the contract and the SQL — and a wrong name or type is a
-  build failure CI reports. The reviewer reads only what was written by hand
+  builds by hand — and by the agent in its session, to see what it writes against; the generated
+  folders are in `.gitignore`. The reviewer reads only what was written by hand
+- **Lockfiles are committed** — `backend/go.sum`, `web/package-lock.json`. A task that adds a
+  dependency updates them in the same commit: the agent runs `go mod tidy` and
+  `npm install --ignore-scripts`. Builds use `npm ci`, so the image is the one the checks tested
 
 ## Feature flags
 

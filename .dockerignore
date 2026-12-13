@@ -1,0 +1,12 @@
+.git
+.github
+.claude
+.githooks
+docs
+**/node_modules
+web/dist
+backend/bin
+backend/internal/gen
+web/src/api
+.env
+.env.*

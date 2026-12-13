@@ -1,0 +1,31 @@
+openapi: 3.0.3
+info:
+  title: Crew System API
+  version: "1"
+  description: >-
+    The contract between the backend and the web. The backend implements the
+    interfaces oapi-codegen generates from this file; the web uses the types
+    openapi-typescript generates from it. Health probes (/health/ready,
+    /health/live) are infrastructure and are not part of this contract.
+paths:
+  /v1/version:
+    get:
+      operationId: getVersion
+      summary: The commit the running binary was built from
+      responses:
+        "200":
+          description: The running version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+components:
+  schemas:
+    Version:
+      type: object
+      required: [sha]
+      properties:
+        sha:
+          type: string
+          description: The commit sha of the build, `dev` for a local build
+          example: 27ebea6

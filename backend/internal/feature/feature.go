@@ -32,6 +32,10 @@ const Points = false
 // with a history. Story #107. Declared false 2026-12-13.
 const Settings = false
 
+// Roles is the roles flag: an organisation's roles assembled from rights with default pay; Owner
+// fixed; roles with a history archived. Story #112. Declared false 2026-12-13.
+const Roles = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -39,6 +43,7 @@ type Flags struct {
 	PlatformAdmin bool
 	Points        bool
 	Settings      bool
+	Roles         bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -49,5 +54,6 @@ func Production() Flags {
 		PlatformAdmin: PlatformAdmin,
 		Points:        Points,
 		Settings:      Settings,
+		Roles:         Roles,
 	}
 }

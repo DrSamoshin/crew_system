@@ -32,10 +32,17 @@ choice.
   for that day, both editable. It is refused — with the reason — on a day of absence, when it overlaps
   another assignment, or when the role is not valid that day — see
   [shifts](../operations/staff/shifts.md#shift_assignments)
-- **Correct what happened**: a past assignment can be marked late, left early or did not come, and
-  takes actual times — the plan is the fact unless corrected
-- **Copy the previous week**: one action copies last week's assignments into this one. Days of absence
-  and roles no longer valid are skipped, and what was skipped is shown. Managers of coffee shops
+- **Record what happened**, on the day of the shift or later — see
+  [shifts](../operations/staff/shifts.md#shift_assignments):
+  - **Late** and **Left early** — asks for the actual time; both can be marked on one assignment
+  - **Did not come** — the assignment becomes `missed`: zero hours, the plan kept
+  - **Change the time** with no mark — a change by agreement, no fault recorded
+  - Marked assignments are visible in the grid
+- **Copy the previous week**: one action adds last week's assignments to this one. Every copy is
+  checked as an assignment is; one that would be refused — an absence, a role no longer valid, a
+  closed point, an overlap with an assignment already there — is skipped and shown with its reason.
+  Nothing already in the week changes — see
+  [shifts](../operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled). Managers of coffee shops
   arrange a week this way; without it every week is filled in from nothing
 - **Amounts** — each assignment's cost and the day's total — only with `payroll.view`
 - **Past weeks can be edited**, since there is no month close; every change is in the

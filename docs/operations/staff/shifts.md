@@ -40,19 +40,36 @@ that held them before was a second weekly schedule of the same point and was rem
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `shift_id` | `UUID NOT NULL REFERENCES shifts(id)` | |
-| `employee_role_id` | `UUID NOT NULL REFERENCES employee_roles(id)` | The employee and the role they work under, at its hourly rate |
+| `employee_id` | `UUID NOT NULL REFERENCES employees(id)` | |
+| `role_id` | `UUID NOT NULL REFERENCES roles(id)` | The role worked under; its rate is the one in force on the shift's date |
 | `planned_from` | `TIMESTAMPTZ NOT NULL` | |
 | `planned_to` | `TIMESTAMPTZ NOT NULL` | |
 | `actual_from` | `TIMESTAMPTZ` | Null means as planned |
 | `actual_to` | `TIMESTAMPTZ` | Null means as planned |
+| `status` | `VARCHAR(10) NOT NULL DEFAULT 'scheduled'` | `scheduled`, or `missed` — the employee did not come |
+| `late` | `BOOLEAN NOT NULL DEFAULT false` | Came late through their own fault |
+| `left_early` | `BOOLEAN NOT NULL DEFAULT false` | Left early through their own fault |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
 - **The plan is the fact unless corrected.** Null actual times read as the planned ones, and the
-  manager fills them only for a deviation. An employee who did not come is a correction to zero length
-- **Only a role with an hourly rate**: the referenced employee role has `hourly_rate`, checked on
-  write
+  manager fills them only for a deviation. Hours always come from the times
+- **Attendance is a status and marks, not a trick with the times.** Decided 2026-12-13:
+  - **`missed`** — the employee did not come: no actual times, no marks, zero hours; the plan stays,
+    so the record shows who was expected. `CHECK (status <> 'missed' OR (actual_from IS NULL AND actual_to IS NULL AND NOT late AND NOT left_early))`
+  - **`late`** needs an actual start after the planned one, **`left_early`** an actual end before the
+    planned one, checked on write. Both may be set on one assignment
+  - **Corrected times with no mark** are a change by agreement — the manager asked to start later or
+    let the employee go earlier; no fault is recorded
+  - **Marked only on the day of the shift or later**
+  - **Cancelling a shift in advance deletes the assignment**; the audit log keeps what it was
+- **The employee and the role, not a period of it.** Decided 2026-12-13. The rate, the points and the
+  validity come from the `employee_roles` row of that employee and role in force on the shift's date.
+  A raise from a date needs no change to shifts: those after it are paid at the new rate. Ending a
+  role or dismissing an employee is refused while assignments of that role lie after the end date —
+  see [employee_roles](../access/memberships.md#employee_roles)
+- **Only a role with an hourly rate**: the row in force that day has `hourly_rate`, checked on write
 - **At a point of the role**: the shift's point is among the role's points, or the role is an
   organisation role, which reaches every point — see
   [employee_role_points](../access/memberships.md#employee_role_points)
@@ -62,13 +79,36 @@ that held them before was a second weekly schedule of the same point and was rem
   Before `opens_on` shifts are allowed — preparing a new point is real labour of it, while shared
   costs still start only at opening. A shift's time is not limited by the opening hours either.
   Decided 2026-12-13 — see [points](../points/points.md#a-point-works-within-a-period)
-- **The role must be valid on the shift's date** — see [employee_roles](../access/memberships.md#employee_roles)
+- **The role must be valid on the shift's date**: a row of that employee and role covers it, checked
+  on write
 - `CHECK (planned_to > planned_from)`, and the same for actual times when both are set
 - **An employee may hold two rows in one shift** under different roles. Overlapping rows for the
   same employee in one shift are refused
 
+## A change never invalidates what is scheduled
+
+**Anything an assignment or an absence is checked against is checked again when it changes.** If the
+change would make an existing assignment or absence invalid — in the future or in the past — it is
+refused, and the ones in the way are named. The manager removes or moves them and repeats the change.
+Nothing is corrected silently. Decided 2026-12-13.
+
+| Change | Checked against what is scheduled |
+|---|---|
+| Ending a role, dismissing | Assignments of that role, and absences, after the end date — see [employee_roles](../access/memberships.md#employee_roles) |
+| A role changed from a date | Assignments after the date: the new row has an hourly rate and holds each one's point |
+| An absence created or moved | Assignments of the employee on its days — see [absence](absence.md#an-absence-blocks-shifts) |
+| A point's closing date | Assignments on or after it — see [points](../points/points.md#a-point-works-within-a-period) |
+| A point's opening date or hours | Nothing: shifts before opening and outside the hours are allowed |
+| A role's rights or default pay | Nothing: an employee's pay is their own |
+| Archiving a role | Nothing: assignments already holding it run on |
+
+**Copying the previous week** applies the same rules to every copy: a copy that would be refused —
+one overlapping an assignment already there included — is skipped and listed with its reason, and
+nothing existing changes — see [schedule](../../web/schedule.md#actions).
+
 ## Labour cost of a point
 
-Hours of every assignment at the point, times the hourly rate of its employee role, summed over
+Hours of every assignment at the point, times the hourly rate of the employee's role row in force on
+the shift's date, summed over
 the month. Salaries and absences reach a point by other rules — see [pay](pay.md). Not stored: it is recalculated from these rows, which are frozen once the month closes — see
 [pay](pay.md).

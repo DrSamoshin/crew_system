@@ -126,6 +126,12 @@ Every organisation and point right, and every salary and hourly rate, comes from
   April and opens another. The same holds for its points and its schedule below, which hang off this
   row. Editing in place would move months already reported
 - **Rights end with the period.** A role whose `ends_on` was yesterday grants nothing today
+- **Ending a role — or dismissing, which ends every role — is refused while something depends on it
+  after the end date**: shift assignments of that employee and role, or absences after the last
+  valid role. They are named, and the manager removes them or moves the date. Changing a row from a
+  date checks that the new row still has an hourly rate and the point of every assignment after it;
+  assignments refer to the employee and the role and take the rate of the row in force on their day —
+  see [shifts](../staff/shifts.md#a-change-never-invalidates-what-is-scheduled). Decided 2026-12-13
 - `CHECK (ends_on IS NULL OR ends_on >= starts_on)`, `CHECK (salary >= 0)`, `CHECK (hourly_rate >= 0)`
 - **A row with a salary has at least one schedule day**, checked on write: without one, an absence
   has no days to reduce the salary against — see [absence](../staff/absence.md)

@@ -65,8 +65,9 @@ see [employee_roles](../access/memberships.md#employee_roles).
 
 ## The plan is the fact unless corrected
 
-**The planned time is the actual time by default.** The manager corrects only deviations — late,
-left early, did not come. Decided 2026-11-20.
+**The planned time is the actual time by default.** The manager corrects only deviations. Decided
+2026-11-20. Lateness, leaving early and not coming are recorded as a status and marks on the
+assignment, not by playing with the times — see [shifts](shifts.md#shift_assignments).
 
 A person does not record their own hours, so the figure their pay is calculated from is not their
 own statement about themselves. Control over the manager is visibility rather than approval: the

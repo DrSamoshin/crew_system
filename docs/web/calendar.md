@@ -20,7 +20,8 @@ is in [calendar](../operations/staff/calendar.md). Decided 2026-12-13.
 **A month as a grid.** Each day shows:
 
 - **Salary days** — the role and its hours by schedule
-- **Shifts** — point, role, time; the amount with `payroll.view`
+- **Shifts** — point, role, time, and the marks late, left early or did not come; the amount with
+  `payroll.view`
 - **Absences** — the kind; the amount with `payroll.view`. A sick leave with no amount yet is marked
   as waiting for one
 - **Events** — name and time

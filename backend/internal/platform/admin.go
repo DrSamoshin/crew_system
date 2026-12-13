@@ -58,6 +58,11 @@ func GrantAdministrator(ctx context.Context, conn audit.Beginner, userID pgtype.
 		if !exists {
 			return ErrNoUser
 		}
+		// Locked first, so two grants at once cannot both find no Administrator.
+		roleID, err := q.LockPlatformRole(ctx, RoleAdministrator)
+		if err != nil {
+			return fmt.Errorf("find the Administrator role: %w", err)
+		}
 		holders, err := q.PlatformRoleHolders(ctx, RoleAdministrator)
 		if err != nil {
 			return fmt.Errorf("count Administrators: %w", err)
@@ -65,24 +70,15 @@ func GrantAdministrator(ctx context.Context, conn audit.Beginner, userID pgtype.
 		if holders > 0 {
 			return ErrAdministratorExists
 		}
-		roleID, err := q.PlatformRoleID(ctx, RoleAdministrator)
-		if err != nil {
-			return fmt.Errorf("find the Administrator role: %w", err)
-		}
-		n, err := q.InsertPlatformAssignment(ctx, db.InsertPlatformAssignmentParams{
+		assignmentID, err := q.InsertPlatformAssignment(ctx, db.InsertPlatformAssignmentParams{
 			UserID: userID,
 			RoleID: roleID,
 		})
 		if err != nil {
 			return fmt.Errorf("grant Administrator: %w", err)
 		}
-		if n == 0 {
-			return ErrAdministratorExists
-		}
-		change.Target("users", userID)
-		// platform_assignments has no id of its own: the row is keyed by its user, and its
-		// role is in the fields.
-		change.Created("platform_assignments", userID, audit.Fields{
+		change.Target("platform_assignments", assignmentID)
+		change.Created("platform_assignments", assignmentID, audit.Fields{
 			"user_id": userID,
 			"role_id": roleID,
 		})

@@ -69,8 +69,14 @@ func TestGrantAdministratorGivesTheRoleAndRecordsASystemAction(t *testing.T) {
 	if orgID.Valid || recordUserID.Valid {
 		t.Errorf("org %v, user %v: a system action has neither", orgID, recordUserID)
 	}
-	if targetType.String != "users" || targetID != userID {
-		t.Errorf("target = %s/%v, want users/%v", targetType.String, targetID, userID)
+	var assignmentID string
+	if err := pool.QueryRow(context.Background(), `SELECT id::text FROM platform_assignments
+		WHERE user_id = $1`, userID).Scan(&assignmentID); err != nil {
+		t.Fatalf("assignment: %v", err)
+	}
+	if targetType.String != "platform_assignments" || targetID != uuid(t, assignmentID) {
+		t.Errorf("target = %s/%v, want platform_assignments/%s", targetType.String, targetID,
+			assignmentID)
 	}
 	var p struct {
 		Actor map[string]any            `json:"actor"`
@@ -82,8 +88,12 @@ func TestGrantAdministratorGivesTheRoleAndRecordsASystemAction(t *testing.T) {
 	if p.Actor["kind"] != "system" {
 		t.Errorf("actor = %v, want kind system", p.Actor)
 	}
-	if _, ok := p.After["platform_assignments/00000000-0000-0000-0000-0000000000c1"]; !ok {
-		t.Errorf("after = %v, want the new assignment", p.After)
+	after, ok := p.After["platform_assignments/"+assignmentID]
+	if !ok {
+		t.Fatalf("after = %v, want platform_assignments/%s", p.After, assignmentID)
+	}
+	if after["user_id"] != "00000000-0000-0000-0000-0000000000c1" || after["role_id"] == nil {
+		t.Errorf("after = %v, want the user and the Administrator role", after)
 	}
 }
 

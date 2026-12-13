@@ -28,7 +28,7 @@ func TestCommandAdminGrantGrantsAnExistingUser(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM platform_assignments pa
 		JOIN roles r ON r.id = pa.role_id
-		WHERE r.name = 'Administrator' AND pa.user_id = $1`, userID).Scan(&n); err != nil {
+		WHERE r.level = 'platform' AND r.name = 'Administrator' AND pa.user_id = $1`, userID).Scan(&n); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if n != 1 {

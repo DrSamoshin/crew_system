@@ -115,6 +115,19 @@ jobs:
       - run: go test -race -count=1 ./...
         working-directory: backend
 
+  # Components and screens in jsdom against a stubbed API (Vitest and Testing Library).
+  test-web:
+    name: test / web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        with:
+          go: "false"
+      - run: make generate-web
+      - run: npm test
+        working-directory: web
+
   # The binary applies the embedded migrations on start, as a pod does in production; ready
   # means they are applied. Seeds (backend/seeds/*.sql, in name order) follow, if any.
   migrations:

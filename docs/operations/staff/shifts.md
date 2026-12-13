@@ -1,5 +1,5 @@
 ---
-title: shifts, shift_assignments, shift_patterns
+title: shifts, shift_assignments
 type: reference
 tags: [crew_system, operations, entity, staff, shifts, timesheet]
 sources: []
@@ -8,7 +8,7 @@ updated: 2026-12-13
 stable: false
 ---
 
-# shifts, shift_assignments, shift_patterns
+# shifts, shift_assignments
 
 The tables behind "one shift per point per day, each employee with their own time" — see
 [timesheet](timesheet.md). Default times come from the point's opening hours — see
@@ -49,9 +49,7 @@ that held them before was a second weekly schedule of the same point and was rem
 | `status` | `VARCHAR(10) NOT NULL DEFAULT 'scheduled'` | `scheduled`, or `missed` — the employee did not come |
 | `late` | `BOOLEAN NOT NULL DEFAULT false` | Came late through their own fault |
 | `left_early` | `BOOLEAN NOT NULL DEFAULT false` | Left early through their own fault |
-| `pattern_id` | `UUID REFERENCES shift_patterns(id)` | The recurring shift it was made from; null for a one-off |
-| `detached` | `BOOLEAN NOT NULL DEFAULT false` | Changed on its own; a change of its pattern leaves it alone |
-| `created_by` | `UUID REFERENCES users(id)` | Null when made from a pattern by the system |
+| `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -112,46 +110,8 @@ Nothing is corrected silently. Decided 2026-12-13.
 | A role's rights or default pay | Nothing: an employee's pay is their own |
 | Archiving a role | Nothing: assignments already holding it run on |
 
-**A recurring shift makes assignments by the same rules**: a day that would be refused is skipped and
-listed with its reason, and nothing existing changes — see [shift_patterns](#shift_patterns).
-
-## `shift_patterns`
-
-**A recurring shift of an employee**: the same role at the same point on the same weekdays at the same
-hours — "Anna works Tuesdays and Thursdays, 10:00–18:00". Recurrence belongs to a person, not to a
-week, which is how a coffee shop is arranged. Decided 2026-12-13, replacing copying a week.
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | `UUID PRIMARY KEY` | |
-| `employee_id` | `UUID NOT NULL REFERENCES employees(id)` | |
-| `role_id` | `UUID NOT NULL REFERENCES roles(id)` | |
-| `point_id` | `UUID NOT NULL REFERENCES points(id)` | |
-| `weekdays` | `SMALLINT[] NOT NULL` | 1 Monday to 7 Sunday |
-| `starts_at` | `TIME NOT NULL` | |
-| `ends_at` | `TIME NOT NULL` | Earlier than `starts_at` means past midnight |
-| `starts_on` | `DATE NOT NULL` | |
-| `ends_on` | `DATE` | Null while it continues |
-| `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
-| `created_at` | `TIMESTAMPTZ NOT NULL` | |
-| `updated_at` | `TIMESTAMPTZ NOT NULL` | |
-
-- **It makes ordinary assignments ahead** — for the next **28 days** by default, a configured
-  horizon — and a daily job moves the window on. Every assignment it makes is an ordinary one, with
-  `pattern_id` set: all the rules apply, it has a status and marks, and payroll, the schedule and the
-  calendar treat it like any other. Made by the system, so recorded in the audit log as a system
-  action
-- **Real assignments, not virtual ones**: every check — absences, overlaps, salary hours, a closed
-  point — and the rule that a change never invalidates what is scheduled work on rows that exist. An
-  absence far ahead sees the recurring shifts it collides with
-- **A day that would be refused is skipped** — a vacation, a closed point — and listed with its
-  reason on the pattern; the next run does not try it again unless the obstacle is gone
-- **One occurrence changed or deleted on its own** becomes `detached` (or is gone); the rest of the
-  series is untouched
-- **Changing a pattern from a date** replaces its future occurrences that are still `scheduled`, not
-  detached and without marks; past and detached ones stay. **Ending it** sets `ends_on` and removes the
-  same future occurrences after it
-- **A one-off shift is arranged as before**, with no pattern
+**Every assignment is arranged one by one.** Copying a week or recurring shifts are not built; they
+are added when a coffee shop needs them — see [_todo.md](../_todo.md). Decided 2026-12-13.
 
 ## Labour cost of a point
 

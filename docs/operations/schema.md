@@ -41,7 +41,6 @@ logic that justifies it.
 | [connection_codes](access/sessions.md) | access | Six digits that turn a tablet into a device |
 | [shifts](staff/shifts.md) | staff | One point's working day |
 | [shift_assignments](staff/shifts.md) | staff | An employee, a role and their time in a shift |
-| [shift_patterns](staff/shifts.md) | staff | A recurring shift of an employee, which makes assignments ahead |
 | [absences](staff/absences.md) | staff | Paid or unpaid vacation or sick leave, with its amount |
 | [events](staff/events.md) | staff | A work-related event: a name, a time, an address |
 | [event_participants](staff/events.md) | staff | The employees taking part in an event |

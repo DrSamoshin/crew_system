@@ -77,6 +77,10 @@ func run() error {
 		if flags.Orgs {
 			api.WithOrgs(&server.Orgs{Pool: pool, Tokens: tokens, PublicURL: signInCfg.PublicURL,
 				RegistrationTTL: cfg.RegistrationInvitationTTL})
+			// Appointing and removing administrators authenticates as the organisation endpoints do.
+			if flags.PlatformAdmin {
+				api.WithPlatformAdmin()
+			}
 		}
 	}
 

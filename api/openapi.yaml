@@ -141,6 +141,119 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/platform/administrators:
+    get:
+      operationId: listAdministrators
+      summary: The platform's current administrators
+      description: Needs platform.admins.view. Users holding Administrator, by name.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The administrators
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
+    post:
+      operationId: appointAdministrator
+      summary: Appoints a user as an administrator
+      description: >-
+        Needs platform.admins.edit. The user is given the Administrator role. A
+        user exists only after signing in once.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAdministrator"
+      responses:
+        "201":
+          description: Appointed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformUser"
+        "400":
+          description: The request could not be read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such user, no right, or the feature is not released
+        "409":
+          description: Already an administrator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/platform/administrators/{user_id}:
+    delete:
+      operationId: removeAdministrator
+      summary: Removes an administrator
+      description: >-
+        Needs platform.admins.edit. Never oneself and never the last
+        administrator, or the platform is left with nobody to run it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — not an administrator, no right, or the feature is not
+            released
+        "409":
+          description: Oneself, or the last administrator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/platform/users:
+    get:
+      operationId: searchUsers
+      summary: Users found by name or email, to appoint one
+      description: >-
+        Needs platform.admins.edit. Active users whose name or email contains
+        the search, by name; at most 20.
+      security:
+        - bearer: []
+      parameters:
+        - name: search
+          in: query
+          required: true
+          description: Part of a user's name or email
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: The users found
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
   /v1/registration-invitations/{code}:
     get:
       operationId: getRegistrationInvitation
@@ -439,6 +552,13 @@ components:
       schema:
         type: string
         enum: [google, apple]
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
     AccessToken:
       type: object
@@ -487,6 +607,25 @@ components:
         employees:
           type: integer
           description: The number of employees
+    PlatformUser:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          description: From the provider; absent when it gave none
+    NewAdministrator:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+          format: uuid
     MyOrganisations:
       type: object
       required: [platform, organisations]

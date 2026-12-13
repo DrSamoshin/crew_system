@@ -87,7 +87,8 @@ Call the `reviewer` subagent with the task number. For each note:
 
 - **you agree** — fix it;
 - **you disagree** — leave it; the documentation decides, not the reviewer;
-- **you are no longer sure how it should work**, or the change touches the escalation list → 6b.
+- **you are no longer sure how it should work**, or the change needs something on the escalation list
+  that the approved task does not describe → 6b. What the task describes was approved with it.
 
 ## 6. Finish
 

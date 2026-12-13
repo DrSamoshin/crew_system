@@ -8,7 +8,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Documentation first.** Behaviour comes from `docs/`; tasks are derived from it, never the other way round.
 - **GitHub through REST only.** Use `gh api repos/DrSamoshin/crew_system/...`. Do not use `gh issue`, `gh pr`, `gh project` or GraphQL: they are blocked for the cloud agent. Same commands locally and in the cloud.
 - **Repository:** `DrSamoshin/crew_system`, default branch `main`.
-- **Escalate to the owner, never decide alone:** database schema and migrations, new dependencies, public API, money and personal data, removing functionality, agent rules and permissions, CI gates and thresholds.
+- **Escalate to the owner, never decide alone:** database schema and migrations, new dependencies, public API, money and personal data, removing functionality, agent rules and permissions, CI gates and thresholds. **The owner's approval of a task covers what the task describes**; anything beyond it is a question with `needs-owner`. No later stage waits for another approval.
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
@@ -21,7 +21,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Overlays:** `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
-- Agents set `status:ready` only on a `type:bug` whose expected behaviour is clear from `docs/` (triage). Never on any other task.
+- `status:ready` is set by the owner's word in a `/review` session, and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise.
 
 ## Tasks
 
@@ -87,7 +87,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 ## Review
 
 - Before committing, the developer calls the `reviewer` subagent (`.claude/agents/reviewer.md`). It returns a list of inaccuracies against `docs/` and these rules. **It informs and never blocks**; the developer decides what is committed.
-- A question the notes raise, or a change on the escalation list, goes to the owner as a draft pull request with `needs-owner`.
+- A question the notes raise, or something on the escalation list the approved task does not describe, goes to the owner as a draft pull request with `needs-owner`.
 - Every gate before `main` is CI. A cloud session cannot create check runs or commit statuses.
 
 ## Checks
@@ -104,6 +104,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 - `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The scheduled cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear.
+- `/review` — the owner's session: approves draft tasks (`status:ready`) and answers `needs-owner` questions. Local only.
 - `/develop` — developer: one task at a time, takes the reviewer's notes, opens a pull request, waits for CI and the merge.
 
 ## Subagents

@@ -1,0 +1,27 @@
+// Package feature holds the feature flags: one constant per feature.
+//
+// A flag is the boundary of a feature, not configuration: it changes only with a deploy. A feature
+// built in parts starts with its flag false and is released by the change that sets it true. Flags
+// are never deleted; the list below is the history of features.
+//
+// Code does not read the constants directly. It receives a Flags value: production passes
+// Production(), and tests build Flags with the features they need turned on, so a feature still
+// hidden in production is tested all along.
+package feature
+
+// SignIn is the sign_in flag: signing in with Google and Apple, sessions, the audit record of
+// every write and the command granting the first platform Administrator. Story #71.
+// Declared false 2026-12-13.
+const SignIn = false
+
+// Flags is the set of features a component runs with.
+type Flags struct {
+	SignIn bool
+}
+
+// Production returns the flags as declared in the constants above.
+func Production() Flags {
+	return Flags{
+		SignIn: SignIn,
+	}
+}

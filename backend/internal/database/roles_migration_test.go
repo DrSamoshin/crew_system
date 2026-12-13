@@ -170,12 +170,14 @@ func TestRoleRightsCascadeWithTheRole(t *testing.T) {
 	if _, err := pool.Exec(ctx, insertRight, "point.shifts.view"); err == nil {
 		t.Error("the same right twice in one role was accepted")
 	}
-	if _, err := pool.Exec(ctx, "DELETE FROM roles WHERE name = 'Barista'"); err != nil {
+	var roleID string
+	if err := pool.QueryRow(ctx,
+		"DELETE FROM roles WHERE name = 'Barista' RETURNING id::text").Scan(&roleID); err != nil {
 		t.Fatalf("delete role: %v", err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM role_rights
-		WHERE "right" = 'point.shifts.view'`).Scan(&n); err != nil {
+	if err := pool.QueryRow(ctx,
+		"SELECT count(*) FROM role_rights WHERE role_id = $1", roleID).Scan(&n); err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if n != 0 {

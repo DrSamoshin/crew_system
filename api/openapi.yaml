@@ -767,9 +767,9 @@ paths:
                 $ref: "#/components/schemas/EmployeeRole"
         "400":
           description: >-
-            The request could not be read, the day is outside the row's period
-            or on its first day, or points, pay or schedule break the rules of
-            giving a role
+            The request could not be read, nothing is changed, the day is outside
+            the row's period or on its first day, or points, pay or schedule
+            break the rules of giving a role
           content:
             application/json:
               schema:
@@ -795,8 +795,8 @@ paths:
       operationId: endEmployeeRole
       summary: Ends a role on a day
       description: >-
-        Sets the last day the role is valid: on or after its first day, and not
-        later than an end it already has. The writer holds staff.edit and every
+        Sets the last day the role is valid, on or after its first day; an end
+        set before is moved. The writer holds staff.edit and every
         right of the role in its scope, on an employee the scope reaches who is
         not their own. An organisation always keeps an employee holding Owner
         with a user linked.
@@ -820,7 +820,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmployeeRole"
         "400":
-          description: The request could not be read, or the day is before the role starts or after its end
+          description: The request could not be read, or the day is before the role starts
           content:
             application/json:
               schema:
@@ -2054,7 +2054,9 @@ components:
             type: string
             format: uuid
         pay:
-          $ref: "#/components/schemas/EmployeeRolePay"
+          description: The new pay, exactly as given; absent to keep the row's
+          allOf:
+            - $ref: "#/components/schemas/EmployeeRolePay"
         schedule:
           type: array
           description: >-

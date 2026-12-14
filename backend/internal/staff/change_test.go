@@ -127,7 +127,7 @@ func TestAChangeFallsWithinTheRowAfterItsFirstDay(t *testing.T) {
 		"after its end": {dan, dans, date(2026, 7, 1)},
 	} {
 		if _, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, c.employee), c.row,
-			Change{From: c.from}, now); !errors.Is(err, ErrChangeDate) {
+			Change{From: c.from, PointsGiven: true, Points: []pgtype.UUID{uuid(t, p1)}}, now); !errors.Is(err, ErrChangeDate) {
 			t.Errorf("%s: error %v, want %v", name, err, ErrChangeDate)
 		}
 	}
@@ -144,8 +144,8 @@ func TestEndingARoleSetsItsLastDay(t *testing.T) {
 	if err != nil || r.EndsOn == nil || !r.EndsOn.Equal(date(2026, 12, 31)) {
 		t.Fatalf("EndRole: %+v, %v", r, err)
 	}
-	if _, err := EndRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), row, date(2027, 1, 31), now); !errors.Is(err, ErrEndDate) {
-		t.Errorf("later than its end: error %v, want %v", err, ErrEndDate)
+	if _, err := EndRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), row, date(2027, 1, 31), now); err != nil {
+		t.Errorf("an end moved later: %v", err)
 	}
 	if _, err := EndRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), row, date(2026, 12, 20), now); err != nil {
 		t.Errorf("earlier than its end: %v", err)
@@ -224,5 +224,46 @@ func TestAnOrganisationKeepsAnOwnerWithAUser(t *testing.T) {
 	}
 	if _, err := EndRole(ctx, pool, subject(t, pool, uPlat), uuid(t, owner1), row, date(2026, 12, 31), now); err != nil {
 		t.Errorf("with another owner who has a user: %v", err)
+	}
+}
+
+func TestAnOwnerFromALaterDayLeavesAGap(t *testing.T) {
+	pool := changeFixture(t)
+	ctx := context.Background()
+	// Owner two gets a user but holds Owner only from 2027-03-01.
+	for _, q := range []string{
+		`UPDATE employees SET user_id = NULL WHERE id = '` + anna + `'`,
+		`UPDATE employees SET user_id = '` + uAnna + `' WHERE id = '` + owner2 + `'`,
+		`UPDATE employee_roles SET starts_on = '2027-03-01' WHERE employee_id = '` + owner2 + `'`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row, _, _ := rowOf(t, pool, owner1, date(2026, 1, 1))
+	if _, err := EndRole(ctx, pool, subject(t, pool, uPlat), uuid(t, owner1), row, date(2026, 12, 31), now); !errors.Is(err, ErrLastOwner) {
+		t.Errorf("an owner only from later: error %v, want %v", err, ErrLastOwner)
+	}
+}
+
+func TestOnlyEndingAnOwnerIsHeldToKeepingOne(t *testing.T) {
+	pool := changeFixture(t)
+	ctx := context.Background()
+	// No owner has a user: ending somebody else's role is still allowed.
+	if _, err := pool.Exec(ctx, `UPDATE employees SET user_id = NULL WHERE id = '`+owner1+`'`); err != nil {
+		t.Fatal(err)
+	}
+	row, _, _ := rowOf(t, pool, anna, date(2026, 1, 1))
+	if _, err := EndRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), row, date(2026, 12, 31), now); err != nil {
+		t.Errorf("ending a role that is not Owner: %v", err)
+	}
+}
+
+func TestAChangeGivesSomething(t *testing.T) {
+	pool := changeFixture(t)
+	row, _, _ := rowOf(t, pool, anna, date(2026, 1, 1))
+	if _, err := ChangeRole(context.Background(), pool, subject(t, pool, uEdit), uuid(t, anna), row,
+		Change{From: date(2026, 12, 1)}, now); !errors.Is(err, ErrNothingChanged) {
+		t.Errorf("error %v, want %v", err, ErrNothingChanged)
 	}
 }

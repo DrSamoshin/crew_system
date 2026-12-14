@@ -94,9 +94,10 @@ UPDATE employee_roles SET ends_on = @ends_on, updated_at = @now WHERE id = @id;
 SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
 
 -- name: OwnersWithUser :one
--- How many employees with a linked user hold Owner with no end.
+-- How many employees with a linked user hold Owner from @day on with no end.
 SELECT count(DISTINCT e.id)::bigint
 FROM employees e
 JOIN employee_roles er ON er.employee_id = e.id
 JOIN roles r ON r.id = er.role_id
-WHERE e.org_id = @org_id AND e.user_id IS NOT NULL AND r.is_owner AND er.ends_on IS NULL;
+WHERE e.org_id = @org_id AND e.user_id IS NOT NULL AND r.is_owner AND er.starts_on <= @day
+  AND er.ends_on IS NULL;

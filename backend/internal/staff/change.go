@@ -27,8 +27,10 @@ var (
 	// ErrChangeDate is returned when a change does not fall inside the row's period, after its
 	// first day: a change is a new row from a day the row covers.
 	ErrChangeDate = errors.New("staff: a change starts after the role's first day and within its period")
-	// ErrEndDate is returned for an end before the role starts, or later than the end it has.
-	ErrEndDate = errors.New("staff: a role ends on or after its first day, and not later than an end it already has")
+	// ErrEndDate is returned for an end before the role starts.
+	ErrEndDate = errors.New("staff: a role ends on or after its first day")
+	// ErrNothingChanged is returned for a change that gives no points, pay or schedule.
+	ErrNothingChanged = errors.New("staff: a change gives new points, pay or a schedule")
 	// ErrLaterRole is returned when dismissing on a day before a role that starts after it.
 	ErrLaterRole = errors.New("staff: the employee holds a role that starts after the date; end it or move the date")
 	// ErrLastOwner is returned when no employee with a linked user would hold Owner any longer.
@@ -121,10 +123,15 @@ func (w *writer) rows(ctx context.Context, q *db.Queries, employeeID, id pgtype.
 	return out, nil
 }
 
-// keepsOwner checks, after the write, that an employee with a linked user still holds Owner with
-// no end. See docs/operations/access/rights-and-roles.md#the-organisation.
-func (w *writer) keepsOwner(ctx context.Context, q *db.Queries) error {
-	n, err := q.OwnersWithUser(ctx, w.s.OrgID)
+// keepsOwner checks, after a write that ended an Owner row, that an employee with a linked user
+// still holds Owner from today on with no end, so there is no day without one. Writes that touch
+// no Owner row are not held to it. See docs/operations/access/rights-and-roles.md#the-organisation.
+func (w *writer) keepsOwner(ctx context.Context, q *db.Queries, endedOwner bool, now time.Time) error {
+	if !endedOwner {
+		return nil
+	}
+	n, err := q.OwnersWithUser(ctx, db.OwnersWithUserParams{OrgID: w.s.OrgID,
+		Day: pgtype.Date{Time: day(now), Valid: true}})
 	if err != nil {
 		return fmt.Errorf("staff: count the owners: %w", err)
 	}
@@ -174,6 +181,9 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 	w, err := newWriter(s, employeeID)
 	if err != nil {
 		return Role{}, err
+	}
+	if !c.PointsGiven && c.Pay == nil && !c.ScheduleGiven {
+		return Role{}, ErrNothingChanged
 	}
 	slices.SortFunc(c.Points, func(x, y pgtype.UUID) int { return slices.Compare(x.Bytes[:], y.Bytes[:]) })
 	c.Points = slices.Compact(c.Points)
@@ -272,8 +282,8 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 	return changed, nil
 }
 
-// EndRole ends a role on a day: the last day it is valid, not before its first and not later than
-// an end it already has. The writer holds staff.edit and every right of the role in its scope;
+// EndRole ends a role on a day: the last day it is valid, not before its first; an end set
+// before is moved, earlier or later. The writer holds staff.edit and every right of the role in its scope;
 // an organisation keeps an employee holding Owner with a user linked.
 // See docs/web/staff.md#an-employees-card.
 func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID, employeeRoleID pgtype.UUID,
@@ -293,7 +303,7 @@ func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 				return err
 			}
 			h := list[0]
-			if endsOn.Before(h.StartsOn.Time) || (h.EndsOn.Valid && endsOn.After(h.EndsOn.Time)) {
+			if endsOn.Before(h.StartsOn.Time) {
 				return ErrEndDate
 			}
 			chk := &checker{s: s}
@@ -307,7 +317,7 @@ func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			if err := endRow(ctx, q, change, h, endsOn, now); err != nil {
 				return err
 			}
-			if err := w.keepsOwner(ctx, q); err != nil {
+			if err := w.keepsOwner(ctx, q, h.IsOwner, now); err != nil {
 				return err
 			}
 			ended = toRole(h, h.ID, h.StartsOn.Time, pgtype.Date{Time: endsOn, Valid: true}, h.points)
@@ -340,6 +350,7 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			}
 			change.Target("employees", employeeID)
 			chk := &checker{s: s}
+			endedOwner := false
 			for _, h := range list {
 				if h.EndsOn.Valid && !h.EndsOn.Time.After(on) {
 					continue
@@ -353,10 +364,11 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 				if err := endRow(ctx, q, change, h, on, now); err != nil {
 					return err
 				}
+				endedOwner = endedOwner || h.IsOwner
 			}
 			if chk.viaPlatform {
 				change.ViaPlatformRole()
 			}
-			return w.keepsOwner(ctx, q)
+			return w.keepsOwner(ctx, q, endedOwner, now)
 		})
 }

@@ -181,7 +181,7 @@ func roleToAPI(r staff.Role) api.EmployeeRole {
 func assignmentFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, staff.ErrPoints), errors.Is(err, staff.ErrPay), errors.Is(err, staff.ErrSchedule),
-		errors.Is(err, staff.ErrChangeDate), errors.Is(err, staff.ErrEndDate):
+		errors.Is(err, staff.ErrChangeDate), errors.Is(err, staff.ErrEndDate), errors.Is(err, staff.ErrNothingChanged):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
 	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld), errors.Is(err, staff.ErrPayRight):
 		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})

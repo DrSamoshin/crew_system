@@ -40,3 +40,26 @@ SELECT id, display_name FROM employees WHERE org_id = @org_id AND id = @id FOR U
 
 -- name: RenameEmployee :exec
 UPDATE employees SET display_name = @display_name, updated_at = @now WHERE id = @id;
+
+-- name: PointsOfOrganisation :many
+-- Which of the points given belong to the organisation.
+SELECT id FROM points WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
+
+-- name: InsertEmployeeRole :one
+-- A role given to an employee from a day. Pay is text, null for none.
+INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, created_by, created_at,
+                            updated_at)
+VALUES (gen_random_uuid(), @employee_id, @role_id, (sqlc.narg(salary)::text)::numeric,
+        (sqlc.narg(hourly_rate)::text)::numeric, @starts_on, @created_by, @now, @now)
+RETURNING id;
+
+-- name: InsertEmployeeRolePoint :one
+INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+VALUES (gen_random_uuid(), @employee_role_id, @point_id, @now)
+RETURNING id;
+
+-- name: InsertEmployeeRoleSchedule :one
+-- A weekday of a salary's schedule; times are HH:MM.
+INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
+VALUES (gen_random_uuid(), @employee_role_id, @weekday, (@starts_at::text)::time, (@ends_at::text)::time, @now)
+RETURNING id;

@@ -86,6 +86,15 @@ type Draft struct {
 
 var amount = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
 
+// Amount reads a pay amount of up to 8 digits and 2 decimals and writes it as the database keeps
+// it; false when it is malformed.
+func Amount(a string) (string, bool) {
+	if !amount.MatchString(a) {
+		return "", false
+	}
+	return twoDecimals(a), true
+}
+
 // twoDecimals writes a valid amount as the database keeps it: 1200 and 1200.5 are 1200.00 and
 // 1200.50.
 func twoDecimals(a string) string {

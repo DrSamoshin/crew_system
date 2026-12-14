@@ -89,14 +89,15 @@ type Fields map[string]any
 // Change collects what an operation changed. The operation names its target and every row it
 // creates, updates or deletes; after holds what the server decided, not only what was sent.
 type Change struct {
-	err        error
-	actedBy    pgtype.UUID
-	actedIn    pgtype.UUID
-	actedAs    pgtype.UUID
-	targetType string
-	targetID   pgtype.UUID
-	before     map[string]Fields
-	after      map[string]Fields
+	err         error
+	actedBy     pgtype.UUID
+	actedIn     pgtype.UUID
+	actedAs     pgtype.UUID
+	viaPlatform bool
+	targetType  string
+	targetID    pgtype.UUID
+	before      map[string]Fields
+	after       map[string]Fields
 }
 
 // ActedBy sets the user who acted when the operation itself establishes who that is, as signing
@@ -115,6 +116,13 @@ func (c *Change) ActedIn(orgID pgtype.UUID) {
 // registering an organisation does with its founder; it overrides Operation.Actor.EmployeeID.
 func (c *Change) ActedAs(employeeID pgtype.UUID) {
 	c.actedAs = employeeID
+}
+
+// ViaPlatformRole marks that a right the operation needed came only from a platform role, when
+// that is known only inside it, as with the rights of a role being given; it adds to
+// Operation.Actor.ViaPlatformRole and never clears it.
+func (c *Change) ViaPlatformRole() {
+	c.viaPlatform = true
 }
 
 // Target names the row the operation is about.
@@ -263,6 +271,9 @@ func Write(ctx context.Context, conn Beginner, op Operation,
 }
 
 func record(ctx context.Context, tx pgx.Tx, op Operation, change *Change) error {
+	if change.viaPlatform {
+		op.Actor.ViaPlatformRole = true
+	}
 	if change.actedAs.Valid {
 		op.Actor.EmployeeID = change.actedAs
 	}

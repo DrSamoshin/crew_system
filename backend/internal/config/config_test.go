@@ -59,3 +59,17 @@ func TestLoadRegistrationInvitationTTL(t *testing.T) {
 		t.Error("a bad lifetime was accepted")
 	}
 }
+
+func TestLoadInvitationTTL(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": "x"}))
+	if err != nil || cfg.InvitationTTL != 7*24*time.Hour {
+		t.Errorf("InvitationTTL = %v, %v; want 7 days", cfg.InvitationTTL, err)
+	}
+	cfg, err = Load(env(map[string]string{"DATABASE_URL": "x", "INVITATION_TTL": "24h"}))
+	if err != nil || cfg.InvitationTTL != 24*time.Hour {
+		t.Errorf("override: %v, %v", cfg.InvitationTTL, err)
+	}
+	if _, err := Load(env(map[string]string{"DATABASE_URL": "x", "INVITATION_TTL": "-1h"})); err == nil {
+		t.Error("a bad lifetime was accepted")
+	}
+}

@@ -58,6 +58,9 @@ const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 // codeLength gives 32^10 codes, enough that a code is not guessed within 14 days.
 const codeLength = 10
 
+// NewCode is a new invitation code: the same alphabet and length serve an employee's invitation.
+func NewCode() (string, error) { return newCode() }
+
 func newCode() (string, error) {
 	b := make([]byte, codeLength)
 	if _, err := rand.Read(b); err != nil {

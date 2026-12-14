@@ -76,7 +76,7 @@ func run() error {
 		// The organisation endpoints need a signed-in user, so they come with sign-in.
 		if flags.Orgs {
 			api.WithOrgs(&server.Orgs{Pool: pool, Tokens: tokens, PublicURL: signInCfg.PublicURL,
-				RegistrationTTL: cfg.RegistrationInvitationTTL})
+				RegistrationTTL: cfg.RegistrationInvitationTTL, InvitationTTL: cfg.InvitationTTL})
 			// Appointing and removing administrators authenticates as the organisation endpoints do.
 			if flags.PlatformAdmin {
 				api.WithPlatformAdmin()

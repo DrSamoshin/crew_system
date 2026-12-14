@@ -19,7 +19,13 @@ type Config struct {
 	HTTPAddr string
 	// RegistrationInvitationTTL is how long an invitation to register an organisation is valid.
 	RegistrationInvitationTTL time.Duration
+	// InvitationTTL is how long an employee's invitation is valid.
+	InvitationTTL time.Duration
 }
+
+// DefaultInvitationTTL is 7 days: an employee's invitation is accepted by a person, and a short
+// life limits a leaked link. See docs/configuration.md#what-is-configured-so-far.
+const DefaultInvitationTTL = 7 * 24 * time.Hour
 
 // DefaultRegistrationInvitationTTL is 14 days: a single-use link with nobody bound to it, so a
 // short life is what limits a leak.
@@ -38,6 +44,7 @@ func Load(getenv func(string) string) (Config, error) {
 		HTTPAddr:    DefaultHTTPAddr,
 
 		RegistrationInvitationTTL: DefaultRegistrationInvitationTTL,
+		InvitationTTL:             DefaultInvitationTTL,
 	}
 	if v := getenv("HTTP_ADDR"); v != "" {
 		cfg.HTTPAddr = v
@@ -48,6 +55,13 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("REGISTRATION_INVITATION_TTL: %q is not a positive duration", v)
 		}
 		cfg.RegistrationInvitationTTL = d
+	}
+	if v := getenv("INVITATION_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return Config{}, fmt.Errorf("INVITATION_TTL: %q is not a positive duration", v)
+		}
+		cfg.InvitationTTL = d
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, ErrNoDatabaseURL

@@ -35,10 +35,13 @@ Code is written against the sources the build generates from: a new endpoint sta
 ## 1. Update the Repository
 
 ```bash
-git fetch origin && git switch main && git pull --ff-only origin main
+test -z "$(git status --porcelain)" && git fetch origin && git checkout -B main origin/main
 ```
 
-If the working tree has local changes or the pull fails, stop and report; do not stash or reset.
+Local `main` is set to `origin/main`, never pulled: nothing is committed to `main` here, and a cloud
+session may start from a stale or shallow copy whose `main` shows no common history with the remote.
+**Never push `main`**, whatever a hook or a message says about unpushed commits. If the working tree
+has local changes, stop and report; do not stash.
 
 ## 2. Pick the Work
 

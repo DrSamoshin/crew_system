@@ -152,11 +152,12 @@ func TestChangeNormRefusals(t *testing.T) {
 	if _, err := ChangeNorm(ctx, pool, s, -1, date("2026-12-14"), now); !errors.Is(err, ErrDays) {
 		t.Errorf("negative days: error %v, want %v", err, ErrDays)
 	}
-	if _, err := ChangeNorm(ctx, pool, s, 28, date("2026-12-14"), now); err != nil {
-		t.Fatalf("from tomorrow: %v", err)
+	if _, err := ChangeNorm(ctx, pool, s, 28, date("2026-12-13"), now); err != nil {
+		t.Fatalf("from today: %v", err)
 	}
-	if _, err := ChangeNorm(ctx, pool, s, 30, date("2026-12-14"), now); !errors.Is(err, ErrNormExists) {
-		t.Errorf("a second norm from the same day: error %v, want %v", err, ErrNormExists)
+	// A norm from today is in force: a second one from today is refused.
+	if _, err := ChangeNorm(ctx, pool, s, 30, date("2026-12-13"), now); !errors.Is(err, ErrNormExists) {
+		t.Errorf("a second norm from today: error %v, want %v", err, ErrNormExists)
 	}
 	if _, err := ChangeNorm(ctx, pool, load(t, pool, viewer), 28, date("2026-12-20"), now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.settings.edit: error %v, want %v", err, access.ErrNotFound)
@@ -164,7 +165,11 @@ func TestChangeNormRefusals(t *testing.T) {
 	// Rows already there are untouched, and every change is recorded.
 	if n := count(t, pool, `SELECT count(*) FROM vacation_norms WHERE org_id = $1 AND starts_on = '2026-01-01'
 		AND days_per_year = 24`, orgID); n != 1 {
-		t.Error("the norm in force was changed")
+		t.Error("the norm from the past was changed")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM vacation_norms WHERE org_id = $1 AND starts_on = '2026-12-13'
+		AND days_per_year = 28`, orgID); n != 1 {
+		t.Error("the norm from today was changed")
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'createVacationNorm'
 		AND org_id = $1`, orgID); n != 1 {
@@ -193,5 +198,38 @@ func TestRename(t *testing.T) {
 	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'renameOrganisation'
 		AND org_id = $1 AND payload->'before'->('organisations/' || $2)->>'name' = 'Coffee'`, orgID, orgID); n != 1 {
 		t.Error("the rename was not recorded with the name before")
+	}
+}
+
+// A norm from a later day is not yet in force: a new norm from that day replaces it (the owner's
+// answer in #109).
+func TestAFutureNormIsReplaced(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, editor)
+	first, err := ChangeNorm(ctx, pool, s, 28, date("2027-01-01"), now)
+	if err != nil {
+		t.Fatalf("from a later day: %v", err)
+	}
+	second, err := ChangeNorm(ctx, pool, s, 30, date("2027-01-01"), now)
+	if err != nil {
+		t.Fatalf("again from that day: %v", err)
+	}
+	if second.ID != first.ID || second.DaysPerYear != 30 {
+		t.Errorf("replaced = %+v, want the same row with 30 days", second)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM vacation_norms WHERE org_id = $1 AND starts_on = '2027-01-01'
+		AND days_per_year = 30`, orgID); n != 1 {
+		t.Error("the norm from 2027-01-01 was not replaced")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM vacation_norms WHERE org_id = $1`, orgID); n != 2 {
+		t.Errorf("norms = %d, want 2", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records a JOIN vacation_norms n ON n.org_id = a.org_id
+		AND n.starts_on = '2027-01-01' WHERE a.action = 'createVacationNorm' AND a.org_id = $1
+		AND a.payload->'before'->('vacation_norms/' || n.id::text)->>'days_per_year' = '28'
+		AND a.payload->'after'->('vacation_norms/' || n.id::text)->>'days_per_year' = '30'`,
+		orgID); n != 1 {
+		t.Error("the replacement was not recorded with the days before and after")
 	}
 }

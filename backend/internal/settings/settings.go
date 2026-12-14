@@ -37,8 +37,9 @@ var (
 	// ErrPast is returned for a norm from a day before today: a change never re-accrues balances
 	// already accrued.
 	ErrPast = errors.New("settings: a norm starts today or later")
-	// ErrNormExists is returned when a norm from that day already exists: rows are not edited.
-	ErrNormExists = errors.New("settings: a norm from that day already exists")
+	// ErrNormExists is returned when a norm from today already exists: it is in force and is not
+	// replaced. A norm from a later day is replaced instead.
+	ErrNormExists = errors.New("settings: a norm from today already exists")
 )
 
 // Norm is a vacation norm: the days of paid vacation accrued per year, from a day.
@@ -128,10 +129,11 @@ func Rename(ctx context.Context, conn audit.Beginner, s *access.Subject, name st
 	})
 }
 
-// ChangeNorm adds a vacation norm from a day: today or later, never in the past, and never over
-// a norm already from that day, so a change never re-accrues balances already accrued. It needs
-// org.settings.edit and is recorded.
-// See docs/operations/organisation/organisations.md#vacation_norms.
+// ChangeNorm adds a vacation norm from a day: today (the UTC day) or later, never in the past, so
+// a change never re-accrues balances already accrued. A norm already from a later day is not yet
+// in force and is replaced; a norm already from today is in force and is refused with
+// ErrNormExists. It needs org.settings.edit and is recorded.
+// See docs/operations/organisation/organisations.md#vacation_norms and the owner's answer in #109.
 func ChangeNorm(ctx context.Context, conn audit.Beginner, s *access.Subject, days int,
 	from time.Time, now time.Time) (Norm, error) {
 	g, err := s.Can(access.OrgSettingsEdit, access.OrgResource{ID: s.OrgID})
@@ -141,8 +143,8 @@ func ChangeNorm(ctx context.Context, conn audit.Beginner, s *access.Subject, day
 	if days < 0 || days > math.MaxInt16 {
 		return Norm{}, ErrDays
 	}
-	from = day(from)
-	if from.Before(day(now)) {
+	from, today := day(from), day(now)
+	if from.Before(today) {
 		return Norm{}, ErrPast
 	}
 	starts := pgtype.Date{Time: from, Valid: true}
@@ -157,12 +159,27 @@ func ChangeNorm(ctx context.Context, conn audit.Beginner, s *access.Subject, day
 		} else if err != nil {
 			return fmt.Errorf("settings: find the organisation: %w", err)
 		}
-		exists, err := q.VacationNormFrom(ctx, db.VacationNormFromParams{OrgID: s.OrgID, StartsOn: starts})
-		if err != nil {
+		old, err := q.VacationNormFrom(ctx, db.VacationNormFromParams{OrgID: s.OrgID, StartsOn: starts})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
 			return fmt.Errorf("settings: find the norm: %w", err)
-		}
-		if exists {
+		case from.Equal(today):
 			return ErrNormExists
+		default:
+			// A norm from a later day is not yet in force: it is replaced.
+			if err := q.ReplaceVacationNorm(ctx, db.ReplaceVacationNormParams{
+				ID:          old.ID,
+				DaysPerYear: int16(days), //nolint:gosec // checked to fit above
+				Now:         pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return fmt.Errorf("settings: replace the norm: %w", err)
+			}
+			change.Target("vacation_norms", old.ID)
+			created = Norm{ID: old.ID, DaysPerYear: days, StartsOn: from}
+			return change.Updated("vacation_norms", old.ID,
+				audit.Fields{"days_per_year": int(old.DaysPerYear)},
+				audit.Fields{"days_per_year": days})
 		}
 		id, err := q.InsertVacationNorm(ctx, db.InsertVacationNormParams{
 			OrgID:       s.OrgID,

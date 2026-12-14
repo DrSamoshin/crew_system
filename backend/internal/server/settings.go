@@ -79,7 +79,8 @@ func (s *Server) RenameOrganisation(w http.ResponseWriter, r *http.Request, orgI
 	}
 }
 
-// CreateVacationNorm changes the vacation norm from a day: today or later.
+// CreateVacationNorm changes the vacation norm from a day: today or later. A norm already from a
+// later day is replaced.
 func (s *Server) CreateVacationNorm(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
 	subject := s.settingsSubject(w, r, orgID)
 	if subject == nil {
@@ -98,7 +99,7 @@ func (s *Server) CreateVacationNorm(w http.ResponseWriter, r *http.Request, orgI
 	case errors.Is(err, settings.ErrPast):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: "a new norm starts today or later"})
 	case errors.Is(err, settings.ErrNormExists):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "a norm from that day already exists"})
+		writeJSON(w, http.StatusConflict, api.Error{Error: "a norm from today is in force and is not replaced"})
 	case err != nil:
 		fail(w, r, err)
 	default:

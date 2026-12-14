@@ -83,6 +83,13 @@ func TestSettingsOverHTTP(t *testing.T) {
 	if rec := do(http.MethodPost, "/vacation-norms", `{"days_per_year":30,"starts_on":"2026-12-13"}`); rec.Code != http.StatusConflict {
 		t.Errorf("a second norm from today: %d, want 409", rec.Code)
 	}
+	// A norm from a later day is replaced by a second one from that day.
+	if rec := do(http.MethodPost, "/vacation-norms", `{"days_per_year":30,"starts_on":"2027-01-01"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("a norm from a later day: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPost, "/vacation-norms", `{"days_per_year":31,"starts_on":"2027-01-01"}`); rec.Code != http.StatusCreated {
+		t.Errorf("a second norm from a later day: %d, want 201", rec.Code)
+	}
 
 	rec = do(http.MethodGet, "/settings", "")
 	if rec.Code != http.StatusOK {
@@ -93,7 +100,7 @@ func TestSettingsOverHTTP(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	if got.Name != "Coffee on Mira" || got.VacationNorm == nil || got.VacationNorm.DaysPerYear != 28 ||
-		got.VacationNorm.StartsOn.Format(time.DateOnly) != "2026-12-13" || len(got.VacationNorms) != 2 {
+		got.VacationNorm.StartsOn.Format(time.DateOnly) != "2026-12-13" || len(got.VacationNorms) != 3 || got.VacationNorms[0].DaysPerYear != 31 {
 		t.Errorf("settings = %+v", got)
 	}
 }

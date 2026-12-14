@@ -123,8 +123,9 @@ paths:
       summary: Changes the vacation norm from a day
       description: >-
         Needs org.settings.edit. A change is a new norm from today (the UTC
-        day) or a later day; norms already there are not edited and none is
-        added in the past, so balances already accrued do not change.
+        day) or a later day; none is added in the past, so balances already
+        accrued do not change. A norm already from a later day is not yet in
+        force and is replaced; a norm already from today is refused.
       security:
         - bearer: []
       parameters:
@@ -137,7 +138,7 @@ paths:
               $ref: "#/components/schemas/NewVacationNorm"
       responses:
         "201":
-          description: The new norm
+          description: The new norm, or the norm from a later day as replaced
           content:
             application/json:
               schema:
@@ -153,7 +154,7 @@ paths:
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
         "409":
-          description: A norm from that day already exists
+          description: A norm from today already exists; it is in force and is not replaced
           content:
             application/json:
               schema:

@@ -1,0 +1,42 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { vi } from "vitest";
+
+import { client } from "../lib/client";
+import { routes } from "../routes";
+
+/** Renders the pages at `path` with sign-in and orgs turned on; returns the router. */
+export function renderAt(path: string) {
+  const router = createMemoryRouter(routes({ signIn: true, orgs: true }), {
+    initialEntries: [path],
+  });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+/** Stubs GET with an answer per API path; a path with no answer fails as a 404. */
+export function stubGet(answers: Record<string, unknown>) {
+  return vi.spyOn(client, "GET").mockImplementation((async (path: string) => {
+    if (path in answers) {
+      return {
+        data: answers[path],
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    return {
+      data: undefined,
+      error: { code: "not_found" },
+      response: new Response(null, { status: 404 }),
+    };
+  }) as never);
+}

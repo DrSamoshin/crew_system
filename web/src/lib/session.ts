@@ -42,6 +42,26 @@ export async function token(): Promise<string | null> {
   return (await refresh()) ? accessToken : null;
 }
 
+/**
+ * The signed-in user's id, from the access token's subject; null when signed out. Only for
+ * hiding what the user cannot do: the server reads the token itself.
+ */
+export async function userId(): Promise<string | null> {
+  const t = await token();
+  const payload = t?.split(".")[1];
+  if (payload === undefined) {
+    return null;
+  }
+  try {
+    const b64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const json = atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, "="));
+    const sub: unknown = (JSON.parse(json) as { sub?: unknown }).sub;
+    return typeof sub === "string" ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ends the session: the server revokes it and clears the cookie; the token is forgotten. */
 export async function signOut(): Promise<void> {
   accessToken = null;

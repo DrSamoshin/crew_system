@@ -12,6 +12,7 @@ import { SignIn } from "./pages/SignIn";
 export interface Flags {
   signIn: boolean;
   orgs: boolean;
+  platformAdmin: boolean;
 }
 
 /**
@@ -30,7 +31,10 @@ export function routes(flags: Flags): RouteObject[] {
     pages.push(
       { path: "/register/:code", element: <Register /> },
       { path: "/orgs", element: <Orgs /> },
-      { path: "/platform", element: <Platform /> },
+      {
+        path: "/platform",
+        element: <Platform admins={flags.platformAdmin} />,
+      },
       {
         path: "/orgs/:orgId",
         element: <OrgFrame />,

@@ -109,3 +109,22 @@ test("requests carry the access token; the refresh endpoint's own do not", async
   expect(own).toBeUndefined();
   expect(post).toHaveBeenCalledTimes(1);
 });
+
+test("the user's id is the subject of the access token; none when signed out", async () => {
+  const { client, session } = await load();
+  // A JWT's payload is base64url with no padding.
+  const payload = btoa(JSON.stringify({ sub: "u1", exp: 1 }))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+  vi.spyOn(client, "POST")
+    .mockResolvedValueOnce(issued(`h.${payload}.s`))
+    .mockResolvedValueOnce(refused);
+  vi.spyOn(client, "DELETE").mockResolvedValue({
+    response: new Response(null, { status: 204 }),
+  } as never);
+
+  expect(await session.userId()).toBe("u1");
+  await session.signOut();
+  expect(await session.userId()).toBeNull();
+});

@@ -8,6 +8,7 @@ import { Platform } from "./pages/Platform";
 import { PointCard, Points } from "./pages/Points";
 import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
+import { Roles } from "./pages/Roles";
 import { SignIn } from "./pages/SignIn";
 
 /** Which features the pages are built with; production passes the constants of lib/feature. */
@@ -17,6 +18,7 @@ export interface Flags {
   platformAdmin: boolean;
   points: boolean;
   settings: boolean;
+  roles: boolean;
 }
 
 /**
@@ -53,6 +55,7 @@ export function routes(flags: Flags): RouteObject[] {
           ...(flags.settings
             ? [{ path: "settings", element: <Settings /> }]
             : []),
+          ...(flags.roles ? [{ path: "roles", element: <Roles /> }] : []),
           // The sections' screens come with their own tasks; until then the frame alone.
           { path: "*", element: null },
         ],

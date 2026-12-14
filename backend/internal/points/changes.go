@@ -116,6 +116,8 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		if err != nil {
 			return err
 		}
+		// "Today" is the point's own day in the timezone it has now, before this change: whether it
+		// has opened, and a new opens_on, are judged by the day the point currently lives in.
 		day, err := today(before.Timezone, now)
 		if err != nil {
 			return err

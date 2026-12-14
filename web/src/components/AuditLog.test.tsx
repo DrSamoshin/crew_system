@@ -128,7 +128,9 @@ test("filters apply on Apply; the records keep the server's newest-first order a
     });
   });
 
-  const first = screen.getByRole("listitem", { name: /renameEmployee/ });
+  const first = await screen.findByRole("listitem", {
+    name: /renameEmployee/,
+  });
   expect(first.textContent).toMatch(/Coffee on Mira/);
   fireEvent.click(
     within(first).getByRole("button", { name: /^renameEmployee/ }),

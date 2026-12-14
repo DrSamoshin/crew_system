@@ -38,7 +38,7 @@ func uuid(t *testing.T, s string) pgtype.UUID {
 	return id
 }
 
-func date(s string) time.Time {
+func day(s string) time.Time {
 	d, _ := time.Parse(time.DateOnly, s)
 	return d
 }
@@ -183,18 +183,18 @@ func TestAnEmployeeSeesThePointsTheirRolesAreHeldAt(t *testing.T) {
 
 func TestTheHoursInForceAreTheLatestNotAfterTheDay(t *testing.T) {
 	rows := []db.PointHoursOfRow{
-		{Hours: []byte(`"c"`), StartsOn: pgtype.Date{Time: date("2027-01-01"), Valid: true}},
-		{Hours: []byte(`"b"`), StartsOn: pgtype.Date{Time: date("2026-12-14"), Valid: true}},
-		{Hours: []byte(`"a"`), StartsOn: pgtype.Date{Time: date("2026-01-01"), Valid: true}},
+		{Hours: []byte(`"c"`), StartsOn: pgtype.Date{Time: day("2027-01-01"), Valid: true}},
+		{Hours: []byte(`"b"`), StartsOn: pgtype.Date{Time: day("2026-12-14"), Valid: true}},
+		{Hours: []byte(`"a"`), StartsOn: pgtype.Date{Time: day("2026-01-01"), Valid: true}},
 	}
-	for day, want := range map[string]string{"2026-06-01": `"a"`, "2026-12-14": `"b"`, "2026-12-31": `"b"`,
+	for on, want := range map[string]string{"2026-06-01": `"a"`, "2026-12-14": `"b"`, "2026-12-31": `"b"`,
 		"2027-05-01": `"c"`} {
-		got, ok := InForce(rows, date(day))
+		got, ok := InForce(rows, day(on))
 		if !ok || string(got.Hours) != want {
-			t.Errorf("on %s: %s, want %s", day, got.Hours, want)
+			t.Errorf("on %s: %s, want %s", on, got.Hours, want)
 		}
 	}
-	if _, ok := InForce(rows, date("2025-12-31")); ok {
+	if _, ok := InForce(rows, day("2025-12-31")); ok {
 		t.Error("before the first row: some hours, want none")
 	}
 }
@@ -203,7 +203,7 @@ func TestCreateAPoint(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	p, err := Create(ctx, pool, load(t, pool, editor), Draft{Name: " Station ", Address: "Station sq. 2",
-		Timezone: "Europe/Vilnius", OpensOn: date("2027-02-01"), Hours: weekdays}, now)
+		Timezone: "Europe/Vilnius", OpensOn: day("2027-02-01"), Hours: weekdays}, now)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestCreateAPoint(t *testing.T) {
 		p.ID).Scan(&n, &starts); err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 || !starts.Equal(date("2027-02-01")) {
+	if n != 1 || !starts.Equal(day("2027-02-01")) {
 		t.Errorf("hours rows = %d from %v, want one from the opening date", n, starts)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_records WHERE action = $1`,
@@ -237,7 +237,7 @@ func TestCreateAPoint(t *testing.T) {
 func TestCreateRefuses(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
-	ok := Draft{Name: "Station", Timezone: "Europe/Vilnius", OpensOn: date("2027-02-01"), Hours: weekdays}
+	ok := Draft{Name: "Station", Timezone: "Europe/Vilnius", OpensOn: day("2027-02-01"), Hours: weekdays}
 	for name, c := range map[string]struct {
 		user string
 		edit func(d *Draft)

@@ -11,8 +11,8 @@ package feature
 
 // SignIn is the sign_in flag: signing in with Google and Apple, sessions, the audit record of
 // every write and the command granting the first platform Administrator. Story #71.
-// Declared false 2026-12-13.
-const SignIn = false
+// Declared false 2026-12-13; released 2026-12-14 (#80).
+const SignIn = true
 
 // Orgs is the orgs flag: registering an organisation by invitation, the access check, choosing
 // an organisation, and the platform's list of organisations with deactivating and reactivating

@@ -1,4 +1,10 @@
 {
+  "permissions": {
+    "deny": [
+      "Edit(./docs/**)",
+      "Write(./docs/**)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {

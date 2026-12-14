@@ -8,6 +8,7 @@ import { renderAt, stubGet } from "../test/render";
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
   signOut: vi.fn(),
+  userId: vi.fn(),
 }));
 
 afterEach(() => {

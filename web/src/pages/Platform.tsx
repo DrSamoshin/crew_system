@@ -8,6 +8,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import type { components } from "../api/schema";
+import { Administrators } from "../components/Administrators";
+import { AuditLog } from "../components/AuditLog";
 import { SignedIn, TopBar } from "../components/Frame";
 import { client } from "../lib/client";
 import { useSession } from "../lib/queries";
@@ -306,9 +308,10 @@ function Invitations({ list }: { list: Invitation[] }) {
 
 /**
  * `/platform`, shown only to a platform role: its organisations (orgs.view to see, orgs.edit to
- * change) and registration invitations (orgs.edit). See docs/web/platform.md.
+ * change), registration invitations (orgs.edit) and, with platform_admin, the administrators
+ * and the audit log. See docs/web/platform.md.
  */
-export function Platform() {
+export function Platform({ admins = false }: { admins?: boolean }) {
   const session = useSession();
   const signedIn = session.data === true;
   const organisations = usePlatformOrganisations(signedIn, "");
@@ -327,6 +330,8 @@ export function Platform() {
         <Organisations edit={list !== null} />
         {invitations.isError && <p>Something went wrong.</p>}
         {list !== null && <Invitations list={list} />}
+        {admins && <Administrators />}
+        {admins && <AuditLog organisations={organisations.data} />}
       </>
     );
   }

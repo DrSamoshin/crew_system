@@ -16,6 +16,9 @@ import (
 // newPool starts PostgreSQL in a container and connects to it.
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("needs a database; skipped with -short")
+	}
 	testcontainers.SkipIfProviderIsNotHealthy(t)
 	ctx := context.Background()
 

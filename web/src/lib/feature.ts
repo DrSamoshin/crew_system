@@ -9,3 +9,7 @@ export const SIGN_IN = true;
 // orgs: registering an organisation, the access check, the frame and choosing an organisation.
 // Story #81. Declared false 2026-12-14; released 2026-12-14 (#92).
 export const ORGS = true;
+
+// platform_admin: administrators appointing and removing other administrators, and reading the
+// audit log of every organisation. Story #93. Declared false 2026-12-14.
+export const PLATFORM_ADMIN = false;

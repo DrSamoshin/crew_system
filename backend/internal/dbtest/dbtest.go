@@ -14,9 +14,12 @@ import (
 )
 
 // New starts PostgreSQL in a container, applies the embedded migrations and connects to it.
-// The test is skipped when no container provider is available.
+// The test is skipped with -short and when no container provider is available.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("needs a database; skipped with -short")
+	}
 	testcontainers.SkipIfProviderIsNotHealthy(t)
 	ctx := context.Background()
 

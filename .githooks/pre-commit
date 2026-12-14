@@ -72,3 +72,35 @@ if [ ${#web_files[@]} -gt 0 ]; then
     git add -- "${web_files[@]}"
   fi
 fi
+
+# Tests that need no database, for the part whose code is staged. Tests with a database skip
+# themselves under -short; they, the build and the linters run in CI.
+if staged 'backend/*.go' backend/go.mod backend/go.sum backend/queries backend/migrations api/openapi.yaml; then
+  if [ ! -d backend/internal/gen ]; then
+    echo "pre-commit: run 'make generate' first; the backend tests need the generated code" >&2
+    exit 1
+  fi
+  if ! (cd backend && go test -short -count=1 ./... >/tmp/pre-commit-go-test.$$ 2>&1); then
+    cat /tmp/pre-commit-go-test.$$ >&2
+    rm -f /tmp/pre-commit-go-test.$$
+    echo "pre-commit: backend tests without a database failed" >&2
+    exit 1
+  fi
+  rm -f /tmp/pre-commit-go-test.$$
+fi
+
+web_src=()
+while IFS= read -r -d '' f; do web_src+=("${f#web/}"); done \
+  < <(git diff --cached --name-only -z --diff-filter=ACMR -- \
+    'web/src/*.ts' 'web/src/*.tsx' 'web/src/*.js' 'web/src/*.jsx')
+if [ ${#web_src[@]} -gt 0 ]; then
+  if [ ! -x web/node_modules/.bin/vitest ]; then
+    echo "pre-commit: no web/node_modules, web tests skipped; CI still runs them" >&2
+  elif [ ! -f web/src/api/schema.d.ts ]; then
+    echo "pre-commit: run 'make generate' first; the web tests need the generated types" >&2
+    exit 1
+  elif ! (cd web && node_modules/.bin/vitest related --run --passWithNoTests "${web_src[@]}" >&2); then
+    echo "pre-commit: web tests failed" >&2
+    exit 1
+  fi
+fi

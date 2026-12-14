@@ -1,7 +1,7 @@
 -- name: OrgRoles :many
 -- The organisation's roles, Owner first, each with the number of
 -- employees holding it on the day. Pay is text, empty when there is none.
-SELECT r.id, r.level, r.name, r.is_owner,
+SELECT r.id, r.level, r.name, r.is_owner, (r.archived_at IS NOT NULL)::boolean AS archived,
        COALESCE(r.default_salary::text, '')::text AS default_salary,
        COALESCE(r.default_hourly_rate::text, '')::text AS default_hourly_rate,
        (SELECT count(DISTINCT er.employee_id) FROM employee_roles er
@@ -18,7 +18,7 @@ SELECT role_id, "right" FROM role_rights WHERE role_id = ANY(@role_ids::uuid[]) 
 -- name: OrgRoleForUpdate :one
 -- A role of the organisation, locked until the transaction ends. Pay is
 -- text, empty when there is none.
-SELECT id, level, name, is_owner,
+SELECT id, level, name, is_owner, (archived_at IS NOT NULL)::boolean AS archived,
        COALESCE(default_salary::text, '')::text AS default_salary,
        COALESCE(default_hourly_rate::text, '')::text AS default_hourly_rate
 FROM roles
@@ -57,3 +57,14 @@ DELETE FROM role_rights WHERE id = $1;
 -- name: LockOrganisationRoles :one
 -- The organisation, locked until the transaction ends, so changes to its roles run one at a time.
 SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
+
+-- name: RoleEverHeld :one
+-- Whether any employee has ever held the role, past, current or future assignments alike.
+SELECT EXISTS (SELECT 1 FROM employee_roles WHERE role_id = $1);
+
+-- name: ArchiveRole :exec
+UPDATE roles SET archived_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: DeleteRole :exec
+-- Its role_rights rows go with it.
+DELETE FROM roles WHERE id = $1;

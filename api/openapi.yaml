@@ -302,6 +302,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/rights:
+    get:
+      operationId: listRightsCatalogue
+      summary: The rights a role editor offers, grouped by feature
+      description: >-
+        Needs org.roles.view. Served from the code: every organisation and
+        point feature with its rights, view first, then edit when it has one.
+        Organisation features come first, then point features, each by name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The catalogue
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RightsFeature"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
   /v1/orgs/{org_id}/roles/{role_id}:
     put:
       operationId: updateRole
@@ -349,6 +374,39 @@ paths:
             feature is not released
         "409":
           description: A role of that level already has the name, or Owner's rights would change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteRole
+      summary: Removes a role
+      description: >-
+        Needs org.roles.edit. A role nobody has ever held is deleted. A role
+        with a history is archived: it is no longer offered when roles are
+        given, assignments already holding it run on to their end, and past
+        assignments and payroll keep referring to it. Owner is never archived
+        or deleted.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/RoleId"
+      responses:
+        "200":
+          description: What removing the role did
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleRemoval"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such role in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: The role is Owner, or already archived
           content:
             application/json:
               schema:
@@ -1182,9 +1240,33 @@ components:
       pattern: "^[0-9]{1,8}(\\.[0-9]{1,2})?$"
       description: An amount in the deployment's currency, up to two decimals
       example: "1200.00"
+    RightsFeature:
+      type: object
+      required: [feature, level, rights]
+      properties:
+        feature:
+          type: string
+          example: staff
+        level:
+          type: string
+          enum: [org, point]
+        rights:
+          type: array
+          description: view, then edit when the feature has one
+          items:
+            type: string
+            example: org.staff.view
+    RoleRemoval:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [deleted, archived]
+          description: Deleted when nobody ever held it, archived when it has a history
     Role:
       type: object
-      required: [id, name, level, owner, rights, employees]
+      required: [id, name, level, owner, archived, rights, employees]
       properties:
         id:
           type: string
@@ -1197,6 +1279,11 @@ components:
         owner:
           type: boolean
           description: The fixed Owner role, whose rights do not change
+        archived:
+          type: boolean
+          description: >-
+            A role with a history that was removed: no longer offered when roles
+            are given; assignments already holding it run on
         rights:
           type: array
           items:

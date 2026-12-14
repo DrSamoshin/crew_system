@@ -141,3 +141,44 @@ func OwnerRights() []Right {
 	slices.Sort(out)
 	return out
 }
+
+// Feature is one feature of the catalogue at one level, with its rights: view, then edit when it
+// has one.
+type Feature struct {
+	Name   string
+	Level  Level
+	Rights []Right
+}
+
+// Features returns the catalogue grouped by feature, the levels in order — platform, organisation,
+// point — and the features of a level by name; callers keep the levels they offer. It is the list
+// a role editor offers; the code is
+// its only source. See docs/operations/access/memberships.md#a-right-is-a-constant-not-a-table.
+func Features() []Feature {
+	type key struct {
+		level Level
+		name  string
+	}
+	groups := map[key][]Right{}
+	for r, level := range catalogue {
+		// Every right of the catalogue is `<level>.<feature>.<view|edit>`.
+		parts := strings.Split(string(r), ".")
+		k := key{level, parts[1]}
+		groups[k] = append(groups[k], r)
+	}
+	out := make([]Feature, 0, len(groups))
+	for k, rights := range groups {
+		// view sorts after edit by name; view comes first.
+		slices.SortFunc(rights, func(a, b Right) int {
+			return strings.Compare(string(b), string(a))
+		})
+		out = append(out, Feature{Name: k.name, Level: k.level, Rights: rights})
+	}
+	slices.SortFunc(out, func(a, b Feature) int {
+		if a.Level != b.Level {
+			return int(a.Level) - int(b.Level)
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out
+}

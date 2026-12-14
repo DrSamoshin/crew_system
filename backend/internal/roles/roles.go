@@ -26,6 +26,7 @@ import (
 const (
 	ActionCreateRole = "createRole"
 	ActionUpdateRole = "updateRole"
+	ActionDeleteRole = "deleteRole"
 )
 
 // The levels an organisation's role is created at. device is reserved until devices are in
@@ -53,15 +54,22 @@ var (
 	ErrNameTaken = errors.New("roles: a role of that level already has the name")
 	// ErrOwnerRights is returned when Owner's rights would change: they are fixed.
 	ErrOwnerRights = errors.New("roles: Owner's rights do not change")
+	// ErrOwner is returned for removing Owner: it is never archived or deleted.
+	ErrOwner = errors.New("roles: Owner is never archived or deleted")
+	// ErrArchived is returned for removing a role already archived.
+	ErrArchived = errors.New("roles: the role is already archived")
 )
 
 // Role is one role of the organisation as the roles screen shows it. Pay is empty when there is
 // none.
 type Role struct {
-	ID                pgtype.UUID
-	Name              string
-	Level             string
-	Owner             bool
+	ID    pgtype.UUID
+	Name  string
+	Level string
+	Owner bool
+	// Archived is a role with a history that was removed: it is no longer offered when roles are
+	// given, and assignments already holding it run on to their end.
+	Archived          bool
 	Rights            []access.Right
 	DefaultSalary     string
 	DefaultHourlyRate string
@@ -110,7 +118,7 @@ func load(ctx context.Context, q *db.Queries, orgID, roleID pgtype.UUID, now tim
 	ids := make([]pgtype.UUID, 0, len(rows))
 	byID := map[pgtype.UUID]int{}
 	for i, r := range rows {
-		out = append(out, Role{ID: r.ID, Name: r.Name, Level: r.Level, Owner: r.IsOwner,
+		out = append(out, Role{ID: r.ID, Name: r.Name, Level: r.Level, Owner: r.IsOwner, Archived: r.Archived,
 			Rights: []access.Right{}, DefaultSalary: r.DefaultSalary,
 			DefaultHourlyRate: r.DefaultHourlyRate, Employees: r.Employees})
 		ids = append(ids, r.ID)
@@ -365,4 +373,80 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, roleID 
 		return Role{}, err
 	}
 	return updated, nil
+}
+
+// Removal says what removing a role did.
+type Removal string
+
+// The outcomes of removing a role.
+const (
+	Deleted  Removal = "deleted"
+	Archived Removal = "archived"
+)
+
+// Remove removes a role of the organisation. A role nobody has ever held is deleted, with its
+// rights. A role with a history is archived: it is no longer offered when roles are given,
+// assignments already holding it run on to their end, and past assignments and payroll keep
+// referring to it. Owner is never archived or deleted. It needs org.roles.edit and is recorded.
+// See docs/operations/access/memberships.md#roles.
+func Remove(ctx context.Context, conn audit.Beginner, s *access.Subject, roleID pgtype.UUID,
+	now time.Time) (Removal, error) {
+	g, err := s.Can(access.OrgRolesEdit, access.OrgResource{ID: s.OrgID})
+	if err != nil {
+		return "", err
+	}
+	op := audit.Operation{Action: ActionDeleteRole, OrgID: s.OrgID, UserID: s.UserID,
+		Actor: s.Actor(g), Request: map[string]any{"role_id": roleID}}
+	var out Removal
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		// Locked first, so a role cannot be given while it is being removed.
+		if err := lockOrganisation(ctx, q, s.OrgID); err != nil {
+			return err
+		}
+		role, err := q.OrgRoleForUpdate(ctx, db.OrgRoleForUpdateParams{ID: roleID, OrgID: s.OrgID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("roles: find the role: %w", err)
+		}
+		if role.IsOwner {
+			return ErrOwner
+		}
+		if role.Archived {
+			return ErrArchived
+		}
+		held, err := q.RoleEverHeld(ctx, roleID)
+		if err != nil {
+			return fmt.Errorf("roles: check the history: %w", err)
+		}
+		change.Target("roles", roleID)
+		ts := pgtype.Timestamptz{Time: now, Valid: true}
+		if held {
+			if err := q.ArchiveRole(ctx, db.ArchiveRoleParams{ID: roleID, Now: ts}); err != nil {
+				return fmt.Errorf("roles: archive: %w", err)
+			}
+			out = Archived
+			return change.Updated("roles", roleID, audit.Fields{"archived_at": nil}, audit.Fields{"archived_at": ts})
+		}
+		rows, err := q.RoleRightRows(ctx, roleID)
+		if err != nil {
+			return fmt.Errorf("roles: read the rights: %w", err)
+		}
+		for _, r := range rows {
+			change.Deleted("role_rights", r.ID, audit.Fields{"role_id": roleID, "right": r.Right})
+		}
+		if err := q.DeleteRole(ctx, roleID); err != nil {
+			return fmt.Errorf("roles: delete: %w", err)
+		}
+		change.Deleted("roles", roleID, audit.Fields{"level": role.Level, "org_id": s.OrgID, "name": role.Name,
+			"default_salary": pay(role.DefaultSalary), "default_hourly_rate": pay(role.DefaultHourlyRate)})
+		out = Deleted
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return out, nil
 }

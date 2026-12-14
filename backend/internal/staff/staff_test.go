@@ -133,7 +133,8 @@ func names(t *testing.T, pool *pgxpool.Pool, user string, f Filter) []string {
 
 func TestOrgStaffViewSeesEveryEmployee(t *testing.T) {
 	pool := fixture(t)
-	if got, want := names(t, pool, uView, Filter{}), []string{"Admin", "Anna", "Boris", "HR", "Lead"}; !slices.Equal(got, want) {
+	// Eve has never held a role: she is not former and is listed.
+	if got, want := names(t, pool, uView, Filter{}), []string{"Admin", "Anna", "Boris", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("list = %v, want %v (former hidden)", got, want)
 	}
 	if got, want := names(t, pool, uView, Filter{Former: true}), []string{"Admin", "Anna", "Boris", "Dan", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
@@ -154,10 +155,11 @@ func TestTheListFiltersByPointAndRole(t *testing.T) {
 
 func TestPointStaffSeesTheEmployeesWhoseRolesReachIt(t *testing.T) {
 	pool := fixture(t)
-	if got, want := names(t, pool, uPoint, Filter{}), []string{"Admin", "Anna", "HR", "Lead"}; !slices.Equal(got, want) {
+	if got, want := names(t, pool, uPoint, Filter{}), []string{"Admin", "Anna", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("at P1 = %v, want %v", got, want)
 	}
-	if got, want := names(t, pool, uPoint, Filter{Former: true}), []string{"Admin", "Anna", "Dan", "HR", "Lead"}; !slices.Equal(got, want) {
+	// Eve has never held a role: every point scope reaches her.
+	if got, want := names(t, pool, uPoint, Filter{Former: true}), []string{"Admin", "Anna", "Dan", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("at P1 with former = %v, want %v", got, want)
 	}
 	if _, err := List(context.Background(), pool, subject(t, pool, uAnna), Filter{}, now); !errors.Is(err, access.ErrNotFound) {
@@ -179,8 +181,8 @@ func TestTheListShowsRolesPointsAndAccount(t *testing.T) {
 		!slices.Equal(a.Roles[0].Points, []pgtype.UUID{uuid(t, p1)}) || a.Former {
 		t.Errorf("Anna = %+v", a)
 	}
-	if e := by["Eve"]; e.Account != AccountInvited || !e.Former {
-		t.Errorf("Eve = %+v, want invited and former", e)
+	if e := by["Eve"]; e.Account != AccountInvited || e.Former {
+		t.Errorf("Eve = %+v, want invited and, never having held a role, not former", e)
 	}
 	if b := by["Boris"]; b.Account != AccountNone {
 		t.Errorf("Boris = %+v, want no account", b)
@@ -221,6 +223,18 @@ func TestRenameInAScopeTheRolesReach(t *testing.T) {
 	}
 	if _, err := Rename(ctx, pool, subject(t, pool, uEdit), uuid(t, boris), "Boris B.", now); err != nil {
 		t.Errorf("rename with org.staff.edit: %v", err)
+	}
+	// A former employee of the lead's point stays reachable, ended roles included.
+	if _, err := Rename(ctx, pool, subject(t, pool, uPoint), uuid(t, dan), "Dan D.", now); err != nil {
+		t.Errorf("rename a former employee of the point: %v", err)
+	}
+	// An employee the lead created, with no role yet, is reachable to give the first one.
+	fresh, err := Create(ctx, pool, subject(t, pool, uPoint), "Fiona", now)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := Rename(ctx, pool, subject(t, pool, uPoint), fresh.ID, "Fiona F.", now); err != nil {
+		t.Errorf("rename an employee with no role: %v", err)
 	}
 }
 
@@ -264,8 +278,8 @@ func TestAnOrgRoleHoldingPointStaffReachesEveryPoint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Every employee whose roles reach a point; Eve, with no role, reaches none.
-	if got, want := names(t, pool, uArea, Filter{Former: true}), []string{"Admin", "Anna", "Area", "Boris", "Dan", "HR", "Lead"}; !slices.Equal(got, want) {
+	// Every employee whose roles reach a point, and Eve, who has never held a role.
+	if got, want := names(t, pool, uArea, Filter{Former: true}), []string{"Admin", "Anna", "Area", "Boris", "Dan", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("list = %v, want %v", got, want)
 	}
 }

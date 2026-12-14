@@ -554,10 +554,11 @@ paths:
       description: >-
         With org.staff.view every employee of the organisation; with
         point.staff.view at points, the employees whose roles, at any time,
-        reach one of them — an organisation role reaches every point. By
-        name. Each with the roles that have not ended (current and to come)
-        and their points, and the account: linked, invited or none. Former
-        employees, with no valid role left, are hidden unless asked for.
+        reach one of them — an organisation role reaches every point — and
+        the employees who have never held a role. By name. Each with the
+        roles that have not ended (current and to come) and their points,
+        and the account: linked, invited or none. Former employees, who held
+        roles and have no valid role left, are hidden unless asked for.
         Amounts are not part of staff.
       security:
         - bearer: []
@@ -634,8 +635,9 @@ paths:
       operationId: renameEmployee
       summary: Changes an employee's name
       description: >-
-        Needs staff.edit in a scope the employee's roles reach. The name
-        changes freely.
+        Needs staff.edit in a scope the employee's roles reach; an employee
+        who has never held a role is reached by any point.staff.edit. The
+        name changes freely.
       security:
         - bearer: []
       parameters:
@@ -1847,7 +1849,9 @@ components:
             $ref: "#/components/schemas/EmployeeRole"
         former:
           type: boolean
-          description: No valid role left, current or to come
+          description: >-
+            Held roles and has no valid role left, current or to come; never
+            true for an employee who has never held a role
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]

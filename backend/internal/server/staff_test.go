@@ -73,21 +73,18 @@ func TestStaffOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&e); err != nil {
 		t.Fatal(err)
 	}
-	if e.Name != "Anna" || e.Account != api.None || len(e.Roles) != 0 || !e.Former {
+	if e.Name != "Anna" || e.Account != api.None || len(e.Roles) != 0 || e.Former {
 		t.Errorf("employee = %+v", e)
 	}
 	if rec := do(http.MethodPut, "/"+e.Id.String(), `{"name":"Anna K."}`); rec.Code != http.StatusOK {
 		t.Errorf("rename: %d %s", rec.Code, rec.Body)
 	}
 
-	// With no role she is a former employee: hidden by default.
+	// Having never held a role she is not former: listed by default.
 	var list []api.Employee
 	rec = do(http.MethodGet, "", "")
-	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK || len(list) != 0 {
-		t.Errorf("list: %d %+v %v, want empty", rec.Code, list, err)
-	}
-	rec = do(http.MethodGet, "?former=true", "")
-	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || len(list) != 1 || list[0].Name != "Anna K." {
-		t.Errorf("list with former: %+v %v", list, err)
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK || len(list) != 1 ||
+		list[0].Name != "Anna K." || list[0].Former {
+		t.Errorf("list: %d %+v %v, want Anna K.", rec.Code, list, err)
 	}
 }

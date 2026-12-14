@@ -63,7 +63,8 @@ type Employee struct {
 	Name    string
 	Account Account
 	Roles   []Role
-	// Former is an employee with no valid role left: none current, none to come.
+	// Former is an employee with no valid role left: they held roles and none is current or to
+	// come. An employee who has never held a role is not former.
 	Former bool
 }
 
@@ -105,10 +106,13 @@ func scopeOf(s *access.Subject, org, point access.Right) (scope, access.Grant, e
 	return scope{all: all, points: points}, g, nil
 }
 
-// reaches says whether the scope reaches an employee with these roles, at any time: an
-// organisation role reaches every point, a point role its points.
+// reaches says whether the scope reaches an employee with these roles, at any time, ended ones
+// included: an organisation role reaches every point, a point role its points. An employee who
+// has never held a role is reached by every point scope, so whoever created them can give the
+// first role; once they hold one, only the scopes of their roles reach them.
+// See docs/operations/access/employees.md#rules.
 func (sc scope) reaches(roles []Role) bool {
-	if sc.everybody {
+	if sc.everybody || len(roles) == 0 {
 		return true
 	}
 	for _, r := range roles {
@@ -169,7 +173,7 @@ func load(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, now
 				emp.Roles = append(emp.Roles, r)
 			}
 		}
-		emp.Former = len(emp.Roles) == 0
+		emp.Former = len(ever[e.ID]) > 0 && len(emp.Roles) == 0
 		out = append(out, emp)
 	}
 	return out, ever, nil
@@ -244,7 +248,7 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, name st
 		change.Target("employees", id)
 		change.Created("employees", id, audit.Fields{"org_id": s.OrgID, "display_name": name,
 			"created_by": s.UserID})
-		created = Employee{ID: id, Name: name, Account: AccountNone, Roles: []Role{}, Former: true}
+		created = Employee{ID: id, Name: name, Account: AccountNone, Roles: []Role{}}
 		return nil
 	})
 	if err != nil {
@@ -254,7 +258,8 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, name st
 }
 
 // Rename changes an employee's name, which changes freely. It needs staff.edit in a scope the
-// employee's roles reach, and is recorded. An employee outside it is not found.
+// employee's roles reach — any point scope for an employee who has never held a role — and is
+// recorded. An employee outside it is not found.
 func Rename(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID, name string,
 	now time.Time) (Employee, error) {
 	sc, g, err := scopeOf(s, access.OrgStaffEdit, access.PointStaffEdit)

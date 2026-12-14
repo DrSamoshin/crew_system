@@ -86,9 +86,43 @@ test("the list shows name, created, status and employees, with a search; Open en
       params: { query: { search: "Bak" } },
     });
   });
-  // Without orgs.edit nothing can be changed.
+  // Without orgs.edit the invitations answer 404 and nothing can be changed.
+  await waitFor(() => {
+    expect(get).toHaveBeenCalledWith("/v1/platform/registration-invitations");
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByRole("button", { name: "Deactivate" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reactivate" })).toBeNull();
   expect(screen.queryByText("Registration invitations")).toBeNull();
+});
+
+test("the page is shown only to a platform role", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({});
+
+  renderAt("/platform");
+
+  await screen.findByText(/for the platform's administrators/);
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByText(/Something went wrong/)).toBeNull();
+});
+
+test("a failed reactivation says so", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/platform/organisations": [bakery],
+    "/v1/platform/registration-invitations": [],
+  });
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: undefined,
+    error: { error: "failed" },
+    response: new Response(null, { status: 500 }),
+  })) as never);
+
+  renderAt("/platform");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Reactivate" }));
+  await screen.findByRole("alert");
 });
 
 test("deactivating is confirmed by typing the organisation's name; reactivating is there", async () => {
@@ -138,7 +172,12 @@ test("registration invitations: create shows the link and code, the list has sta
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({
     "/v1/platform/organisations": [coffee],
-    "/v1/platform/registration-invitations": [valid, used],
+    "/v1/platform/registration-invitations": [
+      valid,
+      used,
+      { ...valid, id: "i4", code: "EXPIRED001", status: "expired" },
+      { ...valid, id: "i5", code: "REVOKED001", status: "revoked" },
+    ],
   });
   const post = stubPost();
 
@@ -152,6 +191,14 @@ test("registration invitations: create shows the link and code, the list has sta
       .getAttribute("href"),
   ).toBe("/orgs/o1");
   expect(within(usedRow).queryByRole("button", { name: "Revoke" })).toBeNull();
+  for (const [code, status] of [
+    ["EXPIRED001", /expired/],
+    ["REVOKED001", /revoked/],
+  ] as const) {
+    const row = screen.getByRole("listitem", { name: code });
+    expect(row.textContent).toMatch(status);
+    expect(within(row).queryByRole("button", { name: "Revoke" })).toBeNull();
+  }
 
   fireEvent.click(
     within(screen.getByRole("listitem", { name: "K7Q2M9XW4H" })).getByRole(

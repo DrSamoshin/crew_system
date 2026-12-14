@@ -19,20 +19,25 @@ function date(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+/** The platform's organisations, or null without a platform role that sees them. */
 function usePlatformOrganisations(enabled: boolean, search: string) {
   return useQuery({
     queryKey: ["platform", "organisations", search],
     enabled,
     // While a search is typed the previous list stays.
     placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const { data } = await client.GET("/v1/platform/organisations", {
-        params: { query: search === "" ? {} : { search } },
-      });
-      if (data === undefined) {
-        throw new Error("organisations request failed");
+    queryFn: async (): Promise<Organisation[] | null> => {
+      const { data, response } = await client.GET(
+        "/v1/platform/organisations",
+        { params: { query: search === "" ? {} : { search } } },
+      );
+      if (data !== undefined) {
+        return data;
       }
-      return data;
+      if (response.status === 404) {
+        return null;
+      }
+      throw new Error("organisations request failed");
     },
   });
 }
@@ -83,24 +88,34 @@ function ChangeStatus({ org }: { org: Organisation }) {
         throw new Error("status change failed");
       }
     },
-    onSettled: async () => {
+    onSuccess: () => {
       setConfirming(false);
       setTyped("");
+    },
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: ["platform"] });
       await queryClient.invalidateQueries({ queryKey: ["me"] });
     },
   });
 
+  const failed = change.isError && (
+    <p className="text-sm" role="alert">
+      Something went wrong. Try again.
+    </p>
+  );
   if (!org.active) {
     return (
-      <button
-        className="text-sm underline"
-        disabled={change.isPending}
-        type="button"
-        onClick={() => change.mutate("reactivate")}
-      >
-        Reactivate
-      </button>
+      <>
+        <button
+          className="text-sm underline"
+          disabled={change.isPending}
+          type="button"
+          onClick={() => change.mutate("reactivate")}
+        >
+          Reactivate
+        </button>
+        {failed}
+      </>
     );
   }
   if (!confirming) {
@@ -153,7 +168,7 @@ function ChangeStatus({ org }: { org: Organisation }) {
           Cancel
         </button>
       </div>
-      {change.isError && <p className="text-sm">Something went wrong.</p>}
+      {failed}
     </form>
   );
 }
@@ -295,8 +310,26 @@ function Invitations({ list }: { list: Invitation[] }) {
  */
 export function Platform() {
   const session = useSession();
-  const invitations = useInvitations(session.data === true);
+  const signedIn = session.data === true;
+  const organisations = usePlatformOrganisations(signedIn, "");
+  const invitations = useInvitations(signedIn);
   const list = invitations.data ?? null;
+  let body;
+  if (organisations.data === null) {
+    body = <p>This page is for the platform's administrators.</p>;
+  } else if (organisations.isError) {
+    body = <p>Something went wrong.</p>;
+  } else if (organisations.data === undefined) {
+    body = <p className="text-sm text-gray-500">Loading…</p>;
+  } else {
+    body = (
+      <>
+        <Organisations edit={list !== null} />
+        {invitations.isError && <p>Something went wrong.</p>}
+        {list !== null && <Invitations list={list} />}
+      </>
+    );
+  }
   return (
     <SignedIn>
       <TopBar>
@@ -306,8 +339,7 @@ export function Platform() {
       </TopBar>
       <main className="mx-auto flex max-w-2xl flex-col gap-8 p-6">
         <h1 className="text-xl font-semibold">Platform</h1>
-        <Organisations edit={list !== null} />
-        {list !== null && <Invitations list={list} />}
+        {body}
       </main>
     </SignedIn>
   );

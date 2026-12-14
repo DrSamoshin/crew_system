@@ -4,6 +4,7 @@ import { App } from "./App";
 import { OrgFrame, OrgLanding } from "./components/Frame";
 import { Home } from "./pages/Home";
 import { Orgs } from "./pages/Orgs";
+import { Platform } from "./pages/Platform";
 import { Register } from "./pages/Register";
 import { SignIn } from "./pages/SignIn";
 
@@ -29,6 +30,7 @@ export function routes(flags: Flags): RouteObject[] {
     pages.push(
       { path: "/register/:code", element: <Register /> },
       { path: "/orgs", element: <Orgs /> },
+      { path: "/platform", element: <Platform /> },
       {
         path: "/orgs/:orgId",
         element: <OrgFrame />,

@@ -103,7 +103,7 @@ func (s *Server) CreatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
 		return
 	}
-	if body.OpensOn.Time.IsZero() {
+	if body.OpensOn.IsZero() {
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: "a point needs its opening date"})
 		return
 	}

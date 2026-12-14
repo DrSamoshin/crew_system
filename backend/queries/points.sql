@@ -39,3 +39,41 @@ RETURNING id;
 INSERT INTO point_hours (id, point_id, hours, starts_on, created_by, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @hours, @starts_on, @created_by, @now, @now)
 RETURNING id;
+
+-- name: LockPoint :one
+-- The point of the organisation, locked until the transaction ends, so changes to it run one at
+-- a time.
+SELECT id, name, timezone, address, opens_on, closes_on
+FROM points WHERE org_id = @org_id AND id = @id FOR UPDATE;
+
+-- name: GetPoint :one
+SELECT id, name, timezone, address, opens_on, closes_on
+FROM points WHERE org_id = @org_id AND id = @id;
+
+-- name: OtherPointNameTaken :one
+-- Whether a point of the organisation other than this one has the name, whatever its case.
+SELECT EXISTS (
+  SELECT 1 FROM points
+  WHERE org_id = @org_id AND id <> @id AND LOWER(name) = LOWER(@name::text)
+);
+
+-- name: UpdatePoint :exec
+UPDATE points
+SET name = @name, address = @address, timezone = @timezone, opens_on = @opens_on, updated_at = @now
+WHERE id = @id;
+
+-- name: ClosePoint :exec
+UPDATE points SET closes_on = @closes_on, updated_at = @now WHERE id = @id;
+
+-- name: PointHoursHistory :many
+-- Every hours row of the point, the latest first.
+SELECT id, hours, starts_on FROM point_hours WHERE point_id = $1 ORDER BY starts_on DESC;
+
+-- name: ReplacePointHours :exec
+UPDATE point_hours SET hours = @hours, updated_at = @now WHERE id = @id;
+
+-- name: MovePointHours :exec
+UPDATE point_hours SET starts_on = @starts_on, updated_at = @now WHERE id = @id;
+
+-- name: DeletePointHours :exec
+DELETE FROM point_hours WHERE id = $1;

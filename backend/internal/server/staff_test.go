@@ -75,7 +75,7 @@ func TestStaffOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&e); err != nil {
 		t.Fatal(err)
 	}
-	if e.Name != "Anna" || e.Account != api.None || len(e.Roles) != 0 || e.Former {
+	if e.Name != "Anna" || e.Account != api.EmployeeAccountNone || len(e.Roles) != 0 || e.Former {
 		t.Errorf("employee = %+v", e)
 	}
 	if rec := do(http.MethodPut, "/"+e.Id.String(), `{"name":"Anna K."}`); rec.Code != http.StatusOK {

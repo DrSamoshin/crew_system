@@ -25,7 +25,9 @@ type Orgs struct {
 	PublicURL       string
 	Tokens          *token.Signer
 	RegistrationTTL time.Duration
-	Now             func() time.Time
+	// InvitationTTL is how long an employee's invitation is valid; zero for the default.
+	InvitationTTL time.Duration
+	Now           func() time.Time
 }
 
 // WithOrgs turns the organisation endpoints on; without it they answer 404. It is given only

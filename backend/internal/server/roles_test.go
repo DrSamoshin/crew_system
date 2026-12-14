@@ -27,6 +27,8 @@ func TestRolesAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodPost, base, strings.NewReader(`{"name":"A","level":"org","rights":[]}`)),
 		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001",
 			strings.NewReader(`{"name":"A","rights":[]}`)),
+		httptest.NewRequest(http.MethodDelete, base+"/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+rolesOrgID+"/rights", nil),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -102,5 +104,63 @@ func TestRolesOverHTTP(t *testing.T) {
 	}
 	if len(list) != 1 || list[0].Name != "Barista" || len(list[0].Rights) != 1 || list[0].Rights[0] != "point.shifts.view" {
 		t.Errorf("roles = %+v", list)
+	}
+}
+
+func TestRightsCatalogueAndRemovingOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + rolesOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+rolesOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	rec := do(http.MethodGet, "/rights", "")
+	var features []api.RightsFeature
+	if err := json.NewDecoder(rec.Body).Decode(&features); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("catalogue: %d %v", rec.Code, err)
+	}
+	levels := map[api.RightsFeatureLevel]int{}
+	for _, f := range features {
+		levels[f.Level]++
+		if strings.HasPrefix(f.Rights[0], "platform.") {
+			t.Errorf("a platform feature is offered: %+v", f)
+		}
+	}
+	if levels[api.RightsFeatureLevelOrg] != 7 || levels[api.RightsFeatureLevelPoint] != 3 ||
+		features[0].Level != api.RightsFeatureLevelOrg {
+		t.Errorf("features = %+v, want 7 organisation features, then 3 point features", features)
+	}
+
+	rec = do(http.MethodPost, "/roles", `{"name":"Barista","level":"point","rights":["point.shifts.view"]}`)
+	var created api.Role
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %v", rec.Code, err)
+	}
+	rec = do(http.MethodDelete, "/roles/"+created.Id.String(), "")
+	var removal api.RoleRemoval
+	if err := json.NewDecoder(rec.Body).Decode(&removal); err != nil || rec.Code != http.StatusOK ||
+		removal.Outcome != api.Deleted {
+		t.Errorf("remove a role never held: %d %+v %v, want deleted", rec.Code, removal, err)
+	}
+	if rec := do(http.MethodDelete, "/roles/"+created.Id.String(), ""); rec.Code != http.StatusNotFound {
+		t.Errorf("remove it again: %d, want 404", rec.Code)
 	}
 }

@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import "./index.css";
-import { ORGS, PLATFORM_ADMIN, SIGN_IN } from "./lib/feature";
+import { ORGS, PLATFORM_ADMIN, POINTS, SIGN_IN } from "./lib/feature";
 import { installSession } from "./lib/session";
 import { routes } from "./routes";
 
@@ -17,7 +17,12 @@ if (SIGN_IN) {
 }
 
 const router = createBrowserRouter(
-  routes({ signIn: SIGN_IN, orgs: ORGS, platformAdmin: PLATFORM_ADMIN }),
+  routes({
+    signIn: SIGN_IN,
+    orgs: ORGS,
+    platformAdmin: PLATFORM_ADMIN,
+    points: POINTS,
+  }),
 );
 
 const root = document.getElementById("root");

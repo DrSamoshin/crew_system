@@ -13,3 +13,7 @@ export const ORGS = true;
 // platform_admin: administrators appointing and removing other administrators, and reading the
 // audit log of every organisation. Story #93. Declared false 2026-12-14; released 2026-12-14 (#99).
 export const PLATFORM_ADMIN = true;
+
+// points: an organisation's points with a timezone, an opening date, opening hours with a history,
+// and closing them. Story #100. Declared false 2026-12-14.
+export const POINTS = false;

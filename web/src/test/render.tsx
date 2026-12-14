@@ -9,7 +9,12 @@ import { routes } from "../routes";
 /** Renders the pages at `path` with every released or tested feature turned on; returns the router. */
 export function renderAt(path: string) {
   const router = createMemoryRouter(
-    routes({ signIn: true, orgs: true, platformAdmin: true }),
+    routes({
+      signIn: true,
+      orgs: true,
+      platformAdmin: true,
+      points: true,
+    }),
     {
       initialEntries: [path],
     },

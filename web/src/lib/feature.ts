@@ -23,5 +23,5 @@ export const POINTS = true;
 export const SETTINGS = true;
 
 // roles: an organisation's roles assembled from rights with default pay; Owner is fixed; roles with
-// a history are archived. Story #112. Declared false 2026-12-14.
-export const ROLES = false;
+// a history are archived. Story #112. Declared false 2026-12-14; released 2026-12-14 (#117).
+export const ROLES = true;

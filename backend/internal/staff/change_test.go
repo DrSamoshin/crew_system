@@ -187,9 +187,6 @@ func TestDismissingEndsEveryValidRole(t *testing.T) {
 		Change{From: date(2026, 12, 1), Pay: &Pay{HourlyRate: "14"}}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := Dismiss(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), date(2026, 11, 15), now); !errors.Is(err, ErrLaterRole) {
-		t.Errorf("before a role that starts later: error %v, want %v", err, ErrLaterRole)
-	}
 	if err := Dismiss(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), date(2026, 12, 20), now); err != nil {
 		t.Fatalf("Dismiss: %v", err)
 	}
@@ -201,6 +198,35 @@ func TestDismissingEndsEveryValidRole(t *testing.T) {
 	}
 	if err := Dismiss(ctx, pool, subject(t, pool, uPoint), uuid(t, lead), date(2026, 12, 20), now); !errors.Is(err, ErrOwnEmployee) {
 		t.Errorf("oneself: error %v, want %v", err, ErrOwnEmployee)
+	}
+}
+
+func TestDismissingBeforeALaterRowDeletesIt(t *testing.T) {
+	pool := changeFixture(t)
+	ctx := context.Background()
+	grantAdmin(t, pool, "point.payroll.edit")
+	old, _, _ := rowOf(t, pool, anna, date(2026, 1, 1))
+	later, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), old,
+		Change{From: date(2026, 12, 1), Pay: &Pay{HourlyRate: "14"}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Dismiss(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), date(2026, 11, 15), now); err != nil {
+		t.Fatalf("Dismiss before a later row: %v", err)
+	}
+	if _, ends, _ := rowOf(t, pool, anna, date(2026, 1, 1)); !ends.Valid || !ends.Time.Equal(date(2026, 11, 15)) {
+		t.Errorf("the current row ends %v, want 2026-11-15", ends)
+	}
+	var rows, points int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM employee_roles WHERE id = $1`, later.ID).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM employee_role_points WHERE employee_role_id = $1`,
+		later.ID).Scan(&points); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 || points != 0 {
+		t.Errorf("the later row: %d rows and %d points left, want none", rows, points)
 	}
 }
 

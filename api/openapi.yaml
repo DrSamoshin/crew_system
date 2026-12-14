@@ -853,7 +853,8 @@ paths:
       description: >-
         Every role still valid after the day ends on it; once it passes the
         employee is a former one, and their history, shifts and pay stay. A
-        role starting after the day is refused: end it first or move the day.
+        role starting after the day never started: it is deleted with its
+        points and schedule in the same operation and audit record.
         The writer holds staff.edit and every right of each role in its scope,
         on an employee the scope reaches who is not their own. An organisation
         always keeps an employee holding Owner with a user linked.
@@ -893,8 +894,7 @@ paths:
             scope reaching the employee, or the feature is not released
         "409":
           description: >-
-            A role starts after the day, or no employee with a linked user would
-            hold Owner
+            No employee with a linked user would hold Owner
           content:
             application/json:
               schema:

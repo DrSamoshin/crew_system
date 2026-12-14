@@ -31,8 +31,6 @@ var (
 	ErrEndDate = errors.New("staff: a role ends on or after its first day")
 	// ErrNothingChanged is returned for a change that gives no points, pay or schedule.
 	ErrNothingChanged = errors.New("staff: a change gives new points, pay or a schedule")
-	// ErrLaterRole is returned when dismissing on a day before a role that starts after it.
-	ErrLaterRole = errors.New("staff: the employee holds a role that starts after the date; end it or move the date")
 	// ErrLastOwner is returned when no employee with a linked user would hold Owner any longer.
 	ErrLastOwner = errors.New("staff: an organisation always keeps an employee holding Owner with a user linked")
 )
@@ -169,6 +167,42 @@ func endRow(ctx context.Context, q *db.Queries, change *audit.Change, h held, on
 		return fmt.Errorf("staff: end the role: %w", err)
 	}
 	return change.Updated("employee_roles", h.ID, before, audit.Fields{"ends_on": on.Format(time.DateOnly)})
+}
+
+// deleteRow removes a row that never started, with its points and schedule, and names each
+// in the change. See docs/operations/access/memberships.md#employee_roles.
+func deleteRow(ctx context.Context, q *db.Queries, change *audit.Change, h held, employeeID pgtype.UUID) error {
+	points, err := q.DeleteEmployeeRolePoints(ctx, h.ID)
+	if err != nil {
+		return fmt.Errorf("staff: delete the role's points: %w", err)
+	}
+	for _, p := range points {
+		change.Deleted("employee_role_points", p.ID, audit.Fields{"employee_role_id": h.ID, "point_id": p.PointID})
+	}
+	days, err := q.DeleteEmployeeRoleSchedules(ctx, h.ID)
+	if err != nil {
+		return fmt.Errorf("staff: delete the schedule: %w", err)
+	}
+	for _, d := range days {
+		change.Deleted("employee_role_schedules", d.ID, audit.Fields{"employee_role_id": h.ID,
+			"weekday": d.Weekday, "starts_at": d.StartsAt, "ends_at": d.EndsAt})
+	}
+	if err := q.DeleteEmployeeRole(ctx, h.ID); err != nil {
+		return fmt.Errorf("staff: delete the role: %w", err)
+	}
+	before := audit.Fields{"employee_id": employeeID, "role_id": h.RoleID,
+		"starts_on": h.StartsOn.Time.Format(time.DateOnly), "ends_on": nil}
+	if h.EndsOn.Valid {
+		before["ends_on"] = h.EndsOn.Time.Format(time.DateOnly)
+	}
+	if h.Salary != "" {
+		before["salary"] = h.Salary
+	}
+	if h.HourlyRate != "" {
+		before["hourly_rate"] = h.HourlyRate
+	}
+	change.Deleted("employee_roles", h.ID, before)
+	return nil
 }
 
 // ChangeRole changes a role from a day: the row ends the day before and a new row opens with
@@ -330,9 +364,11 @@ func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 }
 
 // Dismiss ends every role of the employee still valid after the day on that day; once it passes
-// the employee is a former one, and their history stays. A role starting after the day is
-// refused: it is ended first or the day moved. The writer holds staff.edit and every right of
-// each role in its scope; an organisation keeps an employee holding Owner with a user linked.
+// the employee is a former one, and their history stays. A row starting after the day never
+// started and has no history: it is deleted with its points and schedule in the same operation
+// and record, so the dismissal always ends the employee's roles. The writer holds staff.edit and
+// every right of each role in its scope; an organisation keeps an employee holding Owner with a
+// user linked.
 // See docs/web/staff.md#an-employees-card.
 func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID, on time.Time,
 	now time.Time) error {
@@ -355,13 +391,14 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 				if h.EndsOn.Valid && !h.EndsOn.Time.After(on) {
 					continue
 				}
-				if h.StartsOn.Time.After(on) {
-					return ErrLaterRole
-				}
 				if err := chk.assigner(ctx, q, h.RoleID, h.Level, targets(s, h.Level, h.points)); err != nil {
 					return err
 				}
-				if err := endRow(ctx, q, change, h, on, now); err != nil {
+				if h.StartsOn.Time.After(on) {
+					if err := deleteRow(ctx, q, change, h, employeeID); err != nil {
+						return err
+					}
+				} else if err := endRow(ctx, q, change, h, on, now); err != nil {
 					return err
 				}
 				endedOwner = endedOwner || h.IsOwner

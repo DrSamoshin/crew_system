@@ -101,3 +101,16 @@ JOIN employee_roles er ON er.employee_id = e.id
 JOIN roles r ON r.id = er.role_id
 WHERE e.org_id = @org_id AND e.user_id IS NOT NULL AND r.is_owner AND er.starts_on <= @day
   AND er.ends_on IS NULL;
+
+-- name: DeleteEmployeeRolePoints :many
+-- The points of a row that never started, removed with it when the employee is dismissed before it.
+DELETE FROM employee_role_points WHERE employee_role_id = $1 RETURNING id, point_id;
+
+-- name: DeleteEmployeeRoleSchedules :many
+-- The schedule of a row that never started, removed with it; times as HH:MM.
+DELETE FROM employee_role_schedules WHERE employee_role_id = $1
+RETURNING id, weekday, to_char(starts_at, 'HH24:MI')::text AS starts_at, to_char(ends_at, 'HH24:MI')::text AS ends_at;
+
+-- name: DeleteEmployeeRole :exec
+-- A row that never started: it has no history, so dismissing before it removes it.
+DELETE FROM employee_roles WHERE id = $1;

@@ -1,0 +1,306 @@
+package staff
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/roles"
+)
+
+// ActionGiveEmployeeRole is the operationId of giving a role, recorded as its action.
+const ActionGiveEmployeeRole = "giveEmployeeRole"
+
+// Errors of giving a role. The server answers the first group 400, the second 403, the third 409.
+var (
+	// ErrPoints is returned when a point role has no point, an org role has some, or a point is
+	// not the organisation's.
+	ErrPoints = errors.New("staff: a point role is held at one or more points of the organisation, an org role at none")
+	// ErrPay is returned for a malformed amount.
+	ErrPay = errors.New("staff: a pay is an amount of up to 8 digits and 2 decimals")
+	// ErrSchedule is returned when a salary has no schedule day, a schedule comes without a
+	// salary, or a day is malformed or repeated.
+	ErrSchedule = errors.New("staff: a salary needs at least one schedule day, one per weekday, and a schedule needs a salary")
+
+	// ErrOwnEmployee is returned when the giver gives their own employee a role.
+	ErrOwnEmployee = errors.New("staff: nobody gives a role to their own employee")
+	// ErrNotHeld is returned when the giver does not hold every right of the role in the scope.
+	ErrNotHeld = errors.New("staff: a role is given only by someone holding every right of it in the scope")
+	// ErrPayRight is returned when pay differs from the role's defaults without payroll.edit.
+	ErrPayRight = errors.New("staff: pay different from the role's defaults needs payroll.edit")
+
+	// ErrArchived is returned for an archived role: it is no longer given.
+	ErrArchived = errors.New("staff: an archived role is not given")
+	// ErrOverlap is returned when the employee already holds the role in an overlapping period.
+	ErrOverlap = errors.New("staff: the employee already holds the role in an overlapping period")
+)
+
+// Pay is an employee's pay under a role; an empty amount is none.
+type Pay struct {
+	Salary     string
+	HourlyRate string
+}
+
+// ScheduleDay is a weekday of a salary's schedule: 1 Monday to 7 Sunday, times HH:MM.
+type ScheduleDay struct {
+	Weekday  int
+	StartsAt string
+	EndsAt   string
+}
+
+// Assignment is a role to give: from a day, at points for a point role, with pay — nil for the
+// role's defaults — and, for a salary, a schedule.
+type Assignment struct {
+	RoleID   pgtype.UUID
+	StartsOn time.Time
+	Points   []pgtype.UUID
+	Pay      *Pay
+	Schedule []ScheduleDay
+}
+
+var clock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// normalPay checks each amount and writes it as the database keeps it.
+func normalPay(p Pay) (Pay, error) {
+	for _, a := range []*string{&p.Salary, &p.HourlyRate} {
+		if *a == "" {
+			continue
+		}
+		v, ok := roles.Amount(*a)
+		if !ok {
+			return Pay{}, ErrPay
+		}
+		*a = v
+	}
+	return p, nil
+}
+
+func checkSchedule(days []ScheduleDay, salaried bool) error {
+	if salaried != (len(days) > 0) {
+		return ErrSchedule
+	}
+	seen := map[int]bool{}
+	for _, d := range days {
+		if d.Weekday < 1 || d.Weekday > 7 || seen[d.Weekday] || !clock.MatchString(d.StartsAt) ||
+			!clock.MatchString(d.EndsAt) {
+			return ErrSchedule
+		}
+		seen[d.Weekday] = true
+	}
+	return nil
+}
+
+// targets are the resources a role is given on: the organisation for an org role, every listed
+// point for a point role.
+func targets(s *access.Subject, level string, points []pgtype.UUID) []access.Resource {
+	if level == levelOrg {
+		return []access.Resource{access.OrgResource{ID: s.OrgID}}
+	}
+	out := make([]access.Resource, 0, len(points))
+	for _, p := range points {
+		out = append(out, access.PointResource{ID: p, OrgID: s.OrgID})
+	}
+	return out
+}
+
+// holds says whether the subject holds the right on every target.
+func holds(s *access.Subject, right access.Right, on []access.Resource) bool {
+	for _, t := range on {
+		if _, err := s.Can(right, t); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// staffEdit checks staff.edit in the scope: org.staff.edit for an org role, and for a point role
+// point.staff.edit at every listed point or org.staff.edit, which reaches every point.
+func staffEdit(s *access.Subject, level string, on []access.Resource) bool {
+	if holds(s, access.OrgStaffEdit, []access.Resource{access.OrgResource{ID: s.OrgID}}) {
+		return true
+	}
+	return level != levelOrg && holds(s, access.PointStaffEdit, on)
+}
+
+// payrollEdit checks payroll.edit in the scope: org.payroll.edit for an org role,
+// point.payroll.edit at every listed point for a point role.
+func payrollEdit(s *access.Subject, level string, on []access.Resource) bool {
+	right := access.PointPayrollEdit
+	if level == levelOrg {
+		right = access.OrgPayrollEdit
+	}
+	return holds(s, right, on)
+}
+
+func overlap(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23P01"
+}
+
+// GiveRole gives an employee a role from a day, which may lie in the past. The giver holds
+// staff.edit and every right of the role in the scope, on an employee the scope reaches who is
+// not their own; pay starts as the role's defaults, and different pay needs payroll.edit. A point
+// role is held at one or more points of the organisation, an org role at none; a salary has a
+// schedule of at least one day, and a schedule exists only for a salary. The same role twice in
+// overlapping periods is refused. It is recorded.
+// See docs/operations/access/memberships.md#employee_roles.
+func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID, a Assignment,
+	now time.Time) (Role, error) {
+	// Somebody without staff.edit anywhere learns nothing about the employee.
+	// Its grant says, as for creating an employee, whether only a platform role gives staff.edit.
+	sc, grant, err := scopeOf(s, access.OrgStaffEdit, access.PointStaffEdit)
+	if err != nil {
+		return Role{}, err
+	}
+	if s.EmployeeID.Valid && s.EmployeeID == employeeID {
+		return Role{}, ErrOwnEmployee
+	}
+	slices.SortFunc(a.Points, func(x, y pgtype.UUID) int { return slices.Compare(x.Bytes[:], y.Bytes[:]) })
+	a.Points = slices.Compact(a.Points)
+	if a.Pay != nil {
+		p, err := normalPay(*a.Pay)
+		if err != nil {
+			return Role{}, err
+		}
+		a.Pay = &p
+	}
+
+	request := map[string]any{"employee_id": employeeID, "role_id": a.RoleID,
+		"starts_on": a.StartsOn.Format(time.DateOnly), "points": a.Points}
+	if a.Pay != nil {
+		request["pay"] = map[string]any{"salary": a.Pay.Salary, "hourly_rate": a.Pay.HourlyRate}
+	}
+	if len(a.Schedule) > 0 {
+		request["schedule"] = a.Schedule
+	}
+	var given Role
+	op := audit.Operation{Action: ActionGiveEmployeeRole, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(grant),
+		Request: request}
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := q.LockEmployee(ctx, db.LockEmployeeParams{OrgID: s.OrgID, ID: employeeID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return access.ErrNotFound
+			}
+			return fmt.Errorf("staff: find the employee: %w", err)
+		}
+		_, ever, err := load(ctx, q, s.OrgID, employeeID, now)
+		if err != nil {
+			return err
+		}
+		if !sc.reaches(ever[employeeID]) {
+			return access.ErrNotFound
+		}
+		role, err := q.OrgRoleForUpdate(ctx, db.OrgRoleForUpdateParams{ID: a.RoleID, OrgID: s.OrgID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("staff: find the role: %w", err)
+		}
+		if role.Level != levelOrg && role.Level != "point" {
+			return access.ErrNotFound
+		}
+		if role.Archived {
+			return ErrArchived
+		}
+		if (role.Level == levelOrg) != (len(a.Points) == 0) {
+			return ErrPoints
+		}
+		if len(a.Points) > 0 {
+			found, err := q.PointsOfOrganisation(ctx, db.PointsOfOrganisationParams{OrgID: s.OrgID, Ids: a.Points})
+			if err != nil {
+				return fmt.Errorf("staff: find the points: %w", err)
+			}
+			if len(found) != len(a.Points) {
+				return ErrPoints
+			}
+		}
+
+		on := targets(s, role.Level, a.Points)
+		if !staffEdit(s, role.Level, on) {
+			return ErrNotHeld
+		}
+		rights, err := q.RightsOfRoles(ctx, []pgtype.UUID{role.ID})
+		if err != nil {
+			return fmt.Errorf("staff: read the role's rights: %w", err)
+		}
+		for _, r := range rights {
+			if !holds(s, access.Right(r.Right), on) {
+				return ErrNotHeld
+			}
+		}
+
+		defaults := Pay{Salary: role.DefaultSalary, HourlyRate: role.DefaultHourlyRate}
+		pay := defaults
+		if a.Pay != nil {
+			pay = *a.Pay
+			if pay != defaults && !payrollEdit(s, role.Level, on) {
+				return ErrPayRight
+			}
+		}
+		if err := checkSchedule(a.Schedule, pay.Salary != ""); err != nil {
+			return err
+		}
+
+		at := pgtype.Timestamptz{Time: now, Valid: true}
+		id, err := q.InsertEmployeeRole(ctx, db.InsertEmployeeRoleParams{EmployeeID: employeeID, RoleID: role.ID,
+			Salary:     pgtype.Text{String: pay.Salary, Valid: pay.Salary != ""},
+			HourlyRate: pgtype.Text{String: pay.HourlyRate, Valid: pay.HourlyRate != ""},
+			StartsOn:   pgtype.Date{Time: a.StartsOn, Valid: true}, CreatedBy: s.UserID, Now: at})
+		if overlap(err) {
+			return ErrOverlap
+		}
+		if err != nil {
+			return fmt.Errorf("staff: give the role: %w", err)
+		}
+		change.Target("employee_roles", id)
+		fields := audit.Fields{"employee_id": employeeID, "role_id": role.ID,
+			"starts_on": a.StartsOn.Format(time.DateOnly), "created_by": s.UserID}
+		if pay.Salary != "" {
+			fields["salary"] = pay.Salary
+		}
+		if pay.HourlyRate != "" {
+			fields["hourly_rate"] = pay.HourlyRate
+		}
+		change.Created("employee_roles", id, fields)
+		for _, p := range a.Points {
+			pid, err := q.InsertEmployeeRolePoint(ctx, db.InsertEmployeeRolePointParams{EmployeeRoleID: id,
+				PointID: p, Now: at})
+			if err != nil {
+				return fmt.Errorf("staff: give the role at a point: %w", err)
+			}
+			change.Created("employee_role_points", pid, audit.Fields{"employee_role_id": id, "point_id": p})
+		}
+		for _, d := range a.Schedule {
+			weekday := int16(d.Weekday) //nolint:gosec // checked to be 1 to 7
+			sid, err := q.InsertEmployeeRoleSchedule(ctx, db.InsertEmployeeRoleScheduleParams{EmployeeRoleID: id,
+				Weekday: weekday, StartsAt: d.StartsAt, EndsAt: d.EndsAt, Now: at})
+			if err != nil {
+				return fmt.Errorf("staff: write the schedule: %w", err)
+			}
+			change.Created("employee_role_schedules", sid, audit.Fields{"employee_role_id": id,
+				"weekday": d.Weekday, "starts_at": d.StartsAt, "ends_at": d.EndsAt})
+		}
+		given = Role{ID: id, RoleID: role.ID, Name: role.Name, Level: role.Level, StartsOn: a.StartsOn,
+			Points: a.Points}
+		if given.Points == nil {
+			given.Points = []pgtype.UUID{}
+		}
+		return nil
+	})
+	if err != nil {
+		return Role{}, err
+	}
+	return given, nil
+}

@@ -668,6 +668,70 @@ paths:
           description: >-
             Not found — no such employee in a scope the user may change, or the
             feature is not released
+  /v1/orgs/{org_id}/staff/{employee_id}/roles:
+    post:
+      operationId: giveEmployeeRole
+      summary: Gives an employee a role from a day
+      description: >-
+        Needs staff.edit in the scope — the organisation for an org role,
+        every listed point for a point role (org.staff.edit reaches every
+        point) — and every right of the role in that scope, on an employee the
+        scope reaches who is not the giver's own. The start may lie in the
+        past. A point role needs at least one point of the organisation, an org
+        role none; an archived role is not given. Pay starts as the role's
+        defaults; pay given that differs from them needs payroll.edit in the
+        scope. A role with a salary needs at least one schedule day, and a
+        schedule exists only with a salary. The same role twice in overlapping
+        periods is refused.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewEmployeeRole"
+      responses:
+        "201":
+          description: The role as given
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRole"
+        "400":
+          description: >-
+            The request could not be read; points missing for a point role,
+            given for an org role, or not of the organisation; a pay is
+            malformed; or the schedule is missing for a salary, given without
+            one, or malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >-
+            The employee is the giver's own, the giver does not hold every right
+            of the role in the scope, or different pay without payroll.edit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not found — no such employee or role in the organisation, no
+            staff.edit in a scope reaching the employee, or the feature is not
+            released
+        "409":
+          description: The role is archived, or the employee already holds it in an overlapping period
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -1800,6 +1864,59 @@ components:
           minLength: 1
           maxLength: 100
           description: As the business knows them
+    NewEmployeeRole:
+      type: object
+      required: [role_id, starts_on]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        starts_on:
+          type: string
+          format: date
+          description: May lie in the past
+        points:
+          type: array
+          description: The points of a point role, at least one; none for an org role
+          items:
+            type: string
+            format: uuid
+        pay:
+          $ref: "#/components/schemas/EmployeeRolePay"
+        schedule:
+          type: array
+          description: The weekly days and hours of a salary; at least one day with a salary, none without
+          items:
+            $ref: "#/components/schemas/ScheduleDay"
+    EmployeeRolePay:
+      type: object
+      description: >-
+        The employee's pay under the role. Absent, the role's defaults; given,
+        exactly these, a field left out being none. Pay that differs from the
+        defaults needs payroll.edit
+      properties:
+        salary:
+          $ref: "#/components/schemas/Money"
+        hourly_rate:
+          $ref: "#/components/schemas/Money"
+    ScheduleDay:
+      type: object
+      required: [weekday, starts_at, ends_at]
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: 1 Monday to 7 Sunday
+        starts_at:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          example: "09:00"
+        ends_at:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          description: Earlier than starts_at means past midnight
+          example: "18:00"
     EmployeeRole:
       type: object
       required: [id, role_id, name, level, starts_on, points]

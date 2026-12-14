@@ -130,3 +130,53 @@ func (s *Server) RenameEmployee(w http.ResponseWriter, r *http.Request, orgID ap
 	}
 	writeJSON(w, http.StatusOK, employeeToAPI(renamed))
 }
+
+// GiveEmployeeRole gives an employee a role from a day.
+func (s *Server) GiveEmployeeRole(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId) {
+	subject := s.staffSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.NewEmployeeRole
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		return
+	}
+	a := staff.Assignment{RoleID: pgtype.UUID{Bytes: body.RoleId, Valid: true}, StartsOn: body.StartsOn.Time}
+	if body.Points != nil {
+		for _, p := range *body.Points {
+			a.Points = append(a.Points, pgtype.UUID{Bytes: p, Valid: true})
+		}
+	}
+	if body.Pay != nil {
+		a.Pay = &staff.Pay{}
+		if body.Pay.Salary != nil {
+			a.Pay.Salary = *body.Pay.Salary
+		}
+		if body.Pay.HourlyRate != nil {
+			a.Pay.HourlyRate = *body.Pay.HourlyRate
+		}
+	}
+	if body.Schedule != nil {
+		for _, d := range *body.Schedule {
+			a.Schedule = append(a.Schedule, staff.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt,
+				EndsAt: d.EndsAt})
+		}
+	}
+	given, err := staff.GiveRole(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		a, s.orgs.Now())
+	switch {
+	case err == nil:
+		out := employeeToAPI(staff.Employee{Roles: []staff.Role{given}})
+		writeJSON(w, http.StatusCreated, out.Roles[0])
+	case errors.Is(err, staff.ErrPoints), errors.Is(err, staff.ErrPay), errors.Is(err, staff.ErrSchedule):
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld), errors.Is(err, staff.ErrPayRight):
+		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
+	case errors.Is(err, staff.ErrArchived), errors.Is(err, staff.ErrOverlap):
+		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+	default:
+		fail(w, r, err)
+	}
+}

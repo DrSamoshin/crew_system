@@ -1,6 +1,7 @@
 ---
 name: review
 description: The owner's session. Presents draft tasks story by story and sets status:ready on the owner's explicit yes; then goes through open needs-owner questions and posts the owner's answers. Run locally by the owner, never in the nightly cycle.
+disable-model-invocation: true
 ---
 
 # /review

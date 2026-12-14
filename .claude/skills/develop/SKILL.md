@@ -1,6 +1,6 @@
 ---
 name: develop
-description: Developer. Works through approved tasks one at a time - reads the documentation, writes code and tests, takes the reviewer subagent's notes, opens a pull request, waits for CI and the merge. Runs nothing; CI builds and tests. Use in the nightly cloud run (/cycle) or locally.
+description: Developer. Works through approved tasks one at a time - reads the documentation, writes code and tests, takes the reviewer subagent's notes, opens a pull request, waits for CI and the merge. Runs no checks by hand; the pre-commit hook runs tests without a database, CI the rest. Use in the nightly cloud run (/cycle) or locally.
 ---
 
 # /develop
@@ -10,14 +10,16 @@ Implement approved tasks. Read `CLAUDE.md` first; its rules apply.
 
 ## Principle
 
-**You run no checks.** Exactly three commands are allowed, and nothing else — no build, no tests, no
-linters, no `go build`, `go test`, `go vet`, `npm run`, `tsc` or `docker`:
+**You run no checks by hand.** Exactly three commands are allowed, and nothing else — no build, no
+tests, no linters, no `go build`, `go test`, `go vet`, `npm run`, `tsc` or `docker`:
 
 - `make generate` — the generated interfaces and types you write against; never committed
 - `cd backend && go mod tidy` — after you add or remove a Go dependency
 - `cd web && npm install --ignore-scripts` — after you add or remove a web dependency
 
-CI builds, tests and raises the database once the branch is on GitHub.
+The pre-commit hook runs the tests that need no database at each commit; a failure there is fixed
+like any other before committing again. CI builds, lints and runs the tests with a database once the
+branch is on GitHub.
 
 **You decide what is committed.** The `reviewer` subagent hands you a list of inaccuracies; it informs
 and never blocks.
@@ -98,7 +100,9 @@ git switch -c task/<n>-<short-name> origin/main
 
 ## 5. Review Notes
 
-Call the `reviewer` subagent with the task number. For each note:
+Call the `reviewer` subagent. It has no shell and no GitHub access, so put in its prompt: the task
+issue and its parent story (title and body), the migration plan issue if any, and the diff
+(`git diff origin/main` — committed and uncommitted changes of the branch). For each note:
 
 - **you agree** — fix it;
 - **you disagree** — leave it; the documentation decides, not the reviewer;
@@ -159,7 +163,7 @@ gh api "$R/issues/<n>" --jq '.state'
 
 ## Rules
 
-- Run no checks; only the three commands above. CI runs everything else.
+- Run no checks by hand; only the three commands above. The pre-commit hook and CI run the rest.
 - One task, one branch, one pull request.
 - Never edit `docs/`, never set `status:ready`, never merge.
 

@@ -120,6 +120,11 @@ func TestShiftsArePaidAtTheRateInForceOnTheirDateAndMissedOnesAreZero(t *testing
 	if len(m.Shifts) != 1 || m.Shifts[0].Amount != 12750 || m.Shifts[0].Hours.Cmp(rat("15")) != 0 {
 		t.Errorf("shifts = %+v, want 15 hours, 127.50", m.Shifts)
 	}
+	// A shift under a role with no rate that day is named, not dropped silently.
+	m = Calculate(2026, time.February, rows, []Shift{{Date: feb(3), PointID: "A", RoleID: "baker", Hours: rat("4")}}, nil)
+	if len(m.Unpaid) != 1 || m.Total != 0 {
+		t.Errorf("unpaid = %+v, total %s", m.Unpaid, m.Total)
+	}
 }
 
 func TestRoundingIsHalfUpPerLineAndTheTotalIsTheirSum(t *testing.T) {
@@ -134,17 +139,15 @@ func TestRoundingIsHalfUpPerLineAndTheTotalIsTheirSum(t *testing.T) {
 	if shares[0] != 33334 || shares[1] != 33333 || shares[2] != 33333 {
 		t.Errorf("shares = %v", shares)
 	}
-	// Two salaries of 100 × 1/3 each: 33.33 + 33.33, not the rounded 66.67 of the exact sum.
-	third := []time.Weekday{time.Monday}
-	rows := []Row{
-		{ID: "a", StartsOn: feb(1), Salary: rat("100"), Weekdays: third},
-		{ID: "b", StartsOn: feb(1), Salary: rat("100"), Weekdays: third},
+	// Twenty minutes at each of two points, at 1.00 an hour: 0.33 + 0.33 = 0.66, not the 0.67
+	// the exact sum would round to.
+	rows := []Row{{ID: "r", RoleID: "x", StartsOn: feb(1), HourlyRate: rat("1")}}
+	shifts := []Shift{
+		{Date: feb(2), PointID: "A", RoleID: "x", Hours: rat("1/3")},
+		{Date: feb(2), PointID: "B", RoleID: "x", Hours: rat("1/3")},
 	}
-	absences := []Absence{{ID: "x", StartsOn: feb(2), EndsOn: feb(2)}}
-	m := Calculate(2026, time.February, rows, nil, absences)
-	// 3 of 4 Mondays: 75.00 each.
-	if m.Total != 15000 {
-		t.Errorf("total = %s, want 150.00", m.Total)
+	if m := Calculate(2026, time.February, rows, shifts, nil); m.Total != 66 {
+		t.Errorf("total = %s, want 0.66", m.Total)
 	}
 	if Cents(-150).String() != "-1.50" || Cents(5).String() != "0.05" {
 		t.Errorf("cents written %s, %s", Cents(-150), Cents(5))

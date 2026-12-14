@@ -89,6 +89,10 @@ type Month struct {
 	Shifts   []ShiftsLine
 	Absences []AbsenceLine
 	Total    Cents
+	// Unpaid are shifts whose role has no row with an hourly rate on their date. Writing a shift
+	// checks the rate, so they are data out of line with the rules; they are named, not dropped
+	// silently, and pay nothing until the row is put right.
+	Unpaid []Shift
 }
 
 // HalfUp rounds an exact amount to cents, half away from zero: 0.005 becomes 0.01.
@@ -107,7 +111,7 @@ func HalfUp(x *big.Rat) Cents {
 	return Cents(q.Int64())
 }
 
-// Split divides an amount by weights keeping every cent — the largest remainder: every share is
+// Split divides an amount, never negative, by weights keeping every cent — the largest remainder: every share is
 // rounded down, and the cents still missing go one by one to the shares with the largest
 // remainder, a tie to the earlier share. Shares always add up to the amount rounded half-up.
 func Split(amount *big.Rat, weights []int64) []Cents {
@@ -197,6 +201,8 @@ func salary(r Row, year int, month time.Month, absences []Absence) (SalaryLine, 
 			}
 		}
 	}
+	// A row valid on none of its schedule days this month — or with no schedule, which writing a
+	// salary refuses — has no line.
 	if inside == 0 || line.Of == 0 {
 		return line, false
 	}
@@ -272,6 +278,7 @@ func Calculate(year int, month time.Month, rows []Row, shifts []Shift, absences 
 		}
 		rate := rateOn(rows, s.RoleID, d)
 		if rate == nil {
+			out.Unpaid = append(out.Unpaid, s)
 			continue
 		}
 		if byPoint[s.PointID] == nil {

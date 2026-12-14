@@ -8,9 +8,9 @@ func TestSignInIsOffInProduction(t *testing.T) {
 	}
 }
 
-func TestOrgsIsOffInProduction(t *testing.T) {
-	if Production().Orgs {
-		t.Fatal("Production().Orgs = true, want false until the orgs release task")
+func TestOrgsIsOnInProduction(t *testing.T) {
+	if !Production().Orgs {
+		t.Fatal("Production().Orgs = false, want true since the orgs release task #92")
 	}
 }
 

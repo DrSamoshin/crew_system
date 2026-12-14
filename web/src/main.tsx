@@ -4,7 +4,14 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import "./index.css";
-import { ORGS, PLATFORM_ADMIN, POINTS, SETTINGS, SIGN_IN } from "./lib/feature";
+import {
+  ORGS,
+  PLATFORM_ADMIN,
+  POINTS,
+  ROLES,
+  SETTINGS,
+  SIGN_IN,
+} from "./lib/feature";
 import { installSession } from "./lib/session";
 import { routes } from "./routes";
 
@@ -23,6 +30,7 @@ const router = createBrowserRouter(
     platformAdmin: PLATFORM_ADMIN,
     points: POINTS,
     settings: SETTINGS,
+    roles: ROLES,
   }),
 );
 

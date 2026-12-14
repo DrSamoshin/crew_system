@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Navigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
@@ -67,12 +67,15 @@ function Accept({ code }: { code: string }) {
       }
     },
   });
-  const { mutate, status } = accept;
+  // An invitation is single use: it is sent once, even when an effect runs twice.
+  const sent = useRef(false);
+  const { mutate } = accept;
   useEffect(() => {
-    if (status === "idle") {
+    if (!sent.current) {
+      sent.current = true;
       mutate();
     }
-  }, [mutate, status]);
+  }, [mutate]);
 
   if (accept.data?.kind === "linked") {
     return <Navigate to="/" replace />;

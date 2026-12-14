@@ -96,12 +96,17 @@ test.each([
   expect(screen.queryByRole("link")).toBeNull();
 });
 
-test("an account already another employee is told to use another account", async () => {
+test.each([
+  ["other_employee", /Sign in with another account or ask the manager/],
+  ["expired", /Ask for a new invitation/],
+  ["used", /has been used/],
+  ["linked", /already linked/],
+])("accepting refused as %s says so", async (status, message) => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({ [invitation]: valid });
-  stubAccept(409, { status: "other_employee" });
+  stubAccept(409, { status });
 
   renderAt("/invite/K7Q2M9XW4H");
 
-  await screen.findByText(/Sign in with another account or ask the manager/);
+  await screen.findByText(message);
 });

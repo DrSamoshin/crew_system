@@ -20,9 +20,9 @@ func TestPlatformAdminIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestPointsIsOffInProduction(t *testing.T) {
-	if Production().Points {
-		t.Fatal("Production().Points = true, want false until the points release task")
+func TestPointsIsOnInProduction(t *testing.T) {
+	if !Production().Points {
+		t.Fatal("Production().Points = false, want true since the points release task #106")
 	}
 }
 

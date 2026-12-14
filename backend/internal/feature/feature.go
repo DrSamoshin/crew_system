@@ -25,8 +25,8 @@ const Orgs = true
 const PlatformAdmin = true
 
 // Points is the points flag: points with a timezone, an opening date and opening hours that have a
-// history, and closing them. Story #100. Declared false 2026-12-13.
-const Points = false
+// history, and closing them. Story #100. Declared false 2026-12-13; released 2026-12-14 (#106).
+const Points = true
 
 // Settings is the settings flag: the organisation's name and its vacation norm, changed from a date
 // with a history. Story #107. Declared false 2026-12-13.

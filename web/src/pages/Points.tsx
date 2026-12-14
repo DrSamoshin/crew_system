@@ -52,12 +52,25 @@ function usePoints(orgId: string) {
   });
 }
 
-/** Whether the user holds org.points.edit; the server checks every change. */
-function useCanEdit(orgId: string): boolean {
+/**
+ * Whether the user holds org.points.view and org.points.edit. Without view the screen shows
+ * nothing: the list would carry no status, and the card's hours need it. The server checks every
+ * change.
+ */
+function useRights(orgId: string): { view: boolean; edit: boolean } {
   const access = useAccess(orgId);
-  return (
-    access.data?.rights.some((r) => r.right === "org.points.edit") ?? false
-  );
+  const held = (r: string) =>
+    access.data?.rights.some((e) => e.right === r) ?? false;
+  return { view: held("org.points.view"), edit: held("org.points.edit") };
+}
+
+const noRight = <p>You may not see the organisation's points.</p>;
+
+/** The day after a `YYYY-MM-DD` day. */
+function dayAfter(d: string): string {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString().slice(0, 10);
 }
 
 function status(p: Point): string {
@@ -241,12 +254,15 @@ function CreatePoint({ orgId }: { orgId: string }) {
 export function Points() {
   const { orgId = "" } = useParams();
   const points = usePoints(orgId);
-  const edit = useCanEdit(orgId);
+  const { view, edit } = useRights(orgId);
   const [closed, setClosed] = useState(false);
   const [creating, setCreating] = useState(false);
   const list = (points.data ?? []).filter(
     (p) => closed || p.status !== "closed",
   );
+  if (!view) {
+    return noRight;
+  }
   return (
     <section className="flex flex-col gap-4">
       <h1 className="text-xl font-semibold">Points</h1>
@@ -505,8 +521,12 @@ function Hours({
 /** Close the point from today or later, confirmed. A closed point does not reopen. */
 function Close({ orgId, point }: { orgId: string; point: Point }) {
   const queryClient = useQueryClient();
+  // Today or later, and after the opening date.
   const today = todayIn(point.timezone ?? "UTC");
-  const [on, setOn] = useState(today);
+  const afterOpening =
+    point.opens_on === undefined ? today : dayAfter(point.opens_on);
+  const earliest = afterOpening > today ? afterOpening : today;
+  const [on, setOn] = useState(earliest);
   const [confirming, setConfirming] = useState(false);
   const close = useMutation({
     mutationFn: async () => {
@@ -529,7 +549,7 @@ function Close({ orgId, point }: { orgId: string; point: Point }) {
         Closing date
         <input
           className={input}
-          min={today}
+          min={earliest}
           type="date"
           value={on}
           onChange={(e) => {
@@ -584,7 +604,10 @@ function Close({ orgId, point }: { orgId: string; point: Point }) {
 export function PointCard() {
   const { orgId = "", pointId = "" } = useParams();
   const points = usePoints(orgId);
-  const edit = useCanEdit(orgId);
+  const { view, edit } = useRights(orgId);
+  if (!view) {
+    return noRight;
+  }
   if (points.isError) {
     return <p>Something went wrong.</p>;
   }
@@ -606,7 +629,7 @@ export function PointCard() {
           {status(point)}
         </span>
       </h1>
-      <Details key={`${point.id}`} edit={edit} orgId={orgId} point={point} />
+      <Details key={point.id} edit={edit} orgId={orgId} point={point} />
       <Hours
         key={`${point.id}-hours`}
         edit={edit}

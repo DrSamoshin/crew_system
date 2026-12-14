@@ -74,20 +74,18 @@ function stub(rights: string[]) {
 }
 
 function stubPost(status: number, body: unknown) {
-  return vi
-    .spyOn(client, "POST")
-    .mockImplementation((async () =>
-      status < 300
-        ? {
-            data: body,
-            error: undefined,
-            response: new Response(null, { status }),
-          }
-        : {
-            data: undefined,
-            error: body,
-            response: new Response(null, { status }),
-          }) as never);
+  return vi.spyOn(client, "POST").mockImplementation((async () =>
+    status < 300
+      ? {
+          data: body,
+          error: undefined,
+          response: new Response(null, { status }),
+        }
+      : {
+          data: undefined,
+          error: body,
+          response: new Response(null, { status }),
+        }) as never);
 }
 
 test("the list shows name, address, status and hours in short; closed points are hidden by default", async () => {
@@ -241,10 +239,11 @@ test("changing the hours from a date", async () => {
   });
 });
 
-test("closing is confirmed, and a refusal names what is in the way", async () => {
+test("closing is confirmed, and a refusal shows the server's plain message", async () => {
   stub(["org.points.view", "org.points.edit"]);
-  const post = stubPost(409, {
-    error: "shifts exist on or after the date: 2027-01-05 Morning",
+  // Whatever is in the way — the shifts it names, once shifts exist — comes as Error.error.
+  const post = stubPost(400, {
+    error: "The closing date is not after the opening date",
   });
 
   renderAt("/orgs/o1/points/p1");
@@ -259,7 +258,7 @@ test("closing is confirmed, and a refusal names what is in the way", async () =>
   );
 
   expect((await screen.findByRole("alert")).textContent).toMatch(
-    /2027-01-05 Morning/,
+    /not after the opening date/,
   );
   expect(post).toHaveBeenCalledWith(
     "/v1/orgs/{org_id}/points/{point_id}/close",
@@ -268,6 +267,25 @@ test("closing is confirmed, and a refusal names what is in the way", async () =>
       body: { closes_on: "2027-01-01" },
     },
   );
+});
+
+test("a point not yet open closes only after its opening date", async () => {
+  stub(["org.points.view", "org.points.edit"]);
+
+  renderAt("/orgs/o1/points/p2");
+
+  const date = await screen.findByLabelText("Closing date");
+  expect(date).toHaveProperty("value", "2027-03-02");
+  expect(date.getAttribute("min")).toBe("2027-03-02");
+});
+
+test("without points.view the screen shows nothing", async () => {
+  stub([]);
+
+  renderAt("/orgs/o1/points");
+
+  await screen.findByText(/may not see the organisation's points/);
+  expect(screen.queryByRole("listitem", { name: "Mira" })).toBeNull();
 });
 
 test("without points.edit the card changes nothing", async () => {

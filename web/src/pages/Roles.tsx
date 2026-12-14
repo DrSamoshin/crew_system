@@ -127,6 +127,8 @@ function Editor({
   const before = [...(role?.rights ?? [])].sort();
   const rightsChanged = role !== undefined && chosen.join() !== before.join();
   const fixed = role?.owner === true;
+  // Saving sends every right of the role, and the author must hold each of them.
+  const lacking = chosen.filter((r) => !held.has(r));
 
   const save = useMutation({
     mutationFn: async () => {
@@ -286,9 +288,20 @@ function Editor({
           The default for new assignments; it changes nobody's current pay.
         </p>
       </fieldset>
+      {lacking.length > 0 && (
+        <p className="text-sm" role="alert">
+          You do not hold every right of this role ({lacking.join(", ")}), so
+          you cannot save it: a role is assembled only from rights its author
+          holds.
+        </p>
+      )}
       {save.isError && <p role="alert">{message(save.error)}</p>}
       <div className="flex gap-3">
-        <button className={primary} disabled={save.isPending} type="submit">
+        <button
+          className={primary}
+          disabled={save.isPending || lacking.length > 0}
+          type="submit"
+        >
           {role === undefined ? "Create" : "Save"}
         </button>
         <button className="text-sm underline" type="button" onClick={onDone}>
@@ -300,7 +313,15 @@ function Editor({
 }
 
 /** Removing: a role nobody has ever held is deleted, one with a history archived. */
-function Remove({ orgId, role }: { orgId: string; role: Role }) {
+function Remove({
+  orgId,
+  role,
+  onRemoved,
+}: {
+  orgId: string;
+  role: Role;
+  onRemoved: (said: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
@@ -311,18 +332,17 @@ function Remove({ orgId, role }: { orgId: string; role: Role }) {
       );
       return data ?? refused(response, error);
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["orgs", orgId, "roles"] }),
+    onSuccess: async (removal) => {
+      onRemoved(
+        removal.outcome === "deleted"
+          ? `${role.name} is deleted: nobody ever held it.`
+          : `${role.name} is archived: it has a history, so it is no longer offered and its assignments run on.`,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "roles"],
+      });
+    },
   });
-  if (remove.data !== undefined) {
-    return (
-      <p className="text-sm" role="status">
-        {remove.data.outcome === "deleted"
-          ? "Deleted: nobody ever held it."
-          : "Archived: it has a history, so it is no longer offered and its assignments run on."}
-      </p>
-    );
-  }
   if (!confirming) {
     return (
       <button
@@ -375,6 +395,7 @@ export function Roles() {
   const roles = useRoles(orgId, view);
   const catalogue = useCatalogue(orgId, edit);
   const [editing, setEditing] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
 
   if (!view) {
     return <p>You may not see the organisation's roles.</p>;
@@ -410,6 +431,11 @@ export function Roles() {
         </button>
       )}
       {editing === "new" && editor()}
+      {removed !== null && (
+        <p className="text-sm" role="status">
+          {removed}
+        </p>
+      )}
       <ul className="flex flex-col gap-2">
         {roles.data.map((r) => (
           <li
@@ -440,7 +466,9 @@ export function Roles() {
                 >
                   Edit
                 </button>
-                {!r.owner && <Remove orgId={orgId} role={r} />}
+                {!r.owner && (
+                  <Remove orgId={orgId} role={r} onRemoved={setRemoved} />
+                )}
               </div>
             )}
             {editing === r.id && editor(r)}

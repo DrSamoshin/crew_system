@@ -222,8 +222,8 @@ test("Owner's rights do not change and Owner is not removed", async () => {
 });
 
 test.each([
-  ["deleted", /Deleted: nobody ever held it/],
-  ["archived", /Archived: it has a history/],
+  ["deleted", /Barista is deleted: nobody ever held it/],
+  ["archived", /Barista is archived: it has a history/],
 ])("removing a role: %s", async (outcome, said) => {
   stub(manager);
   const del = vi.spyOn(client, "DELETE").mockImplementation((async () => ({
@@ -238,10 +238,59 @@ test.each([
   fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
   fireEvent.click(within(row).getByRole("button", { name: "Remove Barista" }));
 
-  await within(row).findByText(said);
+  expect((await screen.findByRole("status")).textContent).toMatch(said);
   expect(del).toHaveBeenCalledWith("/v1/orgs/{org_id}/roles/{role_id}", {
     params: { path: { org_id: "o1", role_id: "r1" } },
   });
+});
+
+test("an archived role is marked and offers nothing to change", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: manager.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [owner, { ...barista, archived: true }],
+    "/v1/orgs/{org_id}/rights": catalogue,
+  });
+
+  renderAt("/orgs/o1/roles");
+
+  const row = await screen.findByRole("listitem", { name: "Barista" });
+  within(row).getByText("archived");
+  expect(within(row).queryByRole("button")).toBeNull();
+});
+
+test("a role holding a right its author lacks cannot be saved, said before saving", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: manager.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [
+      owner,
+      { ...barista, rights: ["point.staff.edit", "point.staff.view"] },
+    ],
+    "/v1/orgs/{org_id}/rights": catalogue,
+  });
+
+  renderAt("/orgs/o1/roles");
+
+  const row = await screen.findByRole("listitem", { name: "Barista" });
+  fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+  expect(within(row).getByRole("alert").textContent).toMatch(
+    /do not hold every right of this role \(point.staff.edit\)/,
+  );
+  expect(within(row).getByRole("button", { name: "Save" })).toHaveProperty(
+    "disabled",
+    true,
+  );
 });
 
 test("without roles.view the screen shows nothing", async () => {

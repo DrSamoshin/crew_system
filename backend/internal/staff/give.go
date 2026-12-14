@@ -35,7 +35,7 @@ var (
 	// ErrOwnEmployee is returned when the giver gives their own employee a role.
 	ErrOwnEmployee = errors.New("staff: nobody gives a role to their own employee")
 	// ErrNotHeld is returned when the giver does not hold every right of the role in the scope.
-	ErrNotHeld = errors.New("staff: a role is given only by someone holding every right of it in the scope")
+	ErrNotHeld = errors.New("staff: a role is given only by someone holding staff.edit and every right of the role in the scope")
 	// ErrPayRight is returned when pay differs from the role's defaults without payroll.edit.
 	ErrPayRight = errors.New("staff: pay different from the role's defaults needs payroll.edit")
 
@@ -113,33 +113,44 @@ func targets(s *access.Subject, level string, points []pgtype.UUID) []access.Res
 	return out
 }
 
+// checker checks rights and remembers whether any came only from a platform role, for the
+// audit record.
+type checker struct {
+	s           *access.Subject
+	viaPlatform bool
+}
+
 // holds says whether the subject holds the right on every target.
-func holds(s *access.Subject, right access.Right, on []access.Resource) bool {
+func (c *checker) holds(right access.Right, on []access.Resource) bool {
+	via := false
 	for _, t := range on {
-		if _, err := s.Can(right, t); err != nil {
+		g, err := c.s.Can(right, t)
+		if err != nil {
 			return false
 		}
+		via = via || g.ViaPlatformRole
 	}
+	c.viaPlatform = c.viaPlatform || via
 	return true
 }
 
 // staffEdit checks staff.edit in the scope: org.staff.edit for an org role, and for a point role
 // point.staff.edit at every listed point or org.staff.edit, which reaches every point.
-func staffEdit(s *access.Subject, level string, on []access.Resource) bool {
-	if holds(s, access.OrgStaffEdit, []access.Resource{access.OrgResource{ID: s.OrgID}}) {
+func (c *checker) staffEdit(level string, on []access.Resource) bool {
+	if c.holds(access.OrgStaffEdit, []access.Resource{access.OrgResource{ID: c.s.OrgID}}) {
 		return true
 	}
-	return level != levelOrg && holds(s, access.PointStaffEdit, on)
+	return level != levelOrg && c.holds(access.PointStaffEdit, on)
 }
 
 // payrollEdit checks payroll.edit in the scope: org.payroll.edit for an org role,
 // point.payroll.edit at every listed point for a point role.
-func payrollEdit(s *access.Subject, level string, on []access.Resource) bool {
+func (c *checker) payrollEdit(level string, on []access.Resource) bool {
 	right := access.PointPayrollEdit
 	if level == levelOrg {
 		right = access.OrgPayrollEdit
 	}
-	return holds(s, right, on)
+	return c.holds(right, on)
 }
 
 func overlap(err error) bool {
@@ -186,6 +197,10 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 	var given Role
 	op := audit.Operation{Action: ActionGiveEmployeeRole, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(grant),
 		Request: request}
+	if len(a.Points) == 1 {
+		// A point role at one point acts at that point.
+		op.PointID = a.Points[0]
+	}
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
 		if _, err := q.LockEmployee(ctx, db.LockEmployeeParams{OrgID: s.OrgID, ID: employeeID}); err != nil {
@@ -228,7 +243,8 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 		}
 
 		on := targets(s, role.Level, a.Points)
-		if !staffEdit(s, role.Level, on) {
+		c := &checker{s: s}
+		if !c.staffEdit(role.Level, on) {
 			return ErrNotHeld
 		}
 		rights, err := q.RightsOfRoles(ctx, []pgtype.UUID{role.ID})
@@ -236,7 +252,7 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 			return fmt.Errorf("staff: read the role's rights: %w", err)
 		}
 		for _, r := range rights {
-			if !holds(s, access.Right(r.Right), on) {
+			if !c.holds(access.Right(r.Right), on) {
 				return ErrNotHeld
 			}
 		}
@@ -245,7 +261,7 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 		pay := defaults
 		if a.Pay != nil {
 			pay = *a.Pay
-			if pay != defaults && !payrollEdit(s, role.Level, on) {
+			if pay != defaults && !c.payrollEdit(role.Level, on) {
 				return ErrPayRight
 			}
 		}
@@ -253,6 +269,9 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 			return err
 		}
 
+		if c.viaPlatform {
+			change.ViaPlatformRole()
+		}
 		at := pgtype.Timestamptz{Time: now, Valid: true}
 		id, err := q.InsertEmployeeRole(ctx, db.InsertEmployeeRoleParams{EmployeeID: employeeID, RoleID: role.ID,
 			Salary:     pgtype.Text{String: pay.Salary, Valid: pay.Salary != ""},

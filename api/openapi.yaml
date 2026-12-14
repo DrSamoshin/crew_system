@@ -715,8 +715,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: >-
-            The employee is the giver's own, the giver does not hold every right
-            of the role in the scope, or different pay without payroll.edit
+            The employee is the giver's own, the giver does not hold staff.edit
+            and every right of the role in the scope (every listed point for a
+            point role), or different pay without payroll.edit
           content:
             application/json:
               schema:

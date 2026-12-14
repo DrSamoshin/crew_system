@@ -26,6 +26,8 @@ func TestStaffAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodGet, base, nil),
 		httptest.NewRequest(http.MethodPost, base, strings.NewReader(`{"name":"Anna"}`)),
 		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001", strings.NewReader(`{"name":"Anna"}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/roles",
+			strings.NewReader(`{"role_id":"00000000-0000-0000-0000-000000000002","starts_on":"2026-01-01"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -86,5 +88,29 @@ func TestStaffOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK || len(list) != 1 ||
 		list[0].Name != "Anna K." || list[0].Former {
 		t.Errorf("list: %d %+v %v, want Anna K.", rec.Code, list, err)
+	}
+
+	// Giving a role: an org role with no rights and no pay needs org.staff.edit only.
+	const clerk = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+		VALUES ('`+clerk+`', 'org', '`+staffOrgID+`', 'Clerk', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	give := `{"role_id":"` + clerk + `","starts_on":"2026-03-01"}`
+	rec = do(http.MethodPost, "/"+e.Id.String()+"/roles", give)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("give a role: %d %s", rec.Code, rec.Body)
+	}
+	var role api.EmployeeRole
+	if err := json.NewDecoder(rec.Body).Decode(&role); err != nil || role.Name != "Clerk" ||
+		role.Level != api.EmployeeRoleLevelOrg || len(role.Points) != 0 {
+		t.Errorf("role = %+v, %v", role, err)
+	}
+	if rec := do(http.MethodPost, "/"+e.Id.String()+"/roles", give); rec.Code != http.StatusConflict {
+		t.Errorf("the same role again: %d, want 409", rec.Code)
+	}
+	atPoint := `{"role_id":"` + clerk + `","starts_on":"2027-03-01","points":["00000000-0000-0000-0000-000000000009"]}`
+	if rec := do(http.MethodPost, "/"+e.Id.String()+"/roles", atPoint); rec.Code != http.StatusBadRequest {
+		t.Errorf("an org role at a point: %d, want 400", rec.Code)
 	}
 }

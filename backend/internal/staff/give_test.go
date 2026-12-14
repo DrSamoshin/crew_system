@@ -95,15 +95,20 @@ func TestARoleIsGivenFromAPastDayAtItsPoints(t *testing.T) {
 		t.Errorf("hourly %q, points %d; want 12.50 at 2", hourly, points)
 	}
 	var action string
-	if err := pool.QueryRow(context.Background(), `SELECT action FROM audit_records
-		WHERE target_type = 'employee_roles' AND target_id = $1`, r.ID).Scan(&action); err != nil {
+	var via bool
+	if err := pool.QueryRow(context.Background(), `SELECT action, (payload->'actor'->>'via_platform_role')::boolean
+		FROM audit_records WHERE target_type = 'employee_roles' AND target_id = $1`, r.ID).Scan(&action,
+		&via); err != nil {
 		t.Fatalf("audit record: %v", err)
+	}
+	if action != ActionGiveEmployeeRole || via {
+		t.Errorf("recorded %q via platform %v; want %q by the employee's own rights", action, via,
+			ActionGiveEmployeeRole)
 	}
 }
 
 func TestAPointRoleNeedsPointsOfTheOrganisationAndAnOrgRoleNone(t *testing.T) {
 	pool, ids := giveFixture(t)
-	grantAdmin(t, pool, "org.payroll.edit")
 	salary := []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "18:00"}}
 	for name, a := range map[string]Assignment{
 		"no point":          {RoleID: ids["Cook"], StartsOn: past},
@@ -182,6 +187,75 @@ func TestDifferentPayNeedsPayrollEdit(t *testing.T) {
 	if _, err := give(t, pool, uEdit, anna, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: at,
 		Pay: &Pay{HourlyRate: "1.234"}}); !errors.Is(err, ErrPay) {
 		t.Errorf("a malformed amount: error %v, want %v", err, ErrPay)
+	}
+}
+
+func TestDifferentPayOnAnOrgRoleNeedsOrgPayrollEdit(t *testing.T) {
+	pool, ids := giveFixture(t)
+	salary := []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "18:00"}}
+	grantAdmin(t, pool, "point.payroll.edit")
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past,
+		Pay: &Pay{Salary: "2000"}, Schedule: salary}); !errors.Is(err, ErrPayRight) {
+		t.Errorf("with point.payroll.edit only: error %v, want %v", err, ErrPayRight)
+	}
+	grantAdmin(t, pool, "org.payroll.edit")
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past,
+		Pay: &Pay{Salary: "2000"}, Schedule: salary}); err != nil {
+		t.Errorf("with org.payroll.edit: %v", err)
+	}
+}
+
+func TestDifferentPayAtSeveralPointsNeedsPayrollEditAtEach(t *testing.T) {
+	pool, ids := giveFixture(t)
+	ctx := context.Background()
+	// Admin, with org.staff.edit everywhere, gets point.payroll.edit at P1 only, through a point
+	// role held there.
+	var payroll pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+		VALUES (gen_random_uuid(), 'point', $1, 'Pay clerk', now(), now()) RETURNING id`, orgID).Scan(&payroll); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'point.payroll.edit')`,
+		`WITH er AS (INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000ee07', $1, '2026-01-01', now(), now())
+			RETURNING id)
+		INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+			SELECT gen_random_uuid(), er.id, '` + p1 + `', now() FROM er`,
+	} {
+		if _, err := pool.Exec(ctx, q, payroll); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both := []pgtype.UUID{uuid(t, p1), uuid(t, p2)}
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: both,
+		Pay: &Pay{HourlyRate: "15"}}); !errors.Is(err, ErrPayRight) {
+		t.Errorf("payroll.edit missing at P2: error %v, want %v", err, ErrPayRight)
+	}
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past,
+		Points: []pgtype.UUID{uuid(t, p1)}, Pay: &Pay{HourlyRate: "15"}}); err != nil {
+		t.Errorf("at P1 only: %v", err)
+	}
+}
+
+func TestARightOnlyAPlatformRoleGivesIsRecordedSo(t *testing.T) {
+	pool, ids := giveFixture(t)
+	// Admin holds staff.edit through their own role and payroll.edit only as a platform
+	// Administrator.
+	if _, err := pool.Exec(context.Background(), `INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+		SELECT gen_random_uuid(), $1, id, now() FROM roles WHERE level = 'platform' AND name = 'Administrator'`,
+		uEdit); err != nil {
+		t.Fatal(err)
+	}
+	r, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past,
+		Points: []pgtype.UUID{uuid(t, p1)}, Pay: &Pay{HourlyRate: "15"}})
+	if err != nil {
+		t.Fatalf("GiveRole: %v", err)
+	}
+	var via bool
+	if err := pool.QueryRow(context.Background(), `SELECT (payload->'actor'->>'via_platform_role')::boolean FROM audit_records
+		WHERE target_type = 'employee_roles' AND target_id = $1`, r.ID).Scan(&via); err != nil || !via {
+		t.Errorf("via platform role %v, %v; want true", via, err)
 	}
 }
 

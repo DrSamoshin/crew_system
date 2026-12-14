@@ -244,17 +244,8 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 
 		on := targets(s, role.Level, a.Points)
 		c := &checker{s: s}
-		if !c.staffEdit(role.Level, on) {
-			return ErrNotHeld
-		}
-		rights, err := q.RightsOfRoles(ctx, []pgtype.UUID{role.ID})
-		if err != nil {
-			return fmt.Errorf("staff: read the role's rights: %w", err)
-		}
-		for _, r := range rights {
-			if !c.holds(access.Right(r.Right), on) {
-				return ErrNotHeld
-			}
+		if err := c.assigner(ctx, q, role.ID, role.Level, on); err != nil {
+			return err
 		}
 
 		defaults := Pay{Salary: role.DefaultSalary, HourlyRate: role.DefaultHourlyRate}
@@ -272,45 +263,12 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 		if c.viaPlatform {
 			change.ViaPlatformRole()
 		}
-		at := pgtype.Timestamptz{Time: now, Valid: true}
-		id, err := q.InsertEmployeeRole(ctx, db.InsertEmployeeRoleParams{EmployeeID: employeeID, RoleID: role.ID,
-			Salary:     pgtype.Text{String: pay.Salary, Valid: pay.Salary != ""},
-			HourlyRate: pgtype.Text{String: pay.HourlyRate, Valid: pay.HourlyRate != ""},
-			StartsOn:   pgtype.Date{Time: a.StartsOn, Valid: true}, CreatedBy: s.UserID, Now: at})
-		if overlap(err) {
-			return ErrOverlap
-		}
+		id, err := insertRow(ctx, q, change, row{employeeID: employeeID, roleID: role.ID, pay: pay,
+			startsOn: a.StartsOn, points: a.Points, schedule: a.Schedule, createdBy: s.UserID}, now)
 		if err != nil {
-			return fmt.Errorf("staff: give the role: %w", err)
+			return err
 		}
 		change.Target("employee_roles", id)
-		fields := audit.Fields{"employee_id": employeeID, "role_id": role.ID,
-			"starts_on": a.StartsOn.Format(time.DateOnly), "created_by": s.UserID}
-		if pay.Salary != "" {
-			fields["salary"] = pay.Salary
-		}
-		if pay.HourlyRate != "" {
-			fields["hourly_rate"] = pay.HourlyRate
-		}
-		change.Created("employee_roles", id, fields)
-		for _, p := range a.Points {
-			pid, err := q.InsertEmployeeRolePoint(ctx, db.InsertEmployeeRolePointParams{EmployeeRoleID: id,
-				PointID: p, Now: at})
-			if err != nil {
-				return fmt.Errorf("staff: give the role at a point: %w", err)
-			}
-			change.Created("employee_role_points", pid, audit.Fields{"employee_role_id": id, "point_id": p})
-		}
-		for _, d := range a.Schedule {
-			weekday := int16(d.Weekday) //nolint:gosec // checked to be 1 to 7
-			sid, err := q.InsertEmployeeRoleSchedule(ctx, db.InsertEmployeeRoleScheduleParams{EmployeeRoleID: id,
-				Weekday: weekday, StartsAt: d.StartsAt, EndsAt: d.EndsAt, Now: at})
-			if err != nil {
-				return fmt.Errorf("staff: write the schedule: %w", err)
-			}
-			change.Created("employee_role_schedules", sid, audit.Fields{"employee_role_id": id,
-				"weekday": d.Weekday, "starts_at": d.StartsAt, "ends_at": d.EndsAt})
-		}
 		given = Role{ID: id, RoleID: role.ID, Name: role.Name, Level: role.Level, StartsOn: a.StartsOn,
 			Points: a.Points}
 		if given.Points == nil {
@@ -322,4 +280,82 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 		return Role{}, err
 	}
 	return given, nil
+}
+
+// assigner checks the one writing an assignment: staff.edit and every right of the role on the
+// targets. See docs/operations/access/memberships.md#writing-an-assignment-checks-the-assigner.
+func (c *checker) assigner(ctx context.Context, q *db.Queries, roleID pgtype.UUID, level string,
+	on []access.Resource) error {
+	if !c.staffEdit(level, on) {
+		return ErrNotHeld
+	}
+	rights, err := q.RightsOfRoles(ctx, []pgtype.UUID{roleID})
+	if err != nil {
+		return fmt.Errorf("staff: read the role's rights: %w", err)
+	}
+	for _, r := range rights {
+		if !c.holds(access.Right(r.Right), on) {
+			return ErrNotHeld
+		}
+	}
+	return nil
+}
+
+// row is an employee_roles row to write with its points and schedule; endsOn nil while it runs on.
+type row struct {
+	employeeID, roleID pgtype.UUID
+	pay                Pay
+	startsOn           time.Time
+	endsOn             *time.Time
+	points             []pgtype.UUID
+	schedule           []ScheduleDay
+	createdBy          pgtype.UUID
+}
+
+// insertRow writes a row, its points and its schedule, and names each in the change.
+func insertRow(ctx context.Context, q *db.Queries, change *audit.Change, r row, now time.Time) (pgtype.UUID, error) {
+	at := pgtype.Timestamptz{Time: now, Valid: true}
+	params := db.InsertEmployeeRoleParams{EmployeeID: r.employeeID, RoleID: r.roleID,
+		Salary:     pgtype.Text{String: r.pay.Salary, Valid: r.pay.Salary != ""},
+		HourlyRate: pgtype.Text{String: r.pay.HourlyRate, Valid: r.pay.HourlyRate != ""},
+		StartsOn:   pgtype.Date{Time: r.startsOn, Valid: true}, CreatedBy: r.createdBy, Now: at}
+	fields := audit.Fields{"employee_id": r.employeeID, "role_id": r.roleID,
+		"starts_on": r.startsOn.Format(time.DateOnly), "created_by": r.createdBy}
+	if r.endsOn != nil {
+		params.EndsOn = pgtype.Date{Time: *r.endsOn, Valid: true}
+		fields["ends_on"] = r.endsOn.Format(time.DateOnly)
+	}
+	if r.pay.Salary != "" {
+		fields["salary"] = r.pay.Salary
+	}
+	if r.pay.HourlyRate != "" {
+		fields["hourly_rate"] = r.pay.HourlyRate
+	}
+	id, err := q.InsertEmployeeRole(ctx, params)
+	if overlap(err) {
+		return pgtype.UUID{}, ErrOverlap
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("staff: write the role: %w", err)
+	}
+	change.Created("employee_roles", id, fields)
+	for _, p := range r.points {
+		pid, err := q.InsertEmployeeRolePoint(ctx, db.InsertEmployeeRolePointParams{EmployeeRoleID: id,
+			PointID: p, Now: at})
+		if err != nil {
+			return pgtype.UUID{}, fmt.Errorf("staff: write the role's point: %w", err)
+		}
+		change.Created("employee_role_points", pid, audit.Fields{"employee_role_id": id, "point_id": p})
+	}
+	for _, d := range r.schedule {
+		weekday := int16(d.Weekday) //nolint:gosec // checked to be 1 to 7
+		sid, err := q.InsertEmployeeRoleSchedule(ctx, db.InsertEmployeeRoleScheduleParams{EmployeeRoleID: id,
+			Weekday: weekday, StartsAt: d.StartsAt, EndsAt: d.EndsAt, Now: at})
+		if err != nil {
+			return pgtype.UUID{}, fmt.Errorf("staff: write the schedule: %w", err)
+		}
+		change.Created("employee_role_schedules", sid, audit.Fields{"employee_role_id": id,
+			"weekday": d.Weekday, "starts_at": d.StartsAt, "ends_at": d.EndsAt})
+	}
+	return id, nil
 }

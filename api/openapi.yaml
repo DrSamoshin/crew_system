@@ -733,6 +733,172 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/changes:
+    post:
+      operationId: changeEmployeeRole
+      summary: Changes a role from a day
+      description: >-
+        A change of pay, schedule or points is a new row: the row ends the day
+        before and a new one opens from the day with what is given and the
+        rest kept, until the old row's end; one audit record holds both. The
+        day is after the row's first day and within its period. The writer
+        holds staff.edit and every right of the role on the old and the new
+        points, on an employee the scope reaches who is not their own; any
+        change of pay needs payroll.edit there. Points, pay and schedule keep
+        the rules of giving a role.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/EmployeeRoleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeRoleChange"
+      responses:
+        "201":
+          description: The new row
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRole"
+        "400":
+          description: >-
+            The request could not be read, the day is outside the row's period
+            or on its first day, or points, pay or schedule break the rules of
+            giving a role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >-
+            The employee is the writer's own, the writer does not hold
+            staff.edit and every right of the role in the scope, or pay changes
+            without payroll.edit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not found — no such employee or role of theirs in the organisation,
+            no staff.edit in a scope reaching the employee, or the feature is not
+            released
+  /v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/end:
+    post:
+      operationId: endEmployeeRole
+      summary: Ends a role on a day
+      description: >-
+        Sets the last day the role is valid: on or after its first day, and not
+        later than an end it already has. The writer holds staff.edit and every
+        right of the role in its scope, on an employee the scope reaches who is
+        not their own. An organisation always keeps an employee holding Owner
+        with a user linked.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/EmployeeRoleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleEnd"
+      responses:
+        "200":
+          description: The role as ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeRole"
+        "400":
+          description: The request could not be read, or the day is before the role starts or after its end
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >-
+            The employee is the writer's own, or the writer does not hold
+            staff.edit and every right of the role in its scope
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not found — no such employee or role of theirs in the organisation,
+            no staff.edit in a scope reaching the employee, or the feature is not
+            released
+        "409":
+          description: No employee with a linked user would hold Owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/dismiss:
+    post:
+      operationId: dismissEmployee
+      summary: Dismisses an employee on a day
+      description: >-
+        Every role still valid after the day ends on it; once it passes the
+        employee is a former one, and their history, shifts and pay stay. A
+        role starting after the day is refused: end it first or move the day.
+        The writer holds staff.edit and every right of each role in its scope,
+        on an employee the scope reaches who is not their own. An organisation
+        always keeps an employee holding Owner with a user linked.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleEnd"
+      responses:
+        "204":
+          description: Dismissed
+        "400":
+          description: The request could not be read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >-
+            The employee is the writer's own, or the writer does not hold
+            staff.edit and every right of a role in its scope
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no staff.edit in a
+            scope reaching the employee, or the feature is not released
+        "409":
+          description: >-
+            A role starts after the day, or no employee with a linked user would
+            hold Owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -1515,6 +1681,14 @@ components:
       schema:
         type: string
         format: uuid
+    EmployeeRoleId:
+      name: employee_role_id
+      in: path
+      required: true
+      description: A role as given to an employee, with its period
+      schema:
+        type: string
+        format: uuid
     RoleId:
       name: role_id
       in: path
@@ -1865,6 +2039,37 @@ components:
           minLength: 1
           maxLength: 100
           description: As the business knows them
+    EmployeeRoleChange:
+      type: object
+      required: [from]
+      properties:
+        from:
+          type: string
+          format: date
+          description: The first day of the new row; the old row ends the day before
+        points:
+          type: array
+          description: The new points of a point role; absent to keep them
+          items:
+            type: string
+            format: uuid
+        pay:
+          $ref: "#/components/schemas/EmployeeRolePay"
+        schedule:
+          type: array
+          description: >-
+            The new schedule of a salary; absent to keep it (dropped with the
+            salary)
+          items:
+            $ref: "#/components/schemas/ScheduleDay"
+    RoleEnd:
+      type: object
+      required: [ends_on]
+      properties:
+        ends_on:
+          type: string
+          format: date
+          description: The last day the role is valid
     NewEmployeeRole:
       type: object
       required: [role_id, starts_on]

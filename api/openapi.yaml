@@ -1355,6 +1355,154 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+  /v1/invitations/{code}:
+    get:
+      operationId: getEmployeeInvitation
+      summary: What an employee's invitation link says, before signing in
+      description: >-
+        Public: valid with the organisation and the employee it is for, or why
+        it cannot be used — expired, used, revoked, the organisation
+        deactivated, or the employee already linked.
+      parameters:
+        - $ref: "#/components/parameters/InvitationCode"
+      responses:
+        "200":
+          description: The invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeInvitationInfo"
+        "404":
+          description: No such code, or the feature is not released
+  /v1/invitations/{code}/accept:
+    post:
+      operationId: acceptEmployeeInvitation
+      summary: Links the signed-in user to the invitation's employee
+      description: >-
+        Sets the employee's user and uses the invitation; the person then
+        enters the organisation as after an ordinary sign-in. Refused when the
+        invitation cannot be used, or the user is already another employee of
+        the organisation. Recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationCode"
+      responses:
+        "200":
+          description: Linked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptedInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such code, or the feature is not released
+        "409":
+          description: Why the invitation cannot be accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationRefusal"
+  /v1/orgs/{org_id}/staff/{employee_id}/invitations:
+    post:
+      operationId: createEmployeeInvitation
+      summary: Invites a person to become the employee's user
+      description: >-
+        Needs staff.edit in a scope of the employee and every right of every
+        role the employee holds today, in that role's scope; not for one's own
+        employee. Single use, valid for 7 days by default (configuration). The
+        link is `/invite/{code}` on the service's public address.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "201":
+          description: The invitation, with the link and code to share
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The employee is the creator's own, or the creator does not hold every right of their roles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not found — no such employee in a scope the user may change, or the
+            feature is not released
+        "409":
+          description: The employee already has a user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/invitations/{invitation_id}/revoke:
+    post:
+      operationId: revokeEmployeeInvitation
+      summary: Revokes a valid invitation; the row stays
+      description: Needs staff.edit in a scope reaching the employee.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - name: invitation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such invitation of the employee, no staff.edit in a
+            scope reaching them, or the feature is not released
+        "409":
+          description: The invitation is used, expired or already revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/user:
+    delete:
+      operationId: unlinkEmployeeUser
+      summary: Unlinks the employee's user
+      description: >-
+        Sets the user back to null; the employee, their pay and their history
+        stay. Needs staff.edit in a scope reaching the employee. An
+        organisation always keeps an employee holding Owner with a user
+        linked.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "204":
+          description: Unlinked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in a scope the user may change, or the
+            feature is not released
+        "409":
+          description: The employee has no user, or is the last owner with one
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/registration-invitations/{code}:
     get:
       operationId: getRegistrationInvitation
@@ -1711,6 +1859,59 @@ components:
           type: integer
           description: Seconds the access token is valid
           example: 3600
+    EmployeeInvitation:
+      type: object
+      required: [id, code, link, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: K7Q2M9XW4H
+        link:
+          type: string
+          description: The link to share, on the service's public address
+          example: https://crew.example/invite/K7Q2M9XW4H
+        expires_at:
+          type: string
+          format: date-time
+    EmployeeInvitationInfo:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [valid, used, expired, revoked, deactivated, linked]
+          description: >-
+            Valid, or why it cannot be used: used, expired, revoked, the
+            organisation deactivated, or the employee already has a user
+        organisation:
+          type: string
+          description: The organisation's name, while it is valid
+        employee:
+          type: string
+          description: The employee's name, while it is valid
+    InvitationRefusal:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [used, expired, revoked, deactivated, linked, other_employee]
+          description: >-
+            Why it cannot be accepted; other_employee is the user being already
+            another employee of the organisation
+    AcceptedInvitation:
+      type: object
+      required: [org_id, employee_id]
+      properties:
+        org_id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
     InvitationStatus:
       type: object
       required: [status]

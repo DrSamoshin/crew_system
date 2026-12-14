@@ -22,6 +22,7 @@ services:
       DATABASE_URL: postgres://crew:crew@db:5432/crew?sslmode=disable
       HTTP_ADDR: ":8080"
       REGISTRATION_INVITATION_TTL: ${REGISTRATION_INVITATION_TTL:-336h}
+      INVITATION_TTL: ${INVITATION_TTL:-168h}
       # Signing in (sign_in): read only while the feature is on; secrets come from .env.
       PUBLIC_URL: http://localhost:8080
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

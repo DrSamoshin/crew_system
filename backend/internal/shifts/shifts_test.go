@@ -278,7 +278,65 @@ func TestCancellingInAdvanceDeletesTheAssignmentAndTheLastOneTheShift(t *testing
 		AND payload->'before' ? ('shift_assignments/' || $2::uuid::text)`, ActionCancel, first.ID).Scan(&kept); err != nil || kept != 1 {
 		t.Errorf("the log keeps what it was: %d, %v", kept, err)
 	}
-	if err := Cancel(ctx, pool, m, uuid(t, p2), first.ID, now); !errors.Is(err, access.ErrNotFound) {
-		t.Errorf("a cancelled one, at another point: error %v, want %v", err, access.ErrNotFound)
+}
+
+func TestAnAssignmentIsCancelledOnlyAtItsPoint(t *testing.T) {
+	pool := fixture(t)
+	a, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, anna)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Cancel(context.Background(), pool, subject(t, pool, uManager), uuid(t, p2), a.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("at another point: error %v, want %v", err, access.ErrNotFound)
+	}
+}
+
+func TestDefaultHoursPastMidnightBelongToTheDayTheyStart(t *testing.T) {
+	pool := fixture(t)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO point_hours (id, point_id, hours, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, '{"tuesday":{"open":"18:00","close":"02:00"}}'::jsonb, '2026-12-14', now(), now())`, p1); err != nil {
+		t.Fatal(err)
+	}
+	a, err := assign(t, pool, p1, day(15), Request{EmployeeID: uuid(t, anna)})
+	if err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
+	if !a.PlannedFrom.Equal(time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)) ||
+		!a.PlannedTo.Equal(time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("assignment %v–%v, want Tuesday 18:00 to Wednesday 02:00 in Vilnius", a.PlannedFrom, a.PlannedTo)
+	}
+	if _, _, ok := shiftTimes(t, pool, p1, day(15)); !ok {
+		t.Error("no shift on Tuesday, the day it started")
+	}
+}
+
+func TestARoleThatHasEndedIsNotPutOnAShift(t *testing.T) {
+	pool := fixture(t)
+	if _, err := pool.Exec(context.Background(), `UPDATE employee_roles SET ends_on = '2026-12-14' WHERE employee_id = $1`,
+		anna); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := assign(t, pool, p1, day(15), Request{EmployeeID: uuid(t, anna)}); !errors.Is(err, ErrRole) {
+		t.Errorf("after the role's end: error %v, want %v", err, ErrRole)
+	}
+	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, anna)}); err != nil {
+		t.Errorf("on its last day: %v", err)
+	}
+}
+
+func TestAMovedShiftTimeIsRecorded(t *testing.T) {
+	pool := fixture(t)
+	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "15:00"}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, vera), From: "06:00", To: "11:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var moved int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_records
+		WHERE target_id = $1 AND payload->'after' ? ('shifts/' || $2::uuid::text)`, second.ID, second.ShiftID).Scan(&moved); err != nil ||
+		moved != 1 {
+		t.Errorf("the shift's new time in the record: %d, %v", moved, err)
 	}
 }

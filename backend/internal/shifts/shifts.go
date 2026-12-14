@@ -128,6 +128,16 @@ func role(rows []db.EmployeeRolesOnDayRow, asked pgtype.UUID) (pgtype.UUID, erro
 	return pgtype.UUID{}, ErrRole
 }
 
+// recorded names a shift whose time the change recalculated, when it moved.
+func recorded(change *audit.Change, id pgtype.UUID, startsAt, endsAt pgtype.Timestamptz,
+	now db.RecalculateShiftRow) error {
+	if startsAt.Time.Equal(now.StartsAt.Time) && endsAt.Time.Equal(now.EndsAt.Time) {
+		return nil
+	}
+	return change.Updated("shifts", id, audit.Fields{"starts_at": startsAt.Time, "ends_at": endsAt.Time},
+		audit.Fields{"starts_at": now.StartsAt.Time, "ends_at": now.EndsAt.Time})
+}
+
 func overlap(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "23P01"
@@ -217,6 +227,8 @@ func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		if shift.Created {
 			change.Created("shifts", shift.ID, audit.Fields{"point_id": pointID, "date": day.Format(time.DateOnly),
 				"starts_at": times.StartsAt.Time, "ends_at": times.EndsAt.Time})
+		} else if err := recorded(change, shift.ID, shift.StartsAt, shift.EndsAt, times); err != nil {
+			return err
 		}
 		change.Target("shift_assignments", id)
 		change.Created("shift_assignments", id, audit.Fields{"shift_id": shift.ID, "employee_id": r.EmployeeID,
@@ -275,12 +287,14 @@ func Cancel(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 			if err := q.DeleteShift(ctx, a.ShiftID); err != nil {
 				return fmt.Errorf("shifts: delete the shift: %w", err)
 			}
-			change.Deleted("shifts", a.ShiftID, audit.Fields{"point_id": pointID, "date": a.Date.Time.Format(time.DateOnly)})
+			change.Deleted("shifts", a.ShiftID, audit.Fields{"point_id": pointID, "date": a.Date.Time.Format(time.DateOnly),
+				"starts_at": a.ShiftStartsAt.Time, "ends_at": a.ShiftEndsAt.Time})
 			return nil
 		}
-		if _, err := q.RecalculateShift(ctx, db.RecalculateShiftParams{ID: a.ShiftID, Now: at}); err != nil {
+		times, err := q.RecalculateShift(ctx, db.RecalculateShiftParams{ID: a.ShiftID, Now: at})
+		if err != nil {
 			return fmt.Errorf("shifts: recalculate the shift: %w", err)
 		}
-		return nil
+		return recorded(change, a.ShiftID, a.ShiftStartsAt, a.ShiftEndsAt, times)
 	})
 }

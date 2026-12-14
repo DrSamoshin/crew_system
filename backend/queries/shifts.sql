@@ -25,7 +25,7 @@ SELECT EXISTS (SELECT 1 FROM employees WHERE org_id = @org_id AND id = @id);
 INSERT INTO shifts (id, point_id, date, starts_at, ends_at, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @date, @starts_at, @ends_at, @now, @now)
 ON CONFLICT (point_id, date) DO UPDATE SET updated_at = shifts.updated_at
-RETURNING id, (xmax = 0)::boolean AS created;
+RETURNING id, (xmax = 0)::boolean AS created, starts_at, ends_at;
 
 -- name: InsertShiftAssignment :one
 INSERT INTO shift_assignments (id, shift_id, employee_id, role_id, planned_from, planned_to, created_by,
@@ -44,7 +44,8 @@ RETURNING starts_at, ends_at;
 
 -- name: ShiftAssignmentForUpdate :one
 -- An assignment at the point with its shift, both locked until the transaction ends.
-SELECT a.id, a.shift_id, a.employee_id, a.role_id, a.planned_from, a.planned_to, s.date
+SELECT a.id, a.shift_id, a.employee_id, a.role_id, a.planned_from, a.planned_to, s.date,
+       s.starts_at AS shift_starts_at, s.ends_at AS shift_ends_at
 FROM shift_assignments a
 JOIN shifts s ON s.id = a.shift_id
 WHERE a.id = @id AND s.point_id = @point_id

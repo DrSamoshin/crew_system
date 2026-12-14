@@ -775,7 +775,7 @@ paths:
         "400":
           description: >-
             The request could not be read, a time is malformed or missing on a
-            day the point is closed, or the employee holds no role valid on the
+            day with no hours in force for that weekday, or the employee holds no role valid on the
             day with an hourly rate at the point (or several, and none is
             chosen)
           content:

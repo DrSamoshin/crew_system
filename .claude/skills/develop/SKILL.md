@@ -124,6 +124,12 @@ from a cloud session yet.
 Push, open the pull request with `-F draft=true`, ask in the task with `needs-owner` in the format of
 `CLAUDE.md` (Questions), and take the next task that does not depend on this one. A draft never merges.
 
+### 6c. Behind main
+
+When the pull request conflicts with `main`, merge `origin/main` into the task branch, resolve the
+conflicts, commit and push. Never rebase or force-push. The pre-commit hook accepts the `docs/`
+changes the merge brings, as long as `docs/` matches `main`.
+
 ## 7. Wait for CI
 
 Poll every one to two minutes with short calls — never one long wait, an idle session may be paused:

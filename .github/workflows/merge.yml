@@ -8,6 +8,9 @@
 #   no other workflow. It is skipped while there is no production (vars.PRODUCTION_URL).
 # - A failed deploy opens a p0 type:bug labelled deploy-blocked before the run ends, so the
 #   next run waits for its fix. (The rollback itself comes with the deploy.)
+# - After a successful deploy the task is closed with status:deployed, and the tasks it
+#   blocked lose `blocked` once no open blocker is left: a merge made with this workflow's
+#   token does not close the issue its "Closes #<n>" names.
 # - After a merge and its deploy, the workflow starts itself again for the next one; the
 #   concurrency group keeps runs one at a time. A schedule catches pull requests no event
 #   reached (marked ready while already green, mergeability not yet computed).
@@ -79,6 +82,12 @@ jobs:
           body="The deploy of $SHA (#$PR) failed: $RUN. Nothing merges until the pull request that closes this issue deploys. The fix goes forward; the faulty commit is not reverted."
           gh api "repos/$REPO/issues" -f title="Deploy failed: #$PR" -f body="$body" \
             -f "labels[]=type:bug" -f "labels[]=p0" -f "labels[]=deploy-blocked"
+
+      - name: Close the task
+        if: steps.merge.outputs.merged != ''
+        env:
+          PR: ${{ steps.merge.outputs.merged }}
+        run: .github/scripts/close-tasks.sh
 
       - name: Look for the next pull request
         if: steps.merge.outputs.merged != ''

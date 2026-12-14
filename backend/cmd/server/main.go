@@ -84,6 +84,9 @@ func run() error {
 			if flags.Settings {
 				api.WithSettings()
 			}
+			if flags.Roles {
+				api.WithRoles()
+			}
 		}
 	}
 

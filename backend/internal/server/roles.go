@@ -1,0 +1,135 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/roles"
+)
+
+// WithRoles turns the roles endpoints on; without them they answer 404. It is given only while
+// the roles flag is on, and needs the organisation endpoints (WithOrgs), which authenticate the
+// request.
+func (s *Server) WithRoles() *Server {
+	s.roles = true
+	return s
+}
+
+// rolesSubject returns the subject for the roles endpoints: 404 while the feature is off.
+func (s *Server) rolesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
+	if !s.roles {
+		notFound(w, r)
+		return nil
+	}
+	return s.subject(w, r, pgtype.UUID{Bytes: orgID, Valid: true})
+}
+
+func money(a string) *api.Money {
+	if a == "" {
+		return nil
+	}
+	return &a
+}
+
+func role(r roles.Role) api.Role {
+	out := api.Role{Id: r.ID.Bytes, Name: r.Name, Level: api.RoleLevel(r.Level), Owner: r.Owner,
+		Rights: make([]string, 0, len(r.Rights)), DefaultSalary: money(r.DefaultSalary),
+		DefaultHourlyRate: money(r.DefaultHourlyRate), Employees: int(r.Employees)}
+	for _, right := range r.Rights {
+		out.Rights = append(out.Rights, string(right))
+	}
+	return out
+}
+
+func draft(c api.RoleChange) roles.Draft {
+	d := roles.Draft{Name: c.Name, Rights: c.Rights}
+	if c.DefaultSalary != nil {
+		d.DefaultSalary = *c.DefaultSalary
+	}
+	if c.DefaultHourlyRate != nil {
+		d.DefaultHourlyRate = *c.DefaultHourlyRate
+	}
+	if d.Rights == nil {
+		d.Rights = []string{}
+	}
+	return d
+}
+
+// roleFailed answers an error of creating or changing a role.
+func roleFailed(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, roles.ErrName), errors.Is(err, roles.ErrLevel), errors.Is(err, roles.ErrRight),
+		errors.Is(err, roles.ErrPay):
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+	case errors.Is(err, roles.ErrNotHeld):
+		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
+	case errors.Is(err, roles.ErrNameTaken), errors.Is(err, roles.ErrOwnerRights):
+		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+	default:
+		fail(w, r, err)
+	}
+}
+
+// ListRoles lists the organisation's roles, Owner first.
+func (s *Server) ListRoles(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.rolesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	list, err := roles.List(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.Role, 0, len(list))
+	for _, x := range list {
+		out = append(out, role(x))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// CreateRole creates a role of the organisation.
+func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.rolesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.NewRole
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		return
+	}
+	d := draft(api.RoleChange{Name: body.Name, Rights: body.Rights, DefaultSalary: body.DefaultSalary,
+		DefaultHourlyRate: body.DefaultHourlyRate})
+	created, err := roles.Create(r.Context(), s.orgs.Pool, subject, string(body.Level), d, s.orgs.Now())
+	if err != nil {
+		roleFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, role(created))
+}
+
+// UpdateRole changes a role's name, rights and default pay.
+func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.OrgId, roleID api.RoleId) {
+	subject := s.rolesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RoleChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		return
+	}
+	updated, err := roles.Update(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
+		draft(body), s.orgs.Now())
+	if err != nil {
+		roleFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, role(updated))
+}

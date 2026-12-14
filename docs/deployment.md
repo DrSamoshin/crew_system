@@ -9,7 +9,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/cicd/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/secrets/_index.md
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -95,6 +95,9 @@ for now.
 6. **On failure or timeout** — CI reverts the tag commit in `crew_system_infra`, ArgoCD returns the
    previous image, CI waits for the previous `sha`, and opens a `type:bug` with `p0` and
    `deploy-blocked`, linking the run
+7. **Close** — after a healthy deploy CI closes the task the pull request names with `Closes #<n>`,
+   labels it `status:deployed`, and removes `blocked` from each task it blocked that has no open
+   blocker left. A merge made with the workflow's token does not close the issue by itself
 
 **Rollback restores code only.** The schema stays, which is safe because every migration follows
 the expand–contract plan (see `external`).

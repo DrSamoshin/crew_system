@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, organisation, tenant]
 sources: []
 related: [_index.md, ../staff/absence.md, ../../configuration.md, tenancy.md, income-and-costs.md, organisation-incomes.md, ../points/points.md, ../schema.md, ../_todo.md, ../staff/absences.md, ../access/memberships.md, ../catalog/product-categories.md, ../economics/periods.md, ../economics/costs-tables.md, ../access/rights-and-roles.md, ../../web/platform.md, ../../web/organisation.md]
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -94,6 +94,11 @@ The days of paid vacation an employee accrues per year, and from when.
 - **A change is a new row from today or a later day.** Rows already in force are not edited and none
   is added in the past, so a change never re-accrues balances already accrued — see
   [absence](../staff/absence.md#the-vacation-balance)
+- **"Today" is the UTC day**, as for the organisation's first row: an organisation has no timezone,
+  see above. Decided 2026-12-14
+- **A row not yet in force can be corrected:** a new row from a later day replaces the row from that
+  same day, if there is one. A row from today is already in force and is not replaced. Decided
+  2026-12-14
 - **Changed with `org.settings.edit`** — see
   [rights-and-roles](../access/rights-and-roles.md#features-of-the-first-release)
 

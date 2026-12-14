@@ -27,6 +27,8 @@ type Server struct {
 	platformAdmin bool
 	// settings turns on the organisation settings endpoints (the settings feature).
 	settings bool
+	// roles turns on the roles endpoints (the roles feature).
+	roles bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

@@ -80,7 +80,7 @@ test("the query sends only the filters given; the period's end day is included",
   ).toBe(new Date(2026, 11, 15).getTime() - new Date(2026, 11, 1).getTime());
 });
 
-test("filters apply on Apply; the records come newest first and open to the request and the changes", async () => {
+test("filters apply on Apply; the records keep the server's newest-first order and open to the request and the changes", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   const get = stubGet({
     "/v1/platform/organisations": [coffee],
@@ -130,11 +130,36 @@ test("filters apply on Apply; the records come newest first and open to the requ
 
   const first = screen.getByRole("listitem", { name: /renameEmployee/ });
   expect(first.textContent).toMatch(/Coffee on Mira/);
-  fireEvent.click(within(first).getByRole("button"));
+  fireEvent.click(
+    within(first).getByRole("button", { name: /^renameEmployee/ }),
+  );
   expect(within(first).getByText(/"name": "Anna K."/)).toBeTruthy();
   const row = within(first).getByRole("row", { name: /display_name/ });
   expect(row.textContent).toMatch(/"Anna".*"Anna K\."/);
   expect(within(first).queryByRole("row", { name: /org_id/ })).toBeNull();
+});
+
+test("a record's user narrows the log to what they did", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const get = stubGet({
+    "/v1/platform/organisations": [coffee],
+    "/v1/platform/audit-records": [renamed],
+  });
+
+  renderAt("/platform");
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Only by user u1" }),
+  );
+  await waitFor(() => {
+    expect(get).toHaveBeenCalledWith("/v1/platform/audit-records", {
+      params: { query: { user_id: "u1" } },
+    });
+  });
+  expect(screen.getByLabelText("Who acted (user id)")).toHaveProperty(
+    "value",
+    "u1",
+  );
 });
 
 test("without audit.view the log is not shown", async () => {

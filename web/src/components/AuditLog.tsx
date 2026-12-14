@@ -112,9 +112,11 @@ function shown(v: unknown): string {
 function Entry({
   record,
   orgs,
+  byUser,
 }: {
   record: AuditRecord;
   orgs: Map<string, string>;
+  byUser: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const org =
@@ -135,11 +137,19 @@ function Entry({
         <span className="font-medium">{record.action}</span> · {org}
         <span className="block text-gray-500">
           {new Date(record.occurred_at).toLocaleString()}
-          {record.user_id !== undefined && ` · user ${record.user_id}`}
           {record.target_type !== undefined &&
             ` · ${record.target_type} ${record.target_id ?? ""}`}
         </span>
       </button>
+      {record.user_id !== undefined && (
+        <button
+          className="text-xs text-gray-500 underline"
+          type="button"
+          onClick={() => byUser(record.user_id ?? "")}
+        >
+          Only by user {record.user_id}
+        </button>
+      )}
       {open && (
         <div className="mt-3 flex flex-col gap-3">
           <div>
@@ -193,8 +203,8 @@ const input = "rounded border border-gray-300 px-2 py-1";
 /**
  * The audit log of every organisation: filters by organisation, who acted, action, target and
  * period; newest first; a record opens to its request and its before and after as a difference of
- * fields. The log is read when the filters are applied, since reading it is itself recorded.
- * Hidden without audit.view. See docs/web/platform.md#audit-log.
+ * fields. The newest records are read on opening, then again only when the filters are applied,
+ * not as they are typed, since every read is itself recorded. Hidden without audit.view. See docs/web/platform.md#audit-log.
  */
 export function AuditLog({ organisations }: { organisations: Organisation[] }) {
   const [draft, setDraft] = useState<Filters>(none);
@@ -290,7 +300,16 @@ export function AuditLog({ organisations }: { organisations: Organisation[] }) {
       {records.data?.length === 0 && <p>No records.</p>}
       <ul className="flex flex-col gap-2">
         {records.data?.map((r) => (
-          <Entry key={r.id} orgs={orgs} record={r} />
+          <Entry
+            key={r.id}
+            byUser={(id) => {
+              const next = { ...draft, user_id: id };
+              setDraft(next);
+              setApplied(next);
+            }}
+            orgs={orgs}
+            record={r}
+          />
         ))}
       </ul>
     </section>

@@ -204,7 +204,11 @@ func TestAClosedPointTakesNoShiftsButOneNotYetOpenDoes(t *testing.T) {
 	if _, err := assign(t, pool, p2, day(19), Request{EmployeeID: uuid(t, vera), From: "10:00", To: "12:00"}); err != nil {
 		t.Errorf("the day before closing: %v", err)
 	}
-	// Preparing a point before it opens is real labour of it.
+	// Preparing a point before it opens is real labour of it. The manager arranges P3 too here.
+	if _, err := pool.Exec(context.Background(), `INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+		SELECT gen_random_uuid(), id, $2, now() FROM employee_roles WHERE employee_id = $1`, manager, p3); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := assign(t, pool, p3, day(14), Request{EmployeeID: uuid(t, vera)}); !errors.Is(err, ErrTime) {
 		t.Errorf("before opening with no hours in force: error %v, want %v", err, ErrTime)
 	}

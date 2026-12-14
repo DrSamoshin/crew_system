@@ -159,7 +159,7 @@ jobs:
       # With sign_in on the server refuses to start without its variables; with it off it never
       # reads them, so the job starts the server either way. Test values only, generated here:
       # random keys, a throwaway Apple key, placeholder ids. No secret, nothing real or committed.
-      # See docs/configuration.md#how-a-value-reaches-the-process.
+      # See https://github.com/DrSamoshin/crew_system/blob/main/docs/configuration.md#how-a-value-reaches-the-process
       - name: Generate sign-in test values
         run: |
           apple_key=$(openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt)

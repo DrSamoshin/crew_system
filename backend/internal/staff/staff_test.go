@@ -109,7 +109,7 @@ func fixture(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func load(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
+func subject(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
 	t.Helper()
 	s, err := access.Load(context.Background(), pool, uuid(t, user), uuid(t, orgID), now)
 	if err != nil {
@@ -120,7 +120,7 @@ func load(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
 
 func names(t *testing.T, pool *pgxpool.Pool, user string, f Filter) []string {
 	t.Helper()
-	list, err := List(context.Background(), pool, load(t, pool, user), f, now)
+	list, err := List(context.Background(), pool, subject(t, pool, user), f, now)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -160,14 +160,14 @@ func TestPointStaffSeesTheEmployeesWhoseRolesReachIt(t *testing.T) {
 	if got, want := names(t, pool, uPoint, Filter{Former: true}), []string{"Admin", "Anna", "Dan", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("at P1 with former = %v, want %v", got, want)
 	}
-	if _, err := List(context.Background(), pool, load(t, pool, uAnna), Filter{}, now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := List(context.Background(), pool, subject(t, pool, uAnna), Filter{}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without staff: error %v, want %v", err, access.ErrNotFound)
 	}
 }
 
 func TestTheListShowsRolesPointsAndAccount(t *testing.T) {
 	pool := fixture(t)
-	list, err := List(context.Background(), pool, load(t, pool, uView), Filter{Former: true}, now)
+	list, err := List(context.Background(), pool, subject(t, pool, uView), Filter{Former: true}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,17 +194,17 @@ func TestCreateAnEmployeeWithOnlyAName(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	// point.staff.edit at a point is staff.edit in a scope of the organisation.
-	e, err := Create(ctx, pool, load(t, pool, uPoint), "  Fiona ", now)
+	e, err := Create(ctx, pool, subject(t, pool, uPoint), "  Fiona ", now)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	if e.Name != "Fiona" || e.Account != AccountNone || len(e.Roles) != 0 {
 		t.Errorf("employee = %+v", e)
 	}
-	if _, err := Create(ctx, pool, load(t, pool, uView), "Gleb", now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Create(ctx, pool, subject(t, pool, uView), "Gleb", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("with view only: error %v, want %v", err, access.ErrNotFound)
 	}
-	if _, err := Create(ctx, pool, load(t, pool, uEdit), " ", now); !errors.Is(err, ErrName) {
+	if _, err := Create(ctx, pool, subject(t, pool, uEdit), " ", now); !errors.Is(err, ErrName) {
 		t.Errorf("no name: error %v, want %v", err, ErrName)
 	}
 }
@@ -212,14 +212,14 @@ func TestCreateAnEmployeeWithOnlyAName(t *testing.T) {
 func TestRenameInAScopeTheRolesReach(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
-	e, err := Rename(ctx, pool, load(t, pool, uPoint), uuid(t, anna), "Anna K.", now)
+	e, err := Rename(ctx, pool, subject(t, pool, uPoint), uuid(t, anna), "Anna K.", now)
 	if err != nil || e.Name != "Anna K." {
 		t.Fatalf("rename at the lead's point: %+v, %v", e, err)
 	}
-	if _, err := Rename(ctx, pool, load(t, pool, uPoint), uuid(t, boris), "Boris B.", now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Rename(ctx, pool, subject(t, pool, uPoint), uuid(t, boris), "Boris B.", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("rename at another point: error %v, want %v", err, access.ErrNotFound)
 	}
-	if _, err := Rename(ctx, pool, load(t, pool, uEdit), uuid(t, boris), "Boris B.", now); err != nil {
+	if _, err := Rename(ctx, pool, subject(t, pool, uEdit), uuid(t, boris), "Boris B.", now); err != nil {
 		t.Errorf("rename with org.staff.edit: %v", err)
 	}
 }

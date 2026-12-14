@@ -16,8 +16,8 @@ const SignIn = false
 
 // Orgs is the orgs flag: registering an organisation by invitation, the access check, choosing
 // an organisation, and the platform's list of organisations with deactivating and reactivating
-// them. Story #81. Declared false 2026-12-13.
-const Orgs = false
+// them. Story #81. Declared false 2026-12-13; released 2026-12-14 (#92).
+const Orgs = true
 
 // PlatformAdmin is the platform_admin flag: administrators appointing and removing other
 // administrators, and reading the audit log of every organisation. Story #93. Declared false

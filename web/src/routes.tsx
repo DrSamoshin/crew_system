@@ -1,0 +1,42 @@
+import type { RouteObject } from "react-router";
+
+import { App } from "./App";
+import { OrgFrame, OrgLanding } from "./components/Frame";
+import { Home } from "./pages/Home";
+import { Orgs } from "./pages/Orgs";
+import { SignIn } from "./pages/SignIn";
+
+/** Which features the pages are built with; production passes the constants of lib/feature. */
+export interface Flags {
+  signIn: boolean;
+  orgs: boolean;
+}
+
+/**
+ * The pages. Signing in sits behind its flag: while it is off the web shows what it showed
+ * before. The organisation pages sit behind orgs; their screens come with their own tasks.
+ */
+export function routes(flags: Flags): RouteObject[] {
+  if (!flags.signIn) {
+    return [{ path: "/", element: <App /> }];
+  }
+  const pages: RouteObject[] = [
+    { path: "/", element: <Home orgs={flags.orgs} /> },
+    { path: "/sign-in", element: <SignIn /> },
+  ];
+  if (flags.orgs) {
+    pages.push(
+      { path: "/orgs", element: <Orgs /> },
+      {
+        path: "/orgs/:orgId",
+        element: <OrgFrame />,
+        children: [
+          { index: true, element: <OrgLanding /> },
+          // The sections' screens come with their own tasks; until then the frame alone.
+          { path: "*", element: null },
+        ],
+      },
+    );
+  }
+  return pages;
+}

@@ -328,6 +328,57 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
+    get:
+      operationId: getVacationBalance
+      summary: An employee's vacation balance on a day
+      description: >-
+        Needs org.absences.view; it holds no money. Calculated when read,
+        never stored. Accrued is the sum, over every day up to and including
+        the day that the employee holds any valid role in the organisation, of
+        the vacation norm in force that day / 365. Used is the days of paid
+        vacations that started before the day; unpaid vacation and sick leave
+        do not touch it. The balance may be negative. Days are UTC days: an
+        organisation has no timezone. Asked with the length of a paid vacation
+        starting on the day, it also says what is left after it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - name: "on"
+          in: query
+          required: false
+          description: The day; today (the UTC day) when absent
+          schema:
+            type: string
+            format: date
+        - name: days
+          in: query
+          required: false
+          description: The length of a paid vacation starting on the day, for what is left after it
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationBalance"
+        "400":
+          description: The days are not a positive number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -1096,6 +1147,13 @@ components:
       schema:
         type: string
         format: uuid
+    EmployeeId:
+      name: employee_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RoleId:
       name: role_id
       in: path
@@ -1364,6 +1422,30 @@ components:
           items:
             type: string
             format: uuid
+    VacationBalance:
+      type: object
+      required: [on, accrued, used, balance]
+      properties:
+        "on":
+          type: string
+          format: date
+        accrued:
+          type: number
+          format: double
+          description: Days accrued up to and including the day, to two decimals
+        used:
+          type: integer
+          description: Days of paid vacations that started before the day
+        balance:
+          type: number
+          format: double
+          description: Accrued less used, to two decimals; may be negative
+        left_after:
+          type: number
+          format: double
+          description: >-
+            The balance less the days of the vacation asked about, to two
+            decimals; only when they were given
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]

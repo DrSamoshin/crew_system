@@ -166,17 +166,118 @@ func (s *Server) GiveEmployeeRole(w http.ResponseWriter, r *http.Request, orgID 
 	}
 	given, err := staff.GiveRole(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
 		a, s.orgs.Now())
+	if err != nil {
+		assignmentFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, roleToAPI(given))
+}
+
+func roleToAPI(r staff.Role) api.EmployeeRole {
+	return employeeToAPI(staff.Employee{Roles: []staff.Role{r}}).Roles[0]
+}
+
+// assignmentFailed answers an error of giving, changing or ending a role.
+func assignmentFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case err == nil:
-		out := employeeToAPI(staff.Employee{Roles: []staff.Role{given}})
-		writeJSON(w, http.StatusCreated, out.Roles[0])
-	case errors.Is(err, staff.ErrPoints), errors.Is(err, staff.ErrPay), errors.Is(err, staff.ErrSchedule):
+	case errors.Is(err, staff.ErrPoints), errors.Is(err, staff.ErrPay), errors.Is(err, staff.ErrSchedule),
+		errors.Is(err, staff.ErrChangeDate), errors.Is(err, staff.ErrEndDate), errors.Is(err, staff.ErrNothingChanged):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
 	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld), errors.Is(err, staff.ErrPayRight):
 		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
-	case errors.Is(err, staff.ErrArchived), errors.Is(err, staff.ErrOverlap):
+	case errors.Is(err, staff.ErrArchived), errors.Is(err, staff.ErrOverlap), errors.Is(err, staff.ErrLastOwner):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)
 	}
+}
+
+func readBody(w http.ResponseWriter, r *http.Request, body any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(body); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		return false
+	}
+	return true
+}
+
+// ChangeEmployeeRole changes a role from a day.
+func (s *Server) ChangeEmployeeRole(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId, employeeRoleID api.EmployeeRoleId) {
+	subject := s.staffSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.EmployeeRoleChange
+	if !readBody(w, r, &body) {
+		return
+	}
+	c := staff.Change{From: body.From.Time}
+	if body.Points != nil {
+		c.PointsGiven = true
+		for _, p := range *body.Points {
+			c.Points = append(c.Points, pgtype.UUID{Bytes: p, Valid: true})
+		}
+	}
+	if body.Pay != nil {
+		c.Pay = &staff.Pay{}
+		if body.Pay.Salary != nil {
+			c.Pay.Salary = *body.Pay.Salary
+		}
+		if body.Pay.HourlyRate != nil {
+			c.Pay.HourlyRate = *body.Pay.HourlyRate
+		}
+	}
+	if body.Schedule != nil {
+		c.ScheduleGiven = true
+		for _, d := range *body.Schedule {
+			c.Schedule = append(c.Schedule, staff.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt,
+				EndsAt: d.EndsAt})
+		}
+	}
+	changed, err := staff.ChangeRole(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		pgtype.UUID{Bytes: employeeRoleID, Valid: true}, c, s.orgs.Now())
+	if err != nil {
+		assignmentFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, roleToAPI(changed))
+}
+
+// EndEmployeeRole ends a role on a day.
+func (s *Server) EndEmployeeRole(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId, employeeRoleID api.EmployeeRoleId) {
+	subject := s.staffSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RoleEnd
+	if !readBody(w, r, &body) {
+		return
+	}
+	ended, err := staff.EndRole(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		pgtype.UUID{Bytes: employeeRoleID, Valid: true}, body.EndsOn.Time, s.orgs.Now())
+	if err != nil {
+		assignmentFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, roleToAPI(ended))
+}
+
+// DismissEmployee ends every valid role of an employee on a day.
+func (s *Server) DismissEmployee(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId) {
+	subject := s.staffSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RoleEnd
+	if !readBody(w, r, &body) {
+		return
+	}
+	if err := staff.Dismiss(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		body.EndsOn.Time, s.orgs.Now()); err != nil {
+		assignmentFailed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

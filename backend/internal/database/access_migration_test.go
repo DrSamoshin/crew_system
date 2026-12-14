@@ -243,7 +243,7 @@ func TestMigrationsRollBack(t *testing.T) {
 		('organisations', 'users', 'oauth_accounts', 'sessions', 'audit_records',
 		'roles', 'role_rights', 'platform_assignments',
 		'vacation_norms', 'employees', 'employee_roles', 'employee_role_points',
-		'employee_role_schedules', 'registration_invitations', 'points', 'point_hours', 'invitations', 'absences', 'events', 'event_participants')`).Scan(&tables)
+		'employee_role_schedules', 'registration_invitations', 'points', 'point_hours', 'invitations', 'absences', 'events', 'event_participants', 'shifts', 'shift_assignments')`).Scan(&tables)
 	if err != nil {
 		t.Fatalf("tables: %v", err)
 	}

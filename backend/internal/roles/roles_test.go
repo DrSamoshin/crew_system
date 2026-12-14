@@ -288,3 +288,62 @@ func TestOwnersRightsDoNotChange(t *testing.T) {
 		t.Errorf("Owner after = %+v", u)
 	}
 }
+
+func TestRemove(t *testing.T) {
+	pool, foreign := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+
+	// A role nobody has ever held is deleted, with its rights.
+	fresh, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Barista", Rights: []string{"point.shifts.view"}}, now)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if out, err := Remove(ctx, pool, s, fresh.ID, now); err != nil || out != Deleted {
+		t.Fatalf("remove a role never held: %v, %v; want deleted", out, err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM roles WHERE id = $1`, fresh.ID); n != 0 {
+		t.Errorf("roles left = %d, want 0", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM role_rights WHERE role_id = $1`, fresh.ID); n != 0 {
+		t.Errorf("rights left = %d, want 0", n)
+	}
+
+	// A role with a history is archived; the assignment holding it runs on.
+	list, err := List(ctx, pool, s, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewerRole := list[2]
+	if out, err := Remove(ctx, pool, s, viewerRole.ID, now); err != nil || out != Archived {
+		t.Fatalf("remove a role with a history: %v, %v; want archived", out, err)
+	}
+	list, err = List(ctx, pool, s, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !list[2].Archived || list[2].Employees != 1 || list[0].Archived {
+		t.Errorf("roles = %+v, want Viewer archived and still held", list)
+	}
+	// Its rights still apply to the assignment holding it.
+	if _, err := List(ctx, pool, subject(t, pool, viewer), now); err != nil {
+		t.Errorf("org.roles.view through the archived role: %v", err)
+	}
+	if _, err := Remove(ctx, pool, s, viewerRole.ID, now); !errors.Is(err, ErrArchived) {
+		t.Errorf("remove it again: error %v, want %v", err, ErrArchived)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = $1`, ActionDeleteRole); n != 2 {
+		t.Errorf("audit records = %d, want 2", n)
+	}
+
+	// Owner is never archived or deleted.
+	if _, err := Remove(ctx, pool, s, list[0].ID, now); !errors.Is(err, ErrOwner) {
+		t.Errorf("remove Owner: error %v, want %v", err, ErrOwner)
+	}
+	if _, err := Remove(ctx, pool, subject(t, pool, viewer), list[1].ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("without org.roles.edit: error %v, want %v", err, access.ErrNotFound)
+	}
+	if _, err := Remove(ctx, pool, s, foreign, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("another organisation's role: error %v, want %v", err, access.ErrNotFound)
+	}
+}

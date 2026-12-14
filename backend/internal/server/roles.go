@@ -37,7 +37,7 @@ func money(a string) *api.Money {
 }
 
 func role(r roles.Role) api.Role {
-	out := api.Role{Id: r.ID.Bytes, Name: r.Name, Level: api.RoleLevel(r.Level), Owner: r.Owner,
+	out := api.Role{Id: r.ID.Bytes, Name: r.Name, Level: api.RoleLevel(r.Level), Owner: r.Owner, Archived: r.Archived,
 		Rights: make([]string, 0, len(r.Rights)), DefaultSalary: money(r.DefaultSalary),
 		DefaultHourlyRate: money(r.DefaultHourlyRate), Employees: int(r.Employees)}
 	for _, right := range r.Rights {
@@ -68,7 +68,8 @@ func roleFailed(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
 	case errors.Is(err, roles.ErrNotHeld):
 		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
-	case errors.Is(err, roles.ErrNameTaken), errors.Is(err, roles.ErrOwnerRights):
+	case errors.Is(err, roles.ErrNameTaken), errors.Is(err, roles.ErrOwnerRights), errors.Is(err, roles.ErrOwner),
+		errors.Is(err, roles.ErrArchived):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)
@@ -132,4 +133,50 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 		return
 	}
 	writeJSON(w, http.StatusOK, role(updated))
+}
+
+// DeleteRole removes a role: deleted when nobody ever held it, archived when it has a history.
+func (s *Server) DeleteRole(w http.ResponseWriter, r *http.Request, orgID api.OrgId, roleID api.RoleId) {
+	subject := s.rolesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	out, err := roles.Remove(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		roleFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.RoleRemoval{Outcome: api.RoleRemovalOutcome(out)})
+}
+
+// levelNames are the API's names of the levels an organisation's role is made at.
+var levelNames = map[access.Level]api.RightsFeatureLevel{
+	access.Org:   api.RightsFeatureLevelOrg,
+	access.Point: api.RightsFeatureLevelPoint,
+}
+
+// ListRightsCatalogue serves the rights a role editor offers, grouped by feature, from the code.
+func (s *Server) ListRightsCatalogue(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.rolesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if _, err := subject.Can(access.OrgRolesView, access.OrgResource{ID: subject.OrgID}); err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := []api.RightsFeature{}
+	for _, f := range access.Features() {
+		level, ok := levelNames[f.Level]
+		if !ok {
+			continue // platform rights are not given by an organisation's roles
+		}
+		rights := make([]string, 0, len(f.Rights))
+		for _, right := range f.Rights {
+			rights = append(rights, string(right))
+		}
+		out = append(out, api.RightsFeature{Feature: f.Name, Level: level, Rights: rights})
+	}
+	writeJSON(w, http.StatusOK, out)
 }

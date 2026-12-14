@@ -159,6 +159,226 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/events:
+    post:
+      operationId: createEvent
+      summary: Creates an event with its participants
+      description: >-
+        Needs org.events.edit. A name, a start, an end, an optional address and
+        the participants, none allowed. Each participant is an employee of the
+        organisation holding a valid role there on the day the event starts.
+        An event carries no money, blocks nothing and may overlap shifts and
+        other events. There is no separate list of events: they show in the
+        participants' calendars.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventChange"
+      responses:
+        "201":
+          description: The event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "400":
+          description: >-
+            A name of 1 to 200 characters is missing, the end is not after the
+            start, or a participant holds no valid role in the organisation on
+            the day the event starts (the UTC day)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+  /v1/orgs/{org_id}/events/{event_id}:
+    put:
+      operationId: updateEvent
+      summary: Changes an event and its participants
+      description: >-
+        Needs org.events.edit. The event takes the given fields and exactly the
+        given participants: those added are checked as on creating, and when
+        the start moves to another day every participant is checked on it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventChange"
+      responses:
+        "200":
+          description: The event as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "400":
+          description: >-
+            A name of 1 to 200 characters is missing, the end is not after the
+            start, or a participant holds no valid role in the organisation on
+            the day the event starts (the UTC day)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such event in the organisation, no right, or the
+            feature is not released
+    delete:
+      operationId: deleteEvent
+      summary: Deletes an event with its participants
+      description: Needs org.events.edit.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such event in the organisation, no right, or the
+            feature is not released
+  /v1/orgs/{org_id}/points:
+    get:
+      operationId: listPoints
+      summary: The organisation's points the user may see
+      description: >-
+        With org.points.view every point of the organisation, closed ones
+        included. Without it, the points where the user's employee holds a
+        point role valid today (the UTC day), with no right needed: name,
+        address and hours only. Each point with its status and the hours in force on its own today, or on its
+        opening day while it has not opened. By name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Point"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, or the feature is not released
+    post:
+      operationId: createPoint
+      summary: Creates a point with its weekly hours
+      description: >-
+        Needs org.points.edit. The opening date may lie in the future. The
+        hours are the point's first hours, in force from its opening date.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPoint"
+      responses:
+        "201":
+          description: The point
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Point"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing, the timezone is not an
+            IANA one, the opening date is missing, or the hours are missing or
+            malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+        "409":
+          description: Another point of the organisation has the name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
+    get:
+      operationId: getVacationBalance
+      summary: An employee's vacation balance on a day
+      description: >-
+        Needs org.absences.view; it holds no money. Calculated when read,
+        never stored. Accrued is the sum, over every day up to and including
+        the day that the employee holds any valid role in the organisation, of
+        the vacation norm in force that day / 365. Used is the days of paid
+        vacations that started before the day; unpaid vacation and sick leave
+        do not touch it. The balance may be negative. Days are UTC days: an
+        organisation has no timezone. Asked with the length of a paid vacation
+        starting on the day, it also says what is left after it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - name: "on"
+          in: query
+          required: false
+          description: The day; today (the UTC day) when absent
+          schema:
+            type: string
+            format: date
+        - name: days
+          in: query
+          required: false
+          description: The length of a paid vacation starting on the day, for what is left after it
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationBalance"
+        "400":
+          description: The days are not a positive number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -233,6 +453,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/rights:
+    get:
+      operationId: listRightsCatalogue
+      summary: The rights a role editor offers, grouped by feature
+      description: >-
+        Needs org.roles.view. Served from the code: every organisation and
+        point feature with its rights, view first, then edit when it has one.
+        Organisation features come first, then point features, each by name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The catalogue
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RightsFeature"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
   /v1/orgs/{org_id}/roles/{role_id}:
     put:
       operationId: updateRole
@@ -280,6 +525,39 @@ paths:
             feature is not released
         "409":
           description: A role of that level already has the name, or Owner's rights would change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteRole
+      summary: Removes a role
+      description: >-
+        Needs org.roles.edit. A role nobody has ever held is deleted. A role
+        with a history is archived: it is no longer offered when roles are
+        given, assignments already holding it run on to their end, and past
+        assignments and payroll keep referring to it. Owner is never archived
+        or deleted.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/RoleId"
+      responses:
+        "200":
+          description: What removing the role did
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleRemoval"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such role in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: The role is Owner, or already archived
           content:
             application/json:
               schema:
@@ -862,6 +1140,20 @@ components:
       schema:
         type: string
         format: uuid
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EmployeeId:
+      name: employee_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RoleId:
       name: role_id
       in: path
@@ -1001,6 +1293,159 @@ components:
           type: string
           format: date
           description: In force from this day until the next norm's
+    DayHours:
+      type: object
+      required: [open, close]
+      properties:
+        open:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          example: "08:00"
+        close:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          example: "20:00"
+    WeekHours:
+      type: object
+      description: The weekly opening hours; a weekday left out is closed
+      additionalProperties: false
+      properties:
+        monday:
+          $ref: "#/components/schemas/DayHours"
+        tuesday:
+          $ref: "#/components/schemas/DayHours"
+        wednesday:
+          $ref: "#/components/schemas/DayHours"
+        thursday:
+          $ref: "#/components/schemas/DayHours"
+        friday:
+          $ref: "#/components/schemas/DayHours"
+        saturday:
+          $ref: "#/components/schemas/DayHours"
+        sunday:
+          $ref: "#/components/schemas/DayHours"
+    NewPoint:
+      type: object
+      required: [name, timezone, opens_on, hours]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          type: string
+          description: One line, as it is written on the sign
+        timezone:
+          type: string
+          description: IANA, e.g. Europe/Vilnius
+        opens_on:
+          type: string
+          format: date
+          description: The first day the point works; may lie in the future
+        hours:
+          $ref: "#/components/schemas/WeekHours"
+    Point:
+      type: object
+      description: >-
+        An employee who sees a point without org.points.view gets its name,
+        address and hours only
+      required: [id, name, hours]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        timezone:
+          type: string
+        opens_on:
+          type: string
+          format: date
+        closes_on:
+          type: string
+          format: date
+          description: The first day it no longer works; absent while it works
+        status:
+          type: string
+          enum: [opens, working, closed]
+          description: >-
+            On the point's own today: opens on opens_on, working, or closed
+            since closes_on
+        hours:
+          $ref: "#/components/schemas/WeekHours"
+    EventChange:
+      type: object
+      required: [name, starts_at, ends_at, participants]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Free text; the whole description
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        address:
+          type: string
+          description: Optional, free text
+        participants:
+          type: array
+          description: The employees taking part; none is allowed
+          items:
+            type: string
+            format: uuid
+    Event:
+      type: object
+      required: [id, name, starts_at, ends_at, participants]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        address:
+          type: string
+        participants:
+          type: array
+          description: The employees taking part
+          items:
+            type: string
+            format: uuid
+    VacationBalance:
+      type: object
+      required: [on, accrued, used, balance]
+      properties:
+        "on":
+          type: string
+          format: date
+        accrued:
+          type: number
+          format: double
+          description: Days accrued up to and including the day, to two decimals
+        used:
+          type: integer
+          description: Days of paid vacations that started before the day
+        balance:
+          type: number
+          format: double
+          description: Accrued less used, to two decimals; may be negative
+        left_after:
+          type: number
+          format: double
+          description: >-
+            The balance less the days of the vacation asked about, to two
+            decimals; only when they were given
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]
@@ -1031,9 +1476,33 @@ components:
       pattern: "^[0-9]{1,8}(\\.[0-9]{1,2})?$"
       description: An amount in the deployment's currency, up to two decimals
       example: "1200.00"
+    RightsFeature:
+      type: object
+      required: [feature, level, rights]
+      properties:
+        feature:
+          type: string
+          example: staff
+        level:
+          type: string
+          enum: [org, point]
+        rights:
+          type: array
+          description: view, then edit when the feature has one
+          items:
+            type: string
+            example: org.staff.view
+    RoleRemoval:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [deleted, archived]
+          description: Deleted when nobody ever held it, archived when it has a history
     Role:
       type: object
-      required: [id, name, level, owner, rights, employees]
+      required: [id, name, level, owner, archived, rights, employees]
       properties:
         id:
           type: string
@@ -1046,6 +1515,11 @@ components:
         owner:
           type: boolean
           description: The fixed Owner role, whose rights do not change
+        archived:
+          type: boolean
+          description: >-
+            A role with a history that was removed: no longer offered when roles
+            are given; assignments already holding it run on
         rights:
           type: array
           items:

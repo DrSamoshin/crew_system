@@ -26,9 +26,9 @@ func TestPointsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestSettingsIsOffInProduction(t *testing.T) {
-	if Production().Settings {
-		t.Fatal("Production().Settings = true, want false until the settings release task")
+func TestSettingsIsOnInProduction(t *testing.T) {
+	if !Production().Settings {
+		t.Fatal("Production().Settings = false, want true since the settings release task #111")
 	}
 }
 

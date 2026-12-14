@@ -29,8 +29,8 @@ const PlatformAdmin = true
 const Points = true
 
 // Settings is the settings flag: the organisation's name and its vacation norm, changed from a date
-// with a history. Story #107. Declared false 2026-12-13.
-const Settings = false
+// with a history. Story #107. Declared false 2026-12-13; released 2026-12-14 (#111).
+const Settings = true
 
 // Roles is the roles flag: an organisation's roles assembled from rights with default pay; Owner
 // fixed; roles with a history archived. Story #112. Declared false 2026-12-13.

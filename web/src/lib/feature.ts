@@ -19,8 +19,8 @@ export const PLATFORM_ADMIN = true;
 export const POINTS = true;
 
 // settings: the organisation's name and its vacation norm, changed from a date with a history.
-// Story #107. Declared false 2026-12-14.
-export const SETTINGS = false;
+// Story #107. Declared false 2026-12-14; released 2026-12-14 (#111).
+export const SETTINGS = true;
 
 // roles: an organisation's roles assembled from rights with default pay; Owner is fixed; roles with
 // a history are archived. Story #112. Declared false 2026-12-14.

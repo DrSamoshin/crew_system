@@ -228,6 +228,174 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/points/{point_id}:
+    put:
+      operationId: updatePoint
+      summary: Changes a point's name, address, timezone and opening date
+      description: >-
+        Needs org.points.edit. Name and address change freely. The timezone
+        changes only before the point opens, and the opening date only while it
+        is in the future and to today or later, both on the point's own today:
+        either change after opening would move days already past. When the
+        opening date moves, the hours in force on the new date become the row
+        from it, and rows before it go.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PointChange"
+      responses:
+        "200":
+          description: The point as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Point"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing, the timezone is not an
+            IANA one, or the opening date is missing, in the past, or not
+            before the closing date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: >-
+            Another point has the name, or the timezone or opening date changes
+            after the point has opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/points/{point_id}/hours:
+    get:
+      operationId: listPointHours
+      summary: The history of a point's weekly hours, the latest first
+      description: Needs org.points.view. Future rows included.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The hours, the latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PointHours"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no right, or the
+            feature is not released
+    post:
+      operationId: createPointHours
+      summary: Changes a point's hours from a day
+      description: >-
+        Needs org.points.edit. A change is a new row from today (the point's
+        own today) or a later day, and not before the point opens; rows in
+        force are not edited and none is added in the past. A row already from
+        a later day is not yet in force and is replaced; a row already from
+        today is refused.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPointHours"
+      responses:
+        "201":
+          description: The new row, or the row from a later day as replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointHours"
+        "400":
+          description: >-
+            A day in the past or before the point opens, or the hours are
+            missing or malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: A row from today already exists; it is in force and is not replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/points/{point_id}/close:
+    post:
+      operationId: closePoint
+      summary: Closes a point from a day
+      description: >-
+        Needs org.points.edit. The closing date is today (the point's own
+        today) or later, and after the opening date. A closed point does not
+        reopen; a coffee shop working again is a new point.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PointClosing"
+      responses:
+        "200":
+          description: The point as closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Point"
+        "400":
+          description: The closing date is missing, in the past, or not after the opening date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: The point is already closed; it does not reopen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -931,6 +1099,13 @@ components:
       schema:
         type: string
         format: uuid
+    PointId:
+      name: point_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RoleId:
       name: role_id
       in: path
@@ -1152,6 +1327,55 @@ components:
             since closes_on
         hours:
           $ref: "#/components/schemas/WeekHours"
+    PointChange:
+      type: object
+      required: [name, timezone, opens_on]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          type: string
+          description: One line, as it is written on the sign; empty or absent for none
+        timezone:
+          type: string
+          description: IANA; changes only before the point opens
+        opens_on:
+          type: string
+          format: date
+          description: Changes only while it is in the future
+    PointHours:
+      type: object
+      required: [id, starts_on, hours]
+      properties:
+        id:
+          type: string
+          format: uuid
+        starts_on:
+          type: string
+          format: date
+          description: In force from this day until the next row's
+        hours:
+          $ref: "#/components/schemas/WeekHours"
+    NewPointHours:
+      type: object
+      required: [starts_on, hours]
+      properties:
+        starts_on:
+          type: string
+          format: date
+          description: Today or a later day, not before the point opens
+        hours:
+          $ref: "#/components/schemas/WeekHours"
+    PointClosing:
+      type: object
+      required: [closes_on]
+      properties:
+        closes_on:
+          type: string
+          format: date
+          description: The first day the point no longer works; today or later
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]

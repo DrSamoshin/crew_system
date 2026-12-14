@@ -220,13 +220,20 @@ func check(d *Draft) error {
 	if _, err := time.LoadLocation(d.Timezone); err != nil {
 		return ErrTimezone
 	}
-	for weekday, h := range d.Hours {
-		if !slices.Contains(Weekdays, weekday) || !hhmm.MatchString(h.Open) || !hhmm.MatchString(h.Close) || h.Open == h.Close {
-			return ErrHours
-		}
-	}
 	if d.Hours == nil {
 		d.Hours = Hours{}
+	}
+	return checkHours(d.Hours)
+}
+
+// checkHours refuses an unknown weekday or a time that is not HH:MM. A day open from and to the
+// same time is refused; a close earlier than the open runs past midnight.
+func checkHours(hours Hours) error {
+	for weekday, h := range hours {
+		if !slices.Contains(Weekdays, weekday) || !hhmm.MatchString(h.Open) || !hhmm.MatchString(h.Close) ||
+			h.Open == h.Close {
+			return ErrHours
+		}
 	}
 	return nil
 }

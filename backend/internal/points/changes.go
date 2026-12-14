@@ -1,0 +1,367 @@
+package points
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// The operationIds of changing a point, recorded as their actions.
+const (
+	ActionUpdatePoint      = "updatePoint"
+	ActionCreatePointHours = "createPointHours"
+	ActionClosePoint       = "closePoint"
+)
+
+var (
+	// ErrOpened is returned for a change of the timezone or the opening date after the point has
+	// opened: either would move days already past.
+	ErrOpened = errors.New("points: the timezone and the opening date change only before the point opens")
+	// ErrPast is returned for a day before the point's today.
+	ErrPast = errors.New("points: the day is today or later")
+	// ErrBeforeOpening is returned for hours from a day before the point opens.
+	ErrBeforeOpening = errors.New("points: hours start on the opening date or later")
+	// ErrNotAfterOpening is returned for an opening date not before the closing date.
+	ErrNotAfterOpening = errors.New("points: a point closes after it opens")
+	// ErrHoursExist is returned when hours from today already exist: they are in force and are not
+	// replaced. Hours from a later day are replaced instead.
+	ErrHoursExist = errors.New("points: hours from today already exist")
+	// ErrClosed is returned for closing a point that is already closed: it does not reopen.
+	ErrClosed = errors.New("points: the point is already closed; it does not reopen")
+)
+
+// Change is what a point's card changes: name, address, timezone and opening date.
+type Change struct {
+	Name     string
+	Address  string
+	Timezone string
+	OpensOn  time.Time
+}
+
+// HoursRow is one row of a point's hours history.
+type HoursRow struct {
+	ID       pgtype.UUID
+	StartsOn time.Time
+	Hours    Hours
+}
+
+// today is the point's own today: a day belongs to a point.
+func today(timezone string, now time.Time) (time.Time, error) {
+	loc, err := time.LoadLocation(timezone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("points: the timezone %q: %w", timezone, err)
+	}
+	return date(now, loc), nil
+}
+
+func ts(now time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: now, Valid: true} }
+
+// lock finds and locks the point of the subject's organisation; another organisation's is not
+// found.
+func lock(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID) (row, error) {
+	p, err := q.LockPoint(ctx, db.LockPointParams{OrgID: s.OrgID, ID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row{}, access.ErrNotFound
+	}
+	if err != nil {
+		return row{}, fmt.Errorf("points: find the point: %w", err)
+	}
+	return row(p), nil
+}
+
+// reread builds the point as it now stands, inside the transaction.
+func reread(ctx context.Context, q *db.Queries, r row, now time.Time) (Point, error) {
+	hours, err := q.PointHoursOf(ctx, []pgtype.UUID{r.ID})
+	if err != nil {
+		return Point{}, fmt.Errorf("points: read the hours: %w", err)
+	}
+	p, err := point(r, hours, now)
+	p.Full = true
+	return p, err
+}
+
+// Update changes a point's name and address, which change freely, and its timezone and opening
+// date, which change only before the point opens, on its own today. The opening date moves only to
+// today or later and before the closing date; the hours in force on the new date become the row
+// from it, and rows before it go. It needs org.points.edit and is recorded.
+// See docs/operations/points/points.md#rules.
+func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, c Change,
+	now time.Time) (Point, error) {
+	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
+	if err != nil {
+		return Point{}, err
+	}
+	d := Draft{Name: c.Name, Address: c.Address, Timezone: c.Timezone}
+	if err := check(&d); err != nil {
+		return Point{}, err
+	}
+	opens := pgtype.Date{Time: date(c.OpensOn, time.UTC), Valid: true}
+	address := pgtype.Text{String: d.Address, Valid: d.Address != ""}
+	op := audit.Operation{Action: ActionUpdatePoint, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		Request: map[string]any{"point_id": pointID, "name": d.Name, "address": address,
+			"timezone": d.Timezone, "opens_on": opens}}
+	var updated Point
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		before, err := lock(ctx, q, s, pointID)
+		if err != nil {
+			return err
+		}
+		day, err := today(before.Timezone, now)
+		if err != nil {
+			return err
+		}
+		opened := !day.Before(before.OpensOn.Time)
+		moved := !opens.Time.Equal(before.OpensOn.Time)
+		if opened && (d.Timezone != before.Timezone || moved) {
+			return ErrOpened
+		}
+		if moved {
+			if opens.Time.Before(day) {
+				return ErrPast
+			}
+			if before.ClosesOn.Valid && !opens.Time.Before(before.ClosesOn.Time) {
+				return ErrNotAfterOpening
+			}
+		}
+		taken, err := q.OtherPointNameTaken(ctx, db.OtherPointNameTakenParams{OrgID: s.OrgID, ID: pointID,
+			Name: d.Name})
+		if err != nil {
+			return fmt.Errorf("points: check the name: %w", err)
+		}
+		if taken {
+			return ErrNameTaken
+		}
+		if err := q.UpdatePoint(ctx, db.UpdatePointParams{ID: pointID, Name: d.Name, Address: address,
+			Timezone: d.Timezone, OpensOn: opens, Now: ts(now)}); err != nil {
+			return fmt.Errorf("points: change: %w", err)
+		}
+		change.Target("points", pointID)
+		if err := change.Updated("points", pointID,
+			audit.Fields{"name": before.Name, "address": before.Address, "timezone": before.Timezone,
+				"opens_on": before.OpensOn},
+			audit.Fields{"name": d.Name, "address": address, "timezone": d.Timezone, "opens_on": opens}); err != nil {
+			return err
+		}
+		if moved {
+			if err := moveHours(ctx, q, change, pointID, opens, now); err != nil {
+				return err
+			}
+		}
+		after := before
+		after.Name, after.Address, after.Timezone, after.OpensOn = d.Name, address, d.Timezone, opens
+		updated, err = reread(ctx, q, after, now)
+		return err
+	})
+	if err != nil {
+		return Point{}, err
+	}
+	return updated, nil
+}
+
+// moveHours keeps a point that has not opened with hours from its new opening date: the row in
+// force on that date — or the earliest, when the date moves earlier — starts on it, and the rows
+// before it go. None of them is in force yet.
+func moveHours(ctx context.Context, q *db.Queries, change *audit.Change, pointID pgtype.UUID,
+	opens pgtype.Date, now time.Time) error {
+	rows, err := q.PointHoursHistory(ctx, pointID)
+	if err != nil {
+		return fmt.Errorf("points: read the hours: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	// The rows are the latest first: keep the first one not after the new date, else the earliest.
+	keep := len(rows) - 1
+	for i, h := range rows {
+		if !h.StartsOn.Time.After(opens.Time) {
+			keep = i
+			break
+		}
+	}
+	for _, h := range rows[keep+1:] {
+		if err := q.DeletePointHours(ctx, h.ID); err != nil {
+			return fmt.Errorf("points: remove hours before the opening: %w", err)
+		}
+		change.Deleted("point_hours", h.ID, audit.Fields{"point_id": pointID, "starts_on": h.StartsOn})
+	}
+	k := rows[keep]
+	if k.StartsOn.Time.Equal(opens.Time) {
+		return nil
+	}
+	if err := q.MovePointHours(ctx, db.MovePointHoursParams{ID: k.ID, StartsOn: opens, Now: ts(now)}); err != nil {
+		return fmt.Errorf("points: move the hours to the opening: %w", err)
+	}
+	return change.Updated("point_hours", k.ID, audit.Fields{"starts_on": k.StartsOn},
+		audit.Fields{"starts_on": opens})
+}
+
+// History reads a point's hours, the latest first, future rows included. It needs
+// org.points.view.
+func History(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID) ([]HoursRow, error) {
+	if _, err := s.Can(access.OrgPointsView, access.OrgResource{ID: s.OrgID}); err != nil {
+		return nil, err
+	}
+	q := db.New(conn)
+	if _, err := q.GetPoint(ctx, db.GetPointParams{OrgID: s.OrgID, ID: pointID}); errors.Is(err, pgx.ErrNoRows) {
+		return nil, access.ErrNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("points: find the point: %w", err)
+	}
+	rows, err := q.PointHoursHistory(ctx, pointID)
+	if err != nil {
+		return nil, fmt.Errorf("points: read the hours: %w", err)
+	}
+	out := make([]HoursRow, 0, len(rows))
+	for _, h := range rows {
+		r := HoursRow{ID: h.ID, StartsOn: h.StartsOn.Time}
+		if err := json.Unmarshal(h.Hours, &r.Hours); err != nil {
+			return nil, fmt.Errorf("points: the hours %v: %w", h.ID, err)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// ChangeHours changes a point's hours from a day: today (the point's own) or later, and not before
+// it opens. Rows in force are not edited and none is added in the past, so a change never reaches
+// back into months already shown. A row already from a later day is not yet in force and is
+// replaced; a row already from today is refused with ErrHoursExist — the rule of vacation norms.
+// It needs org.points.edit and is recorded.
+// See docs/operations/points/points.md#point_hours.
+func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID,
+	hours Hours, from time.Time, now time.Time) (HoursRow, error) {
+	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
+	if err != nil {
+		return HoursRow{}, err
+	}
+	if hours == nil {
+		hours = Hours{}
+	}
+	if err := checkHours(hours); err != nil {
+		return HoursRow{}, err
+	}
+	raw, err := json.Marshal(hours)
+	if err != nil {
+		return HoursRow{}, fmt.Errorf("points: the hours: %w", err)
+	}
+	starts := pgtype.Date{Time: date(from, time.UTC), Valid: true}
+	op := audit.Operation{Action: ActionCreatePointHours, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		Request: map[string]any{"point_id": pointID, "hours": hours, "starts_on": starts}}
+	var created HoursRow
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		p, err := lock(ctx, q, s, pointID)
+		if err != nil {
+			return err
+		}
+		day, err := today(p.Timezone, now)
+		if err != nil {
+			return err
+		}
+		if starts.Time.Before(day) {
+			return ErrPast
+		}
+		if starts.Time.Before(p.OpensOn.Time) {
+			return ErrBeforeOpening
+		}
+		rows, err := q.PointHoursHistory(ctx, pointID)
+		if err != nil {
+			return fmt.Errorf("points: read the hours: %w", err)
+		}
+		for _, h := range rows {
+			if !h.StartsOn.Time.Equal(starts.Time) {
+				continue
+			}
+			if starts.Time.Equal(day) {
+				return ErrHoursExist
+			}
+			// Hours from a later day are not yet in force: they are replaced.
+			if err := q.ReplacePointHours(ctx, db.ReplacePointHoursParams{ID: h.ID, Hours: raw, Now: ts(now)}); err != nil {
+				return fmt.Errorf("points: replace the hours: %w", err)
+			}
+			change.Target("point_hours", h.ID)
+			var old Hours
+			if err := json.Unmarshal(h.Hours, &old); err != nil {
+				return fmt.Errorf("points: the hours %v: %w", h.ID, err)
+			}
+			created = HoursRow{ID: h.ID, StartsOn: starts.Time, Hours: hours}
+			return change.Updated("point_hours", h.ID, audit.Fields{"hours": old}, audit.Fields{"hours": hours})
+		}
+		id, err := q.InsertPointHours(ctx, db.InsertPointHoursParams{PointID: pointID, Hours: raw,
+			StartsOn: starts, CreatedBy: s.UserID, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("points: add the hours: %w", err)
+		}
+		change.Target("point_hours", id)
+		change.Created("point_hours", id, audit.Fields{"point_id": pointID, "hours": hours,
+			"starts_on": starts, "created_by": s.UserID})
+		created = HoursRow{ID: id, StartsOn: starts.Time, Hours: hours}
+		return nil
+	})
+	if err != nil {
+		return HoursRow{}, err
+	}
+	return created, nil
+}
+
+// Close closes a point from a day: today (the point's own) or later, and after it opens. A closed
+// point does not reopen; a coffee shop working again is a new point. It needs org.points.edit and
+// is recorded. See docs/operations/points/points.md#rules.
+func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
+	now time.Time) (Point, error) {
+	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
+	if err != nil {
+		return Point{}, err
+	}
+	closes := pgtype.Date{Time: date(from, time.UTC), Valid: true}
+	op := audit.Operation{Action: ActionClosePoint, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		Request: map[string]any{"point_id": pointID, "closes_on": closes}}
+	var closed Point
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		p, err := lock(ctx, q, s, pointID)
+		if err != nil {
+			return err
+		}
+		if p.ClosesOn.Valid {
+			return ErrClosed
+		}
+		day, err := today(p.Timezone, now)
+		if err != nil {
+			return err
+		}
+		if closes.Time.Before(day) {
+			return ErrPast
+		}
+		if !closes.Time.After(p.OpensOn.Time) {
+			return ErrNotAfterOpening
+		}
+		// Refusing a date that already has shifts on or after it comes with the shifts, which do not
+		// exist yet (story #129).
+		if err := q.ClosePoint(ctx, db.ClosePointParams{ID: pointID, ClosesOn: closes, Now: ts(now)}); err != nil {
+			return fmt.Errorf("points: close: %w", err)
+		}
+		change.Target("points", pointID)
+		if err := change.Updated("points", pointID, audit.Fields{"closes_on": nil},
+			audit.Fields{"closes_on": closes}); err != nil {
+			return err
+		}
+		p.ClosesOn = closes
+		closed, err = reread(ctx, q, p, now)
+		return err
+	})
+	if err != nil {
+		return Point{}, err
+	}
+	return closed, nil
+}

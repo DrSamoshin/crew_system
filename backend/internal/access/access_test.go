@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -265,5 +266,44 @@ func TestUnknownRightIsAnError(t *testing.T) {
 	s := &Subject{}
 	if _, err := s.Can("org.coffee.edit", PlatformResource{}); err == nil || errors.Is(err, ErrNotFound) {
 		t.Errorf("error = %v, want a programming error", err)
+	}
+}
+
+func TestFeaturesGroupTheCatalogue(t *testing.T) {
+	features := Features()
+	seen := map[Right]bool{}
+	for i, f := range features {
+		if i > 0 {
+			prev := features[i-1]
+			if prev.Level > f.Level || (prev.Level == f.Level && prev.Name >= f.Name) {
+				t.Errorf("%v %s after %v %s: want levels in order, features by name", f.Level, f.Name, prev.Level, prev.Name)
+			}
+		}
+		for j, r := range f.Rights {
+			level, _ := LevelOf(r)
+			if seen[r] || level != f.Level {
+				t.Errorf("%s in %v %s", r, f.Level, f.Name)
+			}
+			seen[r] = true
+			suffix := ".view"
+			if j == 1 {
+				suffix = ".edit"
+			}
+			if !strings.HasSuffix(string(r), "."+f.Name+suffix) {
+				t.Errorf("%v %s rights = %v, want view then edit", f.Level, f.Name, f.Rights)
+			}
+		}
+	}
+	if len(seen) != len(Catalogue()) {
+		t.Errorf("features hold %d rights, the catalogue %d", len(seen), len(Catalogue()))
+	}
+	staff := Feature{}
+	for _, f := range features {
+		if f.Level == Org && f.Name == "staff" {
+			staff = f
+		}
+	}
+	if !slices.Equal(staff.Rights, []Right{OrgStaffView, OrgStaffEdit}) {
+		t.Errorf("org staff = %v", staff.Rights)
 	}
 }

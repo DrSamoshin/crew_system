@@ -6,11 +6,14 @@ import { vi } from "vitest";
 import { client } from "../lib/client";
 import { routes } from "../routes";
 
-/** Renders the pages at `path` with sign-in and orgs turned on; returns the router. */
+/** Renders the pages at `path` with every released or tested feature turned on; returns the router. */
 export function renderAt(path: string) {
-  const router = createMemoryRouter(routes({ signIn: true, orgs: true }), {
-    initialEntries: [path],
-  });
+  const router = createMemoryRouter(
+    routes({ signIn: true, orgs: true, platformAdmin: true }),
+    {
+      initialEntries: [path],
+    },
+  );
   render(
     <QueryClientProvider
       client={

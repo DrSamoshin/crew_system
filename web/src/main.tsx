@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import "./index.css";
-import { ORGS, SIGN_IN } from "./lib/feature";
+import { ORGS, PLATFORM_ADMIN, SIGN_IN } from "./lib/feature";
 import { installSession } from "./lib/session";
 import { routes } from "./routes";
 
@@ -16,7 +16,9 @@ if (SIGN_IN) {
   installSession();
 }
 
-const router = createBrowserRouter(routes({ signIn: SIGN_IN, orgs: ORGS }));
+const router = createBrowserRouter(
+  routes({ signIn: SIGN_IN, orgs: ORGS, platformAdmin: PLATFORM_ADMIN }),
+);
 
 const root = document.getElementById("root");
 if (root === null) {

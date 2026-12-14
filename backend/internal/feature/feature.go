@@ -21,8 +21,8 @@ const Orgs = true
 
 // PlatformAdmin is the platform_admin flag: administrators appointing and removing other
 // administrators, and reading the audit log of every organisation. Story #93. Declared false
-// 2026-12-13.
-const PlatformAdmin = false
+// 2026-12-13; released 2026-12-14 (#99).
+const PlatformAdmin = true
 
 // Points is the points flag: points with a timezone, an opening date and opening hours that have a
 // history, and closing them. Story #100. Declared false 2026-12-13.

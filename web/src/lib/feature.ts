@@ -11,5 +11,5 @@ export const SIGN_IN = true;
 export const ORGS = true;
 
 // platform_admin: administrators appointing and removing other administrators, and reading the
-// audit log of every organisation. Story #93. Declared false 2026-12-14.
-export const PLATFORM_ADMIN = false;
+// audit log of every organisation. Story #93. Declared false 2026-12-14; released 2026-12-14 (#99).
+export const PLATFORM_ADMIN = true;

@@ -14,9 +14,9 @@ func TestOrgsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestPlatformAdminIsOffInProduction(t *testing.T) {
-	if Production().PlatformAdmin {
-		t.Fatal("Production().PlatformAdmin = true, want false until the platform_admin release task")
+func TestPlatformAdminIsOnInProduction(t *testing.T) {
+	if !Production().PlatformAdmin {
+		t.Fatal("Production().PlatformAdmin = false, want true since the platform_admin release task #99")
 	}
 }
 

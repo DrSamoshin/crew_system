@@ -159,6 +159,106 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/events:
+    post:
+      operationId: createEvent
+      summary: Creates an event with its participants
+      description: >-
+        Needs org.events.edit. A name, a start, an end, an optional address and
+        the participants, none allowed. Each participant is an employee of the
+        organisation holding a valid role there on the day the event starts.
+        An event carries no money, blocks nothing and may overlap shifts and
+        other events. There is no separate list of events: they show in the
+        participants' calendars.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventChange"
+      responses:
+        "201":
+          description: The event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "400":
+          description: >-
+            A name of 1 to 200 characters is missing, the end is not after the
+            start, or a participant holds no valid role in the organisation on
+            the day the event starts (the UTC day)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+  /v1/orgs/{org_id}/events/{event_id}:
+    put:
+      operationId: updateEvent
+      summary: Changes an event and its participants
+      description: >-
+        Needs org.events.edit. The event takes the given fields and exactly the
+        given participants: those added are checked as on creating, and when
+        the start moves to another day every participant is checked on it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventChange"
+      responses:
+        "200":
+          description: The event as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "400":
+          description: >-
+            A name of 1 to 200 characters is missing, the end is not after the
+            start, or a participant holds no valid role in the organisation on
+            the day the event starts (the UTC day)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such event in the organisation, no right, or the
+            feature is not released
+    delete:
+      operationId: deleteEvent
+      summary: Deletes an event with its participants
+      description: Needs org.events.edit.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such event in the organisation, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/points:
     get:
       operationId: listPoints
@@ -989,6 +1089,13 @@ components:
       schema:
         type: string
         format: uuid
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RoleId:
       name: role_id
       in: path
@@ -1210,6 +1317,53 @@ components:
             since closes_on
         hours:
           $ref: "#/components/schemas/WeekHours"
+    EventChange:
+      type: object
+      required: [name, starts_at, ends_at, participants]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Free text; the whole description
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        address:
+          type: string
+          description: Optional, free text
+        participants:
+          type: array
+          description: The employees taking part; none is allowed
+          items:
+            type: string
+            format: uuid
+    Event:
+      type: object
+      required: [id, name, starts_at, ends_at, participants]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        address:
+          type: string
+        participants:
+          type: array
+          description: The employees taking part
+          items:
+            type: string
+            format: uuid
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]

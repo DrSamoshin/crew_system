@@ -29,6 +29,8 @@ type Server struct {
 	settings bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
+	// calendar turns on the events endpoints (the calendar feature).
+	calendar bool
 	// points turns on the points endpoints (the points feature).
 	points bool
 }

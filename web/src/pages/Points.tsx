@@ -93,11 +93,13 @@ function HoursEditor({
   onChange: (h: WeekHours) => void;
 }) {
   const set = (d: Weekday, h: DayHours | undefined) => {
-    const next = { ...value };
-    if (h === undefined) {
-      delete next[d];
-    } else {
-      next[d] = h;
+    // A weekday left out is closed.
+    const next: WeekHours = {};
+    for (const w of weekdays) {
+      const day = w === d ? h : value[w];
+      if (day !== undefined) {
+        next[w] = day;
+      }
     }
     onChange(next);
   };

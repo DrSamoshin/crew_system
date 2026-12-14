@@ -5,6 +5,7 @@ import { OrgFrame, OrgLanding } from "./components/Frame";
 import { Home } from "./pages/Home";
 import { Orgs } from "./pages/Orgs";
 import { Platform } from "./pages/Platform";
+import { PointCard, Points } from "./pages/Points";
 import { Register } from "./pages/Register";
 import { SignIn } from "./pages/SignIn";
 
@@ -13,6 +14,7 @@ export interface Flags {
   signIn: boolean;
   orgs: boolean;
   platformAdmin: boolean;
+  points: boolean;
 }
 
 /**
@@ -40,6 +42,12 @@ export function routes(flags: Flags): RouteObject[] {
         element: <OrgFrame />,
         children: [
           { index: true, element: <OrgLanding /> },
+          ...(flags.points
+            ? [
+                { path: "points", element: <Points /> },
+                { path: "points/:pointId", element: <PointCard /> },
+              ]
+            : []),
           // The sections' screens come with their own tasks; until then the frame alone.
           { path: "*", element: null },
         ],

@@ -25,6 +25,13 @@ func TestPointsAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+pointsOrgID+"/points", nil),
 		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+pointsOrgID+"/points",
 			strings.NewReader(`{"name":"Mira","timezone":"Europe/Vilnius","opens_on":"2027-01-01","hours":{}}`)),
+		httptest.NewRequest(http.MethodPut, "/v1/orgs/"+pointsOrgID+"/points/00000000-0000-0000-0000-0000000000ff",
+			strings.NewReader(`{"name":"Mira","timezone":"Europe/Vilnius","opens_on":"2027-01-01"}`)),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+pointsOrgID+"/points/00000000-0000-0000-0000-0000000000ff/hours", nil),
+		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+pointsOrgID+"/points/00000000-0000-0000-0000-0000000000ff/hours",
+			strings.NewReader(`{"starts_on":"2027-01-01","hours":{}}`)),
+		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+pointsOrgID+"/points/00000000-0000-0000-0000-0000000000ff/close",
+			strings.NewReader(`{"closes_on":"2027-01-01"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -98,5 +105,79 @@ func TestPointsOverHTTP(t *testing.T) {
 		*got[0].Timezone != "Europe/Vilnius" || got[0].ClosesOn != nil || got[0].Hours.Monday == nil ||
 		got[0].Hours.Monday.Open != "08:00" || got[0].Hours.Tuesday != nil {
 		t.Errorf("points = %+v", got)
+	}
+}
+
+func TestPointChangesOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + pointsOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return now }}).WithPoints(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+pointsOrgID+"/points"+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(http.MethodPost, "", `{"name":"Mira","timezone":"Europe/Vilnius","opens_on":"2026-01-01",
+		"hours":{"monday":{"open":"08:00","close":"20:00"}}}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var p api.Point
+	if err := json.NewDecoder(rec.Body).Decode(&p); err != nil {
+		t.Fatal(err)
+	}
+	id := "/" + p.Id.String()
+
+	if rec := do(http.MethodPut, id, `{"name":"Mira","timezone":"Europe/Riga","opens_on":"2026-01-01"}`); rec.Code != http.StatusConflict {
+		t.Errorf("the timezone of an opened point: %d, want 409", rec.Code)
+	}
+	if rec := do(http.MethodPut, id, `{"name":"Mira 2","address":"Mira 3","timezone":"Europe/Vilnius","opens_on":"2026-01-01"}`); rec.Code != http.StatusOK {
+		t.Errorf("rename: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPut, "/00000000-0000-0000-0000-0000000000ff", `{"name":"X","timezone":"Europe/Vilnius","opens_on":"2026-01-01"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("another point: %d, want 404", rec.Code)
+	}
+	if rec := do(http.MethodPost, id+"/hours", `{"starts_on":"2026-12-12","hours":{}}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("hours from yesterday: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodPost, id+"/hours", `{"starts_on":"2027-01-01","hours":{"funday":{"open":"08:00","close":"20:00"}}}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unknown weekday: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodPost, id+"/hours", `{"starts_on":"2027-01-01","hours":{"sunday":{"open":"10:00","close":"16:00"}}}`); rec.Code != http.StatusCreated {
+		t.Fatalf("hours from a later day: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(http.MethodGet, id+"/hours", "")
+	var history []api.PointHours
+	if err := json.NewDecoder(rec.Body).Decode(&history); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("history: %d %v", rec.Code, err)
+	}
+	if len(history) != 2 || history[0].StartsOn.Format(time.DateOnly) != "2027-01-01" || history[0].Hours.Sunday == nil {
+		t.Errorf("history = %+v", history)
+	}
+	if rec := do(http.MethodPost, id+"/close", `{"closes_on":"2026-12-12"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("closing from yesterday: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodPost, id+"/close", `{"closes_on":"2026-12-13"}`); rec.Code != http.StatusOK {
+		t.Fatalf("close: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPost, id+"/close", `{"closes_on":"2027-01-01"}`); rec.Code != http.StatusConflict {
+		t.Errorf("closing again: %d, want 409", rec.Code)
 	}
 }

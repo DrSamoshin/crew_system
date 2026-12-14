@@ -5,3 +5,7 @@
 // sign_in: signing in with Google and Apple, sessions and signing out. Story #71.
 // Declared false 2026-12-13.
 export const SIGN_IN = false;
+
+// orgs: registering an organisation, the access check, the frame and choosing an organisation.
+// Story #81. Declared false 2026-12-14.
+export const ORGS = false;

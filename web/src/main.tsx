@@ -3,12 +3,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
-import { App } from "./App";
 import "./index.css";
-import { SIGN_IN } from "./lib/feature";
+import { ORGS, SIGN_IN } from "./lib/feature";
 import { installSession } from "./lib/session";
-import { Home } from "./pages/Home";
-import { SignIn } from "./pages/SignIn";
+import { routes } from "./routes";
 
 const queryClient = new QueryClient();
 
@@ -18,14 +16,7 @@ if (SIGN_IN) {
   installSession();
 }
 
-const router = createBrowserRouter(
-  SIGN_IN
-    ? [
-        { path: "/", element: <Home /> },
-        { path: "/sign-in", element: <SignIn /> },
-      ]
-    : [{ path: "/", element: <App /> }],
-);
+const router = createBrowserRouter(routes({ signIn: SIGN_IN, orgs: ORGS }));
 
 const root = document.getElementById("root");
 if (root === null) {

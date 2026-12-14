@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, staff, employees]
 sources: []
 related: [_index.md, users.md, memberships.md, rights-and-roles.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absences.md, ../staff/events.md, ../staff/calendar.md, ../organisation/tenancy.md, ../schema.md, ../../first-feature.md, visibility.md, ../_todo.md, authentication.md, sessions.md, ../staff/_index.md, ../overview/concept.md, audit.md, ../../web/sign-in.md, ../../web/staff.md]
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -38,6 +38,12 @@ absences; a [user](users.md) is only how they sign in. Decided 2026-12-03.
   a former employee is one with no valid role left, and dismissal ends the roles — one source of
   truth. A former employee with a linked user still sees their own history in Mine, with no rights;
   unlinking the user ends that. Decided 2026-12-13
+- **A point scope reaches an employee through any of their roles at that point, ended ones
+  included**: a point's former people stay with the point, for its history and to be taken on again.
+  `org.staff.*` reaches every employee. Decided 2026-12-14
+- **An employee with no role at all is reached by every `point.staff.*` holder of the
+  organisation**, so a point manager who creates one can go on and give the first role. Once the
+  employee holds a role, only the scopes of their roles reach them. Decided 2026-12-14
 
 ## Linking and unlinking a user
 

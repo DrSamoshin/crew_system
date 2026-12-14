@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, points, capabilities, timezone]
 sources: []
 related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md, ../access/sessions.md, ../selling/orders.md, ../catalog/product-point-prices.md, ../economics/costs-tables.md, ../stock/stock-balances.md, ../stock/productions.md, ../access/rights-and-roles.md, ../../web/organisation.md, ../../web/schedule.md]
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -131,7 +131,13 @@ so money between points, and a change must not move months already shown.
   `starts_on` not after it
 - **A new point gets one row** from its `opens_on`
 - **A change is a new row from today or a later day**; rows in force are not edited and none is added
-  in the past — the same rule as [vacation_norms](../organisation/organisations.md#vacation_norms)
+  in the past — the same rule as [vacation_norms](../organisation/organisations.md#vacation_norms),
+  a row from a later day replacing the row from that same day included
+- **"Today" is the point's own day**, in its timezone — unlike a vacation norm, whose organisation
+  has none. The same holds for `closes_on` and for `opens_on` being in the future. Decided 2026-12-14
+- **Moving `opens_on` moves the hours with it**, which is allowed because no row is in force yet: the
+  row in force on the new date starts on it — the earliest row, when the date moves earlier — and
+  rows before it are removed. A point always has hours from its opening day. Decided 2026-12-14
 
 ## Not modelled
 

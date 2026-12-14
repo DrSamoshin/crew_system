@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md]
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -14,7 +14,8 @@ Screen 8 of the [web](_index.md): `/orgs/{org_id}/points/{point_id}/schedule`. `
 `shifts.edit` to change; amounts need `payroll.view`. Decided 2026-12-13.
 
 **The point** is chosen among those where the person holds `shifts`; with one point there is no
-choice.
+choice. The menu opens `/orgs/{org_id}/schedule`, which asks for the point or goes straight to the
+only one — see [addresses](_index.md#addresses).
 
 ## A week as a grid
 

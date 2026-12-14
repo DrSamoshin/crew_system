@@ -1,0 +1,48 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+
+import { client } from "./client";
+import { token } from "./session";
+
+/** Whether there is a session: true, false, or undefined while it is being checked. */
+export function useSession() {
+  return useQuery({
+    queryKey: ["session"],
+    queryFn: async () => (await token()) !== null,
+  });
+}
+
+/** The organisations the user may enter; an administrator may narrow them by name. */
+export function useMyOrganisations(enabled = true, search = "") {
+  return useQuery({
+    queryKey: ["me", "organisations", search],
+    enabled,
+    // While a search is typed the previous list stays.
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const { data } = await client.GET("/v1/me/organisations", {
+        params: { query: search === "" ? {} : { search } },
+      });
+      if (data === undefined) {
+        throw new Error("organisations request failed");
+      }
+      return data;
+    },
+  });
+}
+
+/** What the user may do in the organisation, for hiding what they cannot do. */
+export function useAccess(orgId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["orgs", orgId, "me", "access"],
+    enabled,
+    queryFn: async () => {
+      const { data } = await client.GET("/v1/orgs/{org_id}/me/access", {
+        params: { path: { org_id: orgId } },
+      });
+      if (data === undefined) {
+        throw new Error("access request failed");
+      }
+      return data;
+    },
+  });
+}

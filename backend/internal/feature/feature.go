@@ -33,7 +33,8 @@ const Points = true
 const Settings = true
 
 // Roles is the roles flag: an organisation's roles assembled from rights with default pay; Owner
-// fixed; roles with a history archived. Story #112. Declared false 2026-12-13; released 2026-12-14 (#117).
+// fixed; roles with a history archived. Story #112. Declared false 2026-12-13; released
+// 2026-12-14 (#117).
 const Roles = true
 
 // Staff is the staff flag: an organisation's employees, the roles given to them with pay, points

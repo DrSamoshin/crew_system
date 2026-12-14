@@ -3,8 +3,8 @@
 // features. See docs/architecture.md#feature-flags.
 
 // sign_in: signing in with Google and Apple, sessions and signing out. Story #71.
-// Declared false 2026-12-13.
-export const SIGN_IN = false;
+// Declared false 2026-12-13; released 2026-12-14 (#80).
+export const SIGN_IN = true;
 
 // orgs: registering an organisation, the access check, the frame and choosing an organisation.
 // Story #81. Declared false 2026-12-14; released 2026-12-14 (#92).

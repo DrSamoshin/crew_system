@@ -106,7 +106,7 @@ test("filters by point and role; former employees hidden unless asked for", asyn
 
   await screen.findByRole("listitem", { name: "Anna" });
   const staffQueries = () =>
-    get.mock.calls
+    (get.mock.calls as unknown as [string, unknown][])
       .filter(([path]) => path === "/v1/orgs/{org_id}/staff")
       .map(
         ([, init]) =>

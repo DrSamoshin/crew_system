@@ -43,6 +43,8 @@ var (
 	ErrNotRevocable = errors.New("staff: only a valid invitation can be revoked")
 	// ErrNotLinked is returned when unlinking an employee who has no user.
 	ErrNotLinked = errors.New("staff: the employee has no user")
+	// ErrLastOwnerUser is returned when unlinking would leave no employee holding Owner with a user.
+	ErrLastOwnerUser = errors.New("staff: an organisation always keeps an employee holding Owner with a user linked")
 )
 
 // RefusedError says why an invitation cannot be accepted: one of the statuses above.
@@ -100,7 +102,7 @@ func reachEmployee(ctx context.Context, q *db.Queries, s *access.Subject, sc sco
 
 // CreateInvitation writes an invitation for an employee with no user, valid for ttl (7 days by
 // default). The creator holds staff.edit in a scope of the employee and every right of every role
-// the employee holds today, in that role's scope — otherwise a manager invites themselves into a
+// the employee holds today or later, in that role's scope — otherwise a manager invites themselves into a
 // richer employee — and it is not their own employee. The code is left out of the log.
 // See docs/operations/access/memberships.md#invitations.
 func CreateInvitation(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID,
@@ -335,6 +337,3 @@ func UnlinkUser(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 		return change.Updated("employees", employeeID, audit.Fields{"user_id": e.UserID}, audit.Fields{"user_id": nil})
 	})
 }
-
-// ErrLastOwnerUser is returned when unlinking would leave no employee holding Owner with a user.
-var ErrLastOwnerUser = errors.New("staff: an organisation always keeps an employee holding Owner with a user linked")

@@ -85,6 +85,17 @@ func TestRevokingAValidInvitationKeepsTheRow(t *testing.T) {
 	if err := RevokeInvitation(ctx, pool, subject(t, pool, uEdit), uuid(t, boris), inv.ID, now); err != nil {
 		t.Fatalf("RevokeInvitation: %v", err)
 	}
+	var revokedAt pgtype.Timestamptz
+	if err := pool.QueryRow(ctx, `SELECT revoked_at FROM invitations WHERE id = $1`, inv.ID).Scan(&revokedAt); err != nil ||
+		!revokedAt.Time.Equal(now) {
+		t.Errorf("the row: revoked_at %v, %v; want it kept with %v", revokedAt, err, now)
+	}
+	addUser(t, pool, uNew)
+	var refused RefusedError
+	if _, _, err := AcceptInvitation(ctx, pool, uuid(t, uNew), inv.Code, now); !errors.As(err, &refused) ||
+		refused.Status != InvitationRevoked {
+		t.Errorf("accepting a revoked one: error %v", err)
+	}
 	info, err := InvitationByCode(ctx, pool, inv.Code, now)
 	if err != nil || info.Status != InvitationRevoked || info.Employee != "" {
 		t.Errorf("read after revoking = %+v, %v; want revoked, no names", info, err)
@@ -116,6 +127,12 @@ func TestThePublicReadSaysWhomItIsForOrWhyNot(t *testing.T) {
 	}
 	if info, _ := InvitationByCode(ctx, pool, inv.Code, now); info.Status != InvitationDeactivated {
 		t.Errorf("organisation deactivated = %+v", info)
+	}
+	addUser(t, pool, uNew)
+	var refused RefusedError
+	if _, _, err := AcceptInvitation(ctx, pool, uuid(t, uNew), inv.Code, now); !errors.As(err, &refused) ||
+		refused.Status != InvitationDeactivated {
+		t.Errorf("accepting in a deactivated organisation: error %v", err)
 	}
 }
 
@@ -178,14 +195,35 @@ func TestAnInvitationForALinkedEmployeeIsRefused(t *testing.T) {
 func TestUnlinkingKeepsTheEmployee(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
+	rowsOf := func() string {
+		var rows string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(string_agg(er::text, ';' ORDER BY er.id), '')
+			FROM employee_roles er WHERE employee_id = $1`, anna).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := rowsOf()
 	if err := UnlinkUser(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), now); err != nil {
 		t.Fatalf("UnlinkUser: %v", err)
 	}
 	var user pgtype.UUID
-	var roles int
-	if err := pool.QueryRow(ctx, `SELECT user_id, (SELECT count(*) FROM employee_roles WHERE employee_id = e.id)
-		FROM employees e WHERE id = $1`, anna).Scan(&user, &roles); err != nil || user.Valid || roles != 1 {
-		t.Errorf("after unlinking: user %v, roles %d, %v", user, roles, err)
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT user_id, display_name FROM employees WHERE id = $1`, anna).Scan(&user,
+		&name); err != nil || user.Valid || name != "Anna" {
+		t.Errorf("after unlinking: user %v, name %q, %v", user, name, err)
+	}
+	// Roles, with their pay and periods, stay as they were.
+	if after := rowsOf(); after == "" || after != before {
+		t.Errorf("roles changed: %q, was %q", after, before)
+	}
+	// The log is the whole history of links.
+	var was, is string
+	if err := pool.QueryRow(ctx, `SELECT payload->'before'->('employees/' || $2)->>'user_id',
+		COALESCE(payload->'after'->('employees/' || $2)->>'user_id', 'null')
+		FROM audit_records WHERE action = $1`, ActionUnlinkUser, anna).Scan(&was, &is); err != nil ||
+		was != uAnna || is != "null" {
+		t.Errorf("recorded user %q → %q, %v; want %s → null", was, is, err, uAnna)
 	}
 	if err := UnlinkUser(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), now); !errors.Is(err, ErrNotLinked) {
 		t.Errorf("twice: error %v, want %v", err, ErrNotLinked)

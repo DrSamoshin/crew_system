@@ -4,11 +4,12 @@ SELECT id, display_name, (user_id IS NOT NULL)::boolean AS linked, user_id
 FROM employees WHERE org_id = @org_id AND id = @id FOR UPDATE;
 
 -- name: InvitedEmployeeRoles :many
--- The employee's roles valid on @day, with the role's level.
+-- The employee's roles not ended by @day — valid that day or to come, as a later role's rights
+-- reach the linked user on its first day — with the role's level.
 SELECT er.id, er.role_id, r.level
 FROM employee_roles er
 JOIN roles r ON r.id = er.role_id
-WHERE er.employee_id = @employee_id AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+WHERE er.employee_id = @employee_id AND (er.ends_on IS NULL OR er.ends_on >= @day)
 ORDER BY er.id;
 
 -- name: InvitedRolePoints :many
@@ -57,7 +58,7 @@ UPDATE employees SET user_id = sqlc.narg(user_id)::uuid, updated_at = @now WHERE
 
 -- name: OtherOwnersWithUser :one
 -- How many employees of the organisation besides @employee_id have a linked user and hold Owner
--- from @day on with no end.
+-- from @day on with no end: stricter than HoldsOwner on purpose, so no day is left without one.
 SELECT count(DISTINCT e.id)::bigint
 FROM employees e
 JOIN employee_roles er ON er.employee_id = e.id

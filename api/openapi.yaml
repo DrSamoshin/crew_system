@@ -159,6 +159,75 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/points:
+    get:
+      operationId: listPoints
+      summary: The organisation's points the user may see
+      description: >-
+        With org.points.view every point of the organisation, closed ones
+        included. Without it, the points where the user's employee holds a
+        point role valid today (the UTC day), with no right needed: name,
+        address and hours only. Each point with its status and the hours in force on its own today, or on its
+        opening day while it has not opened. By name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Point"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, or the feature is not released
+    post:
+      operationId: createPoint
+      summary: Creates a point with its weekly hours
+      description: >-
+        Needs org.points.edit. The opening date may lie in the future. The
+        hours are the point's first hours, in force from its opening date.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPoint"
+      responses:
+        "201":
+          description: The point
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Point"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing, the timezone is not an
+            IANA one, the opening date is missing, or the hours are missing or
+            malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+        "409":
+          description: Another point of the organisation has the name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -1001,6 +1070,88 @@ components:
           type: string
           format: date
           description: In force from this day until the next norm's
+    DayHours:
+      type: object
+      required: [open, close]
+      properties:
+        open:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          example: "08:00"
+        close:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          example: "20:00"
+    WeekHours:
+      type: object
+      description: The weekly opening hours; a weekday left out is closed
+      additionalProperties: false
+      properties:
+        monday:
+          $ref: "#/components/schemas/DayHours"
+        tuesday:
+          $ref: "#/components/schemas/DayHours"
+        wednesday:
+          $ref: "#/components/schemas/DayHours"
+        thursday:
+          $ref: "#/components/schemas/DayHours"
+        friday:
+          $ref: "#/components/schemas/DayHours"
+        saturday:
+          $ref: "#/components/schemas/DayHours"
+        sunday:
+          $ref: "#/components/schemas/DayHours"
+    NewPoint:
+      type: object
+      required: [name, timezone, opens_on, hours]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          type: string
+          description: One line, as it is written on the sign
+        timezone:
+          type: string
+          description: IANA, e.g. Europe/Vilnius
+        opens_on:
+          type: string
+          format: date
+          description: The first day the point works; may lie in the future
+        hours:
+          $ref: "#/components/schemas/WeekHours"
+    Point:
+      type: object
+      description: >-
+        An employee who sees a point without org.points.view gets its name,
+        address and hours only
+      required: [id, name, hours]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        timezone:
+          type: string
+        opens_on:
+          type: string
+          format: date
+        closes_on:
+          type: string
+          format: date
+          description: The first day it no longer works; absent while it works
+        status:
+          type: string
+          enum: [opens, working, closed]
+          description: >-
+            On the point's own today: opens on opens_on, working, or closed
+            since closes_on
+        hours:
+          $ref: "#/components/schemas/WeekHours"
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]

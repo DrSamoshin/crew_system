@@ -1,0 +1,41 @@
+-- name: ListPoints :many
+-- Every point of the organisation, by name.
+SELECT id, name, timezone, address, opens_on, closes_on
+FROM points WHERE org_id = $1 ORDER BY LOWER(name), id;
+
+-- name: EmployeePoints :many
+-- The points of the organisation where the employee holds a point role valid on the day, by name.
+SELECT p.id, p.name, p.timezone, p.address, p.opens_on, p.closes_on
+FROM points p
+WHERE p.org_id = @org_id
+  AND p.id IN (
+    SELECT erp.point_id
+    FROM employee_role_points erp
+    JOIN employee_roles er ON er.id = erp.employee_role_id
+    WHERE er.employee_id = @employee_id
+      AND er.starts_on <= @day
+      AND (er.ends_on IS NULL OR er.ends_on >= @day)
+  )
+ORDER BY LOWER(p.name), p.id;
+
+-- name: PointHoursOf :many
+-- Every hours row of the points, the latest first for each point.
+SELECT point_id, hours, starts_on FROM point_hours
+WHERE point_id = ANY(@point_ids::uuid[])
+ORDER BY point_id, starts_on DESC;
+
+-- name: PointNameTaken :one
+-- Whether another point of the organisation has the name, whatever its case.
+SELECT EXISTS (
+  SELECT 1 FROM points WHERE org_id = @org_id AND LOWER(name) = LOWER(@name::text)
+);
+
+-- name: InsertPoint :one
+INSERT INTO points (id, org_id, name, timezone, address, opens_on, created_at, updated_at)
+VALUES (gen_random_uuid(), @org_id, @name, @timezone, @address, @opens_on, @now, @now)
+RETURNING id;
+
+-- name: InsertPointHours :one
+INSERT INTO point_hours (id, point_id, hours, starts_on, created_by, created_at, updated_at)
+VALUES (gen_random_uuid(), @point_id, @hours, @starts_on, @created_by, @now, @now)
+RETURNING id;

@@ -29,6 +29,8 @@ type Server struct {
 	settings bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
+	// points turns on the points endpoints (the points feature).
+	points bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

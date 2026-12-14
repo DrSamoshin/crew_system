@@ -40,16 +40,9 @@ export function sections(
     result.push({ key: "mine", label: "Mine", to: `${org}/me/calendar` });
   }
   if (held.has("shifts")) {
-    // A point is chosen inside the screen; whoever has shifts at one point only sees it at once.
-    const orgWide = access.rights.some((r) => feature(r.right) === "shifts");
-    const points = access.points.filter((p) =>
-      p.rights.some((r) => feature(r) === "shifts"),
-    );
-    const only = points.length === 1 ? points[0] : undefined;
-    const to =
-      !orgWide && only !== undefined
-        ? `${org}/points/${only.point_id}/schedule`
-        : `${org}/schedule`;
+    // A point is chosen inside the screen, which goes straight to the only point when there is one,
+    // so the menu needs no list of points. See docs/web/_index.md#addresses.
+    const to = `${org}/schedule`;
     result.push({ key: "schedule", label: "Schedule", to });
   }
   if (held.has("staff")) {

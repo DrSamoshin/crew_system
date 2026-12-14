@@ -51,14 +51,14 @@ test("an employee with more than Mine lands in the first other section", () => {
   expect(landing(list)?.to).toBe("/orgs/o1/payroll");
 });
 
-test("rights of point roles count at their points; one point opens at once", () => {
+test("rights of point roles count at their points; Schedule opens the choice of a point", () => {
   const list = sections(
     ORG,
     access([], [{ point_id: "p1", rights: ["point.shifts.view"] }]),
     false,
   );
   expect(list.map((s) => s.key)).toEqual(["mine", "schedule"]);
-  expect(list[1]?.to).toBe("/orgs/o1/points/p1/schedule");
+  expect(list[1]?.to).toBe("/orgs/o1/schedule");
 
   const two = sections(
     ORG,

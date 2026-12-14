@@ -87,6 +87,9 @@ func run() error {
 			if flags.Roles {
 				api.WithRoles()
 			}
+			if flags.Staff {
+				api.WithStaff()
+			}
 			if flags.Absences {
 				api.WithAbsences()
 			}

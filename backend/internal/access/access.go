@@ -160,3 +160,25 @@ func (s *Subject) Can(right Right, target Resource) (Grant, error) {
 func (s *Subject) Actor(g Grant) audit.Actor {
 	return audit.Actor{Kind: audit.ActorUser, EmployeeID: s.EmployeeID, ViaPlatformRole: g.ViaPlatformRole}
 }
+
+// PointsWith says where the subject holds a point right: at every point of the organisation of
+// the path — through an organisation role, which reaches every point, or a platform role — or only
+// at the points listed, those of their point roles holding it. The grant says whether only a
+// platform role gives it.
+func (s *Subject) PointsWith(right Right) (all bool, points []pgtype.UUID, g Grant) {
+	if !s.OrgID.Valid {
+		return false, nil, Grant{}
+	}
+	if s.org.has(right) {
+		return true, nil, Grant{}
+	}
+	for p, rights := range s.points {
+		if rights.has(right) {
+			points = append(points, p)
+		}
+	}
+	if len(points) == 0 && s.platform.has(right) {
+		return true, nil, Grant{ViaPlatformRole: true}
+	}
+	return false, points, Grant{}
+}

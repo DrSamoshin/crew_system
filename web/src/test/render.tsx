@@ -14,6 +14,7 @@ export function renderAt(path: string) {
       orgs: true,
       platformAdmin: true,
       points: true,
+      settings: true,
     }),
     {
       initialEntries: [path],

@@ -17,3 +17,7 @@ export const PLATFORM_ADMIN = true;
 // points: an organisation's points with a timezone, an opening date, opening hours with a history,
 // and closing them. Story #100. Declared false 2026-12-14.
 export const POINTS = false;
+
+// settings: the organisation's name and its vacation norm, changed from a date with a history.
+// Story #107. Declared false 2026-12-14.
+export const SETTINGS = false;

@@ -6,6 +6,7 @@ import { Home } from "./pages/Home";
 import { Orgs } from "./pages/Orgs";
 import { Platform } from "./pages/Platform";
 import { PointCard, Points } from "./pages/Points";
+import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { SignIn } from "./pages/SignIn";
 
@@ -15,6 +16,7 @@ export interface Flags {
   orgs: boolean;
   platformAdmin: boolean;
   points: boolean;
+  settings: boolean;
 }
 
 /**
@@ -47,6 +49,9 @@ export function routes(flags: Flags): RouteObject[] {
                 { path: "points", element: <Points /> },
                 { path: "points/:pointId", element: <PointCard /> },
               ]
+            : []),
+          ...(flags.settings
+            ? [{ path: "settings", element: <Settings /> }]
             : []),
           // The sections' screens come with their own tasks; until then the frame alone.
           { path: "*", element: null },

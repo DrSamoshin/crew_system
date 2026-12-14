@@ -11,6 +11,7 @@ import {
   ROLES,
   SETTINGS,
   SIGN_IN,
+  STAFF,
 } from "./lib/feature";
 import { installSession } from "./lib/session";
 import { routes } from "./routes";
@@ -31,6 +32,7 @@ const router = createBrowserRouter(
     points: POINTS,
     settings: SETTINGS,
     roles: ROLES,
+    staff: STAFF,
   }),
 );
 

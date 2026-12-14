@@ -4,7 +4,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 
 ## Rules for All Agents
 
-- **`docs/` is read-only.** It is a copy of the crew_system topic from my_docs, synced by CI and replaced as a whole on every sync. The pre-commit hook refuses a commit that changes it. If documentation is wrong, unclear or missing, it goes into a `type:clarification` issue (see Questions).
+- **`docs/` is read-only.** It is a copy of the crew_system topic from my_docs, synced by CI and replaced as a whole on every sync. `.claude/settings.json` denies editing it, and the pre-commit hook refuses a commit that changes it. If documentation is wrong, unclear or missing, it goes into a `type:clarification` issue (see Questions).
 - **Documentation first.** Behaviour comes from `docs/`; tasks are derived from it, never the other way round.
 - **GitHub through REST only.** Use `gh api repos/DrSamoshin/crew_system/...`. Do not use `gh issue`, `gh pr`, `gh project` or GraphQL: they are blocked for the cloud agent. Same commands locally and in the cloud.
 - **Repository:** `DrSamoshin/crew_system`, default branch `main`.
@@ -12,7 +12,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
-- **Agents run no checks.** In a session only `make generate`, `go mod tidy` and `npm install --ignore-scripts` are allowed: generation gives the interfaces and types to write against, the other two update lockfiles. Build, tests and linters run only in CI. Generated code (`sqlc`, `oapi-codegen`, web types) is never committed; lockfiles (`backend/go.sum`, `web/package-lock.json`) are, updated in the same commit as the dependency.
+- **Agents run no checks by hand.** In a session only `make generate`, `go mod tidy` and `npm install --ignore-scripts` are allowed: generation gives the interfaces and types to write against, the other two update lockfiles. The pre-commit hook runs the tests that need no database; build, linters and tests with a database run only in CI. Generated code (`sqlc`, `oapi-codegen`, web types) is never committed; lockfiles (`backend/go.sum`, `web/package-lock.json`) are, updated in the same commit as the dependency.
 
 ## Labels
 
@@ -22,14 +22,6 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
 - `status:ready` is set by the owner's word in a `/review` session, and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise.
-
-## Tasks
-
-- One task, one pull request, one layer: backend or web. A web task is blocked by its backend task.
-- A migration is its own task; backend tasks that use it are blocked by it.
-- At most 5 acceptance criteria per task, each traced to `docs/` with a link.
-- Implementation tasks exist only when the documentation of the change is fully clear; until then a `type:clarification` issue holds the open questions.
-- Only the current scope, as the documentation defines it, is planned.
 
 ## Feature Flags
 
@@ -86,13 +78,13 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Review
 
-- Before committing, the developer calls the `reviewer` subagent (`.claude/agents/reviewer.md`). It returns a list of inaccuracies against `docs/` and these rules. **It informs and never blocks**; the developer decides what is committed.
+- Before committing, the developer calls the `reviewer` subagent (`.claude/agents/reviewer.md`), passing it the task, its story, the migration plan if any, and the diff. The reviewer has only `Read`, `Grep` and `Glob`. It returns a list of inaccuracies against `docs/` and these rules. **It informs and never blocks**; the developer decides what is committed.
 - A question the notes raise, or something on the escalation list the approved task does not describe, goes to the owner as a draft pull request with `needs-owner`.
 - Every gate before `main` is CI. A cloud session cannot create check runs or commit statuses.
 
 ## Checks
 
-- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
+- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, runs the tests that need no database for the staged part (`go test -short ./...` in `backend/`, `vitest related` in `web/`), refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
 - **Pull request** (CI): code generation, build, linters, unit and integration tests with a database, migrations and seeds, dependency audit, secret scanning.
 - A check is not repeated across pull request, merge and deploy. Pre-commit is the exception: it can be skipped and guarantees nothing, so it may repeat a pull request check to fail earlier. No end-to-end tests for now.
 
@@ -103,8 +95,8 @@ In a local chat session, discuss with the owner in the chat first; anything that
 ## Skills
 
 - `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The scheduled cloud task runs only this.
-- `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear.
-- `/review` — the owner's session: approves draft tasks (`status:ready`) and answers `needs-owner` questions. Local only.
+- `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. The rules for stories and tasks live in this skill.
+- `/review` — the owner's session: approves draft tasks (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
 - `/develop` — developer: one task at a time, takes the reviewer's notes, opens a pull request, waits for CI and the merge.
 
 ## Subagents

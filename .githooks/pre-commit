@@ -3,8 +3,13 @@
 # Switched on by the SessionStart hook in .claude/settings.json (core.hooksPath).
 set -euo pipefail
 
-# docs/ is a copy of my_docs written only by the documentation sync.
+# docs/ is a copy of my_docs written only by the documentation sync. A merge of main into a
+# task branch brings main's sync along: allowed while docs/ matches the merged-in commit.
 changed_docs=$(git diff --cached --name-only -- docs/)
+if [ -n "$changed_docs" ] && git rev-parse -q --verify MERGE_HEAD >/dev/null &&
+  [ -z "$(git diff --cached --name-only MERGE_HEAD -- docs/)" ]; then
+  changed_docs=
+fi
 if [ -n "$changed_docs" ]; then
   echo "pre-commit: docs/ is synced from my_docs and read-only. Unstage these files:" >&2
   echo "$changed_docs" >&2

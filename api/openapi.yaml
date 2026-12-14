@@ -328,6 +328,125 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff:
+    get:
+      operationId: listEmployees
+      summary: The employees the user may see, with their roles and account
+      description: >-
+        With org.staff.view every employee of the organisation; with
+        point.staff.view at points, the employees whose roles, at any time,
+        reach one of them — an organisation role reaches every point. By
+        name. Each with the roles that have not ended (current and to come)
+        and their points, and the account: linked, invited or none. Former
+        employees, with no valid role left, are hidden unless asked for.
+        Amounts are not part of staff.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: point_id
+          in: query
+          required: false
+          description: Only employees holding a role at the point; an organisation role reaches every point
+          schema:
+            type: string
+            format: uuid
+        - name: role_id
+          in: query
+          required: false
+          description: Only employees holding the role
+          schema:
+            type: string
+            format: uuid
+        - name: former
+          in: query
+          required: false
+          description: Include former employees
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The employees
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Employee"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+    post:
+      operationId: createEmployee
+      summary: Creates an employee with only a name
+      description: >-
+        Needs staff.edit in a scope of the organisation: org.staff.edit, or
+        point.staff.edit at one of its points. Roles are given on the card.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeName"
+      responses:
+        "201":
+          description: The employee
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+        "400":
+          description: The name is empty or longer than 100 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+  /v1/orgs/{org_id}/staff/{employee_id}:
+    put:
+      operationId: renameEmployee
+      summary: Changes an employee's name
+      description: >-
+        Needs staff.edit in a scope the employee's roles reach. The name
+        changes freely.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmployeeName"
+      responses:
+        "200":
+          description: The employee as renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+        "400":
+          description: The name is empty or longer than 100 characters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in a scope the user may change, or the
+            feature is not released
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -1096,6 +1215,13 @@ components:
       schema:
         type: string
         format: uuid
+    EmployeeId:
+      name: employee_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RoleId:
       name: role_id
       in: path
@@ -1364,6 +1490,65 @@ components:
           items:
             type: string
             format: uuid
+    EmployeeName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: As the business knows them
+    EmployeeRole:
+      type: object
+      required: [id, role_id, name, level, starts_on, points]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The role as given to the employee, with its period
+        role_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        level:
+          type: string
+          enum: [org, point]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: The last day it is valid; absent while it runs on
+        points:
+          type: array
+          description: The points of a point role; empty for an organisation role, which reaches every point
+          items:
+            type: string
+            format: uuid
+    Employee:
+      type: object
+      required: [id, name, account, roles, former]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        account:
+          type: string
+          enum: [linked, invited, none]
+          description: A user is linked, an invitation is out, or neither
+        roles:
+          type: array
+          description: The roles that have not ended, current and to come; no amounts
+          items:
+            $ref: "#/components/schemas/EmployeeRole"
+        former:
+          type: boolean
+          description: No valid role left, current or to come
     NewVacationNorm:
       type: object
       required: [days_per_year, starts_on]

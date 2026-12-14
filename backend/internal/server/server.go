@@ -31,6 +31,8 @@ type Server struct {
 	roles bool
 	// staff turns on the employees endpoints (the staff feature).
 	staff bool
+	// absences turns on the absences endpoints (the absences feature).
+	absences bool
 	// calendar turns on the events endpoints (the calendar feature).
 	calendar bool
 	// points turns on the points endpoints (the points feature).

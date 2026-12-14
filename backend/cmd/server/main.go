@@ -90,6 +90,9 @@ func run() error {
 			if flags.Staff {
 				api.WithStaff()
 			}
+			if flags.Absences {
+				api.WithAbsences()
+			}
 			if flags.Calendar {
 				api.WithCalendar()
 			}

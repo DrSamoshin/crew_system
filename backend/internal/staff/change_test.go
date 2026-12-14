@@ -228,6 +228,15 @@ func TestDismissingBeforeALaterRowDeletesIt(t *testing.T) {
 	if rows != 0 || points != 0 {
 		t.Errorf("the later row: %d rows and %d points left, want none", rows, points)
 	}
+	var records, before int
+	if err := pool.QueryRow(ctx, `SELECT count(*), max((SELECT count(*) FROM jsonb_object_keys(payload->'before')))
+		FROM audit_records WHERE action = $1`, ActionDismissEmployee).Scan(&records, &before); err != nil {
+		t.Fatal(err)
+	}
+	// The current row's end, the later row and its point.
+	if records != 1 || before != 3 {
+		t.Errorf("%d records with %d rows before, want 1 with 3", records, before)
+	}
 }
 
 func TestAnOrganisationKeepsAnOwnerWithAUser(t *testing.T) {

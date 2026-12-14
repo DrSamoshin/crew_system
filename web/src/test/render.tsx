@@ -16,6 +16,7 @@ export function renderAt(path: string) {
       points: true,
       settings: true,
       roles: true,
+      staff: true,
     }),
     {
       initialEntries: [path],

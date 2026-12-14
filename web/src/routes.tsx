@@ -3,6 +3,7 @@ import type { RouteObject } from "react-router";
 import { App } from "./App";
 import { OrgFrame, OrgLanding } from "./components/Frame";
 import { Home } from "./pages/Home";
+import { Invite } from "./pages/Invite";
 import { Orgs } from "./pages/Orgs";
 import { Platform } from "./pages/Platform";
 import { PointCard, Points } from "./pages/Points";
@@ -19,6 +20,7 @@ export interface Flags {
   points: boolean;
   settings: boolean;
   roles: boolean;
+  staff: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export function routes(flags: Flags): RouteObject[] {
   if (flags.orgs) {
     pages.push(
       { path: "/register/:code", element: <Register /> },
+      ...(flags.staff ? [{ path: "/invite/:code", element: <Invite /> }] : []),
       { path: "/orgs", element: <Orgs /> },
       {
         path: "/platform",

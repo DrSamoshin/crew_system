@@ -63,11 +63,9 @@ test("signing out revokes the session and forgets the token", async () => {
     .spyOn(client, "POST")
     .mockResolvedValueOnce(issued("t1"))
     .mockResolvedValueOnce(refused);
-  const del = vi
-    .spyOn(client, "DELETE")
-    .mockResolvedValue({
-      response: new Response(null, { status: 204 }),
-    } as never);
+  const del = vi.spyOn(client, "DELETE").mockResolvedValue({
+    response: new Response(null, { status: 204 }),
+  } as never);
 
   expect(await session.token()).toBe("t1");
   await session.signOut();

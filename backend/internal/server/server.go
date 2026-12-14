@@ -25,6 +25,8 @@ type Server struct {
 	orgs    *Orgs
 	// platformAdmin turns on the administrators endpoints (the platform_admin feature).
 	platformAdmin bool
+	// settings turns on the organisation settings endpoints (the settings feature).
+	settings bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
 }

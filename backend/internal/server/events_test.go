@@ -91,8 +91,10 @@ func TestEventsOverHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: %d %s", rec.Code, rec.Body)
 	}
-	if err := json.NewDecoder(rec.Body).Decode(&e); err != nil || e.Name != "Cupping" || len(e.Participants) != 0 || e.Address != nil {
-		t.Errorf("updated = %+v, %v", e, err)
+	var updated api.Event
+	if err := json.NewDecoder(rec.Body).Decode(&updated); err != nil || updated.Name != "Cupping" ||
+		len(updated.Participants) != 0 || updated.Address != nil {
+		t.Errorf("updated = %+v, %v", updated, err)
 	}
 	if rec := do(http.MethodDelete, "/"+e.Id.String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("delete: %d", rec.Code)

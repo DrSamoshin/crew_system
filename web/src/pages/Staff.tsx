@@ -196,7 +196,8 @@ export function Staff() {
     former: false,
   });
   const employees = useEmployees(orgId, filter, rights.view);
-  // The role filter offers every role anyone listed holds, whatever is filtered now.
+  // The role filter offers every role anyone listed holds now or later, whatever is filtered: the
+  // list carries no ended roles, and listing roles needs org.roles.view, which staff.view lacks.
   const everyone = useEmployees(
     orgId,
     { pointId: "", roleId: "", former: true },

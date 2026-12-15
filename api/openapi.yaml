@@ -338,9 +338,10 @@ paths:
         suggestion as both its calculated amount and its amount, an unpaid one
         with zero, a sick leave with no amount yet, waiting for one. Refused
         unless the employee holds a valid role in the organisation on every
-        day of it, and when it overlaps another absence of the employee. It is
-        recorded in the audit log. The amounts are returned only with
-        org.payroll.view.
+        day of it, when it overlaps another absence of the employee, and when
+        scheduled assignments of the employee lie on its days — missed ones do
+        not block it. It is recorded in the audit log. The amounts are
+        returned only with org.payroll.view.
       security:
         - bearer: []
       parameters:
@@ -375,8 +376,9 @@ paths:
             feature is not released
         "409":
           description: >-
-            The employee holds no valid role on some day of it, or it overlaps
-            another absence of theirs; the error says which
+            The employee holds no valid role on some day of it, it overlaps
+            another absence of theirs, or scheduled assignments of theirs lie on
+            its days; the error says which
           content:
             application/json:
               schema:
@@ -427,8 +429,9 @@ paths:
             feature is not released
         "409":
           description: >-
-            The employee holds no valid role on some day of it, or it overlaps
-            another absence of theirs
+            The employee holds no valid role on some day of it, it overlaps
+            another absence of theirs, or scheduled assignments of theirs lie on
+            its days; the error says which
           content:
             application/json:
               schema:
@@ -1009,7 +1012,8 @@ paths:
         "409":
           description: >-
             The new end overlaps a later row of the same role, assignments of
-            the role lie after it (the error names them), or no employee with a
+            the role lie after it, absences of the employee would lie on days
+            with no valid role (the error names them), or no employee with a
             linked user would hold Owner
           content:
             application/json:
@@ -1063,8 +1067,8 @@ paths:
             scope reaching the employee, or the feature is not released
         "409":
           description: >-
-            Assignments of the employee lie after the day (the error names
-            them), or no employee with a linked user would hold Owner
+            Assignments or absences of the employee lie after the day (the error
+            names them), or no employee with a linked user would hold Owner
           content:
             application/json:
               schema:
@@ -1125,8 +1129,8 @@ paths:
         every point); with one such role it may be left out. The time defaults
         to the point's hours in force that day for that weekday; an end at or
         before the start runs past midnight and belongs to the day it started.
-        Refused on or after the point's closing date; allowed before it opens
-        and outside its hours.
+        Refused on or after the point's closing date and on a day of the
+        employee's absence; allowed before it opens and outside its hours.
       security:
         - bearer: []
       parameters:
@@ -1170,9 +1174,10 @@ paths:
             or the feature is not released
         "409":
           description: >-
-            The point is closed that day, or the time meets another assignment
-            of the employee at any point (missed ones counted) or the hours of
-            their salary schedule; the error names which
+            The point is closed that day, the employee is absent that day, or
+            the time meets another assignment of the employee at any point
+            (missed ones counted) or the hours of their salary schedule; the
+            error names which
           content:
             application/json:
               schema:
@@ -1189,7 +1194,8 @@ paths:
         times and no marks and gives zero hours; the plan stays. Late needs an
         actual start after the planned one, left early an actual end before
         the planned one; both may be set. Corrected times with no mark are a
-        change by agreement. The whole record is replaced.
+        change by agreement. The whole record is replaced. Only a missed
+        assignment may lie on a day of the employee's absence.
       security:
         - bearer: []
       parameters:
@@ -1230,7 +1236,9 @@ paths:
             Not found — no such assignment at the point, no right, or the
             feature is not released
         "409":
-          description: The shift's day has not come yet in the point's timezone
+          description: >-
+            The shift's day has not come yet in the point's timezone, or the
+            assignment would be scheduled on a day of the employee's absence
           content:
             application/json:
               schema:
@@ -3275,7 +3283,7 @@ components:
           format: date-time
     PointWeek:
       type: object
-      required: [days, employees, assignments]
+      required: [days, employees, assignments, absences]
       properties:
         days:
           type: array
@@ -3292,6 +3300,28 @@ components:
           description: By date and planned start
           items:
             $ref: "#/components/schemas/WeekAssignment"
+        absences:
+          type: array
+          description: >-
+            The absences of the grid's employees that meet the week; each fills
+            the employee's cells on its days
+          items:
+            $ref: "#/components/schemas/WeekAbsence"
+    WeekAbsence:
+      type: object
+      description: An absence's days only, with no kind and no amount
+      required: [employee_id, starts_on, ends_on]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: Inclusive
     WeekDay:
       type: object
       required: [date]

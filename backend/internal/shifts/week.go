@@ -57,11 +57,20 @@ type WeekAssignment struct {
 	Cost     *decimal.Decimal
 }
 
+// WeekAbsence is an absence of an employee in the grid that meets the week: its days only, the
+// first and the last inclusive, with no kind and no amount. It fills the employee's cells.
+type WeekAbsence struct {
+	EmployeeID pgtype.UUID
+	StartsOn   time.Time
+	EndsOn     time.Time
+}
+
 // Week is what a point's schedule grid shows for one week.
 type Week struct {
 	Days        []WeekDay
 	Employees   []WeekEmployee
 	Assignments []WeekAssignment
+	Absences    []WeekAbsence
 }
 
 // cost is the time worked at the rate, rounded half-up to cents; no rate pays nothing.
@@ -80,8 +89,9 @@ func cost(worked time.Duration, rate string) (decimal.Decimal, error) {
 
 // GetWeek reads a point's week from its Monday: each day's hours in force and shift, the
 // employees who can work at the point — a role with an hourly rate at it, or an org role with one,
-// on a day of the week — and every assignment with what happened. It needs point.shifts.view at
-// the point; costs and the day's totals only with payroll.view there.
+// on a day of the week — every assignment with what happened, and the days of those employees'
+// absences that meet the week, which fill their cells. It needs point.shifts.view at the point;
+// costs and the day's totals only with payroll.view there.
 // See docs/web/schedule.md#a-week-as-a-grid.
 func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, monday time.Time) (Week, error) {
 	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
@@ -109,7 +119,8 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 	if err != nil {
 		return Week{}, fmt.Errorf("shifts: read the point's hours: %w", err)
 	}
-	week := Week{Days: make([]WeekDay, 7), Employees: []WeekEmployee{}, Assignments: []WeekAssignment{}}
+	week := Week{Days: make([]WeekDay, 7), Employees: []WeekEmployee{}, Assignments: []WeekAssignment{},
+		Absences: []WeekAbsence{}}
 	index := map[string]int{} // by date: a date from the request and one from the database compare as text
 	for i := range week.Days {
 		d := monday.AddDate(0, 0, i)
@@ -152,6 +163,21 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 			n++
 		}
 		week.Employees[n-1].Roles = append(week.Employees[n-1].Roles, WeekRole{ID: p.RoleID, Name: p.RoleName})
+	}
+
+	off, err := q.WeekAbsences(ctx, db.WeekAbsencesParams{OrgID: s.OrgID, First: first, Last: last})
+	if err != nil {
+		return Week{}, fmt.Errorf("shifts: read the absences: %w", err)
+	}
+	shown := map[pgtype.UUID]bool{}
+	for _, e := range week.Employees {
+		shown[e.ID] = true
+	}
+	for _, r := range off {
+		if shown[r.EmployeeID] {
+			week.Absences = append(week.Absences, WeekAbsence{EmployeeID: r.EmployeeID, StartsOn: r.StartsOn.Time,
+				EndsOn: r.EndsOn.Time})
+		}
 	}
 
 	rows, err := q.WeekAssignments(ctx, db.WeekAssignmentsParams{PointID: pointID, First: first, Last: last})

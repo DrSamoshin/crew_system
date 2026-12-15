@@ -36,3 +36,9 @@ WHERE id = @id;
 
 -- name: DeleteAbsence :exec
 DELETE FROM absences WHERE id = $1;
+
+-- name: AbsencesEndingAfter :many
+-- The employee's absences that end after @day, which ending a role on @day may leave uncovered.
+SELECT id, kind, starts_on, ends_on FROM absences
+WHERE employee_id = @employee_id AND ends_on > @day
+ORDER BY starts_on;

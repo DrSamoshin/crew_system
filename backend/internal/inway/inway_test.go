@@ -48,3 +48,23 @@ func TestOnlyTheFirstFiveAreNamed(t *testing.T) {
 		t.Errorf("error %q, want the rest counted", got)
 	}
 }
+
+func TestAbsencesAreNamedByTheirDaysOnly(t *testing.T) {
+	day := func(d int) pgtype.Date {
+		return pgtype.Date{Time: time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC), Valid: true}
+	}
+	if err := RefuseAbsences(errChange, nil); err != nil {
+		t.Errorf("RefuseAbsences(nil) = %v", err)
+	}
+	err := RefuseAbsences(errChange, []db.AbsencesEndingAfterRow{
+		{Kind: "sick_leave", StartsOn: day(14), EndsOn: day(16)},
+		{Kind: "paid_vacation", StartsOn: day(21), EndsOn: day(21)},
+	})
+	if !errors.Is(err, errChange) {
+		t.Fatalf("%v does not wrap the refusal", err)
+	}
+	want := "the change is refused: absence 2026-12-14–2026-12-16; absence 2026-12-21–2026-12-21"
+	if err.Error() != want {
+		t.Errorf("error %q, want %q", err, want)
+	}
+}

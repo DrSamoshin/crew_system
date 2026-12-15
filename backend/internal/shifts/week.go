@@ -73,9 +73,9 @@ type Week struct {
 	Absences    []WeekAbsence
 }
 
-// cost is the time worked at the rate, rounded half-up to cents; no rate pays nothing.
+// Cost is the time worked at the rate, rounded half-up to cents; no rate pays nothing.
 // See docs/operations/staff/shifts.md#labour-cost-of-a-point.
-func cost(worked time.Duration, rate string) (decimal.Decimal, error) {
+func Cost(worked time.Duration, rate string) (decimal.Decimal, error) {
 	if rate == "" {
 		return decimal.Zero, nil
 	}
@@ -191,7 +191,7 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 				ActualTo: timeOrNil(r.ActualTo), Late: r.Late, LeftEarly: r.LeftEarly}},
 			Date: r.Date.Time, RoleName: r.RoleName}
 		if amounts {
-			c, err := cost(a.Worked(), r.HourlyRate)
+			c, err := Cost(a.Worked(), r.HourlyRate)
 			if err != nil {
 				return Week{}, err
 			}

@@ -504,6 +504,76 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/calendar:
+    get:
+      operationId: getEmployeeCalendar
+      summary: An employee's calendar for a month
+      description: >-
+        Needs staff.view in a scope the employee's roles reach at any time
+        (the organisation's for an employee who never held a role); one's own
+        needs no right and has every amount. A shift's amount needs
+        payroll.view at its point, an absence's org.payroll.view. Salary days from the
+        schedule of each salaried role valid that day, replaced by an absence;
+        shifts at any point of the organisation with what happened (a missed
+        one on a day of absence beside it, with zero amount); absences; and
+        the events the employee takes part in. Read from the rows that exist;
+        nothing is stored.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeCalendar"
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
+  /v1/orgs/{org_id}/me/calendar:
+    get:
+      operationId: getMyCalendar
+      summary: My calendar — the user's own month
+      description: >-
+        Every employee sees their own calendar with no right needed, always
+        with amounts. The same entries as an employee's calendar.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeCalendar"
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — the user has no employee in the organisation, or the
+            feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
     get:
       operationId: getVacationBalance
@@ -2447,6 +2517,139 @@ components:
           type: string
           format: date
           description: The last day, inclusive
+    EmployeeCalendar:
+      type: object
+      required:
+        [employee_id, name, month, salary_days, shifts, absences, events]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        month:
+          type: string
+          example: "2026-11"
+        salary_days:
+          type: array
+          description: By date, then role; none on a day of absence
+          items:
+            $ref: "#/components/schemas/CalendarSalaryDay"
+        shifts:
+          type: array
+          description: By date and planned start
+          items:
+            $ref: "#/components/schemas/CalendarShift"
+        absences:
+          type: array
+          description: Those meeting the month, by first day
+          items:
+            $ref: "#/components/schemas/Absence"
+        events:
+          type: array
+          description: >-
+            The events the employee takes part in that meet the month in any
+            timezone, by start
+          items:
+            $ref: "#/components/schemas/CalendarEvent"
+    CalendarSalaryDay:
+      type: object
+      required: [date, role_id, role_name, starts_at, ends_at]
+      properties:
+        date:
+          type: string
+          format: date
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+        starts_at:
+          type: string
+          example: "09:00"
+        ends_at:
+          type: string
+          description: At or before the start runs past midnight
+          example: "17:00"
+    CalendarShift:
+      type: object
+      required:
+        [
+          id,
+          date,
+          point_id,
+          point_name,
+          timezone,
+          role_id,
+          role_name,
+          planned_from,
+          planned_to,
+          status,
+          late,
+          left_early,
+          minutes,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        timezone:
+          type: string
+          description: The point's, which the times are shown in
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+        planned_from:
+          type: string
+          format: date-time
+        planned_to:
+          type: string
+          format: date-time
+        actual_from:
+          type: string
+          format: date-time
+        actual_to:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [scheduled, missed]
+        late:
+          type: boolean
+        left_early:
+          type: boolean
+        minutes:
+          type: integer
+          description: Time worked, from the actual or planned times; zero when missed
+        amount:
+          $ref: "#/components/schemas/Money"
+    CalendarEvent:
+      type: object
+      required: [id, name, starts_at, ends_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        address:
+          type: string
     AbsenceAmount:
       type: object
       required: [amount]

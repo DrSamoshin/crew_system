@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, staff, employees, roles]
 sources: []
 related: [_index.md, organisation.md, calendar.md, payroll.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../operations/staff/pay.md, schedule.md]
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -38,8 +38,9 @@ Only a name. Roles are given on the card — see [employees](../operations/acces
   - **Change from a date** — pay, schedule or points: the current row ends the day before and a new
     one opens
   - **End a role** on a date
-- **Dismiss** — every valid role ends on the chosen date; once it passes, the employee is a former
-  one. History, shifts and pay stay
+- **Dismiss** — every valid role ends on the chosen date, and a role given from a later day is
+  deleted with it — see [employee_roles](../operations/access/memberships.md#employee_roles); once the
+  date passes, the employee is a former one. History, shifts and pay stay
 - **Links** to the employee's [calendar](calendar.md) and their [calculation](payroll.md#an-employees-calculation)
 
 ## Rights on this screen

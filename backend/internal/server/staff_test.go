@@ -28,6 +28,12 @@ func TestStaffAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001", strings.NewReader(`{"name":"Anna"}`)),
 		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/roles",
 			strings.NewReader(`{"role_id":"00000000-0000-0000-0000-000000000002","starts_on":"2026-01-01"}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/roles/00000000-0000-0000-0000-000000000003/changes",
+			strings.NewReader(`{"from":"2026-01-01","points":[]}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/roles/00000000-0000-0000-0000-000000000003/end",
+			strings.NewReader(`{"ends_on":"2026-01-01"}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/dismiss",
+			strings.NewReader(`{"ends_on":"2026-01-01"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -112,5 +118,30 @@ func TestStaffOverHTTP(t *testing.T) {
 	atPoint := `{"role_id":"` + clerk + `","starts_on":"2027-03-01","points":["00000000-0000-0000-0000-000000000009"]}`
 	if rec := do(http.MethodPost, "/"+e.Id.String()+"/roles", atPoint); rec.Code != http.StatusBadRequest {
 		t.Errorf("an org role at a point: %d, want 400", rec.Code)
+	}
+
+	// Changing, ending and dismissing.
+	roleURL := "/" + e.Id.String() + "/roles/" + role.Id.String()
+	if rec := do(http.MethodPost, roleURL+"/changes", `{"from":"2026-06-01"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a change of nothing: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodPost, roleURL+"/end", `{"ends_on":"2026-01-01"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an end before the start: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/00000000-0000-0000-0000-0000000000e9/roles/"+role.Id.String()+"/end",
+		`{"ends_on":"2026-12-31"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("the role through another employee: %d, want 404", rec.Code)
+	}
+	rec = do(http.MethodPost, roleURL+"/end", `{"ends_on":"2026-12-31"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("end: %d %s", rec.Code, rec.Body)
+	}
+	var ended api.EmployeeRole
+	if err := json.NewDecoder(rec.Body).Decode(&ended); err != nil || ended.EndsOn == nil ||
+		ended.EndsOn.String() != "2026-12-31" {
+		t.Errorf("ended = %+v, %v", ended, err)
+	}
+	if rec := do(http.MethodPost, "/"+e.Id.String()+"/dismiss", `{"ends_on":"2026-12-20"}`); rec.Code != http.StatusNoContent {
+		t.Errorf("dismiss: %d %s", rec.Code, rec.Body)
 	}
 }

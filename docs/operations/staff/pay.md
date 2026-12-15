@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, payroll, cost-attribution]
 sources: []
 related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md, ../../web/payroll.md, ../../web/staff.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -110,8 +110,9 @@ Decided 2026-12-13.
   checked by hand
 - **Dividing a sum keeps every cent — the largest remainder.** Every share is rounded down, and the
   cents still missing go one by one to the shares with the largest remainder dropped; on a tie, to
-  the point created first. A salary of 1000 over three points is 333.34, 333.33 and 333.33. Shares
-  always add up to what was divided, so the points' figures add up to the organisation's
+  the point created first, or the earlier month when an absence is divided across months (decided
+  2026-12-15). A salary of 1000 over three points is 333.34, 333.33 and 333.33. Shares always add up
+  to what was divided, so the points' figures add up to the organisation's
 
 ## Not modelled
 

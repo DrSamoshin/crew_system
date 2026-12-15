@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, staff, shifts, timesheet]
 sources: []
 related: [_index.md, timesheet.md, ../access/memberships.md, ../access/employees.md, pay.md, absence.md, absences.md, calendar.md, ../points/points.md, ../access/users.md, ../economics/profit.md, ../schema.md, events.md, ../../web/schedule.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -63,7 +63,9 @@ that held them before was a second weekly schedule of the same point and was rem
   - **Corrected times with no mark** are a change by agreement — the manager asked to start later or
     let the employee go earlier; no fault is recorded
   - **Marked only on the day of the shift or later**
-  - **Cancelling a shift in advance deletes the assignment**; the audit log keeps what it was
+  - **Cancelling a shift in advance deletes the assignment**; the audit log keeps what it was.
+    "In advance" is until the assignment's planned start in the point's timezone: plans change on the
+    day itself, and from the start on only what happened is recorded. Decided 2026-12-15
 - **The employee and the role, not a period of it.** Decided 2026-12-13. The rate, the points and the
   validity come from the `employee_roles` row of that employee and role in force on the shift's date.
   A raise from a date needs no change to shifts: those after it are paid at the new rate. Ending a

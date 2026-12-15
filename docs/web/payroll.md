@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -54,3 +54,13 @@ Sick leave         120.00             →  A 90.00, B 30.00
 ```
 
 The total is the sum of the rounded lines — see [pay](../operations/staff/pay.md#rounding).
+
+- **A point-level reader sees only that point's part**, as in [a point's view](#a-points-view):
+  with `payroll.view` at point A alone, the calculation shows the lines charged to A and A's share of
+  a divided line — "Sick leave → A 90.00" — and a total of A's part only, with a note that the
+  employee has pay charged elsewhere, without amounts. The whole calculation is seen with
+  `org.payroll.view`, and by the employee in My pay. Decided 2026-12-15
+- **A point-level reader opens only an employee with pay charged to that point** in the month — the
+  same employees as [a point's view](#a-points-view). An employee in an organisation role, whose
+  salary is wholly a shared cost, is not found at point level, even though the role reaches every
+  point. Decided 2026-12-15

@@ -225,3 +225,103 @@ test("shifts with no hourly rate are named", async () => {
     "2 shift(s) pay nothing",
   );
 });
+
+// Anna's part at A, as a reader with point.payroll.view at A alone gets it with payroll_parts.
+const annaAtA = {
+  ...anna,
+  salaries: [
+    ...anna.salaries,
+    {
+      role_id: "r3",
+      role_name: "Buyer",
+      days: 3,
+      of: 4,
+      amount: "187.50",
+      charges: [{ point_id: "pA", point_name: "A", amount: "187.50" }],
+      divided: true,
+    },
+  ],
+  shifts: [anna.shifts[0]],
+  absences: [
+    {
+      absence_id: "a1",
+      kind: "sick_leave",
+      starts_on: "2026-02-09",
+      ends_on: "2026-02-12",
+      days: 4,
+      of: 4,
+      amount: "90.00",
+      charges: [{ point_id: "pA", point_name: "A", amount: "90.00" }],
+      divided: true,
+    },
+  ],
+  total: "1557.50",
+  charged_elsewhere: true,
+};
+const staffPath = "/v1/orgs/{org_id}/staff/{employee_id}/payroll";
+
+test("with payroll_parts, a point-level reader sees their points' part only", async () => {
+  stub(annaAtA, staffPath);
+
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", { payrollParts: true });
+
+  expect(await screen.findByText("1500.00 × 16/20 → A")).toBeTruthy();
+  expect(screen.getByText("10.00 h × 8.00 → A")).toBeTruthy();
+  // Divided lines: only A's share, as in "Sick leave → A 90.00".
+  expect(screen.getByText("→ A 90.00")).toBeTruthy();
+  expect(screen.getByText("Buyer, salary")).toBeTruthy();
+  expect(screen.getByText("→ A 187.50")).toBeTruthy();
+  expect(screen.queryByText(/120\.00|undefined|— ×/)).toBeNull();
+  expect(screen.getByText("Total charged to your points")).toBeTruthy();
+  expect(screen.getByText("1557.50")).toBeTruthy();
+  const note = screen.getByText(/also has pay charged elsewhere/);
+  expect(note.textContent).not.toMatch(/\d/);
+});
+
+test("with payroll_parts, nothing charged elsewhere needs no note", async () => {
+  stub({ ...annaAtA, charged_elsewhere: false }, staffPath);
+
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", { payrollParts: true });
+
+  expect(await screen.findByText("Total charged to your points")).toBeTruthy();
+  expect(screen.queryByText(/also has pay charged elsewhere/)).toBeNull();
+});
+
+test("with payroll_parts, the whole calculation is as before", async () => {
+  stub(anna, staffPath);
+
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", { payrollParts: true });
+
+  expect(await screen.findByText("120.00 → A 90.00, B 30.00")).toBeTruthy();
+  expect(screen.getByText("Total")).toBeTruthy();
+  expect(screen.queryByText("Total charged to your points")).toBeNull();
+  expect(screen.queryByText(/also has pay charged elsewhere/)).toBeNull();
+});
+
+test("with payroll_parts, My pay is as before", async () => {
+  stub(anna, "/v1/orgs/{org_id}/me/payroll");
+
+  renderAt("/orgs/o1/me/payroll?month=2026-02", { payrollParts: true });
+
+  expect(await screen.findByText("120.00 → A 90.00, B 30.00")).toBeTruthy();
+  expect(screen.getByText("Total")).toBeTruthy();
+});
+
+test("with payroll_parts, an employee not found at point level shows why", async () => {
+  stub(undefined, "/nothing");
+
+  renderAt("/orgs/o1/staff/e9/payroll?month=2026-02", { payrollParts: true });
+
+  expect((await screen.findByRole("alert")).textContent).toContain("404");
+});
+
+test("without payroll_parts, a part is not labelled as one", async () => {
+  stub(annaAtA, staffPath);
+
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02");
+
+  expect(await screen.findByText("Total")).toBeTruthy();
+  expect(screen.queryByText("Total charged to your points")).toBeNull();
+  expect(screen.queryByText(/also has pay charged elsewhere/)).toBeNull();
+  expect(screen.queryByText("→ A 90.00")).toBeNull();
+});

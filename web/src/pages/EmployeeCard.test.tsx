@@ -371,7 +371,7 @@ test("without payroll.view a role is given at its defaults, even with payroll.ed
   expect(screen.getByText(/Pay: the role's defaults\./)).toBeTruthy();
 });
 
-const noAccount = { account: "none", user: undefined };
+const noAccount = { account: "none", user: undefined, invitation: undefined };
 
 test("with no account, Invite creates an invitation", async () => {
   stub(["org.staff.view", "org.staff.edit"], { account: noAccount });
@@ -409,7 +409,22 @@ test("a sent invitation shows its link, code and expiry, and is revoked", async 
     await screen.findByText("https://crew.example/invite/K7Q2M9XW4H"),
   ).toBeTruthy();
   expect(screen.getByText("K7Q2M9XW4H")).toBeTruthy();
-  expect(screen.getByText(/valid until/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      `Invitation sent, valid until ${new Date("2026-12-22T10:00:00Z").toLocaleString()}.`,
+    ),
+  ).toBeTruthy();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Copy the link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy the code" }));
+  expect(writeText).toHaveBeenCalledWith(
+    "https://crew.example/invite/K7Q2M9XW4H",
+  );
+  expect(writeText).toHaveBeenCalledWith("K7Q2M9XW4H");
   fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
@@ -454,4 +469,16 @@ test("no invitation on one's own card", async () => {
 
   expect(await screen.findByText("No account.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+});
+
+test("declining the confirmation unlinks nothing", async () => {
+  stub(["org.staff.view", "org.staff.edit"]);
+  const del = vi.spyOn(client, "DELETE");
+  vi.spyOn(window, "confirm").mockReturnValue(false);
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Unlink" }));
+  expect(window.confirm).toHaveBeenCalled();
+  expect(del).not.toHaveBeenCalled();
 });

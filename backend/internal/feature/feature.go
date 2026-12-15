@@ -48,8 +48,8 @@ const Shifts = false
 
 // Payroll is the payroll flag: each employee's monthly payroll in three parts charged to points,
 // the organisation's payroll and each point's labour with shared costs distributed by working days,
-// and the CSV export. Story #140. Declared false 2026-12-13.
-const Payroll = false
+// and the CSV export. Story #140. Declared false 2026-12-13; released 2026-12-15 (#148).
+const Payroll = true
 
 // Absences is the absences flag: paid and unpaid vacation and sick leave, dates by absences.edit
 // and money by payroll.edit, the vacation balance and the suggested amount. Story #149. Declared

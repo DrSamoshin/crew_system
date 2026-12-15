@@ -66,13 +66,13 @@ func TestEmployeeMonthReadsRowsShiftsAndAbsences(t *testing.T) {
 		t.Fatalf("EmployeeMonth: %v", err)
 	}
 	// 1500 × 16/20 = 1200; 4.5 h × 8 = 36; sick leave 120.
-	if len(m.Salaries) != 1 || m.Salaries[0].Amount != 120000 || m.Salaries[0].RowID != salaried {
+	if len(m.Salaries) != 1 || !m.Salaries[0].Amount.Equal(money("1200")) || m.Salaries[0].RowID != salaried {
 		t.Errorf("salaries = %+v", m.Salaries)
 	}
-	if len(m.Shifts) != 1 || m.Shifts[0].Amount != 3600 || m.Shifts[0].PointID != point {
+	if len(m.Shifts) != 1 || !m.Shifts[0].Amount.Equal(money("36")) || m.Shifts[0].PointID != point {
 		t.Errorf("shifts = %+v", m.Shifts)
 	}
-	if m.Total != 135600 {
+	if !m.Total.Equal(money("1356")) {
 		t.Errorf("total = %s, want 1356.00", m.Total)
 	}
 }

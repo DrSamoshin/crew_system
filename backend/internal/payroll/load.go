@@ -3,10 +3,10 @@ package payroll
 import (
 	"context"
 	"fmt"
-	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
@@ -16,15 +16,15 @@ func id(u pgtype.UUID) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-func amount(s string) (*big.Rat, error) {
+func amount(s string) (*decimal.Decimal, error) {
 	if s == "" {
 		return nil, nil
 	}
-	r, ok := new(big.Rat).SetString(s)
-	if !ok {
-		return nil, fmt.Errorf("payroll: %q is not an amount", s)
+	d, err := decimal.NewFromString(s)
+	if err != nil {
+		return nil, fmt.Errorf("payroll: %q is not an amount: %w", s, err)
 	}
-	return r, nil
+	return &d, nil
 }
 
 // EmployeeMonth reads an employee's rows, shifts and absences for a month of the organisation and
@@ -85,7 +85,7 @@ func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.U
 	shifts := make([]Shift, 0, len(shiftRows))
 	for _, s := range shiftRows {
 		shifts = append(shifts, Shift{Date: s.Date.Time, PointID: id(s.PointID), RoleID: id(s.RoleID),
-			Hours: big.NewRat(s.Seconds, 3600)})
+			Seconds: s.Seconds})
 	}
 
 	absenceRows, err := q.PayrollAbsences(ctx, db.PayrollAbsencesParams{OrgID: orgID, EmployeeID: employeeID,

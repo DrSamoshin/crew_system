@@ -2,15 +2,16 @@
 // salaried role, a shifts line for each point, and each absence's share of the month. Nothing is
 // stored; it is calculated from the rows when read.
 //
-// Arithmetic is exact (math/big.Rat) and each line is rounded half-up to cents only at the end;
-// the total is the sum of the rounded lines. See docs/operations/staff/pay.md.
+// Money is shopspring/decimal, the money type of docs/architecture.md#backend. Arithmetic is exact:
+// a division is done once, at the end of a line, and rounded half-up to cents there; the total is
+// the sum of the rounded lines. See docs/operations/staff/pay.md.
 package payroll
 
 import (
-	"fmt"
-	"math/big"
 	"sort"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 // Row is one employee_roles row with what the calculation needs: its period, pay and, for a
@@ -21,8 +22,8 @@ type Row struct {
 	RoleID     string
 	StartsOn   time.Time
 	EndsOn     *time.Time
-	Salary     *big.Rat
-	HourlyRate *big.Rat
+	Salary     *decimal.Decimal
+	HourlyRate *decimal.Decimal
 	// Points of a point role; empty for an org role.
 	Points []string
 	// Weekdays of the salary's schedule.
@@ -30,12 +31,12 @@ type Row struct {
 }
 
 // Shift is one assignment of the employee: the shift's date and point, the role worked under and
-// its hours — actual or planned, zero when missed.
+// its time in seconds — actual or planned, zero when missed. Seconds keep a third of an hour exact.
 type Shift struct {
 	Date    time.Time
 	PointID string
 	RoleID  string
-	Hours   *big.Rat
+	Seconds int64
 }
 
 // Absence is one absence of the employee; Amount is nil for a sick leave still waiting for one,
@@ -44,19 +45,7 @@ type Absence struct {
 	ID       string
 	StartsOn time.Time
 	EndsOn   time.Time
-	Amount   *big.Rat
-}
-
-// Cents is an amount rounded to cents.
-type Cents int64
-
-// String writes cents as an amount with two decimals.
-func (c Cents) String() string {
-	sign := ""
-	if c < 0 {
-		sign, c = "-", -c
-	}
-	return fmt.Sprintf("%s%d.%02d", sign, int64(c)/100, int64(c)%100)
+	Amount   *decimal.Decimal
 }
 
 // SalaryLine is a row's salary for the month.
@@ -65,14 +54,19 @@ type SalaryLine struct {
 	// Days are the schedule days the row is valid on, less absence days; Of is the schedule days
 	// of the whole month.
 	Days, Of int
-	Amount   Cents
+	Amount   decimal.Decimal
 }
 
 // ShiftsLine is the month's shifts at one point.
 type ShiftsLine struct {
 	PointID string
-	Hours   *big.Rat
-	Amount  Cents
+	Seconds int64
+	Amount  decimal.Decimal
+}
+
+// Hours are the line's time in hours, to two decimals.
+func (l ShiftsLine) Hours() decimal.Decimal {
+	return decimal.NewFromInt(l.Seconds).DivRound(decimal.NewFromInt(3600), 2)
 }
 
 // AbsenceLine is an absence's share of the month.
@@ -80,7 +74,7 @@ type AbsenceLine struct {
 	AbsenceID string
 	// Days are the absence's days in the month, of Of days in all.
 	Days, Of int
-	Amount   Cents
+	Amount   decimal.Decimal
 }
 
 // Month is an employee's payroll for one month.
@@ -88,7 +82,7 @@ type Month struct {
 	Salaries []SalaryLine
 	Shifts   []ShiftsLine
 	Absences []AbsenceLine
-	Total    Cents
+	Total    decimal.Decimal
 	// Unpaid are shifts whose role has no row with an hourly rate on their date. Writing a shift
 	// checks the rate, so they are data out of line with the rules; they are named, not dropped
 	// silently, and pay nothing until the row is put right.
@@ -97,50 +91,46 @@ type Month struct {
 
 // HalfUp rounds an exact amount to cents, half away from zero: 0.005 becomes 0.01.
 // See docs/operations/staff/pay.md#rounding.
-func HalfUp(x *big.Rat) Cents {
-	scaled := new(big.Rat).Mul(x, big.NewRat(100, 1))
-	neg := scaled.Sign() < 0
-	if neg {
-		scaled.Neg(scaled)
-	}
-	scaled.Add(scaled, big.NewRat(1, 2))
-	q := new(big.Int).Quo(scaled.Num(), scaled.Denom())
-	if neg {
-		q.Neg(q)
-	}
-	return Cents(q.Int64())
+func HalfUp(x decimal.Decimal) decimal.Decimal { return x.Round(2) }
+
+// divHalfUp is x / by, rounded half-up to cents from the exact quotient.
+func divHalfUp(x decimal.Decimal, by int64) decimal.Decimal {
+	return x.DivRound(decimal.NewFromInt(by), 2)
 }
 
-// Split divides an amount, never negative, by weights keeping every cent — the largest remainder: every share is
-// rounded down, and the cents still missing go one by one to the shares with the largest
-// remainder, a tie to the earlier share. Shares always add up to the amount rounded half-up.
-func Split(amount *big.Rat, weights []int64) []Cents {
-	total := HalfUp(amount)
+// Split divides an amount, never negative, by weights keeping every cent — the largest remainder:
+// every share is rounded down, and the cents still missing go one by one to the shares with the
+// largest remainder, a tie to the earlier share. Shares always add up to the amount rounded half-up.
+func Split(amount decimal.Decimal, weights []int64) []decimal.Decimal {
+	total := HalfUp(amount).Shift(2).IntPart()
 	var sum int64
 	for _, w := range weights {
 		sum += w
 	}
-	out := make([]Cents, len(weights))
+	cents := make([]int64, len(weights))
+	out := make([]decimal.Decimal, len(weights))
 	if sum == 0 {
+		for i := range out {
+			out[i] = decimal.Zero
+		}
 		return out
 	}
-	type rest struct {
-		i   int
-		rem *big.Rat
-	}
+	// The exact share is total × w / sum; its remainder over sum is compared as a whole number.
+	type rest struct{ i, rem int64 }
 	rests := make([]rest, len(weights))
-	var given Cents
+	var given int64
 	for i, w := range weights {
-		exact := new(big.Rat).SetFrac64(int64(total)*w, sum)
-		floor := new(big.Int).Quo(exact.Num(), exact.Denom())
-		out[i] = Cents(floor.Int64())
-		given += out[i]
-		rests[i] = rest{i, new(big.Rat).Sub(exact, new(big.Rat).SetInt(floor))}
+		cents[i] = total * w / sum
+		given += cents[i]
+		rests[i] = rest{int64(i), total * w % sum}
 	}
-	sort.SliceStable(rests, func(a, b int) bool { return rests[a].rem.Cmp(rests[b].rem) > 0 })
+	sort.SliceStable(rests, func(a, b int) bool { return rests[a].rem > rests[b].rem })
 	for k := 0; given < total; k++ {
-		out[rests[k].i]++
+		cents[rests[k].i]++
 		given++
+	}
+	for i, c := range cents {
+		out[i] = decimal.New(c, -2)
 	}
 	return out
 }
@@ -206,13 +196,12 @@ func salary(r Row, year int, month time.Month, absences []Absence) (SalaryLine, 
 	if inside == 0 || line.Of == 0 {
 		return line, false
 	}
-	exact := new(big.Rat).Mul(r.Salary, big.NewRat(int64(line.Days), int64(line.Of)))
-	line.Amount = HalfUp(exact)
+	line.Amount = divHalfUp(r.Salary.Mul(decimal.NewFromInt(int64(line.Days))), int64(line.Of))
 	return line, true
 }
 
 // rateOn is the hourly rate of the employee's row of the role in force on the day.
-func rateOn(rows []Row, roleID string, d time.Time) *big.Rat {
+func rateOn(rows []Row, roleID string, d time.Time) *decimal.Decimal {
 	for _, r := range rows {
 		if r.RoleID == roleID && r.HourlyRate != nil && within(d, r.StartsOn, r.EndsOn) {
 			return r.HourlyRate
@@ -222,8 +211,8 @@ func rateOn(rows []Row, roleID string, d time.Time) *big.Rat {
 }
 
 // share is an absence's share of the month: its amount split by its days across the months it
-// touches, the months' shares adding up to the amount. See
-// docs/operations/staff/absence.md#which-month-carries-it.
+// touches, the months' shares adding up to the amount, a tie to the earlier month. See
+// docs/operations/staff/absence.md#which-month-carries-it and docs/operations/staff/pay.md#rounding.
 func share(a Absence, year int, month time.Month) (AbsenceLine, bool) {
 	line := AbsenceLine{AbsenceID: a.ID}
 	var weights []int64
@@ -247,9 +236,9 @@ func share(a Absence, year int, month time.Month) (AbsenceLine, bool) {
 	if at < 0 {
 		return line, false
 	}
-	amount := a.Amount
-	if amount == nil {
-		amount = new(big.Rat)
+	amount := decimal.Zero
+	if a.Amount != nil {
+		amount = *a.Amount
 	}
 	line.Amount = Split(amount, weights)[at]
 	return line, true
@@ -257,19 +246,20 @@ func share(a Absence, year int, month time.Month) (AbsenceLine, bool) {
 
 // Calculate is the employee's payroll for the month from their rows, shifts and absences.
 func Calculate(year int, month time.Month, rows []Row, shifts []Shift, absences []Absence) Month {
-	var out Month
+	out := Month{Total: decimal.Zero}
 	for _, r := range rows {
 		if r.Salary == nil {
 			continue
 		}
 		if line, ok := salary(r, year, month, absences); ok {
 			out.Salaries = append(out.Salaries, line)
-			out.Total += line.Amount
+			out.Total = out.Total.Add(line.Amount)
 		}
 	}
 
-	byPoint := map[string]*big.Rat{}
-	hours := map[string]*big.Rat{}
+	// Rate × seconds per point, exact; divided by 3600 once, when the line is rounded.
+	byPoint := map[string]decimal.Decimal{}
+	seconds := map[string]int64{}
 	var points []string
 	for _, s := range shifts {
 		d := date(s.Date)
@@ -281,24 +271,24 @@ func Calculate(year int, month time.Month, rows []Row, shifts []Shift, absences 
 			out.Unpaid = append(out.Unpaid, s)
 			continue
 		}
-		if byPoint[s.PointID] == nil {
-			byPoint[s.PointID], hours[s.PointID] = new(big.Rat), new(big.Rat)
+		if _, ok := byPoint[s.PointID]; !ok {
+			byPoint[s.PointID] = decimal.Zero
 			points = append(points, s.PointID)
 		}
-		byPoint[s.PointID].Add(byPoint[s.PointID], new(big.Rat).Mul(rate, s.Hours))
-		hours[s.PointID].Add(hours[s.PointID], s.Hours)
+		byPoint[s.PointID] = byPoint[s.PointID].Add(rate.Mul(decimal.NewFromInt(s.Seconds)))
+		seconds[s.PointID] += s.Seconds
 	}
 	sort.Strings(points)
 	for _, p := range points {
-		line := ShiftsLine{PointID: p, Hours: hours[p], Amount: HalfUp(byPoint[p])}
+		line := ShiftsLine{PointID: p, Seconds: seconds[p], Amount: divHalfUp(byPoint[p], 3600)}
 		out.Shifts = append(out.Shifts, line)
-		out.Total += line.Amount
+		out.Total = out.Total.Add(line.Amount)
 	}
 
 	for _, a := range absences {
 		if line, ok := share(a, year, month); ok {
 			out.Absences = append(out.Absences, line)
-			out.Total += line.Amount
+			out.Total = out.Total.Add(line.Amount)
 		}
 	}
 	return out

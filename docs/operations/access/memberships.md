@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, roles, rights, payroll]
 sources: []
 related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md, audit.md, ../../web/organisation.md, ../../web/platform.md, ../../web/sign-in.md, ../../web/staff.md]
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -134,6 +134,10 @@ Every organisation and point right, and every salary and hourly rate, comes from
   date checks that the new row still has an hourly rate and the point of every assignment after it;
   assignments refer to the employee and the role and take the rate of the row in force on their day —
   see [shifts](../staff/shifts.md#a-change-never-invalidates-what-is-scheduled). Decided 2026-12-13
+- **Dismissing also deletes the rows that start after the chosen day**, with their points and
+  schedule, in the same operation and audit record: a row that never started has no history, and the
+  employee is a former one once the day passes. Assignments and absences after the day still refuse
+  the dismissal, as above. Decided 2026-12-14
 - `CHECK (ends_on IS NULL OR ends_on >= starts_on)`, `CHECK (salary >= 0)`, `CHECK (hourly_rate >= 0)`
 - **A row with a salary has at least one schedule day**, checked on write: without one, an absence
   has no days to reduce the salary against — see [absence](../staff/absence.md)

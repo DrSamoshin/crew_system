@@ -1,0 +1,110 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/token"
+)
+
+const (
+	shiftsOrgID   = "00000000-0000-0000-0000-0000000000d7"
+	shiftsPointID = "00000000-0000-0000-0000-0000000000d8"
+)
+
+func TestShiftsAnswer404WhileOff(t *testing.T) {
+	pool := dbtest.New(t)
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	point := "/v1/orgs/" + shiftsOrgID + "/points/" + shiftsPointID
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodPost, point+"/shifts/2026-12-14/assignments",
+			strings.NewReader(`{"employee_id":"00000000-0000-0000-0000-000000000001"}`)),
+		httptest.NewRequest(http.MethodDelete, point+"/assignments/00000000-0000-0000-0000-000000000002", nil),
+	} {
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", r.Method, r.URL, rec.Code)
+		}
+	}
+}
+
+func TestShiftsOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const (
+		employee = "00000000-0000-0000-0000-0000000000e7"
+		role     = "00000000-0000-0000-0000-0000000000c8"
+	)
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + shiftsOrgID + `', 'Coffee', now(), now())`,
+		`INSERT INTO points (id, org_id, name, timezone, opens_on, closes_on, created_at, updated_at)
+			VALUES ('` + shiftsPointID + `', '` + shiftsOrgID + `', 'P1', 'Europe/Vilnius', '2026-01-01', '2027-01-01', now(), now())`,
+		`INSERT INTO point_hours (id, point_id, hours, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), '` + shiftsPointID + `', '{"monday":{"open":"08:00","close":"20:00"}}'::jsonb,
+			'2026-01-01', now(), now())`,
+		`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES ('` + role + `', 'org', '` + shiftsOrgID + `', 'Cleaner', now(), now())`,
+		`INSERT INTO employees (id, org_id, display_name, created_at, updated_at)
+			VALUES ('` + employee + `', '` + shiftsOrgID + `', 'Vera', now(), now())`,
+		`INSERT INTO employee_roles (id, employee_id, role_id, hourly_rate, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), '` + employee + `', '` + role + `', 10, '2026-01-01', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+shiftsOrgID+"/points/"+shiftsPointID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	rec := do(http.MethodPost, "/shifts/2026-12-14/assignments", `{"employee_id":"`+employee+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("assign: %d %s", rec.Code, rec.Body)
+	}
+	var a api.ShiftAssignment
+	if err := json.NewDecoder(rec.Body).Decode(&a); err != nil || a.RoleId.String() != role ||
+		!a.PlannedFrom.Equal(time.Date(2026, 12, 14, 6, 0, 0, 0, time.UTC)) {
+		t.Errorf("assignment = %+v, %v", a, err)
+	}
+	if rec := do(http.MethodPost, "/shifts/2026-12-14/assignments", `{"employee_id":"`+employee+`","from":"10:00"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a start without an end: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/shifts/2026-12-14/assignments", `{"employee_id":"`+employee+`","from":"10:00","to":"12:00"}`); rec.Code != http.StatusConflict {
+		t.Errorf("twice at once: %d, want 409", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/shifts/2027-01-04/assignments", `{"employee_id":"`+employee+`"}`); rec.Code != http.StatusConflict {
+		t.Errorf("after closing: %d, want 409", rec.Code)
+	}
+	if rec := do(http.MethodPost, "/shifts/2026-12-15/assignments", `{"employee_id":"`+employee+`"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a weekday with no hours and no time: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodDelete, "/assignments/"+a.Id.String(), ""); rec.Code != http.StatusNoContent {
+		t.Errorf("cancel: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodDelete, "/assignments/"+a.Id.String(), ""); rec.Code != http.StatusNotFound {
+		t.Errorf("cancel twice: %d, want 404", rec.Code)
+	}
+}

@@ -47,10 +47,10 @@ SELECT id FROM points WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
 
 -- name: InsertEmployeeRole :one
 -- A role given to an employee from a day. Pay is text, null for none.
-INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, created_by, created_at,
-                            updated_at)
+INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, ends_on, created_by,
+                            created_at, updated_at)
 VALUES (gen_random_uuid(), @employee_id, @role_id, (sqlc.narg(salary)::text)::numeric,
-        (sqlc.narg(hourly_rate)::text)::numeric, @starts_on, @created_by, @now, @now)
+        (sqlc.narg(hourly_rate)::text)::numeric, @starts_on, sqlc.narg(ends_on)::date, @created_by, @now, @now)
 RETURNING id;
 
 -- name: InsertEmployeeRolePoint :one
@@ -63,3 +63,54 @@ RETURNING id;
 INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
 VALUES (gen_random_uuid(), @employee_role_id, @weekday, (@starts_at::text)::time, (@ends_at::text)::time, @now)
 RETURNING id;
+
+-- name: EmployeeRolesForUpdate :many
+-- The roles an employee of the organisation was ever given, or one of them, locked until the
+-- transaction ends, with the role's name, level and whether it is Owner. Pay is text, empty for none.
+SELECT er.id, er.role_id, r.name, r.level, r.is_owner, er.starts_on, er.ends_on,
+       COALESCE(er.salary::text, '')::text AS salary,
+       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate
+FROM employee_roles er
+JOIN employees e ON e.id = er.employee_id
+JOIN roles r ON r.id = er.role_id
+WHERE e.org_id = @org_id AND er.employee_id = @employee_id
+  AND (sqlc.narg(employee_role_id)::uuid IS NULL OR er.id = sqlc.narg(employee_role_id)::uuid)
+ORDER BY er.starts_on, er.id
+FOR UPDATE OF er;
+
+-- name: EmployeeRolePointIDs :many
+SELECT point_id FROM employee_role_points WHERE employee_role_id = $1 ORDER BY point_id;
+
+-- name: EmployeeRoleScheduleDays :many
+-- A salary's schedule, times as HH:MM.
+SELECT weekday, to_char(starts_at, 'HH24:MI')::text AS starts_at, to_char(ends_at, 'HH24:MI')::text AS ends_at
+FROM employee_role_schedules WHERE employee_role_id = $1 ORDER BY weekday;
+
+-- name: SetEmployeeRoleEnd :exec
+UPDATE employee_roles SET ends_on = @ends_on, updated_at = @now WHERE id = @id;
+
+-- name: LockOrganisationStaff :one
+-- The organisation, locked until the transaction ends, so its owners cannot all be ended at once.
+SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
+
+-- name: OwnersWithUser :one
+-- How many employees with a linked user hold Owner from @day on with no end.
+SELECT count(DISTINCT e.id)::bigint
+FROM employees e
+JOIN employee_roles er ON er.employee_id = e.id
+JOIN roles r ON r.id = er.role_id
+WHERE e.org_id = @org_id AND e.user_id IS NOT NULL AND r.is_owner AND er.starts_on <= @day
+  AND er.ends_on IS NULL;
+
+-- name: DeleteEmployeeRolePoints :many
+-- The points of a row starting after a dismissal day, removed with it.
+DELETE FROM employee_role_points WHERE employee_role_id = $1 RETURNING id, point_id;
+
+-- name: DeleteEmployeeRoleSchedules :many
+-- The schedule of a row starting after a dismissal day, removed with it; times as HH:MM.
+DELETE FROM employee_role_schedules WHERE employee_role_id = $1
+RETURNING id, weekday, to_char(starts_at, 'HH24:MI')::text AS starts_at, to_char(ends_at, 'HH24:MI')::text AS ends_at;
+
+-- name: DeleteEmployeeRole :exec
+-- A row starting after a dismissal day: dismissing removes it.
+DELETE FROM employee_roles WHERE id = $1;

@@ -154,6 +154,12 @@ func TestAbsencesAreRecordedChangedAndDeleted(t *testing.T) {
 		sick.Amount != nil || sick.Waiting == nil || !*sick.Waiting {
 		t.Errorf("a sick leave: %d %+v, want no amount, waiting", code, sick)
 	}
+	// The sick leave's amount is entered by hand; it waits no longer.
+	var entered api.Absence
+	if code := do(admin, http.MethodPut, "/"+sick.Id.String()+"/amount", `{"amount":"80"}`, &entered); code != http.StatusOK ||
+		str(entered.Amount) != "80.00" || entered.Waiting != nil || entered.CalculatedAmount != nil {
+		t.Errorf("a sick leave's amount: %d %+v, want 80.00, not waiting", code, entered)
+	}
 	var unpaid api.Absence
 	if code := do(admin, http.MethodPost, "", draft("unpaid_vacation", "2026-08-10", "2026-08-10"), &unpaid); code != http.StatusCreated ||
 		str(unpaid.Amount) != "0.00" {
@@ -167,10 +173,20 @@ func TestAbsencesAreRecordedChangedAndDeleted(t *testing.T) {
 		t.Errorf("a shorter vacation: %d amount %s calculated %s, want 493.15", code, str(changed.Amount),
 			str(changed.CalculatedAmount))
 	}
-	// An amount changed by hand stays when the dates change again.
-	if _, err := pool.Exec(ctx, `UPDATE absences SET amount = 500 WHERE id = $1`, vacation.Id.String()); err != nil {
-		t.Fatal(err)
+	// Only payroll.edit changes the amount; both it and the suggestion come back.
+	amount := func(a string) string { return `{"amount":"` + a + `"}` }
+	if code := do(hr, http.MethodPut, "/"+vacation.Id.String()+"/amount", amount("500"), nil); code != http.StatusNotFound {
+		t.Errorf("an amount with absences.edit alone: %d, want 404", code)
 	}
+	if code := do(admin, http.MethodPut, "/"+vacation.Id.String()+"/amount", amount("5.001"), nil); code != http.StatusBadRequest {
+		t.Errorf("a malformed amount: %d, want 400", code)
+	}
+	if code := do(admin, http.MethodPut, "/"+vacation.Id.String()+"/amount", amount("500"), &changed); code != http.StatusOK ||
+		str(changed.Amount) != "500.00" || str(changed.CalculatedAmount) != "493.15" {
+		t.Errorf("an amount by hand: %d amount %s calculated %s, want 500.00 beside 493.15", code,
+			str(changed.Amount), str(changed.CalculatedAmount))
+	}
+	// An amount changed by hand stays when the dates change again.
 	if code := do(admin, http.MethodPut, "/"+vacation.Id.String(), draft("paid_vacation", "2026-07-06", "2026-07-15"), &changed); code != http.StatusOK ||
 		str(changed.Amount) != "500.00" || str(changed.CalculatedAmount) != "986.30" {
 		t.Errorf("a vacation changed by hand: %d amount %s calculated %s, want 500.00 and 986.30", code,
@@ -180,6 +196,11 @@ func TestAbsencesAreRecordedChangedAndDeleted(t *testing.T) {
 	if code := do(admin, http.MethodPut, "/"+sick.Id.String(), draft("unpaid_vacation", "2026-08-01", "2026-08-03"), &changed); code != http.StatusOK ||
 		str(changed.Amount) != "0.00" {
 		t.Errorf("sick leave to unpaid: %d %s", code, str(changed.Amount))
+	}
+
+	// An unpaid vacation is always zero.
+	if code := do(admin, http.MethodPut, "/"+unpaid.Id.String()+"/amount", amount("10"), nil); code != http.StatusConflict {
+		t.Errorf("an unpaid vacation's amount: %d, want 409", code)
 	}
 
 	// Without payroll.view no amount comes back.

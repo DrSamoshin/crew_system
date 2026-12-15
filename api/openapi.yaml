@@ -456,6 +456,54 @@ paths:
           description: >-
             Not found — no such absence of the employee, no right, or the
             feature is not released
+  /v1/orgs/{org_id}/staff/{employee_id}/absences/{absence_id}/amount:
+    put:
+      operationId: setAbsenceAmount
+      summary: Sets what is paid for an absence
+      description: >-
+        Needs org.payroll.edit; org.absences.edit writes only the kind and the
+        dates. Enters a sick leave's amount, until then counted as zero and
+        shown as waiting, or changes a paid vacation's amount, which keeps its
+        suggestion beside it; both are returned, and when they differ the
+        amount stays through later changes of the dates. An unpaid vacation is
+        always zero. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/AbsenceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AbsenceAmount"
+      responses:
+        "200":
+          description: The absence with its amount
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Absence"
+        "400":
+          description: The request could not be read, or the amount is malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such absence of the employee, no right, or the
+            feature is not released
+        "409":
+          description: The absence is an unpaid vacation, whose amount is always zero
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
     get:
       operationId: getVacationBalance
@@ -2399,6 +2447,12 @@ components:
           type: string
           format: date
           description: The last day, inclusive
+    AbsenceAmount:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          $ref: "#/components/schemas/Money"
     Absence:
       type: object
       required: [id, employee_id, kind, starts_on, ends_on]

@@ -281,3 +281,71 @@ func (s *Server) DismissEmployee(w http.ResponseWriter, r *http.Request, orgID a
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func payToAPI(p *staff.Pay) *api.EmployeeRolePay {
+	if p == nil {
+		return nil
+	}
+	out := &api.EmployeeRolePay{}
+	if p.Salary != "" {
+		out.Salary = &p.Salary
+	}
+	if p.HourlyRate != "" {
+		out.HourlyRate = &p.HourlyRate
+	}
+	return out
+}
+
+func uuids(ids []pgtype.UUID) []openapi_types.UUID {
+	out := make([]openapi_types.UUID, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.Bytes)
+	}
+	return out
+}
+
+// GetEmployee reads an employee's card.
+func (s *Server) GetEmployee(w http.ResponseWriter, r *http.Request, orgID api.OrgId, employeeID api.EmployeeId) {
+	subject := s.staffSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	card, err := staff.GetCard(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.EmployeeCard{Id: card.ID.Bytes, Name: card.Name, Account: api.EmployeeCardAccount(card.Account),
+		Former: card.Former, Roles: make([]api.EmployeeRoleRow, 0, len(card.Roles)),
+		GivableRoles: make([]api.GivableRole, 0, len(card.Givable))}
+	if card.User != nil {
+		out.User = &api.EmployeeUser{Name: card.User.Name}
+		if card.User.Email != "" {
+			out.User.Email = &card.User.Email
+		}
+	}
+	if card.Invitation != nil {
+		out.Invitation = &api.EmployeeInvitationState{Id: card.Invitation.ID.Bytes, Code: card.Invitation.Code,
+			Link: s.orgs.PublicURL + "/invite/" + card.Invitation.Code, ExpiresAt: card.Invitation.ExpiresAt}
+	}
+	for _, row := range card.Roles {
+		x := api.EmployeeRoleRow{Id: row.ID.Bytes, RoleId: row.RoleID.Bytes, Name: row.Name,
+			Level: api.EmployeeRoleRowLevel(row.Level), StartsOn: openapi_types.Date{Time: row.StartsOn},
+			Points: uuids(row.Points), Salaried: row.Salaried, Schedule: make([]api.ScheduleDay, 0, len(row.Schedule)),
+			Pay: payToAPI(row.Pay)}
+		if row.EndsOn != nil {
+			x.EndsOn = &openapi_types.Date{Time: *row.EndsOn}
+		}
+		for _, d := range row.Schedule {
+			x.Schedule = append(x.Schedule, api.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt, EndsAt: d.EndsAt})
+		}
+		out.Roles = append(out.Roles, x)
+	}
+	for _, g := range card.Givable {
+		out.GivableRoles = append(out.GivableRoles, api.GivableRole{Id: g.ID.Bytes, Name: g.Name,
+			Level: api.GivableRoleLevel(g.Level), Salaried: g.Salaried, Points: uuids(g.Points),
+			DefaultPay: payToAPI(g.DefaultPay)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

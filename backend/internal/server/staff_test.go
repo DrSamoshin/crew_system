@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ func TestStaffAnswer404WhileOff(t *testing.T) {
 	for _, r := range []*http.Request{
 		httptest.NewRequest(http.MethodGet, base, nil),
 		httptest.NewRequest(http.MethodPost, base, strings.NewReader(`{"name":"Anna"}`)),
+		httptest.NewRequest(http.MethodGet, base+"/00000000-0000-0000-0000-000000000001", nil),
 		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001", strings.NewReader(`{"name":"Anna"}`)),
 		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/roles",
 			strings.NewReader(`{"role_id":"00000000-0000-0000-0000-000000000002","starts_on":"2026-01-01"}`)),
@@ -111,6 +113,18 @@ func TestStaffOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&role); err != nil || role.Name != "Clerk" ||
 		role.Level != api.EmployeeRoleLevelOrg || len(role.Points) != 0 {
 		t.Errorf("role = %+v, %v", role, err)
+	}
+	// The card: the row given, and Clerk among the roles that may be given.
+	rec = do(http.MethodGet, "/"+e.Id.String(), "")
+	var card api.EmployeeCard
+	if err := json.NewDecoder(rec.Body).Decode(&card); err != nil || rec.Code != http.StatusOK ||
+		card.Name != "Anna K." || len(card.Roles) != 1 || card.Roles[0].Name != "Clerk" ||
+		card.Roles[0].Salaried || len(card.Roles[0].Schedule) != 0 ||
+		!slices.ContainsFunc(card.GivableRoles, func(g api.GivableRole) bool { return g.Name == "Clerk" }) {
+		t.Errorf("card: %d %+v %v", rec.Code, card, err)
+	}
+	if rec := do(http.MethodGet, "/00000000-0000-0000-0000-000000000001", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("no such employee: %d, want 404", rec.Code)
 	}
 	if rec := do(http.MethodPost, "/"+e.Id.String()+"/roles", give); rec.Code != http.StatusConflict {
 		t.Errorf("the same role again: %d, want 409", rec.Code)

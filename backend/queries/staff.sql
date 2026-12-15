@@ -114,3 +114,28 @@ RETURNING id, weekday, to_char(starts_at, 'HH24:MI')::text AS starts_at, to_char
 -- name: DeleteEmployeeRole :exec
 -- A row starting after a dismissal day: dismissing removes it.
 DELETE FROM employee_roles WHERE id = $1;
+
+-- name: EmployeeCardAccount :one
+-- The employee of the organisation with the linked user's name and email, empty when none.
+SELECT e.id, e.display_name, (e.user_id IS NOT NULL)::boolean AS linked,
+       COALESCE(u.display_name, '')::text AS user_name, COALESCE(u.email, '')::text AS user_email
+FROM employees e
+LEFT JOIN users u ON u.id = e.user_id
+WHERE e.org_id = @org_id AND e.id = @id;
+
+-- name: EmployeeValidInvitation :one
+-- The employee's invitation that is out: neither used nor revoked, and not expired at @now.
+SELECT id, code, expires_at FROM invitations
+WHERE employee_id = @employee_id AND used_at IS NULL AND revoked_at IS NULL AND expires_at > @now
+ORDER BY created_at DESC, id
+LIMIT 1;
+
+-- name: EmployeeRoleRows :many
+-- Every role ever given to the employee, with the role's name and level. Pay is text, empty for none.
+SELECT er.id, er.role_id, r.name, r.level, er.starts_on, er.ends_on,
+       COALESCE(er.salary::text, '')::text AS salary,
+       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate
+FROM employee_roles er
+JOIN roles r ON r.id = er.role_id
+WHERE er.employee_id = @employee_id
+ORDER BY er.starts_on, er.id;

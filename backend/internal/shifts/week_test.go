@@ -82,10 +82,21 @@ func TestCostsAndTotalsNeedPayrollViewAtThePoint(t *testing.T) {
 		t.Fatalf("week: %v", err)
 	}
 	money := decimal.RequireFromString
+	// Both start at 08:00, so they are found by employee.
+	of := func(w Week, employee string) WeekAssignment {
+		t.Helper()
+		for _, a := range w.Assignments {
+			if a.EmployeeID == uuid(t, employee) {
+				return a
+			}
+		}
+		t.Fatalf("no assignment of %s", employee)
+		return WeekAssignment{}
+	}
 	// 4 h × 12.50 = 50.00 and 1.5 h × 10.00 = 15.00 on Friday.
-	if w.Assignments[0].Cost == nil || !w.Assignments[0].Cost.Equal(money("50")) ||
-		!w.Assignments[1].Cost.Equal(money("15")) || !w.Days[4].Total.Equal(money("65")) || !w.Days[0].Total.IsZero() {
-		t.Errorf("costs %v %v, Friday %v", w.Assignments[0].Cost, w.Assignments[1].Cost, w.Days[4].Total)
+	if c := of(w, anna).Cost; c == nil || !c.Equal(money("50")) || !of(w, vera).Cost.Equal(money("15")) ||
+		!w.Days[4].Total.Equal(money("65")) || !w.Days[0].Total.IsZero() {
+		t.Errorf("costs %v %v, Friday %v", of(w, anna).Cost, of(w, vera).Cost, w.Days[4].Total)
 	}
 	// A missed assignment costs nothing.
 	if _, err := record(t, pool, a.ID, Record{Missed: true}); err != nil {
@@ -94,20 +105,17 @@ func TestCostsAndTotalsNeedPayrollViewAtThePoint(t *testing.T) {
 	if w, err = week(t, pool, uManager, day(7)); err != nil {
 		t.Fatal(err)
 	}
-	if w.Assignments[0].Worked() != 0 || !w.Assignments[0].Cost.IsZero() || !w.Days[4].Total.Equal(money("15")) {
-		t.Errorf("missed: %v, Friday %v", w.Assignments[0].Cost, w.Days[4].Total)
+	if missed := of(w, anna); missed.Worked() != 0 || !missed.Cost.IsZero() || !w.Days[4].Total.Equal(money("15")) {
+		t.Errorf("missed: %v, Friday %v", missed.Cost, w.Days[4].Total)
 	}
 }
 
 func TestAWeekStartsOnMondayAndNeedsShiftsView(t *testing.T) {
 	pool := fixture(t)
-	if _, err := week(t, pool, uManager, day(14)); !errors.Is(err, access.ErrNotFound) {
-		t.Errorf("without point.shifts.view: %v, want not found", err)
-	}
 	if _, err := week(t, pool, uOther, day(14)); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("no right: %v, want not found", err)
 	}
-	grantLead(t, pool, "point.shifts.view")
+	// point.shifts.edit, which the manager holds, includes seeing.
 	if _, err := week(t, pool, uManager, day(15)); !errors.Is(err, ErrMonday) {
 		t.Errorf("a Tuesday: %v, want %v", err, ErrMonday)
 	}

@@ -1,0 +1,241 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { client } from "../lib/client";
+import { useMonth } from "./Pay";
+import { input, message, primary, refused } from "./Staff";
+
+type PayrollWarning = components["schemas"]["PayrollWarning"];
+
+const cell = "p-2 text-right font-mono";
+const head = "p-2 text-right font-medium";
+
+function warningText(w: PayrollWarning): string {
+  const days = `${w.starts_on} – ${w.ends_on}`;
+  return w.kind === "sick_leave_waiting"
+    ? `${w.name}: sick leave ${days} is waiting for an amount; it counts as zero.`
+    : `${w.name}: paid vacation ${days} is ${w.amount ?? "—"}, calculated ${w.calculated_amount ?? "—"}.`;
+}
+
+/** Hands the browser a file to save; a browser without object URLs gets nothing. */
+function save(blob: Blob, name: string) {
+  if (typeof URL.createObjectURL !== "function") {
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * `/orgs/{org_id}/payroll?month=`: the month's payroll. With org.payroll.view the organisation's
+ * view — totals, the table by point with its rule, the table by employee opening a calculation,
+ * warnings and the CSV export; with point.payroll.view only, those points' labour and the parts of
+ * employees' pay charged to them. The server decides which view comes. See docs/web/payroll.md.
+ */
+export function Payroll() {
+  const { orgId = "" } = useParams();
+  const [month, setMonth] = useMonth();
+  const payroll = useQuery({
+    queryKey: ["orgs", orgId, "payroll", month],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/payroll",
+        { params: { path: { org_id: orgId }, query: { month } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const exported = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/payroll/export",
+        {
+          params: { path: { org_id: orgId }, query: { month } },
+          parseAs: "blob",
+        },
+      );
+      if (data === undefined) {
+        refused(response, error);
+      }
+      save(data, `payroll-${month}.csv`);
+    },
+  });
+
+  const data = payroll.data;
+  const org = data?.totals !== undefined;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-xl font-semibold">Payroll</h1>
+      <label className="flex items-center gap-2 text-sm">
+        Month
+        <input
+          className={input}
+          type="month"
+          value={month}
+          onChange={(e) => {
+            if (e.target.value !== "") {
+              setMonth(e.target.value);
+            }
+          }}
+        />
+      </label>
+      {payroll.isError && <p role="alert">{message(payroll.error)}</p>}
+      {payroll.isPending && <p>Loading…</p>}
+      {data !== undefined && (
+        <>
+          {data.totals !== undefined && (
+            <dl className="flex flex-wrap gap-6">
+              <div>
+                <dt className="text-sm text-gray-600">Payroll</dt>
+                <dd className="font-mono text-lg">{data.totals.payroll}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-gray-600">Labour of the points</dt>
+                <dd className="font-mono text-lg">{data.totals.labour}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-gray-600">Shared costs</dt>
+                <dd className="font-mono text-lg">{data.totals.shared}</dd>
+              </div>
+            </dl>
+          )}
+
+          <section className="flex flex-col gap-1">
+            <h2 className="font-semibold">By point</h2>
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse text-sm">
+                <thead>
+                  <tr>
+                    <th className="p-2 text-left font-medium">Point</th>
+                    <th className={head}>Shifts</th>
+                    <th className={head}>Salaries</th>
+                    <th className={head}>Absences</th>
+                    <th className={head}>Labour of the point</th>
+                    {org && (
+                      <>
+                        <th className={head}>Working days</th>
+                        <th className={head}>Share of shared costs</th>
+                        <th className={head}>After distribution</th>
+                      </>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.points.map((p) => (
+                    <tr key={p.point_id} className="border-t border-gray-200">
+                      <th className="p-2 text-left font-normal" scope="row">
+                        {p.name}
+                      </th>
+                      <td className={cell}>{p.shifts}</td>
+                      <td className={cell}>{p.salaries}</td>
+                      <td className={cell}>{p.absences}</td>
+                      <td className={cell}>{p.labour}</td>
+                      {org && (
+                        <>
+                          <td className={cell}>{p.working_days}</td>
+                          <td className={cell}>{p.share}</td>
+                          <td className={cell}>{p.after_distribution}</td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {org ? (
+              <p className="text-sm text-gray-600">
+                Shared costs are distributed by working days: each point carries
+                them in proportion to the days of its working period that its
+                opening hours cover in the month.
+              </p>
+            ) : (
+              <p className="text-sm text-gray-600">
+                The labour of your points only, without shared costs.
+              </p>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold">By employee</h2>
+              {org && (
+                <button
+                  className={primary}
+                  disabled={exported.isPending}
+                  type="button"
+                  onClick={() => exported.mutate()}
+                >
+                  Export to CSV
+                </button>
+              )}
+            </div>
+            {exported.isError && <p role="alert">{message(exported.error)}</p>}
+            {!org && (
+              <p className="text-sm text-gray-600">
+                The part of each employee's pay charged to your points.
+              </p>
+            )}
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse text-sm">
+                <thead>
+                  <tr>
+                    <th className="p-2 text-left font-medium">Employee</th>
+                    <th className={head}>Salaries</th>
+                    <th className={head}>Shifts</th>
+                    <th className={head}>Absences</th>
+                    <th className={head}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.employees.length === 0 && (
+                    <tr>
+                      <td className="p-2" colSpan={5}>
+                        Nobody this month.
+                      </td>
+                    </tr>
+                  )}
+                  {data.employees.map((e) => (
+                    <tr
+                      key={e.employee_id}
+                      className="border-t border-gray-200"
+                    >
+                      <th className="p-2 text-left font-normal" scope="row">
+                        <Link
+                          className="underline"
+                          to={`/orgs/${orgId}/staff/${e.employee_id}/payroll?month=${month}`}
+                        >
+                          {e.name}
+                        </Link>
+                      </th>
+                      <td className={cell}>{e.salaries}</td>
+                      <td className={cell}>{e.shifts}</td>
+                      <td className={cell}>{e.absences}</td>
+                      <td className={cell}>{e.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {data.warnings !== undefined && data.warnings.length > 0 && (
+            <section className="flex flex-col gap-1">
+              <h2 className="font-semibold">Warnings</h2>
+              <ul className="list-disc pl-5 text-sm">
+                {data.warnings.map((w) => (
+                  <li key={`${w.kind}/${w.absence_id}`}>{warningText(w)}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

@@ -94,7 +94,10 @@ export function routes(flags: Flags): RouteObject[] {
                 ...(flags.calendar
                   ? []
                   : [{ path: "me/calendar", element: <MineNav /> }]),
-                { path: "staff/:employeeId/payroll", element: <EmployeePay /> },
+                {
+                  path: "staff/:employeeId/payroll",
+                  element: <EmployeePay parts={flags.payrollParts} />,
+                },
               ]
             : []),
           ...(flags.calendar

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, profit, consolidation]
 sources: []
 related: [_index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../access/memberships.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../access/visibility.md, ../points/points.md, ../catalog/pricing.md, ../organisation/organisation-incomes.md, ../organisation/_index.md, periods.md, costs-tables.md, ../staff/_index.md, ../../web/payroll.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -57,6 +57,12 @@ history, decided 2026-12-13, so a change never moves the distribution of a past 
 
 Shares are rounded so that they add up to the cost distributed — see
 [pay](../staff/pay.md#rounding).
+
+**A month in which no point has a working day keeps its shared costs on the organisation**,
+undistributed — no point is open yet, all are closed, or none has hours on any weekday. The
+organisation's report shows them as a line of their own, the points carry none of them, and the
+organisation's total still adds up to the cent. A cost before the first opening is the
+organisation's, not a future point's. Decided 2026-12-15
 
 The distribution is calculated when the report is read, the rule is named in the report, and nothing
 of it is stored.

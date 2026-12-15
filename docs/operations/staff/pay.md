@@ -112,7 +112,9 @@ Decided 2026-12-13.
   cents still missing go one by one to the shares with the largest remainder dropped; on a tie, to
   the point created first, or the earlier month when an absence is divided across months (decided
   2026-12-15). A salary of 1000 over three points is 333.34, 333.33 and 333.33. Shares always add up
-  to what was divided, so the points' figures add up to the organisation's
+  to what was divided, so the points' figures add up to the organisation's — apart from a month in
+  which no point has a working day, whose shared costs stay on the organisation, see
+  [profit](../economics/profit.md#shared-costs-are-distributed-by-working-days)
 
 ## Not modelled
 

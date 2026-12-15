@@ -82,3 +82,19 @@ JOIN employee_role_schedules ers ON ers.employee_role_id = er.id
 WHERE er.employee_id = @employee_id AND er.salary IS NOT NULL
   AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day_before)
 ORDER BY er.starts_on, ers.weekday;
+
+-- name: AssignmentForRecord :one
+-- An assignment at the point with what happened and its shift's date, locked until the transaction
+-- ends.
+SELECT a.id, a.employee_id, a.role_id, a.planned_from, a.planned_to, a.actual_from, a.actual_to, a.status,
+       a.late, a.left_early, s.date
+FROM shift_assignments a
+JOIN shifts s ON s.id = a.shift_id
+WHERE a.id = @id AND s.point_id = @point_id
+FOR UPDATE OF a;
+
+-- name: RecordAssignment :exec
+UPDATE shift_assignments SET actual_from = sqlc.narg(actual_from)::timestamptz,
+    actual_to = sqlc.narg(actual_to)::timestamptz, status = @status, late = @late, left_early = @left_early,
+    updated_at = @now
+WHERE id = @id;

@@ -58,8 +58,9 @@ const Payroll = true
 const Absences = false
 
 // Calendar is the calendar flag: an employee's calendar and My calendar (salary days, shifts,
-// absences and events) and the events managers create in it. Story #159. Declared false 2026-12-13.
-const Calendar = false
+// absences and events) and the events managers create in it. Story #159. Declared false 2026-12-13;
+// released 2026-12-15 (#166).
+const Calendar = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

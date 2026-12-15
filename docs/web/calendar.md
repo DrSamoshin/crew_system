@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, calendar, absences, events]
 sources: []
 related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -47,8 +47,10 @@ no money; and, with `payroll.view`, a link to the month's [calculation](payroll.
 
 - **Name, start, end, address**
 - **Participants** — this employee by default, others can be added
-- The event shows in every participant's calendar and can be changed from any of them. There is no
-  separate list of events
+- The event shows in every participant's calendar and can be changed or deleted from any of them —
+  see [events](../operations/staff/events.md). There is no separate list of events
+- **Participants the reader cannot see** among the staff are shown as a count and kept on save:
+  `events.edit` already decides every event's participants. Decided 2026-12-15
 
 ## My calendar
 

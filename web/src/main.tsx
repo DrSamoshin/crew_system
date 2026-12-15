@@ -5,6 +5,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 
 import "./index.css";
 import {
+  ABSENCES,
   CALENDAR,
   ORGS,
   PAYROLL,
@@ -39,6 +40,7 @@ const router = createBrowserRouter(
     shifts: SHIFTS,
     payroll: PAYROLL,
     calendar: CALENDAR,
+    absences: ABSENCES,
   }),
 );
 

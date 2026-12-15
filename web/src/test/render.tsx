@@ -20,6 +20,7 @@ export function renderAt(path: string) {
       shifts: true,
       payroll: true,
       calendar: true,
+      absences: true,
     }),
     {
       initialEntries: [path],

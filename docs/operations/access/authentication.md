@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, access, authentication, oauth, devices]
 sources: []
 related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md, audit.md, ../../architecture.md, ../../web/sign-in.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -18,6 +18,12 @@ a platform to do it — a separate deployment that leans on somebody else's sign
 
 **OAuth with Google and Apple. No passwords.** Not storing a password is cheaper than storing one
 properly, and recovery, complexity rules and the consequences of a leak belong to the provider.
+
+**A provider is on when its credentials are configured.** Each of the two is offered only when its
+values are set, and the application refuses to start only when neither is. A local run has Google
+alone: Apple returns only to an HTTPS address it has registered, never to `localhost`, and needs a
+paid developer account. This is configuration, not a development switch — production runs both.
+Decided 2026-12-15 — see [configuration](../../configuration.md#what-is-configured-so-far)
 
 Signing in produces a **[user](users.md)**, who exists above the tenant — see
 [tenancy](../organisation/tenancy.md). Which organisation they are acting in is a second step,

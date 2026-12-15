@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, configuration, environment, deployment, secrets]
 sources: []
 related: [_index.md, _todo.md, operations/organisation/organisations.md, operations/access/authentication.md, operations/customers/identification.md, operations/economics/month-close.md, operations/staff/absence.md, architecture.md, deployment.md, operations/access/memberships.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -49,7 +49,7 @@ Assembled from what the design already requires, not from a template.
 | **Currency** | One per deployment — see [organisations](operations/organisation/organisations.md#currency-is-an-environment-setting) |
 | **Database connection** | |
 | **Public address** | The web, the cabinet and every tablet reach one host |
-| **OAuth credentials** for Google and Apple | People and guests sign in with no passwords — see [authentication](operations/access/authentication.md) |
+| **OAuth credentials** for Google and Apple | People and guests sign in with no passwords — see [authentication](operations/access/authentication.md). Each provider is on when its values are set; at least one is required. Decided 2026-12-15 |
 | **Token lifetimes** | A person's access token 60 minutes, refresh token 30 days by default — see [authentication](operations/access/authentication.md#a-person); a device's with devices |
 | **Invitation lifetimes** | 7 days for an employee's invitation, 14 for a registration invitation — single-use links with nobody bound to them, so a short life is what limits a leak — see [memberships](operations/access/memberships.md#invitations) |
 | **Connection code lifetime and rate limit** | A tablet's six digits are short-lived and throttled |
@@ -68,7 +68,8 @@ has no default.
 **Secrets and values tied to an environment have no default**: the database connection, the public
 address, OAuth credentials and the key that signs tokens. A default secret is a secret in the code,
 and a default address is production quietly running on a development one. Without them the
-application refuses to start.
+application refuses to start — for OAuth, without the credentials of at least one provider, and
+with a provider's values set only in part.
 
 **Feature flags are not configuration.** They are constants in the code and change with a deploy —
 see [architecture](architecture.md#feature-flags).

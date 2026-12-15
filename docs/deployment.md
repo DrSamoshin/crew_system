@@ -9,7 +9,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/cicd/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/secrets/_index.md
-updated: 2026-12-14
+updated: 2026-12-15
 stable: false
 ---
 
@@ -135,7 +135,8 @@ while an issue labelled `deploy-blocked` is open:
 
 **Local runs the production code, unchanged.** No sign-in that works only locally, no switch that
 exists only for development: locally a person signs in with Google through an OAuth client of their
-own, and becomes the first administrator with the same command as in production. Decided 2026-12-13.
+own — Apple stays off, as it does not return to `localhost` — and becomes the first administrator with
+the same command as in production. Decided 2026-12-13; Apple off locally decided 2026-12-15.
 Test data for a local run is added later — see [_todo](_todo.md#open-decisions).
 
 **There is no staging.** Nothing is deployed anywhere between a pull request and production. How

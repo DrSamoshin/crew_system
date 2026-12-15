@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, sign-in, invitations]
 sources: []
 related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md]
-updated: 2026-12-13
+updated: 2026-12-15
 stable: false
 ---
 
@@ -15,7 +15,7 @@ organisation and choosing one. Built for a phone first. Decided 2026-12-13.
 
 ## Sign-in
 
-`/sign-in` — two buttons, Google and Apple; there is no other way in — see
+`/sign-in` — a button for each provider that is on, Google and Apple; there is no other way in — see
 [authentication](../operations/access/authentication.md#a-person).
 
 After signing in:
@@ -33,7 +33,7 @@ After signing in:
 [employees](../operations/access/employees.md#linking-and-unlinking-a-user).
 
 - **Before signing in** the page says where it leads: "Coffee on Mira invites you as Anna Petrova",
-  with the Google and Apple buttons
+  with the buttons of the providers that are on
 - **After signing in** the user is linked to the employee and lands in the organisation as after an
   ordinary sign-in
 - **Each failure has its own plain message**, with no technical detail:

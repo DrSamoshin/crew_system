@@ -203,3 +203,25 @@ test("a calculation the server refuses shows why", async () => {
 
   expect((await screen.findByRole("alert")).textContent).toContain("404");
 });
+
+test("Mine leads to My pay while My calendar is not built", async () => {
+  stub(anna, "/v1/orgs/{org_id}/me/payroll");
+
+  const router = renderAt("/orgs/o1/me/calendar");
+
+  fireEvent.click(await screen.findByRole("link", { name: "My pay" }));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/me/payroll"),
+  );
+  expect(await screen.findByText("1498.00")).toBeTruthy();
+});
+
+test("shifts with no hourly rate are named", async () => {
+  stub({ ...anna, unpaid_shifts: 2 }, "/v1/orgs/{org_id}/me/payroll");
+
+  renderAt("/orgs/o1/me/payroll?month=2026-02");
+
+  expect((await screen.findByRole("status")).textContent).toContain(
+    "2 shift(s) pay nothing",
+  );
+});

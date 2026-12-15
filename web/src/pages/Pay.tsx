@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, NavLink, useParams, useSearchParams } from "react-router";
+import { NavLink, useParams, useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
@@ -172,6 +172,23 @@ function Calculation({
   );
 }
 
+/** Mine's two screens, my calendar and my pay. See docs/web/_index.md#the-frame. */
+export function MineNav() {
+  const { orgId = "" } = useParams();
+  const tab = ({ isActive }: { isActive: boolean }) =>
+    isActive ? "font-semibold" : "underline";
+  return (
+    <nav aria-label="Mine" className="flex gap-4 text-sm">
+      <NavLink className={tab} to={`/orgs/${orgId}/me/calendar`}>
+        My calendar
+      </NavLink>
+      <NavLink className={tab} to={`/orgs/${orgId}/me/payroll`}>
+        My pay
+      </NavLink>
+    </nav>
+  );
+}
+
 /** My pay: the user's own calculation, in Mine, for every employee with no right. */
 export function MyPay() {
   const { orgId = "" } = useParams();
@@ -186,18 +203,9 @@ export function MyPay() {
       return data ?? refused(response, error);
     },
   });
-  const tab = ({ isActive }: { isActive: boolean }) =>
-    isActive ? "font-semibold" : "underline";
   return (
     <div className="flex flex-col gap-3">
-      <nav aria-label="Mine" className="flex gap-4 text-sm">
-        <NavLink className={tab} to={`/orgs/${orgId}/me/calendar`}>
-          My calendar
-        </NavLink>
-        <NavLink className={tab} to={`/orgs/${orgId}/me/payroll`}>
-          My pay
-        </NavLink>
-      </nav>
+      <MineNav />
       <h1 className="text-xl font-semibold">My pay</h1>
       {pay.isError && <p role="alert">{message(pay.error)}</p>}
       <Calculation data={pay.data} month={month} setMonth={setMonth} />
@@ -226,12 +234,6 @@ export function EmployeePay() {
   });
   return (
     <div className="flex flex-col gap-3">
-      <Link
-        className="text-sm underline"
-        to={`/orgs/${orgId}/staff/${employeeId}`}
-      >
-        Back to the card
-      </Link>
       <h1 className="text-xl font-semibold">
         {pay.data?.name ?? "Calculation"}
       </h1>

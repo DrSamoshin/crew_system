@@ -56,9 +56,9 @@ func TestPayrollIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestAbsencesIsOffInProduction(t *testing.T) {
-	if Production().Absences {
-		t.Fatal("Production().Absences = true, want false until the absences release task")
+func TestAbsencesIsOnInProduction(t *testing.T) {
+	if !Production().Absences {
+		t.Fatal("Production().Absences = false, want true since the absences release task #158")
 	}
 }
 

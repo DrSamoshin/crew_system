@@ -542,7 +542,9 @@ paths:
             Not found — no such point in the organisation, no right, or the
             feature is not released
         "409":
-          description: The point is already closed; it does not reopen
+          description: >-
+            The point is already closed (it does not reopen), or shifts lie on
+            or after the closing date; the error names them
           content:
             application/json:
               schema:
@@ -821,6 +823,14 @@ paths:
             Not found — no such employee or role of theirs in the organisation,
             no staff.edit in a scope reaching the employee, or the feature is not
             released
+        "409":
+          description: >-
+            After the change a later assignment would lose its hourly rate or
+            its point, or meet the new salary hours; the error names them
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/end:
     post:
       operationId: endEmployeeRole
@@ -873,8 +883,9 @@ paths:
             released
         "409":
           description: >-
-            The new end overlaps a later row of the same role, or no employee
-            with a linked user would hold Owner
+            The new end overlaps a later row of the same role, assignments of
+            the role lie after it (the error names them), or no employee with a
+            linked user would hold Owner
           content:
             application/json:
               schema:
@@ -927,7 +938,8 @@ paths:
             scope reaching the employee, or the feature is not released
         "409":
           description: >-
-            No employee with a linked user would hold Owner
+            Assignments of the employee lie after the day (the error names
+            them), or no employee with a linked user would hold Owner
           content:
             application/json:
               schema:

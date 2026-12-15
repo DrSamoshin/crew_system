@@ -3,6 +3,7 @@ package points
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,6 +173,33 @@ func TestClosingAPoint(t *testing.T) {
 	}
 	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.points.edit: error %v, want %v", err, access.ErrNotFound)
+	}
+	// A shift on or after the closing date is in the way, and named.
+	for _, q := range []string{
+		`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES ('00000000-0000-0000-0000-00000000cc09', 'org', '` + orgID + `', 'Cleaner', now(), now())`,
+		`INSERT INTO employees (id, org_id, display_name, created_at, updated_at)
+			VALUES ('00000000-0000-0000-0000-00000000ee09', '` + orgID + `', 'Vera', now(), now())`,
+		`INSERT INTO shifts (id, point_id, date, starts_at, ends_at, created_at, updated_at)
+			VALUES ('00000000-0000-0000-0000-0000000005b1', '` + mira + `', '2026-12-20', '2026-12-20 08:00Z',
+			'2026-12-20 12:00Z', now(), now())`,
+		`INSERT INTO shift_assignments (id, shift_id, employee_id, role_id, planned_from, planned_to, created_by,
+			created_at, updated_at) VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000005b1',
+			'00000000-0000-0000-0000-00000000ee09', '00000000-0000-0000-0000-00000000cc09', '2026-12-20 08:00Z',
+			'2026-12-20 12:00Z', '` + editor + `', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now); !errors.Is(err, ErrScheduled) ||
+		!strings.Contains(err.Error(), "on 2026-12-20") {
+		t.Errorf("a shift on the closing date: error %v, want it named", err)
+	}
+	for _, q := range []string{`DELETE FROM shift_assignments`, `DELETE FROM shifts`} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 )
 
 // The operationIds of changing a point, recorded as their actions.
@@ -37,6 +38,8 @@ var (
 	ErrHoursExist = errors.New("points: hours from today already exist")
 	// ErrClosed is returned for closing a point that is already closed: it does not reopen.
 	ErrClosed = errors.New("points: the point is already closed; it does not reopen")
+	// ErrScheduled is returned for a closing date with shifts on or after it; they are named.
+	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
 
 // Change is what a point's card changes: name, address, timezone and opening date.
@@ -348,8 +351,15 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 		if !closes.Time.After(p.OpensOn.Time) {
 			return ErrNotAfterOpening
 		}
-		// Refusing a date that already has shifts on or after it comes with the shifts, which do not
-		// exist yet (story #129).
+		// No shift on or after the closing date: the ones in the way are named.
+		inTheWay, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: s.OrgID, PointID: pointID,
+			First: closes})
+		if err != nil {
+			return fmt.Errorf("points: read the assignments from the closing date: %w", err)
+		}
+		if err := inway.Refuse(ErrScheduled, inTheWay); err != nil {
+			return err
+		}
 		if err := q.ClosePoint(ctx, db.ClosePointParams{ID: pointID, ClosesOn: closes, Now: ts(now)}); err != nil {
 			return fmt.Errorf("points: close: %w", err)
 		}

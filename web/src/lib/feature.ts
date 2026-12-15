@@ -27,5 +27,5 @@ export const SETTINGS = true;
 export const ROLES = true;
 
 // staff: employees, their roles with pay, points and a salary schedule, and linking a user by
-// invitation. Story #118. Declared false 2026-12-14.
-export const STAFF = false;
+// invitation. Story #118. Declared false 2026-12-14; released 2026-12-15 (#128).
+export const STAFF = true;

@@ -9,6 +9,7 @@ import {
   CALENDAR,
   ORGS,
   PAYROLL,
+  PAYROLL_PARTS,
   PLATFORM_ADMIN,
   POINTS,
   ROLES,
@@ -41,6 +42,7 @@ const router = createBrowserRouter(
     payroll: PAYROLL,
     calendar: CALENDAR,
     absences: ABSENCES,
+    payrollParts: PAYROLL_PARTS,
   }),
 );
 

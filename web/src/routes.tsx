@@ -31,6 +31,7 @@ export interface Flags {
   payroll: boolean;
   calendar: boolean;
   absences: boolean;
+  payrollParts: boolean;
 }
 
 /**

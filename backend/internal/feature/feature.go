@@ -65,8 +65,8 @@ const Calendar = true
 // PayrollParts is the payroll_parts flag: a point-level reader sees only their points' part of an
 // employee's calculation and opens only employees with pay charged to their points, and the shared
 // costs of a month in which no point has a working day show in the organisation's payroll as a line
-// of their own. Story #283. Declared false 2026-12-15 (#284).
-const PayrollParts = false
+// of their own. Story #283. Declared false 2026-12-15 (#284); released 2026-12-15 (#289).
+const PayrollParts = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

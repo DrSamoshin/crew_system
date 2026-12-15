@@ -60,6 +60,8 @@ const days = [
 
 function week(pay: boolean) {
   return {
+    name: "Centre",
+    timezone: "UTC",
     days: days.map((d) =>
       d.date === "2026-12-14"
         ? {
@@ -126,7 +128,16 @@ function stub(
       })),
       points: options.pointRights ?? [],
     },
-    "/v1/orgs/{org_id}/points": [centre, station],
+    // The server lists the points where the user holds shifts.
+    "/v1/orgs/{org_id}/schedule/points": [centre, station].filter(
+      (p) =>
+        (options.orgRights ?? []).some((r) => r.split(".")[1] === "shifts") ||
+        (options.pointRights ?? []).some(
+          (x) =>
+            x.point_id === p.id &&
+            x.rights.some((r) => r.split(".")[1] === "shifts"),
+        ),
+    ),
     "/v1/orgs/{org_id}/points/{point_id}/schedule": week(options.pay ?? false),
   });
 }
@@ -623,7 +634,7 @@ test("marked assignments are visible in the grid", async () => {
       rights: [{ right: "org.shifts.view", via_platform_role: false }],
       points: [],
     },
-    "/v1/orgs/{org_id}/points": [centre, station],
+    "/v1/orgs/{org_id}/schedule/points": [centre, station],
     "/v1/orgs/{org_id}/points/{point_id}/schedule": marked,
   });
 
@@ -648,7 +659,7 @@ test("an absence fills the employee's cell and blocks assigning there", async ()
       rights: edit.map((right) => ({ right, via_platform_role: false })),
       points: [],
     },
-    "/v1/orgs/{org_id}/points": [centre, station],
+    "/v1/orgs/{org_id}/schedule/points": [centre, station],
     "/v1/orgs/{org_id}/points/{point_id}/schedule": away,
   });
 
@@ -668,4 +679,50 @@ test("an absence fills the employee's cell and blocks assigning there", async ()
   expect(
     screen.getByRole("button", { name: "Assign Boris on Tue 15 Dec" }),
   ).toBeTruthy();
+});
+
+test("an organisation's scheduler without points.view gets every point on its own clock", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  // Sunday 20 December, 23:30 UTC: already Monday 21 December in Vilnius.
+  vi.setSystemTime(new Date("2026-12-20T23:30:00Z"));
+  const vilnius = { ...centre, timezone: "Europe/Vilnius" };
+  const get = stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [{ right: "org.shifts.view", via_platform_role: false }],
+      points: [],
+    },
+    "/v1/orgs/{org_id}/schedule/points": [vilnius, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": {
+      ...week(false),
+      timezone: "Europe/Vilnius",
+    },
+  });
+
+  try {
+    renderAt("/orgs/o1/points/p1/schedule");
+
+    // "This week" is the point's: the week of Monday 21 December, not the browser's.
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        "/v1/orgs/{org_id}/points/{point_id}/schedule",
+        {
+          params: {
+            path: { org_id: "o1", point_id: "p1" },
+            query: { week: "2026-12-21" },
+          },
+        },
+      ),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Schedule — Centre" }),
+    ).toBeTruthy();
+    // Times on the point's clock: 07:30 UTC is 09:30 in Vilnius.
+    expect(await screen.findByText("09:30–17:00 Barista")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Station" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

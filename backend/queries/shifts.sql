@@ -1,6 +1,6 @@
 -- name: PointForShift :one
--- The point of the organisation with its timezone and closing date.
-SELECT id, timezone, opens_on, closes_on FROM points WHERE org_id = @org_id AND id = @id;
+-- The point of the organisation with its name, timezone and closing date.
+SELECT id, name, timezone, opens_on, closes_on FROM points WHERE org_id = @org_id AND id = @id;
 
 -- name: EmployeeRolesOnDay :many
 -- The employee's roles valid on @day, each with its hourly rate as text (empty for none) and

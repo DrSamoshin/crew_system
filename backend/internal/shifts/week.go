@@ -65,8 +65,11 @@ type WeekAbsence struct {
 	EndsOn     time.Time
 }
 
-// Week is what a point's schedule grid shows for one week.
+// Week is what a point's schedule grid shows for one week: the point's name and timezone, on whose
+// clock every time is shown, and the grid.
 type Week struct {
+	PointName   string
+	Timezone    string
 	Days        []WeekDay
 	Employees   []WeekEmployee
 	Assignments []WeekAssignment
@@ -106,10 +109,11 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 	amounts := orgPay == nil || pointPay == nil
 
 	q := db.New(conn)
-	if _, err := q.PointForShift(ctx, db.PointForShiftParams{OrgID: s.OrgID, ID: pointID}); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Week{}, access.ErrNotFound
-		}
+	p, err := q.PointForShift(ctx, db.PointForShiftParams{OrgID: s.OrgID, ID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Week{}, access.ErrNotFound
+	}
+	if err != nil {
 		return Week{}, fmt.Errorf("shifts: find the point: %w", err)
 	}
 	sunday := monday.AddDate(0, 0, 6)
@@ -119,7 +123,7 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 	if err != nil {
 		return Week{}, fmt.Errorf("shifts: read the point's hours: %w", err)
 	}
-	week := Week{Days: make([]WeekDay, 7), Employees: []WeekEmployee{}, Assignments: []WeekAssignment{},
+	week := Week{PointName: p.Name, Timezone: p.Timezone, Days: make([]WeekDay, 7), Employees: []WeekEmployee{}, Assignments: []WeekAssignment{},
 		Absences: []WeekAbsence{}}
 	index := map[string]int{} // by date: a date from the request and one from the database compare as text
 	for i := range week.Days {

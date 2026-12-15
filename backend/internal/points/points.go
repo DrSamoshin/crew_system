@@ -160,6 +160,51 @@ func List(ctx context.Context, conn db.DBTX, s *access.Subject, now time.Time) (
 	return out, nil
 }
 
+// WithShifts lists the points where the subject holds shifts, by name: through a role at the
+// point, an organisation role, or a platform role, with no points.view needed. Each with its name,
+// timezone and the hours in force on its own today; nothing else of the point. Closed points are
+// included, as their past weeks stay in the schedule.
+// See docs/web/schedule.md#a-points-schedule.
+func WithShifts(ctx context.Context, conn db.DBTX, s *access.Subject, now time.Time) ([]Point, error) {
+	q := db.New(conn)
+	all, err := q.ListPoints(ctx, s.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("points: list: %w", err)
+	}
+	var rows []row
+	for _, p := range all {
+		if _, err := s.Can(access.PointShiftsView, access.PointResource{ID: p.ID, OrgID: s.OrgID}); err == nil {
+			rows = append(rows, row(p))
+		} else if !errors.Is(err, access.ErrNotFound) {
+			return nil, err
+		}
+	}
+	out := make([]Point, 0, len(rows))
+	if len(rows) == 0 {
+		return out, nil
+	}
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	hours, err := q.PointHoursOf(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("points: read the hours: %w", err)
+	}
+	byPoint := map[pgtype.UUID][]db.PointHoursOfRow{}
+	for _, h := range hours {
+		byPoint[h.PointID] = append(byPoint[h.PointID], h)
+	}
+	for _, r := range rows {
+		p, err := point(r, byPoint[r.ID], now)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 // point builds a point from its row and its hours rows, the latest first.
 func point(r row, hours []db.PointHoursOfRow, now time.Time) (Point, error) {
 	loc, err := time.LoadLocation(r.Timezone)

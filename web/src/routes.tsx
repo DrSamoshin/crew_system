@@ -84,7 +84,10 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.payroll
             ? [
-                { path: "payroll", element: <Payroll /> },
+                {
+                  path: "payroll",
+                  element: <Payroll parts={flags.payrollParts} />,
+                },
                 { path: "me/payroll", element: <MyPay /> },
                 // While the calendar is off, Mine opens on its two tabs, so My pay is reached
                 // from the menu.

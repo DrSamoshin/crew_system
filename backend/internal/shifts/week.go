@@ -110,11 +110,11 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 		return Week{}, fmt.Errorf("shifts: read the point's hours: %w", err)
 	}
 	week := Week{Days: make([]WeekDay, 7), Employees: []WeekEmployee{}, Assignments: []WeekAssignment{}}
-	index := map[time.Time]int{}
+	index := map[string]int{} // by date: a date from the request and one from the database compare as text
 	for i := range week.Days {
 		d := monday.AddDate(0, 0, i)
 		week.Days[i].Date = d
-		index[d] = i
+		index[d.Format(time.DateOnly)] = i
 		if amounts {
 			zero := decimal.Zero
 			week.Days[i].Total = &zero
@@ -137,7 +137,7 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 		return Week{}, fmt.Errorf("shifts: read the shifts: %w", err)
 	}
 	for _, r := range shiftRows {
-		week.Days[index[r.Date.Time]].Shift = &WeekShift{ID: r.ID, StartsAt: r.StartsAt.Time, EndsAt: r.EndsAt.Time}
+		week.Days[index[r.Date.Time.Format(time.DateOnly)]].Shift = &WeekShift{ID: r.ID, StartsAt: r.StartsAt.Time, EndsAt: r.EndsAt.Time}
 	}
 
 	people, err := q.WeekEmployees(ctx, db.WeekEmployeesParams{OrgID: s.OrgID, PointID: pointID, First: first,
@@ -170,7 +170,7 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 				return Week{}, err
 			}
 			a.Cost = &c
-			day := &week.Days[index[r.Date.Time]]
+			day := &week.Days[index[r.Date.Time.Format(time.DateOnly)]]
 			total := day.Total.Add(c)
 			day.Total = &total
 		}

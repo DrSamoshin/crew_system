@@ -57,6 +57,10 @@ func TestAWeekShowsHoursShiftsRowsAndAssignments(t *testing.T) {
 		w.Assignments[1].Worked() != 12*time.Hour || w.Assignments[0].Status != StatusScheduled {
 		t.Errorf("assignments = %+v", w.Assignments)
 	}
+	// The shift's span: from the earliest start to the latest end, 08:00–12:00 in Vilnius.
+	if sh := w.Days[0].Shift; sh == nil || !sh.StartsAt.Equal(*vilnius(14, 8, 0)) || !sh.EndsAt.Equal(*vilnius(14, 12, 0)) {
+		t.Errorf("Monday's shift = %+v", w.Days[0].Shift)
+	}
 	// No amounts without payroll.view.
 	if w.Assignments[0].Cost != nil || w.Days[0].Total != nil {
 		t.Errorf("amounts shown without payroll.view")
@@ -106,5 +110,39 @@ func TestAWeekStartsOnMondayAndNeedsShiftsView(t *testing.T) {
 	grantLead(t, pool, "point.shifts.view")
 	if _, err := week(t, pool, uManager, day(15)); !errors.Is(err, ErrMonday) {
 		t.Errorf("a Tuesday: %v, want %v", err, ErrMonday)
+	}
+}
+
+func TestMarksAreShownAndOrgPayrollViewShowsAmounts(t *testing.T) {
+	pool := fixture(t)
+	grantLead(t, pool, "point.shifts.view")
+	a, err := assign(t, pool, p1, day(11), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := record(t, pool, a.ID, Record{Late: true, ActualFrom: vilnius(11, 9, 0), LeftEarly: true,
+		ActualTo: vilnius(11, 11, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	// The manager also holds an org role with org.payroll.view.
+	if _, err := pool.Exec(context.Background(), `WITH r AS (
+			INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', $1, 'Payroll', now(), now()) RETURNING id),
+		rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), id, 'org.payroll.view' FROM r)
+		INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), $2, r.id, '2026-01-01', now(), now() FROM r`, orgID, manager); err != nil {
+		t.Fatal(err)
+	}
+	w, err := week(t, pool, uManager, day(7))
+	if err != nil {
+		t.Fatalf("week: %v", err)
+	}
+	got := w.Assignments[0]
+	if !got.Late || !got.LeftEarly || got.ActualFrom == nil || got.Worked() != 2*time.Hour {
+		t.Errorf("marks = %+v", got)
+	}
+	// 2 h × 12.50 = 25.00, shown through the organisation's payroll.view.
+	if got.Cost == nil || !got.Cost.Equal(decimal.RequireFromString("25")) {
+		t.Errorf("cost = %v", got.Cost)
 	}
 }

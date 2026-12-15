@@ -108,7 +108,8 @@ ORDER BY date;
 -- name: WeekAssignments :many
 -- The assignments of the point's shifts dated in [@first, @last], with the role's name and the
 -- hourly rate of the employee's row of that role in force on the shift's date, as text (empty for
--- none).
+-- none). Rows of one employee and role never overlap (an EXCLUDE on employee_roles), so at most one
+-- is in force.
 SELECT a.id, s.date, a.employee_id, a.role_id, r.name AS role_name, a.planned_from, a.planned_to,
        a.actual_from, a.actual_to, a.status, a.late, a.left_early,
        COALESCE((SELECT er.hourly_rate::text FROM employee_roles er

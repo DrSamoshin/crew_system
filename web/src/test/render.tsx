@@ -24,8 +24,7 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       payroll: true,
       calendar: true,
       absences: true,
-      // Off until the payroll_parts release (#283); its tests turn it on.
-      payrollParts: false,
+      payrollParts: true,
       ...flags,
     }),
     {

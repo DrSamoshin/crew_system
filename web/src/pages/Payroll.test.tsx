@@ -269,7 +269,9 @@ test("with payroll_parts, a point's view shows nothing of it", async () => {
 test("without payroll_parts, an undistributed amount is not shown", async () => {
   stub(kept);
 
-  renderAt("/orgs/o1/payroll?month=2026-02");
+  renderAt("/orgs/o1/payroll?month=2026-02", {
+    payrollParts: false,
+  });
 
   expect(await screen.findByText("1027.50")).toBeTruthy();
   expect(

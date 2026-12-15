@@ -318,7 +318,9 @@ test("with payroll_parts, an employee not found at point level shows why", async
 test("without payroll_parts, a part is not labelled as one", async () => {
   stub(annaAtA, staffPath);
 
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02");
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", {
+    payrollParts: false,
+  });
 
   expect(await screen.findByText("Total")).toBeTruthy();
   expect(screen.queryByText("Total charged to your points")).toBeNull();

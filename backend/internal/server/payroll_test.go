@@ -93,7 +93,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 			('` + barista + `', 'point', '` + payrollOrgID + `', 'Barista', now(), now()),
 			('` + accountant + `', 'org', '` + payrollOrgID + `', 'Accountant', now(), now()),
 			('` + manager + `', 'point', '` + payrollOrgID + `', 'Point manager', now(), now())`,
-		`INSERT INTO role_rights (role_id, "right") VALUES ('` + manager + `', 'point.payroll.view')`,
+		`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), '` + manager + `', 'point.payroll.view')`,
 		`INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at) VALUES
 			('` + payrollVera + `', '` + payrollOrgID + `', NULL, 'Vera', now(), now()),
 			('` + payrollIvan + `', '` + payrollOrgID + `', '` + payrollOle + `', 'Ivan', now(), now()),

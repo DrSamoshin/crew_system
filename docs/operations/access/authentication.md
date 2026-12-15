@@ -52,6 +52,10 @@ site can send it. The web and the API share one host, so the cookie needs nothin
 
 **A server-side authorization-code flow**, as crew does it. Decided 2026-12-13.
 
+0. `GET /v1/auth/providers`, public and without a token, returns the providers that are on —
+   `["google"]` on a local run. The sign-in, invitation and registration pages read it and show a
+   button for each; a provider that is off answers `/v1/auth/{provider}` as an unknown one. Decided
+   2026-12-15
 1. `GET /v1/auth/{provider}` (`google` or `apple`) redirects the browser to the provider, with a
    **signed `state`**, a **PKCE** challenge and an OIDC **`nonce`**
 2. The provider returns to `/v1/auth/{provider}/callback` — `GET` for Google, a cross-site `POST`

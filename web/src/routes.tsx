@@ -11,6 +11,7 @@ import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { Roles } from "./pages/Roles";
 import { SignIn } from "./pages/SignIn";
+import { EmployeeCard } from "./pages/EmployeeCard";
 import { Staff } from "./pages/Staff";
 
 /** Which features the pages are built with; production passes the constants of lib/feature. */
@@ -60,7 +61,12 @@ export function routes(flags: Flags): RouteObject[] {
             ? [{ path: "settings", element: <Settings /> }]
             : []),
           ...(flags.roles ? [{ path: "roles", element: <Roles /> }] : []),
-          ...(flags.staff ? [{ path: "staff", element: <Staff /> }] : []),
+          ...(flags.staff
+            ? [
+                { path: "staff", element: <Staff /> },
+                { path: "staff/:employeeId", element: <EmployeeCard /> },
+              ]
+            : []),
           // The sections' screens come with their own tasks; until then the frame alone.
           { path: "*", element: null },
         ],

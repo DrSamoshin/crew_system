@@ -988,7 +988,10 @@ paths:
             Not found — no such point or employee in the organisation, no right,
             or the feature is not released
         "409":
-          description: The point is closed that day, or the employee already works at that time
+          description: >-
+            The point is closed that day, or the time meets another assignment
+            of the employee at any point (missed ones counted) or the hours of
+            their salary schedule; the error names which
           content:
             application/json:
               schema:

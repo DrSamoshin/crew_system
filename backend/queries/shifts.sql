@@ -59,3 +59,26 @@ SELECT count(*)::bigint FROM shift_assignments WHERE shift_id = $1;
 
 -- name: DeleteShift :exec
 DELETE FROM shifts WHERE id = $1;
+
+-- name: OverlappingAssignment :one
+-- The employee's first assignment, at any point, whose planned time meets [@planned_from,
+-- @planned_to); missed ones count. With its point's name and timezone, and the shift's date.
+SELECT a.id, s.date, p.name AS point_name, p.timezone, a.planned_from, a.planned_to
+FROM shift_assignments a
+JOIN shifts s ON s.id = a.shift_id
+JOIN points p ON p.id = s.point_id
+WHERE a.employee_id = @employee_id AND a.planned_from < @planned_to AND a.planned_to > @planned_from
+ORDER BY a.planned_from, a.id
+LIMIT 1;
+
+-- name: SalaryHoursAround :many
+-- The schedule days of the employee's salaried rows valid on @day or on @day_before, with the
+-- row's period and the role's name; times as HH:MM.
+SELECT r.name, er.starts_on, er.ends_on, ers.weekday,
+       to_char(ers.starts_at, 'HH24:MI')::text AS starts_at, to_char(ers.ends_at, 'HH24:MI')::text AS ends_at
+FROM employee_roles er
+JOIN roles r ON r.id = er.role_id
+JOIN employee_role_schedules ers ON ers.employee_role_id = er.id
+WHERE er.employee_id = @employee_id AND er.salary IS NOT NULL
+  AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day_before)
+ORDER BY er.starts_on, ers.weekday;

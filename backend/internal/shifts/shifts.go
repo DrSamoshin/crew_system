@@ -41,6 +41,8 @@ var (
 	ErrClosed = errors.New("shifts: the point is closed on that day")
 	// ErrOverlap is returned when the employee already works at that time, at any point.
 	ErrOverlap = errors.New("shifts: the employee already works at that time")
+	// ErrSalaryHours is returned when the time meets the hours of the employee's salary schedule.
+	ErrSalaryHours = errors.New("shifts: the time meets the employee's salary hours")
 	// ErrStarted is returned when cancelling an assignment that has started: what happened is
 	// recorded instead.
 	ErrStarted = errors.New("shifts: only an assignment that has not started is cancelled")
@@ -138,6 +140,65 @@ func recorded(change *audit.Change, id pgtype.UUID, startsAt, endsAt pgtype.Time
 		audit.Fields{"starts_at": now.StartsAt.Time, "ends_at": now.EndsAt.Time})
 }
 
+// Overlap names what an assignment's time meets: another assignment of the employee at any point,
+// or the hours of their salary. It wraps ErrOverlap or ErrSalaryHours.
+type Overlap struct {
+	err  error
+	What string
+}
+
+func (o *Overlap) Error() string { return o.err.Error() + ": " + o.What }
+
+func (o *Overlap) Unwrap() error { return o.err }
+
+// clash refuses a time that meets another assignment of the employee, at any point of the
+// organisation and around midnight included, missed ones counted, naming it; or the hours of
+// their salary schedule on the shift's date, and the previous date's hours that run past
+// midnight, placed in the point's timezone. The database enforces the first as well.
+// See docs/operations/staff/shifts.md#shift_assignments.
+func clash(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day, start, end time.Time,
+	loc *time.Location) error {
+	other, err := q.OverlappingAssignment(ctx, db.OverlappingAssignmentParams{EmployeeID: employeeID,
+		PlannedFrom: pgtype.Timestamptz{Time: start, Valid: true}, PlannedTo: pgtype.Timestamptz{Time: end, Valid: true}})
+	switch {
+	case err == nil:
+		there, err := time.LoadLocation(other.Timezone)
+		if err != nil {
+			return fmt.Errorf("shifts: the other point's timezone: %w", err)
+		}
+		return &Overlap{err: ErrOverlap, What: fmt.Sprintf("%s on %s, %s–%s", other.PointName,
+			other.Date.Time.Format(time.DateOnly), other.PlannedFrom.Time.In(there).Format("15:04"),
+			other.PlannedTo.Time.In(there).Format("15:04"))}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("shifts: find an overlapping assignment: %w", err)
+	}
+
+	before := day.AddDate(0, 0, -1)
+	rows, err := q.SalaryHoursAround(ctx, db.SalaryHoursAroundParams{EmployeeID: employeeID,
+		Day: pgtype.Date{Time: day, Valid: true}, DayBefore: pgtype.Date{Time: before, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("shifts: read the salary hours: %w", err)
+	}
+	for _, d := range []time.Time{before, day} {
+		// 1 Monday to 7 Sunday.
+		weekday := int16((int(d.Weekday())+6)%7 + 1)
+		for _, r := range rows {
+			if r.Weekday != weekday || d.Before(r.StartsOn.Time) || (r.EndsOn.Valid && d.After(r.EndsOn.Time)) {
+				continue
+			}
+			from, to, err := period(d, r.StartsAt, r.EndsAt, loc)
+			if err != nil {
+				return fmt.Errorf("shifts: the salary hours %s–%s: %w", r.StartsAt, r.EndsAt, err)
+			}
+			if from.Before(end) && start.Before(to) {
+				return &Overlap{err: ErrSalaryHours, What: fmt.Sprintf("%s on %s, %s–%s", r.Name,
+					d.Format(time.DateOnly), r.StartsAt, r.EndsAt)}
+			}
+		}
+	}
+	return nil
+}
+
 func overlap(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "23P01"
@@ -202,6 +263,10 @@ func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		}
 		start, end, err := period(day, from, to, loc)
 		if err != nil {
+			return err
+		}
+
+		if err := clash(ctx, q, r.EmployeeID, day, start, end, loc); err != nil {
 			return err
 		}
 

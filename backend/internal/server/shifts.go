@@ -34,7 +34,8 @@ func shiftFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, shifts.ErrTime), errors.Is(err, shifts.ErrRole):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
-	case errors.Is(err, shifts.ErrClosed), errors.Is(err, shifts.ErrOverlap), errors.Is(err, shifts.ErrStarted):
+	case errors.Is(err, shifts.ErrClosed), errors.Is(err, shifts.ErrOverlap), errors.Is(err, shifts.ErrSalaryHours),
+		errors.Is(err, shifts.ErrStarted):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)

@@ -68,7 +68,7 @@ export function EventDialog({
   const save = useMutation({
     mutationFn: async () => {
       const body = {
-        name,
+        name: name.trim(),
         starts_at: moment(from),
         ends_at: moment(to),
         ...(address.trim() !== "" && { address: address.trim() }),
@@ -115,7 +115,10 @@ export function EventDialog({
     setPeople((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
   // Participants no longer in the list the reader sees stay, named as such.
   const known = new Set((employees.data ?? []).map((e) => e.id));
-  const others = people.filter((p) => !known.has(p)).length;
+  const others =
+    employees.data === undefined
+      ? 0
+      : people.filter((p) => !known.has(p)).length;
 
   return (
     <form

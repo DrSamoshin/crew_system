@@ -152,7 +152,8 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month)
+	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine,
+		s.payrollParts, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -191,6 +192,15 @@ func calculationOut(c payroll.Calculation, names payroll.Names, year int, month 
 	out := api.EmployeePayroll{EmployeeId: eid, Name: c.Name, Month: monthText(year, month),
 		Salaries: []api.SalaryPayLine{}, Shifts: []api.ShiftsPayLine{}, Absences: []api.AbsencePayLine{},
 		Total: fixed(c.Month.Total)}
+	if c.Reader != nil {
+		elsewhere := c.Reader.Elsewhere
+		out.ChargedElsewhere = &elsewhere
+	}
+	// Which lines of a point-level reader's part are only their share; none in a whole calculation.
+	var salaryDivided, absenceDivided []bool
+	if c.Reader != nil {
+		salaryDivided, absenceDivided = c.Reader.SalaryDivided, c.Reader.AbsenceDivided
+	}
 	rows := map[string]payroll.Row{}
 	for _, r := range c.Rows {
 		rows[r.ID] = r
@@ -206,8 +216,12 @@ func calculationOut(c payroll.Calculation, names payroll.Names, year int, month 
 		}
 		line := api.SalaryPayLine{RoleId: rid, RoleName: names.Roles[l.RoleID], Days: l.Days, Of: l.Of,
 			Amount: fixed(l.Amount), Charges: cs}
-		if r, ok := rows[l.RowID]; ok && r.Salary != nil {
-			line.Salary = fixed(*r.Salary)
+		if i < len(salaryDivided) && salaryDivided[i] {
+			// The salary would give away the part charged elsewhere.
+			yes := true
+			line.Divided = &yes
+		} else if r, ok := rows[l.RowID]; ok && r.Salary != nil {
+			line.Salary = fixedOf(r.Salary)
 		}
 		out.Salaries = append(out.Salaries, line)
 	}
@@ -248,6 +262,11 @@ func calculationOut(c payroll.Calculation, names payroll.Names, year int, month 
 		if a.Kind == "sick_leave" && a.Amount == nil {
 			waiting := true
 			line.Waiting = &waiting
+		}
+		if i < len(absenceDivided) && absenceDivided[i] {
+			// The absence's amounts would give away the part charged elsewhere.
+			yes := true
+			line.Divided, line.AbsenceAmount, line.CalculatedAmount = &yes, nil, nil
 		}
 		out.Absences = append(out.Absences, line)
 	}

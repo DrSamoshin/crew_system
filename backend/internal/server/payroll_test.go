@@ -219,7 +219,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 		t.Fatalf("Ivan's calculation: %d", code)
 	}
 	if len(ivan.Salaries) != 1 || ivan.Salaries[0].Days != 18 || ivan.Salaries[0].Of != 20 ||
-		ivan.Salaries[0].Salary != "1000.00" || len(ivan.Salaries[0].Charges) != 1 ||
+		ivan.Salaries[0].Salary == nil || *ivan.Salaries[0].Salary != "1000.00" || len(ivan.Salaries[0].Charges) != 1 ||
 		ivan.Salaries[0].Charges[0].PointId != nil || len(ivan.Absences) != 1 || ivan.Absences[0].Waiting == nil ||
 		!*ivan.Absences[0].Waiting {
 		t.Errorf("Ivan = %+v", ivan)
@@ -277,6 +277,59 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 	if code := get(admin, "/me/payroll?month=2026-02", nil); code != http.StatusNotFound {
 		t.Errorf("my pay without an employee: %d, want 404", code)
+	}
+
+	// With payroll_parts a point-level reader gets only their points' part.
+	parts := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().
+		WithPayrollParts(), web)
+	getParts := func(bearer, target string, into any) int {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+target, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		parts.ServeHTTP(rec, r)
+		if rec.Code == http.StatusOK && into != nil {
+			if err := json.NewDecoder(rec.Body).Decode(into); err != nil {
+				t.Fatalf("GET %s: %v", target, err)
+			}
+		}
+		return rec.Code
+	}
+	// Mia at A: Vera's shifts at A, A's shares of her sick leave and vacation, A's total.
+	var veraA api.EmployeePayroll
+	if code := getParts(mia, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraA); code != http.StatusOK {
+		t.Fatalf("Vera's part at A: %d", code)
+	}
+	if veraA.Total != "127.50" || veraA.ChargedElsewhere == nil || !*veraA.ChargedElsewhere ||
+		len(veraA.Shifts) != 1 || veraA.Shifts[0].PointName != "A" || veraA.Shifts[0].Amount != "60.00" {
+		t.Errorf("Vera's part at A = %+v", veraA)
+	}
+	if len(veraA.Absences) != 2 || veraA.Absences[0].Amount != "30.00" || veraA.Absences[1].Amount != "37.50" {
+		t.Fatalf("Vera's absences at A = %+v", veraA.Absences)
+	}
+	for _, l := range veraA.Absences {
+		if l.Divided == nil || !*l.Divided || l.AbsenceAmount != nil || l.CalculatedAmount != nil ||
+			len(l.Charges) != 1 || *l.Charges[0].PointName != "A" {
+			t.Errorf("a divided absence at A gives away more than A's share: %+v", l)
+		}
+	}
+	// An organisation role's wholly shared salary is not found at point level, nor is Bo, at B only.
+	for _, e := range []string{payrollIvan, payrollBo} {
+		if code := getParts(mia, "/staff/"+e+"/payroll?month=2026-02", nil); code != http.StatusNotFound {
+			t.Errorf("Mia on %s with payroll_parts: %d, want 404", e, code)
+		}
+	}
+	// org.payroll.view and My pay still get the whole calculation.
+	var veraAll api.EmployeePayroll
+	if code := getParts(admin, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraAll); code != http.StatusOK ||
+		veraAll.Total != "170.00" || veraAll.ChargedElsewhere != nil || len(veraAll.Shifts) != 2 {
+		t.Errorf("Vera's whole calculation: %d %+v", code, veraAll)
+	}
+	var ivanOwn api.EmployeePayroll
+	if code := getParts(ole, "/me/payroll?month=2026-02", &ivanOwn); code != http.StatusOK ||
+		ivanOwn.Total != "900.00" || ivanOwn.ChargedElsewhere != nil || len(ivanOwn.Salaries) != 1 ||
+		ivanOwn.Salaries[0].Salary == nil {
+		t.Errorf("Ivan's own pay with payroll_parts: %d %+v", code, ivanOwn)
 	}
 }
 

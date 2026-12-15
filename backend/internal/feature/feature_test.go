@@ -44,9 +44,9 @@ func TestStaffIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestShiftsIsOffInProduction(t *testing.T) {
-	if Production().Shifts {
-		t.Fatal("Production().Shifts = true, want false until the shifts release task")
+func TestShiftsIsOnInProduction(t *testing.T) {
+	if !Production().Shifts {
+		t.Fatal("Production().Shifts = false, want true since the shifts release task #139")
 	}
 }
 

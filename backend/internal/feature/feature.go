@@ -43,8 +43,9 @@ const Roles = true
 const Staff = true
 
 // Shifts is the shifts flag: managers arranging employees on a point's days, with defaults from the
-// point's hours, and recording what actually happened. Story #129. Declared false 2026-12-13.
-const Shifts = false
+// point's hours, and recording what actually happened. Story #129. Declared false 2026-12-13;
+// released 2026-12-15 (#139).
+const Shifts = true
 
 // Payroll is the payroll flag: each employee's monthly payroll in three parts charged to points,
 // the organisation's payroll and each point's labour with shared costs distributed by working days,

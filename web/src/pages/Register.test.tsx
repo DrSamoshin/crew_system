@@ -33,12 +33,15 @@ function stubPost(status: number, body: unknown) {
 
 test("before signing in the page invites to create an organisation, with the sign-in buttons", async () => {
   vi.mocked(token).mockResolvedValue(null);
-  stubGet({ [invitation]: { status: "valid" } });
+  stubGet({
+    [invitation]: { status: "valid" },
+    "/v1/auth/providers": ["google", "apple"],
+  });
 
   renderAt("/register/K7Q2M9XW4H");
 
   await screen.findByText(/invited to create your organisation/);
-  const links = screen.getAllByRole("link");
+  const links = await screen.findAllByRole("link");
   expect(links.map((l) => l.getAttribute("href"))).toEqual([
     "/v1/auth/google?return_to=%2Fregister%2FK7Q2M9XW4H",
     "/v1/auth/apple?return_to=%2Fregister%2FK7Q2M9XW4H",

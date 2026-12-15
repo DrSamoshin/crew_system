@@ -2,14 +2,13 @@ package config
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 )
 
 // SignIn is the configuration of signing in with Google and Apple (the sign_in feature). It is
 // read only while that feature is on. Credentials, the signing keys and the public address have
-// no default; lifetimes do.
+// no default; lifetimes do. A provider is on when its credentials are set; at least one must be.
 type SignIn struct {
 	// PublicURL is the address the web and the API are reached at; the providers return to it.
 	PublicURL string
@@ -56,25 +55,36 @@ func LoadSignIn(getenv func(string) string) (SignIn, error) {
 		AccessTTL:          DefaultAccessTTL,
 		RefreshTTL:         DefaultRefreshTTL,
 	}
-	var missing []string
-	for name, value := range map[string]string{
-		"PUBLIC_URL":           cfg.PublicURL,
-		"GOOGLE_CLIENT_ID":     cfg.GoogleClientID,
-		"GOOGLE_CLIENT_SECRET": cfg.GoogleClientSecret,
-		"APPLE_CLIENT_ID":      cfg.AppleClientID,
-		"APPLE_TEAM_ID":        cfg.AppleTeamID,
-		"APPLE_KEY_ID":         cfg.AppleKeyID,
-		"APPLE_PRIVATE_KEY":    cfg.ApplePrivateKey,
-		"TOKEN_SIGNING_KEY":    string(cfg.TokenKey),
-		"OAUTH_STATE_KEY":      string(cfg.StateKey),
-	} {
-		if value == "" {
-			missing = append(missing, name)
+	google := []setting{
+		{"GOOGLE_CLIENT_ID", cfg.GoogleClientID},
+		{"GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret},
+	}
+	apple := []setting{
+		{"APPLE_CLIENT_ID", cfg.AppleClientID},
+		{"APPLE_TEAM_ID", cfg.AppleTeamID},
+		{"APPLE_KEY_ID", cfg.AppleKeyID},
+		{"APPLE_PRIVATE_KEY", cfg.ApplePrivateKey},
+	}
+	missing := unset([]setting{
+		{"PUBLIC_URL", cfg.PublicURL},
+		{"TOKEN_SIGNING_KEY", string(cfg.TokenKey)},
+		{"OAUTH_STATE_KEY", string(cfg.StateKey)},
+	})
+	if len(missing) > 0 {
+		return SignIn{}, fmt.Errorf("required and not set: %s", strings.Join(missing, ", "))
+	}
+	for _, provider := range []struct {
+		name     string
+		settings []setting
+	}{{"Google", google}, {"Apple", apple}} {
+		if m := unset(provider.settings); len(m) > 0 && len(m) < len(provider.settings) {
+			return SignIn{}, fmt.Errorf("%s sign-in is set only in part; not set: %s",
+				provider.name, strings.Join(m, ", "))
 		}
 	}
-	if len(missing) > 0 {
-		slices.Sort(missing)
-		return SignIn{}, fmt.Errorf("required and not set: %s", strings.Join(missing, ", "))
+	if !cfg.GoogleOn() && !cfg.AppleOn() {
+		return SignIn{}, fmt.Errorf("no sign-in provider is set: set GOOGLE_CLIENT_ID and " +
+			"GOOGLE_CLIENT_SECRET, or the four APPLE_* values, or both")
 	}
 	for name, key := range map[string][]byte{"TOKEN_SIGNING_KEY": cfg.TokenKey, "OAUTH_STATE_KEY": cfg.StateKey} {
 		if len(key) < minKeyLength {
@@ -94,4 +104,31 @@ func LoadSignIn(getenv func(string) string) (SignIn, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// GoogleOn reports whether signing in with Google is on: its credentials are set.
+func (c SignIn) GoogleOn() bool {
+	return c.GoogleClientID != "" && c.GoogleClientSecret != ""
+}
+
+// AppleOn reports whether signing in with Apple is on: all four of its values are set.
+func (c SignIn) AppleOn() bool {
+	return c.AppleClientID != "" && c.AppleTeamID != "" && c.AppleKeyID != "" &&
+		c.ApplePrivateKey != ""
+}
+
+// setting is one environment variable and its value.
+type setting struct {
+	name, value string
+}
+
+// unset returns the names of the settings with no value, in the order given.
+func unset(settings []setting) []string {
+	var names []string
+	for _, s := range settings {
+		if s.value == "" {
+			names = append(names, s.name)
+		}
+	}
+	return names
 }

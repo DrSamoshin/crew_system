@@ -37,6 +37,17 @@ func NewHandler(conn audit.Beginner, states *States, tokens *token.Signer,
 		refreshTTL: refreshTTL, now: time.Now}
 }
 
+// Providers returns the providers that are on, Google first.
+func (h *Handler) Providers() []string {
+	var on []string
+	for _, name := range []string{Google, Apple} {
+		if _, ok := h.providers[name]; ok {
+			on = append(on, name)
+		}
+	}
+	return on
+}
+
 // Start sends the browser to the provider. It answers false when the provider is unknown.
 func (h *Handler) Start(w http.ResponseWriter, r *http.Request, provider, returnTo string) bool {
 	p, ok := h.providers[provider]

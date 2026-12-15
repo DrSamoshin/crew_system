@@ -7,8 +7,10 @@ import (
 )
 
 // SignIn serves the two steps of signing in; see package signin. Each answers false when the
-// provider is unknown.
+// provider is unknown or off.
 type SignIn interface {
+	// Providers returns the providers that are on.
+	Providers() []string
 	Start(w http.ResponseWriter, r *http.Request, provider, returnTo string) bool
 	Callback(w http.ResponseWriter, r *http.Request, action, provider, code, state, appleUser string) bool
 	Refresh(w http.ResponseWriter, r *http.Request)
@@ -38,6 +40,19 @@ func (s *Server) SignOut(w http.ResponseWriter, r *http.Request) {
 func (s *Server) WithSignIn(h SignIn) *Server {
 	s.signIn = h
 	return s
+}
+
+// ListSignInProviders answers the providers that are on; public, without a token.
+func (s *Server) ListSignInProviders(w http.ResponseWriter, r *http.Request) {
+	if s.signIn == nil {
+		notFound(w, r)
+		return
+	}
+	providers := s.signIn.Providers()
+	if providers == nil {
+		providers = []string{}
+	}
+	writeJSON(w, http.StatusOK, providers)
 }
 
 // StartSignIn sends the browser to Google or Apple.

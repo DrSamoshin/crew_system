@@ -37,19 +37,30 @@ function stubAccept(status: number, body: unknown) {
         }) as never);
 }
 
-test("before signing in it says where it leads, with Google and Apple", async () => {
+test("before signing in it says where it leads, with the providers that are on", async () => {
   vi.mocked(token).mockResolvedValue(null);
-  stubGet({ [invitation]: valid });
+  stubGet({ [invitation]: valid, "/v1/auth/providers": ["google", "apple"] });
 
   renderAt("/invite/K7Q2M9XW4H");
 
   await screen.findByText("Coffee on Mira invites you as Anna Petrova");
   expect(
-    screen.getAllByRole("link").map((l) => l.getAttribute("href")),
+    (await screen.findAllByRole("link")).map((l) => l.getAttribute("href")),
   ).toEqual([
     "/v1/auth/google?return_to=%2Finvite%2FK7Q2M9XW4H",
     "/v1/auth/apple?return_to=%2Finvite%2FK7Q2M9XW4H",
   ]);
+});
+
+test("before signing in it shows only the providers that are on", async () => {
+  vi.mocked(token).mockResolvedValue(null);
+  stubGet({ [invitation]: valid, "/v1/auth/providers": ["google"] });
+
+  renderAt("/invite/K7Q2M9XW4H");
+
+  expect(
+    (await screen.findAllByRole("link")).map((l) => l.textContent),
+  ).toEqual(["Sign in with Google"]);
 });
 
 test("after signing in the user is linked and lands as after an ordinary sign-in", async () => {

@@ -25,6 +25,14 @@ func (s *Server) WithPayroll() *Server {
 	return s
 }
 
+// WithPayrollParts turns on the payroll_parts feature in the payroll endpoints: the organisation's
+// payroll shows the shared costs of a month in which no point has a working day as a line of their
+// own. It is given only while the payroll_parts flag is on.
+func (s *Server) WithPayrollParts() *Server {
+	s.payrollParts = true
+	return s
+}
+
 // payrollSubject returns the subject for the payroll endpoints and the month asked for: 404 while
 // the feature is off, 400 for a month that is not YYYY-MM.
 func (s *Server) payrollSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
@@ -101,6 +109,9 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 	if rep.Totals != nil {
 		out.Totals = &api.PayrollTotals{Payroll: fixed(rep.Totals.Payroll), Labour: fixed(rep.Totals.Labour),
 			Shared: fixed(rep.Totals.Shared)}
+		if s.payrollParts {
+			out.Totals.Undistributed = fixedOf(&rep.Totals.Undistributed)
+		}
 		warnings := []api.PayrollWarning{}
 		for _, x := range rep.Warnings {
 			eid, err := uuidOf(x.EmployeeID)

@@ -2847,6 +2847,12 @@ components:
             $ref: "#/components/schemas/PayrollWarning"
     PayrollTotals:
       type: object
+      description: >-
+        undistributed are the shared costs of a month in which no point has a
+        working day, kept on the organisation as a line of their own: no point
+        carries any of them, and the points' figures after distribution plus
+        this amount equal the organisation's payroll; 0.00 in a month with a
+        working day. Given with the payroll_parts feature.
       required: [payroll, labour, shared]
       properties:
         payroll:
@@ -2854,6 +2860,8 @@ components:
         labour:
           $ref: "#/components/schemas/Money"
         shared:
+          $ref: "#/components/schemas/Money"
+        undistributed:
           $ref: "#/components/schemas/Money"
     PayrollPoint:
       type: object

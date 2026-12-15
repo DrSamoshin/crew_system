@@ -1,0 +1,524 @@
+package payroll
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// ErrMonth is returned for a month that is not YYYY-MM.
+var ErrMonth = errors.New("payroll: the month is YYYY-MM")
+
+// ParseMonth reads a month written YYYY-MM.
+func ParseMonth(s string) (int, time.Month, error) {
+	t, err := time.Parse("2006-01", s)
+	if err != nil {
+		return 0, 0, ErrMonth
+	}
+	return t.Year(), t.Month(), nil
+}
+
+// Charged is a charge of one line of an employee's month.
+type Charged struct {
+	// Part is the line's part: salary, shifts or absence.
+	Part Part
+	Charge
+}
+
+// Part is a part of an employee's payroll.
+type Part int
+
+// The three parts of an employee's payroll. See docs/operations/staff/pay.md.
+const (
+	PartSalary Part = iota
+	PartShifts
+	PartAbsence
+)
+
+// ShiftsPart is the time worked at one point under one role at one rate: the formula of a shifts
+// line, hours × rate.
+type ShiftsPart struct {
+	PointID, RoleID string
+	Rate            decimal.Decimal
+	Seconds         int64
+}
+
+// Hours are the part's time in hours, to two decimals.
+func (p ShiftsPart) Hours() decimal.Decimal {
+	return decimal.NewFromInt(p.Seconds).DivRound(decimal.NewFromInt(3600), 2)
+}
+
+// Calculation is an employee's month with the point each line is charged to.
+type Calculation struct {
+	EmployeeID string
+	Name       string
+	Month      Month
+	Rows       []Row
+	// Absences are the employee's absences touching the month.
+	Absences []Absence
+	// SalaryCharges, ShiftsCharges and AbsenceCharges hold each line's charges, in the order of
+	// the month's lines.
+	SalaryCharges  [][]Charge
+	ShiftsCharges  []Charge
+	AbsenceCharges [][]Charge
+	// Parts are the shifts lines' formulas, by point, role and rate.
+	Parts []ShiftsPart
+}
+
+// Charges are every charge of the calculation with its part.
+func (c Calculation) Charges() []Charged {
+	var out []Charged
+	for _, cs := range c.SalaryCharges {
+		for _, x := range cs {
+			out = append(out, Charged{PartSalary, x})
+		}
+	}
+	for _, x := range c.ShiftsCharges {
+		out = append(out, Charged{PartShifts, x})
+	}
+	for _, cs := range c.AbsenceCharges {
+		for _, x := range cs {
+			out = append(out, Charged{PartAbsence, x})
+		}
+	}
+	return out
+}
+
+// AbsenceOf finds an absence of the calculation.
+func (c Calculation) AbsenceOf(id string) (Absence, bool) {
+	for _, a := range c.Absences {
+		if a.ID == id {
+			return a, true
+		}
+	}
+	return Absence{}, false
+}
+
+func span(year int, month time.Month) Period {
+	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	return Period{First: first, Last: first.AddDate(0, 1, -1)}
+}
+
+// weights are what an absence is charged by: the employee's earnings at each point over the
+// absence's averaging period — a partial period too, before a full month has passed — and the
+// points of their roles valid on its first day, for when there are no earnings. See docs/operations/staff/absence.md#which-point-carries-it.
+func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, a Absence,
+	firstRoleDay time.Time, byCreation []string) (AbsenceWeights, error) {
+	var w AbsenceWeights
+	rows, _, _, err := read(ctx, q, orgID, employeeID, Period{First: a.StartsOn, Last: a.StartsOn})
+	if err != nil {
+		return w, err
+	}
+	w.FirstDayPoints = PointsOn(rows, a.StartsOn)
+	p, _ := AveragingPeriod(a.StartsOn, firstRoleDay)
+	if p.First.After(p.Last) {
+		return w, nil
+	}
+	rows, shifts, absences, err := read(ctx, q, orgID, employeeID, p)
+	if err != nil {
+		return w, err
+	}
+	var months []Month
+	for m := time.Date(p.First.Year(), p.First.Month(), 1, 0, 0, 0, 0, time.UTC); !m.After(p.Last); m = m.AddDate(0, 1, 0) {
+		months = append(months, Calculate(m.Year(), m.Month(), rows, shifts, absences))
+	}
+	w.Earned = Earned(months, rows, byCreation)
+	return w, nil
+}
+
+// calculate is an employee's month charged to points; byCreation lists the organisation's points
+// first created first.
+func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee db.PayrollEmployeesRow,
+	year int, month time.Month, byCreation []string) (Calculation, error) {
+	c := Calculation{EmployeeID: id(employee.ID), Name: employee.DisplayName}
+	rows, shifts, absences, err := read(ctx, q, orgID, employee.ID, span(year, month))
+	if err != nil {
+		return c, err
+	}
+	c.Month = Calculate(year, month, rows, shifts, absences)
+	c.Rows, c.Absences = rows, absences
+
+	byID := make(map[string]Row, len(rows))
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	for _, l := range c.Month.Salaries {
+		c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation))
+	}
+	for _, l := range c.Month.Shifts {
+		c.ShiftsCharges = append(c.ShiftsCharges, ChargeShifts(l))
+	}
+	if len(c.Absences) > 0 {
+		periods, err := q.EmployeeRolePeriods(ctx, employee.ID)
+		if err != nil {
+			return c, fmt.Errorf("payroll: read the roles' periods: %w", err)
+		}
+		var firstRoleDay time.Time
+		if len(periods) > 0 {
+			firstRoleDay = periods[0].StartsOn.Time
+		}
+		for _, l := range c.Month.Absences {
+			a, _ := c.AbsenceOf(l.AbsenceID)
+			w, err := weights(ctx, q, orgID, employee.ID, a, firstRoleDay, byCreation)
+			if err != nil {
+				return c, err
+			}
+			c.AbsenceCharges = append(c.AbsenceCharges, ChargeAbsence(l, w.Earned, w.FirstDayPoints, byCreation))
+		}
+	}
+
+	// The shifts lines' formulas: time by point, role and rate.
+	type key struct {
+		point, role, rate string
+	}
+	seconds := map[key]int64{}
+	rates := map[key]decimal.Decimal{}
+	var keys []key
+	for _, s := range shifts {
+		d := date(s.Date)
+		if d.Year() != year || d.Month() != month {
+			continue
+		}
+		rate := rateOn(rows, s.RoleID, d)
+		if rate == nil {
+			continue
+		}
+		k := key{s.PointID, s.RoleID, rate.String()}
+		if _, ok := seconds[k]; !ok {
+			keys = append(keys, k)
+			rates[k] = *rate
+		}
+		seconds[k] += s.Seconds
+	}
+	sort.Slice(keys, func(a, b int) bool {
+		if keys[a].point != keys[b].point {
+			return keys[a].point < keys[b].point
+		}
+		if keys[a].role != keys[b].role {
+			return keys[a].role < keys[b].role
+		}
+		return rates[keys[a]].LessThan(rates[keys[b]])
+	})
+	for _, k := range keys {
+		c.Parts = append(c.Parts, ShiftsPart{PointID: k.point, RoleID: k.role, Rate: rates[k], Seconds: seconds[k]})
+	}
+	return c, nil
+}
+
+// Names are the names of the organisation's points and roles, for showing the lines.
+type Names struct {
+	Points map[string]string
+	Roles  map[string]string
+}
+
+// orgPoints are the organisation's points first created first, with their working periods and
+// hours, and the names of points and roles.
+func orgPoints(ctx context.Context, q *db.Queries, orgID pgtype.UUID) ([]WorkingPoint, Names, error) {
+	names := Names{Points: map[string]string{}, Roles: map[string]string{}}
+	rows, err := q.PayrollPoints(ctx, orgID)
+	if err != nil {
+		return nil, names, fmt.Errorf("payroll: read the points: %w", err)
+	}
+	ids := make([]pgtype.UUID, 0, len(rows))
+	points := make([]WorkingPoint, 0, len(rows))
+	index := map[string]int{}
+	for _, r := range rows {
+		p := WorkingPoint{ID: id(r.ID), OpensOn: r.OpensOn.Time}
+		if r.ClosesOn.Valid {
+			c := r.ClosesOn.Time
+			p.ClosesOn = &c
+		}
+		index[p.ID] = len(points)
+		points = append(points, p)
+		ids = append(ids, r.ID)
+		names.Points[p.ID] = r.Name
+	}
+	hours, err := q.PointHoursOf(ctx, ids)
+	if err != nil {
+		return nil, names, fmt.Errorf("payroll: read the points' hours: %w", err)
+	}
+	for _, h := range hours {
+		var week map[string]json.RawMessage
+		if err := json.Unmarshal(h.Hours, &week); err != nil {
+			return nil, names, fmt.Errorf("payroll: the hours of point %s: %w", id(h.PointID), err)
+		}
+		row := Hours{StartsOn: h.StartsOn.Time}
+		for i, name := range []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday",
+			"saturday"} {
+			if _, ok := week[name]; ok {
+				row.Open = append(row.Open, time.Weekday(i))
+			}
+		}
+		i := index[id(h.PointID)]
+		points[i].Hours = append(points[i].Hours, row)
+	}
+	roles, err := q.PayrollRoleNames(ctx, orgID)
+	if err != nil {
+		return nil, names, fmt.Errorf("payroll: read the roles: %w", err)
+	}
+	for _, r := range roles {
+		names.Roles[id(r.ID)] = r.Name
+	}
+	return points, names, nil
+}
+
+func ids(points []WorkingPoint) []string {
+	out := make([]string, len(points))
+	for i, p := range points {
+		out[i] = p.ID
+	}
+	return out
+}
+
+// PointFigures are a point's figures for the month. WorkingDays, Share and After are set only in
+// the organisation's view.
+type PointFigures struct {
+	ID, Name                           string
+	Shifts, Salaries, Absences, Labour decimal.Decimal
+	WorkingDays                        *int
+	Share, After                       *decimal.Decimal
+}
+
+// EmployeeFigures are an employee's parts for the month, or in a point's view only the part
+// charged to its points.
+type EmployeeFigures struct {
+	ID, Name                          string
+	Salaries, Shifts, Absences, Total decimal.Decimal
+}
+
+// Warning is something in the month for somebody with payroll.edit to settle.
+type Warning struct {
+	// Kind is sick_leave_waiting or vacation_differs.
+	Kind         string
+	EmployeeID   string
+	EmployeeName string
+	Absence      Absence
+}
+
+// OrgTotals are the organisation's figures for the month.
+type OrgTotals struct {
+	Payroll, Labour, Shared decimal.Decimal
+}
+
+// Report is the month's payroll as the reader may see it: the organisation's view, with Totals
+// and Warnings, or a point's view of the points listed.
+type Report struct {
+	Totals    *OrgTotals
+	Points    []PointFigures
+	Employees []EmployeeFigures
+	Warnings  []Warning
+}
+
+func (f *PointFigures) add(part Part, x decimal.Decimal) {
+	switch part {
+	case PartSalary:
+		f.Salaries = f.Salaries.Add(x)
+	case PartShifts:
+		f.Shifts = f.Shifts.Add(x)
+	case PartAbsence:
+		f.Absences = f.Absences.Add(x)
+	}
+	f.Labour = f.Labour.Add(x)
+}
+
+func (f *EmployeeFigures) add(part Part, x decimal.Decimal) {
+	switch part {
+	case PartSalary:
+		f.Salaries = f.Salaries.Add(x)
+	case PartShifts:
+		f.Shifts = f.Shifts.Add(x)
+	case PartAbsence:
+		f.Absences = f.Absences.Add(x)
+	}
+	f.Total = f.Total.Add(x)
+}
+
+// OrgMonth is the month's payroll. With org.payroll.view the organisation's view: totals, every
+// point with its working days, share of the shared costs and the figure after distribution, every
+// employee, and the warnings. With point.payroll.view only, the points where it is held: their
+// labour, and the employees part of whose pay is charged to them, that part only. Nobody else
+// finds it. See docs/web/payroll.md#the-organisations-view and docs/web/payroll.md#a-points-view.
+func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Report,
+	error) {
+	_, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
+	org := err == nil
+	all, listed, _ := s.PointsWith(access.PointPayrollView)
+	if !org && !all && len(listed) == 0 {
+		return Report{}, access.ErrNotFound
+	}
+
+	q := db.New(conn)
+	points, names, err := orgPoints(ctx, q, s.OrgID)
+	if err != nil {
+		return Report{}, err
+	}
+	// The points of a point's view: those listed, or every point through a right reaching them all.
+	seen := map[string]bool{}
+	for _, p := range listed {
+		seen[id(p)] = true
+	}
+	if all {
+		for _, p := range points {
+			seen[p.ID] = true
+		}
+	}
+	byCreation := ids(points)
+	m := span(year, month)
+	employees, err := q.PayrollEmployees(ctx, db.PayrollEmployeesParams{OrgID: s.OrgID,
+		First: pgtype.Date{Time: m.First, Valid: true}, Last: pgtype.Date{Time: m.Last, Valid: true}})
+	if err != nil {
+		return Report{}, fmt.Errorf("payroll: read the employees: %w", err)
+	}
+
+	figures := make(map[string]*PointFigures, len(points))
+	for _, p := range points {
+		figures[p.ID] = &PointFigures{ID: p.ID, Name: names.Points[p.ID]}
+	}
+	var out Report
+	totals := OrgTotals{}
+	for _, e := range employees {
+		c, err := calculate(ctx, q, s.OrgID, e, year, month, byCreation)
+		if err != nil {
+			return Report{}, err
+		}
+		ef := EmployeeFigures{ID: c.EmployeeID, Name: c.Name}
+		shown := org
+		for _, x := range c.Charges() {
+			if x.PointID == Shared {
+				totals.Shared = totals.Shared.Add(x.Amount)
+				if org {
+					ef.add(x.Part, x.Amount)
+				}
+				continue
+			}
+			if !org && !seen[x.PointID] {
+				continue
+			}
+			shown = true
+			figures[x.PointID].add(x.Part, x.Amount)
+			ef.add(x.Part, x.Amount)
+		}
+		if shown {
+			out.Employees = append(out.Employees, ef)
+		}
+		totals.Payroll = totals.Payroll.Add(c.Month.Total)
+		if org {
+			for _, a := range c.Absences {
+				switch {
+				case a.Kind == "sick_leave" && a.Amount == nil:
+					out.Warnings = append(out.Warnings, Warning{Kind: "sick_leave_waiting", EmployeeID: c.EmployeeID,
+						EmployeeName: c.Name, Absence: a})
+				case a.Kind == "paid_vacation" && a.Amount != nil && a.Calculated != nil &&
+					!a.Amount.Equal(*a.Calculated):
+					out.Warnings = append(out.Warnings, Warning{Kind: "vacation_differs", EmployeeID: c.EmployeeID,
+						EmployeeName: c.Name, Absence: a})
+				}
+			}
+		}
+	}
+
+	if org {
+		shares := map[string]decimal.Decimal{}
+		if !totals.Shared.IsZero() {
+			for _, x := range Distribute(totals.Shared, points, year, month) {
+				shares[x.PointID] = x.Amount
+			}
+		}
+		for _, p := range points {
+			f := figures[p.ID]
+			days := WorkingDays(p, year, month)
+			share := shares[p.ID]
+			if days == 0 && f.Labour.IsZero() && share.IsZero() {
+				continue
+			}
+			after := f.Labour.Add(share)
+			f.WorkingDays, f.Share, f.After = &days, &share, &after
+			totals.Labour = totals.Labour.Add(f.Labour)
+			out.Points = append(out.Points, *f)
+		}
+		out.Totals = &totals
+		return out, nil
+	}
+	for _, p := range points {
+		if seen[p.ID] {
+			out.Points = append(out.Points, *figures[p.ID])
+		}
+	}
+	return out, nil
+}
+
+// reaches says whether the subject holds point.payroll.view in a scope one of the rows reaches: an
+// organisation role reaches every point.
+func reaches(s *access.Subject, rows []Row) bool {
+	all, listed, _ := s.PointsWith(access.PointPayrollView)
+	if all {
+		return true
+	}
+	held := map[string]bool{}
+	for _, p := range listed {
+		held[id(p)] = true
+	}
+	for _, r := range rows {
+		if len(r.Points) == 0 && len(listed) > 0 {
+			return true
+		}
+		for _, p := range r.Points {
+			if held[p] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// EmployeeCalculation is an employee's calculation for the month, with every line and the points
+// it is charged to. mine reads the subject's own employee, which needs no right; otherwise
+// org.payroll.view, or point.payroll.view in a scope the employee's roles in the month reach.
+// See docs/web/payroll.md#an-employees-calculation.
+func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID,
+	mine bool, year int, month time.Month) (Calculation, Names, error) {
+	if mine {
+		if !s.EmployeeID.Valid {
+			return Calculation{}, Names{}, access.ErrNotFound
+		}
+		employeeID = s.EmployeeID
+	}
+	q := db.New(conn)
+	e, err := q.PayrollEmployee(ctx, db.PayrollEmployeeParams{OrgID: s.OrgID, ID: employeeID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Calculation{}, Names{}, access.ErrNotFound
+	}
+	if err != nil {
+		return Calculation{}, Names{}, fmt.Errorf("payroll: read the employee: %w", err)
+	}
+	if !mine {
+		if _, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID}); err != nil {
+			rows, _, _, err := read(ctx, q, s.OrgID, employeeID, span(year, month))
+			if err != nil {
+				return Calculation{}, Names{}, err
+			}
+			if !reaches(s, rows) {
+				return Calculation{}, Names{}, access.ErrNotFound
+			}
+		}
+	}
+	points, names, err := orgPoints(ctx, q, s.OrgID)
+	if err != nil {
+		return Calculation{}, Names{}, err
+	}
+	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, ids(points))
+	if err != nil {
+		return Calculation{}, Names{}, err
+	}
+	return c, names, nil
+}

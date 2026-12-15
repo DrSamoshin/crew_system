@@ -39,6 +39,8 @@ type Server struct {
 	points bool
 	// shifts turns on the shifts endpoints (the shifts feature).
 	shifts bool
+	// payroll turns on the payroll endpoints (the payroll feature).
+	payroll bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

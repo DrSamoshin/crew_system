@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md]
-updated: 2026-12-14
+updated: 2026-12-15
 stable: false
 ---
 
@@ -16,6 +16,13 @@ Screen 8 of the [web](_index.md): `/orgs/{org_id}/points/{point_id}/schedule`. `
 **The point** is chosen among those where the person holds `shifts`; with one point there is no
 choice. The menu opens `/orgs/{org_id}/schedule`, which asks for the point or goes straight to the
 only one — see [addresses](_index.md#addresses).
+
+- **Every point where the person holds `shifts` is offered**, whether the right comes from a role at
+  the point or from an organisation role — no `points.view` needed — each with its name, hours and
+  timezone. Decided 2026-12-15
+- **Times are on the point's clock**: the week, its days, the hours, the spans and every assignment
+  are in the point's [timezone](../operations/points/points.md), never the browser's, so a manager in
+  another zone sees what the staff see. Decided 2026-12-15
 
 ## A week as a grid
 

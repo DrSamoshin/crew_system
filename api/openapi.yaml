@@ -328,6 +328,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/absences:
+    post:
+      operationId: createAbsence
+      summary: Records an absence of the employee
+      description: >-
+        Needs org.absences.edit. A kind and dates, calendar days from the first
+        to the last inclusive. A paid vacation is saved with the system's
+        suggestion as both its calculated amount and its amount, an unpaid one
+        with zero, a sick leave with no amount yet, waiting for one. Refused
+        unless the employee holds a valid role in the organisation on every
+        day of it, and when it overlaps another absence of the employee. It is
+        recorded in the audit log. The amounts are returned only with
+        org.payroll.view.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAbsence"
+      responses:
+        "201":
+          description: The absence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Absence"
+        "400":
+          description: >-
+            The request could not be read, the kind is unknown, or the last day
+            is before the first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: >-
+            The employee holds no valid role on some day of it, or it overlaps
+            another absence of theirs; the error says which
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/absences/{absence_id}:
+    put:
+      operationId: changeAbsence
+      summary: Changes an absence's kind and dates
+      description: >-
+        Needs org.absences.edit. The absence takes the kind and dates given,
+        under the same rules as recording one. A paid vacation whose kind or
+        dates change has its suggestion recalculated; an amount never changed
+        by hand follows the new suggestion, one changed by hand stays. An
+        unpaid vacation is zero; a sick leave keeps its amount, or waits for
+        one when it was another kind. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/AbsenceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAbsence"
+      responses:
+        "200":
+          description: The absence as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Absence"
+        "400":
+          description: >-
+            The request could not be read, the kind is unknown, or the last day
+            is before the first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such absence of the employee, no right, or the
+            feature is not released
+        "409":
+          description: >-
+            The employee holds no valid role on some day of it, or it overlaps
+            another absence of theirs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteAbsence
+      summary: Deletes an absence
+      description: >-
+        Needs org.absences.edit. The audit log keeps what it was.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/AbsenceId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such absence of the employee, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
     get:
       operationId: getVacationBalance
@@ -1145,6 +1270,151 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/payroll:
+    get:
+      operationId: getOrgPayroll
+      summary: The month's payroll of the organisation, or of the points the user may see
+      description: >-
+        With org.payroll.view: the organisation's payroll, the points' labour
+        and the shared costs; by point the shifts, salaries and absences
+        charged to it, its labour, working days, share of the shared costs
+        (distributed by working days) and the figure after distribution; by
+        employee their salaries, shifts, absences and total; and the warnings
+        (sick leave waiting for an amount, vacation amounts differing from
+        their calculation). With point.payroll.view only: those points' labour
+        alone, and the employees part of whose pay is charged to them, with
+        that part only; no totals, shared costs or warnings. Calculated when
+        read; nothing is stored.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The month's payroll
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgPayroll"
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no payroll.view anywhere in it,
+            or the feature is not released
+  /v1/orgs/{org_id}/payroll/export:
+    get:
+      operationId: exportOrgPayroll
+      summary: The month's payroll by employee as a CSV file
+      description: >-
+        Needs org.payroll.view. The table by employee of the organisation's
+        view — name, salaries, shifts, absences, total — one row per employee,
+        by name, for an accountant who pays outside the product. Amounts with
+        two decimals and a point. A name starting with =, +, -, @, a tab or a
+        carriage return gets a leading apostrophe, so a spreadsheet never
+        reads it as a formula.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The CSV file, with a header row
+          headers:
+            Content-Disposition:
+              description: attachment; filename="payroll-YYYY-MM.csv"
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no org.payroll.view, or the
+            feature is not released
+  /v1/orgs/{org_id}/staff/{employee_id}/payroll:
+    get:
+      operationId: getEmployeePayroll
+      summary: An employee's calculation for a month
+      description: >-
+        Needs org.payroll.view, or point.payroll.view at a point one of the
+        employee's roles valid in the month reaches (an organisation role
+        reaches every point). Every line with what it is calculated from and
+        the points it is charged to; the total is the sum of the rounded
+        lines.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The calculation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeePayroll"
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
+  /v1/orgs/{org_id}/me/payroll:
+    get:
+      operationId: getMyPayroll
+      summary: My pay — the user's own calculation for a month
+      description: >-
+        Every employee sees their own calculation, with no right needed. The
+        same lines as an employee's calculation.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The calculation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeePayroll"
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — the user has no employee in the organisation, or the
+            feature is not released
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -2061,6 +2331,22 @@ components:
       schema:
         type: string
         format: uuid
+    Month:
+      name: month
+      in: query
+      required: true
+      description: The calendar month
+      schema:
+        type: string
+        pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        example: "2026-11"
+    AbsenceId:
+      name: absence_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EmployeeId:
       name: employee_id
       in: path
@@ -2091,6 +2377,292 @@ components:
         type: string
         format: uuid
   schemas:
+    NewAbsence:
+      type: object
+      required: [kind, starts_on, ends_on]
+      properties:
+        kind:
+          type: string
+          enum: [paid_vacation, unpaid_vacation, sick_leave]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: The last day, inclusive
+    Absence:
+      type: object
+      required: [id, employee_id, kind, starts_on, ends_on]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [paid_vacation, unpaid_vacation, sick_leave]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        amount:
+          $ref: "#/components/schemas/Money"
+        calculated_amount:
+          $ref: "#/components/schemas/Money"
+        waiting:
+          type: boolean
+          description: >-
+            A sick leave still waiting for its amount; given only with
+            org.payroll.view, like the amounts
+    OrgPayroll:
+      type: object
+      description: >-
+        totals and warnings come only with org.payroll.view; a point's
+        working days, share and after-distribution figure too.
+      required: [month, points, employees]
+      properties:
+        month:
+          type: string
+          example: "2026-11"
+        totals:
+          $ref: "#/components/schemas/PayrollTotals"
+        points:
+          type: array
+          description: >-
+            First created first. In the organisation's view the points carrying
+            labour or working days in the month; in a point's view every point
+            where the user holds point.payroll.view
+          items:
+            $ref: "#/components/schemas/PayrollPoint"
+        employees:
+          type: array
+          description: By name
+          items:
+            $ref: "#/components/schemas/PayrollEmployee"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayrollWarning"
+    PayrollTotals:
+      type: object
+      required: [payroll, labour, shared]
+      properties:
+        payroll:
+          $ref: "#/components/schemas/Money"
+        labour:
+          $ref: "#/components/schemas/Money"
+        shared:
+          $ref: "#/components/schemas/Money"
+    PayrollPoint:
+      type: object
+      required: [point_id, name, shifts, salaries, absences, labour]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        shifts:
+          $ref: "#/components/schemas/Money"
+        salaries:
+          $ref: "#/components/schemas/Money"
+        absences:
+          $ref: "#/components/schemas/Money"
+        labour:
+          $ref: "#/components/schemas/Money"
+        working_days:
+          type: integer
+        share:
+          $ref: "#/components/schemas/Money"
+        after_distribution:
+          $ref: "#/components/schemas/Money"
+    PayrollEmployee:
+      type: object
+      required: [employee_id, name, salaries, shifts, absences, total]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        salaries:
+          $ref: "#/components/schemas/Money"
+        shifts:
+          $ref: "#/components/schemas/Money"
+        absences:
+          $ref: "#/components/schemas/Money"
+        total:
+          $ref: "#/components/schemas/Money"
+    PayrollWarning:
+      type: object
+      required: [kind, employee_id, name, absence_id, starts_on, ends_on]
+      properties:
+        kind:
+          type: string
+          enum: [sick_leave_waiting, vacation_differs]
+          description: >-
+            A sick leave waiting for its amount (it counts as zero), or a paid
+            vacation whose amount differs from its calculation
+        employee_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        absence_id:
+          type: string
+          format: uuid
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        amount:
+          $ref: "#/components/schemas/Money"
+        calculated_amount:
+          $ref: "#/components/schemas/Money"
+    EmployeePayroll:
+      type: object
+      required: [employee_id, name, month, salaries, shifts, absences, total]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        month:
+          type: string
+          example: "2026-11"
+        salaries:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalaryPayLine"
+        shifts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShiftsPayLine"
+        absences:
+          type: array
+          items:
+            $ref: "#/components/schemas/AbsencePayLine"
+        total:
+          $ref: "#/components/schemas/Money"
+        unpaid_shifts:
+          type: integer
+          description: >-
+            Shifts whose role has no hourly rate on their date; they pay
+            nothing until the role is put right
+    SalaryPayLine:
+      type: object
+      description: "salary × days / of = amount, for one row of a salaried role"
+      required: [role_id, role_name, salary, days, of, amount, charges]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+        salary:
+          $ref: "#/components/schemas/Money"
+        days:
+          type: integer
+          description: Schedule days the row is valid on, less absence days
+        of:
+          type: integer
+          description: Schedule days of the whole month by the row's schedule
+        amount:
+          $ref: "#/components/schemas/Money"
+        charges:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayCharge"
+    ShiftsPayLine:
+      type: object
+      description: The month's shifts at one point
+      required: [point_id, point_name, hours, amount, parts]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        hours:
+          type: string
+          description: Hours worked, to two decimals
+          example: "10.00"
+        amount:
+          $ref: "#/components/schemas/Money"
+        parts:
+          type: array
+          description: "hours × rate, by role and rate"
+          items:
+            $ref: "#/components/schemas/ShiftsPayPart"
+    ShiftsPayPart:
+      type: object
+      required: [role_id, role_name, rate, hours]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+        rate:
+          $ref: "#/components/schemas/Money"
+        hours:
+          type: string
+          example: "6.00"
+    AbsencePayLine:
+      type: object
+      description: An absence's share of the month, days of its days in all
+      required:
+        [absence_id, kind, starts_on, ends_on, days, of, amount, charges]
+      properties:
+        absence_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [paid_vacation, unpaid_vacation, sick_leave]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        absence_amount:
+          $ref: "#/components/schemas/Money"
+        calculated_amount:
+          $ref: "#/components/schemas/Money"
+        waiting:
+          type: boolean
+          description: A sick leave still waiting for its amount; it counts as zero
+        days:
+          type: integer
+        of:
+          type: integer
+        amount:
+          $ref: "#/components/schemas/Money"
+        charges:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayCharge"
+    PayCharge:
+      type: object
+      description: A part of a line carried by a point, or a shared cost when no point is given
+      required: [amount]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Money"
     AccessToken:
       type: object
       required: [access_token, token_type, expires_in]

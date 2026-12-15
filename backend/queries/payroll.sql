@@ -32,9 +32,30 @@ WHERE p.org_id = @org_id AND a.employee_id = @employee_id AND s.date BETWEEN @fi
 ORDER BY s.date, a.planned_from;
 
 -- name: PayrollAbsences :many
--- The employee's absences touching [@first, @last], amount as text (empty while waiting for one).
-SELECT a.id, a.starts_on, a.ends_on, COALESCE(a.amount::text, '')::text AS amount
+-- The employee's absences touching [@first, @last], amounts as text (empty while there is none).
+SELECT a.id, a.kind, a.starts_on, a.ends_on, COALESCE(a.amount::text, '')::text AS amount,
+       COALESCE(a.calculated_amount::text, '')::text AS calculated_amount
 FROM absences a
 JOIN employees e ON e.id = a.employee_id
 WHERE e.org_id = @org_id AND a.employee_id = @employee_id AND a.starts_on <= @last AND a.ends_on >= @first
 ORDER BY a.starts_on;
+
+-- name: PayrollEmployees :many
+-- The organisation's employees holding a role on some day of [@first, @last], by name.
+SELECT e.id, e.display_name
+FROM employees e
+WHERE e.org_id = @org_id
+  AND EXISTS (SELECT 1 FROM employee_roles er
+              WHERE er.employee_id = e.id AND er.starts_on <= @last
+                AND (er.ends_on IS NULL OR er.ends_on >= @first))
+ORDER BY LOWER(e.display_name), e.id;
+
+-- name: PayrollEmployee :one
+SELECT id, display_name FROM employees WHERE org_id = @org_id AND id = @id;
+
+-- name: PayrollPoints :many
+-- Every point of the organisation with its working period, first created first.
+SELECT id, name, opens_on, closes_on FROM points WHERE org_id = $1 ORDER BY created_at, id;
+
+-- name: PayrollRoleNames :many
+SELECT id, name FROM roles WHERE org_id = $1;

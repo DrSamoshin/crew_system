@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -59,4 +60,100 @@ func (s *Server) GetVacationBalance(w http.ResponseWriter, r *http.Request, orgI
 		writeJSON(w, http.StatusOK, api.VacationBalance{On: openapi_types.Date{Time: b.On}, Accrued: b.Accrued,
 			Used: int(b.Used), Balance: b.Balance, LeftAfter: b.LeftAfter})
 	}
+}
+
+func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, absences.ErrKind), errors.Is(err, absences.ErrDates):
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+	case errors.Is(err, absences.ErrNoRole), errors.Is(err, absences.ErrOverlap):
+		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+	default:
+		fail(w, r, err)
+	}
+}
+
+func absenceDraft(w http.ResponseWriter, r *http.Request) (absences.Draft, bool) {
+	var body api.NewAbsence
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		return absences.Draft{}, false
+	}
+	return absences.Draft{Kind: string(body.Kind), StartsOn: body.StartsOn.Time, EndsOn: body.EndsOn.Time}, true
+}
+
+// absenceOut is an absence as answered: the amounts only with org.payroll.view.
+// See docs/operations/staff/absence.md#three-kinds.
+func absenceOut(subject *access.Subject, a absences.Absence) api.Absence {
+	out := api.Absence{Id: a.ID.Bytes, EmployeeId: a.EmployeeID.Bytes, Kind: api.AbsenceKind(a.Kind),
+		StartsOn: openapi_types.Date{Time: a.StartsOn}, EndsOn: openapi_types.Date{Time: a.EndsOn}}
+	if _, err := subject.Can(access.OrgPayrollView, access.OrgResource{ID: subject.OrgID}); err != nil {
+		return out
+	}
+	if a.Amount != nil {
+		v := a.Amount.StringFixed(2)
+		out.Amount = &v
+	} else if a.Kind == absences.SickLeave {
+		waiting := true
+		out.Waiting = &waiting
+	}
+	if a.Calculated != nil {
+		v := a.Calculated.StringFixed(2)
+		out.CalculatedAmount = &v
+	}
+	return out
+}
+
+// CreateAbsence records an absence of the employee.
+func (s *Server) CreateAbsence(w http.ResponseWriter, r *http.Request, orgID api.OrgId, employeeID api.EmployeeId) {
+	subject := s.absencesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	d, ok := absenceDraft(w, r)
+	if !ok {
+		return
+	}
+	a, err := absences.Create(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true}, d,
+		s.orgs.Now())
+	if err != nil {
+		absenceFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, absenceOut(subject, a))
+}
+
+// ChangeAbsence gives an absence a kind and dates.
+func (s *Server) ChangeAbsence(w http.ResponseWriter, r *http.Request, orgID api.OrgId, employeeID api.EmployeeId,
+	absenceID api.AbsenceId) {
+	subject := s.absencesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	d, ok := absenceDraft(w, r)
+	if !ok {
+		return
+	}
+	a, err := absences.Change(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		pgtype.UUID{Bytes: absenceID, Valid: true}, d, s.orgs.Now())
+	if err != nil {
+		absenceFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, absenceOut(subject, a))
+}
+
+// DeleteAbsence removes an absence.
+func (s *Server) DeleteAbsence(w http.ResponseWriter, r *http.Request, orgID api.OrgId, employeeID api.EmployeeId,
+	absenceID api.AbsenceId) {
+	subject := s.absencesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if err := absences.Delete(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		pgtype.UUID{Bytes: absenceID, Valid: true}); err != nil {
+		absenceFailed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

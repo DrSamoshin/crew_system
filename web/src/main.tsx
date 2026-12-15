@@ -6,6 +6,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import "./index.css";
 import {
   ORGS,
+  PAYROLL,
   PLATFORM_ADMIN,
   POINTS,
   ROLES,
@@ -35,6 +36,7 @@ const router = createBrowserRouter(
     roles: ROLES,
     staff: STAFF,
     shifts: SHIFTS,
+    payroll: PAYROLL,
   }),
 );
 

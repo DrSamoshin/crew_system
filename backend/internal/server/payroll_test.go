@@ -32,6 +32,7 @@ func TestPayrollAnswers404WhileOff(t *testing.T) {
 	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
 	org := "/v1/orgs/" + payrollOrgID
 	for _, target := range []string{org + "/payroll?month=2026-02", org + "/me/payroll?month=2026-02",
+		org + "/payroll/export?month=2026-02",
 		org + "/staff/" + payrollVera + "/payroll?month=2026-02"} {
 		r := httptest.NewRequest(http.MethodGet, target, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -235,6 +236,35 @@ func TestPayrollOverHTTP(t *testing.T) {
 	var own api.EmployeePayroll
 	if code := get(ole, "/me/payroll?month=2026-02", &own); code != http.StatusOK || own.Total != "900.00" {
 		t.Errorf("Ivan's own pay: %d %+v", code, own)
+	}
+
+	if code := get(admin, "/payroll/export?month=2026-2", nil); code != http.StatusBadRequest {
+		t.Errorf("export of a month not YYYY-MM: %d, want 400", code)
+	}
+
+	// The table by employee as CSV, with org.payroll.view only.
+	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+"/payroll/export?month=2026-02", nil)
+	r.Header.Set("Authorization", "Bearer "+admin)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	want := "Name,Salaries,Shifts,Absences,Total\n" +
+		"Bo,0.00,0.00,0.00,0.00\n" +
+		"Ivan,900.00,0.00,0.00,900.00\n" +
+		"Mia,0.00,0.00,0.00,0.00\n" +
+		"Vera,0.00,80.00,90.00,170.00\n"
+	if rec.Code != http.StatusOK || rec.Body.String() != want ||
+		rec.Header().Get("Content-Type") != "text/csv; charset=utf-8" ||
+		rec.Header().Get("Content-Disposition") != `attachment; filename="payroll-2026-02.csv"` {
+		t.Errorf("export: %d %q %v", rec.Code, rec.Body.String(), rec.Header())
+	}
+	for _, bearer := range []string{mia, ole} {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+"/payroll/export?month=2026-02", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("export without org.payroll.view: %d, want 404", rec.Code)
+		}
 	}
 
 	// My pay needs no right; the administrator has no employee here.

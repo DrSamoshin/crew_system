@@ -1,8 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"encoding/csv"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -241,4 +244,49 @@ func calculationOut(c payroll.Calculation, names payroll.Names, year int, month 
 		out.UnpaidShifts = &n
 	}
 	return out, nil
+}
+
+// csvCell keeps a cell from being read as a formula by a spreadsheet: text starting with =, +, -,
+// @, a tab or a carriage return gets a leading apostrophe.
+func csvCell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+// ExportOrgPayroll writes the month's table by employee as CSV: name, salaries, shifts, absences,
+// total. Only the organisation's view is exported. See docs/web/payroll.md#the-organisations-view.
+func (s *Server) ExportOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	params api.ExportOrgPayrollParams) {
+	subject, year, month := s.payrollSubject(w, r, orgID, params.Month)
+	if subject == nil {
+		return
+	}
+	// Only the organisation's view is exported: OrgMonth would give a point's view to somebody
+	// holding point.payroll.view alone.
+	if _, err := subject.Can(access.OrgPayrollView, access.OrgResource{ID: subject.OrgID}); err != nil {
+		fail(w, r, err)
+		return
+	}
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	var b bytes.Buffer
+	out := csv.NewWriter(&b)
+	_ = out.Write([]string{"Name", "Salaries", "Shifts", "Absences", "Total"})
+	for _, e := range rep.Employees {
+		_ = out.Write([]string{csvCell(e.Name), fixed(e.Salaries), fixed(e.Shifts), fixed(e.Absences), fixed(e.Total)})
+	}
+	out.Flush()
+	if err := out.Error(); err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="payroll-%s.csv"`, monthText(year, month)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(b.Bytes())
 }

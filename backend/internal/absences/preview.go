@@ -1,0 +1,51 @@
+package absences
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// Preview is what an absence would meet before it is saved: the scheduled assignments of the
+// employee in its way, which Create would refuse it over, and a paid vacation's suggestion,
+// calculated as Create would; Calculated is nil for the other kinds and without org.payroll.view.
+type Preview struct {
+	InTheWay   []db.AssignmentsInTheWayRow
+	Calculated *decimal.Decimal
+}
+
+// GetPreview reads what an absence of the draft's kind and dates would meet, writing nothing. It
+// needs org.absences.edit, the right that adds one; the suggestion is given only with
+// org.payroll.view. An employee of another organisation is not found.
+// See docs/web/calendar.md#adding-an-absence.
+func GetPreview(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID,
+	d Draft) (Preview, error) {
+	if _, err := s.Can(access.OrgAbsencesEdit, access.OrgResource{ID: s.OrgID}); err != nil {
+		return Preview{}, err
+	}
+	if err := d.check(); err != nil {
+		return Preview{}, err
+	}
+	q := db.New(conn)
+	if err := employee(ctx, q, s, employeeID); err != nil {
+		return Preview{}, err
+	}
+	rows, err := inTheWay(ctx, q, s, employeeID, d)
+	if err != nil {
+		return Preview{}, err
+	}
+	out := Preview{InTheWay: rows}
+	// Without payroll.view no amount is shown. See docs/operations/staff/absence.md#three-kinds.
+	if _, denied := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID}); d.Kind != PaidVacation ||
+		denied != nil {
+		return out, nil
+	}
+	if out.Calculated, err = suggest(ctx, conn, s, employeeID, d, ""); err != nil {
+		return Preview{}, err
+	}
+	return out, nil
+}

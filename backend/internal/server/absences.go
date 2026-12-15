@@ -185,3 +185,30 @@ func (s *Server) SetAbsenceAmount(w http.ResponseWriter, r *http.Request, orgID 
 	}
 	writeJSON(w, http.StatusOK, absenceOut(subject, a))
 }
+
+// GetAbsencePreview reads what an absence would meet before it is saved: the scheduled assignments
+// in its way and, with org.payroll.view, a paid vacation's suggestion. It writes nothing.
+func (s *Server) GetAbsencePreview(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId, params api.GetAbsencePreviewParams) {
+	subject := s.absencesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	p, err := absences.GetPreview(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		absences.Draft{Kind: string(params.Kind), StartsOn: params.StartsOn.Time, EndsOn: params.EndsOn.Time})
+	if err != nil {
+		absenceFailed(w, r, err)
+		return
+	}
+	out := api.AbsencePreview{Assignments: make([]api.AbsenceInTheWay, 0, len(p.InTheWay))}
+	for _, a := range p.InTheWay {
+		out.Assignments = append(out.Assignments, api.AbsenceInTheWay{Id: a.ID.Bytes,
+			Date: openapi_types.Date{Time: a.Date.Time}, PointId: a.PointID.Bytes, PointName: a.PointName,
+			Timezone: a.Timezone, PlannedFrom: a.PlannedFrom.Time, PlannedTo: a.PlannedTo.Time})
+	}
+	if p.Calculated != nil {
+		v := p.Calculated.StringFixed(2)
+		out.CalculatedAmount = &v
+	}
+	writeJSON(w, http.StatusOK, out)
+}

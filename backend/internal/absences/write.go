@@ -166,13 +166,24 @@ func coveredBy(periods []period, first, last time.Time) bool {
 // scheduled refuses an absence over scheduled assignments of the employee, naming them; missed ones
 // do not block it. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
 func scheduled(ctx context.Context, q *db.Queries, s *access.Subject, employeeID pgtype.UUID, d Draft) error {
+	rows, err := inTheWay(ctx, q, s, employeeID, d)
+	if err != nil {
+		return err
+	}
+	return inway.Refuse(ErrScheduled, rows)
+}
+
+// inTheWay reads the scheduled assignments of the employee on the draft's days, which an absence is
+// refused over.
+func inTheWay(ctx context.Context, q *db.Queries, s *access.Subject, employeeID pgtype.UUID,
+	d Draft) ([]db.AssignmentsInTheWayRow, error) {
 	rows, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: s.OrgID, EmployeeID: employeeID,
 		Status: pgtype.Text{String: "scheduled", Valid: true}, First: pgtype.Date{Time: d.StartsOn, Valid: true},
 		Last: pgtype.Date{Time: d.EndsOn, Valid: true}})
 	if err != nil {
-		return fmt.Errorf("absences: read the assignments on its days: %w", err)
+		return nil, fmt.Errorf("absences: read the assignments on its days: %w", err)
 	}
-	return inway.Refuse(ErrScheduled, rows)
+	return rows, nil
 }
 
 // Uncovered returns the employee's absences ending after the day that some day of no longer lies
@@ -214,9 +225,9 @@ func employee(ctx context.Context, q *db.Queries, s *access.Subject, employeeID 
 }
 
 // suggest is a paid vacation's suggestion; except is the vacation's own id when it changes.
-func suggest(ctx context.Context, tx pgx.Tx, s *access.Subject, employeeID pgtype.UUID, d Draft,
+func suggest(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID, d Draft,
 	except string) (*decimal.Decimal, error) {
-	sg, err := payroll.SuggestVacation(ctx, tx, s.OrgID, employeeID, d.StartsOn, d.EndsOn, except)
+	sg, err := payroll.SuggestVacation(ctx, conn, s.OrgID, employeeID, d.StartsOn, d.EndsOn, except)
 	if err != nil {
 		return nil, err
 	}

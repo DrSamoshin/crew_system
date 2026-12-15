@@ -64,9 +64,10 @@ func (s *Server) GetVacationBalance(w http.ResponseWriter, r *http.Request, orgI
 
 func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, absences.ErrKind), errors.Is(err, absences.ErrDates):
+	case errors.Is(err, absences.ErrKind), errors.Is(err, absences.ErrDates), errors.Is(err, absences.ErrAmount):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
-	case errors.Is(err, absences.ErrNoRole), errors.Is(err, absences.ErrOverlap), errors.Is(err, absences.ErrScheduled):
+	case errors.Is(err, absences.ErrNoRole), errors.Is(err, absences.ErrOverlap), errors.Is(err, absences.ErrScheduled),
+		errors.Is(err, absences.ErrUnpaidAmount):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)
@@ -156,4 +157,25 @@ func (s *Server) DeleteAbsence(w http.ResponseWriter, r *http.Request, orgID api
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// SetAbsenceAmount sets what is paid for an absence, with org.payroll.edit.
+func (s *Server) SetAbsenceAmount(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId, absenceID api.AbsenceId) {
+	subject := s.absencesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.AbsenceAmount
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		return
+	}
+	a, err := absences.SetAmount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		pgtype.UUID{Bytes: absenceID, Valid: true}, body.Amount, s.orgs.Now())
+	if err != nil {
+		absenceFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, absenceOut(subject, a))
 }

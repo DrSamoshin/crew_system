@@ -16,6 +16,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
+	"github.com/DrSamoshin/crew_system/backend/internal/roles"
 )
 
 // The actions of the audit log.
@@ -414,4 +415,66 @@ func Delete(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 		change.Deleted("absences", id, fields(old))
 		return nil
 	})
+}
+
+// ActionAmount is the operationId of setting an absence's amount, recorded as its action.
+const ActionAmount = "setAbsenceAmount"
+
+// Errors of setting an amount: the server answers ErrAmount 400 and ErrUnpaidAmount 409.
+var (
+	// ErrAmount is returned for a malformed amount.
+	ErrAmount = errors.New("absences: an amount has up to 8 digits and 2 decimals")
+	// ErrUnpaidAmount is returned for an unpaid vacation, whose amount is always zero.
+	ErrUnpaidAmount = errors.New("absences: an unpaid vacation's amount is always zero")
+)
+
+// SetAmount sets what is paid for an absence: a sick leave's amount, entered by hand, or a paid
+// vacation's final amount, which may differ from the suggestion, kept beside it. It needs
+// org.payroll.edit: org.absences.edit writes only the kind and the dates. An unpaid vacation is
+// always zero. An amount entered equal to the suggestion reads as never changed by hand, and follows
+// the suggestion when the dates change. It is recorded.
+// See docs/operations/staff/absence.md#the-amount-of-paid-vacation.
+func SetAmount(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID, id pgtype.UUID,
+	amount string, now time.Time) (Absence, error) {
+	g, err := s.Can(access.OrgPayrollEdit, access.OrgResource{ID: s.OrgID})
+	if err != nil {
+		return Absence{}, err
+	}
+	// The format of every amount: the roles' pay and the API's Money.
+	well, ok := roles.Amount(amount)
+	if !ok {
+		return Absence{}, ErrAmount
+	}
+	value, err := decimal.NewFromString(well)
+	if err != nil {
+		return Absence{}, ErrAmount
+	}
+	op := audit.Operation{Action: ActionAmount, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		Request: map[string]any{"employee_id": employeeID, "absence_id": id, "amount": amount}}
+	var out Absence
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		old, err := load(ctx, q, s, employeeID, id)
+		if err != nil {
+			return err
+		}
+		if old.Kind == UnpaidVacation {
+			return ErrUnpaidAmount
+		}
+		out = old
+		out.Amount = &value
+		err = q.UpdateAbsence(ctx, db.UpdateAbsenceParams{ID: id, Kind: old.Kind,
+			StartsOn: pgtype.Date{Time: old.StartsOn, Valid: true}, EndsOn: pgtype.Date{Time: old.EndsOn, Valid: true},
+			CalculatedAmount: numeric(old.Calculated), Amount: numeric(out.Amount),
+			Now: pgtype.Timestamptz{Time: now, Valid: true}})
+		if err != nil {
+			return fmt.Errorf("absences: set the amount: %w", err)
+		}
+		change.Target("absences", id)
+		return change.Updated("absences", id, fields(old), fields(out))
+	})
+	if err != nil {
+		return Absence{}, err
+	}
+	return out, nil
 }

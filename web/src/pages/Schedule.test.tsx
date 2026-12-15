@@ -100,6 +100,11 @@ function week(pay: boolean) {
         ...(pay && { cost: "60.00" }),
       },
     ],
+    absences: [] as {
+      employee_id: string;
+      starts_on: string;
+      ends_on: string;
+    }[],
   };
 }
 
@@ -628,4 +633,39 @@ test("marked assignments are visible in the grid", async () => {
     "07:30–15:00 Barista · actual 08:00–15:00 · late",
   );
   expect(item.className).toContain("text-red-700");
+});
+
+test("an absence fills the employee's cell and blocks assigning there", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const away = week(false);
+  away.absences = [
+    { employee_id: "e2", starts_on: "2026-12-10", ends_on: "2026-12-15" },
+  ];
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: edit.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/points": [centre, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": away,
+  });
+
+  renderAt("/orgs/o1/points/p1/schedule?week=2026-12-14");
+
+  expect(
+    await screen.findByRole("button", { name: "Assign Anna on Wed 16 Dec" }),
+  ).toBeTruthy();
+  expect(screen.getAllByText("Absent")).toHaveLength(2);
+  expect(
+    screen.queryByRole("button", { name: "Assign Anna on Mon 14 Dec" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Assign Anna on Tue 15 Dec" }),
+  ).toBeNull();
+  // Somebody else is not absent.
+  expect(
+    screen.getByRole("button", { name: "Assign Boris on Tue 15 Dec" }),
+  ).toBeTruthy();
 });

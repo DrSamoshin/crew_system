@@ -122,7 +122,8 @@ func fields(status string, from, to *time.Time, late, leftEarly bool) audit.Fiel
 
 // RecordWhat records what happened on an assignment, replacing what was recorded: missed, or the
 // actual times with late and left early. It needs point.shifts.edit at the point and is allowed
-// only on the shift's day in the point's timezone or later. It is recorded in the audit log.
+// only on the shift's day in the point's timezone or later. Only a missed assignment may lie on a
+// day of the employee's absence. It is recorded in the audit log.
 // See docs/operations/staff/shifts.md#shift_assignments.
 func RecordWhat(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, id pgtype.UUID, rec Record,
 	now time.Time) (Recorded, error) {
@@ -171,6 +172,9 @@ func RecordWhat(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 		status := StatusScheduled
 		if rec.Missed {
 			status = StatusMissed
+		} else if err := absent(ctx, q, a.EmployeeID, a.Date.Time); err != nil {
+			// A missed assignment turned back to scheduled must not lie inside an absence.
+			return err
 		}
 		if err := q.RecordAssignment(ctx, db.RecordAssignmentParams{ID: id, ActualFrom: tsOrNull(rec.ActualFrom),
 			ActualTo: tsOrNull(rec.ActualTo), Status: status, Late: rec.Late, LeftEarly: rec.LeftEarly,

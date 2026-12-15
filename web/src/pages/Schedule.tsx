@@ -21,6 +21,19 @@ type WeekDay = components["schemas"]["WeekDay"];
 type WeekEmployee = components["schemas"]["WeekEmployee"];
 type WeekAssignment = components["schemas"]["WeekAssignment"];
 type ShiftRecord = components["schemas"]["ShiftRecord"];
+type WeekAbsence = components["schemas"]["WeekAbsence"];
+
+/** Whether an absence of the employee covers the day: it fills the cell and blocks it. */
+export function absentOn(
+  absences: WeekAbsence[],
+  employeeId: string,
+  date: string,
+): boolean {
+  return absences.some(
+    (a) =>
+      a.employee_id === employeeId && a.starts_on <= date && date <= a.ends_on,
+  );
+}
 
 // A right is `<level>.<feature>.<view|edit>`; `edit` lists its `view` too. See
 // docs/operations/access/rights-and-roles.md#rights.
@@ -532,6 +545,7 @@ function marked(a: WeekAssignment): boolean {
 /**
  * `/orgs/{org_id}/points/{point_id}/schedule`: a point's week as a grid. Columns are the seven
  * days with the hours in force and the shift's span; a closed day is shaded but can be assigned.
+ * An absence fills the employee's cell and blocks assigning there.
  * Amounts come only with payroll.view, which the server decides. Past weeks are editable. See
  * docs/web/schedule.md.
  */
@@ -669,58 +683,63 @@ export function Schedule() {
                   <th className="p-2 text-left align-top" scope="row">
                     {e.name}
                   </th>
-                  {data.days.map((d) => (
-                    <td
-                      key={d.date}
-                      className={`p-2 align-top ${d.hours === undefined ? "bg-gray-100" : ""}`}
-                    >
-                      <ul className="flex flex-col gap-1">
-                        {data.assignments
-                          .filter(
-                            (a) => a.employee_id === e.id && a.date === d.date,
-                          )
-                          .map((a) => (
-                            <li
-                              key={a.id}
-                              className={
-                                marked(a) ? "font-medium text-red-700" : ""
-                              }
-                            >
-                              {assignmentText(a, timezone)}
-                              {edit && a.date <= today && (
-                                <>
-                                  {" "}
-                                  <button
-                                    aria-label={`Record ${e.name} on ${dayLabel(d.date)}, ${a.role_name} ${clock(a.planned_from, timezone)}`}
-                                    className="text-gray-600 underline"
-                                    type="button"
-                                    onClick={() => {
-                                      setCell(undefined);
-                                      setRecording(a);
-                                    }}
-                                  >
-                                    Record
-                                  </button>
-                                </>
-                              )}
-                            </li>
-                          ))}
-                      </ul>
-                      {edit && (
-                        <button
-                          aria-label={`Assign ${e.name} on ${dayLabel(d.date)}`}
-                          className="text-gray-600 underline"
-                          type="button"
-                          onClick={() => {
-                            setRecording(undefined);
-                            setCell({ employee: e, day: d });
-                          }}
-                        >
-                          +
-                        </button>
-                      )}
-                    </td>
-                  ))}
+                  {data.days.map((d) => {
+                    const absent = absentOn(data.absences, e.id, d.date);
+                    return (
+                      <td
+                        key={d.date}
+                        className={`p-2 align-top ${absent ? "bg-amber-100" : d.hours === undefined ? "bg-gray-100" : ""}`}
+                      >
+                        {absent && <p className="font-medium">Absent</p>}
+                        <ul className="flex flex-col gap-1">
+                          {data.assignments
+                            .filter(
+                              (a) =>
+                                a.employee_id === e.id && a.date === d.date,
+                            )
+                            .map((a) => (
+                              <li
+                                key={a.id}
+                                className={
+                                  marked(a) ? "font-medium text-red-700" : ""
+                                }
+                              >
+                                {assignmentText(a, timezone)}
+                                {edit && a.date <= today && (
+                                  <>
+                                    {" "}
+                                    <button
+                                      aria-label={`Record ${e.name} on ${dayLabel(d.date)}, ${a.role_name} ${clock(a.planned_from, timezone)}`}
+                                      className="text-gray-600 underline"
+                                      type="button"
+                                      onClick={() => {
+                                        setCell(undefined);
+                                        setRecording(a);
+                                      }}
+                                    >
+                                      Record
+                                    </button>
+                                  </>
+                                )}
+                              </li>
+                            ))}
+                        </ul>
+                        {edit && !absent && (
+                          <button
+                            aria-label={`Assign ${e.name} on ${dayLabel(d.date)}`}
+                            className="text-gray-600 underline"
+                            type="button"
+                            onClick={() => {
+                              setRecording(undefined);
+                              setCell({ employee: e, day: d });
+                            }}
+                          >
+                            +
+                          </button>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

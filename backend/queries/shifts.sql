@@ -138,8 +138,8 @@ ORDER BY e.display_name, e.id, r.name, r.id;
 
 -- name: AssignmentsInTheWay :many
 -- The organisation's assignments dated from @first (to @last when given), narrowed to an employee,
--- a role and a point when given; with the point's name and timezone. A change they would no longer
--- be valid under is refused naming them.
+-- a role, a point and a status when given; with the point's name and timezone. A change they would
+-- no longer be valid under is refused naming them.
 SELECT a.id, a.role_id, s.date, p.id AS point_id, p.name AS point_name, p.timezone, a.planned_from,
        a.planned_to
 FROM shift_assignments a
@@ -149,5 +149,21 @@ WHERE p.org_id = @org_id
   AND (sqlc.narg(employee_id)::uuid IS NULL OR a.employee_id = sqlc.narg(employee_id)::uuid)
   AND (sqlc.narg(role_id)::uuid IS NULL OR a.role_id = sqlc.narg(role_id)::uuid)
   AND (sqlc.narg(point_id)::uuid IS NULL OR s.point_id = sqlc.narg(point_id)::uuid)
+  AND (sqlc.narg(status)::text IS NULL OR a.status = sqlc.narg(status)::text)
   AND s.date >= @first AND (sqlc.narg(last)::date IS NULL OR s.date <= sqlc.narg(last)::date)
 ORDER BY s.date, a.planned_from, a.id;
+
+-- name: AbsenceOnDay :one
+-- The employee's absence covering @day; a scheduled assignment may not lie inside one.
+SELECT id, starts_on, ends_on FROM absences
+WHERE employee_id = @employee_id AND starts_on <= @day AND ends_on >= @day
+LIMIT 1;
+
+-- name: WeekAbsences :many
+-- The absences of the organisation's employees that meet [@first, @last]: dates only, no kind and no
+-- amount.
+SELECT a.employee_id, a.starts_on, a.ends_on
+FROM absences a
+JOIN employees e ON e.id = a.employee_id
+WHERE e.org_id = @org_id AND a.starts_on <= @last AND a.ends_on >= @first
+ORDER BY a.employee_id, a.starts_on;

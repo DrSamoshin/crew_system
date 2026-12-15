@@ -14,6 +14,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 )
 
@@ -42,6 +43,9 @@ var (
 	ErrNoRole = errors.New("absences: the employee holds a valid role in the organisation on every day of an absence")
 	// ErrOverlap is returned when the absence meets another absence of the employee.
 	ErrOverlap = errors.New("absences: absences of one employee do not overlap")
+	// ErrScheduled is returned when scheduled assignments of the employee lie on the absence's
+	// days; they are named.
+	ErrScheduled = errors.New("absences: scheduled assignments of the employee lie on these days; remove them, or mark them missed once their day has come")
 )
 
 // Draft is what an absence is written with: a kind and its days, the first and the last inclusive.
@@ -114,9 +118,18 @@ func overlap(err error) bool {
 // covered says whether the employee holds a valid role in the organisation on every day of the
 // draft. See docs/operations/staff/absences.md#rules.
 func covered(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, d Draft) (bool, error) {
+	periods, err := periodsOf(ctx, q, employeeID)
+	if err != nil {
+		return false, err
+	}
+	return coveredBy(periods, d.StartsOn, d.EndsOn), nil
+}
+
+// periodsOf reads the periods of every role the employee was given, ordered by their start.
+func periodsOf(ctx context.Context, q *db.Queries, employeeID pgtype.UUID) ([]period, error) {
 	rows, err := q.EmployeeRolePeriods(ctx, employeeID)
 	if err != nil {
-		return false, fmt.Errorf("absences: read the roles: %w", err)
+		return nil, fmt.Errorf("absences: read the roles: %w", err)
 	}
 	periods := make([]period, 0, len(rows))
 	for _, r := range rows {
@@ -126,7 +139,7 @@ func covered(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, d Draft
 		}
 		periods = append(periods, p)
 	}
-	return coveredBy(periods, d.StartsOn, d.EndsOn), nil
+	return periods, nil
 }
 
 // coveredBy says whether the periods, ordered by their start, cover every day from first to last.
@@ -147,6 +160,44 @@ func coveredBy(periods []period, first, last time.Time) bool {
 		}
 	}
 	return false
+}
+
+// scheduled refuses an absence over scheduled assignments of the employee, naming them; missed ones
+// do not block it. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
+func scheduled(ctx context.Context, q *db.Queries, s *access.Subject, employeeID pgtype.UUID, d Draft) error {
+	rows, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: s.OrgID, EmployeeID: employeeID,
+		Status: pgtype.Text{String: "scheduled", Valid: true}, First: pgtype.Date{Time: d.StartsOn, Valid: true},
+		Last: pgtype.Date{Time: d.EndsOn, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("absences: read the assignments on its days: %w", err)
+	}
+	return inway.Refuse(ErrScheduled, rows)
+}
+
+// Uncovered returns the employee's absences ending after the day that some day of no longer lies
+// within a valid role, as the roles now stand: ending a role or dismissing is refused while there
+// are any. See docs/operations/access/memberships.md#employee_roles.
+func Uncovered(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, after time.Time) ([]db.AbsencesEndingAfterRow,
+	error) {
+	rows, err := q.AbsencesEndingAfter(ctx, db.AbsencesEndingAfterParams{EmployeeID: employeeID,
+		Day: pgtype.Date{Time: after, Valid: true}})
+	if err != nil {
+		return nil, fmt.Errorf("absences: read the absences after the day: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	periods, err := periodsOf(ctx, q, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	var out []db.AbsencesEndingAfterRow
+	for _, r := range rows {
+		if !coveredBy(periods, r.StartsOn.Time, r.EndsOn.Time) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 // employee finds the employee in the organisation of the subject.
@@ -174,7 +225,8 @@ func suggest(ctx context.Context, tx pgx.Tx, s *access.Subject, employeeID pgtyp
 // Create records an absence of the employee. It needs org.absences.edit. A paid vacation is saved
 // with the system's suggestion as both its calculated amount and its amount, an unpaid one with
 // zero, a sick leave with no amount yet. Refused unless the employee holds a valid role in the
-// organisation on every day, and when it overlaps another of their absences. It is recorded.
+// organisation on every day, when it overlaps another of their absences, and over their scheduled
+// assignments, which are named; missed ones do not block it. It is recorded.
 // See docs/operations/staff/absence.md#three-kinds.
 func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID, d Draft,
 	now time.Time) (Absence, error) {
@@ -200,6 +252,9 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 		}
 		if !ok {
 			return ErrNoRole
+		}
+		if err := scheduled(ctx, q, s, employeeID, d); err != nil {
+			return err
 		}
 		switch d.Kind {
 		case PaidVacation:
@@ -310,6 +365,9 @@ func Change(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 		}
 		if !ok {
 			return ErrNoRole
+		}
+		if err := scheduled(ctx, q, s, employeeID, d); err != nil {
+			return err
 		}
 		out = Absence{ID: id, EmployeeID: employeeID, Draft: d}
 		if out.Calculated, out.Amount, err = amounts(ctx, tx, s, old, d); err != nil {

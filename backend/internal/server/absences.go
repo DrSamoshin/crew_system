@@ -66,7 +66,7 @@ func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, absences.ErrKind), errors.Is(err, absences.ErrDates):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
-	case errors.Is(err, absences.ErrNoRole), errors.Is(err, absences.ErrOverlap):
+	case errors.Is(err, absences.ErrNoRole), errors.Is(err, absences.ErrOverlap), errors.Is(err, absences.ErrScheduled):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)

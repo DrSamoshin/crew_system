@@ -38,7 +38,7 @@ func shiftFailed(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, shifts.ErrMonday):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
 	case errors.Is(err, shifts.ErrClosed), errors.Is(err, shifts.ErrOverlap), errors.Is(err, shifts.ErrSalaryHours),
-		errors.Is(err, shifts.ErrStarted), errors.Is(err, shifts.ErrNotYet):
+		errors.Is(err, shifts.ErrStarted), errors.Is(err, shifts.ErrNotYet), errors.Is(err, shifts.ErrAbsence):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)
@@ -144,7 +144,16 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		return &v
 	}
 	out := api.PointWeek{Days: make([]api.WeekDay, 0, 7), Employees: make([]api.WeekEmployee, 0, len(week.Employees)),
-		Assignments: make([]api.WeekAssignment, 0, len(week.Assignments))}
+		Assignments: make([]api.WeekAssignment, 0, len(week.Assignments)),
+		Absences:    make([]api.WeekAbsence, 0, len(week.Absences))}
+	// Absences are shown only while the absences feature is on.
+	for _, a := range week.Absences {
+		if !s.absences {
+			break
+		}
+		out.Absences = append(out.Absences, api.WeekAbsence{EmployeeId: a.EmployeeID.Bytes,
+			StartsOn: openapi_types.Date{Time: a.StartsOn}, EndsOn: openapi_types.Date{Time: a.EndsOn}})
+	}
 	for _, d := range week.Days {
 		day := api.WeekDay{Date: openapi_types.Date{Time: d.Date}, Total: money(d.Total)}
 		if d.Hours != nil {

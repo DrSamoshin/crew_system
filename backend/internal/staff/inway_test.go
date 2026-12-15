@@ -127,3 +127,41 @@ func TestAnotherRolesSalaryHoursMayNotMeetTheAssignment(t *testing.T) {
 		t.Errorf("another role's salary hours: %v, want the Barista shift named", err)
 	}
 }
+
+// annaAway records an unpaid vacation of Anna on 21–22 December.
+func annaAway(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO absences (id, employee_id, kind, starts_on, ends_on,
+		amount, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), '`+anna+`', 'unpaid_vacation', '2026-12-21', '2026-12-22', 0, '`+uEdit+`', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const away = "absence 2026-12-21–2026-12-22"
+
+func TestEndingARoleIsRefusedWhileAbsencesLieAfterTheLastValidRole(t *testing.T) {
+	pool := changeFixture(t)
+	annaAway(t, pool)
+	ctx := context.Background()
+	row, _, _ := rowOf(t, pool, anna, date(2026, 1, 1))
+	_, err := EndRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), row, date(2026, 12, 21), now)
+	if !errors.Is(err, ErrAbsences) || !strings.HasSuffix(err.Error(), away) {
+		t.Errorf("ending inside the absence: %v, want it named", err)
+	}
+	if _, err := EndRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), row, date(2026, 12, 22), now); err != nil {
+		t.Errorf("ending on its last day: %v", err)
+	}
+}
+
+func TestDismissingIsRefusedWhileAbsencesLieAfter(t *testing.T) {
+	pool := changeFixture(t)
+	annaAway(t, pool)
+	ctx := context.Background()
+	if err := Dismiss(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), date(2026, 12, 20), now); !errors.Is(err, ErrAbsences) {
+		t.Errorf("dismissing before the absence: %v, want %v", err, ErrAbsences)
+	}
+	if err := Dismiss(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), date(2026, 12, 22), now); err != nil {
+		t.Errorf("dismissing on its last day: %v", err)
+	}
+}

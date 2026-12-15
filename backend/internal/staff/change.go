@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
@@ -38,6 +39,9 @@ var (
 	// ErrChangeScheduled is returned when a change from a date would leave a later assignment
 	// without an hourly rate, its point or clear of the salary hours; they are named.
 	ErrChangeScheduled = errors.New("staff: after the change later assignments need an hourly rate, their point and no salary hours at their time; remove or move them first")
+	// ErrAbsences is returned when ending a role or dismissing would leave absences of the employee
+	// on days with no valid role; they are named.
+	ErrAbsences = errors.New("staff: absences lie after the last valid role; remove or move them first")
 	// ErrLastOwner is returned when no employee with a linked user would hold Owner any longer.
 	ErrLastOwner = errors.New("staff: an organisation always keeps an employee holding Owner with a user linked")
 )
@@ -67,6 +71,17 @@ func scheduledAfter(ctx context.Context, q *db.Queries, orgID, employeeID, roleI
 		return fmt.Errorf("staff: read the assignments after the end: %w", err)
 	}
 	return inway.Refuse(ErrScheduled, rows)
+}
+
+// absencesKept refuses an end on a day that leaves absences of the employee after it on days no
+// valid role covers any longer, naming them. Read after the rows are written, in the same
+// transaction. See docs/operations/access/memberships.md#employee_roles.
+func absencesKept(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, on time.Time) error {
+	rows, err := absences.Uncovered(ctx, q, employeeID, on)
+	if err != nil {
+		return err
+	}
+	return inway.RefuseAbsences(ErrAbsences, rows)
 }
 
 // salaryMeets says whether a schedule's hours on the day, or the day before's past midnight,
@@ -438,6 +453,9 @@ func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			if err := endRow(ctx, q, change, h, endsOn, now); err != nil {
 				return err
 			}
+			if err := absencesKept(ctx, q, employeeID, endsOn); err != nil {
+				return err
+			}
 			if err := w.keepsOwner(ctx, q, h.IsOwner, now); err != nil {
 				return err
 			}
@@ -497,6 +515,9 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			// every role's rights are, so a writer without them learns nothing; the transaction
 			// rolls the writes back.
 			if err := scheduledAfter(ctx, q, s.OrgID, employeeID, pgtype.UUID{}, on, pgtype.Date{}); err != nil {
+				return err
+			}
+			if err := absencesKept(ctx, q, employeeID, on); err != nil {
 				return err
 			}
 			return w.keepsOwner(ctx, q, endedOwner, now)

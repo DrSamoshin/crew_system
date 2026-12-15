@@ -20,6 +20,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 	"github.com/DrSamoshin/crew_system/backend/internal/points"
 )
 
@@ -43,6 +44,9 @@ var (
 	ErrOverlap = errors.New("shifts: the employee already works at that time")
 	// ErrSalaryHours is returned when the time meets the hours of the employee's salary schedule.
 	ErrSalaryHours = errors.New("shifts: the time meets the employee's salary hours")
+	// ErrAbsence is returned for a scheduled assignment on a day of the employee's absence; the
+	// absence is named.
+	ErrAbsence = errors.New("shifts: the employee is absent that day; only a missed assignment may lie inside an absence")
 	// ErrStarted is returned when cancelling an assignment that has started: what happened is
 	// recorded instead.
 	ErrStarted = errors.New("shifts: only an assignment that has not started is cancelled")
@@ -199,6 +203,19 @@ func clash(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day, star
 	return nil
 }
 
+// absent refuses a scheduled assignment on a day of the employee's absence, naming the absence; a
+// missed one may lie inside it. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
+func absent(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day time.Time) error {
+	a, err := q.AbsenceOnDay(ctx, db.AbsenceOnDayParams{EmployeeID: employeeID, Day: pgtype.Date{Time: day, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("shifts: find an absence on the day: %w", err)
+	}
+	return fmt.Errorf("%w: %s", ErrAbsence, inway.Absence(a.StartsOn.Time, a.EndsOn.Time))
+}
+
 func overlap(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "23P01"
@@ -206,7 +223,8 @@ func overlap(err error) bool {
 
 // Assign puts an employee on a point's day. It needs point.shifts.edit at the point. The shift is
 // created with its first assignment and its time recalculated in the same transaction. Refused on
-// or after the point's closing date; allowed before it opens and outside its hours. It is recorded.
+// or after the point's closing date and on a day of the employee's absence; allowed before the
+// point opens and outside its hours. It is recorded.
 func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, day time.Time,
 	r Request, now time.Time) (Assignment, error) {
 	g, err := s.Can(access.PointShiftsEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
@@ -245,6 +263,9 @@ func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		}
 		if !in {
 			return access.ErrNotFound
+		}
+		if err := absent(ctx, q, r.EmployeeID, day); err != nil {
+			return err
 		}
 		rows, err := q.EmployeeRolesOnDay(ctx, db.EmployeeRolesOnDayParams{PointID: pointID, OrgID: s.OrgID,
 			EmployeeID: r.EmployeeID, Day: pgtype.Date{Time: day, Valid: true}})

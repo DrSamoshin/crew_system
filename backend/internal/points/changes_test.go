@@ -196,8 +196,10 @@ func TestClosingAPoint(t *testing.T) {
 		!strings.Contains(err.Error(), "on 2026-12-20") {
 		t.Errorf("a shift on the closing date: error %v, want it named", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM shift_assignments; DELETE FROM shifts`); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{`DELETE FROM shift_assignments`, `DELETE FROM shifts`} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now)
 	if err != nil {

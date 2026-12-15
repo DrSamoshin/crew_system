@@ -6,6 +6,7 @@ import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
 import { Orgs } from "./pages/Orgs";
 import { EmployeePay, MineNav, MyPay } from "./pages/Pay";
+import { Payroll } from "./pages/Payroll";
 import { Platform } from "./pages/Platform";
 import { PointCard, Points } from "./pages/Points";
 import { Settings } from "./pages/Settings";
@@ -71,6 +72,7 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.payroll
             ? [
+                { path: "payroll", element: <Payroll /> },
                 { path: "me/payroll", element: <MyPay /> },
                 // Until the calendar (#164) builds My calendar, Mine opens on its two tabs, so
                 // My pay is reached from the menu.

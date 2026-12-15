@@ -15,7 +15,7 @@ export function thisMonth(now = new Date()): string {
 }
 
 /** The month asked for in the address, or this month. */
-function useMonth(): [string, (month: string) => void] {
+export function useMonth(): [string, (month: string) => void] {
   const [search, setSearch] = useSearchParams();
   const asked = search.get("month");
   const month =

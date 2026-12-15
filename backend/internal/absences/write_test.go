@@ -1,6 +1,7 @@
 package absences
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -43,7 +44,7 @@ func TestADraftHasAKindAndOrderedDays(t *testing.T) {
 		{Draft{Kind: SickLeave, StartsOn: d(7, 6), EndsOn: d(7, 5)}, ErrDates},
 		{Draft{Kind: SickLeave, StartsOn: d(7, 6)}, ErrDates},
 	} {
-		if err := c.d.check(); err != c.want {
+		if err := c.d.check(); !errors.Is(err, c.want) {
 			t.Errorf("check(%+v) = %v, want %v", c.d, err, c.want)
 		}
 	}

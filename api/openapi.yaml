@@ -1191,6 +1191,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/schedule/points:
+    get:
+      operationId: listSchedulePoints
+      summary: The points whose schedule the user may see
+      description: >-
+        Every point where the user holds shifts — through a role at the point,
+        an organisation role or a platform role — with no points.view needed:
+        each with its name, timezone and the hours in force on its own today,
+        nothing else of it. Closed points are included. By name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SchedulePoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, or the feature is not released
   /v1/orgs/{org_id}/points/{point_id}/schedule:
     get:
       operationId: getPointWeek
@@ -3548,8 +3574,14 @@ components:
           format: date-time
     PointWeek:
       type: object
-      required: [days, employees, assignments, absences]
+      required: [name, timezone, days, employees, assignments, absences]
       properties:
+        name:
+          type: string
+          description: The point's
+        timezone:
+          type: string
+          description: The point's, on whose clock the week, its days and every time are shown
         days:
           type: array
           description: Monday to Sunday
@@ -3572,6 +3604,20 @@ components:
             the employee's cells on its days
           items:
             $ref: "#/components/schemas/WeekAbsence"
+    SchedulePoint:
+      type: object
+      description: A point whose schedule the user may see, and nothing else of it
+      required: [id, name, timezone, hours]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timezone:
+          type: string
+        hours:
+          $ref: "#/components/schemas/WeekHours"
     WeekAbsence:
       type: object
       description: An absence's days only, with no kind and no amount

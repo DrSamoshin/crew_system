@@ -12,10 +12,10 @@ import type { components } from "../api/schema";
 import { client } from "../lib/client";
 import { browserTimezone, todayIn } from "../lib/hours";
 import { useAccess } from "../lib/queries";
-import { input, message, primary, refused, usePoints } from "./Staff";
+import { input, message, primary, refused } from "./Staff";
 
 type MyAccess = components["schemas"]["MyAccess"];
-type Point = components["schemas"]["Point"];
+type SchedulePoint = components["schemas"]["SchedulePoint"];
 type PointWeek = components["schemas"]["PointWeek"];
 type WeekDay = components["schemas"]["WeekDay"];
 type WeekEmployee = components["schemas"]["WeekEmployee"];
@@ -51,9 +51,22 @@ function holds(rights: string[], feature: string, edit = false): boolean {
   });
 }
 
-/** The points whose schedule the person may see: where they hold `shifts`. */
-function schedulePoints(access: MyAccess, points: Point[]): Point[] {
-  return points.filter((p) => holds(rightsAt(access, p.id), "shifts"));
+/**
+ * The points whose schedule the person may see: every point where they hold `shifts`, through a
+ * role at the point or an organisation role, with its name, hours and timezone — no points.view
+ * needed. See docs/web/schedule.md#a-points-schedule.
+ */
+function useSchedulePoints(orgId: string) {
+  return useQuery({
+    queryKey: ["orgs", orgId, "schedule", "points"],
+    queryFn: async (): Promise<SchedulePoint[]> => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/schedule/points",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
 }
 
 /** `YYYY-MM-DD` moved by whole days. */
@@ -165,16 +178,15 @@ function scheduleAddress(orgId: string, pointId: string): string {
  */
 export function ChooseSchedule() {
   const { orgId = "" } = useParams();
-  const access = useAccess(orgId);
-  const points = usePoints(orgId, true);
+  const points = useSchedulePoints(orgId);
 
-  if (access.isError || points.isError) {
+  if (points.isError) {
     return <p>The schedule is not available.</p>;
   }
-  if (access.data === undefined || points.data === undefined) {
+  if (points.data === undefined) {
     return <p>Loading…</p>;
   }
-  const choice = schedulePoints(access.data, points.data);
+  const choice = points.data;
   const only = choice.length === 1 ? choice[0] : undefined;
   if (only !== undefined) {
     return <Navigate replace to={scheduleAddress(orgId, only.id)} />;
@@ -196,9 +208,15 @@ export function ChooseSchedule() {
   );
 }
 
-function useWeek(orgId: string, pointId: string, week: string) {
+function useWeek(
+  orgId: string,
+  pointId: string,
+  week: string,
+  enabled: boolean,
+) {
   return useQuery({
     queryKey: ["orgs", orgId, "points", pointId, "schedule", week],
+    enabled,
     queryFn: async (): Promise<PointWeek> => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/points/{point_id}/schedule",
@@ -554,8 +572,9 @@ export function Schedule() {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const access = useAccess(orgId);
-  const points = usePoints(orgId, true);
+  const points = useSchedulePoints(orgId);
   const point = points.data?.find((p) => p.id === pointId);
+  // Every time is on the point's clock, never the browser's: "this week" waits for the point.
   const timezone = point?.timezone ?? browserTimezone();
   const thisWeek = mondayOf(todayIn(timezone));
   const asked = search.get("week");
@@ -563,7 +582,7 @@ export function Schedule() {
     asked !== null && /^\d{4}-\d{2}-\d{2}$/.test(asked)
       ? mondayOf(asked)
       : thisWeek;
-  const grid = useWeek(orgId, pointId, week);
+  const grid = useWeek(orgId, pointId, week, points.data !== undefined);
   const [cell, setCell] = useState<Cell | undefined>();
   const [recording, setRecording] = useState<WeekAssignment | undefined>();
   const today = todayIn(timezone);
@@ -571,10 +590,7 @@ export function Schedule() {
   const rights =
     access.data === undefined ? [] : rightsAt(access.data, pointId);
   const edit = holds(rights, "shifts", true);
-  const choice =
-    access.data === undefined || points.data === undefined
-      ? []
-      : schedulePoints(access.data, points.data);
+  const choice = points.data ?? [];
 
   function goTo(monday: string) {
     setCell(undefined);
@@ -588,7 +604,9 @@ export function Schedule() {
   return (
     <div className="flex flex-col gap-3">
       <h1 className="text-xl font-semibold">
-        Schedule{point !== undefined && ` — ${point.name}`}
+        Schedule
+        {(grid.data?.name ?? point?.name) !== undefined &&
+          ` — ${grid.data?.name ?? point?.name}`}
       </h1>
       {choice.length > 1 && (
         <label className="flex items-center gap-2 text-sm">
@@ -639,8 +657,9 @@ export function Schedule() {
         )}
       </div>
 
+      {points.isError && <p role="alert">{message(points.error)}</p>}
       {grid.isError && <p role="alert">{message(grid.error)}</p>}
-      {grid.isPending && <p>Loading…</p>}
+      {grid.isPending && !points.isError && <p>Loading…</p>}
       {data !== undefined && (
         <div className="overflow-x-auto">
           <table className="min-w-full border-collapse text-sm">

@@ -12,6 +12,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/points"
 	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 )
 
@@ -123,6 +124,25 @@ func (s *Server) RecordShiftAssignment(w http.ResponseWriter, r *http.Request, o
 		LeftEarly: a.LeftEarly, Minutes: int(a.Worked() / time.Minute)})
 }
 
+// ListSchedulePoints lists the points where the user holds shifts.
+func (s *Server) ListSchedulePoints(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.shiftsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	list, err := points.WithShifts(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.SchedulePoint, 0, len(list))
+	for _, p := range list {
+		out = append(out, api.SchedulePoint{Id: p.ID.Bytes, Name: p.Name, Timezone: p.Timezone,
+			Hours: hoursToAPI(p.Hours)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // GetPointWeek reads a point's week as the schedule grid shows it.
 func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	params api.GetPointWeekParams) {
@@ -143,7 +163,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		v := d.StringFixed(2)
 		return &v
 	}
-	out := api.PointWeek{Days: make([]api.WeekDay, 0, 7), Employees: make([]api.WeekEmployee, 0, len(week.Employees)),
+	out := api.PointWeek{Name: week.PointName, Timezone: week.Timezone, Days: make([]api.WeekDay, 0, 7), Employees: make([]api.WeekEmployee, 0, len(week.Employees)),
 		Assignments: make([]api.WeekAssignment, 0, len(week.Assignments)),
 		Absences:    make([]api.WeekAbsence, 0, len(week.Absences))}
 	// Absences are shown only while the absences feature is on.

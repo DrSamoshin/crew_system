@@ -1566,7 +1566,13 @@ paths:
         employee's roles valid in the month reaches (an organisation role
         reaches every point). Every line with what it is calculated from and
         the points it is charged to; the total is the sum of the rounded
-        lines.
+        lines. With the payroll_parts feature, point.payroll.view without
+        org.payroll.view gives only the part charged to the points where it
+        is held: the lines charged to them, a divided line with only their
+        share (divided), a total of that part, and charged_elsewhere; an
+        employee with no pay charged to those points in the month is not
+        found, an organisation role whose salary is wholly a shared cost
+        included.
       security:
         - bearer: []
       parameters:
@@ -1590,7 +1596,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such employee in the organisation, no right, or the
+            Not found — no such employee in the organisation, no right, no
+            pay charged to the reader's points (payroll_parts), or the
             feature is not released
   /v1/orgs/{org_id}/me/payroll:
     get:
@@ -2961,11 +2968,22 @@ components:
           type: integer
           description: >-
             Shifts whose role has no hourly rate on their date; they pay
-            nothing until the role is put right
+            nothing until the role is put right. In a point-level reader's
+            part, those at the reader's points only
+        charged_elsewhere:
+          type: boolean
+          description: >-
+            Given only in a point-level reader's part (payroll_parts): whether
+            the employee has pay charged outside the reader's points in the
+            month, at another point or as a shared cost; never its amount
     SalaryPayLine:
       type: object
-      description: "salary × days / of = amount, for one row of a salaried role"
-      required: [role_id, role_name, salary, days, of, amount, charges]
+      description: >-
+        salary × days / of = amount, for one row of a salaried role. In a
+        point-level reader's part a divided line has divided true, amount and
+        charges are only the share charged to the reader's points, and salary
+        is left out
+      required: [role_id, role_name, days, of, amount, charges]
       properties:
         role_id:
           type: string
@@ -2986,6 +3004,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PayCharge"
+        divided:
+          type: boolean
+          description: >-
+            Given only in a point-level reader's part: the line is divided and
+            only the share charged to the reader's points is given
     ShiftsPayLine:
       type: object
       description: The month's shifts at one point
@@ -3023,7 +3046,11 @@ components:
           example: "6.00"
     AbsencePayLine:
       type: object
-      description: An absence's share of the month, days of its days in all
+      description: >-
+        An absence's share of the month, days of its days in all. In a
+        point-level reader's part a divided line has divided true, amount and
+        charges are only the share charged to the reader's points, and
+        absence_amount and calculated_amount are left out
       required:
         [absence_id, kind, starts_on, ends_on, days, of, amount, charges]
       properties:
@@ -3056,6 +3083,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PayCharge"
+        divided:
+          type: boolean
+          description: >-
+            Given only in a point-level reader's part: the line is divided and
+            only the share charged to the reader's points is given
     PayCharge:
       type: object
       description: A part of a line carried by a point, or a shared cost when no point is given

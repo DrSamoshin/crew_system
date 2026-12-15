@@ -47,3 +47,9 @@ FROM events e
 JOIN event_participants ep ON ep.event_id = e.id
 WHERE ep.employee_id = @employee_id AND e.org_id = @org_id AND e.starts_at < @window_to AND e.ends_at > @window_from
 ORDER BY e.starts_at, e.id;
+
+-- name: CalendarEventParticipants :many
+-- The participants of the events, for those who may change them.
+SELECT event_id, employee_id FROM event_participants
+WHERE event_id = ANY(@event_ids::uuid[])
+ORDER BY event_id, employee_id;

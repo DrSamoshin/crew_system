@@ -383,6 +383,62 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/absences/preview:
+    get:
+      operationId: getAbsencePreview
+      summary: What an absence would meet before it is saved
+      description: >-
+        Needs org.absences.edit, the right that adds an absence; writes
+        nothing. For a kind and dates, calendar days from the first to the
+        last inclusive: the scheduled assignments of the employee on those
+        days, which createAbsence would refuse it over (missed ones do not
+        block it), and, for a paid vacation, the suggested amount calculated
+        as createAbsence would — only with org.payroll.view.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - name: kind
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [paid_vacation, unpaid_vacation, sick_leave]
+        - name: starts_on
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: ends_on
+          in: query
+          required: true
+          description: The last day, inclusive
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: What the absence would meet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AbsencePreview"
+        "400":
+          description: >-
+            The request could not be read (a day missing or malformed), the
+            kind is unknown, or the last day is before the first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}/absences/{absence_id}:
     put:
       operationId: changeAbsence
@@ -1191,6 +1247,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/schedule/points:
+    get:
+      operationId: listSchedulePoints
+      summary: The points whose schedule the user may see
+      description: >-
+        Every point where the user holds shifts — through a role at the point,
+        an organisation role or a platform role — with no points.view needed:
+        each with its name, timezone and the hours in force on its own today,
+        nothing else of it. Closed points are included. By name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SchedulePoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, or the feature is not released
   /v1/orgs/{org_id}/points/{point_id}/schedule:
     get:
       operationId: getPointWeek
@@ -2637,6 +2719,14 @@ components:
       type: object
       required: [id, name, starts_at, ends_at]
       properties:
+        participants:
+          type: array
+          description: >-
+            The employees taking part, given only with org.events.edit, which
+            changes the event from any participant's calendar
+          items:
+            type: string
+            format: uuid
         id:
           type: string
           format: uuid
@@ -2656,6 +2746,48 @@ components:
       properties:
         amount:
           $ref: "#/components/schemas/Money"
+    AbsencePreview:
+      type: object
+      description: >-
+        calculated_amount is a paid vacation's suggested amount, given only for
+        a paid vacation and with org.payroll.view.
+      required: [assignments]
+      properties:
+        assignments:
+          type: array
+          description: >-
+            The scheduled assignments of the employee on the absence's days,
+            by date and planned start; it cannot be saved while there are any
+          items:
+            $ref: "#/components/schemas/AbsenceInTheWay"
+        calculated_amount:
+          $ref: "#/components/schemas/Money"
+    AbsenceInTheWay:
+      type: object
+      required:
+        [id, date, point_id, point_name, timezone, planned_from, planned_to]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The assignment
+        date:
+          type: string
+          format: date
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        timezone:
+          type: string
+          description: The point's, which the times are shown in
+        planned_from:
+          type: string
+          format: date-time
+        planned_to:
+          type: string
+          format: date-time
     Absence:
       type: object
       required: [id, employee_id, kind, starts_on, ends_on]
@@ -3540,8 +3672,14 @@ components:
           format: date-time
     PointWeek:
       type: object
-      required: [days, employees, assignments, absences]
+      required: [name, timezone, days, employees, assignments, absences]
       properties:
+        name:
+          type: string
+          description: The point's
+        timezone:
+          type: string
+          description: The point's, on whose clock the week, its days and every time are shown
         days:
           type: array
           description: Monday to Sunday
@@ -3564,6 +3702,20 @@ components:
             the employee's cells on its days
           items:
             $ref: "#/components/schemas/WeekAbsence"
+    SchedulePoint:
+      type: object
+      description: A point whose schedule the user may see, and nothing else of it
+      required: [id, name, timezone, hours]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timezone:
+          type: string
+        hours:
+          $ref: "#/components/schemas/WeekHours"
     WeekAbsence:
       type: object
       description: An absence's days only, with no kind and no amount

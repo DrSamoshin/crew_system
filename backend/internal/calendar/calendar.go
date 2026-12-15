@@ -80,13 +80,16 @@ func (p pay) at(pointID pgtype.UUID) bool {
 	return err == nil || p.org()
 }
 
-// Event is an event the employee takes part in.
+// Event is an event the employee takes part in. Participants are given only to a reader holding
+// org.events.edit, who changes the event from any participant's calendar with all of them; nil
+// otherwise. See docs/web/calendar.md#adding-an-event.
 type Event struct {
-	ID       pgtype.UUID
-	Name     string
-	StartsAt time.Time
-	EndsAt   time.Time
-	Address  string
+	ID           pgtype.UUID
+	Name         string
+	StartsAt     time.Time
+	EndsAt       time.Time
+	Address      string
+	Participants []pgtype.UUID
 }
 
 // Month is an employee's calendar for a month.
@@ -116,12 +119,20 @@ func Get(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype
 		return Month{}, fmt.Errorf("calendar: find the employee: %w", err)
 	}
 	if s.EmployeeID.Valid && s.EmployeeID == employeeID {
-		return read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true})
+		m, err := read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true})
+		if err != nil {
+			return Month{}, err
+		}
+		return m, participants(ctx, q, s, m.Events)
 	}
 	if err := staff.CalendarReached(ctx, conn, s, employeeID); err != nil {
 		return Month{}, err
 	}
-	return read(ctx, q, s.OrgID, e, year, month, pay{s: s})
+	m, err := read(ctx, q, s.OrgID, e, year, month, pay{s: s})
+	if err != nil {
+		return Month{}, err
+	}
+	return m, participants(ctx, q, s, m.Events)
 }
 
 // Mine reads the user's own calendar in the organisation: every employee has it with no right, and
@@ -140,6 +151,32 @@ func Mine(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		return Month{}, fmt.Errorf("calendar: find the employee: %w", err)
 	}
 	return read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true})
+}
+
+// participants fills the events' participants for a reader holding org.events.edit.
+func participants(ctx context.Context, q *db.Queries, s *access.Subject, events []Event) error {
+	if _, err := s.Can(access.OrgEventsEdit, access.OrgResource{ID: s.OrgID}); err != nil || len(events) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(events))
+	for _, e := range events {
+		ids = append(ids, e.ID)
+	}
+	rows, err := q.CalendarEventParticipants(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("calendar: read the events' participants: %w", err)
+	}
+	by := map[pgtype.UUID][]pgtype.UUID{}
+	for _, r := range rows {
+		by[r.EventID] = append(by[r.EventID], r.EmployeeID)
+	}
+	for i := range events {
+		events[i].Participants = by[events[i].ID]
+		if events[i].Participants == nil {
+			events[i].Participants = []pgtype.UUID{}
+		}
+	}
+	return nil
 }
 
 func amountOf(s string) (*decimal.Decimal, error) {

@@ -32,6 +32,7 @@ func TestShiftsAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodPut, point+"/assignments/00000000-0000-0000-0000-000000000002/record",
 			strings.NewReader(`{"missed":true}`)),
 		httptest.NewRequest(http.MethodGet, point+"/schedule?week=2026-12-14", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -109,5 +110,23 @@ func TestShiftsOverHTTP(t *testing.T) {
 	}
 	if rec := do(http.MethodDelete, "/assignments/"+a.Id.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("cancel twice: %d, want 404", rec.Code)
+	}
+
+	// The week names its point and its timezone.
+	rec = do(http.MethodGet, "/schedule?week=2026-12-14", "")
+	var w api.PointWeek
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&w) != nil || w.Name != "P1" ||
+		w.Timezone != "Europe/Vilnius" {
+		t.Errorf("week: %d %+v", rec.Code, w)
+	}
+	// The points where the user holds shifts, with name, timezone and hours.
+	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil)
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	var list []api.SchedulePoint
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&list) != nil || len(list) != 1 ||
+		list[0].Name != "P1" || list[0].Timezone != "Europe/Vilnius" || list[0].Hours.Monday == nil {
+		t.Errorf("schedule points: %d %+v", rec.Code, list)
 	}
 }

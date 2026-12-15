@@ -88,6 +88,13 @@ func calendarOut(m calendar.Month) api.EmployeeCalendar {
 			address := e.Address
 			x.Address = &address
 		}
+		if e.Participants != nil {
+			ids := make([]openapi_types.UUID, 0, len(e.Participants))
+			for _, p := range e.Participants {
+				ids = append(ids, p.Bytes)
+			}
+			x.Participants = &ids
+		}
 		out.Events = append(out.Events, x)
 	}
 	return out

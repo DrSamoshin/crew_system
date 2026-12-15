@@ -6,6 +6,7 @@ import type { components } from "../api/schema";
 import { client } from "../lib/client";
 import { useAccess } from "../lib/queries";
 import { AbsenceDialog } from "./AbsenceDialog";
+import { EventDialog } from "./EventDialog";
 import { kinds, MineNav, useMonth } from "./Pay";
 import { clock } from "./Schedule";
 import { input, message, refused } from "./Staff";
@@ -97,15 +98,17 @@ export function eventText(e: CalendarEvent): string {
   ].join(" · ");
 }
 
-/** A day's entries: salary days, shifts, absences and events; absences open when they may change. */
+/** A day's entries: salary days, shifts, absences and events; absences and events open when they may change. */
 function Day({
   data,
   date,
   onAbsence,
+  onEvent,
 }: {
   data: EmployeeCalendar;
   date: string;
   onAbsence?: ((a: Absence) => void) | undefined;
+  onEvent?: ((e: CalendarEvent) => void) | undefined;
 }) {
   const entries: {
     key: string;
@@ -137,7 +140,14 @@ function Day({
       })),
     ...data.events
       .filter((e) => eventOn(e, date))
-      .map((e) => ({ key: e.id, text: eventText(e), tone: "bg-green-50" })),
+      .map((e) => ({
+        key: e.id,
+        text: eventText(e),
+        tone: "bg-green-50",
+        // The server sends the participants only to whoever may change the event.
+        ...(onEvent !== undefined &&
+          e.participants !== undefined && { open: () => onEvent(e) }),
+      })),
   ];
   const label = new Intl.DateTimeFormat("en-GB", {
     weekday: "short",
@@ -179,11 +189,13 @@ function Month({
   month,
   setMonth,
   onAbsence,
+  onEvent,
 }: {
   data: EmployeeCalendar | undefined;
   month: string;
   setMonth: (month: string) => void;
   onAbsence?: ((a: Absence) => void) | undefined;
+  onEvent?: ((e: CalendarEvent) => void) | undefined;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -206,7 +218,13 @@ function Month({
             <li key={`lead${i}`} aria-hidden className="hidden sm:block" />
           ))}
           {monthDays(month).map((date) => (
-            <Day key={date} data={data} date={date} onAbsence={onAbsence} />
+            <Day
+              key={date}
+              data={data}
+              date={date}
+              onAbsence={onAbsence}
+              onEvent={onEvent}
+            />
           ))}
         </ul>
       )}
@@ -293,7 +311,8 @@ function holdsOrg(access: MyAccess | undefined, right: string): boolean {
 /**
  * `/orgs/{org_id}/staff/{employee_id}/calendar`: an employee's month with salary days, shifts with
  * marks, absences and events; amounts only where the server sends them, with payroll.view. With
- * the absences feature and org.absences.edit, absences are added, changed and deleted here. See
+ * the absences feature and org.absences.edit, absences are added, changed and deleted here; with
+ * org.events.edit, events too. See
  * docs/web/calendar.md#an-employees-calendar.
  */
 export function EmployeeCalendarPage({ absences }: { absences: boolean }) {
@@ -303,6 +322,11 @@ export function EmployeeCalendarPage({ absences }: { absences: boolean }) {
   // undefined: closed; null: adding; an absence: changing it.
   const [dialog, setDialog] = useState<Absence | null | undefined>();
   const absencesEdit = absences && holdsOrg(access.data, "org.absences.edit");
+  // undefined: closed; null: adding; an event: changing it.
+  const [eventDialog, setEventDialog] = useState<
+    CalendarEvent | null | undefined
+  >();
+  const eventsEdit = holdsOrg(access.data, "org.events.edit");
   const calendar = useCalendar(
     ["orgs", orgId, "staff", employeeId, "calendar", month],
     async () => {
@@ -348,12 +372,31 @@ export function EmployeeCalendarPage({ absences }: { absences: boolean }) {
           onDone={() => setDialog(undefined)}
         />
       )}
+      {eventsEdit && eventDialog === undefined && (
+        <button
+          className="self-start underline"
+          type="button"
+          onClick={() => setEventDialog(null)}
+        >
+          Add an event
+        </button>
+      )}
+      {eventsEdit && eventDialog !== undefined && (
+        <EventDialog
+          key={eventDialog?.id ?? "new"}
+          employeeId={employeeId}
+          event={eventDialog ?? undefined}
+          orgId={orgId}
+          onDone={() => setEventDialog(undefined)}
+        />
+      )}
       {calendar.isError && <p role="alert">{message(calendar.error)}</p>}
       <Month
         data={calendar.data}
         month={month}
         setMonth={setMonth}
         onAbsence={absencesEdit ? setDialog : undefined}
+        onEvent={eventsEdit ? setEventDialog : undefined}
       />
     </div>
   );

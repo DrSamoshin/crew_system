@@ -258,3 +258,26 @@ func TestAnEmployeeWithNoRoleIsReachedOnlyByTheOrganisation(t *testing.T) {
 		t.Errorf("the organisation's scope: %v", err)
 	}
 }
+
+func TestParticipantsComeOnlyWithEventsEdit(t *testing.T) {
+	pool := fixture(t)
+	m, err := get(t, pool, uStaff)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(m.Events) != 1 || m.Events[0].Participants != nil {
+		t.Errorf("without events.edit: %+v", m.Events)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO role_rights (id, role_id, "right")
+		SELECT gen_random_uuid(), er.role_id, 'org.events.edit' FROM employee_roles er
+		JOIN employees e ON e.id = er.employee_id WHERE e.user_id = $1`, uStaff); err != nil {
+		t.Fatal(err)
+	}
+	m, err = get(t, pool, uStaff)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(m.Events) != 1 || len(m.Events[0].Participants) != 1 || m.Events[0].Participants[0] != uuid(t, anna) {
+		t.Errorf("with events.edit: %+v", m.Events)
+	}
+}

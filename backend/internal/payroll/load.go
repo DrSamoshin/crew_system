@@ -140,7 +140,10 @@ func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p P
 	}
 	absences := make([]Absence, 0, len(absenceRows))
 	for _, a := range absenceRows {
-		x := Absence{ID: id(a.ID), StartsOn: a.StartsOn.Time, EndsOn: a.EndsOn.Time}
+		x := Absence{ID: id(a.ID), StartsOn: a.StartsOn.Time, EndsOn: a.EndsOn.Time, Kind: a.Kind}
+		if x.Calculated, err = amount(a.CalculatedAmount); err != nil {
+			return nil, nil, nil, err
+		}
 		if x.Amount, err = amount(a.Amount); err != nil {
 			return nil, nil, nil, err
 		}

@@ -46,6 +46,10 @@ type Absence struct {
 	StartsOn time.Time
 	EndsOn   time.Time
 	Amount   *decimal.Decimal
+	// Kind is paid_vacation, unpaid_vacation or sick_leave; Calculated is a paid vacation's
+	// suggestion, nil for the other kinds. Neither changes what the absence pays.
+	Kind       string
+	Calculated *decimal.Decimal
 }
 
 // SalaryLine is a row's salary for the month.

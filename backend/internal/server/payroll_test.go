@@ -1,0 +1,249 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/token"
+)
+
+const (
+	payrollOrgID = "00000000-0000-0000-0000-0000000001d7"
+	payrollA     = "00000000-0000-0000-0000-0000000001a1"
+	payrollB     = "00000000-0000-0000-0000-0000000001b1"
+	payrollVera  = "00000000-0000-0000-0000-0000000001e1"
+	payrollIvan  = "00000000-0000-0000-0000-0000000001e2"
+	payrollMia   = "00000000-0000-0000-0000-0000000001e3"
+	payrollUser  = "00000000-0000-0000-0000-0000000001c1"
+	payrollOle   = "00000000-0000-0000-0000-0000000001c2"
+	payrollBo    = "00000000-0000-0000-0000-0000000001e4"
+)
+
+func TestPayrollAnswers404WhileOff(t *testing.T) {
+	pool := dbtest.New(t)
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	org := "/v1/orgs/" + payrollOrgID
+	for _, target := range []string{org + "/payroll?month=2026-02", org + "/me/payroll?month=2026-02",
+		org + "/staff/" + payrollVera + "/payroll?month=2026-02"} {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", target, rec.Code)
+		}
+	}
+}
+
+// February 2026, 28 days with A and B open every day. Vera, a barista at 10 an hour at A and B,
+// works 6 h at A and 2 h at B, and is on sick leave of 40 from 9 to 12 February; in January, her
+// averaging period, she earned 30 at A and 10 at B, so the leave goes 30 to A and 10 to B. Ivan,
+// an accountant of 1000 on weekdays in an organisation role, is on sick leave waiting for an
+// amount on 16 and 17 February: 1000 × 18/20 = 900, a shared cost, 450 to each point. Vera's paid
+// vacation of 50, calculated at 45, goes 37.50 to A and 12.50 to B. Bo, a barista at B only, has
+// nothing in the month; Mia manages A with point.payroll.view; Ole is Ivan's user, with no right.
+func TestPayrollOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const (
+		barista    = "00000000-0000-0000-0000-0000000001f1"
+		accountant = "00000000-0000-0000-0000-0000000001f2"
+		manager    = "00000000-0000-0000-0000-0000000001f3"
+		veraRow    = "00000000-0000-0000-0000-0000000001f4"
+		ivanRow    = "00000000-0000-0000-0000-0000000001f5"
+		miaRow     = "00000000-0000-0000-0000-0000000001f6"
+		boRow      = "00000000-0000-0000-0000-0000000001f7"
+	)
+	every := `'{"monday":{"open":"08:00","close":"20:00"},"tuesday":{"open":"08:00","close":"20:00"},` +
+		`"wednesday":{"open":"08:00","close":"20:00"},"thursday":{"open":"08:00","close":"20:00"},` +
+		`"friday":{"open":"08:00","close":"20:00"},"saturday":{"open":"08:00","close":"20:00"},` +
+		`"sunday":{"open":"08:00","close":"20:00"}}'::jsonb`
+	shift := func(id, point, day, from, to string) []string {
+		return []string{
+			`INSERT INTO shifts (id, point_id, date, starts_at, ends_at, created_at, updated_at) VALUES ('` + id +
+				`', '` + point + `', '` + day + `', '` + day + ` ` + from + `Z', '` + day + ` ` + to + `Z', now(), now())`,
+			`INSERT INTO shift_assignments (id, shift_id, employee_id, role_id, planned_from, planned_to, status,
+				created_by, created_at, updated_at) VALUES (gen_random_uuid(), '` + id + `', '` + payrollVera + `', '` +
+				barista + `', '` + day + ` ` + from + `Z', '` + day + ` ` + to + `Z', 'scheduled', '` + adminUserID +
+				`', now(), now())`,
+		}
+	}
+	queries := []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now()),
+			('` + payrollUser + `', 'Mia', now(), now()), ('` + payrollOle + `', 'Ole', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + payrollOrgID + `', 'Coffee', now(), now())`,
+		`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at) VALUES
+			('` + payrollA + `', '` + payrollOrgID + `', 'A', 'UTC', '2025-01-01', now() - interval '1 day', now()),
+			('` + payrollB + `', '` + payrollOrgID + `', 'B', 'UTC', '2025-01-01', now(), now())`,
+		`INSERT INTO point_hours (id, point_id, hours, starts_on, created_at, updated_at) VALUES
+			(gen_random_uuid(), '` + payrollA + `', ` + every + `, '2025-01-01', now(), now()),
+			(gen_random_uuid(), '` + payrollB + `', ` + every + `, '2025-01-01', now(), now())`,
+		`INSERT INTO roles (id, level, org_id, name, created_at, updated_at) VALUES
+			('` + barista + `', 'point', '` + payrollOrgID + `', 'Barista', now(), now()),
+			('` + accountant + `', 'org', '` + payrollOrgID + `', 'Accountant', now(), now()),
+			('` + manager + `', 'point', '` + payrollOrgID + `', 'Point manager', now(), now())`,
+		`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), '` + manager + `', 'point.payroll.view')`,
+		`INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at) VALUES
+			('` + payrollVera + `', '` + payrollOrgID + `', NULL, 'Vera', now(), now()),
+			('` + payrollIvan + `', '` + payrollOrgID + `', '` + payrollOle + `', 'Ivan', now(), now()),
+			('` + payrollMia + `', '` + payrollOrgID + `', '` + payrollUser + `', 'Mia', now(), now()),
+			('` + payrollBo + `', '` + payrollOrgID + `', NULL, 'Bo', now(), now())`,
+		`INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, created_at, updated_at) VALUES
+			('` + veraRow + `', '` + payrollVera + `', '` + barista + `', NULL, 10, '2026-01-01', now(), now()),
+			('` + ivanRow + `', '` + payrollIvan + `', '` + accountant + `', 1000, NULL, '2025-01-01', now(), now()),
+			('` + miaRow + `', '` + payrollMia + `', '` + manager + `', NULL, NULL, '2025-01-01', now(), now()),
+			('` + boRow + `', '` + payrollBo + `', '` + barista + `', NULL, 10, '2026-01-01', now(), now())`,
+		`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES
+			(gen_random_uuid(), '` + veraRow + `', '` + payrollA + `', now()),
+			(gen_random_uuid(), '` + veraRow + `', '` + payrollB + `', now()),
+			(gen_random_uuid(), '` + miaRow + `', '` + payrollA + `', now()),
+			(gen_random_uuid(), '` + boRow + `', '` + payrollB + `', now())`,
+		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
+			SELECT gen_random_uuid(), '` + ivanRow + `', d, '09:00', '17:00', now() FROM generate_series(1, 5) d`,
+		`INSERT INTO absences (id, employee_id, kind, starts_on, ends_on, amount, created_by, created_at, updated_at) VALUES
+			(gen_random_uuid(), '` + payrollVera + `', 'sick_leave', '2026-02-09', '2026-02-12', 40, '` + adminUserID + `', now(), now()),
+			(gen_random_uuid(), '` + payrollIvan + `', 'sick_leave', '2026-02-16', '2026-02-17', NULL, '` + adminUserID + `', now(), now())`,
+		`INSERT INTO absences (id, employee_id, kind, starts_on, ends_on, calculated_amount, amount, created_by,
+			created_at, updated_at) VALUES (gen_random_uuid(), '` + payrollVera + `', 'paid_vacation', '2026-02-20',
+			'2026-02-21', 45, 50, '` + adminUserID + `', now(), now())`,
+	}
+	queries = append(queries, shift("00000000-0000-0000-0000-000000000501", payrollA, "2026-01-05", "08:00", "11:00")...)
+	queries = append(queries, shift("00000000-0000-0000-0000-000000000502", payrollB, "2026-01-06", "08:00", "09:00")...)
+	queries = append(queries, shift("00000000-0000-0000-0000-000000000503", payrollA, "2026-02-03", "08:00", "14:00")...)
+	queries = append(queries, shift("00000000-0000-0000-0000-000000000504", payrollB, "2026-02-04", "08:00", "10:00")...)
+	for _, q := range queries {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	admin, _ := signer.Issue(adminUserID, time.Now())
+	mia, _ := signer.Issue(payrollUser, time.Now())
+	ole, _ := signer.Issue(payrollOle, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll(), web)
+	get := func(bearer, target string, into any) int {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+target, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code == http.StatusOK && into != nil {
+			if err := json.NewDecoder(rec.Body).Decode(into); err != nil {
+				t.Fatalf("GET %s: %v", target, err)
+			}
+		}
+		return rec.Code
+	}
+
+	if code := get(admin, "/payroll?month=2026-2", nil); code != http.StatusBadRequest {
+		t.Errorf("a month not YYYY-MM: %d, want 400", code)
+	}
+
+	// The organisation's view.
+	var org api.OrgPayroll
+	if code := get(admin, "/payroll?month=2026-02", &org); code != http.StatusOK {
+		t.Fatalf("organisation's view: %d", code)
+	}
+	if org.Totals == nil || org.Totals.Payroll != "1070.00" || org.Totals.Labour != "170.00" ||
+		org.Totals.Shared != "900.00" {
+		t.Errorf("totals = %+v, want payroll 1070, labour 170, shared 900", org.Totals)
+	}
+	if len(org.Points) != 2 {
+		t.Fatalf("points = %+v", org.Points)
+	}
+	a, b := org.Points[0], org.Points[1]
+	if a.Name != "A" || a.Shifts != "60.00" || a.Absences != "67.50" || a.Labour != "127.50" ||
+		a.WorkingDays == nil || *a.WorkingDays != 28 || a.Share == nil || *a.Share != "450.00" ||
+		a.AfterDistribution == nil || *a.AfterDistribution != "577.50" {
+		t.Errorf("point A = %+v", a)
+	}
+	if b.Name != "B" || b.Labour != "42.50" || b.AfterDistribution == nil || *b.AfterDistribution != "492.50" {
+		t.Errorf("point B = %+v", b)
+	}
+	if len(org.Employees) != 4 || org.Employees[1].Name != "Ivan" || org.Employees[1].Salaries != "900.00" ||
+		org.Employees[3].Name != "Vera" || org.Employees[3].Total != "170.00" {
+		t.Errorf("employees = %+v", org.Employees)
+	}
+	if org.Warnings == nil || len(*org.Warnings) != 2 || (*org.Warnings)[0].Kind != api.SickLeaveWaiting ||
+		(*org.Warnings)[0].Name != "Ivan" || (*org.Warnings)[1].Kind != api.VacationDiffers ||
+		(*org.Warnings)[1].Name != "Vera" || *(*org.Warnings)[1].CalculatedAmount != "45.00" {
+		t.Errorf("warnings = %+v, want Ivan's sick leave waiting and Vera's vacation differing", org.Warnings)
+	}
+
+	// A point's view: A only, the part charged to it, no shared costs.
+	var point api.OrgPayroll
+	if code := get(mia, "/payroll?month=2026-02", &point); code != http.StatusOK {
+		t.Fatalf("point's view: %d", code)
+	}
+	if point.Totals != nil || point.Warnings != nil || len(point.Points) != 1 || point.Points[0].Labour != "127.50" ||
+		point.Points[0].Share != nil {
+		t.Errorf("point's view = %+v", point)
+	}
+	if len(point.Employees) != 1 || point.Employees[0].Name != "Vera" || point.Employees[0].Shifts != "60.00" ||
+		point.Employees[0].Absences != "67.50" || point.Employees[0].Total != "127.50" {
+		t.Errorf("point's employees = %+v", point.Employees)
+	}
+
+	// Vera's calculation.
+	var vera api.EmployeePayroll
+	if code := get(mia, "/staff/"+payrollVera+"/payroll?month=2026-02", &vera); code != http.StatusOK {
+		t.Fatalf("Vera's calculation: %d", code)
+	}
+	if vera.Total != "170.00" || len(vera.Shifts) != 2 || vera.Shifts[0].Hours != "6.00" ||
+		len(vera.Shifts[0].Parts) != 1 || vera.Shifts[0].Parts[0].Rate != "10.00" ||
+		vera.Shifts[0].Parts[0].RoleName != "Barista" {
+		t.Errorf("Vera's shifts = %+v, total %s", vera.Shifts, vera.Total)
+	}
+	if len(vera.Absences) != 2 || len(vera.Absences[0].Charges) != 2 || vera.Absences[0].Charges[0].Amount != "30.00" ||
+		*vera.Absences[0].Charges[0].PointName != "A" || vera.Absences[0].Charges[1].Amount != "10.00" {
+		t.Errorf("Vera's absences = %+v", vera.Absences)
+	}
+
+	// Ivan's salary is a shared cost, and his sick leave waits for an amount.
+	var ivan api.EmployeePayroll
+	if code := get(admin, "/staff/"+payrollIvan+"/payroll?month=2026-02", &ivan); code != http.StatusOK {
+		t.Fatalf("Ivan's calculation: %d", code)
+	}
+	if len(ivan.Salaries) != 1 || ivan.Salaries[0].Days != 18 || ivan.Salaries[0].Of != 20 ||
+		ivan.Salaries[0].Salary != "1000.00" || len(ivan.Salaries[0].Charges) != 1 ||
+		ivan.Salaries[0].Charges[0].PointId != nil || len(ivan.Absences) != 1 || ivan.Absences[0].Waiting == nil ||
+		!*ivan.Absences[0].Waiting {
+		t.Errorf("Ivan = %+v", ivan)
+	}
+
+	// Without a right in a scope the employee's roles reach, nothing is found: Bo works only at B.
+	if code := get(mia, "/staff/"+payrollBo+"/payroll?month=2026-02", nil); code != http.StatusNotFound {
+		t.Errorf("Mia on Bo: %d, want 404", code)
+	}
+	if code := get(ole, "/payroll?month=2026-02", nil); code != http.StatusNotFound {
+		t.Errorf("the month's payroll with no right: %d, want 404", code)
+	}
+	if code := get(ole, "/staff/"+payrollVera+"/payroll?month=2026-02", nil); code != http.StatusNotFound {
+		t.Errorf("another employee's calculation with no right: %d, want 404", code)
+	}
+	var own api.EmployeePayroll
+	if code := get(ole, "/me/payroll?month=2026-02", &own); code != http.StatusOK || own.Total != "900.00" {
+		t.Errorf("Ivan's own pay: %d %+v", code, own)
+	}
+
+	// My pay needs no right; the administrator has no employee here.
+	var mine api.EmployeePayroll
+	if code := get(mia, "/me/payroll?month=2026-02", &mine); code != http.StatusOK || mine.Name != "Mia" ||
+		mine.Total != "0.00" {
+		t.Errorf("Mia's own pay: %d %+v", code, mine)
+	}
+	if code := get(admin, "/me/payroll?month=2026-02", nil); code != http.StatusNotFound {
+		t.Errorf("my pay without an employee: %d, want 404", code)
+	}
+}

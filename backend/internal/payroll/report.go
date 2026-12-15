@@ -466,38 +466,13 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 	return out, nil
 }
 
-// reaches says whether the subject holds point.payroll.view in a scope one of the rows reaches: an
-// organisation role reaches every point.
-func reaches(s *access.Subject, rows []Row) bool {
-	all, listed, _ := s.PointsWith(access.PointPayrollView)
-	if all {
-		return true
-	}
-	held := map[string]bool{}
-	for _, p := range listed {
-		held[id(p)] = true
-	}
-	for _, r := range rows {
-		if len(r.Points) == 0 && len(listed) > 0 {
-			return true
-		}
-		for _, p := range r.Points {
-			if held[p] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // EmployeeCalculation is an employee's calculation for the month, with every line and the points
 // it is charged to. mine reads the subject's own employee, which needs no right; otherwise
-// org.payroll.view, or point.payroll.view in a scope the employee's roles in the month reach.
-// With parts (the payroll_parts feature) point.payroll.view alone gives only the part charged to the
-// points where it is held (PartAt), and finds only an employee with pay charged to them in the
+// org.payroll.view gives the whole calculation, and point.payroll.view alone only the part charged
+// to the points where it is held (PartAt), finding only an employee with pay charged to them in the
 // month. See docs/web/payroll.md#an-employees-calculation.
 func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID,
-	mine, parts bool, year int, month time.Month) (Calculation, Names, error) {
+	mine bool, year int, month time.Month) (Calculation, Names, error) {
 	if mine {
 		if !s.EmployeeID.Valid {
 			return Calculation{}, Names{}, access.ErrNotFound
@@ -516,17 +491,11 @@ func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, e
 	part := false
 	if !mine {
 		if _, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID}); err != nil {
-			if parts {
-				part = true
-			} else {
-				rows, _, _, err := read(ctx, q, s.OrgID, employeeID, span(year, month))
-				if err != nil {
-					return Calculation{}, Names{}, err
-				}
-				if !reaches(s, rows) {
-					return Calculation{}, Names{}, access.ErrNotFound
-				}
+			// A shortcut: with no point.payroll.view anywhere PartAt would find nothing either.
+			if all, listed, _ := s.PointsWith(access.PointPayrollView); !all && len(listed) == 0 {
+				return Calculation{}, Names{}, access.ErrNotFound
 			}
+			part = true
 		}
 	}
 	points, names, err := orgPoints(ctx, q, s.OrgID)

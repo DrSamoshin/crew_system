@@ -152,8 +152,7 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine,
-		s.payrollParts, year, month)
+	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return

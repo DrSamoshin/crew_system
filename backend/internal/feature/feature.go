@@ -39,8 +39,8 @@ const Roles = true
 
 // Staff is the staff flag: an organisation's employees, the roles given to them with pay, points
 // and a salary schedule, changing and ending them, and linking a user by invitation. Story #118.
-// Declared false 2026-12-13.
-const Staff = false
+// Declared false 2026-12-13; released 2026-12-15 (#128).
+const Staff = true
 
 // Shifts is the shifts flag: managers arranging employees on a point's days, with defaults from the
 // point's hours, and recording what actually happened. Story #129. Declared false 2026-12-13.

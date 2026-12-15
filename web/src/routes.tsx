@@ -5,6 +5,7 @@ import { OrgFrame, OrgLanding } from "./components/Frame";
 import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
 import { Orgs } from "./pages/Orgs";
+import { MyPay, EmployeePay } from "./pages/Pay";
 import { Platform } from "./pages/Platform";
 import { PointCard, Points } from "./pages/Points";
 import { Settings } from "./pages/Settings";
@@ -23,6 +24,7 @@ export interface Flags {
   settings: boolean;
   roles: boolean;
   staff: boolean;
+  payroll: boolean;
 }
 
 /**
@@ -65,6 +67,12 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 { path: "staff", element: <Staff /> },
                 { path: "staff/:employeeId", element: <EmployeeCard /> },
+              ]
+            : []),
+          ...(flags.payroll
+            ? [
+                { path: "me/payroll", element: <MyPay /> },
+                { path: "staff/:employeeId/payroll", element: <EmployeePay /> },
               ]
             : []),
           // The sections' screens come with their own tasks; until then the frame alone.

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, staff, employees, roles]
 sources: []
 related: [_index.md, organisation.md, calendar.md, payroll.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../operations/staff/pay.md, schedule.md]
-updated: 2026-12-14
+updated: 2026-12-15
 stable: false
 ---
 
@@ -27,7 +27,7 @@ Only a name. Roles are given on the card — see [employees](../operations/acces
 
 - **Name** changes freely
 - **Account**:
-  - **No account** — Invite creates a link and a code, to copy or to show as a QR code, with the date
+  - **No account** — Invite creates a link and a code to copy (no QR code, decided 2026-12-15), with the date
     it expires; a sent invitation can be revoked
   - **Linked** — the user's name and email, and Unlink, confirmed
 - **Roles** — current, future and past, with their history — see

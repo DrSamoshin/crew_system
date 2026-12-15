@@ -41,6 +41,9 @@ func TestAWeekShowsHoursShiftsRowsAndAssignments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("week: %v", err)
 	}
+	if w.PointName != "P1" || w.Timezone != "Europe/Vilnius" {
+		t.Errorf("the point = %q, %q", w.PointName, w.Timezone)
+	}
 	if len(w.Days) != 7 || w.Days[0].Hours == nil || w.Days[0].Hours.Open != "08:00" || w.Days[5].Hours != nil ||
 		w.Days[0].Shift == nil || w.Days[2].Shift != nil {
 		t.Errorf("days = %+v", w.Days)

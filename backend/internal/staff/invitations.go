@@ -130,30 +130,13 @@ func CreateInvitation(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		if e.Linked {
 			return ErrAlreadyLinked
 		}
-		roles, err := q.InvitedEmployeeRoles(ctx, db.InvitedEmployeeRolesParams{EmployeeID: employeeID,
-			Day: pgtype.Date{Time: day(now), Valid: true}})
-		if err != nil {
-			return fmt.Errorf("staff: read the employee's roles: %w", err)
-		}
 		c := &checker{s: s}
-		for _, r := range roles {
-			points, err := q.InvitedRolePoints(ctx, r.ID)
-			if err != nil {
-				return fmt.Errorf("staff: read the role's points: %w", err)
-			}
-			on := targets(s, r.Level, points)
-			if !c.staffEdit(r.Level, on) {
-				return ErrNotHeld
-			}
-			rights, err := q.RightsOfRoles(ctx, []pgtype.UUID{r.RoleID})
-			if err != nil {
-				return fmt.Errorf("staff: read the role's rights: %w", err)
-			}
-			for _, right := range rights {
-				if !c.holds(access.Right(right.Right), on) {
-					return ErrNotHeld
-				}
-			}
+		held, err := c.holdsEveryRole(ctx, q, employeeID, now)
+		if err != nil {
+			return err
+		}
+		if !held {
+			return ErrNotHeld
 		}
 		if c.viaPlatform {
 			change.ViaPlatformRole()
@@ -336,4 +319,36 @@ func UnlinkUser(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 		change.Target("employees", employeeID)
 		return change.Updated("employees", employeeID, audit.Fields{"user_id": e.UserID}, audit.Fields{"user_id": nil})
 	})
+}
+
+// holdsEveryRole says whether the subject holds staff.edit and every right of every role the
+// employee holds today or later, in that role's scope: what writing an invitation for them needs.
+// See docs/operations/access/memberships.md#invitations.
+func (c *checker) holdsEveryRole(ctx context.Context, q *db.Queries, employeeID pgtype.UUID,
+	now time.Time) (bool, error) {
+	roles, err := q.InvitedEmployeeRoles(ctx, db.InvitedEmployeeRolesParams{EmployeeID: employeeID,
+		Day: pgtype.Date{Time: day(now), Valid: true}})
+	if err != nil {
+		return false, fmt.Errorf("staff: read the employee's roles: %w", err)
+	}
+	for _, r := range roles {
+		points, err := q.InvitedRolePoints(ctx, r.ID)
+		if err != nil {
+			return false, fmt.Errorf("staff: read the role's points: %w", err)
+		}
+		on := targets(c.s, r.Level, points)
+		if !c.staffEdit(r.Level, on) {
+			return false, nil
+		}
+		rights, err := q.RightsOfRoles(ctx, []pgtype.UUID{r.RoleID})
+		if err != nil {
+			return false, fmt.Errorf("staff: read the role's rights: %w", err)
+		}
+		for _, right := range rights {
+			if !c.holds(access.Right(right.Right), on) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }

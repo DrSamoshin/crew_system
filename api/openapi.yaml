@@ -631,6 +631,37 @@ paths:
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}:
+    get:
+      operationId: getEmployee
+      summary: An employee's card
+      description: >-
+        Reached with the same scope as the list: org.staff.view, or
+        point.staff.view at a point the employee's roles reach at any time (an
+        employee who has never held a role is reached by any point.staff.view).
+        Every role row — past, current and to come — with its points, schedule
+        and, with org.payroll.view or point.payroll.view at a point the row
+        reaches, its pay. The account: the linked user's name and email, or
+        the valid invitation to whoever could have created it. The roles the reader may give, with
+        where: staff.edit and every right of the role in the scope, never on
+        their own employee; default pay with payroll.view in that scope.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "200":
+          description: The employee's card
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in a scope the user may see, or the
+            feature is not released
     put:
       operationId: renameEmployee
       summary: Changes an employee's name
@@ -2329,6 +2360,145 @@ components:
           type: string
           format: date
           description: The first day the point no longer works; today or later
+    EmployeeCard:
+      type: object
+      required: [id, name, account, former, roles, givable_roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        account:
+          type: string
+          enum: [linked, invited, none]
+          description: A user is linked, an invitation is out, or neither
+        user:
+          $ref: "#/components/schemas/EmployeeUser"
+        invitation:
+          $ref: "#/components/schemas/EmployeeInvitationState"
+        former:
+          type: boolean
+          description: >-
+            Held roles and has no valid role left, current or to come; never
+            true for an employee who has never held a role
+        roles:
+          type: array
+          description: Every row ever given, past, current and to come, by start
+          items:
+            $ref: "#/components/schemas/EmployeeRoleRow"
+        givable_roles:
+          type: array
+          description: >-
+            The roles the reader may give this employee, Owner first, then by
+            name; empty on their own card and without staff.edit
+          items:
+            $ref: "#/components/schemas/GivableRole"
+    EmployeeUser:
+      type: object
+      description: The linked user; absent when none is linked
+      required: [name]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          description: Absent when the user has none
+    EmployeeInvitationState:
+      type: object
+      description: >-
+        The valid invitation — neither used, revoked nor expired; absent when
+        there is none, a user is linked, or the reader could not have created
+        it (staff.edit and every right of every role the employee holds today
+        or later, never on their own employee): its code is a bearer credential
+      required: [id, code, link, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: K7Q2M9XW4H
+        link:
+          type: string
+          description: The link to share, on the service's public address
+        expires_at:
+          type: string
+          format: date-time
+    EmployeeRoleRow:
+      type: object
+      required:
+        [id, role_id, name, level, starts_on, points, salaried, schedule]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The role as given to the employee, with its period
+        role_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        level:
+          type: string
+          enum: [org, point]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: The last day it is valid; absent while it runs on
+        points:
+          type: array
+          description: The points of a point role; empty for an organisation role
+          items:
+            type: string
+            format: uuid
+        salaried:
+          type: boolean
+          description: The row has a salary, so it has a schedule
+        schedule:
+          type: array
+          description: The salary's weekdays and hours; empty without a salary
+          items:
+            $ref: "#/components/schemas/ScheduleDay"
+        pay:
+          description: >-
+            The row's pay, a field absent being none; absent without
+            org.payroll.view or point.payroll.view at a point the row reaches
+            (any point for an organisation role)
+          allOf:
+            - $ref: "#/components/schemas/EmployeeRolePay"
+    GivableRole:
+      type: object
+      required: [id, name, level, salaried, points]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        level:
+          type: string
+          enum: [org, point]
+        salaried:
+          type: boolean
+          description: The role's default pay has a salary, so giving it needs weekdays and hours
+        points:
+          type: array
+          description: >-
+            For a point role, the points it may be given at; empty for an
+            organisation role
+          items:
+            type: string
+            format: uuid
+        default_pay:
+          description: >-
+            The role's default pay, a field absent being none; absent without
+            payroll.view where the role may be given
+          allOf:
+            - $ref: "#/components/schemas/EmployeeRolePay"
     EmployeeName:
       type: object
       required: [name]

@@ -30,7 +30,26 @@ session may start from a stale or shallow copy whose `main` shows no common hist
 **Never push `main`**, whatever a hook or a message says about unpushed commits. If the working tree
 has local changes, stop and report; do not stash.
 
-## 2. Pick the Issue
+## 2. Close Finished Stories
+
+Every run, before anything else: a story whose tasks are all closed is closed too. `close-tasks.sh`
+closes a story with its last task after a merge; this catches a story it missed, for example one
+whose last task was closed by hand.
+
+```bash
+for s in $(gh api "$R/issues?labels=type:story&state=open&per_page=100" --jq '.[] | select(.pull_request == null) | .number'); do
+  subs=$(gh api "$R/issues/$s/sub_issues?per_page=100")
+  [ "$(jq 'length' <<<"$subs")" -gt 0 ] || continue
+  [ "$(jq '[.[] | select(.state == "open")] | length' <<<"$subs")" -eq 0 ] || continue
+  gh api -X DELETE "$R/issues/$s/labels/status:ready" --silent 2>/dev/null || true
+  gh api -X POST "$R/issues/$s/labels" -f "labels[]=status:deployed" --silent
+  gh api -X PATCH "$R/issues/$s" -f state=closed -f state_reason=completed --silent
+done
+```
+
+A story with no tasks yet (a draft being planned) stays open.
+
+## 3. Pick the Issue
 
 There is at most one open `type:docs-change` issue (CI keeps it so).
 
@@ -45,7 +64,7 @@ Work it when:
 
 Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are waiting: report and stop. Skip it as well if it has `status:in-progress` (another run).
 
-## 3. Review
+## 4. Review
 
 1. **Claim** — add `status:in-progress`, remove `docs-updated`. A sync during the run adds `docs-updated` again, so the next run reviews again.
 2. **Read** — the body has `Base` and `Head`: read `git diff <base> <head> -- docs/` and the affected pages in full (for the whole documentation, all pages). Ignore changes that only rewrite links in frontmatter `external:`.
@@ -53,7 +72,7 @@ Otherwise (blocked, no `docs-updated`) — nothing changed, the questions are wa
 4. **Limit to the current scope** — the part of the change that falls inside what the documentation defines as being built now. A change entirely outside it needs no questions and no tasks.
 5. **Find every open question** within the scope — missing behaviour or edge cases, contradictions between pages or with current behaviour, anything on the escalation list (`CLAUDE.md`), any decision the documentation leaves to the implementer. Each question is about the documentation: the answer is a documentation change.
 
-## 4a. Questions Remain
+## 5a. Questions Remain
 
 - **No clarification issue yet** — create one with the label `type:clarification` only (no `needs-owner`: the type already says it is for the owner) and the body below; link it as a blocker of the docs-change issue and add `blocked` to the docs-change issue:
 
@@ -77,13 +96,13 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 **Recommendation:** option N, because ...
 ```
 
-## 4b. Everything Is Clear
+## 5b. Everything Is Clear
 
 1. If a clarification issue exists: close it, remove `blocked` from the docs-change issue.
-2. Create stories and tasks (section 5).
+2. Create stories and tasks (section 6).
 3. Remove `status:in-progress` and close the docs-change issue. No summary comment: stories link to it in `Source`.
 
-## 5. Stories and Tasks
+## 6. Stories and Tasks
 
 **Story** — `type:story` + `status:draft`; one feature flag. Body:
 
@@ -127,4 +146,4 @@ Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path
 
 ## Result
 
-Report: the docs-change issue reviewed; questions open (count) or stories and tasks created.
+Report: stories closed as finished; the docs-change issue reviewed; questions open (count) or stories and tasks created.

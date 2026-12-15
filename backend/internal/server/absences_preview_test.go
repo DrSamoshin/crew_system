@@ -117,7 +117,7 @@ func TestAbsencePreviewOverHTTP(t *testing.T) {
 		t.Errorf("suggestion = %v, want 986.30", p.CalculatedAmount)
 	}
 	if len(p.Assignments) != 1 || p.Assignments[0].Id.String() != assign || p.Assignments[0].PointName != "P1" ||
-		p.Assignments[0].Date.Time.Format(time.DateOnly) != "2026-07-08" || p.Assignments[0].Timezone != "UTC" ||
+		p.Assignments[0].Date.Format(time.DateOnly) != "2026-07-08" || p.Assignments[0].Timezone != "UTC" ||
 		!p.Assignments[0].PlannedFrom.Equal(time.Date(2026, 7, 8, 8, 0, 0, 0, time.UTC)) {
 		t.Errorf("in the way = %+v, want the assignment on 2026-07-08", p.Assignments)
 	}

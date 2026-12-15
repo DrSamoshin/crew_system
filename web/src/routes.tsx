@@ -2,6 +2,7 @@ import type { RouteObject } from "react-router";
 
 import { App } from "./App";
 import { OrgFrame, OrgLanding } from "./components/Frame";
+import { EmployeeCalendarPage, MyCalendar } from "./pages/Calendar";
 import { Home } from "./pages/Home";
 import { Invite } from "./pages/Invite";
 import { Orgs } from "./pages/Orgs";
@@ -28,6 +29,7 @@ export interface Flags {
   staff: boolean;
   shifts: boolean;
   payroll: boolean;
+  calendar: boolean;
 }
 
 /**
@@ -82,10 +84,21 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 { path: "payroll", element: <Payroll /> },
                 { path: "me/payroll", element: <MyPay /> },
-                // Until the calendar (#164) builds My calendar, Mine opens on its two tabs, so
-                // My pay is reached from the menu.
-                { path: "me/calendar", element: <MineNav /> },
+                // While the calendar is off, Mine opens on its two tabs, so My pay is reached
+                // from the menu.
+                ...(flags.calendar
+                  ? []
+                  : [{ path: "me/calendar", element: <MineNav /> }]),
                 { path: "staff/:employeeId/payroll", element: <EmployeePay /> },
+              ]
+            : []),
+          ...(flags.calendar
+            ? [
+                { path: "me/calendar", element: <MyCalendar /> },
+                {
+                  path: "staff/:employeeId/calendar",
+                  element: <EmployeeCalendarPage />,
+                },
               ]
             : []),
           // The sections' screens come with their own tasks; until then the frame alone.

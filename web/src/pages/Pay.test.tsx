@@ -204,7 +204,7 @@ test("a calculation the server refuses shows why", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("404");
 });
 
-test("Mine leads to My pay while My calendar is not built", async () => {
+test("Mine's tabs lead from My calendar to My pay", async () => {
   stub(anna, "/v1/orgs/{org_id}/me/payroll");
 
   const router = renderAt("/orgs/o1/me/calendar");

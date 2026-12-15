@@ -482,3 +482,31 @@ test("declining the confirmation unlinks nothing", async () => {
   expect(window.confirm).toHaveBeenCalled();
   expect(del).not.toHaveBeenCalled();
 });
+
+test("copying without a clipboard says so", async () => {
+  stub(["org.staff.view", "org.staff.edit"], {
+    account: {
+      account: "invited",
+      user: undefined,
+      invitation: {
+        id: "i1",
+        code: "K7Q2M9XW4H",
+        link: "https://crew.example/invite/K7Q2M9XW4H",
+        expires_at: "2026-12-22T10:00:00Z",
+      },
+    },
+  });
+  Object.defineProperty(navigator, "clipboard", {
+    value: undefined,
+    configurable: true,
+  });
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Copy the code" }));
+  expect(
+    await screen.findByRole("button", {
+      name: "Could not copy — select and copy it by hand",
+    }),
+  ).toBeTruthy();
+});

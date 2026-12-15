@@ -598,16 +598,28 @@ function Rename({ orgId, card }: { orgId: string; card: Card }) {
 }
 
 function Copy({ label, text }: { label: string; text: string }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <button
       className="underline"
       type="button"
       onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => setDone(true));
+        // The clipboard is missing outside a secure context; copying is the only way to share.
+        const write =
+          navigator.clipboard === undefined
+            ? Promise.reject(new Error("no clipboard"))
+            : navigator.clipboard.writeText(text);
+        void write.then(
+          () => setState("copied"),
+          () => setState("failed"),
+        );
       }}
     >
-      {done ? "Copied" : label}
+      {state === "copied"
+        ? "Copied"
+        : state === "failed"
+          ? "Could not copy — select and copy it by hand"
+          : label}
     </button>
   );
 }
@@ -665,7 +677,10 @@ function Account({
     },
     onSuccess: changed,
   });
-  const failed = [create, revoke, remove].find((m) => m.isError);
+  const mutations = [create, revoke, remove];
+  const failed = mutations.find((m) => m.isError);
+  // A new action clears the error an earlier one left on screen.
+  const clear = () => mutations.forEach((m) => m.reset());
   const inv = card.invitation;
 
   return (
@@ -688,6 +703,7 @@ function Account({
                     `Unlink ${card.user?.name ?? "the user"} from ${card.name}? The employee, their pay and their history stay.`,
                   )
                 ) {
+                  clear();
                   remove.mutate();
                 }
               }}
@@ -718,7 +734,10 @@ function Account({
             className="self-start underline"
             disabled={revoke.isPending}
             type="button"
-            onClick={() => revoke.mutate(inv.id)}
+            onClick={() => {
+              clear();
+              revoke.mutate(inv.id);
+            }}
           >
             Revoke
           </button>
@@ -732,7 +751,10 @@ function Account({
               className="underline"
               disabled={create.isPending}
               type="button"
-              onClick={() => create.mutate()}
+              onClick={() => {
+                clear();
+                create.mutate();
+              }}
             >
               Invite
             </button>

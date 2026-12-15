@@ -41,5 +41,5 @@ export const PAYROLL = true;
 
 // calendar: an employee's calendar and My calendar (salary days, shifts, absences and events) and
 // the events managers create in it. Story #159. Declared false 2026-12-15 (#164); the backend's
-// flag since 2026-12-13.
-export const CALENDAR = false;
+// flag since 2026-12-13. Released 2026-12-15 (#166).
+export const CALENDAR = true;

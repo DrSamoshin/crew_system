@@ -62,8 +62,8 @@ func TestAbsencesIsOffInProduction(t *testing.T) {
 	}
 }
 
-func TestCalendarIsOffInProduction(t *testing.T) {
-	if Production().Calendar {
-		t.Fatal("Production().Calendar = true, want false until the calendar release task")
+func TestCalendarIsOnInProduction(t *testing.T) {
+	if !Production().Calendar {
+		t.Fatal("Production().Calendar = false, want true since the calendar release task #166")
 	}
 }

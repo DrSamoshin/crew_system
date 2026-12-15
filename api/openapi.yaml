@@ -1562,17 +1562,14 @@ paths:
       operationId: getEmployeePayroll
       summary: An employee's calculation for a month
       description: >-
-        Needs org.payroll.view, or point.payroll.view at a point one of the
-        employee's roles valid in the month reaches (an organisation role
-        reaches every point). Every line with what it is calculated from and
+        With org.payroll.view, every line with what it is calculated from and
         the points it is charged to; the total is the sum of the rounded
-        lines. With the payroll_parts feature, point.payroll.view without
-        org.payroll.view gives only the part charged to the points where it
-        is held: the lines charged to them, a divided line with only their
-        share (divided), a total of that part, and charged_elsewhere; an
-        employee with no pay charged to those points in the month is not
-        found, an organisation role whose salary is wholly a shared cost
-        included.
+        lines. With point.payroll.view alone, only the part charged to the
+        points where it is held: the lines charged to them, a divided line
+        with only their share (divided), a total of that part, and
+        charged_elsewhere; an employee with no pay charged to those points in
+        the month is not found, an organisation role whose salary is wholly a
+        shared cost included.
       security:
         - bearer: []
       parameters:
@@ -1597,8 +1594,8 @@ paths:
         "404":
           description: >-
             Not found — no such employee in the organisation, no right, no
-            pay charged to the reader's points (payroll_parts), or the
-            feature is not released
+            pay charged to the reader's points, or the feature is not
+            released
   /v1/orgs/{org_id}/me/payroll:
     get:
       operationId: getMyPayroll
@@ -2973,7 +2970,7 @@ components:
         charged_elsewhere:
           type: boolean
           description: >-
-            Given only in a point-level reader's part (payroll_parts): whether
+            Given only in a point-level reader's part: whether
             the employee has pay charged outside the reader's points in the
             month, at another point or as a shared cost; never its amount
     SalaryPayLine:

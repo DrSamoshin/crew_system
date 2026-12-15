@@ -198,9 +198,9 @@ func TestPayrollOverHTTP(t *testing.T) {
 		t.Errorf("point's employees = %+v", point.Employees)
 	}
 
-	// Vera's calculation.
+	// Vera's whole calculation.
 	var vera api.EmployeePayroll
-	if code := get(mia, "/staff/"+payrollVera+"/payroll?month=2026-02", &vera); code != http.StatusOK {
+	if code := get(admin, "/staff/"+payrollVera+"/payroll?month=2026-02", &vera); code != http.StatusOK {
 		t.Fatalf("Vera's calculation: %d", code)
 	}
 	if vera.Total != "170.00" || len(vera.Shifts) != 2 || vera.Shifts[0].Hours != "6.00" ||
@@ -225,7 +225,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 		t.Errorf("Ivan = %+v", ivan)
 	}
 
-	// Without a right in a scope the employee's roles reach, nothing is found: Bo works only at B.
+	// With no pay charged to the reader's points nothing is found: Bo works only at B.
 	if code := get(mia, "/staff/"+payrollBo+"/payroll?month=2026-02", nil); code != http.StatusNotFound {
 		t.Errorf("Mia on Bo: %d, want 404", code)
 	}
@@ -279,25 +279,10 @@ func TestPayrollOverHTTP(t *testing.T) {
 		t.Errorf("my pay without an employee: %d, want 404", code)
 	}
 
-	// With payroll_parts a point-level reader gets only their points' part.
-	parts := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
-		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().
-		WithPayrollParts(), web)
-	getParts := func(bearer, target string, into any) int {
-		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+target, nil)
-		r.Header.Set("Authorization", "Bearer "+bearer)
-		rec := httptest.NewRecorder()
-		parts.ServeHTTP(rec, r)
-		if rec.Code == http.StatusOK && into != nil {
-			if err := json.NewDecoder(rec.Body).Decode(into); err != nil {
-				t.Fatalf("GET %s: %v", target, err)
-			}
-		}
-		return rec.Code
-	}
+	// A point-level reader gets only their points' part.
 	// Mia at A: Vera's shifts at A, A's shares of her sick leave and vacation, A's total.
 	var veraA api.EmployeePayroll
-	if code := getParts(mia, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraA); code != http.StatusOK {
+	if code := get(mia, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraA); code != http.StatusOK {
 		t.Fatalf("Vera's part at A: %d", code)
 	}
 	if veraA.Total != "127.50" || veraA.ChargedElsewhere == nil || !*veraA.ChargedElsewhere ||
@@ -315,21 +300,21 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 	// An organisation role's wholly shared salary is not found at point level, nor is Bo, at B only.
 	for _, e := range []string{payrollIvan, payrollBo} {
-		if code := getParts(mia, "/staff/"+e+"/payroll?month=2026-02", nil); code != http.StatusNotFound {
-			t.Errorf("Mia on %s with payroll_parts: %d, want 404", e, code)
+		if code := get(mia, "/staff/"+e+"/payroll?month=2026-02", nil); code != http.StatusNotFound {
+			t.Errorf("Mia on %s: %d, want 404", e, code)
 		}
 	}
 	// org.payroll.view and My pay still get the whole calculation.
 	var veraAll api.EmployeePayroll
-	if code := getParts(admin, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraAll); code != http.StatusOK ||
+	if code := get(admin, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraAll); code != http.StatusOK ||
 		veraAll.Total != "170.00" || veraAll.ChargedElsewhere != nil || len(veraAll.Shifts) != 2 {
 		t.Errorf("Vera's whole calculation: %d %+v", code, veraAll)
 	}
 	var ivanOwn api.EmployeePayroll
-	if code := getParts(ole, "/me/payroll?month=2026-02", &ivanOwn); code != http.StatusOK ||
+	if code := get(ole, "/me/payroll?month=2026-02", &ivanOwn); code != http.StatusOK ||
 		ivanOwn.Total != "900.00" || ivanOwn.ChargedElsewhere != nil || len(ivanOwn.Salaries) != 1 ||
 		ivanOwn.Salaries[0].Salary == nil {
-		t.Errorf("Ivan's own pay with payroll_parts: %d %+v", code, ivanOwn)
+		t.Errorf("Ivan's own pay: %d %+v", code, ivanOwn)
 	}
 }
 

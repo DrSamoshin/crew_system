@@ -31,15 +31,60 @@ func amount(s string) (*decimal.Decimal, error) {
 // calculates their payroll. Rights are checked by the caller: amounts need payroll.view.
 func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.UUID, year int,
 	month time.Month) (Month, error) {
-	q := db.New(conn)
 	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
-	span := struct{ first, last pgtype.Date }{pgtype.Date{Time: first, Valid: true},
-		pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}}
+	rows, shifts, absences, err := read(ctx, db.New(conn), orgID, employeeID,
+		Period{First: first, Last: first.AddDate(0, 1, -1)})
+	if err != nil {
+		return Month{}, err
+	}
+	return Calculate(year, month, rows, shifts, absences), nil
+}
+
+// SuggestVacation reads what a paid vacation of the employee from starts to ends is averaged over
+// and suggests its amount. Called when the vacation is written and when its dates change; the
+// result is stored rounded, never recalculated later. except is the vacation's own id when its
+// dates change, so that its old dates count neither as absence nor against a salary; empty for a
+// new one. See docs/operations/staff/absence.md#the-amount-of-paid-vacation.
+func SuggestVacation(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.UUID, starts,
+	ends time.Time, except string) (Suggestion, error) {
+	q := db.New(conn)
+	// An employee belongs to one organisation, so their roles' periods are the organisation's.
+	periods, err := q.EmployeeRolePeriods(ctx, employeeID)
+	if err != nil {
+		return Suggestion{}, fmt.Errorf("payroll: read the roles' periods: %w", err)
+	}
+	if len(periods) == 0 {
+		// Nobody without a role is away; a vacation is refused before this. No earnings either way.
+		return Suggest(starts, ends, starts, nil, nil, nil), nil
+	}
+	firstRoleDay := periods[0].StartsOn.Time
+	p, ok := AveragingPeriod(starts, firstRoleDay)
+	if !ok {
+		return Suggest(starts, ends, firstRoleDay, nil, nil, nil), nil
+	}
+	rows, shifts, all, err := read(ctx, q, orgID, employeeID, p)
+	if err != nil {
+		return Suggestion{}, err
+	}
+	absences := all[:0]
+	for _, a := range all {
+		if a.ID != except {
+			absences = append(absences, a)
+		}
+	}
+	return Suggest(starts, ends, firstRoleDay, rows, shifts, absences), nil
+}
+
+// read reads the employee's rows, shifts and absences in the organisation touching the period.
+func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p Period) ([]Row, []Shift,
+	[]Absence, error) {
+	span := struct{ first, last pgtype.Date }{pgtype.Date{Time: date(p.First), Valid: true},
+		pgtype.Date{Time: date(p.Last), Valid: true}}
 
 	rowRows, err := q.PayrollRows(ctx, db.PayrollRowsParams{OrgID: orgID, EmployeeID: employeeID,
 		First: span.first, Last: span.last})
 	if err != nil {
-		return Month{}, fmt.Errorf("payroll: read the roles: %w", err)
+		return nil, nil, nil, fmt.Errorf("payroll: read the roles: %w", err)
 	}
 	ids := make([]pgtype.UUID, 0, len(rowRows))
 	rows := make([]Row, 0, len(rowRows))
@@ -51,10 +96,10 @@ func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.U
 			row.EndsOn = &e
 		}
 		if row.Salary, err = amount(r.Salary); err != nil {
-			return Month{}, err
+			return nil, nil, nil, err
 		}
 		if row.HourlyRate, err = amount(r.HourlyRate); err != nil {
-			return Month{}, err
+			return nil, nil, nil, err
 		}
 		ids = append(ids, r.ID)
 		index[r.ID] = i
@@ -62,14 +107,14 @@ func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.U
 	}
 	points, err := q.PayrollRowPoints(ctx, ids)
 	if err != nil {
-		return Month{}, fmt.Errorf("payroll: read the roles' points: %w", err)
+		return nil, nil, nil, fmt.Errorf("payroll: read the roles' points: %w", err)
 	}
 	for _, p := range points {
 		rows[index[p.EmployeeRoleID]].Points = append(rows[index[p.EmployeeRoleID]].Points, id(p.PointID))
 	}
 	weekdays, err := q.PayrollRowWeekdays(ctx, ids)
 	if err != nil {
-		return Month{}, fmt.Errorf("payroll: read the schedules: %w", err)
+		return nil, nil, nil, fmt.Errorf("payroll: read the schedules: %w", err)
 	}
 	for _, w := range weekdays {
 		// 1 Monday to 7 Sunday; time.Weekday counts from Sunday.
@@ -80,7 +125,7 @@ func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.U
 	shiftRows, err := q.PayrollShifts(ctx, db.PayrollShiftsParams{OrgID: orgID, EmployeeID: employeeID,
 		First: span.first, Last: span.last})
 	if err != nil {
-		return Month{}, fmt.Errorf("payroll: read the shifts: %w", err)
+		return nil, nil, nil, fmt.Errorf("payroll: read the shifts: %w", err)
 	}
 	shifts := make([]Shift, 0, len(shiftRows))
 	for _, s := range shiftRows {
@@ -91,15 +136,15 @@ func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.U
 	absenceRows, err := q.PayrollAbsences(ctx, db.PayrollAbsencesParams{OrgID: orgID, EmployeeID: employeeID,
 		First: span.first, Last: span.last})
 	if err != nil {
-		return Month{}, fmt.Errorf("payroll: read the absences: %w", err)
+		return nil, nil, nil, fmt.Errorf("payroll: read the absences: %w", err)
 	}
 	absences := make([]Absence, 0, len(absenceRows))
 	for _, a := range absenceRows {
 		x := Absence{ID: id(a.ID), StartsOn: a.StartsOn.Time, EndsOn: a.EndsOn.Time}
 		if x.Amount, err = amount(a.Amount); err != nil {
-			return Month{}, err
+			return nil, nil, nil, err
 		}
 		absences = append(absences, x)
 	}
-	return Calculate(year, month, rows, shifts, absences), nil
+	return rows, shifts, absences, nil
 }

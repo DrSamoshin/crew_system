@@ -38,8 +38,6 @@ func uuid(t *testing.T, s string) pgtype.UUID {
 	return id
 }
 
-func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
-
 // fixture: Anna is a Manager at P1 on a salary, Mondays 09:00–13:00, and a Barista at P1 at 10.00
 // an hour. She works a shift at P2 on 3 December 10:00–12:00 UTC and one at P1 on 10 December
 // 14:00–18:00, missed one on 15 December, is on sick leave 14–15 December with no amount yet and on

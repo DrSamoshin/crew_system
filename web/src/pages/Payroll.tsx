@@ -37,8 +37,11 @@ function save(blob: Blob, name: string) {
  * view — totals, the table by point with its rule, the table by employee opening a calculation,
  * warnings and the CSV export; with point.payroll.view only, those points' labour and the parts of
  * employees' pay charged to them. The server decides which view comes. See docs/web/payroll.md.
+ * With parts (the payroll_parts feature) the organisation's view shows the shared costs of a month
+ * in which no point has a working day as a line of their own, see
+ * docs/operations/economics/profit.md#shared-costs-are-distributed-by-working-days.
  */
-export function Payroll() {
+export function Payroll({ parts }: { parts: boolean }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const payroll = useQuery({
@@ -69,6 +72,10 @@ export function Payroll() {
 
   const data = payroll.data;
   const org = data?.totals !== undefined;
+  const undistributed = data?.totals?.undistributed;
+  // Only the organisation's view has totals; the server sends 0.00 when nothing is kept.
+  const kept =
+    parts && org && undistributed !== undefined && undistributed !== "0.00";
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,7 +111,21 @@ export function Payroll() {
                 <dt className="text-sm text-gray-600">Shared costs</dt>
                 <dd className="font-mono text-lg">{data.totals.shared}</dd>
               </div>
+              {kept && (
+                <div>
+                  <dt className="text-sm text-gray-600">
+                    Kept on the organisation, undistributed
+                  </dt>
+                  <dd className="font-mono text-lg">{undistributed}</dd>
+                </div>
+              )}
             </dl>
+          )}
+          {kept && (
+            <p className="text-sm text-gray-600">
+              No point had a working day this month, so the shared costs stay on
+              the organisation as a line of their own and no point carries them.
+            </p>
           )}
 
           <section className="flex flex-col gap-1">

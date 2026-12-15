@@ -4,10 +4,13 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
 
 import { client } from "../lib/client";
-import { routes } from "../routes";
+import { type Flags, routes } from "../routes";
 
-/** Renders the pages at `path` with every released or tested feature turned on; returns the router. */
-export function renderAt(path: string) {
+/**
+ * Renders the pages at `path` with every released or tested feature turned on, and `flags` over
+ * them; returns the router.
+ */
+export function renderAt(path: string, flags: Partial<Flags> = {}) {
   const router = createMemoryRouter(
     routes({
       signIn: true,
@@ -21,8 +24,9 @@ export function renderAt(path: string) {
       payroll: true,
       calendar: true,
       absences: true,
-      // Off until the payroll_parts tasks build behind it and test it (#283).
+      // Off until the payroll_parts release (#283); its tests turn it on.
       payrollParts: false,
+      ...flags,
     }),
     {
       initialEntries: [path],

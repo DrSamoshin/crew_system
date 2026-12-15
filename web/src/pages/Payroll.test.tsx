@@ -201,3 +201,79 @@ test("a refused payroll says so", async () => {
 
   expect((await screen.findByRole("alert")).textContent).toContain("404");
 });
+
+// A month in which no point had a working day: the shared costs stay on the organisation.
+const kept = {
+  ...organisation,
+  // The points after distribution plus the undistributed amount are the payroll.
+  totals: {
+    ...organisation.totals,
+    payroll: "1027.50",
+    undistributed: "900.00",
+  },
+  points: [
+    {
+      ...organisation.points[0],
+      working_days: 0,
+      share: "0.00",
+      after_distribution: "127.50",
+    },
+  ],
+};
+
+test("with payroll_parts, undistributed shared costs are a line of their own", async () => {
+  stub(kept);
+
+  renderAt("/orgs/o1/payroll?month=2026-02", { payrollParts: true });
+
+  const line = (
+    await screen.findByText("Kept on the organisation, undistributed")
+  ).closest("div") as HTMLElement;
+  expect(within(line).getByText("900.00")).toBeTruthy();
+  expect(screen.getByText(/No point had a working day/)).toBeTruthy();
+  const centre = screen
+    .getByRole("rowheader", { name: "Centre" })
+    .closest("tr") as HTMLElement;
+  // Salaries and the share of shared costs.
+  expect(within(centre).getAllByText("0.00")).toHaveLength(2);
+});
+
+test("with payroll_parts and nothing undistributed, the screen is as before", async () => {
+  stub({
+    ...organisation,
+    totals: { ...organisation.totals, undistributed: "0.00" },
+  });
+
+  renderAt("/orgs/o1/payroll?month=2026-02", { payrollParts: true });
+
+  expect(await screen.findByText("1070.00")).toBeTruthy();
+  expect(
+    screen.queryByText("Kept on the organisation, undistributed"),
+  ).toBeNull();
+  expect(screen.queryByText(/No point had a working day/)).toBeNull();
+});
+
+// A point's view comes without totals, so the server never sends the amount there.
+test("with payroll_parts, a point's view shows nothing of it", async () => {
+  stub(point);
+
+  renderAt("/orgs/o1/payroll?month=2026-02", { payrollParts: true });
+
+  expect(await screen.findByRole("rowheader", { name: "Centre" })).toBeTruthy();
+  expect(
+    screen.queryByText("Kept on the organisation, undistributed"),
+  ).toBeNull();
+  expect(screen.queryByText(/No point had a working day/)).toBeNull();
+});
+
+test("without payroll_parts, an undistributed amount is not shown", async () => {
+  stub(kept);
+
+  renderAt("/orgs/o1/payroll?month=2026-02");
+
+  expect(await screen.findByText("1027.50")).toBeTruthy();
+  expect(
+    screen.queryByText("Kept on the organisation, undistributed"),
+  ).toBeNull();
+  expect(screen.queryByText(/No point had a working day/)).toBeNull();
+});

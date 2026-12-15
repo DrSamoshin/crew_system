@@ -597,11 +597,174 @@ function Rename({ orgId, card }: { orgId: string; card: Card }) {
   );
 }
 
-const accountText: Record<Card["account"], string> = {
-  linked: "Linked",
-  invited: "Invitation sent",
-  none: "No account",
-};
+function Copy({ label, text }: { label: string; text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  return (
+    <button
+      className="underline"
+      type="button"
+      onClick={() => {
+        // The clipboard is missing outside a secure context; copying is the only way to share.
+        const write =
+          navigator.clipboard === undefined
+            ? Promise.reject(new Error("no clipboard"))
+            : navigator.clipboard.writeText(text);
+        void write.then(
+          () => setState("copied"),
+          () => setState("failed"),
+        );
+      }}
+    >
+      {state === "copied"
+        ? "Copied"
+        : state === "failed"
+          ? "Could not copy — select and copy it by hand"
+          : label}
+    </button>
+  );
+}
+
+/**
+ * The account: with no account, Invite creates a link and a code to copy, with the date it
+ * expires, and a sent invitation can be revoked; a linked user shows their name and email, and
+ * Unlink is confirmed. No invitation is sent on one's own card. The invitation's code comes only
+ * to whoever could have created it. See docs/web/staff.md#an-employees-card.
+ */
+function Account({
+  orgId,
+  card,
+  invite,
+  unlink,
+}: {
+  orgId: string;
+  card: Card;
+  invite: boolean;
+  unlink: boolean;
+}) {
+  const changed = useStaffChange(orgId);
+  const path = { org_id: orgId, employee_id: card.id };
+  const create = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/staff/{employee_id}/invitations",
+        { params: { path } },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: changed,
+  });
+  const revoke = useMutation({
+    mutationFn: async (invitationId: string) => {
+      const { error, response } = await client.POST(
+        "/v1/orgs/{org_id}/staff/{employee_id}/invitations/{invitation_id}/revoke",
+        { params: { path: { ...path, invitation_id: invitationId } } },
+      );
+      if (!response.ok) {
+        refused(response, error);
+      }
+    },
+    onSuccess: changed,
+  });
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { error, response } = await client.DELETE(
+        "/v1/orgs/{org_id}/staff/{employee_id}/user",
+        { params: { path } },
+      );
+      if (!response.ok) {
+        refused(response, error);
+      }
+    },
+    onSuccess: changed,
+  });
+  const mutations = [create, revoke, remove];
+  const failed = mutations.find((m) => m.isError);
+  // A new action clears the error an earlier one left on screen.
+  const clear = () => mutations.forEach((m) => m.reset());
+  const inv = card.invitation;
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3 text-sm">
+      <h2 className="font-semibold">Account</h2>
+      {card.account === "linked" && card.user !== undefined && (
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span>
+            {card.user.name}
+            {card.user.email !== undefined && `, ${card.user.email}`}
+          </span>
+          {unlink && (
+            <button
+              className="underline"
+              disabled={remove.isPending}
+              type="button"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Unlink ${card.user?.name ?? "the user"} from ${card.name}? The employee, their pay and their history stay.`,
+                  )
+                ) {
+                  clear();
+                  remove.mutate();
+                }
+              }}
+            >
+              Unlink
+            </button>
+          )}
+        </div>
+      )}
+      {card.account === "invited" && inv === undefined && (
+        <p>Invitation sent.</p>
+      )}
+      {card.account === "invited" && inv !== undefined && (
+        <div className="flex flex-col gap-1">
+          <p>
+            Invitation sent, valid until{" "}
+            {new Date(inv.expires_at).toLocaleString()}.
+          </p>
+          <p className="break-all">
+            Link: <span className="font-mono">{inv.link}</span>{" "}
+            <Copy label="Copy the link" text={inv.link} />
+          </p>
+          <p>
+            Code: <span className="font-mono">{inv.code}</span>{" "}
+            <Copy label="Copy the code" text={inv.code} />
+          </p>
+          <button
+            className="self-start underline"
+            disabled={revoke.isPending}
+            type="button"
+            onClick={() => {
+              clear();
+              revoke.mutate(inv.id);
+            }}
+          >
+            Revoke
+          </button>
+        </div>
+      )}
+      {card.account === "none" && (
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span>No account.</span>
+          {invite && (
+            <button
+              className="underline"
+              disabled={create.isPending}
+              type="button"
+              onClick={() => {
+                clear();
+                create.mutate();
+              }}
+            >
+              Invite
+            </button>
+          )}
+        </div>
+      )}
+      {failed !== undefined && <p role="alert">{message(failed.error)}</p>}
+    </div>
+  );
+}
 
 type Open =
   | { kind: "give" }
@@ -693,12 +856,8 @@ export function EmployeeCard() {
       </Link>
       <h1 className="text-xl font-semibold">{c.name}</h1>
       {staffEdit && <Rename card={c} orgId={orgId} />}
-      <p className="text-sm">
-        {accountText[c.account]}
-        {c.user !== undefined &&
-          ` — ${c.user.name}${c.user.email !== undefined ? `, ${c.user.email}` : ""}`}
-        {c.former && " · former employee"}
-      </p>
+      {c.former && <p className="text-sm">Former employee</p>}
+      <Account card={c} invite={edit} orgId={orgId} unlink={staffEdit} />
 
       <h2 className="font-semibold">Roles</h2>
       {c.roles.length === 0 && (

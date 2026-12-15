@@ -81,7 +81,11 @@ function anna(withPay: boolean) {
 
 function stub(
   rights: string[],
-  options: { pay?: boolean; employeeId?: string } = {},
+  options: {
+    pay?: boolean;
+    employeeId?: string;
+    account?: Record<string, unknown>;
+  } = {},
 ) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
@@ -91,7 +95,10 @@ function stub(
       rights: rights.map((right) => ({ right, via_platform_role: false })),
       points: [],
     },
-    "/v1/orgs/{org_id}/staff/{employee_id}": anna(options.pay ?? false),
+    "/v1/orgs/{org_id}/staff/{employee_id}": {
+      ...anna(options.pay ?? false),
+      ...options.account,
+    },
     "/v1/orgs/{org_id}/points": [
       { id: "p1", name: "Centre", hours: {} },
       { id: "p2", name: "Station", hours: {} },
@@ -113,7 +120,7 @@ test("the card shows past, current and future rows with the account", async () =
   renderAt("/orgs/o1/staff/e2");
 
   expect(await screen.findByRole("heading", { name: "Anna" })).toBeTruthy();
-  expect(screen.getByText(/Linked — Anna K., anna@example.com/)).toBeTruthy();
+  expect(screen.getByText(/Anna K., anna@example.com/)).toBeTruthy();
   for (const group of ["Current", "To come", "Past"]) {
     expect(screen.getByRole("heading", { name: group })).toBeTruthy();
   }
@@ -362,4 +369,144 @@ test("without payroll.view a role is given at its defaults, even with payroll.ed
   fireEvent.click(await screen.findByRole("button", { name: "Give a role" }));
   expect(screen.queryByRole("textbox", { name: "Hourly rate" })).toBeNull();
   expect(screen.getByText(/Pay: the role's defaults\./)).toBeTruthy();
+});
+
+const noAccount = { account: "none", user: undefined, invitation: undefined };
+
+test("with no account, Invite creates an invitation", async () => {
+  stub(["org.staff.view", "org.staff.edit"], { account: noAccount });
+  const post = stubPost();
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Invite" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff/{employee_id}/invitations",
+      { params: { path: { org_id: "o1", employee_id: "e2" } } },
+    ),
+  );
+});
+
+test("a sent invitation shows its link, code and expiry, and is revoked", async () => {
+  stub(["org.staff.view", "org.staff.edit"], {
+    account: {
+      account: "invited",
+      user: undefined,
+      invitation: {
+        id: "i1",
+        code: "K7Q2M9XW4H",
+        link: "https://crew.example/invite/K7Q2M9XW4H",
+        expires_at: "2026-12-22T10:00:00Z",
+      },
+    },
+  });
+  const post = stubPost();
+
+  renderAt("/orgs/o1/staff/e2");
+
+  expect(
+    await screen.findByText("https://crew.example/invite/K7Q2M9XW4H"),
+  ).toBeTruthy();
+  expect(screen.getByText("K7Q2M9XW4H")).toBeTruthy();
+  expect(
+    screen.getByText(
+      `Invitation sent, valid until ${new Date("2026-12-22T10:00:00Z").toLocaleString()}.`,
+    ),
+  ).toBeTruthy();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Copy the link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy the code" }));
+  expect(writeText).toHaveBeenCalledWith(
+    "https://crew.example/invite/K7Q2M9XW4H",
+  );
+  expect(writeText).toHaveBeenCalledWith("K7Q2M9XW4H");
+  fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff/{employee_id}/invitations/{invitation_id}/revoke",
+      {
+        params: {
+          path: { org_id: "o1", employee_id: "e2", invitation_id: "i1" },
+        },
+      },
+    ),
+  );
+});
+
+test("unlinking is confirmed", async () => {
+  stub(["org.staff.view", "org.staff.edit"]);
+  const del = vi.spyOn(client, "DELETE").mockImplementation((async () => ({
+    data: undefined,
+    error: undefined,
+    response: new Response(null, { status: 204 }),
+  })) as never);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Unlink" }));
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff/{employee_id}/user",
+      { params: { path: { org_id: "o1", employee_id: "e2" } } },
+    ),
+  );
+  expect(window.confirm).toHaveBeenCalled();
+});
+
+test("no invitation on one's own card", async () => {
+  stub(["org.staff.view", "org.staff.edit"], {
+    employeeId: "e2",
+    account: noAccount,
+  });
+
+  renderAt("/orgs/o1/staff/e2");
+
+  expect(await screen.findByText("No account.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+});
+
+test("declining the confirmation unlinks nothing", async () => {
+  stub(["org.staff.view", "org.staff.edit"]);
+  const del = vi.spyOn(client, "DELETE");
+  vi.spyOn(window, "confirm").mockReturnValue(false);
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Unlink" }));
+  expect(window.confirm).toHaveBeenCalled();
+  expect(del).not.toHaveBeenCalled();
+});
+
+test("copying without a clipboard says so", async () => {
+  stub(["org.staff.view", "org.staff.edit"], {
+    account: {
+      account: "invited",
+      user: undefined,
+      invitation: {
+        id: "i1",
+        code: "K7Q2M9XW4H",
+        link: "https://crew.example/invite/K7Q2M9XW4H",
+        expires_at: "2026-12-22T10:00:00Z",
+      },
+    },
+  });
+  Object.defineProperty(navigator, "clipboard", {
+    value: undefined,
+    configurable: true,
+  });
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Copy the code" }));
+  expect(
+    await screen.findByRole("button", {
+      name: "Could not copy — select and copy it by hand",
+    }),
+  ).toBeTruthy();
 });

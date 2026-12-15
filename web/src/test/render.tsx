@@ -17,6 +17,7 @@ export function renderAt(path: string) {
       settings: true,
       roles: true,
       staff: true,
+      shifts: true,
       payroll: true,
     }),
     {

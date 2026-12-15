@@ -30,6 +30,10 @@ export const ROLES = true;
 // invitation. Story #118. Declared false 2026-12-14; released 2026-12-15 (#128).
 export const STAFF = true;
 
+// shifts: managers arranging employees on a point's days, with defaults from the point's hours,
+// and recording what actually happened. Story #129. Declared false 2026-12-15 (#137).
+export const SHIFTS = false;
+
 // payroll: each employee's monthly payroll charged to points, the month's payroll, and My pay.
 // Story #140. Declared false 2026-12-15 (#147).
 export const PAYROLL = false;

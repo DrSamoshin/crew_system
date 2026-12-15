@@ -12,6 +12,7 @@ import { PointCard, Points } from "./pages/Points";
 import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { Roles } from "./pages/Roles";
+import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
 import { EmployeeCard } from "./pages/EmployeeCard";
 import { Staff } from "./pages/Staff";
@@ -25,6 +26,7 @@ export interface Flags {
   settings: boolean;
   roles: boolean;
   staff: boolean;
+  shifts: boolean;
   payroll: boolean;
 }
 
@@ -68,6 +70,12 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 { path: "staff", element: <Staff /> },
                 { path: "staff/:employeeId", element: <EmployeeCard /> },
+              ]
+            : []),
+          ...(flags.shifts
+            ? [
+                { path: "schedule", element: <ChooseSchedule /> },
+                { path: "points/:pointId/schedule", element: <Schedule /> },
               ]
             : []),
           ...(flags.payroll

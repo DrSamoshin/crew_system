@@ -30,6 +30,7 @@ export interface Flags {
   shifts: boolean;
   payroll: boolean;
   calendar: boolean;
+  absences: boolean;
 }
 
 /**
@@ -97,7 +98,7 @@ export function routes(flags: Flags): RouteObject[] {
                 { path: "me/calendar", element: <MyCalendar /> },
                 {
                   path: "staff/:employeeId/calendar",
-                  element: <EmployeeCalendarPage />,
+                  element: <EmployeeCalendarPage absences={flags.absences} />,
                 },
               ]
             : []),

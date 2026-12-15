@@ -42,3 +42,8 @@ export const PAYROLL = true;
 // the events managers create in it. Story #159. Declared false 2026-12-15 (#164); the backend's
 // flag since 2026-12-13.
 export const CALENDAR = false;
+
+// absences: paid and unpaid vacation and sick leave, dates by absences.edit and money by
+// payroll.edit, the vacation balance and the suggested amount. Story #149. Declared false
+// 2026-12-15 (#157); the backend's flag since 2026-12-13.
+export const ABSENCES = false;

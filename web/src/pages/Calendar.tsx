@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
 import { useAccess } from "../lib/queries";
+import { AbsenceDialog } from "./AbsenceDialog";
 import { kinds, MineNav, useMonth } from "./Pay";
 import { clock } from "./Schedule";
 import { input, message, refused } from "./Staff";
@@ -96,12 +97,30 @@ export function eventText(e: CalendarEvent): string {
   ].join(" · ");
 }
 
-/** A day's entries: salary days, shifts, absences and events. */
-function Day({ data, date }: { data: EmployeeCalendar; date: string }) {
-  const entries: { key: string; text: string; tone: string }[] = [
+/** A day's entries: salary days, shifts, absences and events; absences open when they may change. */
+function Day({
+  data,
+  date,
+  onAbsence,
+}: {
+  data: EmployeeCalendar;
+  date: string;
+  onAbsence?: ((a: Absence) => void) | undefined;
+}) {
+  const entries: {
+    key: string;
+    text: string;
+    tone: string;
+    open?: () => void;
+  }[] = [
     ...data.absences
       .filter((a) => a.starts_on <= date && date <= a.ends_on)
-      .map((a) => ({ key: a.id, text: absenceText(a), tone: "bg-amber-100" })),
+      .map((a) => ({
+        key: a.id,
+        text: absenceText(a),
+        tone: "bg-amber-100",
+        ...(onAbsence !== undefined && { open: () => onAbsence(a) }),
+      })),
     ...data.salary_days
       .filter((s) => s.date === date)
       .map((s) => ({
@@ -131,11 +150,22 @@ function Day({ data, date }: { data: EmployeeCalendar; date: string }) {
       className={`flex min-h-16 flex-col gap-1 rounded border border-gray-200 p-1 text-xs ${entries.length === 0 ? "hidden sm:flex" : ""}`}
     >
       <span className="font-medium">{label}</span>
-      {entries.map((x) => (
-        <span key={x.key} className={`rounded px-1 ${x.tone}`}>
-          {x.text}
-        </span>
-      ))}
+      {entries.map((x) =>
+        x.open !== undefined ? (
+          <button
+            key={x.key}
+            className={`rounded px-1 text-left underline ${x.tone}`}
+            type="button"
+            onClick={x.open}
+          >
+            {x.text}
+          </button>
+        ) : (
+          <span key={x.key} className={`rounded px-1 ${x.tone}`}>
+            {x.text}
+          </span>
+        ),
+      )}
     </li>
   );
 }
@@ -148,10 +178,12 @@ function Month({
   data,
   month,
   setMonth,
+  onAbsence,
 }: {
   data: EmployeeCalendar | undefined;
   month: string;
   setMonth: (month: string) => void;
+  onAbsence?: ((a: Absence) => void) | undefined;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -174,7 +206,7 @@ function Month({
             <li key={`lead${i}`} aria-hidden className="hidden sm:block" />
           ))}
           {monthDays(month).map((date) => (
-            <Day key={date} data={data} date={date} />
+            <Day key={date} data={data} date={date} onAbsence={onAbsence} />
           ))}
         </ul>
       )}
@@ -253,15 +285,24 @@ function Header({
   return <div className="flex flex-col gap-1 text-sm">{parts}</div>;
 }
 
+/** Whether the user holds an organisation right. */
+function holdsOrg(access: MyAccess | undefined, right: string): boolean {
+  return access?.rights.some((r) => r.right === right) ?? false;
+}
+
 /**
  * `/orgs/{org_id}/staff/{employee_id}/calendar`: an employee's month with salary days, shifts with
- * marks, absences and events; amounts only where the server sends them, with payroll.view. See
+ * marks, absences and events; amounts only where the server sends them, with payroll.view. With
+ * the absences feature and org.absences.edit, absences are added, changed and deleted here. See
  * docs/web/calendar.md#an-employees-calendar.
  */
-export function EmployeeCalendarPage() {
+export function EmployeeCalendarPage({ absences }: { absences: boolean }) {
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const access = useAccess(orgId);
+  // undefined: closed; null: adding; an absence: changing it.
+  const [dialog, setDialog] = useState<Absence | null | undefined>();
+  const absencesEdit = absences && holdsOrg(access.data, "org.absences.edit");
   const calendar = useCalendar(
     ["orgs", orgId, "staff", employeeId, "calendar", month],
     async () => {
@@ -288,8 +329,32 @@ export function EmployeeCalendarPage() {
         month={month}
         orgId={orgId}
       />
+      {absencesEdit && dialog === undefined && (
+        <button
+          className="self-start underline"
+          type="button"
+          onClick={() => setDialog(null)}
+        >
+          Add an absence
+        </button>
+      )}
+      {absencesEdit && dialog !== undefined && (
+        <AbsenceDialog
+          key={dialog?.id ?? "new"}
+          absence={dialog ?? undefined}
+          employeeId={employeeId}
+          orgId={orgId}
+          payrollEdit={holdsOrg(access.data, "org.payroll.edit")}
+          onDone={() => setDialog(undefined)}
+        />
+      )}
       {calendar.isError && <p role="alert">{message(calendar.error)}</p>}
-      <Month data={calendar.data} month={month} setMonth={setMonth} />
+      <Month
+        data={calendar.data}
+        month={month}
+        setMonth={setMonth}
+        onAbsence={absencesEdit ? setDialog : undefined}
+      />
     </div>
   );
 }

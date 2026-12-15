@@ -328,6 +328,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/absences:
+    post:
+      operationId: createAbsence
+      summary: Records an absence of the employee
+      description: >-
+        Needs org.absences.edit. A kind and dates, calendar days from the first
+        to the last inclusive. A paid vacation is saved with the system's
+        suggestion as both its calculated amount and its amount, an unpaid one
+        with zero, a sick leave with no amount yet, waiting for one. Refused
+        unless the employee holds a valid role in the organisation on every
+        day of it, and when it overlaps another absence of the employee. It is
+        recorded in the audit log. The amounts are returned only with
+        org.payroll.view.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAbsence"
+      responses:
+        "201":
+          description: The absence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Absence"
+        "400":
+          description: >-
+            The request could not be read, the kind is unknown, or the last day
+            is before the first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in the organisation, no right, or the
+            feature is not released
+        "409":
+          description: >-
+            The employee holds no valid role on some day of it, or it overlaps
+            another absence of theirs; the error says which
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/staff/{employee_id}/absences/{absence_id}:
+    put:
+      operationId: changeAbsence
+      summary: Changes an absence's kind and dates
+      description: >-
+        Needs org.absences.edit. The absence takes the kind and dates given,
+        under the same rules as recording one. A paid vacation whose kind or
+        dates change has its suggestion recalculated; an amount never changed
+        by hand follows the new suggestion, one changed by hand stays. An
+        unpaid vacation is zero; a sick leave keeps its amount, or waits for
+        one when it was another kind. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/AbsenceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAbsence"
+      responses:
+        "200":
+          description: The absence as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Absence"
+        "400":
+          description: >-
+            The request could not be read, the kind is unknown, or the last day
+            is before the first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such absence of the employee, no right, or the
+            feature is not released
+        "409":
+          description: >-
+            The employee holds no valid role on some day of it, or it overlaps
+            another absence of theirs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteAbsence
+      summary: Deletes an absence
+      description: >-
+        Needs org.absences.edit. The audit log keeps what it was.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+        - $ref: "#/components/parameters/AbsenceId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such absence of the employee, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
     get:
       operationId: getVacationBalance
@@ -2215,6 +2340,13 @@ components:
         type: string
         pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
         example: "2026-11"
+    AbsenceId:
+      name: absence_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EmployeeId:
       name: employee_id
       in: path
@@ -2245,6 +2377,48 @@ components:
         type: string
         format: uuid
   schemas:
+    NewAbsence:
+      type: object
+      required: [kind, starts_on, ends_on]
+      properties:
+        kind:
+          type: string
+          enum: [paid_vacation, unpaid_vacation, sick_leave]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: The last day, inclusive
+    Absence:
+      type: object
+      required: [id, employee_id, kind, starts_on, ends_on]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [paid_vacation, unpaid_vacation, sick_leave]
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        amount:
+          $ref: "#/components/schemas/Money"
+        calculated_amount:
+          $ref: "#/components/schemas/Money"
+        waiting:
+          type: boolean
+          description: >-
+            A sick leave still waiting for its amount; given only with
+            org.payroll.view, like the amounts
     OrgPayroll:
       type: object
       description: >-

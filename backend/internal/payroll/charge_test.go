@@ -65,6 +65,11 @@ func TestTheExampleTableOfPayMD(t *testing.T) {
 	}
 	wantTotals(t, Totals(lines["manager"]), map[string]string{"A": "1200.00"})
 	wantTotals(t, Totals(lines["buyer"]), map[string]string{"A": "187.50", "B": "187.50"})
+	var shiftCharges []Charge
+	for _, l := range month.Shifts {
+		shiftCharges = append(shiftCharges, ChargeShifts(l))
+	}
+	wantTotals(t, Totals(shiftCharges), map[string]string{"A": "80.00", "B": "48.00"})
 	wantTotals(t, Totals(ChargeAbsence(month.Absences[0], weights["sick"].Earned, nil, byCreation)),
 		map[string]string{"A": "90.00", "B": "30.00"})
 
@@ -74,6 +79,10 @@ func TestTheExampleTableOfPayMD(t *testing.T) {
 	shared := Totals(ChargeMonth(Calculate(2026, time.February, accountant, nil, nil), accountant, nil,
 		byCreation))
 	wantTotals(t, shared, map[string]string{Shared: "1200.00"})
+	// The organisation's payroll is 3023, whichever point each part was charged to.
+	if org := sum.Add(shared[Shared]); !org.Equal(money("3023")) {
+		t.Errorf("the organisation's payroll = %s, want 3023", org)
+	}
 
 	// Three points working the whole month carry 400 each.
 	var points []WorkingPoint

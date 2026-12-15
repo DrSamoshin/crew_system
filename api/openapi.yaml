@@ -1184,6 +1184,46 @@ paths:
           description: >-
             Not found — no such organisation, no payroll.view anywhere in it,
             or the feature is not released
+  /v1/orgs/{org_id}/payroll/export:
+    get:
+      operationId: exportOrgPayroll
+      summary: The month's payroll by employee as a CSV file
+      description: >-
+        Needs org.payroll.view. The table by employee of the organisation's
+        view — name, salaries, shifts, absences, total — one row per employee,
+        by name, for an accountant who pays outside the product. Amounts with
+        two decimals and a point. A name starting with =, +, -, @, a tab or a
+        carriage return gets a leading apostrophe, so a spreadsheet never
+        reads it as a formula.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The CSV file, with a header row
+          headers:
+            Content-Disposition:
+              description: attachment; filename="payroll-YYYY-MM.csv"
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          description: The month is not YYYY-MM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no org.payroll.view, or the
+            feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}/payroll:
     get:
       operationId: getEmployeePayroll

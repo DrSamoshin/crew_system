@@ -6,7 +6,7 @@ sources: []
 related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md, web/_index.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-13
+updated: 2026-12-14
 stable: false
 ---
 
@@ -20,6 +20,10 @@ They are answered by editing this topic; the task planner removes answered quest
 
 ## Open decisions
 
+- **Renew the interaction limit by 2027-06-14** — the code repository is public since 2026-12-14,
+  so GitHub Actions is free; issues and comments are limited to collaborators until 2027-06-14,
+  because the agents read them. GitHub sets the limit for at most six months: renew it, or decide
+  on a lasting guard
 - **Test data for a local run** — an organisation, points, roles, employees and a week of shifts
   loaded by one command, so a local run can be clicked through at once. Postponed on 2026-12-13;
   loaded through the same code as production, never a separate path — see

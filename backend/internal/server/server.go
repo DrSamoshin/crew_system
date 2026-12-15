@@ -37,6 +37,8 @@ type Server struct {
 	calendar bool
 	// points turns on the points endpoints (the points feature).
 	points bool
+	// shifts turns on the shifts endpoints (the shifts feature).
+	shifts bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

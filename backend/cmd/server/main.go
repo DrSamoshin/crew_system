@@ -99,6 +99,9 @@ func run() error {
 			if flags.Points {
 				api.WithPoints()
 			}
+			if flags.Shifts {
+				api.WithShifts()
+			}
 		}
 	}
 

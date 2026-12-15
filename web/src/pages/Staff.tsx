@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
@@ -15,8 +15,8 @@ type Employee = components["schemas"]["Employee"];
 type EmployeeRole = components["schemas"]["EmployeeRole"];
 type MyAccess = components["schemas"]["MyAccess"];
 
-const input = "rounded border border-gray-300 px-2 py-1";
-const primary =
+export const input = "rounded border border-gray-300 px-2 py-1";
+export const primary =
   "self-start rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50";
 
 const accounts: Record<Employee["account"], string> = {
@@ -26,7 +26,7 @@ const accounts: Record<Employee["account"], string> = {
 };
 
 /** The server's plain message from a refused request. */
-function refused(response: Response, error: unknown): never {
+export function refused(response: Response, error: unknown): never {
   const text =
     typeof error === "object" &&
     error !== null &&
@@ -37,7 +37,7 @@ function refused(response: Response, error: unknown): never {
   throw new Error(text);
 }
 
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
@@ -73,7 +73,7 @@ function useEmployees(orgId: string, filter: Filter, enabled: boolean) {
   });
 }
 
-function usePoints(orgId: string, enabled: boolean) {
+export function usePoints(orgId: string, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "points"],
     enabled,
@@ -288,7 +288,9 @@ export function Staff() {
               className="flex flex-col gap-1 rounded-lg border border-gray-200 p-3"
             >
               <div className="flex flex-wrap items-baseline gap-2">
-                <span className="font-medium">{e.name}</span>
+                <Link className="font-medium underline" to={e.id}>
+                  {e.name}
+                </Link>
                 <span className="text-sm text-gray-500">
                   {accounts[e.account]}
                 </span>

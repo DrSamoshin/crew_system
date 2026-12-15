@@ -20,6 +20,7 @@ type PointWeek = components["schemas"]["PointWeek"];
 type WeekDay = components["schemas"]["WeekDay"];
 type WeekEmployee = components["schemas"]["WeekEmployee"];
 type WeekAssignment = components["schemas"]["WeekAssignment"];
+type ShiftRecord = components["schemas"]["ShiftRecord"];
 
 // A right is `<level>.<feature>.<view|edit>`; `edit` lists its `view` too. See
 // docs/operations/access/rights-and-roles.md#rights.
@@ -79,6 +80,66 @@ export function clock(moment: string, timezone: string): string {
   } catch {
     return new Intl.DateTimeFormat("en-GB", options).format(new Date(moment));
   }
+}
+
+/** The offset of a timezone from UTC at a moment, in milliseconds. */
+function offsetAt(moment: number, timezone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(moment));
+  const part = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const wall = Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+    part("second"),
+  );
+  return wall - moment;
+}
+
+/** The moment a point's clock shows `HH:MM` on a day, as an ISO timestamp. */
+export function instant(date: string, time: string, timezone: string): string {
+  const wall = Date.parse(`${date}T${time}:00Z`);
+  let moment = wall;
+  try {
+    moment = wall - offsetAt(wall, timezone);
+    moment = wall - offsetAt(moment, timezone);
+  } catch {
+    // An unknown timezone reads as UTC.
+  }
+  return new Date(moment).toISOString();
+}
+
+/**
+ * The moment a point's clock shows `HH:MM` nearest to a reference moment: the day before, the day
+ * itself or the day after, so a time just past midnight on a shift running past it lands on the
+ * next day.
+ */
+export function nearest(
+  date: string,
+  time: string,
+  timezone: string,
+  reference: string,
+): string {
+  const target = Date.parse(reference);
+  const candidates = [-1, 0, 1, 2].map((d) =>
+    instant(addDays(date, d), time, timezone),
+  );
+  return candidates.reduce((best, c) =>
+    Math.abs(Date.parse(c) - target) < Math.abs(Date.parse(best) - target)
+      ? c
+      : best,
+  );
 }
 
 function scheduleAddress(orgId: string, pointId: string): string {
@@ -264,12 +325,208 @@ function Assign({
   );
 }
 
-// What happened — marks and actual times — is shown with recording it (#138).
-function assignmentText(a: WeekAssignment, timezone: string): string {
+/**
+ * The record of an assignment from the form: Did not come takes nothing else; a time equal to the
+ * plan is left out, since the plan is the fact unless corrected. Each time is the moment nearest
+ * to its planned one, so shifts past midnight read right; an end still at or before the start
+ * runs a day later. See docs/operations/staff/shifts.md#shift_assignments.
+ */
+export function shiftRecord(
+  a: WeekAssignment,
+  timezone: string,
+  form: {
+    missed: boolean;
+    from: string;
+    to: string;
+    late: boolean;
+    leftEarly: boolean;
+  },
+): ShiftRecord {
+  if (form.missed) {
+    return { missed: true };
+  }
+  const from = nearest(a.date, form.from, timezone, a.planned_from);
+  let to = nearest(a.date, form.to, timezone, a.planned_to);
+  while (Date.parse(to) <= Date.parse(from)) {
+    to = new Date(Date.parse(to) + 24 * 60 * 60 * 1000).toISOString();
+  }
+  const same = (x: string, y: string) => Date.parse(x) === Date.parse(y);
+  return {
+    ...(!same(from, a.planned_from) && { actual_from: from }),
+    ...(!same(to, a.planned_to) && { actual_to: to }),
+    ...(form.late && { late: true }),
+    ...(form.leftEarly && { left_early: true }),
+  };
+}
+
+/**
+ * Recording what happened, on the day of the shift or later: Late and Left early with the actual
+ * time, both on one assignment if need be; Did not come; or a changed time with no mark. A refusal
+ * shows the server's reason. See docs/web/schedule.md#actions.
+ */
+function RecordForm({
+  orgId,
+  pointId,
+  assignment,
+  employee,
+  timezone,
+  onDone,
+}: {
+  orgId: string;
+  pointId: string;
+  assignment: WeekAssignment;
+  employee: string;
+  timezone: string;
+  onDone: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const a = assignment;
+  const [missed, setMissed] = useState(a.status === "missed");
+  const [from, setFrom] = useState(
+    clock(a.actual_from ?? a.planned_from, timezone),
+  );
+  const [to, setTo] = useState(clock(a.actual_to ?? a.planned_to, timezone));
+  const [late, setLate] = useState(a.late);
+  const [leftEarly, setLeftEarly] = useState(a.left_early);
+  const record = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, assignment_id: a.id },
+          },
+          body: shiftRecord(a, timezone, {
+            missed,
+            from,
+            to,
+            late,
+            leftEarly,
+          }),
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "points", pointId, "schedule"],
+      });
+      onDone();
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    record.mutate();
+  }
+
+  return (
+    <form
+      aria-label="Record what happened"
+      className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3 text-sm"
+      onSubmit={submit}
+    >
+      <h2 className="font-semibold">
+        {employee}, {dayLabel(a.date)}, {a.role_name}
+      </h2>
+      <p>
+        Planned {clock(a.planned_from, timezone)}–
+        {clock(a.planned_to, timezone)}
+      </p>
+      <label className="flex items-center gap-2">
+        <input
+          checked={missed}
+          type="checkbox"
+          onChange={(e) => setMissed(e.target.checked)}
+        />
+        Did not come
+      </label>
+      {!missed && (
+        <>
+          <div className="flex flex-wrap gap-3">
+            <label className="flex flex-col gap-1">
+              Actual start
+              <input
+                className={input}
+                required
+                type="time"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              Actual end
+              <input
+                className={input}
+                required
+                type="time"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+          </div>
+          <label className="flex items-center gap-2">
+            <input
+              checked={late}
+              type="checkbox"
+              onChange={(e) => setLate(e.target.checked)}
+            />
+            Late — came after the planned start
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              checked={leftEarly}
+              type="checkbox"
+              onChange={(e) => setLeftEarly(e.target.checked)}
+            />
+            Left early — left before the planned end
+          </label>
+          <p className="text-gray-600">
+            A changed time with no mark is a change by agreement.
+          </p>
+        </>
+      )}
+      <div className="flex gap-3">
+        <button className={primary} disabled={record.isPending} type="submit">
+          Record
+        </button>
+        <button className="underline" type="button" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+      {record.isError && <p role="alert">{message(record.error)}</p>}
+    </form>
+  );
+}
+
+/** An assignment in the grid: the plan, the role, what happened, and the amount. */
+export function assignmentText(a: WeekAssignment, timezone: string): string {
+  const marks: string[] = [];
+  if (a.status === "missed") {
+    marks.push("did not come");
+  } else {
+    if (a.actual_from !== undefined || a.actual_to !== undefined) {
+      marks.push(
+        `actual ${clock(a.actual_from ?? a.planned_from, timezone)}–${clock(a.actual_to ?? a.planned_to, timezone)}`,
+      );
+    }
+    if (a.late) {
+      marks.push("late");
+    }
+    if (a.left_early) {
+      marks.push("left early");
+    }
+  }
   return [
     `${clock(a.planned_from, timezone)}–${clock(a.planned_to, timezone)} ${a.role_name}`,
+    ...marks,
     ...(a.cost !== undefined ? [a.cost] : []),
   ].join(" · ");
+}
+
+/** Marked in the grid: did not come, late or left early. */
+function marked(a: WeekAssignment): boolean {
+  return a.status === "missed" || a.late || a.left_early;
 }
 
 /**
@@ -294,6 +551,8 @@ export function Schedule() {
       : thisWeek;
   const grid = useWeek(orgId, pointId, week);
   const [cell, setCell] = useState<Cell | undefined>();
+  const [recording, setRecording] = useState<WeekAssignment | undefined>();
+  const today = todayIn(timezone);
 
   const rights =
     access.data === undefined ? [] : rightsAt(access.data, pointId);
@@ -305,6 +564,7 @@ export function Schedule() {
 
   function goTo(monday: string) {
     setCell(undefined);
+    setRecording(undefined);
     setSearch(monday === thisWeek ? {} : { week: monday });
   }
 
@@ -420,7 +680,30 @@ export function Schedule() {
                             (a) => a.employee_id === e.id && a.date === d.date,
                           )
                           .map((a) => (
-                            <li key={a.id}>{assignmentText(a, timezone)}</li>
+                            <li
+                              key={a.id}
+                              className={
+                                marked(a) ? "font-medium text-red-700" : ""
+                              }
+                            >
+                              {assignmentText(a, timezone)}
+                              {edit && a.date <= today && (
+                                <>
+                                  {" "}
+                                  <button
+                                    aria-label={`Record ${e.name} on ${dayLabel(d.date)}, ${a.role_name} ${clock(a.planned_from, timezone)}`}
+                                    className="text-gray-600 underline"
+                                    type="button"
+                                    onClick={() => {
+                                      setCell(undefined);
+                                      setRecording(a);
+                                    }}
+                                  >
+                                    Record
+                                  </button>
+                                </>
+                              )}
+                            </li>
                           ))}
                       </ul>
                       {edit && (
@@ -428,7 +711,10 @@ export function Schedule() {
                           aria-label={`Assign ${e.name} on ${dayLabel(d.date)}`}
                           className="text-gray-600 underline"
                           type="button"
-                          onClick={() => setCell({ employee: e, day: d })}
+                          onClick={() => {
+                            setRecording(undefined);
+                            setCell({ employee: e, day: d });
+                          }}
                         >
                           +
                         </button>
@@ -462,6 +748,20 @@ export function Schedule() {
           orgId={orgId}
           pointId={pointId}
           onDone={() => setCell(undefined)}
+        />
+      )}
+      {edit && recording !== undefined && (
+        <RecordForm
+          key={recording.id}
+          assignment={recording}
+          employee={
+            data?.employees.find((e) => e.id === recording.employee_id)?.name ??
+            ""
+          }
+          orgId={orgId}
+          pointId={pointId}
+          timezone={timezone}
+          onDone={() => setRecording(undefined)}
         />
       )}
     </div>

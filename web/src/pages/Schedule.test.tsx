@@ -4,7 +4,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { addDays, clock, mondayOf } from "./Schedule";
+import {
+  addDays,
+  assignmentText,
+  clock,
+  instant,
+  mondayOf,
+  shiftRecord,
+} from "./Schedule";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -348,4 +355,277 @@ test("past weeks are shown and editable", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+function stubPut(answer: { status: number; body: unknown }) {
+  return vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: answer.status < 400 ? answer.body : undefined,
+    error: answer.status < 400 ? undefined : answer.body,
+    response: new Response(null, { status: answer.status }),
+  })) as never);
+}
+
+const planned = week(false).assignments[0] as Parameters<typeof shiftRecord>[0];
+
+test("a time on the point's clock is a moment of that day", () => {
+  expect(instant("2026-12-14", "08:30", "Europe/Berlin")).toBe(
+    "2026-12-14T07:30:00.000Z",
+  );
+  expect(instant("2026-07-14", "08:30", "Europe/Berlin")).toBe(
+    "2026-07-14T06:30:00.000Z",
+  );
+  expect(instant("2026-12-14", "08:30", "UTC")).toBe(
+    "2026-12-14T08:30:00.000Z",
+  );
+});
+
+test("the record leaves out times as planned and takes nothing else when missed", () => {
+  const form = {
+    missed: false,
+    from: "07:30",
+    to: "15:00",
+    late: false,
+    leftEarly: false,
+  };
+  expect(shiftRecord(planned, "UTC", form)).toEqual({});
+  expect(
+    shiftRecord(planned, "UTC", {
+      ...form,
+      from: "08:00",
+      to: "14:00",
+      late: true,
+      leftEarly: true,
+    }),
+  ).toEqual({
+    actual_from: "2026-12-14T08:00:00.000Z",
+    actual_to: "2026-12-14T14:00:00.000Z",
+    late: true,
+    left_early: true,
+  });
+  expect(
+    shiftRecord(planned, "UTC", { ...form, missed: true, late: true }),
+  ).toEqual({ missed: true });
+  // An end at or before the start runs past midnight.
+  expect(shiftRecord(planned, "UTC", { ...form, to: "01:00" })).toEqual({
+    actual_to: "2026-12-15T01:00:00.000Z",
+  });
+});
+
+test("on a shift past midnight a late start after midnight lands on the next day", () => {
+  const night = {
+    ...planned,
+    planned_from: "2026-12-14T22:00:00Z",
+    planned_to: "2026-12-15T06:00:00Z",
+  };
+  expect(
+    shiftRecord(night, "UTC", {
+      missed: false,
+      from: "00:30",
+      to: "06:00",
+      late: true,
+      leftEarly: false,
+    }),
+  ).toEqual({ actual_from: "2026-12-15T00:30:00.000Z", late: true });
+  expect(
+    shiftRecord(night, "UTC", {
+      missed: false,
+      from: "22:00",
+      to: "23:00",
+      late: false,
+      leftEarly: true,
+    }),
+  ).toEqual({ actual_to: "2026-12-14T23:00:00.000Z", left_early: true });
+});
+
+test("what happened is shown in the grid", () => {
+  expect(
+    assignmentText(
+      {
+        ...planned,
+        actual_from: "2026-12-14T08:00:00Z",
+        late: true,
+        left_early: false,
+      },
+      "UTC",
+    ),
+  ).toBe("07:30–15:00 Barista · actual 08:00–15:00 · late");
+  expect(
+    assignmentText(
+      { ...planned, actual_to: "2026-12-14T14:00:00Z", left_early: true },
+      "UTC",
+    ),
+  ).toBe("07:30–15:00 Barista · actual 07:30–14:00 · left early");
+  expect(
+    assignmentText({ ...planned, status: "missed", minutes: 0 }, "UTC"),
+  ).toBe("07:30–15:00 Barista · did not come");
+});
+
+test("recording is offered on the day of the shift or later, and marks late and left early", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-14T16:00:00Z"));
+  stub({ orgRights: edit });
+  const put = stubPut({ status: 200, body: { id: "a1" } });
+
+  try {
+    renderAt("/orgs/o1/points/p1/schedule?week=2026-12-14");
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Record Anna on Mon 14 Dec, Barista 07:30",
+      }),
+    );
+    const form = screen.getByRole("form", { name: "Record what happened" });
+    expect(
+      (within(form).getByLabelText("Actual start") as HTMLInputElement).value,
+    ).toBe("07:30");
+    fireEvent.change(within(form).getByLabelText("Actual start"), {
+      target: { value: "08:00" },
+    });
+    fireEvent.change(within(form).getByLabelText("Actual end"), {
+      target: { value: "14:00" },
+    });
+    fireEvent.click(within(form).getByLabelText(/^Late/));
+    fireEvent.click(within(form).getByLabelText(/^Left early/));
+    fireEvent.click(within(form).getByRole("button", { name: "Record" }));
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record",
+        {
+          params: {
+            path: { org_id: "o1", point_id: "p1", assignment_id: "a1" },
+          },
+          body: {
+            actual_from: "2026-12-14T08:00:00.000Z",
+            actual_to: "2026-12-14T14:00:00.000Z",
+            late: true,
+            left_early: true,
+          },
+        },
+      ),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("did not come sends the assignment as missed; a refusal shows its reason", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-20T10:00:00Z"));
+  stub({ orgRights: edit });
+  const put = stubPut({
+    status: 400,
+    body: { error: "The shift's day has not come yet." },
+  });
+
+  try {
+    renderAt("/orgs/o1/points/p1/schedule?week=2026-12-14");
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Record Anna on Mon 14 Dec, Barista 07:30",
+      }),
+    );
+    const form = screen.getByRole("form", { name: "Record what happened" });
+    fireEvent.click(within(form).getByLabelText("Did not come"));
+    expect(within(form).queryByLabelText("Actual start")).toBeNull();
+    fireEvent.click(within(form).getByRole("button", { name: "Record" }));
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record",
+        {
+          params: {
+            path: { org_id: "o1", point_id: "p1", assignment_id: "a1" },
+          },
+          body: { missed: true },
+        },
+      ),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The shift's day has not come yet.",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("recording is not offered before the shift's day", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+  stub({ orgRights: edit });
+
+  try {
+    renderAt("/orgs/o1/points/p1/schedule?week=2026-12-14");
+
+    expect(await screen.findByText("07:30–15:00 Barista")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Record/ })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("changing the time with no mark sends only the time", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-15T09:00:00Z"));
+  stub({ orgRights: edit });
+  const put = stubPut({ status: 200, body: { id: "a1" } });
+
+  try {
+    renderAt("/orgs/o1/points/p1/schedule?week=2026-12-14");
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Record Anna on Mon 14 Dec, Barista 07:30",
+      }),
+    );
+    const form = screen.getByRole("form", { name: "Record what happened" });
+    fireEvent.change(within(form).getByLabelText("Actual end"), {
+      target: { value: "13:00" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Record" }));
+
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record",
+        {
+          params: {
+            path: { org_id: "o1", point_id: "p1", assignment_id: "a1" },
+          },
+          body: { actual_to: "2026-12-14T13:00:00.000Z" },
+        },
+      ),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("marked assignments are visible in the grid", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const marked = week(false);
+  marked.assignments = [
+    {
+      ...marked.assignments[0],
+      actual_from: "2026-12-14T08:00:00Z",
+      late: true,
+    } as (typeof marked.assignments)[number],
+  ];
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [{ right: "org.shifts.view", via_platform_role: false }],
+      points: [],
+    },
+    "/v1/orgs/{org_id}/points": [centre, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": marked,
+  });
+
+  renderAt("/orgs/o1/points/p1/schedule?week=2026-12-14");
+
+  const item = await screen.findByText(
+    "07:30–15:00 Barista · actual 08:00–15:00 · late",
+  );
+  expect(item.className).toContain("text-red-700");
 });

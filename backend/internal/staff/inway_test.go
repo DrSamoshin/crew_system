@@ -85,8 +85,45 @@ func TestAChangeKeepsLaterAssignmentsValid(t *testing.T) {
 		ScheduleGiven: true}); !errors.Is(err, ErrChangeScheduled) {
 		t.Errorf("salary hours at its time: %v, want %v", err, ErrChangeScheduled)
 	}
-	// After the assignment, or at another hour, the change goes through.
-	if err := change(Change{From: from, Points: []pgtype.UUID{uuid(t, p1), uuid(t, p2)}, PointsGiven: true}); err != nil {
+	// Saturday's hours running past midnight into Sunday meet it too.
+	saturday := []ScheduleDay{{Weekday: 6, StartsAt: "22:00", EndsAt: "11:00"}}
+	if err := change(Change{From: from, Pay: &Pay{Salary: "1000", HourlyRate: "10"}, Schedule: saturday,
+		ScheduleGiven: true}); !errors.Is(err, ErrChangeScheduled) {
+		t.Errorf("the night before's hours: %v, want %v", err, ErrChangeScheduled)
+	}
+	// Salary hours at another time go through.
+	if err := change(Change{From: from, Pay: &Pay{Salary: "1000", HourlyRate: "10"},
+		Schedule: []ScheduleDay{{Weekday: 7, StartsAt: "15:00", EndsAt: "18:00"}}, ScheduleGiven: true}); err != nil {
+		t.Errorf("salary hours at another time: %v", err)
+	}
+	// Keeping the point goes through.
+	row, _, _ = rowOf(t, pool, anna, from)
+	if err := change(Change{From: date(2026, 12, 17), Points: []pgtype.UUID{uuid(t, p1), uuid(t, p2)},
+		PointsGiven: true}); err != nil {
 		t.Errorf("keeping the point: %v", err)
+	}
+}
+
+func TestAnotherRolesSalaryHoursMayNotMeetTheAssignment(t *testing.T) {
+	pool := changeFixture(t)
+	scheduleAnna(t, pool)
+	ctx := context.Background()
+	// Anna also holds a salaried org role, Head, Mondays 09:00–13:00.
+	var head pgtype.UUID
+	if err := pool.QueryRow(ctx, `WITH r AS (
+			INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', $1, 'Head', now(), now()) RETURNING id),
+		er AS (INSERT INTO employee_roles (id, employee_id, role_id, salary, starts_on, created_at, updated_at)
+			SELECT gen_random_uuid(), $2, r.id, 1500, '2026-02-01', now(), now() FROM r RETURNING id)
+		INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
+		SELECT gen_random_uuid(), er.id, 1, '09:00', '13:00', now() FROM er RETURNING employee_role_id`,
+		orgID, anna).Scan(&head); err != nil {
+		t.Fatal(err)
+	}
+	// Moving Head's hours to Sunday 12:00–20:00 meets her Barista shift of 10:00–14:00.
+	_, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), head, Change{From: date(2026, 12, 16),
+		Schedule: []ScheduleDay{{Weekday: 7, StartsAt: "12:00", EndsAt: "20:00"}}, ScheduleGiven: true}, now)
+	if !errors.Is(err, ErrChangeScheduled) || !strings.HasSuffix(err.Error(), named) {
+		t.Errorf("another role's salary hours: %v, want the Barista shift named", err)
 	}
 }

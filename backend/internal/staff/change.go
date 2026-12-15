@@ -78,6 +78,7 @@ func salaryMeets(schedule []ScheduleDay, day, start, end time.Time, loc *time.Lo
 			if s.Weekday != weekday {
 				continue
 			}
+			// Schedules are checked to be HH:MM when written.
 			from, _ := time.Parse("15:04", s.StartsAt)
 			to, _ := time.Parse("15:04", s.EndsAt)
 			a := time.Date(d.Year(), d.Month(), d.Day(), from.Hour(), from.Minute(), 0, 0, loc)
@@ -93,20 +94,22 @@ func salaryMeets(schedule []ScheduleDay, day, start, end time.Time, loc *time.Lo
 	return false
 }
 
-// changeKeepsAssignments refuses a change from a day unless every later assignment of the role
-// within the row's period stays valid under the new row: an hourly rate, the assignment's point
-// (an org role reaches every point), and salary hours that meet none of them.
+// changeKeepsAssignments refuses a change from a day unless every later assignment stays valid
+// under the new row, within the row's period: those of the role keep an hourly rate and their point
+// (an org role reaches every point), and the new salary hours meet none of the employee's
+// assignments, whatever their role — a manager on a salary may work a barista shift at other hours.
 // See docs/operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled.
 func changeKeepsAssignments(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, old held,
-	from time.Time, level string, points []pgtype.UUID, pay Pay, schedule []ScheduleDay) error {
+	from time.Time, points []pgtype.UUID, pay Pay, schedule []ScheduleDay) error {
 	rows, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: orgID, EmployeeID: employeeID,
-		RoleID: old.RoleID, First: pgtype.Date{Time: from, Valid: true}, Last: old.EndsOn})
+		First: pgtype.Date{Time: from, Valid: true}, Last: old.EndsOn})
 	if err != nil {
 		return fmt.Errorf("staff: read the assignments after the change: %w", err)
 	}
 	var inTheWay []db.AssignmentsInTheWayRow
 	for _, r := range rows {
-		ok := pay.HourlyRate != "" && (level == levelOrg || slices.Contains(points, r.PointID))
+		ok := r.RoleID != old.RoleID ||
+			(pay.HourlyRate != "" && (old.Level == levelOrg || slices.Contains(points, r.PointID)))
 		if ok && len(schedule) > 0 {
 			loc, err := time.LoadLocation(r.Timezone)
 			if err != nil {
@@ -368,7 +371,7 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 			if chk.viaPlatform {
 				change.ViaPlatformRole()
 			}
-			if err := changeKeepsAssignments(ctx, q, s.OrgID, employeeID, old, c.From, old.Level, points, pay,
+			if err := changeKeepsAssignments(ctx, q, s.OrgID, employeeID, old, c.From, points, pay,
 				schedule); err != nil {
 				return err
 			}
@@ -468,10 +471,6 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			if err != nil {
 				return err
 			}
-			// Every role ends: no assignment of the employee may lie after the day.
-			if err := scheduledAfter(ctx, q, s.OrgID, employeeID, pgtype.UUID{}, on, pgtype.Date{}); err != nil {
-				return err
-			}
 			change.Target("employees", employeeID)
 			chk := &checker{s: s}
 			endedOwner := false
@@ -493,6 +492,12 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			}
 			if chk.viaPlatform {
 				change.ViaPlatformRole()
+			}
+			// Every role ends: no assignment of the employee may lie after the day. Checked once
+			// every role's rights are, so a writer without them learns nothing; the transaction
+			// rolls the writes back.
+			if err := scheduledAfter(ctx, q, s.OrgID, employeeID, pgtype.UUID{}, on, pgtype.Date{}); err != nil {
+				return err
 			}
 			return w.keepsOwner(ctx, q, endedOwner, now)
 		})

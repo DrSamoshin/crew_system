@@ -28,6 +28,7 @@ func Refuse(err error, rows []db.AssignmentsInTheWayRow) error {
 			names = append(names, fmt.Sprintf("and %d more", len(rows)-shown))
 			break
 		}
+		// A point's timezone is checked when written; the name only reads it.
 		loc, lerr := time.LoadLocation(r.Timezone)
 		if lerr != nil {
 			loc = time.UTC

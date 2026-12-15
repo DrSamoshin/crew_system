@@ -34,7 +34,7 @@ export function chargedTo(charges: PayCharge[]): string {
   return `→ ${charges.map((c) => `${name(c)} ${c.amount}`).join(", ")}`;
 }
 
-const kinds: Record<AbsencePayLine["kind"], string> = {
+export const kinds: Record<AbsencePayLine["kind"], string> = {
   paid_vacation: "Paid vacation",
   unpaid_vacation: "Unpaid vacation",
   sick_leave: "Sick leave",

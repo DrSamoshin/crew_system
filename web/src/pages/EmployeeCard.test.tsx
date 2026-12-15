@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
@@ -246,7 +246,7 @@ test("changing from a date sends only what changed; ending sends the last day", 
     name: "Barista from 2026-04-01",
   });
   fireEvent.click(
-    current.querySelector("button") as HTMLButtonElement, // Change from a date
+    within(current).getByRole("button", { name: "Change from a date" }),
   );
   fireEvent.change(screen.getByLabelText("From"), {
     target: { value: "2026-06-01" },
@@ -266,9 +266,9 @@ test("changing from a date sends only what changed; ending sends the last day", 
   );
 
   fireEvent.click(
-    (
-      await screen.findByRole("listitem", { name: "Barista from 2026-04-01" })
-    ).querySelectorAll("button")[1] as HTMLButtonElement, // End
+    within(
+      await screen.findByRole("listitem", { name: "Barista from 2026-04-01" }),
+    ).getByRole("button", { name: "End" }),
   );
   fireEvent.change(screen.getByLabelText("Last day"), {
     target: { value: "2026-07-31" },
@@ -311,7 +311,7 @@ test("dismissing is confirmed", async () => {
   expect(window.confirm).toHaveBeenCalled();
 });
 
-test("on one's own card nothing is changed", async () => {
+test("on one's own card only the name changes", async () => {
   stub(["org.staff.view", "org.staff.edit"], { employeeId: "e2" });
 
   renderAt("/orgs/o1/staff/e2");
@@ -322,4 +322,44 @@ test("on one's own card nothing is changed", async () => {
   expect(
     screen.queryByRole("button", { name: "Change from a date" }),
   ).toBeNull();
+  expect(screen.getByRole("button", { name: "Rename" })).toBeTruthy();
+});
+
+test("the start is today by default; renaming sends the trimmed name", async () => {
+  stub(["org.staff.view", "org.staff.edit"]);
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: {},
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Give a role" }));
+  expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe(
+    new Date().toISOString().slice(0, 10),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    target: { value: " Anna Karenina " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith("/v1/orgs/{org_id}/staff/{employee_id}", {
+      params: { path: { org_id: "o1", employee_id: "e2" } },
+      body: { name: "Anna Karenina" },
+    }),
+  );
+});
+
+test("without payroll.view a role is given at its defaults, even with payroll.edit", async () => {
+  stub(["org.staff.view", "org.staff.edit", "org.payroll.edit"]);
+
+  renderAt("/orgs/o1/staff/e2");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Give a role" }));
+  expect(screen.queryByRole("textbox", { name: "Hourly rate" })).toBeNull();
+  expect(screen.getByText(/Pay: the role's defaults\./)).toBeTruthy();
 });

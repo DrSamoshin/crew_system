@@ -263,7 +263,9 @@ function GiveRole({
   const [startsOn, setStartsOn] = useState(today());
   const [pay, setPay] = useState<PayInput>(payInput(role?.default_pay));
   const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
-  const editPay = role !== undefined && payEditable(access, role.level, points);
+  // Pay starts as the role's defaults, so it is edited only when they are known (payroll.view).
+  const editPay =
+    role?.default_pay !== undefined && payEditable(access, role.level, points);
   const salaried = editPay ? pay.salary.trim() !== "" : role?.salaried;
 
   const give = useMutation({
@@ -611,8 +613,7 @@ type Open =
 /**
  * `/orgs/{org_id}/staff/{employee_id}`: an employee's card — the name, the account, and every
  * role row, current, to come and past, with giving, changing from a date, ending and dismissing.
- * Amounts show only with payroll.view and change only with payroll.edit; on one's own card nothing
- * is changed. The server checks every request. See docs/web/staff.md#an-employees-card.
+ * Amounts show only with payroll.view and change only with payroll.edit; on one's own card only the name changes. The server checks every request. See docs/web/staff.md#an-employees-card.
  */
 export function EmployeeCard() {
   const { orgId = "", employeeId = "" } = useParams();
@@ -634,9 +635,11 @@ export function EmployeeCard() {
     return <p className="text-sm text-gray-500">Loading…</p>;
   }
   const c = card.data;
-  const own = access.data?.employee_id === c.id;
-  const edit =
-    !own && (r.anywhere("org.staff.edit") || r.anywhere("point.staff.edit"));
+  // The name changes freely; roles are not given, changed or ended on one's own card, which the
+  // server refuses too.
+  const staffEdit =
+    r.anywhere("org.staff.edit") || r.anywhere("point.staff.edit");
+  const edit = staffEdit && access.data?.employee_id !== c.id;
   const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
   const pointName = (id: string) => names.get(id) ?? "a point";
   const now = today();
@@ -689,7 +692,7 @@ export function EmployeeCard() {
         Employees
       </Link>
       <h1 className="text-xl font-semibold">{c.name}</h1>
-      {edit && <Rename card={c} orgId={orgId} />}
+      {staffEdit && <Rename card={c} orgId={orgId} />}
       <p className="text-sm">
         {accountText[c.account]}
         {c.user !== undefined &&

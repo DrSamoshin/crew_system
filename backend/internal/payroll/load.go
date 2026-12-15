@@ -16,6 +16,10 @@ func id(u pgtype.UUID) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+// IDOf is a row's id as the payroll package names it, e.g. an absence's id for SuggestVacation's
+// except.
+func IDOf(u pgtype.UUID) string { return id(u) }
+
 func amount(s string) (*decimal.Decimal, error) {
 	if s == "" {
 		return nil, nil

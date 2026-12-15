@@ -1,0 +1,180 @@
+package shifts
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/points"
+)
+
+// ErrMonday is returned for a week that does not start on a Monday.
+var ErrMonday = errors.New("shifts: a week starts on a Monday")
+
+// WeekShift is a day's shift: from its earliest start to its latest end.
+type WeekShift struct {
+	ID       pgtype.UUID
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
+// WeekDay is a day of the week: the point's hours in force (nil when they mark it closed), the
+// shift once one exists, and the day's total when amounts are shown.
+type WeekDay struct {
+	Date  time.Time
+	Hours *points.Day
+	Shift *WeekShift
+	Total *decimal.Decimal
+}
+
+// WeekRole is a role an employee may work under at the point.
+type WeekRole struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+// WeekEmployee is a row of the grid.
+type WeekEmployee struct {
+	ID    pgtype.UUID
+	Name  string
+	Roles []WeekRole
+}
+
+// WeekAssignment is an assignment in the grid, with what happened and, when amounts are shown,
+// its cost.
+type WeekAssignment struct {
+	Recorded
+	Date     time.Time
+	RoleName string
+	Cost     *decimal.Decimal
+}
+
+// Week is what a point's schedule grid shows for one week.
+type Week struct {
+	Days        []WeekDay
+	Employees   []WeekEmployee
+	Assignments []WeekAssignment
+}
+
+// cost is the time worked at the rate, rounded half-up to cents; no rate pays nothing.
+// See docs/operations/staff/shifts.md#labour-cost-of-a-point.
+func cost(worked time.Duration, rate string) (decimal.Decimal, error) {
+	if rate == "" {
+		return decimal.Zero, nil
+	}
+	r, err := decimal.NewFromString(rate)
+	if err != nil {
+		return decimal.Decimal{}, fmt.Errorf("shifts: the rate %q: %w", rate, err)
+	}
+	seconds := decimal.NewFromInt(int64(worked / time.Second))
+	return r.Mul(seconds).DivRound(decimal.NewFromInt(3600), 2), nil
+}
+
+// GetWeek reads a point's week from its Monday: each day's hours in force and shift, the
+// employees who can work at the point — a role with an hourly rate at it, or an org role with one,
+// on a day of the week — and every assignment with what happened. It needs point.shifts.view at
+// the point; costs and the day's totals only with payroll.view there.
+// See docs/web/schedule.md#a-week-as-a-grid.
+func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, monday time.Time) (Week, error) {
+	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
+	if _, err := s.Can(access.PointShiftsView, at); err != nil {
+		return Week{}, err
+	}
+	if monday.Weekday() != time.Monday {
+		return Week{}, ErrMonday
+	}
+	_, orgPay := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
+	_, pointPay := s.Can(access.PointPayrollView, at)
+	amounts := orgPay == nil || pointPay == nil
+
+	q := db.New(conn)
+	if _, err := q.PointForShift(ctx, db.PointForShiftParams{OrgID: s.OrgID, ID: pointID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Week{}, access.ErrNotFound
+		}
+		return Week{}, fmt.Errorf("shifts: find the point: %w", err)
+	}
+	sunday := monday.AddDate(0, 0, 6)
+	first, last := pgtype.Date{Time: monday, Valid: true}, pgtype.Date{Time: sunday, Valid: true}
+
+	hours, err := q.PointHoursOf(ctx, []pgtype.UUID{pointID})
+	if err != nil {
+		return Week{}, fmt.Errorf("shifts: read the point's hours: %w", err)
+	}
+	week := Week{Days: make([]WeekDay, 7), Employees: []WeekEmployee{}, Assignments: []WeekAssignment{}}
+	index := map[time.Time]int{}
+	for i := range week.Days {
+		d := monday.AddDate(0, 0, i)
+		week.Days[i].Date = d
+		index[d] = i
+		if amounts {
+			zero := decimal.Zero
+			week.Days[i].Total = &zero
+		}
+		row, ok := points.InForce(hours, d)
+		if !ok {
+			continue
+		}
+		var h points.Hours
+		if err := json.Unmarshal(row.Hours, &h); err != nil {
+			return Week{}, fmt.Errorf("shifts: the point's hours: %w", err)
+		}
+		if day, ok := h[points.Weekdays[i]]; ok {
+			week.Days[i].Hours = &day
+		}
+	}
+
+	shiftRows, err := q.WeekShifts(ctx, db.WeekShiftsParams{PointID: pointID, First: first, Last: last})
+	if err != nil {
+		return Week{}, fmt.Errorf("shifts: read the shifts: %w", err)
+	}
+	for _, r := range shiftRows {
+		week.Days[index[r.Date.Time]].Shift = &WeekShift{ID: r.ID, StartsAt: r.StartsAt.Time, EndsAt: r.EndsAt.Time}
+	}
+
+	people, err := q.WeekEmployees(ctx, db.WeekEmployeesParams{OrgID: s.OrgID, PointID: pointID, First: first,
+		Last: last})
+	if err != nil {
+		return Week{}, fmt.Errorf("shifts: read the employees: %w", err)
+	}
+	for _, p := range people {
+		n := len(week.Employees)
+		if n == 0 || week.Employees[n-1].ID != p.ID {
+			week.Employees = append(week.Employees, WeekEmployee{ID: p.ID, Name: p.DisplayName})
+			n++
+		}
+		week.Employees[n-1].Roles = append(week.Employees[n-1].Roles, WeekRole{ID: p.RoleID, Name: p.RoleName})
+	}
+
+	rows, err := q.WeekAssignments(ctx, db.WeekAssignmentsParams{PointID: pointID, First: first, Last: last})
+	if err != nil {
+		return Week{}, fmt.Errorf("shifts: read the assignments: %w", err)
+	}
+	for _, r := range rows {
+		a := WeekAssignment{Recorded: Recorded{ID: r.ID, EmployeeID: r.EmployeeID, RoleID: r.RoleID,
+			PlannedFrom: r.PlannedFrom.Time, PlannedTo: r.PlannedTo.Time, Status: r.Status,
+			Record: Record{Missed: r.Status == StatusMissed, ActualFrom: timeOrNil(r.ActualFrom),
+				ActualTo: timeOrNil(r.ActualTo), Late: r.Late, LeftEarly: r.LeftEarly}},
+			Date: r.Date.Time, RoleName: r.RoleName}
+		if amounts {
+			c, err := cost(a.Worked(), r.HourlyRate)
+			if err != nil {
+				return Week{}, err
+			}
+			a.Cost = &c
+			day := &week.Days[index[r.Date.Time]]
+			total := day.Total.Add(c)
+			day.Total = &total
+		}
+		week.Assignments = append(week.Assignments, a)
+	}
+	return week, nil
+}

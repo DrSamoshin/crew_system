@@ -21,6 +21,8 @@ export function renderAt(path: string) {
       payroll: true,
       calendar: true,
       absences: true,
+      // Off until the payroll_parts tasks build behind it and test it (#283).
+      payrollParts: false,
     }),
     {
       initialEntries: [path],

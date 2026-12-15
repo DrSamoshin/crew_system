@@ -48,3 +48,9 @@ export const CALENDAR = true;
 // payroll.edit, the vacation balance and the suggested amount. Story #149. Declared false
 // 2026-12-15 (#157); the backend's flag since 2026-12-13. Released 2026-12-15 (#158).
 export const ABSENCES = true;
+
+// payroll_parts: a point-level reader sees only their points' part of an employee's calculation
+// and opens only employees with pay charged to their points; the shared costs of a month in which
+// no point has a working day show in the organisation's payroll as a line of their own. Story #283.
+// Declared false 2026-12-15 (#284).
+export const PAYROLL_PARTS = false;

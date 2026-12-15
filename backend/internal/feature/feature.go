@@ -62,6 +62,12 @@ const Absences = true
 // released 2026-12-15 (#166).
 const Calendar = true
 
+// PayrollParts is the payroll_parts flag: a point-level reader sees only their points' part of an
+// employee's calculation and opens only employees with pay charged to their points, and the shared
+// costs of a month in which no point has a working day show in the organisation's payroll as a line
+// of their own. Story #283. Declared false 2026-12-15 (#284).
+const PayrollParts = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -75,6 +81,7 @@ type Flags struct {
 	Payroll       bool
 	Absences      bool
 	Calendar      bool
+	PayrollParts  bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -91,5 +98,6 @@ func Production() Flags {
 		Payroll:       Payroll,
 		Absences:      Absences,
 		Calendar:      Calendar,
+		PayrollParts:  PayrollParts,
 	}
 }

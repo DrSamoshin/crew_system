@@ -28,7 +28,7 @@ func TestThePointsWithShiftsNeedNoPointsView(t *testing.T) {
 		`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
 			VALUES ('00000000-0000-0000-0000-00000000cf09', 'org', '` + orgID + `', 'Scheduler', now(), now())`,
 		`INSERT INTO role_rights (id, role_id, "right")
-			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000cf09', 'org.shifts.view')`,
+			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000cf09', 'point.shifts.view')`,
 		`INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
 			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000ef06', '00000000-0000-0000-0000-00000000cf09',
 			'2026-01-01', now(), now())`,

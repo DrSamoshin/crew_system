@@ -657,8 +657,9 @@ export function Schedule() {
         )}
       </div>
 
+      {points.isError && <p role="alert">{message(points.error)}</p>}
       {grid.isError && <p role="alert">{message(grid.error)}</p>}
-      {grid.isPending && <p>Loading…</p>}
+      {grid.isPending && !points.isError && <p>Loading…</p>}
       {data !== undefined && (
         <div className="overflow-x-auto">
           <table className="min-w-full border-collapse text-sm">

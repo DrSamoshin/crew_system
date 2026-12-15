@@ -54,8 +54,8 @@ const Payroll = true
 
 // Absences is the absences flag: paid and unpaid vacation and sick leave, dates by absences.edit
 // and money by payroll.edit, the vacation balance and the suggested amount. Story #149. Declared
-// false 2026-12-13.
-const Absences = false
+// false 2026-12-13; released 2026-12-15 (#158).
+const Absences = true
 
 // Calendar is the calendar flag: an employee's calendar and My calendar (salary days, shifts,
 // absences and events) and the events managers create in it. Story #159. Declared false 2026-12-13;

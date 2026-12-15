@@ -98,3 +98,40 @@ UPDATE shift_assignments SET actual_from = sqlc.narg(actual_from)::timestamptz,
     actual_to = sqlc.narg(actual_to)::timestamptz, status = @status, late = @late, left_early = @left_early,
     updated_at = @now
 WHERE id = @id;
+
+-- name: WeekShifts :many
+-- The point's shifts dated in [@first, @last].
+SELECT id, date, starts_at, ends_at FROM shifts
+WHERE point_id = @point_id AND date BETWEEN @first AND @last
+ORDER BY date;
+
+-- name: WeekAssignments :many
+-- The assignments of the point's shifts dated in [@first, @last], with the role's name and the
+-- hourly rate of the employee's row of that role in force on the shift's date, as text (empty for
+-- none). Rows of one employee and role never overlap (an EXCLUDE on employee_roles), so at most one
+-- is in force.
+SELECT a.id, s.date, a.employee_id, a.role_id, r.name AS role_name, a.planned_from, a.planned_to,
+       a.actual_from, a.actual_to, a.status, a.late, a.left_early,
+       COALESCE((SELECT er.hourly_rate::text FROM employee_roles er
+                 WHERE er.employee_id = a.employee_id AND er.role_id = a.role_id
+                   AND er.starts_on <= s.date AND (er.ends_on IS NULL OR er.ends_on >= s.date)
+                 LIMIT 1), '')::text AS hourly_rate
+FROM shift_assignments a
+JOIN shifts s ON s.id = a.shift_id
+JOIN roles r ON r.id = a.role_id
+WHERE s.point_id = @point_id AND s.date BETWEEN @first AND @last
+ORDER BY s.date, a.planned_from, a.id;
+
+-- name: WeekEmployees :many
+-- The organisation's employees holding, on a day of [@first, @last], a role with an hourly rate at
+-- @point_id: a point role listing it, or an org role. One row per employee and role.
+SELECT DISTINCT e.id, e.display_name, r.id AS role_id, r.name AS role_name
+FROM employees e
+JOIN employee_roles er ON er.employee_id = e.id
+JOIN roles r ON r.id = er.role_id
+WHERE e.org_id = @org_id AND er.hourly_rate IS NOT NULL
+  AND er.starts_on <= @last AND (er.ends_on IS NULL OR er.ends_on >= @first)
+  AND (r.level = 'org' OR EXISTS (
+    SELECT 1 FROM employee_role_points erp WHERE erp.employee_role_id = er.id AND erp.point_id = @point_id
+  ))
+ORDER BY e.display_name, e.id, r.name, r.id;

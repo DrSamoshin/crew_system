@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
@@ -33,7 +34,8 @@ func (s *Server) shiftsSubject(w http.ResponseWriter, r *http.Request, orgID api
 
 func shiftFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, shifts.ErrTime), errors.Is(err, shifts.ErrRole), errors.Is(err, shifts.ErrRecord):
+	case errors.Is(err, shifts.ErrTime), errors.Is(err, shifts.ErrRole), errors.Is(err, shifts.ErrRecord),
+		errors.Is(err, shifts.ErrMonday):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
 	case errors.Is(err, shifts.ErrClosed), errors.Is(err, shifts.ErrOverlap), errors.Is(err, shifts.ErrSalaryHours),
 		errors.Is(err, shifts.ErrStarted), errors.Is(err, shifts.ErrNotYet):
@@ -119,4 +121,53 @@ func (s *Server) RecordShiftAssignment(w http.ResponseWriter, r *http.Request, o
 		RoleId: a.RoleID.Bytes, PlannedFrom: a.PlannedFrom, PlannedTo: a.PlannedTo, ActualFrom: a.ActualFrom,
 		ActualTo: a.ActualTo, Status: api.RecordedShiftAssignmentStatus(a.Status), Late: a.Late,
 		LeftEarly: a.LeftEarly, Minutes: int(a.Worked() / time.Minute)})
+}
+
+// GetPointWeek reads a point's week as the schedule grid shows it.
+func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	params api.GetPointWeekParams) {
+	subject := s.shiftsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	week, err := shifts.GetWeek(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		params.Week.Time)
+	if err != nil {
+		shiftFailed(w, r, err)
+		return
+	}
+	money := func(d *decimal.Decimal) *api.Money {
+		if d == nil {
+			return nil
+		}
+		v := d.StringFixed(2)
+		return &v
+	}
+	out := api.PointWeek{Days: make([]api.WeekDay, 0, 7), Employees: make([]api.WeekEmployee, 0, len(week.Employees)),
+		Assignments: make([]api.WeekAssignment, 0, len(week.Assignments))}
+	for _, d := range week.Days {
+		day := api.WeekDay{Date: openapi_types.Date{Time: d.Date}, Total: money(d.Total)}
+		if d.Hours != nil {
+			day.Hours = &api.DayHours{Open: d.Hours.Open, Close: d.Hours.Close}
+		}
+		if d.Shift != nil {
+			day.Shift = &api.WeekShift{Id: d.Shift.ID.Bytes, StartsAt: d.Shift.StartsAt, EndsAt: d.Shift.EndsAt}
+		}
+		out.Days = append(out.Days, day)
+	}
+	for _, e := range week.Employees {
+		x := api.WeekEmployee{Id: e.ID.Bytes, Name: e.Name, Roles: make([]api.WeekRole, 0, len(e.Roles))}
+		for _, role := range e.Roles {
+			x.Roles = append(x.Roles, api.WeekRole{Id: role.ID.Bytes, Name: role.Name})
+		}
+		out.Employees = append(out.Employees, x)
+	}
+	for _, a := range week.Assignments {
+		out.Assignments = append(out.Assignments, api.WeekAssignment{Id: a.ID.Bytes,
+			Date: openapi_types.Date{Time: a.Date}, EmployeeId: a.EmployeeID.Bytes, RoleId: a.RoleID.Bytes,
+			RoleName: a.RoleName, PlannedFrom: a.PlannedFrom, PlannedTo: a.PlannedTo, ActualFrom: a.ActualFrom,
+			ActualTo: a.ActualTo, Status: api.WeekAssignmentStatus(a.Status), Late: a.Late, LeftEarly: a.LeftEarly,
+			Minutes: int(a.Worked() / time.Minute), Cost: money(a.Cost)})
+	}
+	writeJSON(w, http.StatusOK, out)
 }

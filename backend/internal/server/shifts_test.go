@@ -31,6 +31,7 @@ func TestShiftsAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodDelete, point+"/assignments/00000000-0000-0000-0000-000000000002", nil),
 		httptest.NewRequest(http.MethodPut, point+"/assignments/00000000-0000-0000-0000-000000000002/record",
 			strings.NewReader(`{"missed":true}`)),
+		httptest.NewRequest(http.MethodGet, point+"/schedule?week=2026-12-14", nil),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()

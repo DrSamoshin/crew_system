@@ -932,6 +932,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/points/{point_id}/schedule:
+    get:
+      operationId: getPointWeek
+      summary: A point's week as the schedule grid shows it
+      description: >-
+        Needs point.shifts.view at the point. The seven days from the Monday
+        given, each with the point's hours in force that day (absent when they
+        mark it closed) and, once a shift exists, its span. The rows are the
+        employees holding, on any day of the week, a role with an hourly rate
+        at the point — a point role listing it, or an organisation role. Each
+        assignment with its time, role, status, marks and minutes worked. Each
+        assignment's cost and the day's total only with payroll.view at the
+        point (org.payroll.view or point.payroll.view there).
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: week
+          in: query
+          required: true
+          description: The Monday the week starts on, the point's business day
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The week
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointWeek"
+        "400":
+          description: The week does not start on a Monday
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no right, or the
+            feature is not released
   /v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments:
     post:
       operationId: assignShift
@@ -2645,6 +2689,130 @@ components:
         planned_to:
           type: string
           format: date-time
+    PointWeek:
+      type: object
+      required: [days, employees, assignments]
+      properties:
+        days:
+          type: array
+          description: Monday to Sunday
+          items:
+            $ref: "#/components/schemas/WeekDay"
+        employees:
+          type: array
+          description: The rows of the grid, by name
+          items:
+            $ref: "#/components/schemas/WeekEmployee"
+        assignments:
+          type: array
+          description: By date and planned start
+          items:
+            $ref: "#/components/schemas/WeekAssignment"
+    WeekDay:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+        hours:
+          $ref: "#/components/schemas/DayHours"
+        shift:
+          $ref: "#/components/schemas/WeekShift"
+        total:
+          $ref: "#/components/schemas/Money"
+    WeekShift:
+      type: object
+      description: The day's shift, from its earliest start to its latest end; absent while there is none
+      required: [id, starts_at, ends_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+    WeekEmployee:
+      type: object
+      required: [id, name, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        roles:
+          type: array
+          description: The roles with an hourly rate reaching the point during the week
+          items:
+            $ref: "#/components/schemas/WeekRole"
+    WeekRole:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    WeekAssignment:
+      type: object
+      required:
+        [
+          id,
+          date,
+          employee_id,
+          role_id,
+          role_name,
+          planned_from,
+          planned_to,
+          status,
+          late,
+          left_early,
+          minutes,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        employee_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+        planned_from:
+          type: string
+          format: date-time
+        planned_to:
+          type: string
+          format: date-time
+        actual_from:
+          type: string
+          format: date-time
+        actual_to:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [scheduled, missed]
+        late:
+          type: boolean
+        left_early:
+          type: boolean
+        minutes:
+          type: integer
+          description: Time worked, from the actual or planned times; zero when missed
+        cost:
+          $ref: "#/components/schemas/Money"
     ShiftRecord:
       type: object
       properties:

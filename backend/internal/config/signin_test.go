@@ -1,9 +1,15 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
+)
+
+var (
+	googleNames = []string{"GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"}
+	appleNames  = []string{"APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"}
 )
 
 func signInEnv() map[string]string {
@@ -34,7 +40,53 @@ func TestLoadSignInDefaults(t *testing.T) {
 }
 
 func TestLoadSignInRefusesWithoutARequiredValue(t *testing.T) {
-	for name := range signInEnv() {
+	for _, name := range []string{"PUBLIC_URL", "TOKEN_SIGNING_KEY", "OAUTH_STATE_KEY"} {
+		values := signInEnv()
+		delete(values, name)
+		_, err := LoadSignIn(env(values))
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("without %s: error %v, want it named", name, err)
+		}
+	}
+}
+
+func TestLoadSignInTurnsOnEachConfiguredProvider(t *testing.T) {
+	cfg, err := LoadSignIn(env(signInEnv()))
+	if err != nil || !cfg.GoogleOn() || !cfg.AppleOn() {
+		t.Errorf("both set: google %v, apple %v, error %v", cfg.GoogleOn(), cfg.AppleOn(), err)
+	}
+
+	googleOnly := signInEnv()
+	for _, name := range appleNames {
+		delete(googleOnly, name)
+	}
+	cfg, err = LoadSignIn(env(googleOnly))
+	if err != nil || !cfg.GoogleOn() || cfg.AppleOn() {
+		t.Errorf("Google alone: google %v, apple %v, error %v", cfg.GoogleOn(), cfg.AppleOn(), err)
+	}
+
+	appleOnly := signInEnv()
+	for _, name := range googleNames {
+		delete(appleOnly, name)
+	}
+	cfg, err = LoadSignIn(env(appleOnly))
+	if err != nil || cfg.GoogleOn() || !cfg.AppleOn() {
+		t.Errorf("Apple alone: google %v, apple %v, error %v", cfg.GoogleOn(), cfg.AppleOn(), err)
+	}
+}
+
+func TestLoadSignInRefusesWithNoProvider(t *testing.T) {
+	values := signInEnv()
+	for _, name := range slices.Concat(googleNames, appleNames) {
+		delete(values, name)
+	}
+	if _, err := LoadSignIn(env(values)); err == nil {
+		t.Error("no provider was accepted")
+	}
+}
+
+func TestLoadSignInRefusesAProviderSetInPart(t *testing.T) {
+	for _, name := range slices.Concat(googleNames, appleNames) {
 		values := signInEnv()
 		delete(values, name)
 		_, err := LoadSignIn(env(values))

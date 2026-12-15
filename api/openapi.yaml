@@ -2406,13 +2406,36 @@ paths:
           description: Signed out; the refresh cookie is cleared
         "404":
           description: Sign-in is not released
+  /v1/auth/providers:
+    get:
+      operationId: listSignInProviders
+      summary: The sign-in providers that are on
+      description: >-
+        Public and without a token. A provider is on when its credentials are
+        configured — `["google"]` on a local run; the sign-in, invitation and
+        registration pages show a button for each. Answers 404 while sign-in is
+        not released.
+      responses:
+        "200":
+          description: The providers that are on, Google first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  enum: [google, apple]
+                example: [google, apple]
+        "404":
+          description: Sign-in is not released
   /v1/auth/{provider}:
     get:
       operationId: startSignIn
       summary: Starts signing in with Google or Apple
       description: >-
         Redirects the browser to the provider with a signed state, a PKCE
-        challenge and an OIDC nonce. Answers 404 while sign-in is not released.
+        challenge and an OIDC nonce. Answers 404 for a provider that is off,
+        and while sign-in is not released.
       parameters:
         - $ref: "#/components/parameters/Provider"
         - name: return_to
@@ -2434,7 +2457,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Unknown provider, or sign-in is not released
+          description: Unknown provider or one that is off, or sign-in is not released
   /v1/auth/{provider}/callback:
     get:
       operationId: signInCallback
@@ -2467,7 +2490,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Unknown provider, or sign-in is not released
+          description: Unknown provider or one that is off, or sign-in is not released
     post:
       operationId: signInCallbackForm
       summary: Where Apple returns after signing in (form_post)
@@ -2492,7 +2515,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Unknown provider, or sign-in is not released
+          description: Unknown provider or one that is off, or sign-in is not released
 components:
   securitySchemes:
     bearer:

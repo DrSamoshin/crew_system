@@ -1,21 +1,15 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { SignIn } from "./SignIn";
+import { renderAt, stubGet } from "../test/render";
 
-function renderAt(url: string) {
-  render(
-    <MemoryRouter initialEntries={[url]}>
-      <SignIn />
-    </MemoryRouter>,
-  );
-}
+const providers = "/v1/auth/providers";
 
-test("shows Google and Apple and no other way in", () => {
+test("shows Google and Apple when both are on, and no other way in", async () => {
+  stubGet({ [providers]: ["google", "apple"] });
   renderAt("/sign-in");
 
-  const links = screen.getAllByRole("link");
+  const links = await screen.findAllByRole("link");
   expect(links.map((l) => l.textContent)).toEqual([
     "Sign in with Google",
     "Sign in with Apple",
@@ -27,22 +21,32 @@ test("shows Google and Apple and no other way in", () => {
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-test("returns to an invitation page after signing in", () => {
+test("shows only the providers that are on", async () => {
+  stubGet({ [providers]: ["google"] });
+  renderAt("/sign-in");
+
+  const links = await screen.findAllByRole("link");
+  expect(links.map((l) => l.textContent)).toEqual(["Sign in with Google"]);
+});
+
+test("returns to an invitation page after signing in", async () => {
+  stubGet({ [providers]: ["google", "apple"] });
   renderAt("/sign-in?return_to=/invite/abc123");
 
   expect(
-    screen
-      .getByRole("link", { name: "Sign in with Google" })
-      .getAttribute("href"),
+    (
+      await screen.findByRole("link", { name: "Sign in with Google" })
+    ).getAttribute("href"),
   ).toBe("/v1/auth/google?return_to=%2Finvite%2Fabc123");
 });
 
-test("ignores a return page outside the allowed list", () => {
+test("ignores a return page outside the allowed list", async () => {
+  stubGet({ [providers]: ["google", "apple"] });
   renderAt("/sign-in?return_to=https://evil.example/");
 
   expect(
-    screen
-      .getByRole("link", { name: "Sign in with Apple" })
-      .getAttribute("href"),
+    (
+      await screen.findByRole("link", { name: "Sign in with Apple" })
+    ).getAttribute("href"),
   ).toBe("/v1/auth/apple?return_to=%2F");
 });

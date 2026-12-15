@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,15 @@ import (
 type fakeSignIn struct {
 	started, action, provider, code, state, appleUser string
 	refreshed                                         bool
+	// on is the providers that are on; none means both.
+	on []string
+}
+
+func (f *fakeSignIn) Providers() []string {
+	if f.on == nil {
+		return []string{"google", "apple"}
+	}
+	return f.on
 }
 
 func (f *fakeSignIn) Refresh(w http.ResponseWriter, _ *http.Request) {
@@ -25,7 +35,7 @@ func (f *fakeSignIn) SignOut(w http.ResponseWriter, _ *http.Request, action stri
 }
 
 func (f *fakeSignIn) Start(w http.ResponseWriter, _ *http.Request, provider, returnTo string) bool {
-	if provider != "google" && provider != "apple" {
+	if !slices.Contains(f.Providers(), provider) {
 		return false
 	}
 	f.started = provider + " " + returnTo
@@ -35,6 +45,9 @@ func (f *fakeSignIn) Start(w http.ResponseWriter, _ *http.Request, provider, ret
 
 func (f *fakeSignIn) Callback(w http.ResponseWriter, _ *http.Request, action, provider, code, state,
 	appleUser string) bool {
+	if !slices.Contains(f.Providers(), provider) {
+		return false
+	}
 	f.action, f.provider, f.code, f.state, f.appleUser = action, provider, code, state, appleUser
 	w.WriteHeader(http.StatusFound)
 	return true
@@ -43,6 +56,7 @@ func (f *fakeSignIn) Callback(w http.ResponseWriter, _ *http.Request, action, pr
 func TestSignInEndpointsAnswer404WhileOff(t *testing.T) {
 	h := Handler(New(pinger{}, "abc"), web)
 	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/v1/auth/providers", nil),
 		httptest.NewRequest(http.MethodGet, "/v1/auth/google", nil),
 		httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback?code=c&state=s", nil),
 		form("/v1/auth/apple/callback", url.Values{"code": {"c"}, "state": {"s"}}),
@@ -107,5 +121,28 @@ func TestRefreshAndSignOutPassOn(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/auth/refresh", nil))
 	if rec.Code != http.StatusNoContent || f.action != "signOut" {
 		t.Errorf("sign out: %d, action %q", rec.Code, f.action)
+	}
+}
+
+func TestSignInProvidersAreThoseOn(t *testing.T) {
+	f := &fakeSignIn{on: []string{"google"}}
+	h := Handler(New(pinger{}, "abc").WithSignIn(f), web)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/providers", nil))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `["google"]` {
+		t.Errorf("providers: %d, %s", rec.Code, rec.Body)
+	}
+
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/v1/auth/apple", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/auth/apple/callback?code=c&state=s", nil),
+		form("/v1/auth/apple/callback", url.Values{"code": {"c"}, "state": {"s"}}),
+	} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s with Apple off = %d, want 404", r.Method, r.URL, rec.Code)
+		}
 	}
 }

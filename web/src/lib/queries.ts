@@ -11,6 +11,21 @@ export function useSession() {
   });
 }
 
+/** The sign-in providers that are on, Google first; public, read before signing in. */
+export function useSignInProviders() {
+  return useQuery({
+    queryKey: ["auth", "providers"],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data } = await client.GET("/v1/auth/providers");
+      if (data === undefined) {
+        throw new Error("providers request failed");
+      }
+      return data;
+    },
+  });
+}
+
 /** The organisations the user may enter; an administrator may narrow them by name. */
 export function useMyOrganisations(enabled = true, search = "") {
   return useQuery({

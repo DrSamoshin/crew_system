@@ -2637,6 +2637,14 @@ components:
       type: object
       required: [id, name, starts_at, ends_at]
       properties:
+        participants:
+          type: array
+          description: >-
+            The employees taking part, given only with org.events.edit, which
+            changes the event from any participant's calendar
+          items:
+            type: string
+            format: uuid
         id:
           type: string
           format: uuid

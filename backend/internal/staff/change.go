@@ -13,6 +13,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 )
 
 // The operationIds of changing and ending roles, recorded as their actions.
@@ -31,6 +32,12 @@ var (
 	ErrEndDate = errors.New("staff: a role ends on or after its first day")
 	// ErrNothingChanged is returned for a change that gives no points, pay or schedule.
 	ErrNothingChanged = errors.New("staff: a change gives new points, pay or a schedule")
+	// ErrScheduled is returned when ending a role or dismissing would leave assignments of the
+	// role after the end date; they are named.
+	ErrScheduled = errors.New("staff: assignments of the role lie after the end date; remove or move them first")
+	// ErrChangeScheduled is returned when a change from a date would leave a later assignment
+	// without an hourly rate, its point or clear of the salary hours; they are named.
+	ErrChangeScheduled = errors.New("staff: after the change later assignments need an hourly rate, their point and no salary hours at their time; remove or move them first")
 	// ErrLastOwner is returned when no employee with a linked user would hold Owner any longer.
 	ErrLastOwner = errors.New("staff: an organisation always keeps an employee holding Owner with a user linked")
 )
@@ -48,6 +55,71 @@ type Change struct {
 }
 
 func dayBefore(t time.Time) time.Time { return t.AddDate(0, 0, -1) }
+
+// scheduledAfter refuses ending a row on a day while assignments of its role lie after the day
+// within the row's period, naming them; a later row of the role keeps those after it. Nil role
+// means every role, for a dismissal. See docs/operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled.
+func scheduledAfter(ctx context.Context, q *db.Queries, orgID, employeeID, roleID pgtype.UUID, on time.Time,
+	until pgtype.Date) error {
+	rows, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: orgID, EmployeeID: employeeID,
+		RoleID: roleID, First: pgtype.Date{Time: on.AddDate(0, 0, 1), Valid: true}, Last: until})
+	if err != nil {
+		return fmt.Errorf("staff: read the assignments after the end: %w", err)
+	}
+	return inway.Refuse(ErrScheduled, rows)
+}
+
+// salaryMeets says whether a schedule's hours on the day, or the day before's past midnight,
+// placed in loc, meet [start, end).
+func salaryMeets(schedule []ScheduleDay, day, start, end time.Time, loc *time.Location) bool {
+	for _, d := range []time.Time{day.AddDate(0, 0, -1), day} {
+		weekday := (int(d.Weekday())+6)%7 + 1
+		for _, s := range schedule {
+			if s.Weekday != weekday {
+				continue
+			}
+			from, _ := time.Parse("15:04", s.StartsAt)
+			to, _ := time.Parse("15:04", s.EndsAt)
+			a := time.Date(d.Year(), d.Month(), d.Day(), from.Hour(), from.Minute(), 0, 0, loc)
+			b := time.Date(d.Year(), d.Month(), d.Day(), to.Hour(), to.Minute(), 0, 0, loc)
+			if !b.After(a) {
+				b = b.AddDate(0, 0, 1)
+			}
+			if a.Before(end) && start.Before(b) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// changeKeepsAssignments refuses a change from a day unless every later assignment of the role
+// within the row's period stays valid under the new row: an hourly rate, the assignment's point
+// (an org role reaches every point), and salary hours that meet none of them.
+// See docs/operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled.
+func changeKeepsAssignments(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, old held,
+	from time.Time, level string, points []pgtype.UUID, pay Pay, schedule []ScheduleDay) error {
+	rows, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: orgID, EmployeeID: employeeID,
+		RoleID: old.RoleID, First: pgtype.Date{Time: from, Valid: true}, Last: old.EndsOn})
+	if err != nil {
+		return fmt.Errorf("staff: read the assignments after the change: %w", err)
+	}
+	var inTheWay []db.AssignmentsInTheWayRow
+	for _, r := range rows {
+		ok := pay.HourlyRate != "" && (level == levelOrg || slices.Contains(points, r.PointID))
+		if ok && len(schedule) > 0 {
+			loc, err := time.LoadLocation(r.Timezone)
+			if err != nil {
+				return fmt.Errorf("staff: the point's timezone: %w", err)
+			}
+			ok = !salaryMeets(schedule, r.Date.Time, r.PlannedFrom.Time, r.PlannedTo.Time, loc)
+		}
+		if !ok {
+			inTheWay = append(inTheWay, r)
+		}
+	}
+	return inway.Refuse(ErrChangeScheduled, inTheWay)
+}
 
 // held is one employee_roles row as read for a change, with its points and schedule.
 type held struct {
@@ -296,6 +368,10 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 			if chk.viaPlatform {
 				change.ViaPlatformRole()
 			}
+			if err := changeKeepsAssignments(ctx, q, s.OrgID, employeeID, old, c.From, old.Level, points, pay,
+				schedule); err != nil {
+				return err
+			}
 
 			if err := endRow(ctx, q, change, old, dayBefore(c.From), now); err != nil {
 				return err
@@ -351,6 +427,10 @@ func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			if chk.viaPlatform {
 				change.ViaPlatformRole()
 			}
+			// Moving the end later frees what it covered; moving it earlier must not strand assignments.
+			if err := scheduledAfter(ctx, q, s.OrgID, employeeID, h.RoleID, endsOn, h.EndsOn); err != nil {
+				return err
+			}
 			change.Target("employee_roles", h.ID)
 			if err := endRow(ctx, q, change, h, endsOn, now); err != nil {
 				return err
@@ -386,6 +466,10 @@ func Dismiss(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 			q := db.New(tx)
 			list, err := w.rows(ctx, q, employeeID, pgtype.UUID{}, now)
 			if err != nil {
+				return err
+			}
+			// Every role ends: no assignment of the employee may lie after the day.
+			if err := scheduledAfter(ctx, q, s.OrgID, employeeID, pgtype.UUID{}, on, pgtype.Date{}); err != nil {
 				return err
 			}
 			change.Target("employees", employeeID)

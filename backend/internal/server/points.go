@@ -122,7 +122,7 @@ func pointFailed(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, points.ErrNotAfterOpening):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
 	case errors.Is(err, points.ErrNameTaken), errors.Is(err, points.ErrOpened), errors.Is(err, points.ErrHoursExist),
-		errors.Is(err, points.ErrClosed):
+		errors.Is(err, points.ErrClosed), errors.Is(err, points.ErrScheduled):
 		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
 	default:
 		fail(w, r, err)

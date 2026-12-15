@@ -1,0 +1,39 @@
+// Package inway names the assignments that stand in the way of a change: a change that would make
+// an existing assignment invalid is refused, and the ones in the way are named, so the manager
+// removes or moves them and repeats the change.
+//
+// See docs/operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled.
+package inway
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// shown is how many assignments are named at most; the rest are counted.
+const shown = 5
+
+// Refuse wraps err with the assignments in the way, each as its point, date and planned time in
+// the point's timezone: "P1 on 2026-12-14, 08:00–12:00". Nil when there are none.
+func Refuse(err error, rows []db.AssignmentsInTheWayRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	names := make([]string, 0, shown+1)
+	for i, r := range rows {
+		if i == shown {
+			names = append(names, fmt.Sprintf("and %d more", len(rows)-shown))
+			break
+		}
+		loc, lerr := time.LoadLocation(r.Timezone)
+		if lerr != nil {
+			loc = time.UTC
+		}
+		names = append(names, fmt.Sprintf("%s on %s, %s–%s", r.PointName, r.Date.Time.Format(time.DateOnly),
+			r.PlannedFrom.Time.In(loc).Format("15:04"), r.PlannedTo.Time.In(loc).Format("15:04")))
+	}
+	return fmt.Errorf("%w: %s", err, strings.Join(names, "; "))
+}

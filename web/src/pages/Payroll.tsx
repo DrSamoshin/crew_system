@@ -28,7 +28,8 @@ function save(blob: Blob, name: string) {
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  // Some browsers start the download after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

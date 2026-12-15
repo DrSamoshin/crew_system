@@ -114,6 +114,8 @@ test("the organisation's view: totals, points with the rule, employees, warnings
 
   expect(await screen.findByText("1070.00")).toBeTruthy();
   expect(screen.getByText("900.00")).toBeTruthy();
+  const labour = screen.getByText("Labour of the points").closest("div");
+  expect(within(labour as HTMLElement).getByText("170.00")).toBeTruthy();
   const centre = screen
     .getByRole("rowheader", { name: "Centre" })
     .closest("tr");
@@ -179,6 +181,8 @@ test("a point's view: its labour and the employees' charged parts only", async (
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Export to CSV" })).toBeNull();
   expect(screen.getByText(/charged to your points/)).toBeTruthy();
+  const vera = screen.getByRole("rowheader", { name: "Vera" }).closest("tr");
+  expect(within(vera as HTMLElement).getByText("127.50")).toBeTruthy();
   expect(screen.queryByText("Warnings")).toBeNull();
 });
 

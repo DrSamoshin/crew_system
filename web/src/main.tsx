@@ -10,6 +10,7 @@ import {
   POINTS,
   ROLES,
   SETTINGS,
+  SHIFTS,
   SIGN_IN,
   STAFF,
 } from "./lib/feature";
@@ -33,6 +34,7 @@ const router = createBrowserRouter(
     settings: SETTINGS,
     roles: ROLES,
     staff: STAFF,
+    shifts: SHIFTS,
   }),
 );
 

@@ -996,6 +996,64 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record:
+    put:
+      operationId: recordShiftAssignment
+      summary: Records what happened on an assignment
+      description: >-
+        Needs point.shifts.edit at the point; only on the shift's day in the
+        point's timezone or later. The plan is the fact unless corrected: an
+        actual time left out reads as the planned one, and hours always come
+        from the times. Missed — the employee did not come — takes no actual
+        times and no marks and gives zero hours; the plan stays. Late needs an
+        actual start after the planned one, left early an actual end before
+        the planned one; both may be set. Corrected times with no mark are a
+        change by agreement. The whole record is replaced.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: assignment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftRecord"
+      responses:
+        "200":
+          description: The assignment as recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordedShiftAssignment"
+        "400":
+          description: >-
+            The request could not be read; a missed assignment with times or
+            marks; an end not after the start; late without a later actual
+            start, or left early without an earlier actual end
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such assignment at the point, no right, or the
+            feature is not released
+        "409":
+          description: The shift's day has not come yet in the point's timezone
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}:
     delete:
       operationId: cancelShiftAssignment
@@ -2587,6 +2645,74 @@ components:
         planned_to:
           type: string
           format: date-time
+    ShiftRecord:
+      type: object
+      properties:
+        missed:
+          type: boolean
+          description: The employee did not come; nothing else is given
+        actual_from:
+          type: string
+          format: date-time
+          description: Absent for the planned start
+        actual_to:
+          type: string
+          format: date-time
+          description: Absent for the planned end
+        late:
+          type: boolean
+          description: Came late through their own fault; needs a later actual start
+        left_early:
+          type: boolean
+          description: Left early through their own fault; needs an earlier actual end
+    RecordedShiftAssignment:
+      type: object
+      required:
+        [
+          id,
+          employee_id,
+          role_id,
+          planned_from,
+          planned_to,
+          status,
+          late,
+          left_early,
+          minutes,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        employee_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        planned_from:
+          type: string
+          format: date-time
+        planned_to:
+          type: string
+          format: date-time
+        actual_from:
+          type: string
+          format: date-time
+          description: Absent while it is as planned
+        actual_to:
+          type: string
+          format: date-time
+          description: Absent while it is as planned
+        status:
+          type: string
+          enum: [scheduled, missed]
+        late:
+          type: boolean
+        left_early:
+          type: boolean
+        minutes:
+          type: integer
+          description: Time worked, from the actual or planned times; zero when missed
     NewEmployeeRole:
       type: object
       required: [role_id, starts_on]

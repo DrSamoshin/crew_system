@@ -86,9 +86,15 @@ func absenceDraft(w http.ResponseWriter, r *http.Request) (absences.Draft, bool)
 // absenceOut is an absence as answered: the amounts only with org.payroll.view.
 // See docs/operations/staff/absence.md#three-kinds.
 func absenceOut(subject *access.Subject, a absences.Absence) api.Absence {
+	_, err := subject.Can(access.OrgPayrollView, access.OrgResource{ID: subject.OrgID})
+	return absenceWith(a, err == nil)
+}
+
+// absenceWith is an absence as answered, with its amounts or without them.
+func absenceWith(a absences.Absence, amounts bool) api.Absence {
 	out := api.Absence{Id: a.ID.Bytes, EmployeeId: a.EmployeeID.Bytes, Kind: api.AbsenceKind(a.Kind),
 		StartsOn: openapi_types.Date{Time: a.StartsOn}, EndsOn: openapi_types.Date{Time: a.EndsOn}}
-	if _, err := subject.Can(access.OrgPayrollView, access.OrgResource{ID: subject.OrgID}); err != nil {
+	if !amounts {
 		return out
 	}
 	if a.Amount != nil {

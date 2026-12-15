@@ -27,6 +27,8 @@ func TestEventsAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodPost, base, strings.NewReader(body)),
 		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001", strings.NewReader(body)),
 		httptest.NewRequest(http.MethodDelete, base+"/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+eventsOrgID+"/staff/00000000-0000-0000-0000-000000000001/calendar?month=2026-12", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+eventsOrgID+"/me/calendar?month=2026-12", nil),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -87,6 +89,27 @@ func TestEventsOverHTTP(t *testing.T) {
 		e.Participants[0].String() != employee {
 		t.Errorf("event = %+v", e)
 	}
+	// The event shows in the participant's calendar.
+	month := func(m string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+eventsOrgID+"/staff/"+employee+"/calendar?month="+m, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := month("2026-13"); rec.Code != http.StatusBadRequest {
+		t.Errorf("a month that is not one: %d, want 400", rec.Code)
+	}
+	rec = month("2026-12")
+	var c api.EmployeeCalendar
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&c) != nil {
+		t.Fatalf("calendar: %d %s", rec.Code, rec.Body)
+	}
+	if c.Name != "Anna" || c.Month != "2026-12" || len(c.Events) != 1 || c.Events[0].Name != "Tasting" ||
+		c.Events[0].Address == nil || *c.Events[0].Address != "Roastery" || len(c.Shifts) != 0 {
+		t.Errorf("calendar = %+v", c)
+	}
+
 	rec = do(http.MethodPut, "/"+e.Id.String(), `{"name":"Cupping","starts_at":"2026-12-20T10:00:00Z","ends_at":"2026-12-20T13:00:00Z","participants":[]}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: %d %s", rec.Code, rec.Body)

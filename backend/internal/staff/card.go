@@ -269,3 +269,26 @@ func givable(ctx context.Context, q *db.Queries, s *access.Subject, now time.Tim
 	}
 	return out, nil
 }
+
+// CalendarReached refuses, as not found, somebody else's calendar unless the subject holds
+// staff.view in a scope the employee's roles reach at any time, as the card does. An employee who
+// never held a role has no scope to be reached in but the organisation's. The caller has found the
+// employee in the organisation. See docs/operations/staff/calendar.md#who-sees-it.
+func CalendarReached(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID) error {
+	view, _, err := scopeOf(s, access.OrgStaffView, access.PointStaffView)
+	if err != nil {
+		return err
+	}
+	rows, err := roleRows(ctx, db.New(conn), employeeID)
+	if err != nil {
+		return err
+	}
+	ever := make([]Role, 0, len(rows))
+	for _, r := range rows {
+		ever = append(ever, r.Role)
+	}
+	if (len(ever) == 0 && !view.everybody) || !view.reaches(ever) {
+		return access.ErrNotFound
+	}
+	return nil
+}

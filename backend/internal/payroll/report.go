@@ -305,9 +305,11 @@ type Warning struct {
 	Absence      Absence
 }
 
-// OrgTotals are the organisation's figures for the month.
+// OrgTotals are the organisation's figures for the month. Undistributed are the shared costs of a
+// month in which no point has a working day, kept on the organisation; zero otherwise. See
+// docs/operations/economics/profit.md#shared-costs-are-distributed-by-working-days.
 type OrgTotals struct {
-	Payroll, Labour, Shared decimal.Decimal
+	Payroll, Labour, Shared, Undistributed decimal.Decimal
 }
 
 // Report is the month's payroll as the reader may see it: the organisation's view, with Totals
@@ -431,6 +433,11 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 		shares := map[string]decimal.Decimal{}
 		if !totals.Shared.IsZero() {
 			for _, x := range Distribute(totals.Shared, points, year, month) {
+				// With no working day at any point the shared costs stay on the organisation.
+				if x.PointID == Shared {
+					totals.Undistributed = x.Amount
+					continue
+				}
 				shares[x.PointID] = x.Amount
 			}
 		}

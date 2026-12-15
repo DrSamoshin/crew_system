@@ -104,6 +104,9 @@ func run() error {
 			}
 			if flags.Payroll {
 				api.WithPayroll()
+				if flags.PayrollParts {
+					api.WithPayrollParts()
+				}
 			}
 		}
 	}

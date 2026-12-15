@@ -41,6 +41,8 @@ type Server struct {
 	shifts bool
 	// payroll turns on the payroll endpoints (the payroll feature).
 	payroll bool
+	// payrollParts turns on the payroll_parts feature in the payroll endpoints.
+	payrollParts bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

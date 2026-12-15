@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
@@ -275,5 +277,136 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 	if code := get(admin, "/me/payroll?month=2026-02", nil); code != http.StatusNotFound {
 		t.Errorf("my pay without an employee: %d, want 404", code)
+	}
+}
+
+// February and March 2026. Point A opens on 1 March, open every day; point B closed on 1 February;
+// point C is open but has no hours on any weekday. Ivan, an accountant of 1000 on weekdays in an
+// organisation role, is a shared cost in both months; Bo, a cook of 500 on weekdays at C, is C's
+// labour. In February no point has a working day, so Ivan's salary stays on the organisation,
+// undistributed, and C carries none of it; in March A works 31 days and carries all of it. Mia
+// manages A with point.payroll.view.
+func TestPayrollUndistributedSharedCosts(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const (
+		accountant = "00000000-0000-0000-0000-0000000002f2"
+		manager    = "00000000-0000-0000-0000-0000000002f3"
+		cook       = "00000000-0000-0000-0000-0000000002f1"
+		ivanRow    = "00000000-0000-0000-0000-0000000002f5"
+		miaRow     = "00000000-0000-0000-0000-0000000002f6"
+		boRow      = "00000000-0000-0000-0000-0000000002f7"
+		pointC     = "00000000-0000-0000-0000-0000000002c1"
+	)
+	every := `'{"monday":{"open":"08:00","close":"20:00"},"tuesday":{"open":"08:00","close":"20:00"},` +
+		`"wednesday":{"open":"08:00","close":"20:00"},"thursday":{"open":"08:00","close":"20:00"},` +
+		`"friday":{"open":"08:00","close":"20:00"},"saturday":{"open":"08:00","close":"20:00"},` +
+		`"sunday":{"open":"08:00","close":"20:00"}}'::jsonb`
+	queries := []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now()),
+			('` + payrollUser + `', 'Mia', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + payrollOrgID + `', 'Coffee', now(), now())`,
+		`INSERT INTO points (id, org_id, name, timezone, opens_on, closes_on, created_at, updated_at) VALUES
+			('` + payrollA + `', '` + payrollOrgID + `', 'A', 'UTC', '2026-03-01', NULL, now() - interval '1 day', now()),
+			('` + payrollB + `', '` + payrollOrgID + `', 'B', 'UTC', '2025-01-01', '2026-02-01', now(), now()),
+			('` + pointC + `', '` + payrollOrgID + `', 'C', 'UTC', '2025-01-01', NULL, now() + interval '1 day', now())`,
+		`INSERT INTO point_hours (id, point_id, hours, starts_on, created_at, updated_at) VALUES
+			(gen_random_uuid(), '` + payrollA + `', ` + every + `, '2026-03-01', now(), now()),
+			(gen_random_uuid(), '` + payrollB + `', ` + every + `, '2025-01-01', now(), now())`,
+		`INSERT INTO roles (id, level, org_id, name, created_at, updated_at) VALUES
+			('` + accountant + `', 'org', '` + payrollOrgID + `', 'Accountant', now(), now()),
+			('` + cook + `', 'point', '` + payrollOrgID + `', 'Cook', now(), now()),
+			('` + manager + `', 'point', '` + payrollOrgID + `', 'Point manager', now(), now())`,
+		`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), '` + manager + `', 'point.payroll.view')`,
+		`INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at) VALUES
+			('` + payrollIvan + `', '` + payrollOrgID + `', NULL, 'Ivan', now(), now()),
+			('` + payrollMia + `', '` + payrollOrgID + `', '` + payrollUser + `', 'Mia', now(), now()),
+			('` + payrollBo + `', '` + payrollOrgID + `', NULL, 'Bo', now(), now())`,
+		`INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, created_at, updated_at) VALUES
+			('` + ivanRow + `', '` + payrollIvan + `', '` + accountant + `', 1000, NULL, '2025-01-01', now(), now()),
+			('` + miaRow + `', '` + payrollMia + `', '` + manager + `', NULL, NULL, '2025-01-01', now(), now()),
+			('` + boRow + `', '` + payrollBo + `', '` + cook + `', 500, NULL, '2025-01-01', now(), now())`,
+		`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES
+			(gen_random_uuid(), '` + miaRow + `', '` + payrollA + `', now()),
+			(gen_random_uuid(), '` + boRow + `', '` + pointC + `', now())`,
+		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
+			SELECT gen_random_uuid(), r, d, '09:00', '17:00', now()
+			FROM generate_series(1, 5) d, unnest(ARRAY['` + ivanRow + `', '` + boRow + `']::uuid[]) r`,
+	}
+	for _, q := range queries {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	admin, _ := signer.Issue(adminUserID, time.Now())
+	mia, _ := signer.Issue(payrollUser, time.Now())
+	orgs := &Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 4, 10, 12, 0, 0, 0, time.UTC) }}
+	on := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithPayroll().WithPayrollParts(), web)
+	off := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithPayroll(), web)
+	get := func(h http.Handler, bearer, month string) api.OrgPayroll {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+"/payroll?month="+month, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET payroll %s: %d", month, rec.Code)
+		}
+		var out api.OrgPayroll
+		if err := json.NewDecoder(rec.Body).Decode(&out); err != nil {
+			t.Fatalf("GET payroll %s: %v", month, err)
+		}
+		return out
+	}
+
+	// February: no point has a working day; the shared costs stay on the organisation.
+	feb := get(on, admin, "2026-02")
+	if feb.Totals == nil || feb.Totals.Payroll != "1500.00" || feb.Totals.Shared != "1000.00" ||
+		feb.Totals.Labour != "500.00" || feb.Totals.Undistributed == nil || *feb.Totals.Undistributed != "1000.00" {
+		t.Errorf("February totals = %+v, want payroll 1500, labour 500, shared and undistributed 1000", feb.Totals)
+	}
+	if len(feb.Points) != 1 || feb.Points[0].Name != "C" || feb.Points[0].Labour != "500.00" ||
+		feb.Points[0].WorkingDays == nil || *feb.Points[0].WorkingDays != 0 {
+		t.Errorf("February points = %+v, want C alone with labour 500 and no working day", feb.Points)
+	}
+	sum, _ := decimal.NewFromString(*feb.Totals.Undistributed)
+	for _, p := range feb.Points {
+		if p.Share == nil || *p.Share != "0.00" {
+			t.Errorf("February point %s carries a share: %+v", p.Name, p)
+		}
+		after, _ := decimal.NewFromString(*p.AfterDistribution)
+		sum = sum.Add(after)
+	}
+	if sum.StringFixed(2) != feb.Totals.Payroll {
+		t.Errorf("February: points after distribution plus undistributed = %s, want %s", sum.StringFixed(2),
+			feb.Totals.Payroll)
+	}
+
+	// March: A works every day and carries all of it; nothing stays undistributed.
+	mar := get(on, admin, "2026-03")
+	if mar.Totals == nil || mar.Totals.Undistributed == nil || *mar.Totals.Undistributed != "0.00" {
+		t.Errorf("March totals = %+v, want undistributed 0.00", mar.Totals)
+	}
+	if len(mar.Points) != 2 || mar.Points[0].Name != "A" || mar.Points[0].WorkingDays == nil ||
+		*mar.Points[0].WorkingDays != 31 || *mar.Points[0].Share != "1000.00" ||
+		*mar.Points[0].AfterDistribution != "1000.00" || mar.Points[1].Name != "C" ||
+		*mar.Points[1].Share != "0.00" || *mar.Points[1].AfterDistribution != "500.00" {
+		t.Errorf("March points = %+v, want A with 31 days and a share of 1000, C with none", mar.Points)
+	}
+
+	// A point's view shows nothing of it.
+	if point := get(on, mia, "2026-02"); point.Totals != nil {
+		t.Errorf("point's view totals = %+v, want none", point.Totals)
+	}
+
+	// With the flag off the response is as before.
+	if before := get(off, admin, "2026-02"); before.Totals == nil || before.Totals.Undistributed != nil ||
+		before.Totals.Shared != "1000.00" {
+		t.Errorf("flag off totals = %+v, want no undistributed", before.Totals)
 	}
 }

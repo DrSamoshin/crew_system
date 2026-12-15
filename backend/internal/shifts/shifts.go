@@ -188,7 +188,7 @@ func clash(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day, star
 			}
 			from, to, err := period(d, r.StartsAt, r.EndsAt, loc)
 			if err != nil {
-				return fmt.Errorf("shifts: the salary hours %s–%s: %w", r.StartsAt, r.EndsAt, err)
+				return fmt.Errorf("shifts: the stored salary hours %s–%s: %s", r.StartsAt, r.EndsAt, err.Error())
 			}
 			if from.Before(end) && start.Before(to) {
 				return &Overlap{err: ErrSalaryHours, What: fmt.Sprintf("%s on %s, %s–%s", r.Name,

@@ -4,10 +4,17 @@ import { type FormEvent, useState } from "react";
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
 import { kinds } from "./Pay";
+import { clock } from "./Schedule";
 import { input, message, primary, refused } from "./Staff";
 
 type Absence = components["schemas"]["Absence"];
 type Kind = Absence["kind"];
+type InTheWay = components["schemas"]["AbsenceInTheWay"];
+
+/** A shift in the way, in its point's time: "Centre on 2026-12-22, 08:00–12:00". */
+export function inTheWayText(a: InTheWay): string {
+  return `${a.point_name} on ${a.date}, ${clock(a.planned_from, a.timezone)}–${clock(a.planned_to, a.timezone)}`;
+}
 
 /** Calendar days from the first to the last, inclusive; zero when the last is before the first. */
 export function daysOf(first: string, last: string): number {
@@ -94,6 +101,12 @@ function Balance({
       return data ?? refused(response, error);
     },
   });
+  if (balance.isError) {
+    // The balance needs absences.view, which adding an absence does not.
+    return (
+      <p className="text-gray-600">The vacation balance cannot be read.</p>
+    );
+  }
   const b = balance.data;
   if (b === undefined || b.left_after === undefined) {
     return null;
@@ -112,10 +125,10 @@ function Balance({
 }
 
 /**
- * The absence dialog of an employee's calendar: kind and dates with absences.edit, the balance on
- * a paid vacation's first day before saving, and changing or deleting an absence; its amount only
- * with payroll.edit. Shifts in the way come back with the server's refusal, which names them, and
- * nothing is saved until they are removed. See docs/web/calendar.md#adding-an-absence.
+ * The absence dialog of an employee's calendar: kind and dates with absences.edit; before saving,
+ * the balance on a paid vacation's first day, the suggested amount with payroll.view and the shifts
+ * in the way, which block saving until they are removed; changing or deleting an absence; its
+ * amount only with payroll.edit. See docs/web/calendar.md#adding-an-absence.
  */
 export function AbsenceDialog({
   orgId,
@@ -203,6 +216,43 @@ export function AbsenceDialog({
   }
 
   const days = daysOf(first, last);
+  // What the absence would meet, read before saving: the server sends the suggestion only with
+  // payroll.view, and lists the scheduled assignments on its days.
+  const preview = useQuery({
+    queryKey: [
+      "orgs",
+      orgId,
+      "staff",
+      employeeId,
+      "absence-preview",
+      kind,
+      first,
+      last,
+    ],
+    enabled: first !== "" && last !== "" && days > 0,
+    retry: false,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/staff/{employee_id}/absences/preview",
+        {
+          params: {
+            path: base,
+            query: { kind, starts_on: first, ends_on: last },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const inTheWay = days > 0 ? (preview.data?.assignments ?? []) : [];
+  // An absence kept as it was shows its stored amounts; a new one, or new dates, the preview's.
+  const unchanged =
+    absence !== undefined &&
+    absence.kind === kind &&
+    absence.starts_on === first &&
+    absence.ends_on === last;
+  const suggested =
+    !unchanged && days > 0 ? preview.data?.calculated_amount : undefined;
   const busy = save.isPending || remove.isPending || setPay.isPending;
   const failed = [save, remove, setPay].find((m) => m.isError);
   return (
@@ -251,11 +301,31 @@ export function AbsenceDialog({
             />
           </label>
         </div>
-        {absence?.calculated_amount !== undefined && (
+        {unchanged && absence?.calculated_amount !== undefined && (
           <p className="text-gray-600">
             Suggested {absence.calculated_amount}
             {absence.amount !== undefined && `, paid ${absence.amount}`}
           </p>
+        )}
+        {suggested !== undefined && (
+          <p className="text-gray-600">Suggested amount {suggested}</p>
+        )}
+        {inTheWay.length > 0 && (
+          <div
+            aria-label="Shifts in the way"
+            className="flex flex-col gap-1"
+            role="group"
+          >
+            <p className="text-red-700">
+              Shifts in the way — remove them, or mark them missed once their
+              day has come, before saving:
+            </p>
+            <ul className="list-disc pl-5">
+              {inTheWay.map((a) => (
+                <li key={a.id}>{inTheWayText(a)}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {kind === "paid_vacation" && days > 0 && (
           <Balance
@@ -267,7 +337,11 @@ export function AbsenceDialog({
           />
         )}
         <div className="flex gap-3">
-          <button className={primary} disabled={busy} type="submit">
+          <button
+            className={primary}
+            disabled={busy || inTheWay.length > 0}
+            type="submit"
+          >
             Save
           </button>
           {absence !== undefined && (

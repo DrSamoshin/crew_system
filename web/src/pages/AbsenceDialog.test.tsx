@@ -34,7 +34,7 @@ const vacation = {
   calculated_amount: "180.00",
 };
 
-function stub(rights: string[]) {
+function stub(rights: string[], more: Record<string, unknown> = {}) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -59,6 +59,7 @@ function stub(rights: string[]) {
       balance: 1,
       left_after: -2,
     },
+    ...more,
   });
 }
 
@@ -135,7 +136,63 @@ test("adding a paid vacation shows the balance on its first day, warns when nega
   );
 });
 
-test("shifts in the way are listed and nothing is saved", async () => {
+test("before saving, the suggested amount and the shifts in the way are shown, and saving waits", async () => {
+  const get = stub([...edit, "org.payroll.view"], {
+    "/v1/orgs/{org_id}/staff/{employee_id}/absences/preview": {
+      calculated_amount: "300.00",
+      assignments: [
+        {
+          id: "s1",
+          date: "2026-12-22",
+          point_id: "p1",
+          point_name: "Centre",
+          timezone: "Europe/Berlin",
+          planned_from: "2026-12-22T07:00:00Z",
+          planned_to: "2026-12-22T11:00:00Z",
+        },
+      ],
+    },
+  });
+  const post = vi.spyOn(client, "POST");
+
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add an absence" }),
+  );
+  const form = screen.getByRole("form", { name: "Add an absence" });
+  fireEvent.change(within(form).getByLabelText("First day"), {
+    target: { value: "2026-12-21" },
+  });
+  fireEvent.change(within(form).getByLabelText("Last day"), {
+    target: { value: "2026-12-23" },
+  });
+  expect(await within(form).findByText("Suggested amount 300.00")).toBeTruthy();
+  const shifts = within(form).getByRole("group", { name: "Shifts in the way" });
+  // In the point's time.
+  expect(
+    within(shifts).getByText("Centre on 2026-12-22, 08:00–12:00"),
+  ).toBeTruthy();
+  expect(get).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/staff/{employee_id}/absences/preview",
+    {
+      params: {
+        path: { org_id: "o1", employee_id: "e2" },
+        query: {
+          kind: "paid_vacation",
+          starts_on: "2026-12-21",
+          ends_on: "2026-12-23",
+        },
+      },
+    },
+  );
+  const save = within(form).getByRole("button", { name: "Save" });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(save);
+  expect(post).not.toHaveBeenCalled();
+});
+
+test("a refusal over shifts in the way is shown and nothing is saved", async () => {
   stub(edit);
   vi.spyOn(client, "POST").mockImplementation(
     answer(409, {

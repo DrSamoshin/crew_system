@@ -112,3 +112,23 @@ func TestMissedClearsTimesAndMarksAndKeepsThePlan(t *testing.T) {
 		t.Errorf("row: %s %v %v %v %v", status, from.Time, to.Time, actual, late)
 	}
 }
+
+func TestTheShiftsDayIsThePointsDay(t *testing.T) {
+	pool := fixture(t)
+	a, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, vera), From: "08:00", To: "12:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(utc time.Time) error {
+		_, err := RecordWhat(context.Background(), pool, subject(t, pool, uManager), uuid(t, p1), a.ID,
+			Record{Missed: true}, utc)
+		return err
+	}
+	// 21:30 UTC on the 13th is still the 13th in Vilnius; 22:30 UTC is already the 14th there.
+	if err := at(time.Date(2026, 12, 13, 21, 30, 0, 0, time.UTC)); !errors.Is(err, ErrNotYet) {
+		t.Errorf("the day before in Vilnius: %v, want %v", err, ErrNotYet)
+	}
+	if err := at(time.Date(2026, 12, 13, 22, 30, 0, 0, time.UTC)); err != nil {
+		t.Errorf("the shift's day in Vilnius, the day before in UTC: %v", err)
+	}
+}

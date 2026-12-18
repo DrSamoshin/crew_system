@@ -3,8 +3,8 @@ title: Absence
 type: page
 tags: [crew_system, operations, staff, absence, vacation, sick-leave, payroll]
 sources: []
-related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md, ../../configuration.md, ../../web/calendar.md, ../../web/payroll.md, ../../web/schedule.md]
-updated: 2026-12-13
+related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md, ../../configuration.md, ../../web/calendar.md, ../../web/payroll.md, ../../web/schedule.md, ../access/visibility.md]
+updated: 2026-12-18
 stable: false
 ---
 
@@ -49,8 +49,12 @@ overlap.
 
 - A `scheduled` assignment whose shift date falls inside an absence of that employee is refused
 - An absence covering days on which the employee has a `scheduled` assignment is refused, naming
-  those assignments. The manager removes them or marks them `missed` first, so a shift never loses an
-  employee without anybody deciding it
+  those assignments, unless the manager clears them in the same action. **Clearing follows one
+  rule**: an assignment whose planned start has passed in the point's timezone — the one in progress
+  and any earlier one — becomes `missed`; one not yet started is deleted. The absence and every
+  change to its assignments are one transaction, each assignment recorded in the audit log, so a
+  shift never loses an employee without anybody deciding it. Clearing needs `shifts.edit` at the
+  point of every assignment; without it the absence is refused as before. Decided 2026-12-18
 - **A `missed` assignment does not block an absence.** The usual reason for not coming is illness: the
   manager marks the shift `missed`, then records the sick leave over that day, and both stay — who was
   expected, and why they were not there. On a day of absence an assignment can only be `missed`.

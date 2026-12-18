@@ -3,16 +3,21 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md]
-updated: 2026-12-14
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
 # Web
 
 The screens of the web client for the [first feature](../first-feature.md): what each shows, what can
-be done on it and which right each action needs. No mock-ups — layout is the implementer's, within
-these rules. Decided 2026-12-13.
+be done on it and which right each action needs. Decided 2026-12-13.
+
+**How the screens look is decided by the mock-ups**, not by the implementer: they are the single
+source of truth for the UI, as these pages are for behaviour. Tokens, components, patterns and how to
+read the mock-ups are in [design](design.md); the files are in [design files](design/_index.md), and
+every page below links its own under **Mock-ups**. Replaces "no mock-ups, layout is the
+implementer's" of 2026-12-13. Decided 2026-12-17
 
 ## Screens
 
@@ -20,7 +25,7 @@ these rules. Decided 2026-12-13.
 |---|---|---|
 | 1 | Sign-in, an employee's invitation, registering an organisation | [sign-in](sign-in.md) |
 | 2 | Choosing an organisation | [sign-in](sign-in.md#choosing-an-organisation) |
-| 3 | First steps of a new owner — removed on 2026-12-13, to be thought through later | [_todo](../_todo.md) |
+| 3 | First steps of a new owner — none: an owner lands in the Points section, decided 2026-12-17 | [sign-in](sign-in.md#sign-in) |
 | 4 | Points | [organisation](organisation.md#points) |
 | 5 | Settings | [organisation](organisation.md#settings) |
 | 6 | Roles | [organisation](organisation.md#roles) |
@@ -43,10 +48,17 @@ these rules. Decided 2026-12-13.
 |---|---|---|
 | **Mine** | My calendar, my pay | Always, to an employee |
 | **Schedule** | A point's schedule, with a choice of point | `shifts` at any point |
-| **Employees** | List and cards, employees' calendars | `staff` |
-| **Payroll** | The month's payroll | `payroll` |
-| **Organisation** | Points, roles, settings | `points`, `roles` or `settings` |
+| **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
+| **Economics** | Tabs: Payroll — the month's payroll. Profit, costs and the month close join as tabs when built | `payroll` |
+| **Points** | List and cards | `points` |
+| **Settings** | The organisation's settings | `settings` |
 | **Platform** | Organisations, invitations, administrators, audit log | A platform role |
+
+Settings and Platform stand apart at the bottom of the menu. **There is no Organisation section**: the
+whole page already belongs to one organisation, named in the top bar. **Economics is the purpose of
+the product** — every figure of the organisation is read there, and payroll is its first part. A
+section groups screens only: page addresses stay as the API's, `/orgs/{org_id}/payroll` among them.
+Decided 2026-12-17
 
 Rights are in [rights-and-roles](../operations/access/rights-and-roles.md#features-of-the-first-release).
 An action a person may not take is not shown; the server checks every action regardless.

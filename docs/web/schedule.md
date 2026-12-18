@@ -3,8 +3,8 @@ title: A Point's Schedule
 type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
-related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md]
-updated: 2026-12-15
+related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
@@ -52,3 +52,16 @@ only one — see [addresses](_index.md#addresses).
 - **Amounts** — each assignment's cost and the day's total — only with `payroll.view`
 - **Past weeks can be edited**, since there is no month close; every change is in the
   [audit log](../operations/access/audit.md)
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [schedule a future shift change or remove phone](design/screens/organisation/schedule-a-future-shift-change-or-remove-phone.png)
+- [schedule assign a shift desktop](design/screens/organisation/schedule-assign-a-shift-desktop.png)
+- [schedule assign a shift refused phone](design/screens/organisation/schedule-assign-a-shift-refused-phone.png)
+- [schedule point day phone](design/screens/organisation/schedule-point-day-phone.png)
+- [schedule point week desktop](design/screens/organisation/schedule-point-week-desktop.png)
+- [schedule record what happened desktop](design/screens/organisation/schedule-record-what-happened-desktop.png)
+- [empty a week with no shifts phone](design/screens/states/empty-a-week-with-no-shifts-phone.png)
+- [schedule choose a point desktop](design/screens/states/schedule-choose-a-point-desktop.png)

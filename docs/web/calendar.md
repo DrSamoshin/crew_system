@@ -3,8 +3,8 @@ title: Calendars
 type: page
 tags: [crew_system, web, ui, calendar, absences, events]
 sources: []
-related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md]
-updated: 2026-12-15
+related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
@@ -37,8 +37,11 @@ no money; and, with `payroll.view`, a link to the month's [calculation](payroll.
 - **Before saving** the screen shows the balance on the vacation's first day and what remains after it
   — "by 1 March 16 days accrued; 2 left after this vacation" — and warns if it goes negative
   ([absence](../operations/staff/absence.md#the-vacation-balance)) —
-  the suggested amount with `payroll.view`, and any shifts in the way. It cannot be saved until those
-  shifts are removed
+  the suggested amount with `payroll.view`, and any shifts in the way, each with what will happen to
+  it: one already started becomes "did not come", a later one is removed. One button clears them and
+  saves the absence — see [absence](../operations/staff/absence.md#an-absence-blocks-shifts). Without
+  `shifts.edit` at a shift's point the shift is named with its point's manager to ask, and the
+  absence cannot be saved. Decided 2026-12-18
 - **Changing or deleting** an absence is done here too. The amount changes only with `payroll.edit`
 
 ### Adding an event
@@ -59,3 +62,23 @@ no money; and, with `payroll.view`, a link to the month's [calculation](payroll.
 The same view **with no actions** and **always with amounts**: an employee sees their own pay without
 any right — see [visibility](../operations/access/visibility.md#an-employee-always-sees-themselves).
 Built for a phone first.
+
+**The vacation balance is shown too** — accrued, used, left — with no right: an employee plans their
+own vacation by it. Decided 2026-12-18
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [employees add absence desktop](design/screens/organisation/employees-add-absence-desktop.png)
+- [employees add absence shifts cleared on save phone](design/screens/organisation/employees-add-absence-shifts-cleared-on-save-phone.png)
+- [employees add event desktop](design/screens/organisation/employees-add-event-desktop.png)
+- [employees add event participants desktop](design/screens/organisation/employees-add-event-participants-desktop.png)
+- [employees add event participants phone](design/screens/organisation/employees-add-event-participants-phone.png)
+- [employees add event phone](design/screens/organisation/employees-add-event-phone.png)
+- [employees employee calendar desktop](design/screens/organisation/employees-employee-calendar-desktop.png)
+- [employees employee calendar phone](design/screens/organisation/employees-employee-calendar-phone.png)
+- [mine my calendar desktop](design/screens/organisation/mine-my-calendar-desktop.png)
+- [mine my calendar phone](design/screens/organisation/mine-my-calendar-phone.png)
+- [edit absence set a sick leave amount desktop](design/screens/states/edit-absence-set-a-sick-leave-amount-desktop.png)
+- [event edit or delete phone](design/screens/states/event-edit-or-delete-phone.png)

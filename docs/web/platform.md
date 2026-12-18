@@ -3,8 +3,8 @@ title: Platform Administration
 type: page
 tags: [crew_system, web, ui, platform, administration, audit]
 sources: []
-related: [_index.md, sign-in.md, organisation.md, ../operations/access/rights-and-roles.md, ../operations/access/memberships.md, ../operations/access/audit.md, ../operations/organisation/organisations.md, ../deployment.md]
-updated: 2026-12-13
+related: [_index.md, sign-in.md, organisation.md, ../operations/access/rights-and-roles.md, ../operations/access/memberships.md, ../operations/access/audit.md, ../operations/organisation/organisations.md, ../deployment.md, design.md, design/screens/platform/_index.md, design/screens/states/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
@@ -50,3 +50,17 @@ The first administrator is granted by a command once — see [deployment](../dep
 - **Filters**: organisation, who acted, action, target, period; newest first
 - **A record opens** to its request and to its before and after as a difference of fields
 - **Reading the log is itself recorded**
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [menu platform phone](design/screens/platform/menu-platform-phone.png)
+- [platform administrators desktop](design/screens/platform/platform-administrators-desktop.png)
+- [platform audit log desktop](design/screens/platform/platform-audit-log-desktop.png)
+- [platform contact requests desktop](design/screens/platform/platform-contact-requests-desktop.png)
+- [platform organisations desktop](design/screens/platform/platform-organisations-desktop.png)
+- [platform organisations phone](design/screens/platform/platform-organisations-phone.png)
+- [platform registration invitations desktop](design/screens/platform/platform-registration-invitations-desktop.png)
+- [platform registration invitations phone](design/screens/platform/platform-registration-invitations-phone.png)
+- [platform deactivate an organisation desktop](design/screens/states/platform-deactivate-an-organisation-desktop.png)

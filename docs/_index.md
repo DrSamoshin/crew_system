@@ -3,12 +3,12 @@ title: Crew System
 type: topic-index
 tags: [crew_system, projects]
 sources: []
-related: [_todo.md, operations/_index.md, configuration.md, first-feature.md, architecture.md, deployment.md, web/_index.md]
+related: [_todo.md, operations/_index.md, configuration.md, first-feature.md, architecture.md, deployment.md, web/_index.md, web/design.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-13
+updated: 2026-12-18
 stable: false
 ---
 
@@ -27,7 +27,7 @@ operational parts are its inputs.
 ## Sub-topics
 
 - [operations](operations/_index.md) — points, staff, stock, supply, economics, customers
-- [web](web/_index.md) — the screens of the web client, navigation by rights
+- [web](web/_index.md) — the screens of the web client, navigation by rights, and their mock-ups — see [design](web/design.md)
 
 ## Project
 

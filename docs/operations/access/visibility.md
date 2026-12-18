@@ -3,8 +3,8 @@ title: Money Visibility
 type: page
 tags: [crew_system, operations, access, visibility, cost, margin]
 sources: []
-related: [_index.md, rights-and-roles.md, ../economics/profit.md, ../catalog/pricing.md, ../staff/pay.md, ../staff/calendar.md, memberships.md, employees.md, ../staff/_index.md]
-updated: 2026-12-07
+related: [_index.md, rights-and-roles.md, ../economics/profit.md, ../catalog/pricing.md, ../staff/pay.md, ../staff/calendar.md, memberships.md, employees.md, ../staff/_index.md, ../staff/absence.md]
+updated: 2026-12-18
 stable: false
 ---
 
@@ -41,4 +41,5 @@ figure including shared costs. Decided 2026-12-03 — see
 ## An employee always sees themselves
 
 Their own [calendar](../staff/calendar.md) — salary days, shifts with their amounts, absences and
-events — and their own pay calculation, whatever else they hold — see [pay](../staff/pay.md).
+events — their own pay calculation and their own vacation balance, whatever else they hold — see
+[pay](../staff/pay.md), [absence](../staff/absence.md#the-vacation-balance).

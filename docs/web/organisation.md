@@ -3,22 +3,25 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md]
-updated: 2026-12-13
+related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
 # Points, Settings and Roles
 
-Screens 4 to 6 of the [web](_index.md), in the Organisation section. Decided 2026-12-13.
+Screens 4 to 6 of the [web](_index.md). Decided 2026-12-13. Since 2026-12-17 Points and Settings
+are sections of the side menu of their own, and Roles is a tab of the Employees section — see
+[the frame](_index.md#the-frame).
 
 ## Points
 
 `/orgs/{org_id}/points` — `points.view` to see, `points.edit` to change — see
 [points](../operations/points/points.md).
 
-- **The list**: name, address, status — opens on a date, working, closed since a date — and the
-  current hours in short. Closed points are hidden by default
+- **The list**: name, address and status — opens on a date, working, closed since a date. Hours and
+  timezone are read on the point's card, not in the list (2026-12-17). Closed points are hidden by
+  default
 - **Creating a point**: name, address, timezone — the browser's by default — opening date and
   opening hours, set per weekday as open from and to, or closed
 - **A point's card**:
@@ -59,7 +62,7 @@ Deactivating an organisation is not here: the platform does it — see [platform
     offered: an organisation role gets organisation and point features — a `point.*` right in it
     reaches every point — and a point role gets point features only. A right the editor does not hold is shown disabled with a note: a role is assembled only
     from rights its author holds
-  - **Default pay** — a salary, an hourly rate, both or neither, with a note that it is the default
+  - **Default pay** — a choice of Salary, Hourly rate or No pay — never a salary and a rate together; No pay is for a role that only gives access, such as Owner or an outside accountant — with a note that it is the default
     for new assignments and changes nobody's current pay
   - **Changing rights warns** how many employees hold the role and that the new rights apply to them
     at once
@@ -68,3 +71,25 @@ Deactivating an organisation is not here: the platform does it — see [platform
   - **A role with a history is archived**: it is no longer offered when roles are given, and the
     assignments it has run on to their end. It cannot be deleted, because past assignments and payroll
     refer to it
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [employees role editor desktop](design/screens/organisation/employees-role-editor-desktop.png)
+- [employees role editor phone](design/screens/organisation/employees-role-editor-phone.png)
+- [employees roles tab desktop](design/screens/organisation/employees-roles-tab-desktop.png)
+- [employees roles tab phone](design/screens/organisation/employees-roles-tab-phone.png)
+- [points list desktop](design/screens/organisation/points-list-desktop.png)
+- [points list phone](design/screens/organisation/points-list-phone.png)
+- [points new point desktop](design/screens/organisation/points-new-point-desktop.png)
+- [points new point phone](design/screens/organisation/points-new-point-phone.png)
+- [points point card desktop](design/screens/organisation/points-point-card-desktop.png)
+- [points point card phone scrolled page](design/screens/organisation/points-point-card-phone-scrolled-page.png)
+- [settings desktop](design/screens/organisation/settings-desktop.png)
+- [settings phone](design/screens/organisation/settings-phone.png)
+- [empty no points yet desktop](design/screens/states/empty-no-points-yet-desktop.png)
+- [new role organisation level desktop](design/screens/states/new-role-organisation-level-desktop.png)
+- [point change hours from a date desktop](design/screens/states/point-change-hours-from-a-date-desktop.png)
+- [point close refused desktop](design/screens/states/point-close-refused-desktop.png)
+- [settings change vacation norm desktop](design/screens/states/settings-change-vacation-norm-desktop.png)

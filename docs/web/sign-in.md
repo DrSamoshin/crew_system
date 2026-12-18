@@ -3,8 +3,8 @@ title: Sign-in and Invitations
 type: page
 tags: [crew_system, web, ui, sign-in, invitations]
 sources: []
-related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md]
-updated: 2026-12-15
+related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../_todo.md, design.md, design/screens/sign-in/_index.md, design/screens/states/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
@@ -18,14 +18,42 @@ organisation and choosing one. Built for a phone first. Decided 2026-12-13.
 `/sign-in` — a button for each provider that is on, Google and Apple; there is no other way in — see
 [authentication](../operations/access/authentication.md#a-person).
 
+**Terms of Service and Privacy Policy.** Under the buttons a line says that by continuing the person
+agrees to both, each a link. Both are public pages of their own, open without signing in:
+`/terms` and `/privacy`. Their texts are not written yet — see [_todo.md](../_todo.md). Decided
+2026-12-17
+
+**A business that wants Crew** has no way to register itself — an organisation is registered only by
+invitation. Under the sign-in card a line leads such a business to the
+[contact form](#the-contact-form). Decided 2026-12-17
+
 After signing in:
 
-- **An employee of one organisation** lands in it: in Mine when that is all they have, otherwise in
-  the first section they may see
-- **An employee of several organisations, or an administrator**, lands on
+- **A platform administrator** lands in Platform administration — see [platform](platform.md) —
+  whether or not they are also an employee somewhere. Decided 2026-12-17
+- **An employee of one organisation** lands in it
+- **An employee of several organisations** lands on
   [choosing an organisation](#choosing-an-organisation)
 - **Neither** lands on a page that says they have access to no organisation and should ask their
   manager for an invitation
+
+Entering an organisation — after signing in, from the choice or from the switcher — lands in a
+section, and there is no home page or guided first steps. Decided 2026-12-17:
+
+- **An owner** — holding the organisation's Owner role — lands in the Points section
+- **Anybody else** lands in the first section they may see, and in Mine when that is all they have
+
+## The contact form
+
+`/contact` — public, no sign-in. Two fields, both required:
+
+- **Company** — the legal entity's name, free text
+- **Phone** — with the country code
+
+Sending it shows that the request is sent and the Crew team will call back. The form only collects
+the request; the platform then sends a [registration invitation](#registering-an-organisation) as
+usual. Where the platform reads the requests, and a trial access offered from the form, are open —
+see [_todo.md](../_todo.md). Decided 2026-12-17
 
 ## An employee's invitation
 
@@ -53,8 +81,7 @@ After signing in:
 - **Before signing in**: an invitation to create an organisation, with the sign-in buttons
 - **After signing in**: one field, the organisation's name, and Create. The organisation, its Owner
   role and the owner's employee are created in one transaction, and the owner lands in the
-  organisation's Organisation section, to create the first point. A guided first-steps screen is left
-  for later — see [_todo.md](../_todo.md)
+  Points section, as an owner always does
 - **Failures** as for an employee's invitation
 
 ## Choosing an organisation
@@ -67,3 +94,31 @@ After signing in:
 - **Inside somebody else's organisation** — entered through a platform role only — a permanent bar
   says the administrator is acting as the platform and that their actions are recorded — see
   [audit](../operations/access/audit.md)
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [choose organisation administrator desktop](design/screens/sign-in/choose-organisation-administrator-desktop.png)
+- [choose organisation administrator phone](design/screens/sign-in/choose-organisation-administrator-phone.png)
+- [choose organisation employee desktop](design/screens/sign-in/choose-organisation-employee-desktop.png)
+- [choose organisation employee phone](design/screens/sign-in/choose-organisation-employee-phone.png)
+- [contact form desktop](design/screens/sign-in/contact-form-desktop.png)
+- [contact form phone](design/screens/sign-in/contact-form-phone.png)
+- [contact form sent phone](design/screens/sign-in/contact-form-sent-phone.png)
+- [create organisation desktop](design/screens/sign-in/create-organisation-desktop.png)
+- [create organisation phone](design/screens/sign-in/create-organisation-phone.png)
+- [invitation desktop](design/screens/sign-in/invitation-desktop.png)
+- [invitation error desktop expired](design/screens/sign-in/invitation-error-desktop-expired.png)
+- [invitation error phone expired](design/screens/sign-in/invitation-error-phone-expired.png)
+- [invitation errors texts](design/screens/sign-in/invitation-errors-texts.png)
+- [invitation linking phone](design/screens/sign-in/invitation-linking-phone.png)
+- [invitation phone](design/screens/sign-in/invitation-phone.png)
+- [no access desktop](design/screens/sign-in/no-access-desktop.png)
+- [no access phone](design/screens/sign-in/no-access-phone.png)
+- [registration desktop](design/screens/sign-in/registration-desktop.png)
+- [registration errors texts](design/screens/sign-in/registration-errors-texts.png)
+- [registration phone](design/screens/sign-in/registration-phone.png)
+- [sign in desktop](design/screens/sign-in/sign-in-desktop.png)
+- [sign in phone](design/screens/sign-in/sign-in-phone.png)
+- [terms of service desktop](design/screens/states/terms-of-service-desktop.png)

@@ -4,7 +4,7 @@ type: todo
 tags: [crew_system, operations, todo]
 sources: []
 related: [_index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md]
-updated: 2026-12-13
+updated: 2026-12-17
 stable: false
 ---
 
@@ -76,6 +76,12 @@ The spine is complete. What is left sits outside it. Order of work is in
   and was simply not taken — see [loyalty](customers/loyalty.md)
 
 ## Resolved
+
+- **A role is paid one way** *(2026-12-17)* — a salary or an hourly rate, never both, for a role's
+  default pay and for an employee's role alike; a salaried manager who works shifts holds a second,
+  hourly role. Replaces "a salary, an hourly rate, both or neither" of 2026-12-02. The code allows
+  both today and follows with the UI update — see [pay](staff/pay.md),
+  [memberships](access/memberships.md#employee_roles)
 
 - **Planner's questions of 2026-12-13, fifth round** — salary hours are compared with a shift in the timezone of the shift's point; the calendar shows a `missed` shift beside the absence of its day — see [shifts](staff/shifts.md#shift_assignments), [calendar](staff/calendar.md)
 

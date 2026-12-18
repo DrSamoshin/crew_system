@@ -3,14 +3,15 @@ title: Payroll
 type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
-related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md]
-updated: 2026-12-15
+related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+updated: 2026-12-18
 stable: false
 ---
 
 # Payroll
 
-Screens 10 and 11 of the [web](_index.md): the month's payroll and an employee's calculation. How the
+Screens 10 and 11 of the [web](_index.md): the month's payroll — the Payroll tab of the Economics
+section — and an employee's calculation. How the
 figures are calculated is in [pay](../operations/staff/pay.md). Decided 2026-12-13.
 
 ## The month's payroll
@@ -64,3 +65,15 @@ The total is the sum of the rounded lines — see [pay](../operations/staff/pay.
   same employees as [a point's view](#a-points-view). An employee in an organisation role, whose
   salary is wholly a shared cost, is not found at point level, even though the role reaches every
   point. Decided 2026-12-15
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [economics payroll by employee phone](design/screens/organisation/economics-payroll-by-employee-phone.png)
+- [economics payroll by point phone](design/screens/organisation/economics-payroll-by-point-phone.png)
+- [economics payroll desktop](design/screens/organisation/economics-payroll-desktop.png)
+- [mine my pay desktop](design/screens/organisation/mine-my-pay-desktop.png)
+- [mine my pay phone](design/screens/organisation/mine-my-pay-phone.png)
+- [employee calculation organisation reader desktop](design/screens/states/employee-calculation-organisation-reader-desktop.png)
+- [employee calculation point reader gedimino 12 only phone](design/screens/states/employee-calculation-point-reader-gedimino-12-only-phone.png)

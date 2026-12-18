@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, roles, rights, payroll]
 sources: []
 related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md, audit.md, ../../web/organisation.md, ../../web/platform.md, ../../web/sign-in.md, ../../web/staff.md]
-updated: 2026-12-14
+updated: 2026-12-17
 stable: false
 ---
 
@@ -38,6 +38,9 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
   The platform has no payroll and a device is not paid — see
   [rights-and-roles](rights-and-roles.md#roles-of-the-platform-and-of-devices-carry-no-pay)
 - **A role may carry no pay at all** — an access-only role for an outside accountant, for instance
+- **A role is paid one way: a salary or an hourly rate, never both.**
+  `CHECK (default_salary IS NULL OR default_hourly_rate IS NULL)`. The same holds for an employee's
+  role — see [employee_roles](#employee_roles). Decided 2026-12-17
 - **Its pay values are defaults only**, copied into an employee's role when it is given. Changing
   them changes nobody's pay
 - **`level = 'device'` is reserved in the first feature**: no device role is created until devices
@@ -112,8 +115,9 @@ Every organisation and point right, and every salary and hourly rate, comes from
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- **Pay starts as the role's defaults** and may be personal. A manager on a salary may also carry an
-  hourly rate for the shifts they work under the same role
+- **Pay starts as the role's defaults** and may be personal. **A salary or an hourly rate, never
+  both**: `CHECK (salary IS NULL OR hourly_rate IS NULL)`. A manager on a salary who also works
+  shifts holds a second role with an hourly rate — see [pay](../staff/pay.md). Decided 2026-12-17
 - **Several roles at once**, including several at one point — a baker and a barista at different
   rates. Only the same role twice in overlapping periods is refused:
 
@@ -248,4 +252,4 @@ An organisation is registered only by invitation from the platform. Decided 2026
   [employees](employees.md#the-owner-is-an-employee)
 - Single use, revocable through `revoked_at` the same way, and a bearer credential, for the same
   reasons as an invitation for an employee
-- What a new owner is guided through first is left for later — see [_todo.md](../../_todo.md)
+- A new owner is not guided through first steps: they land in the Points section — see [sign-in](../../web/sign-in.md#sign-in)

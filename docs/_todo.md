@@ -3,10 +3,10 @@ title: Crew System
 type: todo
 tags: [crew_system, todo]
 sources: []
-related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md, web/_index.md]
+related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md, web/_index.md, web/sign-in.md, web/design.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-14
+updated: 2026-12-18
 stable: false
 ---
 
@@ -28,9 +28,6 @@ They are answered by editing this topic; the task planner removes answered quest
   loaded by one command, so a local run can be clicked through at once. Postponed on 2026-12-13;
   loaded through the same code as production, never a separate path — see
   [deployment](deployment.md#environments)
-- **First steps of a new owner** — what guides an owner through an empty organisation after
-  registration. A checklist was designed and removed on 2026-12-13, to be thought through later; until
-  then the owner lands in the Organisation section
 - **Relation to `crew/crew_operations`** (see `external`) — that topic plans a multi-tenant back office for a coffee
   business covering organisations, points, members, catalogue, stock and reporting. Its tasks record
   code committed on 2026-08-17/18, never deployed; production still runs the legacy services. With multi-tenancy decided here, the two are now the same shape of product, not merely
@@ -41,6 +38,35 @@ They are answered by editing this topic; the task planner removes answered quest
   organisation's selling. Discussed separately
 - **What the base platform role opens** — the shop and news, decided with the shop — see
   [rights-and-roles](operations/access/rights-and-roles.md#the-platform)
+- **Texts of the Terms of Service and the Privacy Policy** — the sign-in screen links to `/terms`
+  and `/privacy`, public pages that are planned but have no text yet. Who the controller of personal
+  data is, what is collected (the provider's name and email, the audit log kept for good) and for how
+  long, are decided with the texts — see [sign-in](web/sign-in.md#sign-in)
+- **Requests from the contact form** — `/contact` collects a company name and a phone, and the
+  request reaches the platform administrator. The backend for it is not designed; questions to settle
+  first — see [sign-in](web/sign-in.md#the-contact-form):
+  - **Storage** — a table of its own (`contact_requests`: company, phone, created_at)? Anything else
+    kept with a request, such as the language of the page or where it came from?
+  - **Who reads them** — which right opens the list: `platform.orgs.view`, `platform.orgs.edit`, or
+    a feature of its own?
+  - **Where they are read** — a list on the Platform screen only, or also a notification to the
+    administrators (email, Telegram)? If a notification, to whom and through what?
+  - **Handling** — does a request have a status (new, contacted, invited, declined), who changed it
+    and when, and a note? Does it link to the registration invitation created from it?
+  - **Spam** — the form is public with no sign-in: a limit per IP address, a hidden honeypot field,
+    a CAPTCHA, or nothing for now?
+  - **Validation** — the phone checked as an international number (E.164) or kept as typed? A
+    length limit for the company name, as the 100 characters of an organisation's name?
+  - **Duplicates** — a second request with the same phone: a new row, or the old one marked?
+  - **Personal data** — how long a phone is kept after the request is handled, and whether it is
+    deleted then; the Privacy Policy has to say it
+  - **Audit** — is a public submission written to the audit log, which today records only actions of
+    signed-in people? Are the administrator's changes to a request recorded?
+- **Trial access from the contact form** — later, the form may offer a test access instead of only
+  a call back; how a trial differs from a registered organisation is open — see
+  [sign-in](web/sign-in.md#the-contact-form)
+- **The icon set of the web client** — the mock-ups use simple placeholders; a library (Lucide,
+  Heroicons or another) is chosen before the UI is implemented — see [design](web/design.md#components)
 - **How the product earns, later** — the first clients use it free; a pricing model and whether a
   billing area exists are decided when that changes
 
@@ -64,6 +90,11 @@ They are answered by editing this topic; the task planner removes answered quest
   [deployment.md](deployment.md)
 
 ## Resolved
+
+- **Where a person lands, and first steps of a new owner** *(2026-12-17)* — no onboarding and no
+  home page: an owner always lands in the Points section, a platform
+  administrator in Platform administration after signing in, anybody else in the first section they
+  may see — see [sign-in](web/sign-in.md#sign-in)
 
 - **The web client of the first feature** *(2026-12-13)* — twelve screens, navigation by rights,
   addresses repeating the API, phone first for sign-in and Mine; roles archived rather than deleted; copying a week of shifts; payroll exported to CSV;

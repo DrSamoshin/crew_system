@@ -1,0 +1,159 @@
+---
+title: Design
+type: page
+tags: [crew_system, web, ui, design-system, mock-ups]
+sources: []
+related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md]
+updated: 2026-12-18
+stable: false
+---
+
+# Design
+
+How the web client looks, and how to read the mock-ups. Decided 2026-12-17: the mock-ups are the
+single source of truth for the UI, as the pages of this topic are for behaviour.
+
+## Two sources, each for its own part
+
+| Question | Source |
+|---|---|
+| What a screen shows, what can be done on it, which right each action needs, which address it has | The screen's page: [sign-in](sign-in.md), [organisation](organisation.md), [staff](staff.md), [schedule](schedule.md), [calendar](calendar.md), [payroll](payroll.md), [platform](platform.md) |
+| How it looks: layout, components, colours, type, spacing, states | The mock-ups in [design](design/_index.md) and this page |
+
+- **They do not overlap.** A page says *what*; a mock-up shows *how*. Texts on the mock-ups — labels,
+  hints, messages — are the texts to use
+- **The data on the mock-ups is invented** — names, amounts, dates. Never copy it into code or tests
+- **A mock-up that shows behaviour no page describes is not a decision.** Ask in a
+  `type:clarification` issue instead of building it
+- **The Sketch file is the source; PNG and this page are exports of it.** They are regenerated from
+  Sketch after every change and never edited by hand. The Sketch file itself is not copied into the
+  code repository — see [design](design/_index.md)
+- **Agents work from the exports only.** The web and the backend are both built by agents in the
+  cloud, where Sketch does not run; the PNG and this page are the whole contract. A detail they do
+  not settle is asked in a `type:clarification` issue, never measured or guessed. Decided 2026-12-18
+
+## How an implementer reads a screen
+
+1. Open the screen's page and read its behaviour and rights
+2. Follow its **Mock-ups** section to the PNG files — a phone version (390 px) and a desktop version
+   (1440 px) for most screens
+3. Build it from the tokens and components below, not by measuring pixels. Where a value is not
+   listed here, take the nearest token
+4. Check the states the screen needs — empty, loading, error, refused — against
+   [states](design/screens/states/_index.md)
+
+## Breakpoints
+
+- **Phone layout below 768 px, desktop layout from 768 px.** The mock-ups show the two ends: 390 and
+  1440
+- **Sign-in, invitations and Mine are designed for a phone first**; every other section for a
+  computer, and works on a phone — see [devices](_index.md#devices)
+
+## Colours
+
+Every colour is a named token. Use the names, never a raw hex. In Tailwind 4 declare them in
+`@theme` as `--color-<group>-<name>`, for example `--color-accent-default`.
+
+| Token | Hex | Used for |
+|---|---|---|
+| `bg/canvas` | `#FFFFFF` | Page and card background |
+| `bg/subtle` | `#F9FAFB` | Side menu, table header, info panels |
+| `bg/muted` | `#F3F4F6` | Segmented control track, neutral badge, closed day |
+| `border/default` | `#E5E7EB` | Card and table borders, dividers |
+| `border/control` | `#D1D5DB` | Input and secondary button borders |
+| `text/primary` | `#111827` | Main text |
+| `text/secondary` | `#4B5563` | Secondary text, inactive menu items |
+| `text/muted` | `#9CA3AF` | Hints, meta lines, column headers |
+| `accent/default` | `#2563EB` | Primary buttons, focus, today |
+| `accent/subtle` | `#EFF6FF` | Active menu item, selected chips, shift cards |
+| `accent/border` | `#BFDBFE` | Borders of accent surfaces |
+| `accent/text` | `#1D4ED8` | Links, active labels |
+| `accent/disabled` | `#93C5FD` | Disabled primary button |
+| `status/positive-bg` / `-text` | `#DCFCE7` / `#15803D` | Working, Linked, Used badges |
+| `status/positive-surface` / `-border` | `#F0FDF4` / `#BBF7D0` | Success banners, "no shifts in the way" |
+| `status/absence-bg` / `-text` | `#FEF3C7` / `#92400E` | Absences, warnings, "waits for an amount" |
+| `status/warning-surface` / `-border` / `-strong` | `#FFFBEB` / `#FCD34D` / `#F59E0B` | Warning banners, absence dots |
+| `status/missed-bg` / `-text` | `#FEE2E2` / `#B91C1C` | Did not come, danger text |
+| `status/danger-surface` / `-border` | `#FEF2F2` / `#FECACA` | Refusals, errors |
+| `status/danger-strong` / `-outline` | `#DC2626` / `#F87171` | Destructive buttons, invalid inputs |
+| `status/event-bg` / `-text` / `-strong` | `#F5F3FF` / `#6D28D9` / `#7C3AED` | Events |
+| `status/closed-bg` | `#F3F4F6` | A closed day in the schedule |
+| `overlay/scrim` | `#111827` at 40 % | Behind dialogs and the phone menu |
+| `platform/brand` | `#111827` | The platform's logo and its menu header |
+
+## Type
+
+Inter everywhere. Numbers in tables and amounts use tabular figures (`font-variant-numeric:
+tabular-nums`).
+
+| Token | Size / weight | Used for |
+|---|---|---|
+| `display` | 30 / 700 | The main figure of a page: a total |
+| `h1` | 22 / 600 | Page title |
+| `h2` | 18–20 / 600 | Dialog title |
+| `h3` | 16 / 600 | Section title, card title |
+| `body-strong` | 14 / 600 | Row names, button labels |
+| `body` | 14 / 400 | Text and inputs |
+| `small` | 13 / 400 | Table cells, secondary text |
+| `caption` | 12 / 400 | Hints, column headers (600) |
+| `micro` | 11 / 600 | Badges, group labels in capitals |
+
+## Spacing, radii, sizes
+
+- **Spacing** on a 4 px grid: 4, 8, 12, 16, 20, 24, 32
+- **Radii**: 6 controls and buttons, 8 small cards and segmented controls, 10 cards, 12 large cards
+  and sheets, full for badges, chips and toggles
+- **Desktop**: top bar 56, side menu 220, content from 32 px after the menu to 32 px from the right
+  edge. **Phone**: side margins 20, top bar 56, the main action pinned to the bottom
+- **Controls**: inputs and buttons 36–44 high; table rows 52–64; dialogs 480–560 wide; drawers
+  520–560 wide
+
+## Components
+
+Each is a symbol on the Symbols page of the Sketch file — see
+[components](design/foundations/components.png).
+
+| Component | Variants | Notes |
+|---|---|---|
+| Button | Primary, Secondary, Danger, Danger outline, Disabled | One primary button per view. Destructive actions are red |
+| Input | Default, Focus, Error, Locked, Placeholder | A locked field shows a lock and a hint why |
+| Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row |
+| Toggle | On, Off | Settings that apply at once; "show closed / former" filters |
+| Segmented | Two or three options | Choices of one value: kind of absence, pay, None / View / Edit |
+| Nav item | Default, Active | Side menu and phone menu |
+| Table | Header, Row | A row opens its card; a chevron on the right says so |
+| Banner | Info, Warning, Error, Success | Above content or inside a dialog |
+| Card | — | Groups a part of a page: Details, Opening hours |
+| Modal | Header, Footer | Footer: secondary on the left of primary, both on the right |
+| Sheet | Grabber | The phone's bottom sheet |
+| Empty state | — | Title, one line of help, the action that fills it |
+
+Icons on the mock-ups are simple placeholders; the icon set is not chosen yet — see
+[_todo.md](../_todo.md). Google and Apple sign-in buttons use the providers' official assets.
+
+## Patterns
+
+- **Page header**: title on the left; the page's main action, period or point switcher on the right.
+  Tabs under the title when a section has more than one view
+- **Lists**: a table on a desktop, cards on a phone, with the same fields
+- **Dialogs**: a centred modal for a short form or a confirmation; a drawer from the right for a long
+  form (a point, a role). On a phone a full-screen page for a form and a bottom sheet for a
+  confirmation, with the main action pinned to the bottom
+- **Refusals**: a red block names what is in the way — which shifts, which day — and how to clear
+  it; the primary button stays disabled. Never a bare "not allowed"
+- **Destructive actions**: red, confirmed in a dialog that says what stays and what goes. The
+  heaviest — deactivating an organisation — is confirmed by typing its name
+- **Empty states**: a dashed panel with a title, one line of help and the action that fills it — see
+  [states](design/screens/states/_index.md)
+- **Loading**: skeleton rows in the shape of the content, never a spinner over a whole page. **Errors**:
+  a red panel with what failed and Try again
+- **Money**: `€1,260.00`, right-aligned in tables, tabular figures. Amounts are shown only with the
+  right that allows them; without it the column is absent, not empty
+- **Dates and times**: `18 Dec 2026`, `Thu 17 Dec`, 24-hour `07:30–15:00`, on the point's clock where
+  a point is involved
+- **Today** is marked in the accent colour wherever days are shown
+
+## Changing the design
+
+Change the Sketch file, export the changed frames to PNG, update this page if a token or component
+changed, and link new screens from their pages. A new screen without a mock-up is designed first.

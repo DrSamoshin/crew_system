@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, payroll, cost-attribution]
 sources: []
 related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md, ../../web/payroll.md, ../../web/staff.md]
-updated: 2026-12-15
+updated: 2026-12-17
 stable: false
 ---
 
@@ -20,9 +20,10 @@ An [employee](../access/employees.md) is paid according to the roles they hold �
 position**, decided 2026-12-03, see [memberships](../access/memberships.md#roles). The role carries
 default pay; the employee's role carries their own.
 
-**An employee's role carries a salary, an hourly rate, both, or neither,** and an employee may hold
-several roles, several at one point among them. A manager on a salary may also work shifts at an
-hourly rate, under the same role or another one.
+**An employee's role carries a salary, an hourly rate, or neither — never both,** and an employee
+may hold several roles, several at one point among them. A manager on a salary who also works shifts
+holds a second role with an hourly rate, a Barista for instance: one role, one way of paying, so every
+line of a calculation reads as one role and one form of pay. Decided 2026-12-17
 
 **Giving a role and setting pay are different rights.** `staff.edit` gives a role at its default pay;
 a personal salary or rate, and every change of pay, needs `payroll.edit` — see

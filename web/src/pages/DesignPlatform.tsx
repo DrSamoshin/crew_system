@@ -14,6 +14,7 @@ import { Link, NavLink, Outlet } from "react-router";
 import type { components } from "../api/schema";
 import { Avatar, UserMenu, useSignOut } from "../components/DesignFrame";
 import { SignedIn } from "../components/Frame";
+import { LanguageSegmented } from "../components/LanguageSwitch";
 import { type Filters, difference, useRecords } from "../components/AuditLog";
 import { useAdministrators, useUsers } from "../components/Administrators";
 import { Icon } from "../components/Icon";
@@ -198,6 +199,7 @@ function PhoneMenu({
             <Icon icon={ChevronRight} />
           </Link>
         </nav>
+        <LanguageSegmented />
         <div className="flex items-center justify-between gap-3 border-t border-border-default px-4 py-4">
           <div className="flex items-center gap-3">
             <Avatar user={user} />

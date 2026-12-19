@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 
 import { App } from "./App";
+import { LanguageScope } from "./lib/language";
 import { MoneyScope } from "./lib/money";
 import { DesignOrgFrame } from "./components/DesignFrame";
 import { OrgFrame, OrgLanding } from "./components/Frame";
@@ -62,6 +63,7 @@ export interface Flags {
   meEmail: boolean;
   pointCloseNamesEmployee: boolean;
   landing: boolean;
+  languages: boolean;
 }
 
 /**
@@ -249,6 +251,14 @@ export function routes(flags: Flags): RouteObject[] {
       },
     );
   }
-  // Amounts on every page follow the currency feature. See lib/money.tsx.
-  return [{ element: <MoneyScope on={flags.currency} />, children: pages }];
+  // Amounts on every page follow the currency feature (lib/money.tsx); texts and formats the
+  // language, with the languages feature (lib/language.tsx).
+  return [
+    {
+      element: <LanguageScope on={flags.languages} />,
+      children: [
+        { element: <MoneyScope on={flags.currency} />, children: pages },
+      ],
+    },
+  ];
 }

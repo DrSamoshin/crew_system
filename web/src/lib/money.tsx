@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useContext } from "react";
 import { Outlet } from "react-router";
 
 import { formatMoney } from "./format";
+import { useLocale } from "./language";
 import { useMyOrganisations, useSession } from "./queries";
 
 /**
@@ -41,6 +42,7 @@ export function MoneyScope({
  */
 export function useMoney(): Money {
   const on = useContext(CurrencyOn);
+  const locale = useLocale();
   const session = useSession();
   const mine = useMyOrganisations(on && session.data === true);
   const currency = on ? mine.data?.currency : undefined;
@@ -48,5 +50,5 @@ export function useMoney(): Money {
     return bare;
   }
   return (amount) =>
-    amount === undefined ? "" : formatMoney(amount, currency);
+    amount === undefined ? "" : formatMoney(amount, currency, locale);
 }

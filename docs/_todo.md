@@ -44,6 +44,12 @@ They are answered by editing this topic; the task planner removes answered quest
   long, are decided with the texts. The pages are built with a placeholder; the texts are needed
   **before the first outside business is invited**, and the consent line appears with them — see
   [sign-in](web/sign-in.md#sign-in)
+- **The Apple mark on the sign-in button** — the providers' official assets are asked for, but
+  Apple's mark is not in the repository; the button is built without it for now (2026-12-19).
+  Settle it **before the design is released**: Apple's guidelines do not allow the button without
+  its mark — see [design](web/design.md#components)
+- **"Last updated" on Terms and Privacy** — the mock-up shows the date under the title; where it
+  comes from is decided with the texts. Not built until then (2026-12-19)
 - **Requests from the contact form** — deferred on 2026-12-19: the form, its line on the sign-in
   screen and the platform's Requests are not in the current release until these are settled. `/contact` collects a company name and a phone, and the
   request reaches the platform administrator. The backend for it is not designed; questions to settle

@@ -50,7 +50,9 @@ After signing in:
 - **An employee of several organisations** lands on
   [choosing an organisation](#choosing-an-organisation)
 - **Neither** lands on a page that says they have access to no organisation and should ask their
-  manager for an invitation
+  manager for an invitation. The page names the account: "Signed in as <email>", the email from
+  [`GET /v1/me`](../operations/access/users.md#users), without the provider; with no email the line
+  is not shown. Decided 2026-12-19
 
 Entering an organisation — after signing in, from the choice or from the switcher — lands in a
 section, and there is no home page or guided first steps. Decided 2026-12-17:
@@ -113,6 +115,9 @@ see [_todo.md](../_todo.md). Decided 2026-12-17
 - **An employee of several businesses** sees their organisations, each with their roles there
 - **An administrator** sees every organisation of the platform with a search; those where they are an
   employee come first
+- **The initials of an organisation** are in the accent colour where the user is an employee, and
+  neutral where they are not — an administrator sees at once which organisations are somebody
+  else's. The mock-up's other colours are only illustration. Decided 2026-12-19
 - **Inside somebody else's organisation** — entered through a platform role only — a permanent bar
   says the administrator is acting as the platform and that their actions are recorded — see
   [audit](../operations/access/audit.md)

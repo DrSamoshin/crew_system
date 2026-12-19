@@ -1,10 +1,11 @@
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, CircleAlert, Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useSignOut } from "../components/DesignFrame";
 import { SignedIn } from "../components/Frame";
 import { Icon } from "../components/Icon";
+import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -18,7 +19,7 @@ import {
   useSession,
   useSignInProviders,
 } from "../lib/queries";
-import { returnTo } from "./SignIn";
+import { returnTo, useSignInFailure } from "./SignIn";
 
 // The screens before entering an organisation, built from the mock-ups (the design flag): sign-in,
 // the Terms of Service and Privacy Policy pages, choosing an organisation and the no-access page.
@@ -184,8 +185,24 @@ export function DesignSignIn() {
  * documents are written: the same on sign-in and on an invitation.
  */
 export function SignInChoices({ page }: { page: string }) {
+  const failure = useSignInFailure();
   return (
     <div className="mt-4 flex w-full flex-col gap-6">
+      {failure !== undefined && (
+        <Banner tone="error">
+          <div className="flex gap-3">
+            <Icon icon={CircleAlert} className="mt-0.5 shrink-0" />
+            <div className="flex flex-col gap-0.5">
+              {failure.title !== undefined && (
+                <p className="text-body-strong text-text-primary">
+                  {failure.title}
+                </p>
+              )}
+              <p className="text-text-secondary">{failure.body}</p>
+            </div>
+          </div>
+        </Banner>
+      )}
       <ProviderButtons page={page} />
       <p className="text-center text-caption text-text-muted">
         No password needed — use your Google or Apple account

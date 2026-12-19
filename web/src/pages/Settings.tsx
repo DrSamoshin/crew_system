@@ -18,21 +18,11 @@ export function utcToday(now = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-/** The server's plain message from a refused request. */
-export function refused(response: Response, error: unknown): never {
-  const text =
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "string"
-      ? error.error
-      : `Something went wrong (${response.status}).`;
-  throw new Error(text);
-}
+// A refused request and what it says: the code's sentence in the interface's language, or the
+// server's text while the languages feature is off. See lib/errors.ts.
+import { message, refused } from "../lib/errors";
 
-export function message(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
+export { message, refused };
 
 export function useSettings(orgId: string, enabled: boolean) {
   return useQuery({

@@ -199,7 +199,10 @@ test("a refused payroll says so", async () => {
 
   renderAt("/orgs/o1/payroll?month=2026-02");
 
-  expect((await screen.findByRole("alert")).textContent).toContain("404");
+  // The stub answers 404 with the not_found code: its sentence, not the server's words.
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "It was not found. It may have been removed.",
+  );
 });
 
 // A month in which no point had a working day: the shared costs stay on the organisation.

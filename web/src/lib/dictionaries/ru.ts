@@ -11,4 +11,8 @@ export const ru: Dictionary = {
   common: {
     somethingWentWrong: "Что-то пошло не так",
   },
+  signInFailed: {
+    expiredTitle: "Время входа истекло",
+    expiredBody: "Прошло больше 10 минут. Попробуйте ещё раз.",
+  },
 };

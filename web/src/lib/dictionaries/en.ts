@@ -11,6 +11,12 @@ export const en = {
   common: {
     somethingWentWrong: "Something went wrong",
   },
+  // A sign-in that expired, above the buttons, as the mock-up writes it; any other code shows its
+  // sentence alone.
+  signInFailed: {
+    expiredTitle: "That sign-in expired",
+    expiredBody: "It took longer than 10 minutes. Try again.",
+  },
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

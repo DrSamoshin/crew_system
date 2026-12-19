@@ -22,6 +22,7 @@ import { browserTimezone, todayIn, type Weekday, weekdays } from "../lib/hours";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { client } from "../lib/client";
+import { explain } from "../lib/errors";
 import {
   addDays,
   clock,
@@ -398,11 +399,8 @@ export function assignRefusal(error: unknown): InTheWay {
         text: "They hold no role with an hourly rate at this point valid that day",
       };
     }
-    if ("error" in error && typeof error.error === "string") {
-      return { title: error.error };
-    }
   }
-  return { title: "Something went wrong." };
+  return { title: explain(error) };
 }
 
 function useScheduleChange(orgId: string, pointId: string) {

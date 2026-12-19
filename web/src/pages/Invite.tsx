@@ -22,6 +22,39 @@ const failures: Record<Refusal, string> = {
     "This account is already another employee of the organisation. Sign in with another account or ask the manager.",
 };
 
+/**
+ * The invitation's refusal from a 409's body: its status, or with the languages feature its code
+ * (`invitation_expired` and so on). See docs/web/languages.md#errors-from-the-server.
+ */
+export function invitationRefusal(body: unknown): Refusal | undefined {
+  if (typeof body !== "object" || body === null) {
+    return undefined;
+  }
+  if ("status" in body && typeof body.status === "string") {
+    return body.status as Refusal;
+  }
+  if (
+    "code" in body &&
+    typeof body.code === "string" &&
+    body.code.startsWith("invitation_")
+  ) {
+    const status = body.code.slice("invitation_".length);
+    return (REFUSALS as readonly string[]).includes(status)
+      ? (status as Refusal)
+      : undefined;
+  }
+  return undefined;
+}
+
+const REFUSALS: readonly Refusal[] = [
+  "expired",
+  "used",
+  "revoked",
+  "deactivated",
+  "linked",
+  "other_employee",
+];
+
 /** The invitation as its code says; null when there is no such code. */
 export function useInvitation(code: string) {
   return useQuery({
@@ -55,8 +88,9 @@ export function useAcceptOnce(code: string) {
       if (data !== undefined) {
         return { kind: "linked" };
       }
-      if (response.status === 409 && error !== undefined && "status" in error) {
-        return { kind: "refused", status: error.status };
+      const refusal = invitationRefusal(error);
+      if (response.status === 409 && refusal !== undefined) {
+        return { kind: "refused", status: refusal };
       }
       throw new Error("accepting failed");
     },

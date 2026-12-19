@@ -126,10 +126,12 @@ const BARS: Record<Tone, string> = {
   event: "border-l-status-event-strong bg-status-event-bg",
 };
 
-const DOTS: Partial<Record<Tone, string>> = {
+// A missed shift is still a shift; a salary day is a shift by schedule.
+const DOTS: Record<Tone, string> = {
   shift: "bg-accent-default",
-  missed: "bg-status-danger-strong",
+  missed: "bg-accent-default",
   absence: "bg-status-warning-strong",
+  salary: "bg-accent-default",
   event: "bg-status-event-strong",
 };
 
@@ -172,12 +174,9 @@ function entriesOn(
           key: a.id,
           tone: "absence",
           title: kinds[a.kind],
-          detail:
-            a.waiting === true
-              ? "Waits for an amount"
-              : a.amount !== undefined
-                ? money(a.amount)
-                : "",
+          detail: a.waiting === true ? "Waits for an amount" : "",
+          ...(a.amount !== undefined &&
+            a.waiting !== true && { amount: money(a.amount) }),
           ...(onAbsence !== undefined && { open: () => onAbsence(a) }),
         }),
       ),
@@ -201,8 +200,8 @@ function entriesOn(
           detail: [
             `${clock(s.planned_from, s.timezone)}–${clock(s.planned_to, s.timezone)}`,
             ...shiftMarks(s),
-            ...(s.amount !== undefined ? [money(s.amount)] : []),
           ].join(" · "),
+          ...(s.amount !== undefined && { amount: money(s.amount) }),
         }),
       ),
     ...data.events
@@ -226,8 +225,10 @@ function EntryChip({ entry }: { entry: Entry }) {
   const content = (
     <>
       <span className="truncate font-semibold">{entry.title}</span>
-      {entry.detail !== "" && (
-        <span className="truncate tabular-nums">{entry.detail}</span>
+      {(entry.detail !== "" || entry.amount !== undefined) && (
+        <span className="truncate tabular-nums">
+          {[entry.detail, entry.amount].filter(Boolean).join(" · ")}
+        </span>
       )}
     </>
   );
@@ -366,7 +367,42 @@ function MonthAgenda({
     date,
     entries: entriesOn(data, date, money, onAbsence, onEvent),
   }));
-  const busy = days.filter((d) => d.entries.length > 0);
+  // The list: an absence once for its range, the other entries by day.
+  const first = `${month}-01`;
+  const groups: { key: string; label: string; entries: Entry[] }[] = [
+    ...data.absences.map((a) => {
+      const from = a.starts_on < first ? first : a.starts_on;
+      const n = daysOf(a.starts_on, a.ends_on);
+      const entry = entriesOn(
+        { ...data, salary_days: [], shifts: [], events: [], absences: [a] },
+        from,
+        money,
+        onAbsence,
+      )[0] as Entry;
+      return {
+        key: `${from}-0-${a.id}`,
+        label:
+          a.starts_on === a.ends_on
+            ? dayLabel(a.starts_on)
+            : `${dayLabel(a.starts_on)} – ${dayLabel(a.ends_on)}`,
+        entries: [
+          {
+            ...entry,
+            detail: [n === 1 ? "1 day" : `${n} days`, entry.detail]
+              .filter(Boolean)
+              .join(" · "),
+          },
+        ],
+      };
+    }),
+    ...days
+      .map((d) => ({
+        key: `${d.date}-1`,
+        label: dayLabel(d.date),
+        entries: d.entries.filter((e) => e.tone !== "absence"),
+      }))
+      .filter((g) => g.entries.length > 0),
+  ].sort((x, y) => (x.key < y.key ? -1 : 1));
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-7 gap-y-2 text-center">
@@ -379,9 +415,7 @@ function MonthAgenda({
           <span key={`lead${i}`} aria-hidden />
         ))}
         {days.map(({ date, entries }) => {
-          const tones = [
-            ...new Set(entries.map((e) => DOTS[e.tone]).filter(Boolean)),
-          ];
+          const tones = [...new Set(entries.map((e) => DOTS[e.tone]))];
           return (
             <span key={date} className="flex flex-col items-center gap-1">
               <span
@@ -417,10 +451,10 @@ function MonthAgenda({
         </span>
       </div>
       <ul className="flex flex-col gap-4 border-t border-border-default pt-4">
-        {busy.map(({ date, entries }) => (
-          <li key={date} className="flex flex-col gap-2">
+        {groups.map(({ key, label, entries }) => (
+          <li key={key} aria-label={label} className="flex flex-col gap-2">
             <span className="text-micro text-text-muted uppercase">
-              {dayLabel(date)}
+              {label}
             </span>
             {entries.map((e) => {
               const content = (
@@ -429,6 +463,11 @@ function MonthAgenda({
                     <span className="text-body-strong text-text-primary">
                       {e.title}
                     </span>
+                    {e.amount !== undefined && (
+                      <span className="text-body-strong text-text-primary tabular-nums">
+                        {e.amount}
+                      </span>
+                    )}
                   </span>
                   {e.detail !== "" && (
                     <span className="text-caption text-text-secondary tabular-nums">
@@ -455,7 +494,7 @@ function MonthAgenda({
             })}
           </li>
         ))}
-        {busy.length === 0 && (
+        {groups.length === 0 && (
           <li className="text-body text-text-secondary">Nothing this month.</li>
         )}
       </ul>
@@ -857,7 +896,9 @@ export function DesignAbsenceDialog({
               onChange={(e) => setAmount(e.target.value)}
             />
             <p className="text-caption text-text-muted md:pt-7">
-              {suggested !== undefined ? `Suggested ${money(suggested)}. ` : ""}
+              {suggested !== undefined
+                ? `Suggested: ${money(suggested)}. `
+                : ""}
               Changes only with payroll edit
             </p>
           </div>

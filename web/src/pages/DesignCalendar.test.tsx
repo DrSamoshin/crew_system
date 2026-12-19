@@ -171,6 +171,13 @@ test("the month shows salary days, shifts, absences and events by their colours;
     name: "Mon 14 Dec",
   })[0] as HTMLElement;
   within(sick).getByText("Sick leave");
+  expect(
+    within(missed).getByText(/Did not come/).parentElement?.className,
+  ).toContain("bg-status-missed-bg");
+  const paid = screen.getAllByRole("listitem", {
+    name: "Mon 28 Dec",
+  })[0] as HTMLElement;
+  within(paid).getByText("200.00");
   within(sick).getByText("Waits for an amount");
   expect(
     within(sick).getByText("Sick leave").parentElement?.className,
@@ -308,7 +315,7 @@ test("an absence's amount is offered only with payroll.edit", async () => {
   const dialog = screen.getByRole("dialog", { name: "Paid vacation" });
   const amount = within(dialog).getByLabelText("Amount");
   expect((amount as HTMLInputElement).value).toBe("200.00");
-  within(dialog).getByText(/Suggested 180\.00/);
+  within(dialog).getByText(/Suggested: 180\.00/);
   fireEvent.change(amount, { target: { value: "190.00" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
@@ -466,4 +473,29 @@ test("My calendar is in Mine, always with amounts and with no actions", async ()
   expect(screen.queryByRole("button", { name: "Absence" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Event" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Paid vacation/ })).toBeNull();
+});
+
+test("on a phone the month lists the days that hold something, an absence once for its range", async () => {
+  stub([]);
+  renderAt("/orgs/o1/me/calendar?month=2026-12", design);
+
+  const range = await screen.findByRole("listitem", {
+    name: "Mon 28 Dec – Tue 29 Dec",
+  });
+  within(range).getByText("Paid vacation");
+  within(range).getByText("2 days");
+  within(range).getByText("200.00");
+  // A day with a shift is listed, its amount on the right of its title.
+  const days = screen.getAllByRole("listitem", { name: "Thu 10 Dec" });
+  const listed = days.find((li) => !li.className.includes("min-h-28"));
+  expect(listed).toBeTruthy();
+  within(listed as HTMLElement).getByText("35.00");
+  // Days with nothing are not listed, and the legend names the dots.
+  expect(
+    screen
+      .getAllByRole("listitem", { name: "Wed 2 Dec" })
+      .every((li) => li.className.includes("min-h-28")),
+  ).toBe(true);
+  screen.getByText("Shift");
+  screen.getByText("Absence");
 });

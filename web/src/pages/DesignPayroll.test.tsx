@@ -14,7 +14,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee",
@@ -195,7 +194,7 @@ function stub(answers: Record<string, unknown>, rights = ["org.payroll.view"]) {
 
 test("the organisation's view: totals, warnings, points with their total and rule, employees", async () => {
   stub({ "/v1/orgs/{org_id}/payroll": organisation });
-  const router = renderAt("/orgs/o1/payroll?month=2026-02", design);
+  const router = renderAt("/orgs/o1/payroll?month=2026-02");
 
   const payroll = (await screen.findAllByText("Organisation payroll"))[0]
     ?.parentElement as HTMLElement;
@@ -240,7 +239,7 @@ test("the organisation's view: totals, warnings, points with their total and rul
 
 test("on a phone the payroll is by employee or by point", async () => {
   stub({ "/v1/orgs/{org_id}/payroll": organisation });
-  renderAt("/orgs/o1/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/payroll?month=2026-02");
 
   const view = await screen.findByRole("radiogroup", { name: "View" });
   expect(
@@ -258,7 +257,7 @@ test("on a phone the payroll is by employee or by point", async () => {
 
 test("the export asks for the month's CSV", async () => {
   const get = stub({ "/v1/orgs/{org_id}/payroll": organisation });
-  renderAt("/orgs/o1/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/payroll?month=2026-02");
 
   fireEvent.click(
     (await screen.findAllByRole("button", { name: /CSV/ }))[0] as HTMLElement,
@@ -273,7 +272,7 @@ test("the export asks for the month's CSV", async () => {
 
 test("a point-level reader sees only their points' labour and parts", async () => {
   stub({ "/v1/orgs/{org_id}/payroll": pointView }, ["point.payroll.view"]);
-  renderAt("/orgs/o1/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/payroll?month=2026-02");
 
   await screen.findByText("Labour of your points");
   expect(screen.queryByText("Organisation payroll")).toBeNull();
@@ -289,7 +288,7 @@ test("a point-level reader sees only their points' labour and parts", async () =
 
 test("an employee's calculation for an organisation reader: every line, where it goes, and the total", async () => {
   stub({ "/v1/orgs/{org_id}/staff/{employee_id}/payroll": anna });
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02");
 
   expect(await screen.findByRole("heading", { name: "Anna" })).toBeTruthy();
   const table = screen.getByRole("table");
@@ -321,7 +320,6 @@ test("a point reader sees their points' part, with pay charged elsewhere noted",
     "point.payroll.view",
   ]);
   renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", {
-    ...design,
     payrollParts: true,
   });
 
@@ -333,7 +331,7 @@ test("a point reader sees their points' part, with pay charged elsewhere noted",
 
 test("My pay is in Mine, its total first, with a way to the month's shifts", async () => {
   stub({ "/v1/orgs/{org_id}/me/payroll": anna }, []);
-  renderAt("/orgs/o1/me/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/me/payroll?month=2026-02");
 
   const mine = await screen.findByRole("navigation", { name: "Mine" });
   within(mine).getByRole("link", { name: "My pay" });
@@ -355,7 +353,7 @@ test("shared costs of a month with no working day are kept on the organisation",
       totals: { ...organisation.totals, undistributed: "900.00" },
     },
   });
-  renderAt("/orgs/o1/payroll?month=2026-02", { ...design, payrollParts: true });
+  renderAt("/orgs/o1/payroll?month=2026-02", { payrollParts: true });
 
   expect(
     await screen.findByText("Kept on the organisation, undistributed: 900.00"),
@@ -364,7 +362,7 @@ test("shared costs of a month with no working day are kept on the organisation",
 
 test("shifts that pay nothing are named on the calculation", async () => {
   stub({ "/v1/orgs/{org_id}/me/payroll": { ...anna, unpaid_shifts: 2 } }, []);
-  renderAt("/orgs/o1/me/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/me/payroll?month=2026-02");
 
   expect(await screen.findByText(/2 shifts pay nothing/)).toBeTruthy();
 });
@@ -373,7 +371,7 @@ test("a point reader comes back to the employee", async () => {
   stub({ "/v1/orgs/{org_id}/staff/{employee_id}/payroll": annaAtA }, [
     "point.payroll.view",
   ]);
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", design);
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02");
 
   const back = await screen.findByRole("link", { name: "Anna" });
   expect(back.getAttribute("href")).toBe("/orgs/o1/staff/e2");

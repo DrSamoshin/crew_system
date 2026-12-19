@@ -15,7 +15,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee",
@@ -116,7 +115,7 @@ const manager = [
 
 test("the Roles tab lists level, holders and default pay; Owner fixed; archived roles behind a toggle", async () => {
   stub(["org.roles.view"]);
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   const table = await screen.findByRole("table");
   const rows = within(table).getAllByRole("row").slice(1);
@@ -139,7 +138,7 @@ test("the Roles tab lists level, holders and default pay; Owner fixed; archived 
 
 test("the editor of a point role offers point features; a right the editor does not hold is disabled", async () => {
   stub(manager);
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Point manager"),
@@ -175,7 +174,7 @@ test("the editor of a point role offers point features; a right the editor does 
 test("default pay is Salary, Hourly rate or No pay, never both", async () => {
   stub(manager);
   const put = stubSend("PUT", pointManager);
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Point manager"),
@@ -207,7 +206,7 @@ test("default pay is Salary, Hourly rate or No pay, never both", async () => {
 test("No pay sends neither amount", async () => {
   stub(manager);
   const put = stubSend("PUT", pointManager);
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Point manager"),
@@ -227,7 +226,7 @@ test("No pay sends neither amount", async () => {
 test("a new organisation role offers organisation features and every point's", async () => {
   stub(manager);
   const post = stubSend("POST", { ...owner, id: "r9", owner: false });
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(await screen.findByRole("button", { name: "New role" }));
   const drawer = await screen.findByRole("dialog", { name: "New role" });
@@ -275,7 +274,7 @@ test("a new organisation role offers organisation features and every point's", a
 test("removing a role with a history archives it and says so", async () => {
   stub(manager);
   const del = stubSend("DELETE", { outcome: "archived" });
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Barista"),
@@ -294,7 +293,7 @@ test("removing a role with a history archives it and says so", async () => {
 test("removing a role nobody ever held deletes it and says so", async () => {
   stub(manager);
   stubSend("DELETE", { outcome: "deleted" });
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Barista"),
@@ -310,7 +309,7 @@ test("removing a role nobody ever held deletes it and says so", async () => {
 
 test("Owner's rights do not change", async () => {
   stub(manager);
-  renderAt("/orgs/o1/roles", design);
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(within(await screen.findByRole("table")).getByText("Owner"));
   const drawer = await screen.findByRole("dialog", { name: "Owner" });
@@ -322,12 +321,4 @@ test("Owner's rights do not change", async () => {
     expect((radio as HTMLButtonElement).disabled).toBe(true);
   }
   expect(within(drawer).queryByRole("button", { name: /role$/ })).toBeNull();
-});
-
-test("without design the Roles tab is as before", async () => {
-  stub(["org.roles.view"]);
-  renderAt("/orgs/o1/roles");
-
-  await screen.findAllByRole("listitem", { name: /^(Owner|Barista)$/ });
-  expect(screen.queryByRole("table")).toBeNull();
 });

@@ -23,7 +23,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee",
@@ -157,7 +156,7 @@ const edit = ["org.shifts.view", "org.shifts.edit"];
 
 test("without a point the screen offers the points as cards with today's hours", async () => {
   stub();
-  renderAt("/orgs/o1/schedule", design);
+  renderAt("/orgs/o1/schedule");
 
   const centreCard = await screen.findByRole("link", { name: /Centre/ });
   expect(centreCard.getAttribute("href")).toBe("/orgs/o1/points/p1/schedule");
@@ -169,7 +168,7 @@ test("without a point the screen offers the points as cards with today's hours",
 
 test("with one point the schedule opens straight away", async () => {
   stub({ points: [station] });
-  const router = renderAt("/orgs/o1/schedule", design);
+  const router = renderAt("/orgs/o1/schedule");
 
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/p2/schedule"),
@@ -178,7 +177,7 @@ test("with one point the schedule opens straight away", async () => {
 
 test("the week is a grid: hours and shift per day, today in the accent colour, a closed day shaded", async () => {
   stub();
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   const thursday = await screen.findByRole("columnheader", {
     name: /Thu 17 · Today/,
@@ -201,7 +200,7 @@ test("the week is a grid: hours and shift per day, today in the accent colour, a
 
 test("amounts and the day's total show with payroll.view", async () => {
   stub({ pay: true });
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   const table = await screen.findByRole("table");
   within(table).getByText("Day total");
@@ -210,7 +209,7 @@ test("amounts and the day's total show with payroll.view", async () => {
 
 test("a week with no shifts shows the empty state", async () => {
   stub({ empty: true });
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   expect(await screen.findByText("No shifts this week yet")).toBeTruthy();
   // The phone's day too.
@@ -219,7 +218,7 @@ test("a week with no shifts shows the empty state", async () => {
 
 test("on a phone the week is a day at a time, today first", async () => {
   stub();
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   const days = await screen.findByRole("tablist", { name: "Day" });
   const thursday = within(days).getByRole("tab", { name: "Thu 17 Dec" });
@@ -248,7 +247,7 @@ test("assigning is a modal with the point's hours; a refusal names what is in th
       },
     },
   });
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   fireEvent.click(
     await screen.findByRole("button", { name: "Assign Boris on Fri 18 Dec" }),
@@ -298,7 +297,7 @@ test("a refusal in words is shown as it is", () => {
 test("a shift that has not started can be removed", async () => {
   stub({ rights: edit });
   const del = stubSend("DELETE", { status: 204 });
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   fireEvent.click(
     await screen.findByRole("button", {
@@ -324,7 +323,7 @@ test("a shift that has not started can be removed", async () => {
 test("what happened is recorded for a past shift: came late", async () => {
   stub({ rights: edit });
   const put = stubSend("PUT");
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   fireEvent.click(
     (
@@ -360,7 +359,7 @@ test("what happened is recorded for a past shift: came late", async () => {
 
 test("without shifts.edit nothing is assigned or opened", async () => {
   stub();
-  renderAt("/orgs/o1/points/p1/schedule", design);
+  renderAt("/orgs/o1/points/p1/schedule");
 
   await screen.findByRole("table");
   expect(screen.queryByRole("button", { name: /^Assign / })).toBeNull();

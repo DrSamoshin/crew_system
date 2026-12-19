@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
-import { signOut, token } from "../lib/session";
+import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
 import { Home } from "./Home";
 
@@ -54,34 +54,10 @@ test("a user with no organisation and no platform role is told to ask for an inv
 
   renderHome();
 
-  await screen.findByText(
-    "You have access to no organisation yet. Ask your manager for an invitation.",
-  );
+  await screen.findByRole("heading", { name: "No organisation yet" });
 });
 
-test("a user with a platform role is not told to ask for an invitation", async () => {
-  vi.mocked(token).mockResolvedValue("t1");
-  organisations(true);
-
-  renderHome();
-
-  await screen.findByRole("button", { name: "Sign out" });
-  expect(screen.queryByText(/Ask your manager for an invitation/)).toBeNull();
-});
-
-test("the user's menu signs out and returns to the sign-in page", async () => {
-  vi.mocked(token).mockResolvedValue("t1");
-  vi.mocked(signOut).mockResolvedValue();
-  organisations(false);
-
-  renderHome();
-  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-
-  await screen.findByText("Sign-in page");
-  await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
-});
-
-test("the user's menu stays when the organisations request fails", async () => {
+test("a failed organisations request offers to try again", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   vi.spyOn(client, "GET").mockResolvedValue({
     data: undefined,
@@ -91,8 +67,7 @@ test("the user's menu stays when the organisations request fails", async () => {
 
   renderHome();
 
-  await screen.findByText("Something went wrong.");
-  screen.getByRole("button", { name: "Sign out" });
+  await screen.findByText("Your organisations could not be loaded");
 });
 
 describe("with orgs on", () => {
@@ -226,7 +201,7 @@ describe("with orgs on", () => {
       "/v1/orgs/{org_id}/me/access": { ...access([]), owner: false },
     });
 
-    const router = renderAt("/", { landing: true, design: true });
+    const router = renderAt("/", { landing: true });
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/orgs/o1/me/calendar"),

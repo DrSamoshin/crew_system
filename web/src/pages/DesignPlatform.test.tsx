@@ -15,7 +15,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee on Mira",
@@ -81,7 +80,7 @@ function stubSend(method: "POST" | "DELETE", data?: unknown) {
 
 test("the organisations list as a table with a search; Open enters one", async () => {
   const get = stub(false);
-  renderAt("/platform", design);
+  renderAt("/platform");
 
   const table = await screen.findByRole("table");
   const row = within(table)
@@ -110,7 +109,7 @@ test("the organisations list as a table with a search; Open enters one", async (
 
 test("the platform menu has no Requests item", async () => {
   stub(true);
-  renderAt("/platform", { ...design, platformAdmin: true });
+  renderAt("/platform", { platformAdmin: true });
 
   const nav = (
     await screen.findAllByRole("navigation", { name: "Platform" })
@@ -134,7 +133,7 @@ test("the platform menu has no Requests item", async () => {
 test("deactivating is confirmed by typing the organisation's name", async () => {
   stub(true);
   const post = stubSend("POST");
-  renderAt("/platform", design);
+  renderAt("/platform");
 
   fireEvent.click(
     (
@@ -197,7 +196,7 @@ test("registration invitations list with their statuses and are created and revo
           error: undefined,
           response: new Response(null, { status: 204 }),
         }) as never);
-  renderAt("/platform/invitations", design);
+  renderAt("/platform/invitations");
 
   const table = await screen.findByRole("table");
   const validRow = within(table)
@@ -250,7 +249,7 @@ test("administrators: never removing oneself; others removed after a confirmatio
   });
   const del = stubSend("DELETE");
   const post = stubSend("POST");
-  renderAt("/platform/administrators", { ...design, platformAdmin: true });
+  renderAt("/platform/administrators", { platformAdmin: true });
 
   const table = await screen.findByRole("table");
   const me = within(table).getByText("Darius").closest("tr") as HTMLElement;
@@ -283,7 +282,7 @@ test("administrators: never removing oneself; others removed after a confirmatio
 
 test("the audit log has its filters and opens a record to its before and after", async () => {
   const get = stub(true, { "/v1/platform/audit-records": [renamed] });
-  renderAt("/platform/audit-log", { ...design, platformAdmin: true });
+  renderAt("/platform/audit-log", { platformAdmin: true });
 
   const record = await screen.findByRole("listitem", {
     name: "renameEmployee 2026-12-14T10:00:00Z",
@@ -342,7 +341,7 @@ test("the audit log has its filters and opens a record to its before and after",
 test("the platform is shown only to a platform role", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({});
-  renderAt("/platform", design);
+  renderAt("/platform");
 
   expect(
     await screen.findByText(/for the platform's administrators/),

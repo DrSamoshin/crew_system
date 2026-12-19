@@ -15,7 +15,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee",
@@ -97,7 +96,7 @@ const edit = ["org.points.view", "org.points.edit"];
 
 test("the list shows name, address and status only, closed points hidden behind a toggle", async () => {
   stub(view);
-  renderAt("/orgs/o1/points", design);
+  renderAt("/orgs/o1/points");
 
   const table = await screen.findByRole("table");
   const rows = within(table).getAllByRole("row");
@@ -120,7 +119,7 @@ test("the list shows name, address and status only, closed points hidden behind 
 
 test("a row opens the point's card", async () => {
   stub(view);
-  const router = renderAt("/orgs/o1/points", design);
+  const router = renderAt("/orgs/o1/points");
 
   const table = await screen.findByRole("table");
   fireEvent.click(within(table).getByText("Gedimino 12"));
@@ -131,7 +130,7 @@ test("a row opens the point's card", async () => {
 
 test("with no points the empty state offers creating the first one", async () => {
   stub(edit, []);
-  renderAt("/orgs/o1/points", design);
+  renderAt("/orgs/o1/points");
 
   await screen.findByText("Create your first point");
   fireEvent.click(screen.getByRole("button", { name: "New point" }));
@@ -141,7 +140,7 @@ test("with no points the empty state offers creating the first one", async () =>
 test("a new point asks for name, address, timezone, opening date and hours per weekday", async () => {
   stub(edit);
   const post = stubPost(201, { ...uzupio, id: "p9" });
-  const router = renderAt("/orgs/o1/points", design);
+  const router = renderAt("/orgs/o1/points");
 
   fireEvent.click(await screen.findByRole("button", { name: "New point" }));
   const dialog = screen.getByRole("dialog", { name: "New point" });
@@ -179,7 +178,7 @@ test("a new point asks for name, address, timezone, opening date and hours per w
 
 test("the card shows details, opening hours, the planned hours and the history", async () => {
   stub(edit);
-  renderAt("/orgs/o1/points/p1", design);
+  renderAt("/orgs/o1/points/p1");
 
   await screen.findByRole("heading", { name: "Gedimino 12" });
   screen.getByText("Since 3 Mar 2025 · Europe/Vilnius");
@@ -198,7 +197,7 @@ test("the card shows details, opening hours, the planned hours and the history",
 test("changing hours asks for the date they change from", async () => {
   stub(edit);
   const post = stubPost(201, { id: "h4", starts_on: "2099-02-01", hours: {} });
-  renderAt("/orgs/o1/points/p1", design);
+  renderAt("/orgs/o1/points/p1");
 
   fireEvent.click(
     await screen.findByRole("button", { name: "Change from a date" }),
@@ -245,7 +244,6 @@ test("a refused closing names the shifts in the way, without their employees whi
     },
   });
   renderAt("/orgs/o1/points/p1", {
-    ...design,
     pointCloseNamesEmployee: false,
   });
 
@@ -297,7 +295,7 @@ test("with point_close_names_employee each shift in the way is day, employee and
       more: 1,
     },
   });
-  renderAt("/orgs/o1/points/p1", { ...design, pointCloseNamesEmployee: true });
+  renderAt("/orgs/o1/points/p1", { pointCloseNamesEmployee: true });
 
   fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
   const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
@@ -326,7 +324,7 @@ test("with point_close_names_employee each shift in the way is day, employee and
 test("a point closed meanwhile says so, not that shifts are in the way", async () => {
   stub(edit);
   stubPost(409, { code: "point_already_closed" });
-  renderAt("/orgs/o1/points/p1", design);
+  renderAt("/orgs/o1/points/p1");
 
   fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
   const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
@@ -340,7 +338,7 @@ test("a point closed meanwhile says so, not that shifts are in the way", async (
 test("a refused closing answered with text shows the server's words in the red block", async () => {
   stub(edit);
   stubPost(409, { error: "shifts lie on or after the closing date" });
-  renderAt("/orgs/o1/points/p1", design);
+  renderAt("/orgs/o1/points/p1");
 
   fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
   const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
@@ -359,7 +357,7 @@ test("a refused closing answered with text shows the server's words in the red b
 
 test("without points.edit the card changes nothing", async () => {
   stub(view);
-  renderAt("/orgs/o1/points/p1", design);
+  renderAt("/orgs/o1/points/p1");
 
   await screen.findByRole("heading", { name: "Gedimino 12" });
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -367,12 +365,4 @@ test("without points.edit the card changes nothing", async () => {
     screen.queryByRole("button", { name: "Change from a date" }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Close point…" })).toBeNull();
-});
-
-test("without design the Points section is as before", async () => {
-  stub(view);
-  renderAt("/orgs/o1/points");
-
-  await screen.findByText("Gedimino 12");
-  expect(screen.queryByRole("table")).toBeNull();
 });

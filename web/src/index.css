@@ -1,1 +1,100 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/*
+ * Design tokens — docs/web/design.md (Colours, Type, Spacing, radii, sizes, Breakpoints).
+ * Components use these names, never a raw hex. The tokens only add utilities (bg-bg-canvas,
+ * text-text-primary, text-h1, rounded-card, h-top-bar …); none of Tailwind's defaults is
+ * overridden, so the screens built before the mock-ups look as they did until they are rebuilt.
+ */
+@theme {
+  /* Fonts: Inter, served by the application from @fontsource-variable/inter. */
+  --font-inter: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Colours: --color-<group>-<name>. */
+  --color-bg-canvas: #ffffff;
+  --color-bg-subtle: #f9fafb;
+  --color-bg-muted: #f3f4f6;
+
+  --color-border-default: #e5e7eb;
+  --color-border-control: #d1d5db;
+
+  --color-text-primary: #111827;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #9ca3af;
+
+  --color-accent-default: #2563eb;
+  --color-accent-subtle: #eff6ff;
+  --color-accent-border: #bfdbfe;
+  --color-accent-text: #1d4ed8;
+  --color-accent-disabled: #93c5fd;
+
+  --color-status-positive-bg: #dcfce7;
+  --color-status-positive-text: #15803d;
+  --color-status-positive-surface: #f0fdf4;
+  --color-status-positive-border: #bbf7d0;
+  --color-status-absence-bg: #fef3c7;
+  --color-status-absence-text: #92400e;
+  --color-status-warning-surface: #fffbeb;
+  --color-status-warning-border: #fcd34d;
+  --color-status-warning-strong: #f59e0b;
+  --color-status-missed-bg: #fee2e2;
+  --color-status-missed-text: #b91c1c;
+  --color-status-danger-surface: #fef2f2;
+  --color-status-danger-border: #fecaca;
+  --color-status-danger-strong: #dc2626;
+  --color-status-danger-outline: #f87171;
+  --color-status-event-bg: #f5f3ff;
+  --color-status-event-text: #6d28d9;
+  --color-status-event-strong: #7c3aed;
+  --color-status-closed-bg: #f3f4f6;
+
+  --color-overlay-scrim: rgb(17 24 39 / 0.4);
+
+  --color-platform-brand: #111827;
+
+  /* Type scale: text-display … text-micro set the size and the weight. Amounts and numbers in
+     tables add tabular-nums; column headers are caption with font-semibold; group labels are micro
+     with uppercase. */
+  --text-display: 30px;
+  --text-display--font-weight: 700;
+  --text-h1: 22px;
+  --text-h1--font-weight: 600;
+  --text-h2: 18px;
+  --text-h2--font-weight: 600;
+  --text-h3: 16px;
+  --text-h3--font-weight: 600;
+  --text-body-strong: 14px;
+  --text-body-strong--font-weight: 600;
+  --text-body: 14px;
+  --text-body--font-weight: 400;
+  --text-small: 13px;
+  --text-small--font-weight: 400;
+  --text-caption: 12px;
+  --text-caption--font-weight: 400;
+  --text-micro: 11px;
+  --text-micro--font-weight: 600;
+
+  /* Spacing: Tailwind's default step is already 4 px (p-1 = 4, p-2 = 8, p-3 = 12, p-4 = 16,
+     p-5 = 20, p-6 = 24, p-8 = 32). Layout sizes: */
+  --spacing-top-bar: 56px;
+  --spacing-side-menu: 220px;
+
+  /* Radii; badges, chips and toggles use rounded-full. */
+  --radius-control: 6px;
+  --radius-small-card: 8px;
+  --radius-card: 10px;
+  --radius-large-card: 12px;
+
+  /* Breakpoints: the phone layout below 768 px, the desktop one from md (768 px). */
+  --breakpoint-md: 768px;
+}
+
+/* The rebuilt screens (the design flag) draw in Inter on the canvas; see lib/design.ts. */
+@layer base {
+  html.design {
+    font-family: var(--font-inter);
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-canvas);
+  }
+}

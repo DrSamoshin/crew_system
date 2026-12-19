@@ -12,6 +12,14 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
+// WithCurrency turns on the currency feature: the user's organisations answer the deployment's
+// currency, an ISO 4217 code from the configuration. It is given only while the currency flag is on.
+// See docs/operations/organisation/organisations.md#currency-is-an-environment-setting.
+func (s *Server) WithCurrency(code string) *Server {
+	s.currency = code
+	return s
+}
+
 // ListMyOrganisations lists the organisations the user may enter.
 func (s *Server) ListMyOrganisations(w http.ResponseWriter, r *http.Request,
 	params api.ListMyOrganisationsParams) {
@@ -29,6 +37,10 @@ func (s *Server) ListMyOrganisations(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	out := api.MyOrganisations{Platform: mine.Platform, Organisations: []api.MyOrganisation{}}
+	if s.currency != "" {
+		currency := s.currency
+		out.Currency = &currency
+	}
 	for _, o := range mine.List {
 		out.Organisations = append(out.Organisations, api.MyOrganisation{
 			Id: o.ID.Bytes, Name: o.Name, Active: o.Active, Employee: o.Employee, Roles: o.Roles,

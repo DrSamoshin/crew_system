@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"time"
 )
 
@@ -21,7 +22,17 @@ type Config struct {
 	RegistrationInvitationTTL time.Duration
 	// InvitationTTL is how long an employee's invitation is valid.
 	InvitationTTL time.Duration
+	// Currency is the ISO 4217 code of the deployment's one currency. Amounts are stored and
+	// answered as bare decimals; the web formats them with it.
+	// See docs/operations/organisation/organisations.md#currency-is-an-environment-setting.
+	Currency string
 }
+
+// DefaultCurrency is the currency when CURRENCY is not set.
+const DefaultCurrency = "EUR"
+
+// currencyCode is the shape of an ISO 4217 code: three capital letters.
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // DefaultInvitationTTL is 7 days: an employee's invitation is accepted by a person, and a short
 // life limits a leaked link. See docs/configuration.md#what-is-configured-so-far.
@@ -45,6 +56,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 		RegistrationInvitationTTL: DefaultRegistrationInvitationTTL,
 		InvitationTTL:             DefaultInvitationTTL,
+		Currency:                  DefaultCurrency,
 	}
 	if v := getenv("HTTP_ADDR"); v != "" {
 		cfg.HTTPAddr = v
@@ -62,6 +74,12 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("INVITATION_TTL: %q is not a positive duration", v)
 		}
 		cfg.InvitationTTL = d
+	}
+	if v := getenv("CURRENCY"); v != "" {
+		if !currencyCode.MatchString(v) {
+			return Config{}, fmt.Errorf("CURRENCY: %q is not an ISO 4217 code such as EUR", v)
+		}
+		cfg.Currency = v
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, ErrNoDatabaseURL

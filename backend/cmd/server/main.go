@@ -114,6 +114,9 @@ func run() error {
 			if flags.MyVacationBalance {
 				api.WithMyVacationBalance()
 			}
+			if flags.Currency {
+				api.WithCurrency(cfg.Currency)
+			}
 			if flags.Payroll {
 				api.WithPayroll()
 				if flags.PayrollParts {

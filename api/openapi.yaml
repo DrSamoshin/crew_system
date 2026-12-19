@@ -4281,6 +4281,14 @@ components:
         platform:
           type: boolean
           description: True when a platform role shows every organisation of the platform
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          example: EUR
+          description: >-
+            The ISO 4217 code of the deployment's one currency, from its
+            configuration; every amount is a bare decimal in it. Given once the
+            currency feature is released.
         organisations:
           type: array
           items:

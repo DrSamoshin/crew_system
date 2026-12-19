@@ -801,7 +801,10 @@ export function DesignAbsenceDialog({
   const inTheWay = days > 0 ? (preview.data?.assignments ?? []) : [];
   // With the feature, the shifts in the way are cleared on save when every one may be; a shift at a
   // point where the user cannot arrange shifts keeps the absence from being saved.
-  const blocked = inTheWay.filter((a) => !clears || a.may_clear !== true);
+  // A shift without an outcome from the server cannot be cleared either.
+  const blocked = inTheWay.filter(
+    (a) => !clears || a.may_clear !== true || a.clears === undefined,
+  );
   const clearing = clears && inTheWay.length > 0 && blocked.length === 0;
   const suggested = unchanged
     ? absence?.calculated_amount
@@ -842,7 +845,14 @@ export function DesignAbsenceDialog({
             variant="primary"
             type="submit"
             form={formId}
-            disabled={busy || blocked.length > 0 || days === 0 || nothing}
+            disabled={
+              busy ||
+              blocked.length > 0 ||
+              days === 0 ||
+              nothing ||
+              // New dates are read again before saving, so the button matches what is in the way.
+              (clears && preview.isFetching)
+            }
           >
             {clearing
               ? `Clear ${inTheWay.length} ${inTheWay.length === 1 ? "shift" : "shifts"} and save`
@@ -969,9 +979,11 @@ export function DesignAbsenceDialog({
             </p>
           </Banner>
         )}
-        <p className="text-caption text-text-muted">
-          An absence blocks shifts on its days and reduces salary days
-        </p>
+        {!(clears && inTheWay.length > 0) && (
+          <p className="text-caption text-text-muted">
+            An absence blocks shifts on its days and reduces salary days
+          </p>
+        )}
         {failed !== undefined && (
           <Banner tone="error">{message(failed.error)}</Banner>
         )}
@@ -1014,7 +1026,9 @@ function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
             <span className="flex flex-col">
               <span className="text-body-strong text-text-primary">
                 {dayLabel(a.date)}
-                {a.clears === "missed" && " · now"}
+                {Date.parse(a.planned_from) <= Date.now() &&
+                  Date.now() < Date.parse(a.planned_to) &&
+                  " · now"}
               </span>
               <span className="text-small text-text-secondary">
                 {a.point_name} · {clock(a.planned_from, a.timezone)}–
@@ -1027,15 +1041,15 @@ function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
               </span>
             ) : a.clears === "missed" ? (
               <Badge tone="danger">Did not come</Badge>
-            ) : (
+            ) : a.clears === "removed" ? (
               <Badge>Removed</Badge>
-            )}
+            ) : null}
           </li>
         ))}
       </ul>
       <p className="text-caption text-text-muted">
         A shift that has started is kept as “did not come”; a later one is
-        removed. Each change is in the audit log
+        removed. Each change is in the audit log.
       </p>
     </div>
   );

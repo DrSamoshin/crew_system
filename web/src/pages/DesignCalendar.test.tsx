@@ -573,6 +573,9 @@ async function addSickLeave() {
 }
 
 test("with absence_clears_shifts, each shift shows what saving does, and one button clears them and saves", async () => {
+  // The first shift is in progress.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T09:00:00Z"));
   stub(absencesEdit, { more: shiftsInTheWay(true) });
   const post = stubSend("POST", 201);
   renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
@@ -618,6 +621,11 @@ test("a shift at a point without shifts.edit names the point to ask, and the abs
   expect(
     await within(dialog).findByText("Ask who arranges shifts at Station"),
   ).toBeTruthy();
+  // No names: only the point is named.
+  const list = within(dialog).getByRole("list", {
+    name: "Shifts on these days",
+  });
+  expect(within(list).queryByText(/Anna|Boris/)).toBeNull();
   expect(
     (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
       .disabled,

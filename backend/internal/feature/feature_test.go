@@ -79,3 +79,9 @@ func TestPayOneWayIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().PayOneWay = true, want false until the pay_one_way release task #326")
 	}
 }
+
+func TestAbsenceClearsShiftsIsOffInProduction(t *testing.T) {
+	if Production().AbsenceClearsShifts {
+		t.Fatal("Production().AbsenceClearsShifts = true, want false until the absence_clears_shifts release task #332")
+	}
+}

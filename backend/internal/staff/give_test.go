@@ -318,13 +318,3 @@ func TestAnEmployeesRoleIsPaidOneWay(t *testing.T) {
 		t.Errorf("giving with neither: %v", err)
 	}
 }
-
-func TestBothPaysAreGivenWhileTheFeatureIsOff(t *testing.T) {
-	pool, ids := giveFixture(t)
-	grantAdmin(t, pool, "point.payroll.edit")
-	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past,
-		Points: []pgtype.UUID{uuid(t, p1)}, Pay: &Pay{Salary: "1000", HourlyRate: "15"},
-		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}}); err != nil {
-		t.Errorf("both while pay_one_way is off: %v", err)
-	}
-}

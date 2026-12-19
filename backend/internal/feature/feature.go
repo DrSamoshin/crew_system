@@ -81,6 +81,11 @@ const AbsenceClearsShifts = false
 // (accrued, used, left) in Mine, with no right. Story #333. Declared false 2026-12-19 (#334).
 const MyVacationBalance = false
 
+// Landing is the landing flag: a platform administrator lands in Platform administration; entering
+// an organisation, an owner lands in Points and anybody else in the first section they may see, or
+// Mine when that is all they have. Story #338. Declared false 2026-12-19 (#339).
+const Landing = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn              bool
@@ -98,6 +103,7 @@ type Flags struct {
 	PayOneWay           bool
 	AbsenceClearsShifts bool
 	MyVacationBalance   bool
+	Landing             bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -118,5 +124,6 @@ func Production() Flags {
 		PayOneWay:           PayOneWay,
 		AbsenceClearsShifts: AbsenceClearsShifts,
 		MyVacationBalance:   MyVacationBalance,
+		Landing:             Landing,
 	}
 }

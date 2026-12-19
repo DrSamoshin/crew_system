@@ -91,3 +91,9 @@ func TestMyVacationBalanceIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().MyVacationBalance = true, want false until the my_vacation_balance release task #337")
 	}
 }
+
+func TestLandingIsOffInProduction(t *testing.T) {
+	if Production().Landing {
+		t.Fatal("Production().Landing = true, want false until the landing release task #342")
+	}
+}

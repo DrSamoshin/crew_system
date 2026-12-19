@@ -33,7 +33,7 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       landing: true,
       languages: false,
       myVacationBalance: false,
-      absenceClearsShifts: false,
+      absenceClearsShifts: true,
       ...flags,
     }),
     {

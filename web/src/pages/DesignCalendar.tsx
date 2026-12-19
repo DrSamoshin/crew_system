@@ -802,10 +802,14 @@ export function DesignAbsenceDialog({
   // With the feature, the shifts in the way are cleared on save when every one may be; a shift at a
   // point where the user cannot arrange shifts keeps the absence from being saved.
   // A shift without an outcome from the server cannot be cleared either.
-  const blocked = inTheWay.filter(
-    (a) => !clears || a.may_clear !== true || a.clears === undefined,
-  );
-  const clearing = clears && inTheWay.length > 0 && blocked.length === 0;
+  // Kind and dates kept as they were send nothing but the amount, so nothing is in their way.
+  const blocked = unchanged
+    ? []
+    : inTheWay.filter(
+        (a) => !clears || a.may_clear !== true || a.clears === undefined,
+      );
+  const clearing =
+    clears && !unchanged && inTheWay.length > 0 && blocked.length === 0;
   const suggested = unchanged
     ? absence?.calculated_amount
     : days > 0
@@ -851,7 +855,7 @@ export function DesignAbsenceDialog({
               days === 0 ||
               nothing ||
               // New dates are read again before saving, so the button matches what is in the way.
-              (clears && preview.isFetching)
+              (clears && !unchanged && preview.isFetching)
             }
           >
             {clearing

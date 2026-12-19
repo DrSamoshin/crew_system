@@ -60,6 +60,9 @@ type Server struct {
 	me bool
 	// meEmail turns on the user's email in GET /v1/me (the me_email feature).
 	meEmail bool
+	// pointCloseNamesEmployee turns on naming the employee of each shift in the way of closing a
+	// point (the point_close_names_employee feature).
+	pointCloseNamesEmployee bool
 	// languages turns on answering every error with a code (the languages feature).
 	languages bool
 }

@@ -17,7 +17,7 @@ func row(d int) db.AssignmentsInTheWayRow {
 	at := func(h int) pgtype.Timestamptz {
 		return pgtype.Timestamptz{Time: time.Date(2026, 12, d, h, 0, 0, 0, time.UTC), Valid: true}
 	}
-	return db.AssignmentsInTheWayRow{PointName: "P1", Timezone: "Europe/Vilnius",
+	return db.AssignmentsInTheWayRow{PointName: "P1", Timezone: "Europe/Vilnius", EmployeeName: "Anna",
 		Date:        pgtype.Date{Time: time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC), Valid: true},
 		PlannedFrom: at(6), PlannedTo: at(10)}
 }
@@ -36,6 +36,28 @@ func TestTheAssignmentsAreNamedInThePointsTime(t *testing.T) {
 	want := "the change is refused: P1 on 2026-12-14, 08:00–12:00; P1 on 2026-12-15, 08:00–12:00"
 	if err.Error() != want {
 		t.Errorf("error %q, want %q", err, want)
+	}
+}
+
+func TestRefuseLeavesTheEmployeeOut(t *testing.T) {
+	var e *Error
+	if !errors.As(Refuse(errChange, []db.AssignmentsInTheWayRow{row(14)}), &e) || e.Shifts[0].Employee != "" {
+		t.Errorf("Refuse = %+v, want no employee", e)
+	}
+}
+
+func TestRefuseNamingEmployeesNamesTheEmployee(t *testing.T) {
+	err := RefuseNamingEmployees(errChange, []db.AssignmentsInTheWayRow{row(14)})
+	want := "the change is refused: P1 on 2026-12-14, 08:00–12:00, Anna"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error %v, want %q", err, want)
+	}
+	var e *Error
+	if !errors.As(err, &e) || e.Shifts[0].Employee != "Anna" {
+		t.Errorf("shifts = %+v, want the employee", e)
+	}
+	if RefuseNamingEmployees(errChange, nil) != nil {
+		t.Error("RefuseNamingEmployees(nil) refuses")
 	}
 }
 

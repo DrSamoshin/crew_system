@@ -25,6 +25,7 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       calendar: true,
       absences: true,
       payrollParts: true,
+      design: false,
       ...flags,
     }),
     {

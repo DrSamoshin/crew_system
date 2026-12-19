@@ -1,0 +1,206 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { expect, test, vi } from "vitest";
+
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+import { DesignOrgFrame, SectionHeader } from "./DesignFrame";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+}));
+
+const coffee = {
+  id: "o1",
+  name: "Coffee on Mira",
+  active: true,
+  employee: true,
+  roles: ["Owner"],
+};
+const bakery = { ...coffee, id: "o2", name: "Bakery", roles: ["Barista"] };
+
+function access(rights: string[], employee = true) {
+  return {
+    employee_id: employee ? "e1" : undefined,
+    owner: false,
+    rights: rights.map((right) => ({ right, via_platform_role: !employee })),
+    points: [],
+  };
+}
+
+const every = [
+  "point.shifts.edit",
+  "org.staff.view",
+  "org.roles.edit",
+  "org.payroll.view",
+  "org.points.edit",
+  "org.settings.edit",
+];
+
+function sideMenu() {
+  return screen.getAllByRole("navigation", {
+    name: "Sections",
+  })[0] as HTMLElement;
+}
+
+test("the side menu shows the new sections by rights, with no Organisation section", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true });
+
+  const menu = await screen.findAllByRole("navigation", { name: "Sections" });
+  const links = await within(menu[0] as HTMLElement).findAllByRole("link");
+  expect(links.map((l) => l.textContent)).toEqual([
+    "Mine",
+    "Schedule",
+    "Employees",
+    "Economics",
+    "Points",
+    "Settings",
+  ]);
+  expect(
+    within(sideMenu())
+      .getByRole("link", { name: "Economics" })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/payroll");
+});
+
+test("a page of a section marks the section in the menu", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/roles", { design: true });
+
+  await screen.findAllByRole("navigation", { name: "Sections" });
+  const employees = await within(sideMenu()).findByRole("link", {
+    name: "Employees",
+  });
+  expect(employees.getAttribute("aria-current")).toBe("page");
+  expect(
+    within(sideMenu())
+      .getByRole("link", { name: "Points" })
+      .getAttribute("aria-current"),
+  ).toBeNull();
+});
+
+test("the top bar names the organisation and switches it when there is more than one", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": {
+      platform: false,
+      organisations: [coffee, bakery],
+    },
+    "/v1/orgs/{org_id}/me/access": access([]),
+  });
+
+  renderAt("/orgs/o2/nowhere", { design: true });
+
+  await screen.findAllByText("Bakery");
+  const link = await screen.findByRole("link", { name: "Switch organisation" });
+  expect(link.getAttribute("href")).toBe("/orgs");
+});
+
+test("with one organisation there is no switcher", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access([]),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true });
+
+  await screen.findAllByText("Coffee on Mira");
+  expect(
+    screen.queryByRole("link", { name: /switch organisation/i }),
+  ).toBeNull();
+});
+
+test("inside somebody else's organisation the platform bar shows", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: true, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(["org.staff.view"], false),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true });
+
+  expect(await screen.findByText(/acting as the platform/)).toBeTruthy();
+  expect(
+    within(sideMenu())
+      .getByRole("link", { name: "Platform" })
+      .getAttribute("href"),
+  ).toBe("/platform");
+});
+
+test("on a phone the menu opens over a scrim from the top bar and closes", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Open the menu" }));
+  const dialog = screen.getByRole("dialog", { name: "Menu" });
+  expect(within(dialog).getByRole("link", { name: "Schedule" })).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Sign out" })).toBeTruthy();
+  fireEvent.click(screen.getByTestId("menu-scrim"));
+  expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
+});
+
+test("with the design flag off the frame stays as it was", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere");
+
+  await screen.findByRole("link", { name: "Organisation" });
+  expect(screen.queryByRole("link", { name: "Economics" })).toBeNull();
+});
+
+test("a section's header shows its tabs, each at the API's address", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(["org.staff.view", "org.roles.view"]),
+  });
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/orgs/:orgId",
+        element: <DesignOrgFrame />,
+        children: [{ path: "roles", element: <SectionHeader /> }],
+      },
+    ],
+    { initialEntries: ["/orgs/o1/roles"] },
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "Employees" }),
+  ).toBeTruthy();
+  const tabs = within(
+    screen.getByRole("navigation", { name: "Employees" }),
+  ).getAllByRole("link");
+  expect(tabs.map((t) => [t.textContent, t.getAttribute("href")])).toEqual([
+    ["Employees", "/orgs/o1/staff"],
+    ["Roles", "/orgs/o1/roles"],
+  ]);
+});

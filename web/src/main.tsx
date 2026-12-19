@@ -47,6 +47,7 @@ const router = createBrowserRouter(
     calendar: CALENDAR,
     absences: ABSENCES,
     payrollParts: PAYROLL_PARTS,
+    design: DESIGN,
   }),
 );
 

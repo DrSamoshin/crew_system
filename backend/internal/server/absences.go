@@ -11,6 +11,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 )
 
 // WithAbsences turns the absences endpoints on; without it they answer 404. It is given only while
@@ -244,10 +245,25 @@ func (s *Server) GetAbsencePreview(w http.ResponseWriter, r *http.Request, orgID
 		return
 	}
 	out := api.AbsencePreview{Assignments: make([]api.AbsenceInTheWay, 0, len(p.InTheWay))}
-	for _, a := range p.InTheWay {
-		out.Assignments = append(out.Assignments, api.AbsenceInTheWay{Id: a.ID.Bytes,
+	var outcomes []absences.Outcome
+	if s.absenceClearsShifts {
+		outcomes = absences.Outcomes(subject, p.InTheWay, s.orgs.Now())
+	}
+	for i, a := range p.InTheWay {
+		item := api.AbsenceInTheWay{Id: a.ID.Bytes,
 			Date: openapi_types.Date{Time: a.Date.Time}, PointId: a.PointID.Bytes, PointName: a.PointName,
-			Timezone: a.Timezone, PlannedFrom: a.PlannedFrom.Time, PlannedTo: a.PlannedTo.Time})
+			Timezone: a.Timezone, PlannedFrom: a.PlannedFrom.Time, PlannedTo: a.PlannedTo.Time}
+		// What clearing would do to each, and whether the caller may clear it, come with the
+		// absence_clears_shifts feature. See docs/web/calendar.md#adding-an-absence.
+		if s.absenceClearsShifts {
+			clears := api.AbsenceInTheWayClearsRemoved
+			if outcomes[i].Clears == shifts.ClearedMissed {
+				clears = api.AbsenceInTheWayClearsMissed
+			}
+			may := outcomes[i].MayClear
+			item.Clears, item.MayClear = &clears, &may
+		}
+		out.Assignments = append(out.Assignments, item)
 	}
 	if p.Calculated != nil {
 		v := p.Calculated.StringFixed(2)

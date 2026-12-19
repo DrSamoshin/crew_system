@@ -212,3 +212,35 @@ func TestClearingIsRefusedWithoutTheRightAtOneOfThePoints(t *testing.T) {
 		t.Errorf("assignments changed although the absence was refused: %v", got)
 	}
 }
+
+func TestThePreviewSaysWhatClearingDoesAndWhoMayDoIt(t *testing.T) {
+	pool := fixture(t)
+	scheduleAnna(t, pool)
+	addArranger(t, pool)
+	ctx := context.Background()
+	d := Draft{Kind: SickLeave, StartsOn: date("2026-06-19"), EndsOn: date("2026-06-23")}
+	p, err := GetPreview(ctx, pool, subject(t, pool, arranger), uuid(t, anna), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.InTheWay) != 2 || p.InTheWay[0].PointName != "P1" {
+		t.Fatalf("in the way: %+v, want 20 and 21 June at P1", p.InTheWay)
+	}
+	// 10:00 on 20 June: that day's assignment has started, the next day's has not.
+	now := time.Date(2026, 6, 20, 10, 0, 0, 0, time.UTC)
+	got := Outcomes(subject(t, pool, arranger), p.InTheWay, now)
+	want := []Outcome{{Clears: shifts.ClearedMissed, MayClear: true}, {Clears: shifts.ClearedDeleted, MayClear: true}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("with point.shifts.edit: %+v, want %+v", got, want)
+	}
+	// The editor holds org.absences.edit only.
+	denied := Outcomes(subject(t, pool, editor), p.InTheWay, now)
+	if len(denied) != 2 {
+		t.Fatalf("without point.shifts.edit: %+v, want two", denied)
+	}
+	for _, o := range denied {
+		if o.MayClear {
+			t.Errorf("without point.shifts.edit: %+v, want may not clear", o)
+		}
+	}
+}

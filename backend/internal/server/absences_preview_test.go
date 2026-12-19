@@ -122,6 +122,28 @@ func TestAbsencePreviewOverHTTP(t *testing.T) {
 		t.Errorf("in the way = %+v, want the assignment on 2026-07-08", p.Assignments)
 	}
 
+	// What clearing would do comes with absence_clears_shifts only.
+	if p.Assignments[0].Clears != nil || p.Assignments[0].MayClear != nil {
+		t.Errorf("while absence_clears_shifts is off: %+v, want no outcome", p.Assignments[0])
+	}
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) }}).WithAbsences().
+		WithAbsenceClearsShifts(), web)
+	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+previewOrg+"/staff/"+previewEmployee+
+		"/absences/preview?kind=sick_leave&starts_on=2026-07-06&ends_on=2026-07-15", nil)
+	r.Header.Set("Authorization", "Bearer "+hr)
+	rec := httptest.NewRecorder()
+	on.ServeHTTP(rec, r)
+	var cleared api.AbsencePreview
+	if err := json.NewDecoder(rec.Body).Decode(&cleared); err != nil || len(cleared.Assignments) != 1 {
+		t.Fatalf("with absence_clears_shifts: %d %v %+v", rec.Code, err, cleared)
+	}
+	// On 1 June the shift of 8 July has not started; Hanna holds no point.shifts.edit at P1.
+	if a := cleared.Assignments[0]; a.Clears == nil || *a.Clears != api.AbsenceInTheWayClearsRemoved ||
+		a.MayClear == nil || *a.MayClear || a.PointName != "P1" {
+		t.Errorf("with absence_clears_shifts: %+v, want removed, may not clear, at P1", a)
+	}
+
 	// Without payroll.view the assignments, no amount.
 	if code := get(hr, "kind=paid_vacation&starts_on=2026-07-06&ends_on=2026-07-15", &p); code != http.StatusOK ||
 		p.CalculatedAmount != nil || len(p.Assignments) != 1 {

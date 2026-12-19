@@ -6,19 +6,20 @@ import type { components } from "../api/schema";
 import { client } from "../lib/client";
 import { useAccess } from "../lib/queries";
 
-type OrganisationSettings = components["schemas"]["OrganisationSettings"];
+export type OrganisationSettings =
+  components["schemas"]["OrganisationSettings"];
 
 const input = "rounded border border-gray-300 px-2 py-1";
 const primary =
   "self-start rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50";
 
 /** Today as the UTC day: an organisation has no timezone. */
-function utcToday(now = new Date()): string {
+export function utcToday(now = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
 /** The server's plain message from a refused request. */
-function refused(response: Response, error: unknown): never {
+export function refused(response: Response, error: unknown): never {
   const text =
     typeof error === "object" &&
     error !== null &&
@@ -29,11 +30,11 @@ function refused(response: Response, error: unknown): never {
   throw new Error(text);
 }
 
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
-function useSettings(orgId: string, enabled: boolean) {
+export function useSettings(orgId: string, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "settings"],
     enabled,

@@ -13,6 +13,7 @@ import { Payroll } from "./pages/Payroll";
 import { Platform } from "./pages/Platform";
 import { DesignPointCard, DesignPoints } from "./pages/DesignPoints";
 import { PointCard, Points } from "./pages/Points";
+import { DesignSettings } from "./pages/DesignSettings";
 import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { Roles } from "./pages/Roles";
@@ -115,7 +116,12 @@ export function routes(flags: Flags): RouteObject[] {
               ]
             : []),
           ...(flags.settings
-            ? [{ path: "settings", element: <Settings /> }]
+            ? [
+                {
+                  path: "settings",
+                  element: flags.design ? <DesignSettings /> : <Settings />,
+                },
+              ]
             : []),
           ...(flags.roles ? [{ path: "roles", element: <Roles /> }] : []),
           ...(flags.staff

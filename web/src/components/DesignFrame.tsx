@@ -40,7 +40,14 @@ export function useSection(): MenuSection | undefined {
  * A section's page header: the section's name on the left, the page's main action on the right,
  * and the section's tabs under it (docs/web/design.md, Patterns).
  */
-export function SectionHeader({ action }: { action?: ReactNode }) {
+export function SectionHeader({
+  action,
+  subtitle,
+}: {
+  action?: ReactNode;
+  // A line under the title, such as the organisation's name.
+  subtitle?: ReactNode;
+}) {
   const section = useSection();
   if (section === undefined) {
     return null;
@@ -48,7 +55,12 @@ export function SectionHeader({ action }: { action?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-h1 text-text-primary">{section.label}</h1>
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-h1 text-text-primary">{section.label}</h1>
+          {subtitle !== undefined && (
+            <p className="text-small text-text-muted">{subtitle}</p>
+          )}
+        </div>
         {action}
       </div>
       {section.tabs.length > 0 && (

@@ -188,6 +188,11 @@ func TestEmployeeRolesChecks(t *testing.T) {
 		insert, peopleEmpID, peopleRoleID, -1, nil, "2028-01-01", nil)
 	assertAccepted(t, pool, false, "a negative hourly rate",
 		insert, peopleEmpID, peopleRoleID, nil, -1, "2028-01-01", nil)
+	// #325: a role is paid one way.
+	assertAccepted(t, pool, false, "a salary and an hourly rate",
+		insert, peopleEmpID, peopleRoleID, 1000, 10, "2029-01-01", "2029-01-31")
+	assertAccepted(t, pool, true, "a salary alone",
+		insert, peopleEmpID, peopleRoleID, 1000, nil, "2030-01-01", "2030-01-31")
 }
 
 func TestEmployeeRolePointsAndSchedulesUnique(t *testing.T) {

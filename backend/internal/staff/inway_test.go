@@ -33,6 +33,26 @@ func scheduleAnna(t *testing.T, pool *pgxpool.Pool) {
 
 const named = "P1 on 2026-12-20, 10:00–14:00"
 
+// salariedRole gives Anna a second role, an org role on a salary of 1000 since 2026-01-01 working
+// Mondays 09:00–17:00, and returns its row.
+func salariedRole(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
+	t.Helper()
+	const role, row = "00000000-0000-0000-0000-0000000005b1", "00000000-0000-0000-0000-0000000005b2"
+	for _, q := range []string{
+		`INSERT INTO roles (id, level, org_id, name, default_salary, created_at, updated_at)
+			VALUES ('` + role + `', 'org', '` + orgID + `', 'Office manager', 1000, now(), now())`,
+		`INSERT INTO employee_roles (id, employee_id, role_id, salary, starts_on, created_at, updated_at)
+			VALUES ('` + row + `', '` + anna + `', '` + role + `', 1000, '2026-01-01', now(), now())`,
+		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
+			VALUES (gen_random_uuid(), '` + row + `', 1, '09:00', '17:00', now())`,
+	} {
+		if _, err := pool.Exec(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	return uuid(t, row)
+}
+
 func TestEndingARoleIsRefusedWhileItsAssignmentsLieAfter(t *testing.T) {
 	pool := changeFixture(t)
 	scheduleAnna(t, pool)
@@ -79,25 +99,29 @@ func TestAChangeKeepsLaterAssignmentsValid(t *testing.T) {
 	if err := change(Change{From: from, Pay: &Pay{}}); !errors.Is(err, ErrChangeScheduled) {
 		t.Errorf("losing the rate: %v, want %v", err, ErrChangeScheduled)
 	}
-	// Salary hours on Sunday 09:00–12:00 meet the assignment's 10:00–14:00.
+	// A role is paid one way, so salary hours come from another role of hers: a manager on a salary
+	// works a barista shift only at other hours. Salary hours on Sunday 09:00–12:00 meet the
+	// assignment's 10:00–14:00.
+	salaried := salariedRole(t, pool)
+	changeSalaried := func(c Change) error {
+		_, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), salaried, c, now)
+		return err
+	}
 	sunday := []ScheduleDay{{Weekday: 7, StartsAt: "09:00", EndsAt: "12:00"}}
-	if err := change(Change{From: from, Pay: &Pay{Salary: "1000", HourlyRate: "10"}, Schedule: sunday,
-		ScheduleGiven: true}); !errors.Is(err, ErrChangeScheduled) {
+	if err := changeSalaried(Change{From: from, Schedule: sunday, ScheduleGiven: true}); !errors.Is(err, ErrChangeScheduled) {
 		t.Errorf("salary hours at its time: %v, want %v", err, ErrChangeScheduled)
 	}
 	// Saturday's hours running past midnight into Sunday meet it too.
 	saturday := []ScheduleDay{{Weekday: 6, StartsAt: "22:00", EndsAt: "11:00"}}
-	if err := change(Change{From: from, Pay: &Pay{Salary: "1000", HourlyRate: "10"}, Schedule: saturday,
-		ScheduleGiven: true}); !errors.Is(err, ErrChangeScheduled) {
+	if err := changeSalaried(Change{From: from, Schedule: saturday, ScheduleGiven: true}); !errors.Is(err, ErrChangeScheduled) {
 		t.Errorf("the night before's hours: %v, want %v", err, ErrChangeScheduled)
 	}
 	// Salary hours at another time go through.
-	if err := change(Change{From: from, Pay: &Pay{Salary: "1000", HourlyRate: "10"},
+	if err := changeSalaried(Change{From: from,
 		Schedule: []ScheduleDay{{Weekday: 7, StartsAt: "15:00", EndsAt: "18:00"}}, ScheduleGiven: true}); err != nil {
 		t.Errorf("salary hours at another time: %v", err)
 	}
 	// Keeping the point goes through.
-	row, _, _ = rowOf(t, pool, anna, from)
 	if err := change(Change{From: date(2026, 12, 17), Points: []pgtype.UUID{uuid(t, p1), uuid(t, p2)},
 		PointsGiven: true}); err != nil {
 		t.Errorf("keeping the point: %v", err)

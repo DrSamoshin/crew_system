@@ -181,31 +181,31 @@ func TestBothPaysAnswer422WithPayOneWay(t *testing.T) {
 	}
 	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
 	bearer, _ := signer.Issue(adminUserID, time.Now())
-	both := `{"name":"Both","level":"org","rights":[],"default_salary":"1000","default_hourly_rate":"10"}`
-	for _, c := range []struct {
-		srv  *Server
-		want int
-	}{
-		{New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithPayOneWay(), http.StatusUnprocessableEntity},
-		{New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles(), http.StatusCreated},
-	} {
-		r := httptest.NewRequest(http.MethodPost, "/v1/orgs/"+rolesOrgID+"/roles", strings.NewReader(both))
-		r.Header.Set("Authorization", "Bearer "+bearer)
-		rec := httptest.NewRecorder()
-		Handler(c.srv, web).ServeHTTP(rec, r)
-		if rec.Code != c.want {
-			t.Errorf("payOneWay %v: %d %s, want %d", c.srv.payOneWay, rec.Code, rec.Body, c.want)
-		}
-	}
-
-	// Changing a role, giving and changing an employee's role answer 422 for both pays as well.
-	var roleID string
-	if err := pool.QueryRow(ctx, `SELECT id::text FROM roles WHERE org_id = $1 AND name = 'Both'`,
-		rolesOrgID).Scan(&roleID); err != nil {
-		t.Fatal(err)
-	}
 	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithStaff().
 		WithPayOneWay(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rolesURL := "/v1/orgs/" + rolesOrgID + "/roles"
+	if rec := do(http.MethodPost, rolesURL, `{"name":"Both","level":"org","rights":[],"default_salary":"1000",`+
+		`"default_hourly_rate":"10"}`); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("creating with both: %d %s, want 422", rec.Code, rec.Body)
+	}
+	rec := do(http.MethodPost, rolesURL, `{"name":"Salaried","level":"org","rights":[],"default_salary":"1000"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("creating with a salary alone: %d %s", rec.Code, rec.Body)
+	}
+	var created api.Role
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	roleID := created.Id.String()
+
+	// Changing a role, giving and changing an employee's role answer 422 for both pays as well.
 	const someone = "00000000-0000-0000-0000-000000000001"
 	staffBase := "/v1/orgs/" + rolesOrgID + "/staff/" + someone + "/roles"
 	for _, c := range []struct{ method, target, body string }{
@@ -216,11 +216,7 @@ func TestBothPaysAnswer422WithPayOneWay(t *testing.T) {
 		{http.MethodPost, staffBase + "/" + someone + "/changes",
 			`{"from":"2026-12-01","pay":{"salary":"1000","hourly_rate":"10"}}`},
 	} {
-		r := httptest.NewRequest(c.method, c.target, strings.NewReader(c.body))
-		r.Header.Set("Authorization", "Bearer "+bearer)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, r)
-		if rec.Code != http.StatusUnprocessableEntity {
+		if rec := do(c.method, c.target, c.body); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s %s: %d %s, want 422", c.method, c.target, rec.Code, rec.Body)
 		}
 	}

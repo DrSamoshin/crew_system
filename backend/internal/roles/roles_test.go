@@ -377,11 +377,3 @@ func TestARoleIsPaidOneWay(t *testing.T) {
 		t.Errorf("changing to a salary alone: %v", err)
 	}
 }
-
-func TestBothPaysAreAcceptedWhileTheFeatureIsOff(t *testing.T) {
-	pool, _ := fixture(t)
-	if _, err := Create(context.Background(), pool, subject(t, pool, owner), LevelOrg,
-		Draft{Name: "Both", DefaultSalary: "1000", DefaultHourlyRate: "10"}, now); err != nil {
-		t.Errorf("both while pay_one_way is off: %v", err)
-	}
-}

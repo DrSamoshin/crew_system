@@ -90,7 +90,8 @@ func TestRolesPayOnlyOnOrgAndPointRoles(t *testing.T) {
 		rate   any
 		ok     bool
 	}{
-		{"org", rolesOrgID, "1000.00", "9.50", true},
+		{"org", rolesOrgID, "1000.00", "9.50", false},
+		{"org", rolesOrgID, "1000.00", nil, true},
 		{"point", rolesOrgID, nil, "9.50", true},
 		{"point", rolesOrgID, nil, nil, true},
 		{"device", rolesOrgID, nil, nil, true},

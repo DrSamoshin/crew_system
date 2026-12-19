@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, points, capabilities, timezone]
 sources: []
 related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md, ../access/sessions.md, ../selling/orders.md, ../catalog/product-point-prices.md, ../economics/costs-tables.md, ../stock/stock-balances.md, ../stock/productions.md, ../access/rights-and-roles.md, ../../web/organisation.md, ../../web/schedule.md]
-updated: 2026-12-14
+updated: 2026-12-19
 stable: false
 ---
 
@@ -38,8 +38,8 @@ A place where selling happens: a coffee shop, a kitchen, or both — see [point]
 - **The timezone changes only before the point opens**, and **`opens_on` only while it is in the
   future**: either change after opening would move days already past. **A closed point does not
   reopen** — a coffee shop working again is a new point. **No shift on or after `closes_on`**, and a
-  point cannot be closed from a date that already has shifts: the shifts are named and removed
-  first; shifts before `opens_on` are allowed, for preparing the point. Decided 2026-12-13 — see
+  point cannot be closed from a date that already has shifts: the shifts are named — day, time and
+  the employee's name, so whoever closes knows whom to move (2026-12-19) — and removed first; shifts before `opens_on` are allowed, for preparing the point. Decided 2026-12-13 — see
   [web](../../web/organisation.md#points)
 - **Created, changed and closed with `org.points.edit`** — an organisation right, because the
   hours decide the point's share of shared costs. An employee sees the points their roles are held at

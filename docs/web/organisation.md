@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
 related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -31,7 +31,8 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
   - **Opening date** changes only while it is in the future
   - **Hours** — the current ones, "change from a date" (today or later) and their history
   - **Close the point** — a closing date of today or later, confirmed; refused while shifts exist on
-    or after that date, which are named. **A closed point does not
+    or after that date, which are named one per line: day, employee and time, "31 Dec · Anna
+    Petraitė · 07:30–15:00". **A closed point does not
     reopen**; a coffee shop working again is a new point
 - **What a point sells and produces** — the capability flags — is not shown in the first feature;
   only selling needs it

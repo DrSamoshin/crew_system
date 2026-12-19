@@ -23,9 +23,9 @@ export function Table({
       <table className="w-full border-collapse text-small text-text-primary">
         <thead className="bg-bg-subtle">
           <tr>
-            {columns.map((column) => (
+            {columns.map((column, index) => (
               <th
-                key={column.label}
+                key={index}
                 scope="col"
                 className={`h-10 border-b border-border-default px-4 text-caption font-semibold text-text-muted ${
                   column.align === "right" ? "text-right" : "text-left"

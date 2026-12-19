@@ -37,6 +37,7 @@ export function Input({
       )}
       <div className="relative">
         <input
+          {...props}
           id={inputId}
           readOnly={locked || props.readOnly}
           aria-invalid={error ? true : undefined}
@@ -46,7 +47,6 @@ export function Input({
               ? "cursor-not-allowed border-border-control bg-bg-subtle pr-9 text-text-muted"
               : `bg-bg-canvas ${border}`
           }`}
-          {...props}
         />
         {locked && (
           <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted">

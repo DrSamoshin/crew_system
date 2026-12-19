@@ -80,8 +80,9 @@ const PayOneWay = true
 const AbsenceClearsShifts = true
 
 // MyVacationBalance is the my_vacation_balance flag: an employee sees their own vacation balance
-// (accrued, used, left) in Mine, with no right. Story #333. Declared false 2026-12-19 (#334).
-const MyVacationBalance = false
+// (accrued, used, left) in Mine, with no right. Story #333. Declared false 2026-12-19 (#334);
+// released 2026-12-19 (#337).
+const MyVacationBalance = true
 
 // Landing is the landing flag: a platform administrator lands in Platform administration; entering
 // an organisation, an owner lands in Points and anybody else in the first section they may see, or

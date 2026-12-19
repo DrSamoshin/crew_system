@@ -526,7 +526,10 @@ test("with my_vacation_balance, My calendar shows the vacation balance with no r
 
 test("without my_vacation_balance My calendar has no balance", async () => {
   stub([]);
-  renderAt("/orgs/o1/me/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/me/calendar?month=2026-12", {
+    ...design,
+    myVacationBalance: false,
+  });
 
   await screen.findByRole("navigation", { name: "Mine" });
   expect(screen.queryByLabelText("Vacation")).toBeNull();

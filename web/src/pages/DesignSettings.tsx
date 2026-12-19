@@ -78,6 +78,9 @@ function Name({
             className="flex-1"
             label="Organisation name"
             locked={!edit}
+            hint={
+              edit ? undefined : "Changing it needs the right to edit settings"
+            }
             maxLength={100}
             required
             value={name}
@@ -226,7 +229,7 @@ function VacationNorm({
         <p className="text-body text-text-secondary">No norm in force today.</p>
       ) : (
         <div className="flex flex-col gap-1">
-          <p className="text-h1 text-text-primary">
+          <p className="text-display text-text-primary">
             {current.days_per_year} days a year
           </p>
           <p className="text-small text-text-secondary">
@@ -249,11 +252,9 @@ function VacationNorm({
           <ul className="flex flex-col gap-1 text-small text-text-secondary">
             {past
               .map((n, i) => {
-                const next = rows[rows.indexOf(n) + 1];
+                const next = past[i + 1];
                 const until =
-                  i === past.length - 1 || next === undefined
-                    ? "now"
-                    : day(dayBefore(next.starts_on));
+                  next === undefined ? "now" : day(dayBefore(next.starts_on));
                 return (
                   <li key={n.id}>
                     {day(n.starts_on)} – {until} · {n.days_per_year} days a year

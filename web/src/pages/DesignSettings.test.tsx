@@ -120,6 +120,8 @@ test("without settings.edit the values are read-only and no action is shown", as
 
   const name = await screen.findByLabelText("Organisation name");
   expect((name as HTMLInputElement).readOnly).toBe(true);
+  screen.getByRole("img", { name: "Locked" });
+  screen.getByText("Changing it needs the right to edit settings");
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   expect(
     screen.queryByRole("button", { name: "Change from a date" }),

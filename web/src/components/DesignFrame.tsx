@@ -58,7 +58,9 @@ export function SectionHeader({
         <div className="flex flex-col gap-0.5">
           <h1 className="text-h1 text-text-primary">{section.label}</h1>
           {subtitle !== undefined && (
-            <p className="text-small text-text-muted">{subtitle}</p>
+            <p className="text-small text-text-muted max-md:hidden">
+              {subtitle}
+            </p>
           )}
         </div>
         {action}

@@ -97,6 +97,10 @@ const Languages = false
 // 2026-12-19 (#377).
 const Currency = false
 
+// Me is the me flag: GET /v1/me answers the signed-in user's id and display name, and the web shows
+// the name and its initials in the user menu. Story #381. Declared false 2026-12-19 (#382).
+const Me = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn              bool
@@ -117,6 +121,7 @@ type Flags struct {
 	Landing             bool
 	Languages           bool
 	Currency            bool
+	Me                  bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -140,5 +145,6 @@ func Production() Flags {
 		Landing:             Landing,
 		Languages:           Languages,
 		Currency:            Currency,
+		Me:                  Me,
 	}
 }

@@ -109,3 +109,9 @@ func TestCurrencyIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().Currency = true, want false until the currency release task #380")
 	}
 }
+
+func TestMeIsOffInProduction(t *testing.T) {
+	if Production().Me {
+		t.Fatal("Production().Me = true, want false until the me release task #385")
+	}
+}

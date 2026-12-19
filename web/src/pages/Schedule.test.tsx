@@ -726,3 +726,10 @@ test("an organisation's scheduler without points.view gets every point on its ow
     vi.useRealTimers();
   }
 });
+
+test("with the currency feature an assignment's cost is in the currency", () => {
+  const euro = (v: string | undefined) => (v === undefined ? "" : `€${v}`);
+  expect(assignmentText({ ...planned, cost: "60.00" }, "UTC", euro)).toBe(
+    "07:30–15:00 Barista · €60.00",
+  );
+});

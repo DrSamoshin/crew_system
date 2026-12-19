@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
-import { type Money, useMoney } from "../lib/money";
+import { useMoney } from "../lib/money";
 import { kinds } from "./Pay";
 import { clock } from "./Schedule";
 import { input, message, primary, refused } from "./Staff";

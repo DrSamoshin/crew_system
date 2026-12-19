@@ -85,8 +85,9 @@ export const LANDING = false;
 export const LANGUAGES = false;
 
 // currency: the web formats every amount with the deployment's currency, which /v1/me/organisations
-// answers from the backend's configuration. Story #376. Declared false 2026-12-19 (#377).
-export const CURRENCY = false;
+// answers from the backend's configuration. Story #376. Declared false 2026-12-19 (#377); released
+// 2026-12-19 (#380).
+export const CURRENCY = true;
 
 // me: GET /v1/me answers the signed-in user's id and display name, and the web shows the name and
 // its initials in the user menu. Story #381. Declared false 2026-12-19 (#382).

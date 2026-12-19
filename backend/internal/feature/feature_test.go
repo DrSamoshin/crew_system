@@ -104,9 +104,9 @@ func TestLanguagesIsOffInProduction(t *testing.T) {
 	}
 }
 
-func TestCurrencyIsOffInProduction(t *testing.T) {
-	if Production().Currency {
-		t.Fatal("Production().Currency = true, want false until the currency release task #380")
+func TestCurrencyIsOnInProduction(t *testing.T) {
+	if !Production().Currency {
+		t.Fatal("Production().Currency = false, want true since the currency release task #380")
 	}
 }
 

@@ -94,8 +94,8 @@ const Languages = false
 
 // Currency is the currency flag: the web formats every amount with the deployment's currency, which
 // /v1/me/organisations answers from the backend's configuration. Story #376. Declared false
-// 2026-12-19 (#377).
-const Currency = false
+// 2026-12-19 (#377); released 2026-12-19 (#380).
+const Currency = true
 
 // Me is the me flag: GET /v1/me answers the signed-in user's id and display name, and the web shows
 // the name and its initials in the user menu. Story #381. Declared false 2026-12-19 (#382).

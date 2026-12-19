@@ -320,10 +320,8 @@ test("an absence's amount is offered only with payroll.edit", async () => {
   expect((amount as HTMLInputElement).value).toBe("200.00");
   within(dialog).getByText(/Suggested: 180\.00/);
   fireEvent.change(amount, { target: { value: "190.00" } });
-  // Save waits for the preview of the absence's days.
-  const save = within(dialog).getByRole("button", { name: "Save" });
-  await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(save);
+  // Only the amount changes: the absence's days are not asked again.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(

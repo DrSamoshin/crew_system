@@ -630,6 +630,38 @@ paths:
           description: >-
             Not found — the user has no employee in the organisation, or the
             feature is not released
+  /v1/orgs/{org_id}/me/vacation-balance:
+    get:
+      operationId: getMyVacationBalance
+      summary: My vacation balance on a day
+      description: >-
+        Every employee sees their own vacation balance with no right needed.
+        Calculated as an employee's vacation balance is: accrued, used and the
+        balance on the day, in UTC days.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: "on"
+          in: query
+          required: false
+          description: The day; today (the UTC day) when absent
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VacationBalance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — the user has no employee in the organisation, or the
+            feature is not released
   /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
     get:
       operationId: getVacationBalance

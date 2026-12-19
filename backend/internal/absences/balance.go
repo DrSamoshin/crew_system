@@ -69,6 +69,23 @@ func GetBalance(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID
 	if !found {
 		return Balance{}, access.ErrNotFound
 	}
+	return balanceOf(ctx, q, s.OrgID, employeeID, on, days)
+}
+
+// MyBalance reads the subject's own vacation balance on a day, with no right: an employee always
+// sees themselves. It is calculated as GetBalance is. A user with no employee in the organisation
+// is not found. See docs/operations/access/visibility.md#an-employee-always-sees-themselves.
+func MyBalance(ctx context.Context, conn db.DBTX, s *access.Subject, on time.Time) (Balance, error) {
+	if !s.EmployeeID.Valid {
+		return Balance{}, access.ErrNotFound
+	}
+	return balanceOf(ctx, db.New(conn), s.OrgID, s.EmployeeID, on, 0)
+}
+
+// balanceOf calculates an employee of the organisation's balance on a day; days > 0 adds what is
+// left after a paid vacation of that length.
+func balanceOf(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, on time.Time,
+	days int) (Balance, error) {
 	d := day(on)
 	rows, err := q.EmployeeRolePeriods(ctx, employeeID)
 	if err != nil {
@@ -82,7 +99,7 @@ func GetBalance(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID
 		}
 		periods = append(periods, p)
 	}
-	norms, err := q.VacationNorms(ctx, s.OrgID)
+	norms, err := q.VacationNorms(ctx, orgID)
 	if err != nil {
 		return Balance{}, fmt.Errorf("absences: read the norms: %w", err)
 	}

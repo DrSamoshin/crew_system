@@ -90,3 +90,62 @@ func TestMyAccessSaysWhetherIAmAnOwner(t *testing.T) {
 		t.Errorf("while landing is off: owner %v, want absent", *got.Owner)
 	}
 }
+
+// #335: my vacation balance, behind my_vacation_balance.
+func TestMyVacationBalanceOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const (
+		org      = "00000000-0000-0000-0000-0000000003c1"
+		employee = "00000000-0000-0000-0000-0000000003c2"
+		outsider = "00000000-0000-0000-0000-0000000003c3"
+		role     = "00000000-0000-0000-0000-0000000003c4"
+	)
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES
+			('` + employee + `', 'E', now(), now()), ('` + outsider + `', 'O', now(), now())`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + org + `', 'Coffee', now(), now())`,
+		`INSERT INTO vacation_norms (id, org_id, days_per_year, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), '` + org + `', 73, '2026-01-01', now(), now())`,
+		`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES ('` + role + `', 'org', '` + org + `', 'Barista', now(), now())`,
+		`INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+			VALUES ('00000000-0000-0000-0000-0000000003d1', '` + org + `', '` + employee + `', 'E', now(), now())`,
+		`INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000003d1', '` + role + `', '2026-01-01', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	get := func(srv *Server, user string) *httptest.ResponseRecorder {
+		bearer, _ := signer.Issue(user, time.Now())
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+org+"/me/vacation-balance?on=2026-01-10", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(srv, web).ServeHTTP(rec, r)
+		return rec
+	}
+	off := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer})
+	if rec := get(off, employee); rec.Code != http.StatusNotFound {
+		t.Errorf("while my_vacation_balance is off: %d, want 404", rec.Code)
+	}
+	on := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithMyVacationBalance()
+	rec := get(on, employee)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("my balance: %d %s", rec.Code, rec.Body)
+	}
+	var b api.VacationBalance
+	if err := json.NewDecoder(rec.Body).Decode(&b); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	// 10 days at 73 a year: 2 days accrued, none used.
+	if b.On.Format(time.DateOnly) != "2026-01-10" || b.Accrued != 2 || b.Used != 0 || b.Balance != 2 ||
+		b.LeftAfter != nil {
+		t.Errorf("balance = %+v, want 2 accrued on 2026-01-10", b)
+	}
+	if rec := get(on, outsider); rec.Code != http.StatusNotFound {
+		t.Errorf("a user with no employee: %d, want 404", rec.Code)
+	}
+}

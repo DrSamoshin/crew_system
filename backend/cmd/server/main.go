@@ -108,6 +108,9 @@ func run() error {
 			if flags.Landing {
 				api.WithLanding()
 			}
+			if flags.MyVacationBalance {
+				api.WithMyVacationBalance()
+			}
 			if flags.Payroll {
 				api.WithPayroll()
 				if flags.PayrollParts {

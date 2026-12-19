@@ -100,5 +100,6 @@ export const ME = true;
 export const ME_EMAIL = true;
 
 // point_close_names_employee: a refused closing of a point names each shift in the way by its day,
-// time and the employee's name. Story #415. Declared false 2026-12-19 (#416).
-export const POINT_CLOSE_NAMES_EMPLOYEE = false;
+// time and the employee's name. Story #415. Declared false 2026-12-19 (#416); released 2026-12-19
+// (#419).
+export const POINT_CLOSE_NAMES_EMPLOYEE = true;

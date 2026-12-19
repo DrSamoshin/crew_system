@@ -110,8 +110,8 @@ const MeEmail = true
 
 // PointCloseNamesEmployee is the point_close_names_employee flag: a refused closing of a point names
 // each shift in the way by its day, time and the employee's name. Story #415. Declared false
-// 2026-12-19 (#416).
-const PointCloseNamesEmployee = false
+// 2026-12-19 (#416); released 2026-12-19 (#419).
+const PointCloseNamesEmployee = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
-  ChevronDown,
   ChevronRight,
   Menu,
   MoreHorizontal,
@@ -280,7 +279,7 @@ export function DesignPlatformFrame({
               className="ml-6 inline-flex items-center gap-1 text-small text-text-secondary max-md:hidden"
             >
               Organisations I work in
-              <Icon icon={ChevronDown} />
+              <Icon icon={ChevronRight} />
             </Link>
           </div>
           <div className="max-md:hidden">
@@ -605,9 +604,7 @@ export function PlatformOrganisations() {
                   {o.name}
                 </span>
                 <span className="text-caption text-text-muted">
-                  {o.active
-                    ? `${o.employees} ${o.employees === 1 ? "employee" : "employees"} · created ${date(o.created_at)}`
-                    : "Deactivated"}
+                  {`${o.active ? "" : "Deactivated · "}${o.employees} ${o.employees === 1 ? "employee" : "employees"} · since ${date(o.created_at)}`}
                 </span>
               </Link>
               {edit && (
@@ -698,6 +695,7 @@ function CopyField({ label, text }: { label: string; text: string }) {
 export function PlatformInvitations() {
   const queryClient = useQueryClient();
   const list = useInvitations(true);
+  const [revoking, setRevoking] = useState<Invitation | null>(null);
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["platform", "registration-invitations"],
@@ -724,12 +722,23 @@ export function PlatformInvitations() {
         throw new Error("The invitation was not revoked. Try again.");
       }
     },
+    onSuccess: () => setRevoking(null),
     onSettled: refresh,
   });
 
   if (list.data === null) {
     return noRight("manage organisations");
   }
+  const createButton = (
+    <Button
+      variant="primary"
+      disabled={create.isPending}
+      onClick={() => create.mutate()}
+    >
+      <Icon icon={Plus} />
+      Create invitation
+    </Button>
+  );
   let body: ReactNode;
   if (list.isError) {
     body = (
@@ -745,6 +754,7 @@ export function PlatformInvitations() {
       <EmptyState
         title="No invitations yet"
         help="An invitation lets one business create its organisation."
+        action={createButton}
       />
     );
   } else {
@@ -755,7 +765,7 @@ export function PlatformInvitations() {
           type="button"
           disabled={revoke.isPending}
           className="text-body text-status-missed-text hover:underline"
-          onClick={() => revoke.mutate(i.id)}
+          onClick={() => setRevoking(i)}
         >
           Revoke
         </button>
@@ -827,16 +837,7 @@ export function PlatformInvitations() {
       <PageHeader
         title="Registration invitations"
         subtitle="A link lets one business create its organisation. Valid for 14 days"
-        action={
-          <Button
-            variant="primary"
-            disabled={create.isPending}
-            onClick={() => create.mutate()}
-          >
-            <Icon icon={Plus} />
-            Create invitation
-          </Button>
-        }
+        action={createButton}
       />
       {create.data !== undefined && (
         <Banner
@@ -861,6 +862,30 @@ export function PlatformInvitations() {
           ),
       )}
       {body}
+      {revoking !== null && (
+        <Modal
+          kind="confirm"
+          title={`Revoke ${revoking.code}?`}
+          onClose={() => setRevoking(null)}
+          footer={
+            <>
+              <Button onClick={() => setRevoking(null)}>Cancel</Button>
+              <Button
+                variant="danger"
+                disabled={revoke.isPending}
+                onClick={() => revoke.mutate(revoking.id)}
+              >
+                Revoke
+              </Button>
+            </>
+          }
+        >
+          <p className="text-body text-text-secondary">
+            Its link and code stop working at once; nobody can create an
+            organisation with them. The invitation stays in the list as revoked.
+          </p>
+        </Modal>
+      )}
     </section>
   );
 }

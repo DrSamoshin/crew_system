@@ -228,6 +228,8 @@ test("registration invitations list with their statuses and are created and revo
   );
 
   fireEvent.click(within(validRow).getByRole("button", { name: "Revoke" }));
+  const confirm = screen.getByRole("dialog", { name: "Revoke K7Q2M9XW4H?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Revoke" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/v1/platform/registration-invitations/{invitation_id}/revoke",
@@ -304,10 +306,35 @@ test("the audit log has its filters and opens a record to its before and after",
   fireEvent.change(within(filters).getByLabelText("Action"), {
     target: { value: "renameEmployee" },
   });
+  fireEvent.change(within(filters).getByLabelText("Who acted (user id)"), {
+    target: { value: "u1" },
+  });
+  fireEvent.change(within(filters).getByLabelText("Target table"), {
+    target: { value: "employees" },
+  });
+  fireEvent.change(within(filters).getByLabelText("Target id"), {
+    target: { value: "e1" },
+  });
+  fireEvent.change(within(filters).getByLabelText("From"), {
+    target: { value: "2026-12-01" },
+  });
+  fireEvent.change(within(filters).getByLabelText("To"), {
+    target: { value: "2026-12-18" },
+  });
   fireEvent.click(within(filters).getByRole("button", { name: "Apply" }));
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith("/v1/platform/audit-records", {
-      params: { query: { org_id: "o1", action: "renameEmployee" } },
+      params: {
+        query: expect.objectContaining({
+          org_id: "o1",
+          action: "renameEmployee",
+          user_id: "u1",
+          target_type: "employees",
+          target_id: "e1",
+          from: expect.any(String),
+          to: expect.any(String),
+        }),
+      },
     }),
   );
 });

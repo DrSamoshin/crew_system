@@ -19,6 +19,7 @@ import { Register } from "./pages/Register";
 import { DesignRoles } from "./pages/DesignRoles";
 import { DesignEmployeeCard, DesignStaff } from "./pages/DesignStaff";
 import { Roles } from "./pages/Roles";
+import { DesignChooseSchedule, DesignSchedule } from "./pages/DesignSchedule";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
@@ -158,8 +159,18 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.shifts
             ? [
-                { path: "schedule", element: <ChooseSchedule /> },
-                { path: "points/:pointId/schedule", element: <Schedule /> },
+                {
+                  path: "schedule",
+                  element: flags.design ? (
+                    <DesignChooseSchedule />
+                  ) : (
+                    <ChooseSchedule />
+                  ),
+                },
+                {
+                  path: "points/:pointId/schedule",
+                  element: flags.design ? <DesignSchedule /> : <Schedule />,
+                },
               ]
             : []),
           ...(flags.payroll

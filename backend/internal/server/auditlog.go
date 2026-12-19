@@ -12,7 +12,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/platform"
 )
 
-var limitError = api.Error{Error: fmt.Sprintf("the limit must be 1 to %d", platform.MaxAuditLimit)}
+var limitError = api.ErrorText{Error: fmt.Sprintf("the limit must be 1 to %d", platform.MaxAuditLimit)}
 
 func optionalUUID(id *openapi_types.UUID) pgtype.UUID {
 	if id == nil {

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/platform"
 )
@@ -82,14 +83,14 @@ func (s *Server) AppointAdministrator(w http.ResponseWriter, r *http.Request) {
 	}
 	var body api.NewAdministrator
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return
 	}
 	u, err := platform.AppointAdministrator(r.Context(), s.orgs.Pool, subject,
 		pgtype.UUID{Bytes: body.UserId, Valid: true})
 	switch {
 	case errors.Is(err, platform.ErrAlreadyAdministrator):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "the user already is an administrator"})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "the user already is an administrator"})
 	case err != nil:
 		fail(w, r, err)
 	default:
@@ -107,9 +108,9 @@ func (s *Server) RemoveAdministrator(w http.ResponseWriter, r *http.Request, use
 		pgtype.UUID{Bytes: userID, Valid: true})
 	switch {
 	case errors.Is(err, platform.ErrRemoveSelf):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "you cannot remove yourself"})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "you cannot remove yourself"})
 	case errors.Is(err, platform.ErrLastAdministrator):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "the last administrator cannot be removed"})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "the last administrator cannot be removed"})
 	case err != nil:
 		fail(w, r, err)
 	default:

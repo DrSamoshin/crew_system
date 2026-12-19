@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
@@ -62,7 +63,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request, provider, return
 	state, err := h.states.New(provider, page, h.now())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "sign-in: new state", "error", err)
-		writeError(w, http.StatusInternalServerError, "signing in failed")
+		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "signing in failed")
 		return true
 	}
 	http.Redirect(w, r, p.AuthURL(state, h.states.Verifier(state), h.states.Nonce(state)),
@@ -99,7 +100,7 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	session, err := SignIn(ctx, h.conn, action, "", provider, id, h.refreshTTL, h.now())
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in: record", "provider", provider, "error", err)
-		writeError(w, http.StatusInternalServerError, "signing in failed")
+		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "signing in failed")
 		return true
 	}
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, h.now())
@@ -119,18 +120,21 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	session, err := Refresh(ctx, h.conn, old, h.refreshTTL, now)
 	if errors.Is(err, ErrNoSession) {
 		ClearRefreshCookie(w)
-		writeError(w, http.StatusUnauthorized, "the session has ended: sign in again")
+		apierror.Write(w, r, http.StatusUnauthorized, api.SignInAgain,
+			"the session has ended: sign in again")
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "refresh", "error", err)
-		writeError(w, http.StatusInternalServerError, "refreshing the session failed")
+		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong,
+			"refreshing the session failed")
 		return
 	}
 	access, err := h.tokens.Issue(uuidString(session.UserID), now)
 	if err != nil {
 		slog.ErrorContext(ctx, "refresh: issue the access token", "error", err)
-		writeError(w, http.StatusInternalServerError, "refreshing the session failed")
+		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong,
+			"refreshing the session failed")
 		return
 	}
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, now)
@@ -153,7 +157,8 @@ func (h *Handler) SignOut(w http.ResponseWriter, r *http.Request, action string)
 		err := SignOut(ctx, h.conn, action, c.Value, h.now())
 		if err != nil && !errors.Is(err, ErrNoSession) {
 			slog.ErrorContext(ctx, "sign out", "error", err)
-			writeError(w, http.StatusInternalServerError, "signing out failed")
+			apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong,
+				"signing out failed")
 			return
 		}
 	}
@@ -186,7 +191,7 @@ func SetRefreshCookie(w http.ResponseWriter, token string, expires, now time.Tim
 	})
 }
 
-// writeError answers the Error schema of the contract.
+// writeError answers the ErrorText schema of the contract: the refusals that have no code yet.
 func writeError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

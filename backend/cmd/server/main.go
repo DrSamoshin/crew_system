@@ -67,7 +67,11 @@ func run() error {
 	}
 
 	api := server.New(database.NewHealth(pool), version)
-	if flags := feature.Production(); flags.SignIn {
+	flags := feature.Production()
+	if flags.Languages {
+		api.WithLanguages()
+	}
+	if flags.SignIn {
 		h, tokens, signInCfg, err := newSignIn(ctx, pool)
 		if err != nil {
 			return err

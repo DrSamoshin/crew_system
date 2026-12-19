@@ -24,7 +24,7 @@ func (s *Server) calendarMonth(w http.ResponseWriter, r *http.Request, orgID api
 	}
 	year, m, err := payroll.ParseMonth(month)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
 		return nil, 0, 0
 	}
 	return subject, year, m

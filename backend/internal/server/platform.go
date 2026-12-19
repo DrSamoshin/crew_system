@@ -12,6 +12,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/platform"
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
@@ -59,7 +60,7 @@ func (s *Server) subject(w http.ResponseWriter, r *http.Request, orgID pgtype.UU
 		}
 	}
 	if !userID.Valid {
-		writeJSON(w, http.StatusUnauthorized, api.Error{Error: "sign in again"})
+		apierror.Write(w, r, http.StatusUnauthorized, api.SignInAgain, "sign in again")
 		return nil
 	}
 	subject, err := access.Load(r.Context(), s.orgs.Pool, userID, orgID, now.UTC())
@@ -69,7 +70,7 @@ func (s *Server) subject(w http.ResponseWriter, r *http.Request, orgID pgtype.UU
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "load the subject", "error", err)
-		writeJSON(w, http.StatusInternalServerError, api.Error{Error: "something went wrong"})
+		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "something went wrong")
 		return nil
 	}
 	return subject
@@ -82,7 +83,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	slog.ErrorContext(r.Context(), "request failed", "error", err)
-	writeJSON(w, http.StatusInternalServerError, api.Error{Error: "something went wrong"})
+	apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "something went wrong")
 }
 
 func (s *Server) registrationInvitation(i platform.RegistrationInvitation) api.RegistrationInvitation {
@@ -144,7 +145,7 @@ func (s *Server) RevokeRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	err := platform.RevokeRegistrationInvitation(r.Context(), s.orgs.Pool, subject, id, s.orgs.Now())
 	switch {
 	case errors.Is(err, platform.ErrNotRevocable):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "this invitation is no longer valid"})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "this invitation is no longer valid"})
 	case err != nil:
 		fail(w, r, err)
 	default:

@@ -9,6 +9,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
@@ -34,7 +35,7 @@ func (s *Server) calendarSubject(w http.ResponseWriter, r *http.Request, orgID a
 func readEvent(w http.ResponseWriter, r *http.Request) (events.Draft, bool) {
 	var body api.EventChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return events.Draft{}, false
 	}
 	d := events.Draft{Name: body.Name, StartsAt: body.StartsAt, EndsAt: body.EndsAt,
@@ -65,7 +66,7 @@ func eventToAPI(e events.Event) api.Event {
 func eventFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, events.ErrName), errors.Is(err, events.ErrTimes), errors.Is(err, events.ErrParticipant):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
 	default:
 		fail(w, r, err)
 	}

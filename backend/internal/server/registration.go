@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/platform"
 )
@@ -34,7 +35,7 @@ func (s *Server) AcceptRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	}
 	var body api.NewOrganisation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return
 	}
 	now := s.orgs.Now()
@@ -43,7 +44,7 @@ func (s *Server) AcceptRegistrationInvitation(w http.ResponseWriter, r *http.Req
 		body.Name, now)
 	switch {
 	case errors.Is(err, platform.ErrOrganisationName):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the organisation needs a name of 1 to 100 characters"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the organisation needs a name of 1 to 100 characters"})
 	case errors.As(err, &unusable):
 		writeJSON(w, http.StatusConflict, api.InvitationStatus{Status: api.InvitationStatusStatus(unusable.Status)})
 	case err != nil:

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -18,8 +18,10 @@ choice. The menu opens `/orgs/{org_id}/schedule`, which asks for the point or go
 only one — see [addresses](_index.md#addresses).
 
 - **Every point where the person holds `shifts` is offered**, whether the right comes from a role at
-  the point or from an organisation role — no `points.view` needed — each with its name, hours and
-  timezone. Decided 2026-12-15
+  the point or from an organisation role — no `points.view` needed. Each card shows the point's
+  name, today's hours and how many people are on shift today; a point not yet open shows its opening
+  date instead ("Opens 5 Jan 2027 · no shifts yet"). The timezone is not shown, as in the list of
+  points. Decided 2026-12-15, the card 2026-12-19
 - **Times are on the point's clock**: the week, its days, the hours, the spans and every assignment
   are in the point's [timezone](../operations/points/points.md), never the browser's, so a manager in
   another zone sees what the staff see. Decided 2026-12-15
@@ -32,7 +34,10 @@ only one — see [addresses](_index.md#addresses).
 - **Rows are the employees who can work at the point**: everybody holding a role with an hourly rate
   at this point, or an organisation role with an hourly rate
 - **A cell** holds the assignment or assignments — time and role. An absence fills the cell and
-  blocks it; an event that day is marked
+  blocks it — one block across its days, with its kind ("Paid vacation", "Sick leave") only for a
+  reader with `absences.view`, and "Absent" for anybody else: whoever arranges shifts need not learn
+  of a sick leave (2026-12-19); an event that day is marked. The week the server answers carries each employee's events
+  of the week, so the grid needs no other request. Decided 2026-12-19
 
 ## Actions
 
@@ -41,6 +46,12 @@ only one — see [addresses](_index.md#addresses).
   another assignment of the employee at any point or the hours of their salary schedule, or when the
   role is not valid that day — see
   [shifts](../operations/staff/shifts.md#shift_assignments)
+- **A week with no shifts** shows an empty state with "+ Assign": it opens the same assigning dialog
+  with the employee and the day chosen in it, since there is no cell to start from. Decided
+  2026-12-19
+- **Change or remove a future shift**, until its planned start: new times are saved in one step and
+  refused with the reason as assigning is — see
+  [shifts](../operations/staff/shifts.md#shift_assignments). Decided 2026-12-19
 - **Record what happened**, on the day of the shift or later — see
   [shifts](../operations/staff/shifts.md#shift_assignments):
   - **Late** and **Left early** — asks for the actual time; both can be marked on one assignment
@@ -49,7 +60,9 @@ only one — see [addresses](_index.md#addresses).
   - Marked assignments are visible in the grid
 - **No copying and no recurring shifts** for now: every assignment is arranged on its own; either is
   added when it is needed
-- **Amounts** — each assignment's cost and the day's total — only with `payroll.view`
+- **Amounts** — each assignment's cost and the day's total — only with `payroll.view`. With it the
+  week also carries each employee's hourly rate in force: it is shown under the name, and assigning
+  previews the cost ("8 h × €8.00 = €64.00"). Without it the week carries no rate. Decided 2026-12-19
 - **Past weeks can be edited**, since there is no month close; every change is in the
   [audit log](../operations/access/audit.md)
 

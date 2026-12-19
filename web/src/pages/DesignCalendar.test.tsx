@@ -527,3 +527,107 @@ test("without my_vacation_balance My calendar has no balance", async () => {
   await screen.findByRole("navigation", { name: "Mine" });
   expect(screen.queryByLabelText("Vacation")).toBeNull();
 });
+
+function shiftsInTheWay(mayClear: boolean) {
+  return {
+    "/v1/orgs/{org_id}/staff/{employee_id}/absences/preview": {
+      assignments: [
+        {
+          id: "x1",
+          date: "2026-12-18",
+          point_id: "p1",
+          point_name: "Centre",
+          timezone: "UTC",
+          planned_from: "2026-12-18T07:00:00Z",
+          planned_to: "2026-12-18T15:00:00Z",
+          clears: "missed",
+          may_clear: true,
+        },
+        {
+          id: "x2",
+          date: "2026-12-22",
+          point_id: "p2",
+          point_name: "Station",
+          timezone: "UTC",
+          planned_from: "2026-12-22T11:00:00Z",
+          planned_to: "2026-12-22T19:00:00Z",
+          clears: "removed",
+          may_clear: mayClear,
+        },
+      ],
+    },
+  };
+}
+
+async function addSickLeave() {
+  fireEvent.click(await screen.findByRole("button", { name: "Absence" }));
+  const dialog = screen.getByRole("dialog", { name: "Add absence" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Sick leave" }));
+  fireEvent.change(within(dialog).getByLabelText("From"), {
+    target: { value: "2026-12-18" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("To"), {
+    target: { value: "2026-12-22" },
+  });
+  return dialog;
+}
+
+test("with absence_clears_shifts, each shift shows what saving does, and one button clears them and saves", async () => {
+  // The first shift is in progress.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T09:00:00Z"));
+  stub(absencesEdit, { more: shiftsInTheWay(true) });
+  const post = stubSend("POST", 201);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
+    ...design,
+    absenceClearsShifts: true,
+  });
+
+  const dialog = await addSickLeave();
+  const list = await within(dialog).findByRole("list", {
+    name: "Shifts on these days",
+  });
+  const [started, later] = within(list).getAllByRole("listitem");
+  within(started as HTMLElement).getByText("Fri 18 Dec · now");
+  within(started as HTMLElement).getByText("Did not come");
+  within(later as HTMLElement).getByText("Removed");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Clear 2 shifts and save" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff/{employee_id}/absences",
+      {
+        params: { path: { org_id: "o1", employee_id: "e2" } },
+        body: {
+          kind: "sick_leave",
+          starts_on: "2026-12-18",
+          ends_on: "2026-12-22",
+          clear_assignments: true,
+        },
+      },
+    ),
+  );
+});
+
+test("a shift at a point without shifts.edit names the point to ask, and the absence cannot be saved", async () => {
+  stub(absencesEdit, { more: shiftsInTheWay(false) });
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
+    ...design,
+    absenceClearsShifts: true,
+  });
+
+  const dialog = await addSickLeave();
+  expect(
+    await within(dialog).findByText("Ask who arranges shifts at Station"),
+  ).toBeTruthy();
+  // No names: only the point is named.
+  const list = within(dialog).getByRole("list", {
+    name: "Shifts on these days",
+  });
+  expect(within(list).queryByText(/Anna|Boris/)).toBeNull();
+  expect(
+    (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+});

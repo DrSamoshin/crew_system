@@ -12,6 +12,7 @@ import { Link, NavLink, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
+import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
@@ -674,6 +675,7 @@ export function DesignAbsenceDialog({
   employeeName,
   absence,
   payrollEdit,
+  clears = false,
   onClose,
 }: {
   orgId: string;
@@ -681,6 +683,8 @@ export function DesignAbsenceDialog({
   employeeName: string;
   absence?: Absence;
   payrollEdit: boolean;
+  // The absence_clears_shifts feature: the shifts in the way are cleared on save.
+  clears?: boolean;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -715,7 +719,13 @@ export function DesignAbsenceDialog({
   const save = useMutation({
     mutationFn: async () => {
       if (!unchanged) {
-        const body = { kind, starts_on: first, ends_on: last };
+        const body = {
+          kind,
+          starts_on: first,
+          ends_on: last,
+          // One started becomes "did not come", a later one is removed, in the same action.
+          ...(clearing && { clear_assignments: true }),
+        };
         const { data, error, response } =
           absence === undefined
             ? await client.POST(
@@ -789,6 +799,13 @@ export function DesignAbsenceDialog({
     },
   });
   const inTheWay = days > 0 ? (preview.data?.assignments ?? []) : [];
+  // With the feature, the shifts in the way are cleared on save when every one may be; a shift at a
+  // point where the user cannot arrange shifts keeps the absence from being saved.
+  // A shift without an outcome from the server cannot be cleared either.
+  const blocked = inTheWay.filter(
+    (a) => !clears || a.may_clear !== true || a.clears === undefined,
+  );
+  const clearing = clears && inTheWay.length > 0 && blocked.length === 0;
   const suggested = unchanged
     ? absence?.calculated_amount
     : days > 0
@@ -828,9 +845,18 @@ export function DesignAbsenceDialog({
             variant="primary"
             type="submit"
             form={formId}
-            disabled={busy || inTheWay.length > 0 || days === 0 || nothing}
+            disabled={
+              busy ||
+              blocked.length > 0 ||
+              days === 0 ||
+              nothing ||
+              // New dates are read again before saving, so the button matches what is in the way.
+              (clears && preview.isFetching)
+            }
           >
-            Save
+            {clearing
+              ? `Clear ${inTheWay.length} ${inTheWay.length === 1 ? "shift" : "shifts"} and save`
+              : "Save"}
           </Button>
         </>
       }
@@ -932,7 +958,8 @@ export function DesignAbsenceDialog({
             </span>
           </Banner>
         )}
-        {inTheWay.length > 0 && (
+        {clears && inTheWay.length > 0 && <ClearedShifts shifts={inTheWay} />}
+        {!clears && inTheWay.length > 0 && (
           <Banner
             tone="error"
             title={`${inTheWay.length} ${inTheWay.length === 1 ? "shift" : "shifts"} on these days`}
@@ -952,9 +979,11 @@ export function DesignAbsenceDialog({
             </p>
           </Banner>
         )}
-        <p className="text-caption text-text-muted">
-          An absence blocks shifts on its days and reduces salary days
-        </p>
+        {!(clears && inTheWay.length > 0) && (
+          <p className="text-caption text-text-muted">
+            An absence blocks shifts on its days and reduces salary days
+          </p>
+        )}
         {failed !== undefined && (
           <Banner tone="error">{message(failed.error)}</Banner>
         )}
@@ -970,6 +999,61 @@ export function DesignAbsenceDialog({
         />
       )}
     </Modal>
+  );
+}
+
+type InTheWay = components["schemas"]["AbsenceInTheWay"];
+
+/**
+ * The shifts on an absence's days with what saving does to each: one already started becomes
+ * "did not come", a later one is removed. A shift at a point where the user may not arrange shifts
+ * names the point to ask — no names, since the product does not show who holds which right. See
+ * docs/web/calendar.md#adding-an-absence.
+ */
+function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
+  // The moment the list is shown, read once: render stays pure.
+  const [now] = useState(() => Date.now());
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-body-strong text-text-primary">
+        {shifts.length === 1 ? "1 shift" : `${shifts.length} shifts`} on these
+        days
+      </span>
+      <ul aria-label="Shifts on these days" className="flex flex-col gap-2">
+        {shifts.map((a) => (
+          <li
+            key={a.id}
+            className="flex items-center justify-between gap-3 rounded-small-card border border-border-default px-4 py-3"
+          >
+            <span className="flex flex-col">
+              <span className="text-body-strong text-text-primary">
+                {dayLabel(a.date)}
+                {Date.parse(a.planned_from) <= now &&
+                  now < Date.parse(a.planned_to) &&
+                  " · now"}
+              </span>
+              <span className="text-small text-text-secondary">
+                {a.point_name} · {clock(a.planned_from, a.timezone)}–
+                {clock(a.planned_to, a.timezone)}
+              </span>
+            </span>
+            {a.may_clear !== true ? (
+              <span className="text-right text-small text-status-missed-text">
+                Ask who arranges shifts at {a.point_name}
+              </span>
+            ) : a.clears === "missed" ? (
+              <Badge tone="danger">Did not come</Badge>
+            ) : a.clears === "removed" ? (
+              <Badge>Removed</Badge>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <p className="text-caption text-text-muted">
+        A shift that has started is kept as “did not come”; a later one is
+        removed. Each change is in the audit log.
+      </p>
+    </div>
   );
 }
 
@@ -1353,7 +1437,14 @@ export function DesignEventDialog({
  * with payroll.view. With the absences feature and org.absences.edit absences are added, changed
  * and deleted here; with org.events.edit events too. See docs/web/calendar.md#an-employees-calendar.
  */
-export function DesignEmployeeCalendar({ absences }: { absences: boolean }) {
+export function DesignEmployeeCalendar({
+  absences,
+  clears = false,
+}: {
+  absences: boolean;
+  // The absence_clears_shifts feature.
+  clears?: boolean;
+}) {
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const access = useAccess(orgId);
@@ -1464,6 +1555,7 @@ export function DesignEmployeeCalendar({ absences }: { absences: boolean }) {
           employeeName={name}
           absence={absence ?? undefined}
           payrollEdit={holdsOrg(access.data, "org.payroll.edit")}
+          clears={clears}
           onClose={() => setAbsence(undefined)}
         />
       )}

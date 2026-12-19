@@ -56,7 +56,7 @@ export function query(f: Filters) {
 }
 
 /** The records, newest first, or null without audit.view. Reading the log is itself recorded. */
-function useRecords(filters: Filters) {
+export function useRecords(filters: Filters) {
   return useQuery({
     queryKey: ["platform", "audit-records", filters],
     queryFn: async (): Promise<AuditRecord[] | null> => {

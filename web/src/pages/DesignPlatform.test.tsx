@@ -1,0 +1,323 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { token, userId } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const design = { design: true };
+const coffee = {
+  id: "o1",
+  name: "Coffee on Mira",
+  created_at: "2026-12-01T10:00:00Z",
+  active: true,
+  employees: 12,
+};
+const bakery = {
+  id: "o2",
+  name: "Bakery",
+  created_at: "2026-11-20T10:00:00Z",
+  active: false,
+  employees: 1,
+};
+const valid = {
+  id: "i1",
+  code: "K7Q2M9XW4H",
+  link: "https://crew.example/register/K7Q2M9XW4H",
+  status: "valid",
+  expires_at: "2026-12-28T10:00:00Z",
+  created_at: "2026-12-14T10:00:00Z",
+};
+const used = {
+  id: "i2",
+  code: "USED000001",
+  link: "https://crew.example/register/USED000001",
+  status: "used",
+  expires_at: "2026-12-10T10:00:00Z",
+  created_at: "2026-11-26T10:00:00Z",
+  organisation: { id: "o1", name: "Coffee on Mira" },
+};
+const renamed = {
+  id: "r2",
+  occurred_at: "2026-12-14T10:00:00Z",
+  org_id: "o1",
+  user_id: "u1234567890",
+  action: "renameEmployee",
+  target_type: "employees",
+  target_id: "e1",
+  actor: { kind: "user" },
+  request: { name: "Anna K." },
+  before: { "employees/e1": { display_name: "Anna", org_id: "o1" } },
+  after: { "employees/e1": { display_name: "Anna K.", org_id: "o1" } },
+};
+
+function stub(edit: boolean, more: Record<string, unknown> = {}) {
+  vi.mocked(token).mockResolvedValue("t1");
+  vi.mocked(userId).mockResolvedValue("u1");
+  return stubGet({
+    "/v1/platform/organisations": [coffee, bakery],
+    ...(edit && { "/v1/platform/registration-invitations": [valid, used] }),
+    ...more,
+  });
+}
+
+function stubSend(method: "POST" | "DELETE", data?: unknown) {
+  return vi.spyOn(client, method).mockImplementation((async () => ({
+    data,
+    error: undefined,
+    response: new Response(null, { status: data === undefined ? 204 : 201 }),
+  })) as never);
+}
+
+test("the organisations list as a table with a search; Open enters one", async () => {
+  const get = stub(false);
+  renderAt("/platform", design);
+
+  const table = await screen.findByRole("table");
+  const row = within(table)
+    .getByText("Coffee on Mira")
+    .closest("tr") as HTMLElement;
+  within(row).getByText("12");
+  within(row).getByText("Working");
+  expect(
+    within(row).getByRole("link", { name: "Open" }).getAttribute("href"),
+  ).toBe("/orgs/o1");
+  within(
+    within(table).getByText("Bakery").closest("tr") as HTMLElement,
+  ).getByText("Deactivated");
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search by name" }), {
+    target: { value: "Bak" },
+  });
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/platform/organisations", {
+      params: { query: { search: "Bak" } },
+    }),
+  );
+  // Without orgs.edit nothing changes, and there is no Invitations item.
+  expect(screen.queryByRole("button", { name: /More for/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Invitations" })).toBeNull();
+});
+
+test("the platform menu has no Requests item", async () => {
+  stub(true);
+  renderAt("/platform", { ...design, platformAdmin: true });
+
+  const nav = (
+    await screen.findAllByRole("navigation", { name: "Platform" })
+  )[0] as HTMLElement;
+  await within(nav).findByRole("link", { name: "Invitations" });
+  expect(
+    within(nav)
+      .getAllByRole("link")
+      .map((a) => a.textContent),
+  ).toEqual(["Organisations", "Invitations", "Administrators", "Audit log"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Open the menu" }));
+  const menu = screen.getByRole("dialog", { name: "Menu" });
+  within(menu).getByText("Crew Platform");
+  within(menu).getByText("Every organisation · actions are recorded");
+  expect(within(menu).queryByText("Requests")).toBeNull();
+  within(menu).getByRole("link", { name: /Organisations I work in/ });
+  within(menu).getByRole("button", { name: "Sign out" });
+});
+
+test("deactivating is confirmed by typing the organisation's name", async () => {
+  stub(true);
+  const post = stubSend("POST");
+  renderAt("/platform", design);
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "More for Coffee on Mira" })
+    )[0] as HTMLElement,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Deactivate…" }));
+  const dialog = screen.getByRole("dialog", {
+    name: "Deactivate Coffee on Mira?",
+  });
+  within(dialog).getByText(/Its 12 employees lose access at once/);
+  const deactivate = within(dialog).getByRole("button", { name: "Deactivate" });
+  expect((deactivate as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(
+    within(dialog).getByLabelText("Type Coffee on Mira to confirm"),
+    {
+      target: { value: "Coffee on Mira" },
+    },
+  );
+  fireEvent.click(deactivate);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/platform/organisations/{org_id}/deactivate",
+      { params: { path: { org_id: "o1" } } },
+    ),
+  );
+
+  fireEvent.click(
+    screen.getAllByRole("button", {
+      name: "More for Bakery",
+    })[0] as HTMLElement,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Reactivate" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/platform/organisations/{org_id}/reactivate",
+      { params: { path: { org_id: "o2" } } },
+    ),
+  );
+});
+
+test("registration invitations list with their statuses and are created and revoked", async () => {
+  stub(true);
+  const post = vi.spyOn(client, "POST").mockImplementation((async (
+    path: string,
+  ) =>
+    path === "/v1/platform/registration-invitations"
+      ? {
+          data: {
+            ...valid,
+            id: "i3",
+            code: "NEW0000001",
+            link: "https://crew.example/register/NEW0000001",
+          },
+          error: undefined,
+          response: new Response(null, { status: 201 }),
+        }
+      : {
+          data: undefined,
+          error: undefined,
+          response: new Response(null, { status: 204 }),
+        }) as never);
+  renderAt("/platform/invitations", design);
+
+  const table = await screen.findByRole("table");
+  const validRow = within(table)
+    .getByText("K7Q2M9XW4H")
+    .closest("tr") as HTMLElement;
+  within(validRow).getByText("Valid");
+  const usedRow = within(table)
+    .getByText("USED000001")
+    .closest("tr") as HTMLElement;
+  within(usedRow).getByText("Used");
+  expect(
+    within(usedRow)
+      .getByRole("link", { name: /Coffee on Mira/ })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1");
+
+  fireEvent.click(screen.getByRole("button", { name: /Create invitation/ }));
+  expect(
+    await screen.findByText(
+      "Invitation created — send this link to the future owner",
+    ),
+  ).toBeTruthy();
+  expect((screen.getByLabelText("Link") as HTMLInputElement).value).toBe(
+    "https://crew.example/register/NEW0000001",
+  );
+  expect((screen.getByLabelText("Code") as HTMLInputElement).value).toBe(
+    "NEW0000001",
+  );
+
+  fireEvent.click(within(validRow).getByRole("button", { name: "Revoke" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/platform/registration-invitations/{invitation_id}/revoke",
+      { params: { path: { invitation_id: "i1" } } },
+    ),
+  );
+});
+
+test("administrators: never removing oneself; others removed after a confirmation; appointed by search", async () => {
+  stub(true, {
+    "/v1/platform/administrators": [
+      { id: "u1", name: "Darius", email: "darius@example.com" },
+      { id: "u2", name: "Ona", email: "ona@example.com" },
+    ],
+    "/v1/platform/users": [
+      { id: "u3", name: "Ieva", email: "ieva@example.com" },
+    ],
+  });
+  const del = stubSend("DELETE");
+  const post = stubSend("POST");
+  renderAt("/platform/administrators", { ...design, platformAdmin: true });
+
+  const table = await screen.findByRole("table");
+  const me = within(table).getByText("Darius").closest("tr") as HTMLElement;
+  await within(me).findByText("Cannot remove yourself");
+  within(me).getByText("You");
+  const ona = within(table).getByText("Ona").closest("tr") as HTMLElement;
+  fireEvent.click(within(ona).getByRole("button", { name: "Remove" }));
+  const dialog = screen.getByRole("dialog", { name: "Remove Ona?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith("/v1/platform/administrators/{user_id}", {
+      params: { path: { user_id: "u2" } },
+    }),
+  );
+
+  fireEvent.change(
+    screen.getByRole("searchbox", { name: "Appoint an administrator" }),
+    {
+      target: { value: "iev" },
+    },
+  );
+  const ieva = await screen.findByRole("listitem", { name: "Ieva" });
+  fireEvent.click(within(ieva).getByRole("button", { name: "Appoint" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/platform/administrators", {
+      body: { user_id: "u3" },
+    }),
+  );
+});
+
+test("the audit log has its filters and opens a record to its before and after", async () => {
+  const get = stub(true, { "/v1/platform/audit-records": [renamed] });
+  renderAt("/platform/audit-log", { ...design, platformAdmin: true });
+
+  const record = await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  within(record).getByText("Coffee on Mira");
+  fireEvent.click(within(record).getByRole("button", { expanded: false }));
+  within(record).getByText("display_name");
+  within(record).getByText("Anna");
+  within(record).getByText("Anna K.");
+  expect(within(record).queryByText("org_id")).toBeNull();
+  fireEvent.click(
+    within(record).getByRole("button", { name: /Show the request/ }),
+  );
+  within(record).getByText(/"name": "Anna K."/);
+
+  const filters = screen.getByRole("form", { name: "Filters" });
+  fireEvent.change(within(filters).getByLabelText("Organisation"), {
+    target: { value: "o1" },
+  });
+  fireEvent.change(within(filters).getByLabelText("Action"), {
+    target: { value: "renameEmployee" },
+  });
+  fireEvent.click(within(filters).getByRole("button", { name: "Apply" }));
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/platform/audit-records", {
+      params: { query: { org_id: "o1", action: "renameEmployee" } },
+    }),
+  );
+});
+
+test("the platform is shown only to a platform role", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({});
+  renderAt("/platform", design);
+
+  expect(
+    await screen.findByText(/for the platform's administrators/),
+  ).toBeTruthy();
+});

@@ -11,6 +11,13 @@ import { Orgs } from "./pages/Orgs";
 import { EmployeePay, MineNav, MyPay } from "./pages/Pay";
 import { Payroll } from "./pages/Payroll";
 import { Platform } from "./pages/Platform";
+import {
+  DesignPlatformFrame,
+  PlatformAdministrators,
+  PlatformAuditLog,
+  PlatformInvitations,
+  PlatformOrganisations,
+} from "./pages/DesignPlatform";
 import { DesignPointCard, DesignPoints } from "./pages/DesignPoints";
 import { PointCard, Points } from "./pages/Points";
 import { DesignSettings } from "./pages/DesignSettings";
@@ -101,10 +108,30 @@ export function routes(flags: Flags): RouteObject[] {
           ]
         : []),
       { path: "/orgs", element: flags.design ? <DesignOrgs /> : <Orgs /> },
-      {
-        path: "/platform",
-        element: <Platform admins={flags.platformAdmin} />,
-      },
+      flags.design
+        ? {
+            path: "/platform",
+            element: (
+              <DesignPlatformFrame admins={flags.platformAdmin} me={flags.me} />
+            ),
+            children: [
+              { index: true, element: <PlatformOrganisations /> },
+              { path: "invitations", element: <PlatformInvitations /> },
+              ...(flags.platformAdmin
+                ? [
+                    {
+                      path: "administrators",
+                      element: <PlatformAdministrators />,
+                    },
+                    { path: "audit-log", element: <PlatformAuditLog /> },
+                  ]
+                : []),
+            ],
+          }
+        : {
+            path: "/platform",
+            element: <Platform admins={flags.platformAdmin} />,
+          },
       {
         path: "/orgs/:orgId",
         element: flags.design ? <DesignOrgFrame me={flags.me} /> : <OrgFrame />,

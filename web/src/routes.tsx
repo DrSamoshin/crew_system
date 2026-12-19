@@ -42,6 +42,7 @@ export interface Flags {
   currency: boolean;
   me: boolean;
   meEmail: boolean;
+  pointCloseNamesEmployee: boolean;
   landing: boolean;
 }
 
@@ -111,7 +112,13 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "points/:pointId",
-                  element: flags.design ? <DesignPointCard /> : <PointCard />,
+                  element: flags.design ? (
+                    <DesignPointCard
+                      namesEmployee={flags.pointCloseNamesEmployee}
+                    />
+                  ) : (
+                    <PointCard />
+                  ),
                 },
               ]
             : []),

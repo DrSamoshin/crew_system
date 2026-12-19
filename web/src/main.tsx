@@ -16,6 +16,7 @@ import {
   PAYROLL,
   PAYROLL_PARTS,
   PLATFORM_ADMIN,
+  POINT_CLOSE_NAMES_EMPLOYEE,
   POINTS,
   ROLES,
   SETTINGS,
@@ -55,6 +56,7 @@ const router = createBrowserRouter(
     currency: CURRENCY,
     me: ME,
     meEmail: ME_EMAIL,
+    pointCloseNamesEmployee: POINT_CLOSE_NAMES_EMPLOYEE,
     landing: LANDING,
   }),
 );

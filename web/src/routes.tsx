@@ -16,6 +16,7 @@ import { PointCard, Points } from "./pages/Points";
 import { DesignSettings } from "./pages/DesignSettings";
 import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
+import { DesignRoles } from "./pages/DesignRoles";
 import { Roles } from "./pages/Roles";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
@@ -130,7 +131,14 @@ export function routes(flags: Flags): RouteObject[] {
                 },
               ]
             : []),
-          ...(flags.roles ? [{ path: "roles", element: <Roles /> }] : []),
+          ...(flags.roles
+            ? [
+                {
+                  path: "roles",
+                  element: flags.design ? <DesignRoles /> : <Roles />,
+                },
+              ]
+            : []),
           ...(flags.staff
             ? [
                 { path: "staff", element: <Staff /> },

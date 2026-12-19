@@ -1,0 +1,333 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const design = { design: true };
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Manager"],
+};
+const owner = {
+  id: "r0",
+  name: "Owner",
+  level: "org",
+  owner: true,
+  archived: false,
+  rights: ["org.roles.edit", "org.roles.view"],
+  employees: 1,
+};
+const pointManager = {
+  id: "r1",
+  name: "Point manager",
+  level: "point",
+  owner: false,
+  archived: false,
+  rights: ["point.shifts.edit", "point.shifts.view"],
+  default_salary: "1500.00",
+  employees: 1,
+};
+const barista = {
+  id: "r2",
+  name: "Barista",
+  level: "point",
+  owner: false,
+  archived: false,
+  rights: ["point.shifts.view"],
+  default_hourly_rate: "8.00",
+  employees: 6,
+};
+const cleaner = {
+  id: "r3",
+  name: "Cleaner",
+  level: "point",
+  owner: false,
+  archived: true,
+  rights: [],
+  employees: 0,
+};
+const catalogue = [
+  {
+    feature: "roles",
+    level: "org",
+    rights: ["org.roles.view", "org.roles.edit"],
+  },
+  {
+    feature: "payroll",
+    level: "org",
+    rights: ["org.payroll.view", "org.payroll.edit"],
+  },
+  {
+    feature: "shifts",
+    level: "point",
+    rights: ["point.shifts.view", "point.shifts.edit"],
+  },
+  {
+    feature: "staff",
+    level: "point",
+    rights: ["point.staff.view", "point.staff.edit"],
+  },
+];
+
+function stub(rights: string[]) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: rights.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [owner, pointManager, barista, cleaner],
+    "/v1/orgs/{org_id}/rights": catalogue,
+  });
+}
+
+function stubSend(method: "POST" | "PUT" | "DELETE", body: unknown) {
+  return vi.spyOn(client, method).mockImplementation((async () => ({
+    data: body,
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+}
+
+const manager = [
+  "org.roles.view",
+  "org.roles.edit",
+  "point.shifts.view",
+  "point.shifts.edit",
+  "point.staff.view",
+];
+
+test("the Roles tab lists level, holders and default pay; Owner fixed; archived roles behind a toggle", async () => {
+  stub(["org.roles.view"]);
+  renderAt("/orgs/o1/roles", design);
+
+  const table = await screen.findByRole("table");
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows.map((r) => within(r).getAllByText(/./)[0]?.textContent)).toEqual([
+    "Owner",
+    "Point manager",
+    "Barista",
+  ]);
+  within(rows[0] as HTMLElement).getByText("Organisation · rights fixed");
+  within(rows[1] as HTMLElement).getByText("1500.00 / month");
+  within(rows[2] as HTMLElement).getByText("8.00 / h");
+  within(rows[2] as HTMLElement).getByText("6");
+  // Without roles.edit nothing opens and no role is created.
+  expect(screen.queryByRole("button", { name: "New role" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("switch", { name: "Show archived roles" }));
+  const cleanerRow = within(table).getByText("Cleaner").closest("tr");
+  within(cleanerRow as HTMLElement).getByText("Archived");
+});
+
+test("the editor of a point role offers point features; a right the editor does not hold is disabled", async () => {
+  stub(manager);
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  within(drawer).getByText(
+    "1 employee holds this role — new rights apply to them at once",
+  );
+  // The level is fixed after creation.
+  within(drawer).getByText("Fixed after the role is created");
+  // Point features only.
+  within(drawer).getByRole("radiogroup", { name: "Point Shifts" });
+  expect(
+    within(drawer).queryByRole("radiogroup", { name: "Organisation Roles" }),
+  ).toBeNull();
+  // point.staff.edit is not held: Edit is disabled; View is offered.
+  const staff = within(drawer).getByRole("radiogroup", {
+    name: "Point Employees",
+  });
+  expect(
+    (within(staff).getByRole("radio", { name: "Edit" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  expect(
+    (within(staff).getByRole("radio", { name: "View" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+  within(drawer).getByText(
+    /A right you do not hold yourself is shown disabled/,
+  );
+});
+
+test("default pay is Salary, Hourly rate or No pay, never both", async () => {
+  stub(manager);
+  const put = stubSend("PUT", pointManager);
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  within(drawer).getByText(
+    "For new assignments only — changes nobody’s current pay",
+  );
+  const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
+  expect(
+    within(pay)
+      .getByRole("radio", { name: "Salary" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  fireEvent.click(within(pay).getByRole("radio", { name: "Hourly rate" }));
+  fireEvent.change(within(drawer).getByLabelText("Hourly rate"), {
+    target: { value: "9.50" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [, init] = put.mock.calls[0] as unknown as [
+    string,
+    { body: Record<string, unknown> },
+  ];
+  expect(init.body.default_hourly_rate).toBe("9.50");
+  expect(init.body).not.toHaveProperty("default_salary");
+});
+
+test("No pay sends neither amount", async () => {
+  stub(manager);
+  const put = stubSend("PUT", pointManager);
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  fireEvent.click(within(drawer).getByRole("radio", { name: "No pay" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [, init] = put.mock.calls[0] as unknown as [
+    string,
+    { body: Record<string, unknown> },
+  ];
+  expect(init.body).not.toHaveProperty("default_salary");
+  expect(init.body).not.toHaveProperty("default_hourly_rate");
+});
+
+test("a new organisation role offers organisation features and every point's", async () => {
+  stub(manager);
+  const post = stubSend("POST", { ...owner, id: "r9", owner: false });
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+  const drawer = await screen.findByRole("dialog", { name: "New role" });
+  fireEvent.change(within(drawer).getByLabelText("Name"), {
+    target: { value: "Area manager" },
+  });
+  fireEvent.click(
+    within(within(drawer).getByRole("radiogroup", { name: "Level" })).getByRole(
+      "radio",
+      { name: "Organisation" },
+    ),
+  );
+  within(drawer).getByText("Organisation", { selector: "h4" });
+  within(drawer).getByText("At every point", { selector: "h4" });
+  // Payroll is not held: its View is disabled.
+  const payroll = within(drawer).getByRole("radiogroup", {
+    name: "Organisation Payroll",
+  });
+  expect(
+    (within(payroll).getByRole("radio", { name: "View" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(
+    within(
+      within(drawer).getByRole("radiogroup", { name: "Organisation Roles" }),
+    ).getByRole("radio", { name: "View" }),
+  );
+  fireEvent.change(within(drawer).getByLabelText("Salary"), {
+    target: { value: "2200.00" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/roles", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Area manager",
+        level: "org",
+        rights: ["org.roles.view"],
+        default_salary: "2200.00",
+      },
+    }),
+  );
+});
+
+test("removing a role with a history archives it and says so", async () => {
+  stub(manager);
+  const del = stubSend("DELETE", { outcome: "archived" });
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Barista"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Barista" });
+  fireEvent.click(within(drawer).getByRole("button", { name: "Remove role" }));
+  const confirm = await screen.findByRole("dialog", {
+    name: "Remove Barista?",
+  });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove role" }));
+  await waitFor(() => expect(del).toHaveBeenCalled());
+  await screen.findByText(/Barista is archived/);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("removing a role nobody ever held deletes it and says so", async () => {
+  stub(manager);
+  stubSend("DELETE", { outcome: "deleted" });
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Barista"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Barista" });
+  fireEvent.click(within(drawer).getByRole("button", { name: "Remove role" }));
+  const confirm = await screen.findByRole("dialog", {
+    name: "Remove Barista?",
+  });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove role" }));
+  await screen.findByText("Barista is deleted: nobody ever held it.");
+});
+
+test("Owner's rights do not change", async () => {
+  stub(manager);
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(within(await screen.findByRole("table")).getByText("Owner"));
+  const drawer = await screen.findByRole("dialog", { name: "Owner" });
+  within(drawer).getByText("Owner’s rights do not change");
+  const roles = within(drawer).getByRole("radiogroup", {
+    name: "Organisation Roles",
+  });
+  for (const radio of within(roles).getAllByRole("radio")) {
+    expect((radio as HTMLButtonElement).disabled).toBe(true);
+  }
+  expect(within(drawer).queryByRole("button", { name: /role$/ })).toBeNull();
+});
+
+test("without design the Roles tab is as before", async () => {
+  stub(["org.roles.view"]);
+  renderAt("/orgs/o1/roles");
+
+  await screen.findAllByRole("listitem", { name: /^(Owner|Barista)$/ });
+  expect(screen.queryByRole("table")).toBeNull();
+});

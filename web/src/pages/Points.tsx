@@ -47,17 +47,6 @@ export function dayAfter(d: string): string {
   return t.toISOString().slice(0, 10);
 }
 
-function status(p: Point): string {
-  switch (p.status) {
-    case "opens":
-      return `opens on ${p.opens_on ?? ""}`;
-    case "closed":
-      return `closed since ${p.closes_on ?? ""}`;
-    default:
-      return "working";
-  }
-}
-
 export const weekdaysOpen: WeekHours = {
   monday: { open: "08:00", close: "20:00" },
   tuesday: { open: "08:00", close: "20:00" },

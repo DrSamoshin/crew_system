@@ -17,6 +17,7 @@ import { Register } from "./pages/Register";
 import { Roles } from "./pages/Roles";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
+import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { EmployeeCard } from "./pages/EmployeeCard";
 import { Staff } from "./pages/Staff";
 
@@ -49,14 +50,26 @@ export function routes(flags: Flags): RouteObject[] {
     return [{ path: "/", element: <App /> }];
   }
   const pages: RouteObject[] = [
-    { path: "/", element: <Home orgs={flags.orgs} landing={flags.landing} /> },
-    { path: "/sign-in", element: <SignIn /> },
+    {
+      path: "/",
+      element: (
+        <Home orgs={flags.orgs} landing={flags.landing} design={flags.design} />
+      ),
+    },
+    { path: "/sign-in", element: flags.design ? <DesignSignIn /> : <SignIn /> },
+    // The public Terms of Service and Privacy Policy come with the design.
+    ...(flags.design
+      ? [
+          { path: "/terms", element: <LegalPage document="terms" /> },
+          { path: "/privacy", element: <LegalPage document="privacy" /> },
+        ]
+      : []),
   ];
   if (flags.orgs) {
     pages.push(
       { path: "/register/:code", element: <Register /> },
       ...(flags.staff ? [{ path: "/invite/:code", element: <Invite /> }] : []),
-      { path: "/orgs", element: <Orgs /> },
+      { path: "/orgs", element: flags.design ? <DesignOrgs /> : <Orgs /> },
       {
         path: "/platform",
         element: <Platform admins={flags.platformAdmin} />,

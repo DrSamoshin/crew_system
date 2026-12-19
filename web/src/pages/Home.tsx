@@ -3,6 +3,7 @@ import { Navigate } from "react-router";
 import { SignedIn, TopBar } from "../components/Frame";
 import { ORGS } from "../lib/feature";
 import { useMyOrganisations, useSession } from "../lib/queries";
+import { DesignNoAccess } from "./Welcome";
 
 /**
  * Where a sign-in lands. Without a session it sends the person to sign in; a user with no
@@ -13,9 +14,12 @@ import { useMyOrganisations, useSession } from "../lib/queries";
 export function Home({
   orgs = ORGS,
   landing = false,
+  design = false,
 }: {
   orgs?: boolean;
   landing?: boolean;
+  // The design feature: the no-access page from its mock-up.
+  design?: boolean;
 }) {
   const session = useSession();
   const mine = useMyOrganisations(session.data === true);
@@ -39,6 +43,13 @@ export function Home({
     mine.data !== undefined &&
     !mine.data.platform &&
     mine.data.organisations.length === 0;
+  if (design && none) {
+    return (
+      <SignedIn>
+        <DesignNoAccess />
+      </SignedIn>
+    );
+  }
   return (
     <SignedIn>
       <TopBar />

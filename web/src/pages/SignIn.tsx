@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { useSignInProviders } from "../lib/queries";
 
 // The pages a sign-in may come back to; the server checks the same list.
-function returnTo(page: string | null): string {
+export function returnTo(page: string | null): string {
   return page !== null && /^\/(invite|register)\/[A-Za-z0-9]{1,32}$/.test(page)
     ? page
     : "/";

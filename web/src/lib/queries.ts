@@ -62,7 +62,10 @@ export function useAccess(orgId: string, enabled = true) {
   });
 }
 
-/** Who is signed in: the user's id and display name, the same in every organisation. */
+/**
+ * Who is signed in: the user's id, display name and, with the me_email feature, email; the same in
+ * every organisation.
+ */
 export function useMe(enabled = true) {
   return useQuery({
     queryKey: ["me"],

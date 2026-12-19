@@ -11,6 +11,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { consentShown, LEGAL, type LegalDocument } from "../lib/legal";
 import { Markdown } from "../lib/markdown";
 import {
+  useMe,
   useMyOrganisations,
   useSession,
   useSignInProviders,
@@ -210,9 +211,14 @@ export function LegalPage({ document }: { document: LegalDocument }) {
   );
 }
 
-/** The page for a user with access to no organisation: ask the manager for an invitation. */
-export function DesignNoAccess() {
+/**
+ * The page for a user with access to no organisation: ask the manager for an invitation. With the
+ * me_email feature it names the account, "Signed in as <email>" from /v1/me, without the provider;
+ * with no email the line is not shown. See docs/web/sign-in.md#sign-in.
+ */
+export function DesignNoAccess({ meEmail = false }: { meEmail?: boolean }) {
   const leave = useSignOut();
+  const email = useMe(meEmail).data?.email;
   return (
     <Centered top={<PlainTopBar />}>
       <span
@@ -228,6 +234,12 @@ export function DesignNoAccess() {
           an invitation and open the link they send you.
         </p>
       </div>
+      {meEmail && email && (
+        <div className="flex w-full flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-2.5">
+          <span className="text-caption text-text-muted">Signed in as</span>
+          <span className="text-body break-all text-text-primary">{email}</span>
+        </div>
+      )}
       <Button large className="w-full" onClick={() => void leave()}>
         Sign in with another account
       </Button>

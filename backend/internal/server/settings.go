@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -44,7 +43,7 @@ func (s *Server) GetOrganisationSettings(w http.ResponseWriter, r *http.Request,
 	}
 	got, err := settings.Get(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	out := api.OrganisationSettings{Name: got.Name, VacationNorms: make([]api.VacationNorm, 0, len(got.Norms))}
@@ -66,15 +65,13 @@ func (s *Server) RenameOrganisation(w http.ResponseWriter, r *http.Request, orgI
 	}
 	var body api.NewOrganisation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	err := settings.Rename(r.Context(), s.orgs.Pool, subject, body.Name, s.orgs.Now())
 	switch {
-	case errors.Is(err, settings.ErrName):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the organisation needs a name of 1 to 100 characters"})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -89,20 +86,14 @@ func (s *Server) CreateVacationNorm(w http.ResponseWriter, r *http.Request, orgI
 	}
 	var body api.NewVacationNorm
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	n, err := settings.ChangeNorm(r.Context(), s.orgs.Pool, subject, body.DaysPerYear,
 		body.StartsOn.Time, s.orgs.Now())
 	switch {
-	case errors.Is(err, settings.ErrDays):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the days per year must be 0 to 32767"})
-	case errors.Is(err, settings.ErrPast):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "a new norm starts today or later"})
-	case errors.Is(err, settings.ErrNormExists):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "a norm from today is in force and is not replaced"})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		writeJSON(w, http.StatusCreated, vacationNorm(n))
 	}

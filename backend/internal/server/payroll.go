@@ -47,7 +47,7 @@ func (s *Server) payrollSubject(w http.ResponseWriter, r *http.Request, orgID ap
 	}
 	year, m, err := payroll.ParseMonth(month)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
+		failed(w, r, err)
 		return nil, 0, 0
 	}
 	return subject, year, m

@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -72,20 +71,7 @@ func draft(c api.RoleChange) roles.Draft {
 
 // roleFailed answers an error of creating or changing a role.
 func roleFailed(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, roles.ErrName), errors.Is(err, roles.ErrLevel), errors.Is(err, roles.ErrRight),
-		errors.Is(err, roles.ErrPay):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, roles.ErrPayBoth):
-		writeJSON(w, http.StatusUnprocessableEntity, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, roles.ErrNotHeld):
-		writeJSON(w, http.StatusForbidden, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, roles.ErrNameTaken), errors.Is(err, roles.ErrOwnerRights), errors.Is(err, roles.ErrOwner),
-		errors.Is(err, roles.ErrArchived):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
-	default:
-		fail(w, r, err)
-	}
+	failed(w, r, err)
 }
 
 // ListRoles lists the organisation's roles, Owner first.
@@ -114,7 +100,7 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	var body api.NewRole
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	d := draft(api.RoleChange{Name: body.Name, Rights: body.Rights, DefaultSalary: body.DefaultSalary,
@@ -136,7 +122,7 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	var body api.RoleChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	d := draft(body)

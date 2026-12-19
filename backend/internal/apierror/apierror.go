@@ -34,8 +34,19 @@ func On(ctx context.Context) bool {
 // Write answers a generic error: the code when the request is answered with codes, the text the
 // server answered before otherwise.
 func Write(w http.ResponseWriter, r *http.Request, status int, code api.ErrorCode, text string) {
+	Refuse(w, r, status, code, nil, text)
+}
+
+// Refuse answers a refusal: the code with the parameters its sentence needs (none when params is
+// empty) when the request is answered with codes, the text the server answered before otherwise.
+func Refuse(w http.ResponseWriter, r *http.Request, status int, code api.ErrorCode, params map[string]any,
+	text string) {
 	if On(r.Context()) {
-		write(w, status, api.Error{Code: code})
+		answer := api.Error{Code: code}
+		if len(params) > 0 {
+			answer.Params = &params
+		}
+		write(w, status, answer)
 		return
 	}
 	write(w, status, api.ErrorText{Error: text})
@@ -45,7 +56,7 @@ func Write(w http.ResponseWriter, r *http.Request, status int, code api.ErrorCod
 // generated router. Without codes it answers as the router did before: plain text.
 func InvalidParams(w http.ResponseWriter, r *http.Request, err error) {
 	if On(r.Context()) {
-		write(w, http.StatusBadRequest, api.Error{Code: api.InvalidRequest})
+		write(w, http.StatusBadRequest, api.Error{Code: api.ErrorCodeInvalidRequest})
 		return
 	}
 	http.Error(w, err.Error(), http.StatusBadRequest)

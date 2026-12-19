@@ -155,3 +155,26 @@ func TestWithoutCodesAFailedCallbackAnswersAsBefore(t *testing.T) {
 		}
 	}
 }
+
+func TestAPageThatCannotBeReturnedToAnswersItsCode(t *testing.T) {
+	h := NewHandler(nil, states(t), nil, map[string]Provider{Google: &fakeProvider{}}, 0)
+	for _, tc := range []struct {
+		codes bool
+		want  string
+	}{
+		{true, `{"code":"return_to_not_allowed"}`},
+		{false, `{"error":"this page cannot be returned to after signing in"}`},
+	} {
+		var serve http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.Start(w, r, Google, "https://evil.example")
+		})
+		if tc.codes {
+			serve = apierror.Codes(serve)
+		}
+		rec := httptest.NewRecorder()
+		serve.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google", nil))
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != tc.want {
+			t.Errorf("codes %v: %d %s, want 400 %s", tc.codes, rec.Code, got, tc.want)
+		}
+	}
+}

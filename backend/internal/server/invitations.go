@@ -29,7 +29,7 @@ func (s *Server) GetEmployeeInvitation(w http.ResponseWriter, r *http.Request, c
 	}
 	info, err := staff.InvitationByCode(r.Context(), s.orgs.Pool, code, s.orgs.Now())
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	out := api.EmployeeInvitationInfo{Status: api.EmployeeInvitationInfoStatus(info.Status)}
@@ -53,9 +53,10 @@ func (s *Server) AcceptEmployeeInvitation(w http.ResponseWriter, r *http.Request
 	var refused staff.RefusedError
 	switch {
 	case errors.As(err, &refused):
-		writeJSON(w, http.StatusConflict, api.InvitationRefusal{Status: api.InvitationRefusalStatus(refused.Status)})
+		refuseInvitation(w, r, refused.Status,
+			api.InvitationRefusal{Status: api.InvitationRefusalStatus(refused.Status)})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		writeJSON(w, http.StatusOK, api.AcceptedInvitation{OrgId: orgID.Bytes, EmployeeId: employeeID.Bytes})
 	}
@@ -71,12 +72,8 @@ func (s *Server) CreateEmployeeInvitation(w http.ResponseWriter, r *http.Request
 	inv, err := staff.CreateInvitation(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
 		s.invitationTTL(), s.orgs.Now())
 	switch {
-	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld):
-		writeJSON(w, http.StatusForbidden, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, staff.ErrAlreadyLinked):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		writeJSON(w, http.StatusCreated, api.EmployeeInvitation{Id: inv.ID.Bytes, Code: inv.Code,
 			Link: s.orgs.PublicURL + "/invite/" + inv.Code, ExpiresAt: inv.ExpiresAt})
@@ -93,10 +90,8 @@ func (s *Server) RevokeEmployeeInvitation(w http.ResponseWriter, r *http.Request
 	err := staff.RevokeInvitation(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
 		pgtype.UUID{Bytes: invitationID, Valid: true}, s.orgs.Now())
 	switch {
-	case errors.Is(err, staff.ErrNotRevocable):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -112,10 +107,8 @@ func (s *Server) UnlinkEmployeeUser(w http.ResponseWriter, r *http.Request, orgI
 	err := staff.UnlinkUser(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
 		s.orgs.Now())
 	switch {
-	case errors.Is(err, staff.ErrNotLinked), errors.Is(err, staff.ErrLastOwnerUser):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

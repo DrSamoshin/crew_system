@@ -96,13 +96,14 @@ func (s *Server) SignInCallbackForm(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the form could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the form could not be read")
 		return
 	}
 	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
 	// With codes the callback itself redirects a sign-in it cannot complete: an empty state is not
 	// valid, and an empty code is one the provider does not confirm.
 	if (code == "" || state == "") && !apierror.On(r.Context()) {
+		// Only without codes: with them the callback redirects an incomplete sign-in itself.
 		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the sign-in could not be completed"})
 		return
 	}

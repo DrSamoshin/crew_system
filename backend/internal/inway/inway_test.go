@@ -68,3 +68,34 @@ func TestAbsencesAreNamedByTheirDaysOnly(t *testing.T) {
 		t.Errorf("error %q, want %q", err, want)
 	}
 }
+
+func TestTheParamsNameWhatIsInTheWay(t *testing.T) {
+	var rows []db.AssignmentsInTheWayRow
+	for d := 1; d <= 7; d++ {
+		rows = append(rows, row(d))
+	}
+	var e *Error
+	if !errors.As(Refuse(errChange, rows), &e) {
+		t.Fatal("Refuse does not answer an *Error")
+	}
+	params := e.Params()
+	shifts, _ := params["shifts"].([]Shift)
+	if len(shifts) != 5 || shifts[0] != (Shift{Point: "P1", Date: "2026-12-01", From: "08:00", To: "12:00"}) ||
+		params["more"] != 2 || params["absences"] != nil {
+		t.Errorf("params %+v, want five shifts in the point's time and 2 more", params)
+	}
+
+	first := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	err := Absence(errChange, first, first.AddDate(0, 0, 2))
+	if !errors.Is(err, errChange) || err.Error() != "the change is refused: absence 2026-12-14–2026-12-16" {
+		t.Errorf("Absence = %v", err)
+	}
+	if !errors.As(err, &e) {
+		t.Fatal("Absence does not answer an *Error")
+	}
+	params = e.Params()
+	if absences, _ := params["absences"].([]Days); len(absences) != 1 ||
+		absences[0] != (Days{First: "2026-12-14", Last: "2026-12-16"}) || params["more"] != nil {
+		t.Errorf("params %+v, want the one absence", params)
+	}
+}

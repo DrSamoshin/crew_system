@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
@@ -35,16 +34,7 @@ func (s *Server) shiftsSubject(w http.ResponseWriter, r *http.Request, orgID api
 }
 
 func shiftFailed(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, shifts.ErrTime), errors.Is(err, shifts.ErrRole), errors.Is(err, shifts.ErrRecord),
-		errors.Is(err, shifts.ErrMonday):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, shifts.ErrClosed), errors.Is(err, shifts.ErrOverlap), errors.Is(err, shifts.ErrSalaryHours),
-		errors.Is(err, shifts.ErrStarted), errors.Is(err, shifts.ErrNotYet), errors.Is(err, shifts.ErrAbsence):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
-	default:
-		fail(w, r, err)
-	}
+	failed(w, r, err)
 }
 
 // AssignShift puts an employee on a point's day.
@@ -56,7 +46,7 @@ func (s *Server) AssignShift(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	var body api.NewShiftAssignment
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	req := shifts.Request{EmployeeID: pgtype.UUID{Bytes: body.EmployeeId, Valid: true}}
@@ -70,7 +60,7 @@ func (s *Server) AssignShift(w http.ResponseWriter, r *http.Request, orgID api.O
 		req.To = *body.To
 	}
 	if (req.From == "") != (req.To == "") {
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: shifts.ErrTime.Error()})
+		failed(w, r, shifts.ErrTime)
 		return
 	}
 	a, err := shifts.Assign(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, date.Time,
@@ -107,7 +97,7 @@ func (s *Server) RecordShiftAssignment(w http.ResponseWriter, r *http.Request, o
 	}
 	var body api.ShiftRecord
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	flag := func(b *bool) bool { return b != nil && *b }

@@ -7,7 +7,8 @@ export function Segmented<T extends string>({
   label,
   disabled = false,
 }: {
-  options: readonly { value: T; label: string }[];
+  // An option can be disabled on its own, such as a right the user does not hold.
+  options: readonly { value: T; label: string; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
@@ -27,9 +28,9 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
-            disabled={disabled}
+            disabled={disabled || option.disabled === true}
             onClick={() => onChange(option.value)}
-            className={`h-8 min-w-20 rounded-control px-3 text-small focus-visible:outline-2 focus-visible:outline-accent-default disabled:cursor-not-allowed ${
+            className={`h-8 min-w-20 rounded-control px-3 text-small focus-visible:outline-2 focus-visible:outline-accent-default disabled:cursor-not-allowed disabled:opacity-50 ${
               selected
                 ? "bg-bg-canvas font-semibold text-text-primary shadow-sm"
                 : "text-text-secondary"

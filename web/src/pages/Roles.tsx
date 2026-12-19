@@ -7,10 +7,10 @@ import { client } from "../lib/client";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 
-type Role = components["schemas"]["Role"];
-type RightsFeature = components["schemas"]["RightsFeature"];
-type Level = Role["level"];
-type Grant = "none" | "view" | "edit";
+export type Role = components["schemas"]["Role"];
+export type RightsFeature = components["schemas"]["RightsFeature"];
+export type Level = Role["level"];
+export type Grant = "none" | "view" | "edit";
 
 const input = "rounded border border-gray-300 px-2 py-1";
 const primary =
@@ -22,7 +22,7 @@ const levels: Record<Level, string> = {
 };
 
 /** The server's plain message from a refused request. */
-function refused(response: Response, error: unknown): never {
+export function refused(response: Response, error: unknown): never {
   const text =
     typeof error === "object" &&
     error !== null &&
@@ -33,11 +33,11 @@ function refused(response: Response, error: unknown): never {
   throw new Error(text);
 }
 
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
-function useRoles(orgId: string, enabled: boolean) {
+export function useRoles(orgId: string, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "roles"],
     enabled,
@@ -53,7 +53,7 @@ function useRoles(orgId: string, enabled: boolean) {
   });
 }
 
-function useCatalogue(orgId: string, enabled: boolean) {
+export function useCatalogue(orgId: string, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "rights"],
     enabled,
@@ -79,7 +79,7 @@ function pay(r: Role, money: Money): string {
 }
 
 /** A feature's grant in a set of rights: edit lists its view too. */
-function grantOf(f: RightsFeature, rights: Set<string>): Grant {
+export function grantOf(f: RightsFeature, rights: Set<string>): Grant {
   const [view, edit] = f.rights;
   if (edit !== undefined && rights.has(edit)) {
     return "edit";
@@ -88,7 +88,7 @@ function grantOf(f: RightsFeature, rights: Set<string>): Grant {
 }
 
 /** The rights of a grant: view, or view and edit. */
-function rightsOf(f: RightsFeature, g: Grant): string[] {
+export function rightsOf(f: RightsFeature, g: Grant): string[] {
   const [view, edit] = f.rights;
   if (g === "none" || view === undefined) {
     return [];

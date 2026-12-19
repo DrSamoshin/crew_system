@@ -202,7 +202,9 @@ test.each([
 
     await screen.findByRole("heading", { name: title });
     screen.getByText(body);
-    screen.getByRole("link", { name: "Go to sign-in" });
+    expect(
+      screen.getByRole("link", { name: "Go to sign-in" }).getAttribute("href"),
+    ).toBe("/sign-in");
   },
 );
 
@@ -228,11 +230,22 @@ test("a registration that fails as it is created shows that failure", async () =
   await screen.findByRole("heading", { name: "This invitation has been used" });
 });
 
-test("without design the invitation and registration pages are as before", async () => {
+test("without design the invitation page is as before", async () => {
   vi.mocked(token).mockResolvedValue(null);
-  stubGet({ [invitation]: valid, [registration]: { status: "valid" } });
+  stubGet({ [invitation]: valid });
   renderAt("/invite/K7Q2M9XW4H");
 
   await screen.findByText("Northside Coffee invites you as Anna Petrova");
   expect(screen.queryByRole("heading", { name: /Join/ })).toBeNull();
+});
+
+test("without design the registration page is as before", async () => {
+  vi.mocked(token).mockResolvedValue(null);
+  stubGet({ [registration]: { status: "valid" } });
+  renderAt("/register/VALIDCODE");
+
+  await screen.findByRole("heading", { name: "Create an organisation" });
+  expect(
+    screen.queryByRole("heading", { name: "Create your organisation" }),
+  ).toBeNull();
 });

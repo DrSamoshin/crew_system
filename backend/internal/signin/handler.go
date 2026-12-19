@@ -58,13 +58,14 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request, provider, return
 	}
 	page, ok := ReturnTo(returnTo)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "this page cannot be returned to after signing in")
+		apierror.Refuse(w, r, http.StatusBadRequest, api.ErrorCodeReturnToNotAllowed, nil,
+			"this page cannot be returned to after signing in")
 		return true
 	}
 	state, err := h.states.New(provider, page, h.now())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "sign-in: new state", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "signing in failed")
+		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "signing in failed")
 		return true
 	}
 	http.Redirect(w, r, p.AuthURL(state, h.states.Verifier(state), h.states.Nonce(state)),
@@ -87,20 +88,20 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	if err != nil {
 		// page is the one the sign-in started from when the state is only too old, and empty when
 		// the state cannot be trusted.
-		failed(w, r, page, http.StatusBadRequest, api.SignInExpired,
+		failed(w, r, page, http.StatusBadRequest, api.ErrorCodeSignInExpired,
 			"the sign-in has expired or is not valid: sign in again")
 		return true
 	}
 	if code == "" {
 		// The person cancelled at the provider, which returns no code: nothing to ask it.
-		failed(w, r, page, http.StatusBadRequest, api.SignInNotConfirmed,
+		failed(w, r, page, http.StatusBadRequest, api.ErrorCodeSignInNotConfirmed,
 			"the provider did not confirm the sign-in: sign in again")
 		return true
 	}
 	id, err := p.Identify(ctx, code, h.states.Verifier(state), h.states.Nonce(state))
 	if err != nil {
 		slog.WarnContext(ctx, "sign-in: identify", "provider", provider, "error", err)
-		failed(w, r, page, http.StatusBadRequest, api.SignInNotConfirmed,
+		failed(w, r, page, http.StatusBadRequest, api.ErrorCodeSignInNotConfirmed,
 			"the provider did not confirm the sign-in: sign in again")
 		return true
 	}
@@ -111,7 +112,7 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	session, err := SignIn(ctx, h.conn, action, "", provider, id, h.refreshTTL, h.now())
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in: record", "provider", provider, "error", err)
-		failed(w, r, page, http.StatusInternalServerError, api.SomethingWentWrong, "signing in failed")
+		failed(w, r, page, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "signing in failed")
 		return true
 	}
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, h.now())
@@ -152,20 +153,20 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	session, err := Refresh(ctx, h.conn, old, h.refreshTTL, now)
 	if errors.Is(err, ErrNoSession) {
 		ClearRefreshCookie(w)
-		apierror.Write(w, r, http.StatusUnauthorized, api.SignInAgain,
+		apierror.Write(w, r, http.StatusUnauthorized, api.ErrorCodeSignInAgain,
 			"the session has ended: sign in again")
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "refresh", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong,
+		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong,
 			"refreshing the session failed")
 		return
 	}
 	access, err := h.tokens.Issue(uuidString(session.UserID), now)
 	if err != nil {
 		slog.ErrorContext(ctx, "refresh: issue the access token", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong,
+		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong,
 			"refreshing the session failed")
 		return
 	}
@@ -189,7 +190,7 @@ func (h *Handler) SignOut(w http.ResponseWriter, r *http.Request, action string)
 		err := SignOut(ctx, h.conn, action, c.Value, h.now())
 		if err != nil && !errors.Is(err, ErrNoSession) {
 			slog.ErrorContext(ctx, "sign out", "error", err)
-			apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong,
+			apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong,
 				"signing out failed")
 			return
 		}
@@ -223,7 +224,7 @@ func SetRefreshCookie(w http.ResponseWriter, token string, expires, now time.Tim
 	})
 }
 
-// writeError answers the ErrorText schema of the contract: the refusals that have no code yet.
+// writeError answers a failed callback without codes, as before: the ErrorText schema with the text.
 func writeError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

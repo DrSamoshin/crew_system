@@ -60,7 +60,7 @@ func (s *Server) subject(w http.ResponseWriter, r *http.Request, orgID pgtype.UU
 		}
 	}
 	if !userID.Valid {
-		apierror.Write(w, r, http.StatusUnauthorized, api.SignInAgain, "sign in again")
+		apierror.Write(w, r, http.StatusUnauthorized, api.ErrorCodeSignInAgain, "sign in again")
 		return nil
 	}
 	subject, err := access.Load(r.Context(), s.orgs.Pool, userID, orgID, now.UTC())
@@ -70,7 +70,7 @@ func (s *Server) subject(w http.ResponseWriter, r *http.Request, orgID pgtype.UU
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "load the subject", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "something went wrong")
+		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "something went wrong")
 		return nil
 	}
 	return subject
@@ -83,7 +83,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	slog.ErrorContext(r.Context(), "request failed", "error", err)
-	apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "something went wrong")
+	apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "something went wrong")
 }
 
 func (s *Server) registrationInvitation(i platform.RegistrationInvitation) api.RegistrationInvitation {
@@ -109,7 +109,7 @@ func (s *Server) ListRegistrationInvitations(w http.ResponseWriter, r *http.Requ
 	}
 	list, err := platform.ListRegistrationInvitations(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	out := make([]api.RegistrationInvitation, 0, len(list))
@@ -128,7 +128,7 @@ func (s *Server) CreateRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	i, err := platform.CreateRegistrationInvitation(r.Context(), s.orgs.Pool, subject,
 		s.orgs.RegistrationTTL, s.orgs.Now())
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, s.registrationInvitation(i))
@@ -144,10 +144,8 @@ func (s *Server) RevokeRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	id := pgtype.UUID{Bytes: invitationID, Valid: true}
 	err := platform.RevokeRegistrationInvitation(r.Context(), s.orgs.Pool, subject, id, s.orgs.Now())
 	switch {
-	case errors.Is(err, platform.ErrNotRevocable):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "this invitation is no longer valid"})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

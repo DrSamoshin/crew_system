@@ -149,11 +149,22 @@ func recorded(change *audit.Change, id pgtype.UUID, startsAt, endsAt pgtype.Time
 type Overlap struct {
 	err  error
 	What string
+	// With is what is met, as the answer's parameters: the other assignment (point, date, from,
+	// to) or the salary hours (role, date, from, to).
+	With map[string]string
 }
 
 func (o *Overlap) Error() string { return o.err.Error() + ": " + o.What }
 
 func (o *Overlap) Unwrap() error { return o.err }
+
+// Params are the overlap's parameters for the answer with a code: what the time meets.
+func (o *Overlap) Params() map[string]any {
+	if errors.Is(o.err, ErrSalaryHours) {
+		return map[string]any{"salary_hours": o.With}
+	}
+	return map[string]any{"shift": o.With}
+}
 
 // clash refuses a time that meets another assignment of the employee, at any point of the
 // organisation and around midnight included, missed ones counted, naming it; or the hours of
@@ -170,9 +181,10 @@ func clash(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day, star
 		if err != nil {
 			return fmt.Errorf("shifts: the other point's timezone: %w", err)
 		}
-		return &Overlap{err: ErrOverlap, What: fmt.Sprintf("%s on %s, %s–%s", other.PointName,
-			other.Date.Time.Format(time.DateOnly), other.PlannedFrom.Time.In(there).Format("15:04"),
-			other.PlannedTo.Time.In(there).Format("15:04"))}
+		with := map[string]string{"point": other.PointName, "date": other.Date.Time.Format(time.DateOnly),
+			"from": other.PlannedFrom.Time.In(there).Format("15:04"), "to": other.PlannedTo.Time.In(there).Format("15:04")}
+		return &Overlap{err: ErrOverlap, With: with, What: fmt.Sprintf("%s on %s, %s–%s", with["point"],
+			with["date"], with["from"], with["to"])}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("shifts: find an overlapping assignment: %w", err)
 	}
@@ -195,7 +207,9 @@ func clash(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day, star
 				return fmt.Errorf("shifts: the stored salary hours %s–%s: %s", r.StartsAt, r.EndsAt, err.Error())
 			}
 			if from.Before(end) && start.Before(to) {
-				return &Overlap{err: ErrSalaryHours, What: fmt.Sprintf("%s on %s, %s–%s", r.Name,
+				with := map[string]string{"role": r.Name, "date": d.Format(time.DateOnly),
+					"from": r.StartsAt, "to": r.EndsAt}
+				return &Overlap{err: ErrSalaryHours, With: with, What: fmt.Sprintf("%s on %s, %s–%s", r.Name,
 					d.Format(time.DateOnly), r.StartsAt, r.EndsAt)}
 			}
 		}
@@ -213,7 +227,7 @@ func absent(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day time
 	if err != nil {
 		return fmt.Errorf("shifts: find an absence on the day: %w", err)
 	}
-	return fmt.Errorf("%w: %s", ErrAbsence, inway.Absence(a.StartsOn.Time, a.EndsOn.Time))
+	return inway.Absence(ErrAbsence, a.StartsOn.Time, a.EndsOn.Time)
 }
 
 func overlap(err error) bool {

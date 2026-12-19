@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -81,18 +80,14 @@ func (s *Server) ListEmployees(w http.ResponseWriter, r *http.Request, orgID api
 func readEmployeeName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	var body api.EmployeeName
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return "", false
 	}
 	return body.Name, true
 }
 
 func employeeFailed(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, staff.ErrName) {
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
-		return
-	}
-	fail(w, r, err)
+	failed(w, r, err)
 }
 
 // CreateEmployee creates an employee with only a name.
@@ -141,7 +136,7 @@ func (s *Server) GiveEmployeeRole(w http.ResponseWriter, r *http.Request, orgID 
 	}
 	var body api.NewEmployeeRole
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	a := staff.Assignment{RoleID: pgtype.UUID{Bytes: body.RoleId, Valid: true}, StartsOn: body.StartsOn.Time,
@@ -181,25 +176,12 @@ func roleToAPI(r staff.Role) api.EmployeeRole {
 
 // assignmentFailed answers an error of giving, changing or ending a role.
 func assignmentFailed(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, staff.ErrPoints), errors.Is(err, staff.ErrPay), errors.Is(err, staff.ErrSchedule),
-		errors.Is(err, staff.ErrChangeDate), errors.Is(err, staff.ErrEndDate), errors.Is(err, staff.ErrNothingChanged):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, staff.ErrPayBoth):
-		writeJSON(w, http.StatusUnprocessableEntity, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld), errors.Is(err, staff.ErrPayRight):
-		writeJSON(w, http.StatusForbidden, api.ErrorText{Error: err.Error()})
-	case errors.Is(err, staff.ErrArchived), errors.Is(err, staff.ErrOverlap), errors.Is(err, staff.ErrLastOwner),
-		errors.Is(err, staff.ErrScheduled), errors.Is(err, staff.ErrChangeScheduled), errors.Is(err, staff.ErrAbsences):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
-	default:
-		fail(w, r, err)
-	}
+	failed(w, r, err)
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, body any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return false
 	}
 	return true

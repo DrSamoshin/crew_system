@@ -161,7 +161,8 @@ paths:
         "204":
           description: Renamed
         "400":
-          description: The name is empty or longer than 100 characters
+          description: >-
+            The name is empty or longer than 100 characters. Codes: `organisation_name`
           content:
             application/json:
               schema:
@@ -207,7 +208,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/VacationNorm"
         "400":
-          description: A day in the past, or days outside 0 to 32767
+          description: >-
+            A day in the past, or days outside 0 to 32767. Codes: `norm_days`, `norm_in_past`
           content:
             application/json:
               schema:
@@ -225,7 +227,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: A norm from today already exists; it is in force and is not replaced
+          description: >-
+            A norm from today already exists; it is in force and is not replaced. Codes: `norm_exists`
           content:
             application/json:
               schema:
@@ -266,7 +269,7 @@ paths:
           description: >-
             A name of 1 to 200 characters is missing, the end is not after the
             start, or a participant holds no valid role in the organisation on
-            the day the event starts (the UTC day)
+            the day the event starts (the UTC day). Codes: `event_name`, `event_times`, `participant_no_role`
           content:
             application/json:
               schema:
@@ -315,7 +318,7 @@ paths:
           description: >-
             A name of 1 to 200 characters is missing, the end is not after the
             start, or a participant holds no valid role in the organisation on
-            the day the event starts (the UTC day)
+            the day the event starts (the UTC day). Codes: `event_name`, `event_times`, `participant_no_role`
           content:
             application/json:
               schema:
@@ -424,7 +427,7 @@ paths:
           description: >-
             A name of 1 to 100 characters is missing, the timezone is not an
             IANA one, the opening date is missing, or the hours are missing or
-            malformed
+            malformed. Codes: `point_name`, `timezone`, `point_hours`, `opening_date_missing`
           content:
             application/json:
               schema:
@@ -442,7 +445,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: Another point of the organisation has the name
+          description: >-
+            Another point of the organisation has the name. Codes: `point_name_taken`
           content:
             application/json:
               schema:
@@ -487,7 +491,7 @@ paths:
         "400":
           description: >-
             The request could not be read, the kind is unknown, or the last day
-            is before the first
+            is before the first. Codes: `absence_kind`, `absence_dates`
           content:
             application/json:
               schema:
@@ -510,7 +514,7 @@ paths:
           description: >-
             The employee holds no valid role on some day of it, it overlaps
             another absence of theirs, or scheduled assignments of theirs lie on
-            its days and were not cleared; the error says which
+            its days and were not cleared; the error says which. Codes: `absence_no_role`, `absence_overlap`, `shifts_in_the_way`
           content:
             application/json:
               schema:
@@ -564,7 +568,7 @@ paths:
         "400":
           description: >-
             The request could not be read (a day missing or malformed), the
-            kind is unknown, or the last day is before the first
+            kind is unknown, or the last day is before the first. Codes: `absence_kind`, `absence_dates`
           content:
             application/json:
               schema:
@@ -618,7 +622,7 @@ paths:
         "400":
           description: >-
             The request could not be read, the kind is unknown, or the last day
-            is before the first
+            is before the first. Codes: `absence_kind`, `absence_dates`
           content:
             application/json:
               schema:
@@ -641,7 +645,7 @@ paths:
           description: >-
             The employee holds no valid role on some day of it, it overlaps
             another absence of theirs, or scheduled assignments of theirs lie on
-            its days and were not cleared; the error says which
+            its days and were not cleared; the error says which. Codes: `absence_no_role`, `absence_overlap`, `shifts_in_the_way`
           content:
             application/json:
               schema:
@@ -709,7 +713,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Absence"
         "400":
-          description: The request could not be read, or the amount is malformed
+          description: >-
+            The request could not be read, or the amount is malformed. Codes: `absence_amount`
           content:
             application/json:
               schema:
@@ -729,7 +734,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The absence is an unpaid vacation, whose amount is always zero
+          description: >-
+            The absence is an unpaid vacation, whose amount is always zero. Codes: `unpaid_amount`
           content:
             application/json:
               schema:
@@ -766,7 +772,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmployeeCalendar"
         "400":
-          description: The month is not YYYY-MM
+          description: >-
+            The month is not YYYY-MM. Codes: `month_format`
           content:
             application/json:
               schema:
@@ -807,7 +814,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmployeeCalendar"
         "400":
-          description: The month is not YYYY-MM
+          description: >-
+            The month is not YYYY-MM. Codes: `month_format`
           content:
             application/json:
               schema:
@@ -908,7 +916,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/VacationBalance"
         "400":
-          description: The days are not a positive number
+          description: >-
+            The days are not a positive number. Codes: `vacation_days`
           content:
             application/json:
               schema:
@@ -962,7 +971,7 @@ paths:
           description: >-
             A name of 1 to 100 characters is missing, the timezone is not an
             IANA one, or the opening date is missing, in the past, or not
-            before the closing date
+            before the closing date. Codes: `point_name`, `timezone`, `opening_date_missing`, `day_in_past`, `closes_before_opening`
           content:
             application/json:
               schema:
@@ -984,7 +993,7 @@ paths:
         "409":
           description: >-
             Another point has the name, or the timezone or opening date changes
-            after the point has opened
+            after the point has opened. Codes: `point_name_taken`, `point_opened`
           content:
             application/json:
               schema:
@@ -1056,7 +1065,7 @@ paths:
         "400":
           description: >-
             A day in the past or before the point opens, or the hours are
-            missing or malformed
+            missing or malformed. Codes: `point_hours`, `day_in_past`, `hours_before_opening`, `hours_start_missing`
           content:
             application/json:
               schema:
@@ -1076,7 +1085,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: A row from today already exists; it is in force and is not replaced
+          description: >-
+            A row from today already exists; it is in force and is not replaced. Codes: `hours_exist`
           content:
             application/json:
               schema:
@@ -1112,7 +1122,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Point"
         "400":
-          description: The closing date is missing, in the past, or not after the opening date
+          description: >-
+            The closing date is missing, in the past, or not after the opening date. Codes: `closing_date_missing`, `day_in_past`, `closes_before_opening`
           content:
             application/json:
               schema:
@@ -1134,7 +1145,7 @@ paths:
         "409":
           description: >-
             The point is already closed (it does not reopen), or shifts lie on
-            or after the closing date; the error names them
+            or after the closing date; the error names them. Codes: `point_already_closed`, `shifts_after_closing`
           content:
             application/json:
               schema:
@@ -1225,7 +1236,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Employee"
         "400":
-          description: The name is empty or longer than 100 characters
+          description: >-
+            The name is empty or longer than 100 characters. Codes: `employee_name`
           content:
             application/json:
               schema:
@@ -1310,7 +1322,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Employee"
         "400":
-          description: The name is empty or longer than 100 characters
+          description: >-
+            The name is empty or longer than 100 characters. Codes: `employee_name`
           content:
             application/json:
               schema:
@@ -1370,7 +1383,7 @@ paths:
             The request could not be read; points missing for a point role,
             given for an org role, or not of the organisation; a pay is
             malformed; or the schedule is missing for a salary, given without
-            one, or malformed
+            one, or malformed. Codes: `role_points`, `pay_amount`, `salary_schedule`
           content:
             application/json:
               schema:
@@ -1383,7 +1396,7 @@ paths:
           description: >-
             The employee is the giver's own, the giver does not hold staff.edit
             and every right of the role in the scope (every listed point for a
-            point role), or different pay without payroll.edit
+            point role), or different pay without payroll.edit. Codes: `own_employee`, `give_rights_not_held`, `pay_right`
           content:
             application/json:
               schema:
@@ -1402,7 +1415,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The role is archived, or the employee already holds it in an overlapping period
+          description: >-
+            The role is archived, or the employee already holds it in an overlapping period. Codes: `role_archived`, `role_overlap`
           content:
             application/json:
               schema:
@@ -1412,7 +1426,7 @@ paths:
         "422":
           description: >-
             The pay given has both a salary and an hourly rate: an employee's
-            role is paid one way
+            role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -1458,7 +1472,7 @@ paths:
           description: >-
             The request could not be read, nothing is changed, the day is outside
             the row's period or on its first day, or points, pay or schedule
-            break the rules of giving a role
+            break the rules of giving a role. Codes: `change_date`, `nothing_changed`, `role_points`, `pay_amount`, `salary_schedule`
           content:
             application/json:
               schema:
@@ -1471,7 +1485,7 @@ paths:
           description: >-
             The employee is the writer's own, the writer does not hold
             staff.edit and every right of the role in the scope, or pay changes
-            without payroll.edit
+            without payroll.edit. Codes: `own_employee`, `give_rights_not_held`, `pay_right`
           content:
             application/json:
               schema:
@@ -1492,7 +1506,7 @@ paths:
         "409":
           description: >-
             After the change a later assignment would lose its hourly rate or
-            its point, or meet the new salary hours; the error names them
+            its point, or meet the new salary hours; the error names them. Codes: `shifts_after_change`, `role_overlap`
           content:
             application/json:
               schema:
@@ -1502,7 +1516,7 @@ paths:
         "422":
           description: >-
             The pay given has both a salary and an hourly rate: an employee's
-            role is paid one way
+            role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -1541,7 +1555,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmployeeRole"
         "400":
-          description: The request could not be read, or the day is before the role starts
+          description: >-
+            The request could not be read, or the day is before the role starts. Codes: `end_date`
           content:
             application/json:
               schema:
@@ -1553,7 +1568,7 @@ paths:
         "403":
           description: >-
             The employee is the writer's own, or the writer does not hold
-            staff.edit and every right of the role in its scope
+            staff.edit and every right of the role in its scope. Codes: `own_employee`, `give_rights_not_held`
           content:
             application/json:
               schema:
@@ -1576,7 +1591,7 @@ paths:
             The new end overlaps a later row of the same role, assignments of
             the role lie after it, absences of the employee would lie on days
             with no valid role (the error names them), or no employee with a
-            linked user would hold Owner
+            linked user would hold Owner. Codes: `role_overlap`, `last_owner`, `shifts_after_end`, `absences_after_end`
           content:
             application/json:
               schema:
@@ -1612,7 +1627,8 @@ paths:
         "204":
           description: Dismissed
         "400":
-          description: The request could not be read
+          description: >-
+            The request could not be read
           content:
             application/json:
               schema:
@@ -1624,7 +1640,7 @@ paths:
         "403":
           description: >-
             The employee is the writer's own, or the writer does not hold
-            staff.edit and every right of a role in its scope
+            staff.edit and every right of a role in its scope. Codes: `own_employee`, `give_rights_not_held`
           content:
             application/json:
               schema:
@@ -1644,7 +1660,7 @@ paths:
         "409":
           description: >-
             Assignments or absences of the employee lie after the day (the error
-            names them), or no employee with a linked user would hold Owner
+            names them), or no employee with a linked user would hold Owner. Codes: `role_overlap`, `last_owner`, `shifts_after_end`, `absences_after_end`
           content:
             application/json:
               schema:
@@ -1720,7 +1736,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/PointWeek"
         "400":
-          description: The week does not start on a Monday
+          description: >-
+            The week does not start on a Monday. Codes: `week_monday`
           content:
             application/json:
               schema:
@@ -1785,7 +1802,7 @@ paths:
             The request could not be read, a time is malformed or missing on a
             day with no hours in force for that weekday, or the employee holds no role valid on the
             day with an hourly rate at the point (or several, and none is
-            chosen)
+            chosen). Codes: `shift_time`, `shift_role`
           content:
             application/json:
               schema:
@@ -1809,7 +1826,7 @@ paths:
             The point is closed that day, the employee is absent that day, or
             the time meets another assignment of the employee at any point
             (missed ones counted) or the hours of their salary schedule; the
-            error names which
+            error names which. Codes: `point_closed_that_day`, `shift_overlap`, `salary_hours`, `employee_absent`
           content:
             application/json:
               schema:
@@ -1860,7 +1877,7 @@ paths:
           description: >-
             The request could not be read; a missed assignment with times or
             marks; an end not after the start; late without a later actual
-            start, or left early without an earlier actual end
+            start, or left early without an earlier actual end. Codes: `shift_record`
           content:
             application/json:
               schema:
@@ -1882,7 +1899,7 @@ paths:
         "409":
           description: >-
             The shift's day has not come yet in the point's timezone, or the
-            assignment would be scheduled on a day of the employee's absence
+            assignment would be scheduled on a day of the employee's absence. Codes: `shift_not_yet`, `employee_absent`
           content:
             application/json:
               schema:
@@ -1927,7 +1944,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The assignment has started
+          description: >-
+            The assignment has started. Codes: `shift_started`
           content:
             application/json:
               schema:
@@ -1964,7 +1982,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/OrgPayroll"
         "400":
-          description: The month is not YYYY-MM
+          description: >-
+            The month is not YYYY-MM. Codes: `month_format`
           content:
             application/json:
               schema:
@@ -2014,7 +2033,8 @@ paths:
               schema:
                 type: string
         "400":
-          description: The month is not YYYY-MM
+          description: >-
+            The month is not YYYY-MM. Codes: `month_format`
           content:
             application/json:
               schema:
@@ -2062,7 +2082,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmployeePayroll"
         "400":
-          description: The month is not YYYY-MM
+          description: >-
+            The month is not YYYY-MM. Codes: `month_format`
           content:
             application/json:
               schema:
@@ -2104,7 +2125,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmployeePayroll"
         "400":
-          description: The month is not YYYY-MM
+          description: >-
+            The month is not YYYY-MM. Codes: `month_format`
           content:
             application/json:
               schema:
@@ -2187,7 +2209,7 @@ paths:
         "400":
           description: >-
             A name of 1 to 100 characters is missing, the level is not org or
-            point, a right is unknown or above the level, or a pay is malformed
+            point, a right is unknown or above the level, or a pay is malformed. Codes: `role_name`, `role_level`, `role_right`, `pay_amount`
           content:
             application/json:
               schema:
@@ -2197,7 +2219,8 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: The author does not hold every right of the role
+          description: >-
+            The author does not hold every right of the role. Codes: `role_rights_not_held`
           content:
             application/json:
               schema:
@@ -2213,7 +2236,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: A role of that level already has the name
+          description: >-
+            A role of that level already has the name. Codes: `role_name_taken`
           content:
             application/json:
               schema:
@@ -2223,7 +2247,7 @@ paths:
         "422":
           description: >-
             Both a default salary and a default hourly rate are given: a role is
-            paid one way
+            paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -2293,7 +2317,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Role"
         "400":
-          description: As for creating
+          description: >-
+            As for creating. Codes: `role_name`, `role_level`, `role_right`, `pay_amount`
           content:
             application/json:
               schema:
@@ -2303,7 +2328,8 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: The author does not hold every right of the role
+          description: >-
+            The author does not hold every right of the role. Codes: `role_rights_not_held`
           content:
             application/json:
               schema:
@@ -2321,7 +2347,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: A role of that level already has the name, or Owner's rights would change
+          description: >-
+            A role of that level already has the name, or Owner's rights would change. Codes: `role_name_taken`, `owner_rights`
           content:
             application/json:
               schema:
@@ -2331,7 +2358,7 @@ paths:
         "422":
           description: >-
             Both a default salary and a default hourly rate are given: a role is
-            paid one way
+            paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -2374,7 +2401,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The role is Owner, or already archived
+          description: >-
+            The role is Owner, or already archived. Codes: `owner_not_archived`, `role_already_archived`
           content:
             application/json:
               schema:
@@ -2445,7 +2473,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: Already deactivated
+          description: >-
+            Already deactivated. Codes: `organisation_already_so`
           content:
             application/json:
               schema:
@@ -2477,7 +2506,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: Already active
+          description: >-
+            Already active. Codes: `organisation_already_so`
           content:
             application/json:
               schema:
@@ -2554,7 +2584,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: Already an administrator
+          description: >-
+            Already an administrator. Codes: `already_administrator`
           content:
             application/json:
               schema:
@@ -2590,7 +2621,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: Oneself, or the last administrator
+          description: >-
+            Oneself, or the last administrator. Codes: `remove_self`, `last_administrator`
           content:
             application/json:
               schema:
@@ -2713,7 +2745,8 @@ paths:
                 items:
                   $ref: "#/components/schemas/AuditRecord"
         "400":
-          description: A filter could not be read
+          description: >-
+            A filter could not be read. Codes: `audit_limit`
           content:
             application/json:
               schema:
@@ -2790,11 +2823,14 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: Why the invitation cannot be accepted
+          description: >-
+            Why the invitation cannot be accepted. Codes: `invitation_used`, `invitation_expired`, `invitation_revoked`, `invitation_deactivated`, `invitation_linked`, `invitation_other_employee`
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InvitationRefusal"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/InvitationRefusal"
         default:
           $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/invitations:
@@ -2821,7 +2857,8 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: The employee is the creator's own, or the creator does not hold every right of their roles
+          description: >-
+            The employee is the creator's own, or the creator does not hold every right of their roles. Codes: `own_employee`, `give_rights_not_held`
           content:
             application/json:
               schema:
@@ -2839,7 +2876,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The employee already has a user
+          description: >-
+            The employee already has a user. Codes: `employee_already_linked`
           content:
             application/json:
               schema:
@@ -2880,7 +2918,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The invitation is used, expired or already revoked
+          description: >-
+            The invitation is used, expired or already revoked. Codes: `invitation_not_revocable`
           content:
             application/json:
               schema:
@@ -2919,7 +2958,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The employee has no user, or is the last owner with one
+          description: >-
+            The employee has no user, or is the last owner with one. Codes: `employee_not_linked`, `last_owner_user`
           content:
             application/json:
               schema:
@@ -2980,7 +3020,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/OrganisationRef"
         "400":
-          description: The name is empty or longer than 100 characters
+          description: >-
+            The name is empty or longer than 100 characters. Codes: `organisation_name`
           content:
             application/json:
               schema:
@@ -2998,11 +3039,14 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The invitation is expired, used or revoked
+          description: >-
+            The invitation is expired, used or revoked. Codes: `invitation_used`, `invitation_expired`, `invitation_revoked`
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InvitationStatus"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/InvitationStatus"
         default:
           $ref: "#/components/responses/Failure"
   /v1/platform/registration-invitations:
@@ -3088,7 +3132,8 @@ paths:
                   - $ref: "#/components/schemas/Error"
                   - $ref: "#/components/schemas/ErrorText"
         "409":
-          description: The invitation is used, expired or already revoked
+          description: >-
+            The invitation is used, expired or already revoked. Codes: `invitation_not_revocable`
           content:
             application/json:
               schema:
@@ -3220,7 +3265,8 @@ paths:
         "302":
           description: To the provider
         "400":
-          description: The page to return to is not allowed
+          description: >-
+            The page to return to is not allowed. Codes: `return_to_not_allowed`
           content:
             application/json:
               schema:
@@ -5193,7 +5239,13 @@ components:
         its code in a redirect, `?error=<code>`: sign_in_expired when the
         state has expired or is not valid, sign_in_not_confirmed when the
         provider did not confirm the sign-in, something_went_wrong when
-        recording it failed.
+        recording it failed. Every other code is a refusal, named for its
+        reason; each operation's responses name the refusals they answer, and
+        the parameters a refusal carries: `shifts` (each with point, date,
+        from and to) and `more` for the shifts in the way, `absences` (each
+        with first and last) and `more` for the absences in the way,
+        `shift` (point, date, from, to) for shift_overlap, `salary_hours`
+        (role, date, from, to) for salary_hours, `max` for audit_limit.
       enum:
         - invalid_request
         - sign_in_again
@@ -5201,6 +5253,87 @@ components:
         - something_went_wrong
         - sign_in_expired
         - sign_in_not_confirmed
+        - return_to_not_allowed
+        - role_name
+        - role_level
+        - role_right
+        - pay_amount
+        - pay_both_ways
+        - role_rights_not_held
+        - role_name_taken
+        - owner_rights
+        - owner_not_archived
+        - role_already_archived
+        - own_employee
+        - give_rights_not_held
+        - employee_already_linked
+        - invitation_not_revocable
+        - employee_not_linked
+        - last_owner
+        - last_owner_user
+        - employee_name
+        - role_points
+        - salary_schedule
+        - change_date
+        - end_date
+        - nothing_changed
+        - pay_right
+        - role_archived
+        - role_overlap
+        - shifts_after_end
+        - shifts_after_change
+        - absences_after_end
+        - vacation_days
+        - absence_kind
+        - absence_dates
+        - absence_amount
+        - absence_no_role
+        - absence_overlap
+        - shifts_in_the_way
+        - unpaid_amount
+        - week_monday
+        - shift_time
+        - shift_role
+        - shift_record
+        - point_closed_that_day
+        - shift_overlap
+        - salary_hours
+        - shift_started
+        - shift_not_yet
+        - employee_absent
+        - point_name
+        - timezone
+        - point_hours
+        - day_in_past
+        - hours_before_opening
+        - closes_before_opening
+        - point_name_taken
+        - point_opened
+        - hours_exist
+        - point_already_closed
+        - shifts_after_closing
+        - opening_date_missing
+        - hours_start_missing
+        - closing_date_missing
+        - event_name
+        - event_times
+        - participant_no_role
+        - month_format
+        - organisation_name
+        - norm_days
+        - norm_in_past
+        - norm_exists
+        - already_administrator
+        - remove_self
+        - last_administrator
+        - organisation_already_so
+        - audit_limit
+        - invitation_used
+        - invitation_expired
+        - invitation_revoked
+        - invitation_deactivated
+        - invitation_linked
+        - invitation_other_employee
     ErrorText:
       type: object
       description: >-

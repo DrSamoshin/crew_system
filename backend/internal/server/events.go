@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -35,7 +34,7 @@ func (s *Server) calendarSubject(w http.ResponseWriter, r *http.Request, orgID a
 func readEvent(w http.ResponseWriter, r *http.Request) (events.Draft, bool) {
 	var body api.EventChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return events.Draft{}, false
 	}
 	d := events.Draft{Name: body.Name, StartsAt: body.StartsAt, EndsAt: body.EndsAt,
@@ -64,12 +63,7 @@ func eventToAPI(e events.Event) api.Event {
 
 // eventFailed answers an error of saving an event.
 func eventFailed(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, events.ErrName), errors.Is(err, events.ErrTimes), errors.Is(err, events.ErrParticipant):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
-	default:
-		fail(w, r, err)
-	}
+	failed(w, r, err)
 }
 
 // CreateEvent creates an event with its participants.

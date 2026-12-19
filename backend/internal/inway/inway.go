@@ -16,16 +16,72 @@ import (
 // shown is how many assignments are named at most; the rest are counted.
 const shown = 5
 
+// Shift is an assignment in the way: its point, date and planned time in the point's timezone.
+type Shift struct {
+	Point string `json:"point"`
+	Date  string `json:"date"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+}
+
+// Days are an absence's first and last day, inclusive — never its kind, which is the absences
+// right's to see: a sick leave is health data.
+type Days struct {
+	First string `json:"first"`
+	Last  string `json:"last"`
+}
+
+// Error is a refusal with what stands in the way: at most five shifts or absences, and how many
+// more there are. Its text names them; errors.Is sees the reason it wraps.
+type Error struct {
+	reason   error
+	Shifts   []Shift
+	Absences []Days
+	More     int
+}
+
+func (e *Error) Error() string {
+	names := make([]string, 0, shown+1)
+	for _, s := range e.Shifts {
+		names = append(names, fmt.Sprintf("%s on %s, %s–%s", s.Point, s.Date, s.From, s.To))
+	}
+	for _, a := range e.Absences {
+		names = append(names, absence(a))
+	}
+	if e.More > 0 {
+		names = append(names, fmt.Sprintf("and %d more", e.More))
+	}
+	return fmt.Sprintf("%s: %s", e.reason, strings.Join(names, "; "))
+}
+
+func (e *Error) Unwrap() error { return e.reason }
+
+// Params are the error's parameters for the answer with a code: the shifts or the absences, and
+// how many more there are when there are more than are named.
+func (e *Error) Params() map[string]any {
+	params := map[string]any{}
+	if len(e.Shifts) > 0 {
+		params["shifts"] = e.Shifts
+	}
+	if len(e.Absences) > 0 {
+		params["absences"] = e.Absences
+	}
+	if e.More > 0 {
+		params["more"] = e.More
+	}
+	return params
+}
+
 // Refuse wraps err with the assignments in the way, each as its point, date and planned time in
 // the point's timezone: "P1 on 2026-12-14, 08:00–12:00". Nil when there are none.
 func Refuse(err error, rows []db.AssignmentsInTheWayRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	names := make([]string, 0, shown+1)
+	e := &Error{reason: err}
 	for i, r := range rows {
 		if i == shown {
-			names = append(names, fmt.Sprintf("and %d more", len(rows)-shown))
+			e.More = len(rows) - shown
 			break
 		}
 		// A point's timezone is checked when written; the name only reads it.
@@ -33,32 +89,39 @@ func Refuse(err error, rows []db.AssignmentsInTheWayRow) error {
 		if lerr != nil {
 			loc = time.UTC
 		}
-		names = append(names, fmt.Sprintf("%s on %s, %s–%s", r.PointName, r.Date.Time.Format(time.DateOnly),
-			r.PlannedFrom.Time.In(loc).Format("15:04"), r.PlannedTo.Time.In(loc).Format("15:04")))
+		e.Shifts = append(e.Shifts, Shift{Point: r.PointName, Date: r.Date.Time.Format(time.DateOnly),
+			From: r.PlannedFrom.Time.In(loc).Format("15:04"), To: r.PlannedTo.Time.In(loc).Format("15:04")})
 	}
-	return fmt.Errorf("%w: %s", err, strings.Join(names, "; "))
+	return e
 }
 
-// Absence names an absence by its days only, the first and the last inclusive: "absence
-// 2026-12-14–2026-12-16". Never by its kind, which is the absences right's to see: a sick leave is
-// health data.
-func Absence(first, last time.Time) string {
-	return fmt.Sprintf("absence %s–%s", first.Format(time.DateOnly), last.Format(time.DateOnly))
+// Absence wraps err with one absence in the way, named by its days only, the first and the last
+// inclusive: "absence 2026-12-14–2026-12-16".
+func Absence(err error, first, last time.Time) error {
+	return &Error{reason: err, Absences: []Days{days(first, last)}}
 }
 
-// RefuseAbsences wraps err with the absences in the way, each named by Absence. Nil when there are
-// none.
+// RefuseAbsences wraps err with the absences in the way, each named as Absence names one. Nil when
+// there are none.
 func RefuseAbsences(err error, rows []db.AbsencesEndingAfterRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	names := make([]string, 0, shown+1)
+	e := &Error{reason: err}
 	for i, r := range rows {
 		if i == shown {
-			names = append(names, fmt.Sprintf("and %d more", len(rows)-shown))
+			e.More = len(rows) - shown
 			break
 		}
-		names = append(names, Absence(r.StartsOn.Time, r.EndsOn.Time))
+		e.Absences = append(e.Absences, days(r.StartsOn.Time, r.EndsOn.Time))
 	}
-	return fmt.Errorf("%w: %s", err, strings.Join(names, "; "))
+	return e
+}
+
+func days(first, last time.Time) Days {
+	return Days{First: first.Format(time.DateOnly), Last: last.Format(time.DateOnly)}
+}
+
+func absence(d Days) string {
+	return fmt.Sprintf("absence %s–%s", d.First, d.Last)
 }

@@ -31,10 +31,10 @@ func TestWriteAnswersTheCodeWithCodesOn(t *testing.T) {
 		status int
 		code   api.ErrorCode
 	}{
-		{http.StatusBadRequest, api.InvalidRequest},
-		{http.StatusUnauthorized, api.SignInAgain},
-		{http.StatusNotFound, api.NotFound},
-		{http.StatusInternalServerError, api.SomethingWentWrong},
+		{http.StatusBadRequest, api.ErrorCodeInvalidRequest},
+		{http.StatusUnauthorized, api.ErrorCodeSignInAgain},
+		{http.StatusNotFound, api.ErrorCodeNotFound},
+		{http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong},
 	} {
 		rec, body := answer(t, true, func(w http.ResponseWriter, r *http.Request) {
 			Write(w, r, tc.status, tc.code, "some text")
@@ -53,7 +53,7 @@ func TestWriteAnswersTheCodeWithCodesOn(t *testing.T) {
 
 func TestWriteAnswersTextWithCodesOff(t *testing.T) {
 	rec, body := answer(t, false, func(w http.ResponseWriter, r *http.Request) {
-		Write(w, r, http.StatusNotFound, api.NotFound, "not found")
+		Write(w, r, http.StatusNotFound, api.ErrorCodeNotFound, "not found")
 	})
 	if rec.Code != http.StatusNotFound || len(body) != 1 || body["error"] != "not found" {
 		t.Errorf("%d %v, want 404 with the text", rec.Code, body)

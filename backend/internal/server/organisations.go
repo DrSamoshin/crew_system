@@ -1,7 +1,6 @@
 package server
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -23,7 +22,7 @@ func (s *Server) ListPlatformOrganisations(w http.ResponseWriter, r *http.Reques
 	}
 	list, err := platform.ListOrganisations(r.Context(), s.orgs.Pool, subject, search, s.orgs.Now().UTC())
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	out := make([]api.PlatformOrganisation, 0, len(list))
@@ -52,10 +51,8 @@ func (s *Server) setOrganisationActive(w http.ResponseWriter, r *http.Request, o
 	err := platform.SetOrganisationActive(r.Context(), s.orgs.Pool, subject,
 		pgtype.UUID{Bytes: orgID, Valid: true}, active, s.orgs.Now())
 	switch {
-	case errors.Is(err, platform.ErrNoChange):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "the organisation already is so"})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

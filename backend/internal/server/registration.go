@@ -21,7 +21,7 @@ func (s *Server) GetRegistrationInvitation(w http.ResponseWriter, r *http.Reques
 	}
 	status, err := platform.RegistrationInvitationStatus(r.Context(), s.orgs.Pool, code, s.orgs.Now())
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, api.InvitationStatus{Status: api.InvitationStatusStatus(status)})
@@ -35,7 +35,7 @@ func (s *Server) AcceptRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	}
 	var body api.NewOrganisation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	now := s.orgs.Now()
@@ -43,12 +43,11 @@ func (s *Server) AcceptRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	orgID, err := platform.AcceptRegistrationInvitation(r.Context(), s.orgs.Pool, subject.UserID, code,
 		body.Name, now)
 	switch {
-	case errors.Is(err, platform.ErrOrganisationName):
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the organisation needs a name of 1 to 100 characters"})
 	case errors.As(err, &unusable):
-		writeJSON(w, http.StatusConflict, api.InvitationStatus{Status: api.InvitationStatusStatus(unusable.Status)})
+		refuseInvitation(w, r, unusable.Status,
+			api.InvitationStatus{Status: api.InvitationStatusStatus(unusable.Status)})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		writeJSON(w, http.StatusCreated, api.OrganisationRef{Id: orgID.Bytes, Name: strings.TrimSpace(body.Name)})
 	}

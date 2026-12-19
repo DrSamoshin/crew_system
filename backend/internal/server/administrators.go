@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -55,7 +54,7 @@ func (s *Server) ListAdministrators(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := platform.ListAdministrators(r.Context(), s.orgs.Pool, subject)
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, platformUsers(list))
@@ -69,7 +68,7 @@ func (s *Server) SearchUsers(w http.ResponseWriter, r *http.Request, params api.
 	}
 	list, err := platform.SearchUsers(r.Context(), s.orgs.Pool, subject, params.Search)
 	if err != nil {
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, platformUsers(list))
@@ -83,16 +82,14 @@ func (s *Server) AppointAdministrator(w http.ResponseWriter, r *http.Request) {
 	}
 	var body api.NewAdministrator
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
+		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
 		return
 	}
 	u, err := platform.AppointAdministrator(r.Context(), s.orgs.Pool, subject,
 		pgtype.UUID{Bytes: body.UserId, Valid: true})
 	switch {
-	case errors.Is(err, platform.ErrAlreadyAdministrator):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "the user already is an administrator"})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		writeJSON(w, http.StatusCreated, platformUser(u))
 	}
@@ -107,12 +104,8 @@ func (s *Server) RemoveAdministrator(w http.ResponseWriter, r *http.Request, use
 	err := platform.RemoveAdministrator(r.Context(), s.orgs.Pool, subject,
 		pgtype.UUID{Bytes: userID, Valid: true})
 	switch {
-	case errors.Is(err, platform.ErrRemoveSelf):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "you cannot remove yourself"})
-	case errors.Is(err, platform.ErrLastAdministrator):
-		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "the last administrator cannot be removed"})
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

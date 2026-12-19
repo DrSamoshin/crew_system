@@ -1,8 +1,6 @@
 package server
 
 import (
-	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,8 +9,6 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/platform"
 )
-
-var limitError = api.ErrorText{Error: fmt.Sprintf("the limit must be 1 to %d", platform.MaxAuditLimit)}
 
 func optionalUUID(id *openapi_types.UUID) pgtype.UUID {
 	if id == nil {
@@ -62,18 +58,15 @@ func (s *Server) ListAuditRecords(w http.ResponseWriter, r *http.Request, params
 	if params.Limit != nil {
 		if *params.Limit == 0 {
 			// Zero means the default to the service; the contract allows 1 to 500.
-			writeJSON(w, http.StatusBadRequest, limitError)
+			failed(w, r, platform.ErrAuditLimit)
 			return
 		}
 		f.Limit = *params.Limit
 	}
 	list, err := platform.ListAuditRecords(r.Context(), s.orgs.Pool, subject, f)
 	switch {
-	case errors.Is(err, platform.ErrAuditLimit):
-		writeJSON(w, http.StatusBadRequest, limitError)
-		return
 	case err != nil:
-		fail(w, r, err)
+		failed(w, r, err)
 		return
 	}
 	out := make([]api.AuditRecord, 0, len(list))

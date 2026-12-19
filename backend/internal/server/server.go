@@ -127,7 +127,7 @@ func Handler(s *Server, web http.Handler) http.Handler {
 
 // notFound keeps unknown /v1 and /health paths from reaching the web, which would answer 200.
 func notFound(w http.ResponseWriter, r *http.Request) {
-	apierror.Write(w, r, http.StatusNotFound, api.NotFound, "not found")
+	apierror.Write(w, r, http.StatusNotFound, api.ErrorCodeNotFound, "not found")
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

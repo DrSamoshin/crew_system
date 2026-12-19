@@ -30,6 +30,39 @@ func (s *Server) absencesSubject(w http.ResponseWriter, r *http.Request, orgID a
 	return s.subject(w, r, pgtype.UUID{Bytes: orgID, Valid: true})
 }
 
+// WithMyVacationBalance turns on the user's own vacation balance; without it the endpoint answers
+// 404. It is given only while the my_vacation_balance flag is on, and needs the organisation
+// endpoints (WithOrgs), which authenticate the request.
+func (s *Server) WithMyVacationBalance() *Server {
+	s.myVacationBalance = true
+	return s
+}
+
+// GetMyVacationBalance reads the user's own vacation balance on a day, today by default, with no
+// right. See docs/operations/access/visibility.md#an-employee-always-sees-themselves.
+func (s *Server) GetMyVacationBalance(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	params api.GetMyVacationBalanceParams) {
+	if !s.myVacationBalance {
+		notFound(w, r)
+		return
+	}
+	subject := s.subject(w, r, pgtype.UUID{Bytes: orgID, Valid: true})
+	if subject == nil {
+		return
+	}
+	on := s.orgs.Now()
+	if params.On != nil {
+		on = params.On.Time
+	}
+	b, err := absences.MyBalance(r.Context(), s.orgs.Pool, subject, on)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.VacationBalance{On: openapi_types.Date{Time: b.On}, Accrued: b.Accrued,
+		Used: int(b.Used), Balance: b.Balance})
+}
+
 // GetVacationBalance reads an employee's vacation balance on a day, today by default.
 func (s *Server) GetVacationBalance(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
 	employeeID api.EmployeeId, params api.GetVacationBalanceParams) {

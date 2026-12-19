@@ -165,3 +165,34 @@ func TestTheBalanceNeedsAbsencesView(t *testing.T) {
 		t.Errorf("an employee of another organisation: error %v, want %v", err, access.ErrNotFound)
 	}
 }
+
+// #335: an employee reads their own balance with no right, calculated as GetBalance.
+func TestMyBalanceNeedsNoRight(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	const annaUser, outsider = "00000000-0000-0000-0000-0000000000b3", "00000000-0000-0000-0000-0000000000b4"
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + annaUser + `', 'Anna', now(), now()),
+			('` + outsider + `', 'O', now(), now())`,
+		`UPDATE employees SET user_id = '` + annaUser + `' WHERE id = '` + anna + `'`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	// Anna's roles carry no rights at all.
+	b, err := MyBalance(ctx, pool, subject(t, pool, annaUser), date("2026-07-10"))
+	if err != nil {
+		t.Fatalf("MyBalance: %v", err)
+	}
+	want, err := GetBalance(ctx, pool, subject(t, pool, viewer), uuid(t, anna), date("2026-07-10"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Accrued != 28 || b.Used != 5 || b.Balance != 23 || b.LeftAfter != nil || b != want {
+		t.Errorf("my balance on 10 July = %+v, want %+v", b, want)
+	}
+	if _, err := MyBalance(ctx, pool, subject(t, pool, outsider), date("2026-07-10")); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("a user with no employee: error %v, want %v", err, access.ErrNotFound)
+	}
+}

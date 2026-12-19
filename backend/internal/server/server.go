@@ -47,6 +47,8 @@ type Server struct {
 	payOneWay bool
 	// landing turns on the landing feature in the user's access: whether they are an owner.
 	landing bool
+	// myVacationBalance turns on the user's own vacation balance (the my_vacation_balance feature).
+	myVacationBalance bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

@@ -92,6 +92,11 @@ const Landing = false
 // success is a code with parameters. Story #350. Declared false 2026-12-19 (#351).
 const Languages = false
 
+// Currency is the currency flag: the web formats every amount with the deployment's currency, which
+// /v1/me/organisations answers from the backend's configuration. Story #376. Declared false
+// 2026-12-19 (#377).
+const Currency = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn              bool
@@ -111,6 +116,7 @@ type Flags struct {
 	MyVacationBalance   bool
 	Landing             bool
 	Languages           bool
+	Currency            bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -133,5 +139,6 @@ func Production() Flags {
 		MyVacationBalance:   MyVacationBalance,
 		Landing:             Landing,
 		Languages:           Languages,
+		Currency:            Currency,
 	}
 }

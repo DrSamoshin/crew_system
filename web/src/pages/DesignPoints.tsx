@@ -707,8 +707,14 @@ function Hours({
 
 type Shift = { point?: string; date: string; from: string; to: string };
 
-/** What a refused closing says is in the way: the shifts the server names, or its words. */
-type InTheWay = { shifts: Shift[]; more: number; text?: string };
+/**
+ * What a refused closing says is in the way: the shifts the server names (shifts_after_closing),
+ * the point already closed, or the server's words while it answers with text.
+ */
+type InTheWay =
+  | { kind: "shifts"; shifts: Shift[]; more: number }
+  | { kind: "closed" }
+  | { kind: "text"; text: string };
 
 class Refused extends Error {
   constructor(readonly inTheWay: InTheWay) {
@@ -719,21 +725,27 @@ class Refused extends Error {
 /** Reads a refusal's body: the code's shifts, or the text while the server answers with text. */
 function inTheWay(error: unknown): InTheWay {
   if (typeof error === "object" && error !== null) {
-    if ("params" in error && typeof error.params === "object" && error.params) {
-      const params = error.params as { shifts?: unknown; more?: unknown };
-      const shifts = Array.isArray(params.shifts)
-        ? (params.shifts as Shift[])
-        : [];
+    if ("code" in error && error.code === "shifts_after_closing") {
+      const params = (
+        "params" in error && error.params ? error.params : {}
+      ) as {
+        shifts?: unknown;
+        more?: unknown;
+      };
       return {
-        shifts,
+        kind: "shifts",
+        shifts: Array.isArray(params.shifts) ? (params.shifts as Shift[]) : [],
         more: typeof params.more === "number" ? params.more : 0,
       };
     }
+    if ("code" in error && error.code === "point_already_closed") {
+      return { kind: "closed" };
+    }
     if ("error" in error && typeof error.error === "string") {
-      return { shifts: [], more: 0, text: error.error };
+      return { kind: "text", text: error.error };
     }
   }
-  return { shifts: [], more: 0 };
+  return { kind: "text", text: "Something went wrong." };
 }
 
 /**
@@ -781,7 +793,8 @@ function ClosePoint({
     },
   });
   const blocked = close.error instanceof Refused ? close.error.inTheWay : null;
-  const count = blocked === null ? 0 : blocked.shifts.length + blocked.more;
+  const count =
+    blocked?.kind === "shifts" ? blocked.shifts.length + blocked.more : 0;
   return (
     <Modal
       kind="confirm"
@@ -817,7 +830,7 @@ function ClosePoint({
             close.reset();
           }}
         />
-        {blocked !== null && (
+        {blocked?.kind === "shifts" && (
           <Banner
             tone="error"
             title={
@@ -836,11 +849,18 @@ function ClosePoint({
                 {blocked.more > 0 && <li>and {blocked.more} more</li>}
               </ul>
             )}
-            {blocked.text !== undefined && <p>{blocked.text}</p>}
             <p className="text-caption">
               Remove them in the schedule or choose a later day
             </p>
           </Banner>
+        )}
+        {blocked?.kind === "closed" && (
+          <Banner tone="error">
+            This point is already closed. A closed point does not reopen.
+          </Banner>
+        )}
+        {blocked?.kind === "text" && (
+          <Banner tone="error">{blocked.text}</Banner>
         )}
         {close.isError && blocked === null && (
           <Banner tone="error">{message(close.error)}</Banner>

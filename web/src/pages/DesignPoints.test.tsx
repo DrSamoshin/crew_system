@@ -267,6 +267,20 @@ test("a refused closing names the shifts in the way and keeps Close point disabl
   expect((close as HTMLButtonElement).disabled).toBe(false);
 });
 
+test("a point closed meanwhile says so, not that shifts are in the way", async () => {
+  stub(edit);
+  stubPost(409, { code: "point_already_closed" });
+  renderAt("/orgs/o1/points/p1", design);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText(/This point is already closed/);
+  expect(within(dialog).queryByText(/shifts? (is|are) on or after/)).toBeNull();
+});
+
 test("a refused closing answered with text shows the server's words in the red block", async () => {
   stub(edit);
   stubPost(409, { error: "shifts lie on or after the closing date" });

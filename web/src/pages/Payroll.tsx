@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { type Money, useMoney } from "../lib/money";
 import { useMonth } from "./Pay";
 import { input, message, primary, refused } from "./Staff";
 
@@ -11,11 +12,11 @@ type PayrollWarning = components["schemas"]["PayrollWarning"];
 const cell = "p-2 text-right font-mono";
 const head = "p-2 text-right font-medium";
 
-function warningText(w: PayrollWarning): string {
+function warningText(w: PayrollWarning, money: Money): string {
   const days = `${w.starts_on} – ${w.ends_on}`;
   return w.kind === "sick_leave_waiting"
     ? `${w.name}: sick leave ${days} is waiting for an amount; it counts as zero.`
-    : `${w.name}: paid vacation ${days} is ${w.amount ?? "—"}, calculated ${w.calculated_amount ?? "—"}.`;
+    : `${w.name}: paid vacation ${days} is ${w.amount === undefined ? "—" : money(w.amount)}, calculated ${w.calculated_amount === undefined ? "—" : money(w.calculated_amount)}.`;
 }
 
 /** Hands the browser a file to save; a browser without object URLs gets nothing. */
@@ -70,6 +71,7 @@ export function Payroll({ parts }: { parts: boolean }) {
     },
   });
 
+  const money = useMoney();
   const data = payroll.data;
   const org = data?.totals !== undefined;
   const undistributed = data?.totals?.undistributed;
@@ -101,22 +103,28 @@ export function Payroll({ parts }: { parts: boolean }) {
             <dl className="flex flex-wrap gap-6">
               <div>
                 <dt className="text-sm text-gray-600">Payroll</dt>
-                <dd className="font-mono text-lg">{data.totals.payroll}</dd>
+                <dd className="font-mono text-lg">
+                  {money(data.totals.payroll)}
+                </dd>
               </div>
               <div>
                 <dt className="text-sm text-gray-600">Labour of the points</dt>
-                <dd className="font-mono text-lg">{data.totals.labour}</dd>
+                <dd className="font-mono text-lg">
+                  {money(data.totals.labour)}
+                </dd>
               </div>
               <div>
                 <dt className="text-sm text-gray-600">Shared costs</dt>
-                <dd className="font-mono text-lg">{data.totals.shared}</dd>
+                <dd className="font-mono text-lg">
+                  {money(data.totals.shared)}
+                </dd>
               </div>
               {kept && (
                 <div>
                   <dt className="text-sm text-gray-600">
                     Kept on the organisation, undistributed
                   </dt>
-                  <dd className="font-mono text-lg">{undistributed}</dd>
+                  <dd className="font-mono text-lg">{money(undistributed)}</dd>
                 </div>
               )}
             </dl>
@@ -154,15 +162,17 @@ export function Payroll({ parts }: { parts: boolean }) {
                       <th className="p-2 text-left font-normal" scope="row">
                         {p.name}
                       </th>
-                      <td className={cell}>{p.shifts}</td>
-                      <td className={cell}>{p.salaries}</td>
-                      <td className={cell}>{p.absences}</td>
-                      <td className={cell}>{p.labour}</td>
+                      <td className={cell}>{money(p.shifts)}</td>
+                      <td className={cell}>{money(p.salaries)}</td>
+                      <td className={cell}>{money(p.absences)}</td>
+                      <td className={cell}>{money(p.labour)}</td>
                       {org && (
                         <>
                           <td className={cell}>{p.working_days}</td>
-                          <td className={cell}>{p.share}</td>
-                          <td className={cell}>{p.after_distribution}</td>
+                          <td className={cell}>{money(p.share)}</td>
+                          <td className={cell}>
+                            {money(p.after_distribution)}
+                          </td>
                         </>
                       )}
                     </tr>
@@ -235,10 +245,10 @@ export function Payroll({ parts }: { parts: boolean }) {
                           {e.name}
                         </Link>
                       </th>
-                      <td className={cell}>{e.salaries}</td>
-                      <td className={cell}>{e.shifts}</td>
-                      <td className={cell}>{e.absences}</td>
-                      <td className={cell}>{e.total}</td>
+                      <td className={cell}>{money(e.salaries)}</td>
+                      <td className={cell}>{money(e.shifts)}</td>
+                      <td className={cell}>{money(e.absences)}</td>
+                      <td className={cell}>{money(e.total)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -251,7 +261,9 @@ export function Payroll({ parts }: { parts: boolean }) {
               <h2 className="font-semibold">Warnings</h2>
               <ul className="list-disc pl-5 text-sm">
                 {data.warnings.map((w) => (
-                  <li key={`${w.kind}/${w.absence_id}`}>{warningText(w)}</li>
+                  <li key={`${w.kind}/${w.absence_id}`}>
+                    {warningText(w, money)}
+                  </li>
                 ))}
               </ul>
             </section>

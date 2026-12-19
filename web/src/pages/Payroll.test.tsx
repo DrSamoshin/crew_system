@@ -279,3 +279,33 @@ test("without payroll_parts, an undistributed amount is not shown", async () => 
   ).toBeNull();
   expect(screen.queryByText(/No point had a working day/)).toBeNull();
 });
+
+test("with the currency feature every amount is in the deployment's currency", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": {
+      platform: false,
+      currency: "EUR",
+      organisations: [coffee],
+    },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [{ right: "org.payroll.view", via_platform_role: false }],
+      points: [],
+    },
+    "/v1/orgs/{org_id}/payroll": organisation,
+  });
+
+  renderAt("/orgs/o1/payroll?month=2026-02", { currency: true });
+
+  expect(await screen.findByText("€1,070.00")).toBeTruthy();
+  const centre = screen
+    .getByRole("rowheader", { name: "Centre" })
+    .closest("tr");
+  for (const v of ["€127.50", "28", "€450.00", "€577.50"]) {
+    expect(within(centre as HTMLElement).getByText(v)).toBeTruthy();
+  }
+  expect(
+    screen.getByText(/Vera: paid vacation .* is €50.00, calculated €45.00/),
+  ).toBeTruthy();
+});

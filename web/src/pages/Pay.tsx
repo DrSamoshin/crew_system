@@ -3,6 +3,7 @@ import { NavLink, useParams, useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { bare, type Money, useMoney } from "../lib/money";
 import { input, message, refused } from "./Staff";
 
 type EmployeePayroll = components["schemas"]["EmployeePayroll"];
@@ -26,12 +27,12 @@ export function useMonth(): [string, (month: string) => void] {
 }
 
 /** Where a line goes: one point, shared costs, or each part with its amount. */
-export function chargedTo(charges: PayCharge[]): string {
+export function chargedTo(charges: PayCharge[], money: Money = bare): string {
   const name = (c: PayCharge) => c.point_name ?? "shared costs";
   if (charges.length === 1 && charges[0] !== undefined) {
     return `→ ${name(charges[0])}`;
   }
-  return `→ ${charges.map((c) => `${name(c)} ${c.amount}`).join(", ")}`;
+  return `→ ${charges.map((c) => `${name(c)} ${money(c.amount)}`).join(", ")}`;
 }
 
 export const kinds: Record<AbsencePayLine["kind"], string> = {
@@ -41,26 +42,26 @@ export const kinds: Record<AbsencePayLine["kind"], string> = {
 };
 
 /** An absence's figure: its amount, its share of the month when it spans months. */
-function absenceFormula(a: AbsencePayLine): string {
+function absenceFormula(a: AbsencePayLine, money: Money): string {
   if (a.waiting === true) {
     return "waiting for an amount";
   }
-  const amount = a.absence_amount ?? a.amount;
+  const amount = money(a.absence_amount ?? a.amount);
   return a.days === a.of ? amount : `${amount} × ${a.days}/${a.of}`;
 }
 
 /** A vacation whose amount was changed from its calculation shows both. */
-function differs(a: AbsencePayLine): string | undefined {
+function differs(a: AbsencePayLine, money: Money): string | undefined {
   return a.calculated_amount !== undefined &&
     a.absence_amount !== undefined &&
     a.calculated_amount !== a.absence_amount
-    ? `Calculated ${a.calculated_amount}, set to ${a.absence_amount}.`
+    ? `Calculated ${money(a.calculated_amount)}, set to ${money(a.absence_amount)}.`
     : undefined;
 }
 
 /** A divided line in a point-level reader's part: only the share charged to their points. */
-function share(charges: PayCharge[]): string {
-  return `→ ${charges.map((c) => `${c.point_name ?? "shared costs"} ${c.amount}`).join(", ")}`;
+function share(charges: PayCharge[], money: Money): string {
+  return `→ ${charges.map((c) => `${c.point_name ?? "shared costs"} ${money(c.amount)}`).join(", ")}`;
 }
 
 function Line({
@@ -70,6 +71,7 @@ function Line({
   charges,
   note,
   divided = false,
+  money,
 }: {
   label: string;
   formula: string;
@@ -77,15 +79,18 @@ function Line({
   charges: PayCharge[];
   note?: string | undefined;
   divided?: boolean;
+  money: Money;
 }) {
   return (
     <li className="flex flex-col gap-0.5 border-b border-gray-200 py-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-medium">{label}</span>
-        <span className="font-mono">{amount}</span>
+        <span className="font-mono">{money(amount)}</span>
       </div>
       <div className="text-sm text-gray-600">
-        {divided ? share(charges) : `${formula} ${chargedTo(charges)}`}
+        {divided
+          ? share(charges, money)
+          : `${formula} ${chargedTo(charges, money)}`}
       </div>
       {note !== undefined && <div className="text-sm">{note}</div>}
     </li>
@@ -110,6 +115,7 @@ function Calculation({
   parts?: boolean;
   setMonth: (month: string) => void;
 }) {
+  const money = useMoney();
   const part = parts && data?.charged_elsewhere !== undefined;
   const divided = (d: boolean | undefined) => part && d === true;
   return (
@@ -136,7 +142,8 @@ function Calculation({
                 amount={l.amount}
                 charges={l.charges}
                 divided={divided(l.divided)}
-                formula={`${l.salary ?? "—"} × ${l.days}/${l.of}`}
+                formula={`${l.salary === undefined ? "—" : money(l.salary)} × ${l.days}/${l.of}`}
+                money={money}
                 label={`${l.role_name}, salary`}
               />
             ))}
@@ -152,8 +159,9 @@ function Calculation({
                   },
                 ]}
                 formula={l.parts
-                  .map((p) => `${p.hours} h × ${p.rate}`)
+                  .map((p) => `${p.hours} h × ${money(p.rate)}`)
                   .join(" + ")}
+                money={money}
                 label={`${[...new Set(l.parts.map((p) => p.role_name))].join(", ")}, shifts`}
               />
             ))}
@@ -163,9 +171,10 @@ function Calculation({
                 amount={l.amount}
                 charges={l.charges}
                 divided={divided(l.divided)}
-                formula={absenceFormula(l)}
+                formula={absenceFormula(l, money)}
                 label={`${kinds[l.kind]}, ${l.starts_on} – ${l.ends_on}`}
-                note={differs(l)}
+                money={money}
+                note={differs(l, money)}
               />
             ))}
           </ul>
@@ -173,7 +182,7 @@ function Calculation({
             0 && <p>Nothing this month.</p>}
           <div className="flex items-baseline justify-between gap-3 font-semibold">
             <span>{part ? "Total charged to your points" : "Total"}</span>
-            <span className="font-mono">{data.total}</span>
+            <span className="font-mono">{money(data.total)}</span>
           </div>
           {part && data.charged_elsewhere === true && (
             <p className="text-sm text-gray-600">

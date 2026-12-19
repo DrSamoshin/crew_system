@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { input, message, primary, refused, usePoints } from "./Staff";
 
@@ -70,13 +71,15 @@ function payEditable(
   );
 }
 
-function payText(pay: Pay | undefined): string {
+function payText(pay: Pay | undefined, money: Money): string {
   if (pay === undefined) {
     return "";
   }
   const parts = [
-    ...(pay.salary !== undefined ? [`salary ${pay.salary}`] : []),
-    ...(pay.hourly_rate !== undefined ? [`${pay.hourly_rate} an hour`] : []),
+    ...(pay.salary !== undefined ? [`salary ${money(pay.salary)}`] : []),
+    ...(pay.hourly_rate !== undefined
+      ? [`${money(pay.hourly_rate)} an hour`]
+      : []),
   ];
   return parts.length === 0 ? "no pay" : parts.join(", ");
 }
@@ -256,6 +259,7 @@ function GiveRole({
 }) {
   const changed = useStaffChange(orgId);
   const [roleId, setRoleId] = useState(card.givable_roles[0]?.id ?? "");
+  const money = useMoney();
   const role: Givable | undefined = card.givable_roles.find(
     (g) => g.id === roleId,
   );
@@ -348,7 +352,8 @@ function GiveRole({
       ) : (
         <p className="text-sm text-gray-500">
           Pay: the role's defaults
-          {role?.default_pay !== undefined && ` (${payText(role.default_pay)})`}
+          {role?.default_pay !== undefined &&
+            ` (${payText(role.default_pay, money)})`}
           .
         </p>
       )}
@@ -785,6 +790,7 @@ export function EmployeeCard() {
   const view = r.anywhere("org.staff.view") || r.anywhere("point.staff.view");
   const card = useCard(orgId, employeeId, view);
   const points = usePoints(orgId, view);
+  const money = useMoney();
   const [open, setOpen] = useState<Open>(null);
   const changed = useStaffChange(orgId);
 
@@ -886,7 +892,9 @@ export function EmployeeCard() {
                   {row.schedule.length > 0 && (
                     <span>{scheduleText(row.schedule)}</span>
                   )}
-                  {row.pay !== undefined && <span>{payText(row.pay)}</span>}
+                  {row.pay !== undefined && (
+                    <span>{payText(row.pay, money)}</span>
+                  )}
                   {edit && title !== "Past" && open === null && (
                     <div className="flex gap-3">
                       <button

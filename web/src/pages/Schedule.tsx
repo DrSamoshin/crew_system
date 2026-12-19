@@ -10,6 +10,7 @@ import {
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { bare, type Money, useMoney } from "../lib/money";
 import { browserTimezone, todayIn } from "../lib/hours";
 import { useAccess } from "../lib/queries";
 import { input, message, primary, refused } from "./Staff";
@@ -531,7 +532,11 @@ function RecordForm({
 }
 
 /** An assignment in the grid: the plan, the role, what happened, and the amount. */
-export function assignmentText(a: WeekAssignment, timezone: string): string {
+export function assignmentText(
+  a: WeekAssignment,
+  timezone: string,
+  money: Money = bare,
+): string {
   const marks: string[] = [];
   if (a.status === "missed") {
     marks.push("did not come");
@@ -551,7 +556,7 @@ export function assignmentText(a: WeekAssignment, timezone: string): string {
   return [
     `${clock(a.planned_from, timezone)}–${clock(a.planned_to, timezone)} ${a.role_name}`,
     ...marks,
-    ...(a.cost !== undefined ? [a.cost] : []),
+    ...(a.cost !== undefined ? [money(a.cost)] : []),
   ].join(" · ");
 }
 
@@ -598,6 +603,7 @@ export function Schedule() {
     setSearch(monday === thisWeek ? {} : { week: monday });
   }
 
+  const money = useMoney();
   const data = grid.data;
   const totals = data?.days.some((d) => d.total !== undefined) ?? false;
 
@@ -723,7 +729,7 @@ export function Schedule() {
                                   marked(a) ? "font-medium text-red-700" : ""
                                 }
                               >
-                                {assignmentText(a, timezone)}
+                                {assignmentText(a, timezone, money)}
                                 {edit && a.date <= today && (
                                   <>
                                     {" "}
@@ -770,7 +776,7 @@ export function Schedule() {
                   </th>
                   {data.days.map((d) => (
                     <td key={d.date} className="p-2">
-                      {d.total}
+                      {money(d.total)}
                     </td>
                   ))}
                 </tr>

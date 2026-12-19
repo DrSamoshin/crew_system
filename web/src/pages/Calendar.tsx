@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { bare, type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { AbsenceDialog } from "./AbsenceDialog";
 import { EventDialog } from "./EventDialog";
@@ -43,7 +44,7 @@ export function eventOn(e: CalendarEvent, date: string): boolean {
 }
 
 /** A shift as the calendar shows it: point, role, time on the point's clock, marks and amount. */
-export function shiftText(s: CalendarShift): string {
+export function shiftText(s: CalendarShift, money: Money = bare): string {
   const parts = [
     `${s.point_name}: ${s.role_name} ${clock(s.planned_from, s.timezone)}–${clock(s.planned_to, s.timezone)}`,
   ];
@@ -63,18 +64,18 @@ export function shiftText(s: CalendarShift): string {
     }
   }
   if (s.amount !== undefined) {
-    parts.push(s.amount);
+    parts.push(money(s.amount));
   }
   return parts.join(" · ");
 }
 
 /** An absence: its kind, and its amount or that it waits for one when amounts are shown. */
-export function absenceText(a: Absence): string {
+export function absenceText(a: Absence, money: Money = bare): string {
   const parts = [kinds[a.kind]];
   if (a.waiting === true) {
     parts.push("waiting for an amount");
   } else if (a.amount !== undefined) {
-    parts.push(a.amount);
+    parts.push(money(a.amount));
   }
   return parts.join(" · ");
 }
@@ -110,6 +111,7 @@ function Day({
   onAbsence?: ((a: Absence) => void) | undefined;
   onEvent?: ((e: CalendarEvent) => void) | undefined;
 }) {
+  const money = useMoney();
   const entries: {
     key: string;
     text: string;
@@ -120,7 +122,7 @@ function Day({
       .filter((a) => a.starts_on <= date && date <= a.ends_on)
       .map((a) => ({
         key: a.id,
-        text: absenceText(a),
+        text: absenceText(a, money),
         tone: "bg-amber-100",
         ...(onAbsence !== undefined && { open: () => onAbsence(a) }),
       })),
@@ -135,7 +137,7 @@ function Day({
       .filter((s) => s.date === date)
       .map((s) => ({
         key: s.id,
-        text: shiftText(s),
+        text: shiftText(s, money),
         tone: s.status === "missed" ? "bg-red-50" : "bg-blue-50",
       })),
     ...data.events

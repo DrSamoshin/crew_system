@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 
 type Role = components["schemas"]["Role"];
@@ -68,10 +69,11 @@ function useCatalogue(orgId: string, enabled: boolean) {
   });
 }
 
-function pay(r: Role): string {
+function pay(r: Role, money: Money): string {
   const parts = [
-    r.default_salary !== undefined && `salary ${r.default_salary}`,
-    r.default_hourly_rate !== undefined && `${r.default_hourly_rate} an hour`,
+    r.default_salary !== undefined && `salary ${money(r.default_salary)}`,
+    r.default_hourly_rate !== undefined &&
+      `${money(r.default_hourly_rate)} an hour`,
   ].filter((p): p is string => typeof p === "string");
   return parts.length === 0 ? "no default pay" : parts.join(", ");
 }
@@ -388,6 +390,7 @@ function Remove({
  */
 export function Roles() {
   const { orgId = "" } = useParams();
+  const money = useMoney();
   const access = useAccess(orgId);
   const held = new Set(access.data?.rights.map((r) => r.right) ?? []);
   const view = held.has("org.roles.view");
@@ -446,7 +449,7 @@ export function Roles() {
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="font-medium">{r.name}</span>
               <span className="text-sm text-gray-500">
-                {levels[r.level]} · {r.employees} holding now · {pay(r)}
+                {levels[r.level]} · {r.employees} holding now · {pay(r, money)}
               </span>
               {r.owner && (
                 <span className="text-xs text-gray-500">

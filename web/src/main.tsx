@@ -7,6 +7,7 @@ import "./index.css";
 import {
   ABSENCES,
   CALENDAR,
+  DESIGN,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -18,6 +19,7 @@ import {
   SIGN_IN,
   STAFF,
 } from "./lib/feature";
+import { applyDesign } from "./lib/design";
 import { installSession } from "./lib/session";
 import { routes } from "./routes";
 
@@ -28,6 +30,8 @@ const queryClient = new QueryClient();
 if (SIGN_IN) {
   installSession();
 }
+
+applyDesign(DESIGN);
 
 const router = createBrowserRouter(
   routes({

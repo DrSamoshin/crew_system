@@ -2862,7 +2862,8 @@ components:
           type: array
           description: >-
             The scheduled assignments of the employee on the absence's days,
-            by date and planned start; it cannot be saved while there are any
+            by date and planned start; it cannot be saved while there are any,
+            unless they are cleared with it
           items:
             $ref: "#/components/schemas/AbsenceInTheWay"
         calculated_amount:
@@ -2893,6 +2894,20 @@ components:
         planned_to:
           type: string
           format: date-time
+        clears:
+          type: string
+          enum: [missed, removed]
+          description: >-
+            What saving the absence with clear_assignments would do to it: an
+            assignment whose planned start has passed in its point's timezone
+            becomes missed, one not yet started is removed. Given once the
+            absence_clears_shifts feature is released.
+        may_clear:
+          type: boolean
+          description: >-
+            Whether the caller holds point.shifts.edit at its point, which
+            clearing it needs; without it the screen names the point to ask.
+            Given once the absence_clears_shifts feature is released.
     Absence:
       type: object
       required: [id, employee_id, kind, starts_on, ends_on]

@@ -2,12 +2,14 @@ package absences
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 )
 
 // Preview is what an absence would meet before it is saved: the scheduled assignments of the
@@ -48,4 +50,24 @@ func GetPreview(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID
 		return Preview{}, err
 	}
 	return out, nil
+}
+
+// Outcome is what saving the absence with clearing would do to an assignment in its way, and
+// whether the subject may clear it. See docs/web/calendar.md#adding-an-absence.
+type Outcome struct {
+	// Clears is missed for an assignment already started and deleted for one not yet started.
+	Clears shifts.Cleared
+	// MayClear says whether the subject holds point.shifts.edit at the assignment's point.
+	MayClear bool
+}
+
+// Outcomes says, for each assignment in an absence's way, what clearing would do to it at now and
+// whether the subject may clear it. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
+func Outcomes(s *access.Subject, rows []db.AssignmentsInTheWayRow, now time.Time) []Outcome {
+	out := make([]Outcome, 0, len(rows))
+	for _, r := range rows {
+		_, denied := s.Can(access.PointShiftsEdit, access.PointResource{ID: r.PointID, OrgID: s.OrgID})
+		out = append(out, Outcome{Clears: shifts.ClearFor(r.PlannedFrom.Time, now), MayClear: denied == nil})
+	}
+	return out
 }

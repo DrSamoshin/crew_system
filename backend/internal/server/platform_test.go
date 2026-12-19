@@ -102,7 +102,7 @@ func TestRegistrationInvitationsOverHTTP(t *testing.T) {
 
 func TestMyEndpointsAnswer404WhileOff(t *testing.T) {
 	h := Handler(New(pinger{}, "abc"), web)
-	for _, target := range []string{"/v1/me/organisations",
+	for _, target := range []string{"/v1/me", "/v1/me/organisations",
 		"/v1/orgs/00000000-0000-0000-0000-000000000001/me/access"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
@@ -237,5 +237,48 @@ func TestRegistrationOverHTTP(t *testing.T) {
 	var org api.OrganisationRef
 	if err := json.NewDecoder(rec.Body).Decode(&org); err != nil || rec.Code != http.StatusCreated || org.Name != "Coffee" {
 		t.Errorf("accept: %d %+v %v", rec.Code, org, err)
+	}
+}
+
+func TestMeOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const userID = "00000000-0000-0000-0000-0000000000b7"
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, display_name, created_at, updated_at)
+		VALUES ('`+userID+`', 'Tomas Paulauskas', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(userID, time.Now())
+	get := func(h http.Handler, bearer string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+		if bearer != "" {
+			r.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	if rec := get(off, bearer); rec.Code != http.StatusNotFound {
+		t.Errorf("while the me feature is off: %d, want 404", rec.Code)
+	}
+
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithMe(), web)
+	rec := get(on, bearer)
+	var me map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&me); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me: %d %v", rec.Code, err)
+	}
+	// The user's id and name, and nothing about any organisation.
+	if len(me) != 2 || me["id"] != userID || me["display_name"] != "Tomas Paulauskas" {
+		t.Errorf("GET /v1/me = %v, want the id and the display name only", me)
+	}
+	if rec := get(on, ""); rec.Code != http.StatusUnauthorized {
+		t.Errorf("without a token: %d, want 401", rec.Code)
+	}
+	if rec := get(on, "not-a-token"); rec.Code != http.StatusUnauthorized {
+		t.Errorf("with a bad token: %d, want 401", rec.Code)
 	}
 }

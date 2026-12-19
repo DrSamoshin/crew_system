@@ -2,15 +2,49 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"slices"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
+
+// WithMe turns on GET /v1/me (the me feature); without it the endpoint answers 404. It needs the
+// organisation endpoints (WithOrgs), which authenticate the request.
+func (s *Server) WithMe() *Server {
+	s.me = true
+	return s
+}
+
+// GetMe answers who is signed in: the user's id and display name, nothing about any organisation.
+// See docs/operations/access/users.md#users.
+func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
+	if !s.me {
+		notFound(w, r)
+		return
+	}
+	subject := s.subject(w, r, pgtype.UUID{})
+	if subject == nil {
+		return
+	}
+	name, err := db.New(s.orgs.Pool).UserDisplayName(r.Context(), subject.UserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusUnauthorized, api.Error{Error: "sign in again"})
+		return
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.Me{Id: subject.UserID.Bytes, DisplayName: name})
+}
 
 // WithCurrency turns on the currency feature: the user's organisations answer the deployment's
 // currency, an ISO 4217 code from the configuration. It is given only while the currency flag is on.

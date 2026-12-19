@@ -92,6 +92,9 @@ func run() error {
 			}
 			if flags.Absences {
 				api.WithAbsences()
+				if flags.AbsenceClearsShifts {
+					api.WithAbsenceClearsShifts()
+				}
 			}
 			if flags.Calendar {
 				api.WithCalendar()

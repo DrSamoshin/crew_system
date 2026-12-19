@@ -49,6 +49,9 @@ type Server struct {
 	landing bool
 	// myVacationBalance turns on the user's own vacation balance (the my_vacation_balance feature).
 	myVacationBalance bool
+	// absenceClearsShifts turns on clearing the assignments in an absence's way (the
+	// absence_clears_shifts feature).
+	absenceClearsShifts bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

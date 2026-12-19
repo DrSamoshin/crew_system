@@ -98,3 +98,7 @@ export const ME = true;
 // and the page for a user with access to no organisation names the account: "Signed in as <email>".
 // Story #402. Declared false 2026-12-19 (#403); released 2026-12-19 (#406).
 export const ME_EMAIL = true;
+
+// point_close_names_employee: a refused closing of a point names each shift in the way by its day,
+// time and the employee's name. Story #415. Declared false 2026-12-19 (#416).
+export const POINT_CLOSE_NAMES_EMPLOYEE = false;

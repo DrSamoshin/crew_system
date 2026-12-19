@@ -108,52 +108,59 @@ const Me = true
 // "Signed in as <email>". Story #402. Declared false 2026-12-19 (#403); released 2026-12-19 (#406).
 const MeEmail = true
 
+// PointCloseNamesEmployee is the point_close_names_employee flag: a refused closing of a point names
+// each shift in the way by its day, time and the employee's name. Story #415. Declared false
+// 2026-12-19 (#416).
+const PointCloseNamesEmployee = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
-	SignIn              bool
-	Orgs                bool
-	PlatformAdmin       bool
-	Points              bool
-	Settings            bool
-	Roles               bool
-	Staff               bool
-	Shifts              bool
-	Payroll             bool
-	Absences            bool
-	Calendar            bool
-	PayrollParts        bool
-	PayOneWay           bool
-	AbsenceClearsShifts bool
-	MyVacationBalance   bool
-	Landing             bool
-	Languages           bool
-	Currency            bool
-	Me                  bool
-	MeEmail             bool
+	SignIn                  bool
+	Orgs                    bool
+	PlatformAdmin           bool
+	Points                  bool
+	Settings                bool
+	Roles                   bool
+	Staff                   bool
+	Shifts                  bool
+	Payroll                 bool
+	Absences                bool
+	Calendar                bool
+	PayrollParts            bool
+	PayOneWay               bool
+	AbsenceClearsShifts     bool
+	MyVacationBalance       bool
+	Landing                 bool
+	Languages               bool
+	Currency                bool
+	Me                      bool
+	MeEmail                 bool
+	PointCloseNamesEmployee bool
 }
 
 // Production returns the flags as declared in the constants above.
 func Production() Flags {
 	return Flags{
-		SignIn:              SignIn,
-		Orgs:                Orgs,
-		PlatformAdmin:       PlatformAdmin,
-		Points:              Points,
-		Settings:            Settings,
-		Roles:               Roles,
-		Staff:               Staff,
-		Shifts:              Shifts,
-		Payroll:             Payroll,
-		Absences:            Absences,
-		Calendar:            Calendar,
-		PayrollParts:        PayrollParts,
-		PayOneWay:           PayOneWay,
-		AbsenceClearsShifts: AbsenceClearsShifts,
-		MyVacationBalance:   MyVacationBalance,
-		Landing:             Landing,
-		Languages:           Languages,
-		Currency:            Currency,
-		Me:                  Me,
-		MeEmail:             MeEmail,
+		SignIn:                  SignIn,
+		Orgs:                    Orgs,
+		PlatformAdmin:           PlatformAdmin,
+		Points:                  Points,
+		Settings:                Settings,
+		Roles:                   Roles,
+		Staff:                   Staff,
+		Shifts:                  Shifts,
+		Payroll:                 Payroll,
+		Absences:                Absences,
+		Calendar:                Calendar,
+		PayrollParts:            PayrollParts,
+		PayOneWay:               PayOneWay,
+		AbsenceClearsShifts:     AbsenceClearsShifts,
+		MyVacationBalance:       MyVacationBalance,
+		Landing:                 Landing,
+		Languages:               Languages,
+		Currency:                Currency,
+		Me:                      Me,
+		MeEmail:                 MeEmail,
+		PointCloseNamesEmployee: PointCloseNamesEmployee,
 	}
 }

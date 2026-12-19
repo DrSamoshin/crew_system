@@ -38,6 +38,7 @@ export interface Flags {
   design: boolean;
   currency: boolean;
   me: boolean;
+  meEmail: boolean;
   landing: boolean;
 }
 
@@ -53,7 +54,12 @@ export function routes(flags: Flags): RouteObject[] {
     {
       path: "/",
       element: (
-        <Home orgs={flags.orgs} landing={flags.landing} design={flags.design} />
+        <Home
+          orgs={flags.orgs}
+          landing={flags.landing}
+          design={flags.design}
+          meEmail={flags.meEmail}
+        />
       ),
     },
     { path: "/sign-in", element: flags.design ? <DesignSignIn /> : <SignIn /> },

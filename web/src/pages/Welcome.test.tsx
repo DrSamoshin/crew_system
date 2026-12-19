@@ -172,6 +172,57 @@ test("a user with no organisation is told to ask their manager for an invitation
   expect(signOut).toHaveBeenCalled();
 });
 
+test("with me_email the no-access page names the account by its email, without the provider", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [] },
+    "/v1/me": {
+      id: "u1",
+      display_name: "Anna Petraite",
+      email: "anna.petraite@example.com",
+    },
+  });
+  renderAt("/", { ...design, meEmail: true });
+
+  await screen.findByText("anna.petraite@example.com");
+  screen.getByText("Signed in as");
+  expect(screen.queryByText(/Google|Apple/)).toBeNull();
+});
+
+test("with me_email and no email in the answer the no-access page has no account line", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const get = stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [] },
+    "/v1/me": { id: "u1", display_name: "Anna Petraite" },
+  });
+  renderAt("/", { ...design, meEmail: true });
+
+  await screen.findByRole("heading", { name: "No organisation yet" });
+  await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/v1/me"));
+  // Let the answer arrive and render before checking the line stays away.
+  await Promise.all(get.mock.results.map((r) => r.value));
+  await screen.findByRole("heading", { name: "No organisation yet" });
+  expect(screen.queryByText("Signed in as")).toBeNull();
+});
+
+test("without me_email the no-access page is as before and does not ask for the email", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const get = stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [] },
+    "/v1/me": {
+      id: "u1",
+      display_name: "Anna Petraite",
+      email: "anna.petraite@example.com",
+    },
+  });
+  renderAt("/", design);
+
+  await screen.findByRole("heading", { name: "No organisation yet" });
+  expect(screen.queryByText("Signed in as")).toBeNull();
+  expect(screen.queryByText("anna.petraite@example.com")).toBeNull();
+  expect(get).not.toHaveBeenCalledWith("/v1/me");
+});
+
 test("an administrator's search that finds nothing says so", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   vi.spyOn(

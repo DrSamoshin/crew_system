@@ -11,6 +11,7 @@ import {
   DESIGN,
   LANDING,
   ME,
+  ME_EMAIL,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -53,6 +54,7 @@ const router = createBrowserRouter(
     design: DESIGN,
     currency: CURRENCY,
     me: ME,
+    meEmail: ME_EMAIL,
     landing: LANDING,
   }),
 );

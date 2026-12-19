@@ -15,11 +15,14 @@ export function Home({
   orgs = ORGS,
   landing = false,
   design = false,
+  meEmail = false,
 }: {
   orgs?: boolean;
   landing?: boolean;
   // The design feature: the no-access page from its mock-up.
   design?: boolean;
+  // The me_email feature: the no-access page names the account by its email.
+  meEmail?: boolean;
 }) {
   const session = useSession();
   const mine = useMyOrganisations(session.data === true);
@@ -46,7 +49,7 @@ export function Home({
   if (design && none) {
     return (
       <SignedIn>
-        <DesignNoAccess />
+        <DesignNoAccess meEmail={meEmail} />
       </SignedIn>
     );
   }

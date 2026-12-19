@@ -220,7 +220,7 @@ test("changing hours asks for the date they change from", async () => {
   );
 });
 
-test("a refused closing names the shifts in the way and keeps Close point disabled", async () => {
+test("a refused closing names the shifts in the way, without their employees while point_close_names_employee is off, and keeps Close point disabled", async () => {
   stub(edit);
   stubPost(409, {
     code: "shifts_after_closing",

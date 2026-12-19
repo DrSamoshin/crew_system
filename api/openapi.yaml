@@ -340,8 +340,9 @@ paths:
         unless the employee holds a valid role in the organisation on every
         day of it, when it overlaps another absence of the employee, and when
         scheduled assignments of the employee lie on its days — missed ones do
-        not block it. It is recorded in the audit log. The amounts are
-        returned only with org.payroll.view.
+        not block it — unless asked to clear them (clear_assignments) with
+        point.shifts.edit at the point of every one. It is recorded in the
+        audit log. The amounts are returned only with org.payroll.view.
       security:
         - bearer: []
       parameters:
@@ -378,7 +379,7 @@ paths:
           description: >-
             The employee holds no valid role on some day of it, it overlaps
             another absence of theirs, or scheduled assignments of theirs lie on
-            its days; the error says which
+            its days and were not cleared; the error says which
           content:
             application/json:
               schema:
@@ -487,7 +488,7 @@ paths:
           description: >-
             The employee holds no valid role on some day of it, it overlaps
             another absence of theirs, or scheduled assignments of theirs lie on
-            its days; the error says which
+            its days and were not cleared; the error says which
           content:
             application/json:
               schema:
@@ -2693,6 +2694,16 @@ components:
           type: string
           format: date
           description: The last day, inclusive
+        clear_assignments:
+          type: boolean
+          description: >-
+            False when absent. Clear the employee's scheduled assignments on its days in the same
+            action instead of being refused over them: one whose planned start
+            has passed in its point's timezone becomes missed, one not yet
+            started is deleted, each recorded in the audit log. Needs
+            point.shifts.edit at the point of every one; without it the absence
+            is refused as when not asked. Ignored until the
+            absence_clears_shifts feature is released.
     EmployeeCalendar:
       type: object
       required:

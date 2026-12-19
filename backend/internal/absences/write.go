@@ -17,6 +17,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 	"github.com/DrSamoshin/crew_system/backend/internal/roles"
+	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 )
 
 // The actions of the audit log.
@@ -50,10 +51,13 @@ var (
 )
 
 // Draft is what an absence is written with: a kind and its days, the first and the last inclusive.
+// Clear asks to clear the scheduled assignments in its way in the same action; the server sets it
+// only while the absence_clears_shifts feature is on.
 type Draft struct {
 	Kind     string
 	StartsOn time.Time
 	EndsOn   time.Time
+	Clear    bool
 }
 
 // Absence is an absence as written. Amount is nil for a sick leave waiting for one; Calculated is
@@ -164,13 +168,38 @@ func coveredBy(periods []period, first, last time.Time) bool {
 }
 
 // scheduled refuses an absence over scheduled assignments of the employee, naming them; missed ones
-// do not block it. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
-func scheduled(ctx context.Context, q *db.Queries, s *access.Subject, employeeID pgtype.UUID, d Draft) error {
-	rows, err := inTheWay(ctx, q, s, employeeID, d)
+// do not block it. Asked to clear them, with point.shifts.edit at the point of every one, it clears
+// them instead, in the absence's transaction and audit record: one whose planned start has passed
+// becomes missed, one not yet started is deleted. Without the right at any of their points the
+// absence is refused as before. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
+func scheduled(ctx context.Context, tx pgx.Tx, change *audit.Change, s *access.Subject, employeeID pgtype.UUID,
+	d Draft, now time.Time) error {
+	rows, err := inTheWay(ctx, db.New(tx), s, employeeID, d)
 	if err != nil {
 		return err
 	}
-	return inway.Refuse(ErrScheduled, rows)
+	if len(rows) == 0 {
+		return nil
+	}
+	if !d.Clear || !mayClear(s, rows) {
+		return inway.Refuse(ErrScheduled, rows)
+	}
+	for _, r := range rows {
+		if _, err := shifts.Clear(ctx, tx, change, r.PointID, r.ID, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mayClear says whether the subject holds point.shifts.edit at the point of every assignment.
+func mayClear(s *access.Subject, rows []db.AssignmentsInTheWayRow) bool {
+	for _, r := range rows {
+		if _, err := s.Can(access.PointShiftsEdit, access.PointResource{ID: r.PointID, OrgID: s.OrgID}); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // inTheWay reads the scheduled assignments of the employee on the draft's days, which an absence is
@@ -238,7 +267,8 @@ func suggest(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pg
 // with the system's suggestion as both its calculated amount and its amount, an unpaid one with
 // zero, a sick leave with no amount yet. Refused unless the employee holds a valid role in the
 // organisation on every day, when it overlaps another of their absences, and over their scheduled
-// assignments, which are named; missed ones do not block it. It is recorded.
+// assignments, which are named, unless asked to clear them (scheduled); missed ones do not block it.
+// It is recorded.
 // See docs/operations/staff/absence.md#three-kinds.
 func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID, d Draft,
 	now time.Time) (Absence, error) {
@@ -252,6 +282,9 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 	op := audit.Operation{Action: ActionCreate, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		Request: map[string]any{"employee_id": employeeID, "kind": d.Kind,
 			"starts_on": d.StartsOn.Format(time.DateOnly), "ends_on": d.EndsOn.Format(time.DateOnly)}}
+	if d.Clear {
+		op.Request.(map[string]any)["clear_assignments"] = true
+	}
 	out := Absence{EmployeeID: employeeID, Draft: d}
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -265,7 +298,7 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 		if !ok {
 			return ErrNoRole
 		}
-		if err := scheduled(ctx, q, s, employeeID, d); err != nil {
+		if err := scheduled(ctx, tx, change, s, employeeID, d, now); err != nil {
 			return err
 		}
 		switch d.Kind {
@@ -364,6 +397,9 @@ func Change(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 	op := audit.Operation{Action: ActionChange, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		Request: map[string]any{"employee_id": employeeID, "absence_id": id, "kind": d.Kind,
 			"starts_on": d.StartsOn.Format(time.DateOnly), "ends_on": d.EndsOn.Format(time.DateOnly)}}
+	if d.Clear {
+		op.Request.(map[string]any)["clear_assignments"] = true
+	}
 	var out Absence
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -378,7 +414,7 @@ func Change(ctx context.Context, conn audit.Beginner, s *access.Subject, employe
 		if !ok {
 			return ErrNoRole
 		}
-		if err := scheduled(ctx, q, s, employeeID, d); err != nil {
+		if err := scheduled(ctx, tx, change, s, employeeID, d, now); err != nil {
 			return err
 		}
 		out = Absence{ID: id, EmployeeID: employeeID, Draft: d}

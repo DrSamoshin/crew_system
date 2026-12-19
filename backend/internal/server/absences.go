@@ -21,6 +21,14 @@ func (s *Server) WithAbsences() *Server {
 	return s
 }
 
+// WithAbsenceClearsShifts turns on the absence_clears_shifts feature: an absence asked to clear the
+// scheduled assignments in its way clears them instead of being refused. Without it the request's
+// clear_assignments is ignored. See docs/operations/staff/absence.md#an-absence-blocks-shifts.
+func (s *Server) WithAbsenceClearsShifts() *Server {
+	s.absenceClearsShifts = true
+	return s
+}
+
 // absencesSubject returns the subject for the absences endpoints: 404 while the feature is off.
 func (s *Server) absencesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.absences {
@@ -107,13 +115,15 @@ func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func absenceDraft(w http.ResponseWriter, r *http.Request) (absences.Draft, bool) {
+func (s *Server) absenceDraft(w http.ResponseWriter, r *http.Request) (absences.Draft, bool) {
 	var body api.NewAbsence
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
 		return absences.Draft{}, false
 	}
-	return absences.Draft{Kind: string(body.Kind), StartsOn: body.StartsOn.Time, EndsOn: body.EndsOn.Time}, true
+	d := absences.Draft{Kind: string(body.Kind), StartsOn: body.StartsOn.Time, EndsOn: body.EndsOn.Time}
+	d.Clear = s.absenceClearsShifts && body.ClearAssignments != nil && *body.ClearAssignments
+	return d, true
 }
 
 // absenceOut is an absence as answered: the amounts only with org.payroll.view.
@@ -150,7 +160,7 @@ func (s *Server) CreateAbsence(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	d, ok := absenceDraft(w, r)
+	d, ok := s.absenceDraft(w, r)
 	if !ok {
 		return
 	}
@@ -170,7 +180,7 @@ func (s *Server) ChangeAbsence(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	d, ok := absenceDraft(w, r)
+	d, ok := s.absenceDraft(w, r)
 	if !ok {
 		return
 	}

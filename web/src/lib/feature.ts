@@ -68,3 +68,7 @@ export const PAY_ONE_WAY = false;
 // same action (one already started becomes missed, a later one is deleted) instead of being
 // refused. Story #327. Declared false 2026-12-19 (#328).
 export const ABSENCE_CLEARS_SHIFTS = false;
+
+// my_vacation_balance: an employee sees their own vacation balance (accrued, used, left) in Mine,
+// with no right. Story #333. Declared false 2026-12-19 (#334).
+export const MY_VACATION_BALANCE = false;

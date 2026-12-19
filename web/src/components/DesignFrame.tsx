@@ -77,7 +77,7 @@ export function SectionHeader({ action }: { action?: ReactNode }) {
   );
 }
 
-function useSignOut() {
+export function useSignOut() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return async () => {

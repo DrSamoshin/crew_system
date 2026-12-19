@@ -36,6 +36,7 @@ export interface Flags {
   payrollParts: boolean;
   design: boolean;
   currency: boolean;
+  me: boolean;
 }
 
 /**
@@ -61,7 +62,7 @@ export function routes(flags: Flags): RouteObject[] {
       },
       {
         path: "/orgs/:orgId",
-        element: flags.design ? <DesignOrgFrame /> : <OrgFrame />,
+        element: flags.design ? <DesignOrgFrame me={flags.me} /> : <OrgFrame />,
         children: [
           { index: true, element: <OrgLanding /> },
           ...(flags.points

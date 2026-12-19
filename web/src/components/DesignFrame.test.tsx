@@ -204,3 +204,48 @@ test("a section's header shows its tabs, each at the API's address", async () =>
     ["Roles", "/orgs/o1/roles"],
   ]);
 });
+
+test("initials are the first letters of the first and last words", async () => {
+  const { initials } = await import("./DesignFrame");
+  expect(initials("Tomas Paulauskas")).toBe("TP");
+  expect(initials("  anna  ")).toBe("A");
+  expect(initials("Eglė Marija Stankevičiūtė")).toBe("ES");
+  expect(initials("")).toBe("");
+});
+
+test("with the me feature the user menu shows the name and its initials from /v1/me", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me": { id: "u1", display_name: "Tomas Paulauskas" },
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true, me: true });
+
+  const button = await screen.findByRole("button", { name: "Your menu" });
+  expect(await within(button).findByText("TP")).toBeTruthy();
+  fireEvent.click(button);
+  expect(screen.getAllByText("Tomas Paulauskas").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Owner · Coffee on Mira").length).toBeGreaterThan(
+    0,
+  );
+  // The phone's menu shows the same name.
+  fireEvent.click(screen.getByRole("button", { name: "Open the menu" }));
+  const phone = screen.getByRole("dialog", { name: "Menu" });
+  expect(within(phone).getByText("Tomas Paulauskas")).toBeTruthy();
+  expect(within(phone).getByText("TP")).toBeTruthy();
+});
+
+test("without the me feature the menu asks nobody's name", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const get = stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true });
+
+  await screen.findByRole("button", { name: "Your menu" });
+  expect(get).not.toHaveBeenCalledWith("/v1/me");
+});

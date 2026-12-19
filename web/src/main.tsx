@@ -9,6 +9,7 @@ import {
   CALENDAR,
   CURRENCY,
   DESIGN,
+  ME,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -50,6 +51,7 @@ const router = createBrowserRouter(
     payrollParts: PAYROLL_PARTS,
     design: DESIGN,
     currency: CURRENCY,
+    me: ME,
   }),
 );
 

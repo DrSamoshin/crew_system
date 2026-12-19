@@ -83,3 +83,7 @@ export const LANDING = false;
 // money following the language; every answer of the server that is not a success is a code with
 // parameters. Story #350. Declared false 2026-12-19 (#351).
 export const LANGUAGES = false;
+
+// currency: the web formats every amount with the deployment's currency, which /v1/me/organisations
+// answers from the backend's configuration. Story #376. Declared false 2026-12-19 (#377).
+export const CURRENCY = false;

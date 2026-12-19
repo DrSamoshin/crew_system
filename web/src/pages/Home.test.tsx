@@ -151,13 +151,13 @@ describe("with orgs on", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/orgs"));
   });
 
-  test("an administrator lands on choosing an organisation", async () => {
+  test("without landing an administrator lands on choosing an organisation", async () => {
     vi.mocked(token).mockResolvedValue("t1");
     stubGet({
       "/v1/me/organisations": { platform: true, organisations: [org("o1")] },
     });
 
-    const router = renderAt("/");
+    const router = renderAt("/", { landing: false });
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/orgs"));
   });

@@ -84,8 +84,9 @@ const MyVacationBalance = false
 
 // Landing is the landing flag: a platform administrator lands in Platform administration; entering
 // an organisation, an owner lands in Points and anybody else in the first section they may see, or
-// Mine when that is all they have. Story #338. Declared false 2026-12-19 (#339).
-const Landing = false
+// Mine when that is all they have. Story #338. Declared false 2026-12-19 (#339);
+// released 2026-12-19 (#342).
+const Landing = true
 
 // Languages is the languages flag: the web client in English and Russian, chosen in the browser,
 // with dates, numbers and money following the language; every answer of the server that is not a

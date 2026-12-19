@@ -17,6 +17,7 @@ import { DesignSettings } from "./pages/DesignSettings";
 import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { DesignRoles } from "./pages/DesignRoles";
+import { DesignEmployeeCard, DesignStaff } from "./pages/DesignStaff";
 import { Roles } from "./pages/Roles";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
@@ -141,8 +142,18 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.staff
             ? [
-                { path: "staff", element: <Staff /> },
-                { path: "staff/:employeeId", element: <EmployeeCard /> },
+                {
+                  path: "staff",
+                  element: flags.design ? <DesignStaff /> : <Staff />,
+                },
+                {
+                  path: "staff/:employeeId",
+                  element: flags.design ? (
+                    <DesignEmployeeCard />
+                  ) : (
+                    <EmployeeCard />
+                  ),
+                },
               ]
             : []),
           ...(flags.shifts

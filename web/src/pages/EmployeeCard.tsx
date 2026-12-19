@@ -21,7 +21,7 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function useCard(orgId: string, employeeId: string, enabled: boolean) {
+export function useCard(orgId: string, employeeId: string, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "staff", employeeId, "card"],
     enabled,
@@ -39,7 +39,7 @@ function useCard(orgId: string, employeeId: string, enabled: boolean) {
 }
 
 /** Every right the user holds for the organisation, and those of their point roles by point. */
-function rightsOf(access: MyAccess | undefined) {
+export function rightsOf(access: MyAccess | undefined) {
   const org = new Set(access?.rights.map((r) => r.right) ?? []);
   const points = new Map(
     (access?.points ?? []).map((p) => [p.point_id, new Set(p.rights)]),
@@ -55,7 +55,7 @@ function rightsOf(access: MyAccess | undefined) {
  * Whether pay may be set: payroll.edit in the role's scope — org.payroll.edit for an organisation
  * role, point.payroll.edit at every point of a point role. See docs/web/staff.md#rights-on-this-screen.
  */
-function payEditable(
+export function payEditable(
   access: MyAccess | undefined,
   level: "org" | "point",
   points: string[],
@@ -233,7 +233,7 @@ function PointChoice({
 }
 
 /** Invalidates the employees list and every card after a change. */
-function useStaffChange(orgId: string) {
+export function useStaffChange(orgId: string) {
   const queryClient = useQueryClient();
   return () =>
     queryClient.invalidateQueries({ queryKey: ["orgs", orgId, "staff"] });

@@ -229,6 +229,8 @@ test("a refused closing names the shifts in the way and keeps Close point disabl
         {
           point: "Gedimino 12",
           date: "2099-12-31",
+          // Without point_close_names_employee the name is not shown.
+          employee: "Anna Petraitė",
           from: "07:30",
           to: "15:00",
         },
@@ -256,6 +258,56 @@ test("a refused closing names the shifts in the way and keeps Close point disabl
   within(block).getByText("3 shifts are on or after 31 Dec 2099");
   within(block).getByText("31 Dec · 07:30–15:00");
   within(block).getByText("2 Jan · 07:30–15:00");
+  within(block).getByText("and 1 more");
+  within(block).getByText("Remove them in the schedule or choose a later day");
+  expect((close as HTMLButtonElement).disabled).toBe(true);
+
+  // Another date is asked again.
+  fireEvent.change(within(dialog).getByLabelText("Closes on"), {
+    target: { value: "2100-02-01" },
+  });
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  expect((close as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("with point_close_names_employee each shift in the way is day, employee and time", async () => {
+  stub(edit);
+  stubPost(409, {
+    code: "shifts_after_closing",
+    params: {
+      shifts: [
+        {
+          point: "Gedimino 12",
+          date: "2099-12-31",
+          employee: "Anna Petraitė",
+          from: "07:30",
+          to: "15:00",
+        },
+        {
+          point: "Gedimino 12",
+          date: "2100-01-02",
+          employee: "Jonas Kazlauskas",
+          from: "07:30",
+          to: "15:00",
+        },
+      ],
+      more: 1,
+    },
+  });
+  renderAt("/orgs/o1/points/p1", { ...design, pointCloseNamesEmployee: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.change(within(dialog).getByLabelText("Closes on"), {
+    target: { value: "2099-12-31" },
+  });
+  const close = within(dialog).getByRole("button", { name: "Close point" });
+  fireEvent.click(close);
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText("3 shifts are on or after 31 Dec 2099");
+  within(block).getByText("31 Dec · Anna Petraitė · 07:30–15:00");
+  within(block).getByText("2 Jan · Jonas Kazlauskas · 07:30–15:00");
   within(block).getByText("and 1 more");
   within(block).getByText("Remove them in the schedule or choose a later day");
   expect((close as HTMLButtonElement).disabled).toBe(true);

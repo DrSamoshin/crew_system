@@ -705,7 +705,14 @@ function Hours({
   );
 }
 
-type Shift = { point?: string; date: string; from: string; to: string };
+type Shift = {
+  point?: string;
+  date: string;
+  from: string;
+  to: string;
+  // The employee's name, with the point_close_names_employee feature.
+  employee?: string;
+};
 
 /**
  * What a refused closing says is in the way: the shifts the server names (shifts_after_closing),
@@ -755,10 +762,13 @@ function inTheWay(error: unknown): InTheWay {
 function ClosePoint({
   orgId,
   point,
+  namesEmployee,
   onClose,
 }: {
   orgId: string;
   point: Point;
+  // The point_close_names_employee feature: each shift's line names its employee.
+  namesEmployee: boolean;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -843,7 +853,13 @@ function ClosePoint({
               <ul className="list-disc pl-5">
                 {blocked.shifts.map((s, i) => (
                   <li key={i}>
-                    {formatShiftDay(s.date)} · {s.from}–{s.to}
+                    {[
+                      formatShiftDay(s.date),
+                      namesEmployee ? s.employee : undefined,
+                      `${s.from}–${s.to}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </li>
                 ))}
                 {blocked.more > 0 && <li>and {blocked.more} more</li>}
@@ -884,7 +900,12 @@ function formatShiftDay(d: string): string {
  * ones and their history, and closing. What a point sells and produces is not shown. See
  * docs/web/organisation.md#points.
  */
-export function DesignPointCard() {
+export function DesignPointCard({
+  namesEmployee = false,
+}: {
+  // The point_close_names_employee feature.
+  namesEmployee?: boolean;
+}) {
   const { orgId = "", pointId = "" } = useParams();
   const points = usePoints(orgId);
   const { view, edit } = useRights(orgId);
@@ -972,6 +993,7 @@ export function DesignPointCard() {
         <ClosePoint
           orgId={orgId}
           point={point}
+          namesEmployee={namesEmployee}
           onClose={() => setClosing(false)}
         />
       )}

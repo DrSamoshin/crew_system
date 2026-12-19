@@ -12,6 +12,7 @@ import {
   LANDING,
   ME,
   ME_EMAIL,
+  POINT_CLOSE_NAMES_EMPLOYEE,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -55,6 +56,7 @@ const router = createBrowserRouter(
     currency: CURRENCY,
     me: ME,
     meEmail: ME_EMAIL,
+    pointCloseNamesEmployee: POINT_CLOSE_NAMES_EMPLOYEE,
     landing: LANDING,
   }),
 );

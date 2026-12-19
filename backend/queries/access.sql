@@ -43,3 +43,11 @@ SELECT id, name, is_active
 FROM organisations
 WHERE @search::text = '' OR name ILIKE '%' || @search::text || '%' ESCAPE '\'
 ORDER BY name, id;
+
+-- name: HoldsOwnerOn :one
+-- Whether the employee holds the organisation's Owner role on @day.
+SELECT EXISTS (
+    SELECT 1 FROM employee_roles er JOIN roles r ON r.id = er.role_id
+    WHERE er.employee_id = @employee_id AND r.is_owner
+      AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+);

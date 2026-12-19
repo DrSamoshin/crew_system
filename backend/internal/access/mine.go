@@ -135,3 +135,18 @@ func (s *Subject) Effective() Effective {
 	}
 	return out
 }
+
+// HoldsOwner says whether the subject holds the organisation's Owner role on day, for landing an
+// owner in Points. A user who entered only through a platform role is no owner.
+// See docs/web/sign-in.md#sign-in.
+func HoldsOwner(ctx context.Context, conn db.DBTX, s *Subject, day time.Time) (bool, error) {
+	if !s.EmployeeID.Valid {
+		return false, nil
+	}
+	owner, err := db.New(conn).HoldsOwnerOn(ctx, db.HoldsOwnerOnParams{EmployeeID: s.EmployeeID,
+		Day: pgtype.Date{Time: day, Valid: true}})
+	if err != nil {
+		return false, fmt.Errorf("access: owner: %w", err)
+	}
+	return owner, nil
+}

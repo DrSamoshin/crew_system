@@ -37,6 +37,14 @@ func (s *Server) ListMyOrganisations(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusOK, out)
 }
 
+// WithLanding turns on the landing feature in the user's access: it says whether the user holds
+// the organisation's Owner role today, so the client lands an owner in Points. It is given only
+// while the landing flag is on. See docs/web/sign-in.md#sign-in.
+func (s *Server) WithLanding() *Server {
+	s.landing = true
+	return s
+}
+
 // GetMyAccess answers the user's effective rights in the organisation of the path.
 func (s *Server) GetMyAccess(w http.ResponseWriter, r *http.Request, orgID openapi_types.UUID) {
 	subject := s.subject(w, r, pgtype.UUID{Bytes: orgID, Valid: true})
@@ -68,5 +76,13 @@ func (s *Server) GetMyAccess(w http.ResponseWriter, r *http.Request, orgID opena
 	slices.SortFunc(out.Points, func(a, b api.PointRights) int {
 		return bytes.Compare(a.PointId[:], b.PointId[:])
 	})
+	if s.landing {
+		owner, err := access.HoldsOwner(r.Context(), s.orgs.Pool, subject, s.orgs.Now().UTC())
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		out.Owner = &owner
+	}
 	writeJSON(w, http.StatusOK, out)
 }

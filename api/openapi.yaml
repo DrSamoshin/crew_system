@@ -4259,6 +4259,13 @@ components:
             The user's employee in the organisation. Absent when the user entered
             only through a platform role: the client shows the bar that marks
             somebody else's organisation
+        owner:
+          type: boolean
+          description: >-
+            Whether the user holds the organisation's Owner role today, so the
+            client lands them in Points; false for a user who entered only
+            through a platform role. Absent until the landing feature is
+            released
         rights:
           type: array
           description: Rights that reach the whole organisation and every point of it

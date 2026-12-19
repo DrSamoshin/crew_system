@@ -54,3 +54,8 @@ export const ABSENCES = true;
 // no point has a working day show in the organisation's payroll as a line of their own. Story #283.
 // Declared false 2026-12-15 (#284); released 2026-12-15 (#289).
 export const PAYROLL_PARTS = true;
+
+// design: every screen of the web client rebuilt from the mock-ups — the design tokens, Inter,
+// Lucide icons, the shared components, the new side menu, and the public Terms of Service and
+// Privacy Policy pages. Web only. Story #306. Declared false 2026-12-19 (#307).
+export const DESIGN = false;

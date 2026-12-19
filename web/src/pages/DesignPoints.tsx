@@ -1,0 +1,960 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Plus, Store } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import { SectionHeader } from "../components/DesignFrame";
+import { Icon } from "../components/Icon";
+import { Badge, type BadgeTone } from "../components/ui/Badge";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { Drawer, Modal } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Input } from "../components/ui/Input";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
+import { Toggle } from "../components/ui/Toggle";
+import { client } from "../lib/client";
+import { ENGLISH, formatDate } from "../lib/format";
+import {
+  browserTimezone,
+  type DayHours,
+  hoursInShort,
+  todayIn,
+  type WeekHours,
+  type Weekday,
+  weekdays,
+} from "../lib/hours";
+import {
+  dayAfter,
+  message,
+  type Point,
+  refused,
+  useHours,
+  usePoints,
+  useRights,
+  weekdaysOpen,
+} from "./Points";
+
+// The Points section built from the mock-ups (the design flag): the list, a new point, a point's
+// card, changing hours from a date and closing. See docs/web/organisation.md#points and
+// docs/web/design.md.
+
+/** A `YYYY-MM-DD` day as the interface writes it: `5 Jan 2027`. */
+function day(d: string): string {
+  return formatDate(new Date(`${d}T00:00:00Z`), ENGLISH, "UTC");
+}
+
+/** The day before a `YYYY-MM-DD` day. */
+function dayBefore(d: string): string {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+}
+
+const WEEKDAY_NAMES: Record<Weekday, string> = {
+  monday: "Monday",
+  tuesday: "Tuesday",
+  wednesday: "Wednesday",
+  thursday: "Thursday",
+  friday: "Friday",
+  saturday: "Saturday",
+  sunday: "Sunday",
+};
+
+/** A point's status: opens on a date, working, closed since a date. */
+function status(p: Point): { tone: BadgeTone; label: string } {
+  switch (p.status) {
+    case "opens":
+      return { tone: "info", label: `Opens ${day(p.opens_on ?? "")}` };
+    case "closed":
+      return {
+        tone: "neutral",
+        label: `Closed since ${day(p.closes_on ?? "")}`,
+      };
+    default:
+      return { tone: "positive", label: "Working" };
+  }
+}
+
+function StatusBadge({ point }: { point: Point }) {
+  const { tone, label } = status(point);
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
+const noRight = (
+  <p className="text-body text-text-secondary">
+    You may not see the organisation&apos;s points.
+  </p>
+);
+
+/** Opening hours per weekday: open from and to, or closed. */
+function HoursEditor({
+  value,
+  onChange,
+}: {
+  value: WeekHours;
+  onChange: (h: WeekHours) => void;
+}) {
+  const set = (d: Weekday, h: DayHours | undefined) => {
+    // A weekday left out is closed.
+    const next: WeekHours = {};
+    for (const w of weekdays) {
+      const hours = w === d ? h : value[w];
+      if (hours !== undefined) {
+        next[w] = hours;
+      }
+    }
+    onChange(next);
+  };
+  const time =
+    "h-9 w-24 rounded-control border border-border-control bg-bg-canvas px-2 text-center text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
+  return (
+    <div className="flex flex-col gap-2">
+      {weekdays.map((d) => {
+        const h = value[d];
+        const name = WEEKDAY_NAMES[d];
+        return (
+          <div key={d} className="flex h-9 items-center gap-3">
+            <span className="w-24 shrink-0 text-body text-text-primary">
+              {name}
+            </span>
+            <Toggle
+              checked={h !== undefined}
+              hideLabel
+              label={`${name} open`}
+              onChange={(open) =>
+                set(d, open ? { open: "08:00", close: "20:00" } : undefined)
+              }
+            />
+            {h === undefined ? (
+              <span className="text-body text-text-muted">Closed</span>
+            ) : (
+              <>
+                <input
+                  aria-label={`${name} opens`}
+                  className={time}
+                  type="time"
+                  value={h.open}
+                  onChange={(e) => set(d, { ...h, open: e.target.value })}
+                />
+                <span aria-hidden="true" className="text-text-muted">
+                  –
+                </span>
+                <input
+                  aria-label={`${name} closes`}
+                  className={time}
+                  type="time"
+                  value={h.close}
+                  onChange={(e) => set(d, { ...h, close: e.target.value })}
+                />
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The timezones the browser knows, with `current` among them. */
+function timezones(current: string): string[] {
+  const known = Intl.supportedValuesOf("timeZone");
+  return known.includes(current) ? known : [current, ...known];
+}
+
+/** A timezone chosen from the list, styled as an Input. */
+function TimezoneSelect({
+  value,
+  onChange,
+  hint,
+}: {
+  value: string;
+  onChange: (tz: string) => void;
+  hint: string;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-body-strong text-text-primary">
+        Timezone
+      </label>
+      <select
+        id={id}
+        aria-describedby={`${id}-note`}
+        className="h-10 w-full rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {timezones(value).map((tz) => (
+          <option key={tz} value={tz}>
+            {tz}
+          </option>
+        ))}
+      </select>
+      <p id={`${id}-note`} className="text-caption text-text-muted">
+        {hint}
+      </p>
+    </div>
+  );
+}
+
+/** A new point: a drawer on a desktop, a full-screen page on a phone. */
+function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const formId = useId();
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [timezone, setTimezone] = useState(browserTimezone());
+  const [opensOn, setOpensOn] = useState(todayIn(browserTimezone()));
+  const [hours, setHours] = useState<WeekHours>(weekdaysOpen);
+  const create = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/points",
+        {
+          params: { path: { org_id: orgId } },
+          body: {
+            name: name.trim(),
+            address: address.trim(),
+            timezone,
+            opens_on: opensOn,
+            hours,
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async (p) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "points"],
+      });
+      navigate(`/orgs/${orgId}/points/${p.id}`);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate();
+  };
+  return (
+    <Drawer
+      title="New point"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={create.isPending || name.trim() === ""}
+          >
+            Create point
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} className="flex flex-col gap-5" onSubmit={submit}>
+        <Input
+          label="Name"
+          maxLength={100}
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Input
+          label="Address"
+          hint="One line, as written on the sign"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+        />
+        <div className="grid gap-5 md:grid-cols-2">
+          <TimezoneSelect
+            value={timezone}
+            onChange={setTimezone}
+            hint="Fixed once the point opens"
+          />
+          <Input
+            label="Opens on"
+            hint="The first working day"
+            required
+            type="date"
+            value={opensOn}
+            onChange={(e) => setOpensOn(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-body-strong text-text-primary">
+              Opening hours
+            </span>
+            <span className="text-caption text-text-muted">
+              Suggest shift times; they forbid nothing
+            </span>
+          </div>
+          <HoursEditor value={hours} onChange={setHours} />
+        </div>
+        {create.isError && (
+          <Banner tone="error">{message(create.error)}</Banner>
+        )}
+      </form>
+    </Drawer>
+  );
+}
+
+/**
+ * `/orgs/{org_id}/points` from the mock-ups: name, address and status only — hours and timezone
+ * are on the card; closed points hidden behind a toggle; a new point with points.edit. See
+ * docs/web/organisation.md#points.
+ */
+export function DesignPoints() {
+  const { orgId = "" } = useParams();
+  const navigate = useNavigate();
+  const points = usePoints(orgId);
+  const { view, edit } = useRights(orgId);
+  const [closed, setClosed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  if (!view) {
+    return noRight;
+  }
+  const all = points.data ?? [];
+  const list = all.filter((p) => closed || p.status !== "closed");
+  const newPoint = edit ? (
+    <Button variant="primary" onClick={() => setCreating(true)}>
+      <Icon icon={Plus} />
+      New point
+    </Button>
+  ) : undefined;
+  const open = (p: Point) => navigate(`/orgs/${orgId}/points/${p.id}`);
+
+  let body;
+  if (points.isError) {
+    body = (
+      <ErrorPanel
+        title="Points could not be loaded"
+        onRetry={() => void points.refetch()}
+      />
+    );
+  } else if (points.data === undefined) {
+    body = <SkeletonRows rows={4} />;
+  } else if (all.length === 0) {
+    body = (
+      <EmptyState
+        icon={<Icon icon={Store} place="bar" />}
+        title="Create your first point"
+        help="A point is a coffee shop or a kitchen. Shifts, schedules and payroll start from it."
+        action={newPoint}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <div className="max-md:hidden">
+          <Table
+            columns={[{ label: "Point" }, { label: "Status", align: "right" }]}
+            opensRows
+          >
+            {list.map((p) => (
+              <TableRow key={p.id} onOpen={() => open(p)}>
+                <TableCell>
+                  <RowTitle title={p.name} secondary={p.address || undefined} />
+                </TableCell>
+                <TableCell align="right">
+                  <StatusBadge point={p} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {list.map((p) => (
+            <li key={p.id}>
+              <Link
+                to={`/orgs/${orgId}/points/${p.id}`}
+                className="flex items-start justify-between gap-3 rounded-card border border-border-default bg-bg-canvas px-4 py-3"
+              >
+                <RowTitle title={p.name} secondary={p.address || undefined} />
+                <StatusBadge point={p} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  }
+
+  return (
+    <section>
+      <SectionHeader action={all.length > 0 ? newPoint : undefined} />
+      {all.length > 0 && (
+        <div className="mb-4">
+          <Toggle
+            checked={closed}
+            onChange={setClosed}
+            label="Show closed points"
+          />
+        </div>
+      )}
+      {body}
+      {creating && (
+        <NewPoint orgId={orgId} onClose={() => setCreating(false)} />
+      )}
+    </section>
+  );
+}
+
+/** Name and address freely; timezone and opening date only while the point has not opened. */
+function Details({
+  orgId,
+  point,
+  edit,
+}: {
+  orgId: string;
+  point: Point;
+  edit: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(point.name);
+  const [address, setAddress] = useState(point.address ?? "");
+  const [timezone, setTimezone] = useState(point.timezone ?? "");
+  const [opensOn, setOpensOn] = useState(point.opens_on ?? "");
+  const before = point.status === "opens";
+  const save = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/points/{point_id}",
+        {
+          params: { path: { org_id: orgId, point_id: point.id } },
+          body: {
+            name: name.trim(),
+            address: address.trim(),
+            timezone,
+            opens_on: opensOn,
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["orgs", orgId, "points"] }),
+  });
+  return (
+    <Card title="Details">
+      <form
+        aria-label="Details"
+        className="flex flex-col gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <div className="grid gap-5 md:grid-cols-2">
+          <Input
+            label="Name"
+            locked={!edit}
+            maxLength={100}
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Input
+            label="Address"
+            locked={!edit}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+          {edit && before ? (
+            <TimezoneSelect
+              value={timezone}
+              onChange={setTimezone}
+              hint="Fixed once the point opens"
+            />
+          ) : (
+            <Input
+              label="Timezone"
+              locked
+              value={timezone}
+              hint={before ? undefined : "Fixed: the point has opened"}
+            />
+          )}
+          {edit && before ? (
+            <Input
+              label="Opens on"
+              type="date"
+              min={todayIn(point.timezone ?? "UTC")}
+              required
+              value={opensOn}
+              onChange={(e) => setOpensOn(e.target.value)}
+              hint="The first working day"
+            />
+          ) : (
+            <Input
+              label="Opens on"
+              locked
+              value={opensOn === "" ? "" : day(opensOn)}
+              hint={before ? undefined : "Fixed: the date has passed"}
+            />
+          )}
+        </div>
+        {save.isError && <Banner tone="error">{message(save.error)}</Banner>}
+        {save.isSuccess && <Banner tone="success">Saved.</Banner>}
+        {edit && (
+          <div className="flex justify-end">
+            <Button variant="primary" type="submit" disabled={save.isPending}>
+              Save
+            </Button>
+          </div>
+        )}
+      </form>
+    </Card>
+  );
+}
+
+/** Changing the hours asks for the day they change from: today or later. */
+function ChangeHours({
+  orgId,
+  point,
+  onClose,
+}: {
+  orgId: string;
+  point: Point;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const today = todayIn(point.timezone ?? "UTC");
+  const earliest =
+    point.opens_on !== undefined && point.opens_on > today
+      ? point.opens_on
+      : today;
+  const [from, setFrom] = useState(earliest);
+  const [hours, setHours] = useState<WeekHours>(point.hours);
+  const change = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/points/{point_id}/hours",
+        {
+          params: { path: { org_id: orgId, point_id: point.id } },
+          body: { starts_on: from, hours },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "points"],
+      });
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      title="Change hours from a date"
+      context={point.name}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={change.isPending}
+          >
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="flex flex-col gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          change.mutate();
+        }}
+      >
+        <Input
+          label="From"
+          type="date"
+          min={earliest}
+          required
+          value={from}
+          onChange={(e) => setFrom(e.target.value)}
+          hint="Today or later; current hours stay until then"
+        />
+        <HoursEditor value={hours} onChange={setHours} />
+        {change.isError && (
+          <Banner tone="error">{message(change.error)}</Banner>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+/** The current hours, the planned ones, "change from a date" and their history. */
+function Hours({
+  orgId,
+  point,
+  edit,
+}: {
+  orgId: string;
+  point: Point;
+  edit: boolean;
+}) {
+  const history = useHours(orgId, point.id);
+  const [changing, setChanging] = useState(false);
+  const today = todayIn(point.timezone ?? "UTC");
+  const rows = [...(history.data ?? [])].sort((a, b) =>
+    a.starts_on.localeCompare(b.starts_on),
+  );
+  const planned = rows.filter((r) => r.starts_on > today);
+  const past = rows.filter((r) => r.starts_on <= today);
+  const current = past.at(-1);
+  const closed = point.status === "closed";
+  return (
+    <Card
+      title="Opening hours"
+      action={
+        edit &&
+        !closed && (
+          <Button onClick={() => setChanging(true)}>Change from a date</Button>
+        )
+      }
+    >
+      {current !== undefined && (
+        <p className="-mt-3 text-caption text-text-muted">
+          In force since {day(current.starts_on)}
+        </p>
+      )}
+      <dl className="grid grid-cols-[4.5rem_1fr] gap-y-2 text-body">
+        {weekdays.map((d) => {
+          const h = point.hours[d];
+          return (
+            <div key={d} className="contents">
+              <dt className="text-text-secondary">
+                {WEEKDAY_NAMES[d].slice(0, 3)}
+              </dt>
+              <dd
+                className={
+                  h === undefined
+                    ? "text-text-muted"
+                    : "text-text-primary tabular-nums"
+                }
+              >
+                {h === undefined ? "Closed" : `${h.open}–${h.close}`}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {history.isError && (
+        <ErrorPanel
+          title="The history of hours could not be loaded"
+          onRetry={() => void history.refetch()}
+        />
+      )}
+      {(planned.length > 0 || past.length > 0) && (
+        <div className="flex flex-col gap-4 border-t border-border-default pt-4">
+          {planned.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-micro text-text-muted uppercase">Planned</h4>
+              {planned.map((r) => (
+                <p
+                  key={r.id}
+                  className="rounded-small-card border border-accent-border bg-accent-subtle px-3 py-2 text-small text-accent-text"
+                >
+                  From {day(r.starts_on)} · {hoursInShort(r.hours)}
+                </p>
+              ))}
+            </div>
+          )}
+          {past.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-micro text-text-muted uppercase">History</h4>
+              <ul className="flex flex-col gap-1 text-small text-text-secondary">
+                {past
+                  .map((r, i) => {
+                    const next = rows[rows.indexOf(r) + 1];
+                    const until =
+                      i === past.length - 1 || next === undefined
+                        ? "now"
+                        : day(dayBefore(next.starts_on));
+                    return (
+                      <li key={r.id}>
+                        {day(r.starts_on)} – {until} · {hoursInShort(r.hours)}
+                      </li>
+                    );
+                  })
+                  .reverse()}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+      {changing && (
+        <ChangeHours
+          orgId={orgId}
+          point={point}
+          onClose={() => setChanging(false)}
+        />
+      )}
+    </Card>
+  );
+}
+
+type Shift = { point?: string; date: string; from: string; to: string };
+
+/** What a refused closing says is in the way: the shifts the server names, or its words. */
+type InTheWay = { shifts: Shift[]; more: number; text?: string };
+
+class Refused extends Error {
+  constructor(readonly inTheWay: InTheWay) {
+    super("refused");
+  }
+}
+
+/** Reads a refusal's body: the code's shifts, or the text while the server answers with text. */
+function inTheWay(error: unknown): InTheWay {
+  if (typeof error === "object" && error !== null) {
+    if ("params" in error && typeof error.params === "object" && error.params) {
+      const params = error.params as { shifts?: unknown; more?: unknown };
+      const shifts = Array.isArray(params.shifts)
+        ? (params.shifts as Shift[])
+        : [];
+      return {
+        shifts,
+        more: typeof params.more === "number" ? params.more : 0,
+      };
+    }
+    if ("error" in error && typeof error.error === "string") {
+      return { shifts: [], more: 0, text: error.error };
+    }
+  }
+  return { shifts: [], more: 0 };
+}
+
+/**
+ * Closing from a date, confirmed. A refusal names the shifts on or after the date in a red block,
+ * and Close point stays disabled until the date changes. A closed point does not reopen.
+ */
+function ClosePoint({
+  orgId,
+  point,
+  onClose,
+}: {
+  orgId: string;
+  point: Point;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  // Today or later, and after the opening date.
+  const today = todayIn(point.timezone ?? "UTC");
+  const afterOpening =
+    point.opens_on === undefined ? today : dayAfter(point.opens_on);
+  const earliest = afterOpening > today ? afterOpening : today;
+  const [on, setOn] = useState(earliest);
+  const close = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/points/{point_id}/close",
+        {
+          params: { path: { org_id: orgId, point_id: point.id } },
+          body: { closes_on: on },
+        },
+      );
+      if (data !== undefined) {
+        return data;
+      }
+      if (response.status === 409) {
+        throw new Refused(inTheWay(error));
+      }
+      return refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "points"],
+      });
+      onClose();
+    },
+  });
+  const blocked = close.error instanceof Refused ? close.error.inTheWay : null;
+  const count = blocked === null ? 0 : blocked.shifts.length + blocked.more;
+  return (
+    <Modal
+      kind="confirm"
+      title={`Close ${point.name}?`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            variant="danger"
+            disabled={close.isPending || blocked !== null}
+            onClick={() => close.mutate()}
+          >
+            Close point
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-body text-text-secondary">
+          From the closing date the point takes no shifts. A closed point does
+          not reopen.
+        </p>
+        <Input
+          label="Closes on"
+          type="date"
+          min={earliest}
+          required
+          value={on}
+          onChange={(e) => {
+            setOn(e.target.value);
+            // A new date is asked again.
+            close.reset();
+          }}
+        />
+        {blocked !== null && (
+          <Banner
+            tone="error"
+            title={
+              count > 0
+                ? `${count} ${count === 1 ? "shift is" : "shifts are"} on or after ${day(on)}`
+                : `Shifts are on or after ${day(on)}`
+            }
+          >
+            {blocked.shifts.length > 0 && (
+              <ul className="list-disc pl-5">
+                {blocked.shifts.map((s, i) => (
+                  <li key={i}>
+                    {formatShiftDay(s.date)} · {s.from}–{s.to}
+                  </li>
+                ))}
+                {blocked.more > 0 && <li>and {blocked.more} more</li>}
+              </ul>
+            )}
+            {blocked.text !== undefined && <p>{blocked.text}</p>}
+            <p className="text-caption">
+              Remove them in the schedule or choose a later day
+            </p>
+          </Banner>
+        )}
+        {close.isError && blocked === null && (
+          <Banner tone="error">{message(close.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** A shift's day without its year: `31 Dec`. */
+function formatShiftDay(d: string): string {
+  return new Intl.DateTimeFormat(ENGLISH, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${d}T00:00:00Z`));
+}
+
+/**
+ * `/orgs/{org_id}/points/{point_id}` from the mock-ups: details, opening hours with the planned
+ * ones and their history, and closing. What a point sells and produces is not shown. See
+ * docs/web/organisation.md#points.
+ */
+export function DesignPointCard() {
+  const { orgId = "", pointId = "" } = useParams();
+  const points = usePoints(orgId);
+  const { view, edit } = useRights(orgId);
+  const [closing, setClosing] = useState(false);
+  if (!view) {
+    return noRight;
+  }
+  if (points.isError) {
+    return (
+      <ErrorPanel
+        title="The point could not be loaded"
+        onRetry={() => void points.refetch()}
+      />
+    );
+  }
+  if (points.data === undefined) {
+    return <SkeletonRows rows={3} />;
+  }
+  const point = points.data.find((p) => p.id === pointId);
+  if (point === undefined) {
+    return (
+      <EmptyState
+        title="No such point"
+        help="It may belong to another organisation."
+        action={
+          <Link to={`/orgs/${orgId}/points`} className="text-accent-text">
+            All points
+          </Link>
+        }
+      />
+    );
+  }
+  const since =
+    point.opens_on === undefined
+      ? undefined
+      : point.status === "opens"
+        ? `Opens ${day(point.opens_on)}`
+        : `Since ${day(point.opens_on)}`;
+  return (
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <Link
+          to={`/orgs/${orgId}/points`}
+          className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
+        >
+          <Icon icon={ChevronLeft} />
+          Points
+        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-h1 text-text-primary">{point.name}</h1>
+          <StatusBadge point={point} />
+        </div>
+        <p className="text-small text-text-muted">
+          {[since, point.timezone].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="flex flex-col gap-6">
+          <Details key={point.id} edit={edit} orgId={orgId} point={point} />
+          {edit && point.status !== "closed" && (
+            <section className="flex flex-col items-start gap-2 rounded-card border border-status-danger-border bg-bg-canvas p-5">
+              <h3 className="text-h3 text-text-primary">Close the point</h3>
+              <p className="text-body text-text-secondary">
+                From the closing date the point takes no shifts. A closed point
+                does not reopen — a coffee shop working again is a new point.
+              </p>
+              <Button
+                variant="danger-outline"
+                className="mt-2"
+                onClick={() => setClosing(true)}
+              >
+                Close point…
+              </Button>
+            </section>
+          )}
+        </div>
+        <Hours
+          key={`${point.id}-hours`}
+          edit={edit}
+          orgId={orgId}
+          point={point}
+        />
+      </div>
+      {closing && (
+        <ClosePoint
+          orgId={orgId}
+          point={point}
+          onClose={() => setClosing(false)}
+        />
+      )}
+    </section>
+  );
+}

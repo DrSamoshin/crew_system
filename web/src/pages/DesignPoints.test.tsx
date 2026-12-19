@@ -1,0 +1,308 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const design = { design: true };
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Owner"],
+};
+const day = { open: "07:30", close: "19:00" };
+const gedimino = {
+  id: "p1",
+  name: "Gedimino 12",
+  address: "Gedimino pr. 12, Vilnius",
+  timezone: "Europe/Vilnius",
+  opens_on: "2025-03-03",
+  status: "working",
+  hours: {
+    monday: day,
+    tuesday: day,
+    wednesday: day,
+    thursday: day,
+    friday: day,
+    saturday: { open: "09:00", close: "17:00" },
+  },
+};
+const uzupio = {
+  id: "p2",
+  name: "Užupio 3",
+  address: "Užupio g. 3, Vilnius",
+  timezone: "Europe/Vilnius",
+  opens_on: "2099-01-05",
+  status: "opens",
+  hours: { saturday: day },
+};
+const old = {
+  id: "p3",
+  name: "Old town",
+  timezone: "Europe/Vilnius",
+  opens_on: "2025-01-01",
+  closes_on: "2026-06-01",
+  status: "closed",
+  hours: {},
+};
+
+function stub(rights: string[], points: unknown[] = [gedimino, uzupio, old]) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: rights.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/points": points,
+    "/v1/orgs/{org_id}/points/{point_id}/hours": [
+      { id: "h3", starts_on: "2099-01-01", hours: { sunday: day } },
+      { id: "h2", starts_on: "2025-11-01", hours: gedimino.hours },
+      { id: "h1", starts_on: "2025-03-03", hours: { monday: day } },
+    ],
+  });
+}
+
+function stubPost(status: number, body: unknown) {
+  return vi.spyOn(client, "POST").mockImplementation((async () =>
+    status < 300
+      ? {
+          data: body,
+          error: undefined,
+          response: new Response(null, { status }),
+        }
+      : {
+          data: undefined,
+          error: body,
+          response: new Response(null, { status }),
+        }) as never);
+}
+
+const view = ["org.points.view"];
+const edit = ["org.points.view", "org.points.edit"];
+
+test("the list shows name, address and status only, closed points hidden behind a toggle", async () => {
+  stub(view);
+  renderAt("/orgs/o1/points", design);
+
+  const table = await screen.findByRole("table");
+  const rows = within(table).getAllByRole("row");
+  // The header and the two points that are not closed.
+  expect(rows).toHaveLength(3);
+  within(table).getByText("Gedimino pr. 12, Vilnius");
+  within(table).getByText("Working");
+  within(table).getByText("Opens 5 Jan 2099");
+  expect(within(table).queryByText("Old town")).toBeNull();
+  // Hours and timezone are on the card, not in the list.
+  expect(within(table).queryByText(/07:30/)).toBeNull();
+  expect(within(table).queryByText(/Europe\/Vilnius/)).toBeNull();
+  // Creating a point needs points.edit.
+  expect(screen.queryByRole("button", { name: "New point" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("switch", { name: "Show closed points" }));
+  within(table).getByText("Old town");
+  within(table).getByText("Closed since 1 Jun 2026");
+});
+
+test("a row opens the point's card", async () => {
+  stub(view);
+  const router = renderAt("/orgs/o1/points", design);
+
+  fireEvent.click((await screen.findAllByText("Gedimino 12"))[0]!);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p1"),
+  );
+});
+
+test("with no points the empty state offers creating the first one", async () => {
+  stub(edit, []);
+  renderAt("/orgs/o1/points", design);
+
+  await screen.findByText("Create your first point");
+  fireEvent.click(screen.getByRole("button", { name: "New point" }));
+  screen.getByRole("dialog", { name: "New point" });
+});
+
+test("a new point asks for name, address, timezone, opening date and hours per weekday", async () => {
+  stub(edit);
+  const post = stubPost(201, { ...uzupio, id: "p9" });
+  const router = renderAt("/orgs/o1/points", design);
+
+  fireEvent.click(await screen.findByRole("button", { name: "New point" }));
+  const dialog = screen.getByRole("dialog", { name: "New point" });
+  // The browser's timezone by default.
+  expect(
+    (within(dialog).getByLabelText("Timezone") as HTMLSelectElement).value,
+  ).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Konstitucijos 7" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Address"), {
+    target: { value: "Konstitucijos pr. 7, Vilnius" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Opens on"), {
+    target: { value: "2099-01-05" },
+  });
+  // Sunday opens; Monday closes.
+  fireEvent.click(within(dialog).getByRole("switch", { name: "Sunday open" }));
+  fireEvent.click(within(dialog).getByRole("switch", { name: "Monday open" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create point" }));
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p9"),
+  );
+  const [, init] = post.mock.calls[0] as unknown as [
+    string,
+    { body: { name: string; opens_on: string; hours: object } },
+  ];
+  expect(init.body.name).toBe("Konstitucijos 7");
+  expect(init.body.opens_on).toBe("2099-01-05");
+  expect(Object.keys(init.body.hours).sort()).toEqual(
+    ["friday", "sunday", "thursday", "tuesday", "wednesday"].sort(),
+  );
+});
+
+test("the card shows details, opening hours, the planned hours and the history", async () => {
+  stub(edit);
+  renderAt("/orgs/o1/points/p1", design);
+
+  await screen.findByRole("heading", { name: "Gedimino 12" });
+  screen.getByText("Since 3 Mar 2025 · Europe/Vilnius");
+  await screen.findByText("In force since 1 Nov 2025");
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+    "Gedimino 12",
+  );
+  // The point has opened: the timezone and the opening date are fixed.
+  screen.getByText("Fixed: the point has opened");
+  screen.getByText("Fixed: the date has passed");
+  screen.getByText(/From 1 Jan 2099 · /);
+  screen.getByText(/1 Nov 2025 – now · Mon–Fri 07:30–19:00, Sat 09:00–17:00/);
+  screen.getByText(/3 Mar 2025 – 31 Oct 2025 · /);
+});
+
+test("changing hours asks for the date they change from", async () => {
+  stub(edit);
+  const post = stubPost(201, { id: "h4", starts_on: "2099-02-01", hours: {} });
+  renderAt("/orgs/o1/points/p1", design);
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Change from a date" }),
+  );
+  const dialog = screen.getByRole("dialog", {
+    name: "Change hours from a date",
+  });
+  fireEvent.change(within(dialog).getByLabelText("From"), {
+    target: { value: "2099-02-01" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/points/{point_id}/hours",
+      expect.objectContaining({
+        body: expect.objectContaining({ starts_on: "2099-02-01" }),
+      }),
+    ),
+  );
+});
+
+test("a refused closing names the shifts in the way and keeps Close point disabled", async () => {
+  stub(edit);
+  stubPost(409, {
+    code: "shifts_after_closing",
+    params: {
+      shifts: [
+        {
+          point: "Gedimino 12",
+          date: "2099-12-31",
+          from: "07:30",
+          to: "15:00",
+        },
+        {
+          point: "Gedimino 12",
+          date: "2100-01-02",
+          from: "07:30",
+          to: "15:00",
+        },
+      ],
+      more: 1,
+    },
+  });
+  renderAt("/orgs/o1/points/p1", design);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.change(within(dialog).getByLabelText("Closes on"), {
+    target: { value: "2099-12-31" },
+  });
+  const close = within(dialog).getByRole("button", { name: "Close point" });
+  fireEvent.click(close);
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText("3 shifts are on or after 31 Dec 2099");
+  within(block).getByText("31 Dec · 07:30–15:00");
+  within(block).getByText("2 Jan · 07:30–15:00");
+  within(block).getByText("and 1 more");
+  within(block).getByText("Remove them in the schedule or choose a later day");
+  expect((close as HTMLButtonElement).disabled).toBe(true);
+
+  // Another date is asked again.
+  fireEvent.change(within(dialog).getByLabelText("Closes on"), {
+    target: { value: "2100-02-01" },
+  });
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  expect((close as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("a refused closing answered with text shows the server's words in the red block", async () => {
+  stub(edit);
+  stubPost(409, { error: "shifts lie on or after the closing date" });
+  renderAt("/orgs/o1/points/p1", design);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText("shifts lie on or after the closing date");
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Close point",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+test("without points.edit the card changes nothing", async () => {
+  stub(view);
+  renderAt("/orgs/o1/points/p1", design);
+
+  await screen.findByRole("heading", { name: "Gedimino 12" });
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Change from a date" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Close point…" })).toBeNull();
+});
+
+test("without design the Points section is as before", async () => {
+  stub(view);
+  renderAt("/orgs/o1/points");
+
+  await screen.findByText("Gedimino 12");
+  expect(screen.queryByRole("table")).toBeNull();
+});

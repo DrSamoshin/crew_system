@@ -15,18 +15,18 @@ import {
 } from "../lib/hours";
 import { useAccess } from "../lib/queries";
 
-type Point = components["schemas"]["Point"];
+export type Point = components["schemas"]["Point"];
 
 const input = "rounded border border-gray-300 px-2 py-1";
 const primary =
   "rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50 self-start";
 
 /** The server's plain message from a refused request. */
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
-function refused(response: Response, error: unknown): never {
+export function refused(response: Response, error: unknown): never {
   const text =
     typeof error === "object" &&
     error !== null &&
@@ -37,7 +37,7 @@ function refused(response: Response, error: unknown): never {
   throw new Error(text);
 }
 
-function usePoints(orgId: string) {
+export function usePoints(orgId: string) {
   return useQuery({
     queryKey: ["orgs", orgId, "points"],
     queryFn: async () => {
@@ -57,7 +57,7 @@ function usePoints(orgId: string) {
  * nothing: the list would carry no status, and the card's hours need it. The server checks every
  * change.
  */
-function useRights(orgId: string): { view: boolean; edit: boolean } {
+export function useRights(orgId: string): { view: boolean; edit: boolean } {
   const access = useAccess(orgId);
   const held = (r: string) =>
     access.data?.rights.some((e) => e.right === r) ?? false;
@@ -67,7 +67,7 @@ function useRights(orgId: string): { view: boolean; edit: boolean } {
 const noRight = <p>You may not see the organisation's points.</p>;
 
 /** The day after a `YYYY-MM-DD` day. */
-function dayAfter(d: string): string {
+export function dayAfter(d: string): string {
   const t = new Date(`${d}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + 1);
   return t.toISOString().slice(0, 10);
@@ -153,7 +153,7 @@ function HoursEditor({
   );
 }
 
-const weekdaysOpen: WeekHours = {
+export const weekdaysOpen: WeekHours = {
   monday: { open: "08:00", close: "20:00" },
   tuesday: { open: "08:00", close: "20:00" },
   wednesday: { open: "08:00", close: "20:00" },
@@ -413,7 +413,7 @@ function Details({
   );
 }
 
-function useHours(orgId: string, pointId: string) {
+export function useHours(orgId: string, pointId: string) {
   return useQuery({
     queryKey: ["orgs", orgId, "points", pointId, "hours"],
     queryFn: async () => {

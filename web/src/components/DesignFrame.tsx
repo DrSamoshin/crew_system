@@ -148,14 +148,12 @@ function UserMenu({ who }: { who: string }) {
   );
 }
 
-function Logo({ name }: { name: string }) {
+function Logo() {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control bg-accent-default text-micro text-bg-canvas"
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </span>
+      className="inline-block h-6 w-6 shrink-0 rounded-control bg-accent-default"
+    />
   );
 }
 
@@ -313,7 +311,7 @@ export function DesignOrgFrame() {
       <div className="flex min-h-svh flex-col bg-bg-canvas">
         <header className="flex h-top-bar shrink-0 items-center justify-between gap-4 border-b border-border-default px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <Logo name={name} />
+            <Logo />
             {switcher ? (
               <>
                 <span className="truncate text-h3 text-text-primary max-md:hidden">

@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, staff, shifts, timesheet]
 sources: []
 related: [_index.md, timesheet.md, ../access/memberships.md, ../access/employees.md, pay.md, absence.md, absences.md, calendar.md, ../points/points.md, ../access/users.md, ../economics/profit.md, ../schema.md, events.md, ../../web/schedule.md]
-updated: 2026-12-15
+updated: 2026-12-19
 stable: false
 ---
 
@@ -66,6 +66,11 @@ that held them before was a second weekly schedule of the same point and was rem
   - **Cancelling a shift in advance deletes the assignment**; the audit log keeps what it was.
     "In advance" is until the assignment's planned start in the point's timezone: plans change on the
     day itself, and from the start on only what happened is recorded. Decided 2026-12-15
+  - **Moving a shift in advance changes its planned times** in one operation and one audit record —
+    never a cancel and a new assignment, which could lose the shift halfway and would read in the log
+    as two changes. The same window as cancelling: until the planned start. The new times pass every
+    check of a new assignment (absence, overlap, salary hours, closed point, the role valid that day);
+    a refusal leaves the shift as it was. Decided 2026-12-19
 - **The employee and the role, not a period of it.** Decided 2026-12-13. The rate, the points and the
   validity come from the `employee_roles` row of that employee and role in force on the shift's date.
   A raise from a date needs no change to shifts: those after it are paid at the new rate. Ending a

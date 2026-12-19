@@ -20,6 +20,7 @@ import {
 import { menu, type MenuSection, sectionOf } from "../lib/sections";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
+import { LanguageList, LanguageSegmented } from "./LanguageSwitch";
 import { Icon } from "./Icon";
 import { Banner } from "./ui/Banner";
 import { SkeletonRows } from "./ui/States";
@@ -121,7 +122,7 @@ export function initials(name: string): string {
 }
 
 /** The user's initials (the me feature), or a generic figure before the name is known. */
-function Avatar({ user }: { user?: string | undefined }) {
+export function Avatar({ user }: { user?: string | undefined }) {
   const letters = user === undefined ? "" : initials(user);
   return (
     <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-bg-muted text-micro text-text-secondary">
@@ -135,7 +136,13 @@ function Avatar({ user }: { user?: string | undefined }) {
 }
 
 /** The user's menu under the avatar: their name, who they are here, and sign-out. */
-function UserMenu({ who, user }: { who: string; user?: string | undefined }) {
+export function UserMenu({
+  who,
+  user,
+}: {
+  who: string;
+  user?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const leave = useSignOut();
   const box = useRef<HTMLDivElement>(null);
@@ -178,6 +185,7 @@ function UserMenu({ who, user }: { who: string; user?: string | undefined }) {
             )}
             <span className="text-caption text-text-muted">{who}</span>
           </div>
+          <LanguageList />
           <button
             type="button"
             onClick={leave}
@@ -309,6 +317,7 @@ function PhoneMenu({
           </div>
           <MenuLinks list={list} active={active} onPick={onClose} />
         </nav>
+        <LanguageSegmented />
         <div className="flex items-center justify-between gap-3 border-t border-border-default px-4 py-4">
           <div className="flex items-center gap-3">
             <Avatar user={user} />

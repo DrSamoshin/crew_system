@@ -20,18 +20,32 @@ export function formatMoney(
   }).format(Number(amount));
 }
 
-/** A date with its year: `18 Dec 2026`. */
+/**
+ * Russian as docs/web/languages.md#formats writes it: no "г." after the year and no comma after
+ * the weekday — `18 дек. 2026`, `чт 17 дек.`.
+ */
+function russian(text: string, locale: string): string {
+  if (!locale.startsWith("ru")) {
+    return text;
+  }
+  return text.replace(/\s?г\.$/, "").replace(/^([^\s,]+), /, "$1 ");
+}
+
+/** A date with its year: `18 Dec 2026`, `18 дек. 2026`. */
 export function formatDate(
   moment: Date,
   locale: string = ENGLISH,
   timeZone?: string,
 ): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone,
-  }).format(moment);
+  return russian(
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone,
+    }).format(moment),
+    locale,
+  );
 }
 
 /** A day of the week with its date: `Thu 17 Dec`. */
@@ -40,12 +54,15 @@ export function formatDay(
   locale: string = ENGLISH,
   timeZone?: string,
 ): string {
-  return new Intl.DateTimeFormat(locale, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone,
-  }).format(moment);
+  return russian(
+    new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone,
+    }).format(moment),
+    locale,
+  );
 }
 
 /** A 24-hour time: `07:30`. */

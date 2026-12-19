@@ -75,12 +75,14 @@ const PayOneWay = true
 
 // AbsenceClearsShifts is the absence_clears_shifts flag: saving an absence over days with scheduled
 // assignments clears them in the same action (one already started becomes missed, a later one is
-// deleted) instead of being refused. Story #327. Declared false 2026-12-19 (#328).
-const AbsenceClearsShifts = false
+// deleted) instead of being refused. Story #327. Declared false 2026-12-19 (#328); released
+// 2026-12-19 (#332).
+const AbsenceClearsShifts = true
 
 // MyVacationBalance is the my_vacation_balance flag: an employee sees their own vacation balance
-// (accrued, used, left) in Mine, with no right. Story #333. Declared false 2026-12-19 (#334).
-const MyVacationBalance = false
+// (accrued, used, left) in Mine, with no right. Story #333. Declared false 2026-12-19 (#334);
+// released 2026-12-19 (#337).
+const MyVacationBalance = true
 
 // Landing is the landing flag: a platform administrator lands in Platform administration; entering
 // an organisation, an owner lands in Points and anybody else in the first section they may see, or

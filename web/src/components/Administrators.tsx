@@ -8,7 +8,7 @@ import { userId } from "../lib/session";
 type User = components["schemas"]["PlatformUser"];
 
 /** The current administrators, or null without admins.view. */
-function useAdministrators() {
+export function useAdministrators() {
   return useQuery({
     queryKey: ["platform", "administrators"],
     queryFn: async (): Promise<User[] | null> => {
@@ -31,7 +31,7 @@ function useMe() {
   return useQuery({ queryKey: ["me", "id"], queryFn: userId });
 }
 
-function useUsers(search: string) {
+export function useUsers(search: string) {
   return useQuery({
     queryKey: ["platform", "users", search],
     enabled: search !== "",

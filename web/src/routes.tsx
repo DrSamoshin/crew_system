@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 
 import { App } from "./App";
+import { LanguageScope } from "./lib/language";
 import { MoneyScope } from "./lib/money";
 import { DesignOrgFrame } from "./components/DesignFrame";
 import { OrgFrame, OrgLanding } from "./components/Frame";
@@ -11,6 +12,13 @@ import { Orgs } from "./pages/Orgs";
 import { EmployeePay, MineNav, MyPay } from "./pages/Pay";
 import { Payroll } from "./pages/Payroll";
 import { Platform } from "./pages/Platform";
+import {
+  DesignPlatformFrame,
+  PlatformAdministrators,
+  PlatformAuditLog,
+  PlatformInvitations,
+  PlatformOrganisations,
+} from "./pages/DesignPlatform";
 import { DesignPointCard, DesignPoints } from "./pages/DesignPoints";
 import { PointCard, Points } from "./pages/Points";
 import { DesignSettings } from "./pages/DesignSettings";
@@ -18,6 +26,15 @@ import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { DesignRoles } from "./pages/DesignRoles";
 import { DesignEmployeeCard, DesignStaff } from "./pages/DesignStaff";
+import {
+  DesignEmployeeCalendar,
+  DesignMyCalendar,
+} from "./pages/DesignCalendar";
+import {
+  DesignEmployeePay,
+  DesignMyPay,
+  DesignPayroll,
+} from "./pages/DesignPayroll";
 import { Roles } from "./pages/Roles";
 import { DesignChooseSchedule, DesignSchedule } from "./pages/DesignSchedule";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
@@ -47,6 +64,9 @@ export interface Flags {
   meEmail: boolean;
   pointCloseNamesEmployee: boolean;
   landing: boolean;
+  languages: boolean;
+  myVacationBalance: boolean;
+  absenceClearsShifts: boolean;
 }
 
 /**
@@ -93,10 +113,30 @@ export function routes(flags: Flags): RouteObject[] {
           ]
         : []),
       { path: "/orgs", element: flags.design ? <DesignOrgs /> : <Orgs /> },
-      {
-        path: "/platform",
-        element: <Platform admins={flags.platformAdmin} />,
-      },
+      flags.design
+        ? {
+            path: "/platform",
+            element: (
+              <DesignPlatformFrame admins={flags.platformAdmin} me={flags.me} />
+            ),
+            children: [
+              { index: true, element: <PlatformOrganisations /> },
+              { path: "invitations", element: <PlatformInvitations /> },
+              ...(flags.platformAdmin
+                ? [
+                    {
+                      path: "administrators",
+                      element: <PlatformAdministrators />,
+                    },
+                    { path: "audit-log", element: <PlatformAuditLog /> },
+                  ]
+                : []),
+            ],
+          }
+        : {
+            path: "/platform",
+            element: <Platform admins={flags.platformAdmin} />,
+          },
       {
         path: "/orgs/:orgId",
         element: flags.design ? <DesignOrgFrame me={flags.me} /> : <OrgFrame />,
@@ -177,9 +217,16 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "payroll",
-                  element: <Payroll parts={flags.payrollParts} />,
+                  element: flags.design ? (
+                    <DesignPayroll parts={flags.payrollParts} />
+                  ) : (
+                    <Payroll parts={flags.payrollParts} />
+                  ),
                 },
-                { path: "me/payroll", element: <MyPay /> },
+                {
+                  path: "me/payroll",
+                  element: flags.design ? <DesignMyPay /> : <MyPay />,
+                },
                 // While the calendar is off, Mine opens on its two tabs, so My pay is reached
                 // from the menu.
                 ...(flags.calendar
@@ -187,16 +234,34 @@ export function routes(flags: Flags): RouteObject[] {
                   : [{ path: "me/calendar", element: <MineNav /> }]),
                 {
                   path: "staff/:employeeId/payroll",
-                  element: <EmployeePay parts={flags.payrollParts} />,
+                  element: flags.design ? (
+                    <DesignEmployeePay parts={flags.payrollParts} />
+                  ) : (
+                    <EmployeePay parts={flags.payrollParts} />
+                  ),
                 },
               ]
             : []),
           ...(flags.calendar
             ? [
-                { path: "me/calendar", element: <MyCalendar /> },
+                {
+                  path: "me/calendar",
+                  element: flags.design ? (
+                    <DesignMyCalendar balance={flags.myVacationBalance} />
+                  ) : (
+                    <MyCalendar />
+                  ),
+                },
                 {
                   path: "staff/:employeeId/calendar",
-                  element: <EmployeeCalendarPage absences={flags.absences} />,
+                  element: flags.design ? (
+                    <DesignEmployeeCalendar
+                      absences={flags.absences}
+                      clears={flags.absenceClearsShifts}
+                    />
+                  ) : (
+                    <EmployeeCalendarPage absences={flags.absences} />
+                  ),
                 },
               ]
             : []),
@@ -206,6 +271,14 @@ export function routes(flags: Flags): RouteObject[] {
       },
     );
   }
-  // Amounts on every page follow the currency feature. See lib/money.tsx.
-  return [{ element: <MoneyScope on={flags.currency} />, children: pages }];
+  // Amounts on every page follow the currency feature (lib/money.tsx); texts and formats the
+  // language, with the languages feature (lib/language.tsx).
+  return [
+    {
+      element: <LanguageScope on={flags.languages} />,
+      children: [
+        { element: <MoneyScope on={flags.currency} />, children: pages },
+      ],
+    },
+  ];
 }

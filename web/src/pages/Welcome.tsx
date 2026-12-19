@@ -9,6 +9,8 @@ import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { consentShown, LEGAL, type LegalDocument } from "../lib/legal";
+import { LanguageLinks } from "../components/LanguageSwitch";
+import { useLanguage } from "../lib/language";
 import { Markdown } from "../lib/markdown";
 import {
   useMe,
@@ -138,6 +140,7 @@ export function Centered({
   children: ReactNode;
   below?: ReactNode;
 }) {
+  const languages = useLanguage().on;
   return (
     <div className="flex min-h-svh flex-col bg-bg-canvas md:bg-bg-subtle">
       {top}
@@ -146,9 +149,10 @@ export function Centered({
           {children}
         </div>
       </main>
-      {below !== undefined && (
+      {(below !== undefined || languages) && (
         <footer className="flex flex-col items-center gap-2 px-5 pb-6 text-caption text-text-muted">
           {below}
+          <LanguageLinks />
         </footer>
       )}
     </div>
@@ -217,9 +221,12 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         <div className="flex-1">
           <Markdown text={text} />
         </div>
-        <Link to="/sign-in" className="text-small text-accent-text">
-          ‹ Back to sign-in
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link to="/sign-in" className="text-small text-accent-text">
+            ‹ Back to sign-in
+          </Link>
+          <LanguageLinks />
+        </div>
       </main>
     </div>
   );

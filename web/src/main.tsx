@@ -5,13 +5,16 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 
 import "./index.css";
 import {
+  ABSENCE_CLEARS_SHIFTS,
   ABSENCES,
   CALENDAR,
   CURRENCY,
   DESIGN,
   LANDING,
+  LANGUAGES,
   ME,
   ME_EMAIL,
+  MY_VACATION_BALANCE,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -58,6 +61,9 @@ const router = createBrowserRouter(
     meEmail: ME_EMAIL,
     pointCloseNamesEmployee: POINT_CLOSE_NAMES_EMPLOYEE,
     landing: LANDING,
+    languages: LANGUAGES,
+    myVacationBalance: MY_VACATION_BALANCE,
+    absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
   }),
 );
 

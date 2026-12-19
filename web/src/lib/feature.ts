@@ -67,12 +67,12 @@ export const PAY_ONE_WAY = true;
 
 // absence_clears_shifts: saving an absence over days with scheduled assignments clears them in the
 // same action (one already started becomes missed, a later one is deleted) instead of being
-// refused. Story #327. Declared false 2026-12-19 (#328).
-export const ABSENCE_CLEARS_SHIFTS = false;
+// refused. Story #327. Declared false 2026-12-19 (#328); released 2026-12-19 (#332).
+export const ABSENCE_CLEARS_SHIFTS = true;
 
 // my_vacation_balance: an employee sees their own vacation balance (accrued, used, left) in Mine,
-// with no right. Story #333. Declared false 2026-12-19 (#334).
-export const MY_VACATION_BALANCE = false;
+// with no right. Story #333. Declared false 2026-12-19 (#334); released 2026-12-19 (#337).
+export const MY_VACATION_BALANCE = true;
 
 // landing: a platform administrator lands in Platform administration; entering an organisation, an
 // owner lands in Points and anybody else in the first section they may see, or Mine when that is

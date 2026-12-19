@@ -80,15 +80,15 @@ func TestPayOneWayIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestAbsenceClearsShiftsIsOffInProduction(t *testing.T) {
-	if Production().AbsenceClearsShifts {
-		t.Fatal("Production().AbsenceClearsShifts = true, want false until the absence_clears_shifts release task #332")
+func TestAbsenceClearsShiftsIsOnInProduction(t *testing.T) {
+	if !Production().AbsenceClearsShifts {
+		t.Fatal("Production().AbsenceClearsShifts = false, want true since the absence_clears_shifts release task #332")
 	}
 }
 
-func TestMyVacationBalanceIsOffInProduction(t *testing.T) {
-	if Production().MyVacationBalance {
-		t.Fatal("Production().MyVacationBalance = true, want false until the my_vacation_balance release task #337")
+func TestMyVacationBalanceIsOnInProduction(t *testing.T) {
+	if !Production().MyVacationBalance {
+		t.Fatal("Production().MyVacationBalance = false, want true since the my_vacation_balance release task #337")
 	}
 }
 

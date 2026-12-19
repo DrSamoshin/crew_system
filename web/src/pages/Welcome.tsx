@@ -6,6 +6,7 @@ import { useSignOut } from "../components/DesignFrame";
 import { SignedIn } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Button } from "../components/ui/Button";
+import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { consentShown, LEGAL, type LegalDocument } from "../lib/legal";
 import { Markdown } from "../lib/markdown";
@@ -197,7 +198,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           <Mark />
           <span className="text-body-strong text-text-primary">Crew</span>
         </div>
-        <h1 className="text-[30px] font-semibold text-text-primary">{title}</h1>
+        <h1 className="text-h1 text-text-primary">{title}</h1>
         <div className="flex-1">
           <Markdown text={text} />
         </div>
@@ -265,7 +266,7 @@ function OrganisationRow({
           className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-card text-h3 ${
             yours
               ? "bg-accent-subtle text-accent-text"
-              : "bg-bg-muted text-text-secondary"
+              : `bg-bg-muted ${org.active ? "text-text-secondary" : "text-text-muted"}`
           }`}
         >
           {Array.from(org.name.trim())[0]?.toUpperCase() ?? ""}
@@ -311,7 +312,7 @@ export function DesignOrgs() {
 
   return (
     <SignedIn>
-      <div className="flex min-h-svh flex-col bg-bg-subtle">
+      <div className="flex min-h-svh flex-col bg-bg-canvas md:bg-bg-subtle">
         <PlainTopBar />
         <main className="mx-auto flex w-full max-w-[616px] flex-col gap-6 px-5 py-10 md:pt-16">
           <div className="flex flex-col gap-2">
@@ -346,6 +347,14 @@ export function DesignOrgs() {
             />
           )}
           {all.isPending && <SkeletonRows rows={3} />}
+          {platform &&
+            search !== "" &&
+            found.data?.organisations.length === 0 && (
+              <EmptyState
+                title="No organisation found"
+                help="Try another name."
+              />
+            )}
           {platform ? (
             <>
               {yours.length > 0 && (

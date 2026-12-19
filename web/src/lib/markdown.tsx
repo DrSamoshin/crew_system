@@ -16,7 +16,7 @@ function inline(text: string): ReactNode[] {
     if (label !== undefined && href !== undefined) {
       // Only web and mail links and the site's own pages: nothing that runs script.
       out.push(
-        /^(https?:|mailto:|\/)/.test(href) ? (
+        /^(https?:|mailto:|\/(?!\/))/.test(href) ? (
           <a key={m.index} href={href} className="text-accent-text">
             {label}
           </a>
@@ -87,16 +87,17 @@ export function blocks(markdown: string): Block[] {
   return out;
 }
 
-/** A Markdown text as reading text: headings 18 px semibold, body 16 px with line height 1.6. */
+/**
+ * A Markdown text as reading text, as the Terms mock-up gives it: headings 18 px semibold (h2),
+ * body 16 px with line height 1.6, which no token of design.md names.
+ */
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="flex flex-col gap-4 text-base leading-[1.6] text-text-secondary">
       {blocks(text).map((b, i) => (
         <Fragment key={i}>
           {b.kind === "heading" && (
-            <h2 className="mt-6 text-lg font-semibold text-text-primary">
-              {inline(b.text)}
-            </h2>
+            <h2 className="mt-6 text-h2 text-text-primary">{inline(b.text)}</h2>
           )}
           {b.kind === "paragraph" && <p>{inline(b.text)}</p>}
           {b.kind === "list" && (

@@ -171,3 +171,28 @@ test("a user with no organisation is told to ask their manager for an invitation
   );
   expect(signOut).toHaveBeenCalled();
 });
+
+test("an administrator's search that finds nothing says so", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  vi.spyOn(
+    await import("../lib/client").then((m) => m.client),
+    "GET",
+  ).mockImplementation((async (
+    _path: string,
+    init?: { params?: { query?: { search?: string } } },
+  ) => ({
+    data: {
+      platform: true,
+      organisations: init?.params?.query?.search ? [] : [coffee, bakery],
+    },
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs", design);
+
+  fireEvent.change(
+    await screen.findByRole("searchbox", { name: "Search organisations" }),
+    { target: { value: "zzz" } },
+  );
+  await screen.findByText("No organisation found");
+});

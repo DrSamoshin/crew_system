@@ -122,7 +122,8 @@ test("a row opens the point's card", async () => {
   stub(view);
   const router = renderAt("/orgs/o1/points", design);
 
-  fireEvent.click((await screen.findAllByText("Gedimino 12"))[0]!);
+  const table = await screen.findByRole("table");
+  fireEvent.click(within(table).getByText("Gedimino 12"));
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/p1"),
   );

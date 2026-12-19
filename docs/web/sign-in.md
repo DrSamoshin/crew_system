@@ -3,7 +3,7 @@ title: Sign-in and Invitations
 type: page
 tags: [crew_system, web, ui, sign-in, invitations]
 sources: []
-related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../_todo.md, design.md, design/screens/sign-in/_index.md, design/screens/states/_index.md]
+related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../_todo.md, design.md, design/screens/sign-in/_index.md, design/screens/states/_index.md, languages.md]
 updated: 2026-12-19
 stable: false
 ---
@@ -48,6 +48,9 @@ section, and there is no home page or guided first steps. Decided 2026-12-17:
 
 - **An owner** — holding the organisation's Owner role — lands in the Points section
 - **Anybody else** lands in the first section they may see, and in Mine when that is all they have
+
+**Language** — the switcher "English · Русский" sits at the bottom of every screen before signing
+in, including an invitation and the Terms and Privacy pages — see [languages](languages.md)
 
 ## The contact form
 
@@ -130,5 +133,6 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [registration errors texts](design/screens/sign-in/registration-errors-texts.png)
 - [registration phone](design/screens/sign-in/registration-phone.png)
 - [sign in desktop](design/screens/sign-in/sign-in-desktop.png)
+- [sign in phone russian](design/screens/sign-in/sign-in-phone-russian.png)
 - [sign in phone](design/screens/sign-in/sign-in-phone.png)
 - [terms of service desktop](design/screens/states/terms-of-service-desktop.png)

@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../sign-in.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -37,4 +37,5 @@ Sign-in, invitations, registration, the contact form, choosing an organisation. 
 | [registration errors texts](registration-errors-texts.png) | [sign-in](../../../sign-in.md) |
 | [registration phone](registration-phone.png) | [sign-in](../../../sign-in.md) |
 | [sign in desktop](sign-in-desktop.png) | [sign-in](../../../sign-in.md) |
+| [sign in phone russian](sign-in-phone-russian.png) | [sign-in](../../../sign-in.md) |
 | [sign in phone](sign-in-phone.png) | [sign-in](../../../sign-in.md) |

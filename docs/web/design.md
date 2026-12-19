@@ -3,7 +3,7 @@ title: Design
 type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
-related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md]
+related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md]
 updated: 2026-12-19
 stable: false
 ---
@@ -155,10 +155,11 @@ sign-in buttons use the providers' official assets.
   [states](design/screens/states/_index.md)
 - **Loading**: skeleton rows in the shape of the content, never a spinner over a whole page. **Errors**:
   a red panel with what failed and Try again
-- **Money**: `€1,260.00`, right-aligned in tables, tabular figures. Amounts are shown only with the
+- **Money**: right-aligned in tables, tabular figures. Amounts are shown only with the
   right that allows them; without it the column is absent, not empty
-- **Dates and times**: `18 Dec 2026`, `Thu 17 Dec`, 24-hour `07:30–15:00`, on the point's clock where
-  a point is involved
+- **Dates, times and money** follow the language of the interface; the mock-ups show the English
+  forms — `18 Dec 2026`, `Thu 17 Dec`, `€1,260.00` — and [languages](languages.md) the Russian ones.
+  Time is 24-hour, on the point's clock where a point is involved
 - **Today** is marked in the accent colour wherever days are shown
 
 ## Changing the design

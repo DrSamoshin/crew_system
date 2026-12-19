@@ -3,14 +3,14 @@ title: Architecture
 type: reference
 tags: [crew_system, architecture, stack, go, react, openapi, testing]
 sources: []
-related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md, operations/access/audit.md, operations/access/authentication.md, operations/access/sessions.md, web/_index.md]
+related: [_index.md, _todo.md, first-feature.md, configuration.md, deployment.md, operations/schema.md, operations/access/rights-and-roles.md, operations/access/audit.md, operations/access/authentication.md, operations/access/sessions.md, web/_index.md, web/languages.md, web/design.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/tech-stack.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/architecture.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/standards/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/ui/web/tech-stack.md
-updated: 2026-12-13
+updated: 2026-12-19
 stable: false
 ---
 
@@ -49,6 +49,9 @@ The database is PostgreSQL — see [schema](operations/schema.md).
 | Server state | TanStack Query |
 | Styling | Tailwind CSS v4 |
 | API client | `openapi-typescript` for types and `openapi-fetch` for typed requests, both from `api/openapi.yaml` |
+| Icons | `lucide-react` — see [design](web/design.md#components) |
+| Font | `@fontsource-variable/inter`, served by the application — see [design](web/design.md#type) |
+| Languages | English and Russian: a typed dictionary per language and the browser's `Intl`, no library — see [languages](web/languages.md) |
 
 Client state gets a library only when something needs it; there is no cart here to justify one from
 the start.
@@ -68,6 +71,9 @@ see [deployment](deployment.md#one-image).
   businesses. A point in the path that does not belong to the organisation in the path answers 404
 - **Health probes are not part of the contract**: `/health/live` and `/health/ready` live outside
   `/v1` — see [deployment](deployment.md#health-probes)
+- **Errors are codes, not text.** A refusal or an error answers a code and its parameters — for
+  example `shifts_in_the_way` with the shifts — and the web writes the sentence in the person's
+  language. The server holds no language. Decided 2026-12-19 — see [languages](web/languages.md)
 - **The access token is a short-lived signed JWT carrying only the user** — no organisation, no
   rights. Rights are loaded from the database on every request, so a revoked role stops working at
   once — see [authentication](operations/access/authentication.md#a-person)

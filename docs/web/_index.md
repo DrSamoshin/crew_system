@@ -3,8 +3,8 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md]
-updated: 2026-12-18
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md]
+updated: 2026-12-19
 stable: false
 ---
 
@@ -16,7 +16,8 @@ be done on it and which right each action needs. Decided 2026-12-13.
 **How the screens look is decided by the mock-ups**, not by the implementer: they are the single
 source of truth for the UI, as these pages are for behaviour. Tokens, components, patterns and how to
 read the mock-ups are in [design](design.md); the files are in [design files](design/_index.md), and
-every page below links its own under **Mock-ups**. Replaces "no mock-ups, layout is the
+every page below links its own under **Mock-ups**. The interface is in English and Russian — see
+[languages](languages.md). Replaces "no mock-ups, layout is the
 implementer's" of 2026-12-13. Decided 2026-12-17
 
 ## Screens

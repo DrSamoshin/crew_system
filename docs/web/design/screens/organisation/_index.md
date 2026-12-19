@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../_index.md, ../../../calendar.md, ../../../organisation.md, ../../../payroll.md, ../../../schedule.md, ../../../staff.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -47,6 +47,7 @@ Points, employees, roles, schedule, Mine, calendars, payroll, settings, the phon
 | [employees roles tab desktop](employees-roles-tab-desktop.png) | [organisation](../../../organisation.md#roles) |
 | [employees roles tab phone](employees-roles-tab-phone.png) | [organisation](../../../organisation.md#roles) |
 | [menu organisation phone](menu-organisation-phone.png) | [_index](../../../_index.md#the-frame) |
+| [menu user menu with language desktop](menu-user-menu-with-language-desktop.png) | [_index](../../../_index.md#the-frame) |
 | [mine my calendar desktop](mine-my-calendar-desktop.png) | [calendar](../../../calendar.md#my-calendar) |
 | [mine my calendar phone](mine-my-calendar-phone.png) | [calendar](../../../calendar.md#my-calendar) |
 | [mine my pay desktop](mine-my-pay-desktop.png) | [payroll](../../../payroll.md#an-employees-calculation) |

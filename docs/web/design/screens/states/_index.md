@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../calendar.md, ../../../design.md, ../../../organisation.md, ../../../payroll.md, ../../../platform.md, ../../../schedule.md, ../../../sign-in.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 

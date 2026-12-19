@@ -1,0 +1,115 @@
+---
+title: Languages
+type: page
+tags: [crew_system, web, ui, languages, i18n]
+sources: []
+related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md]
+updated: 2026-12-19
+stable: false
+---
+
+# Languages
+
+The web client speaks **English and Russian**. Decided 2026-12-19.
+
+## Which language is shown
+
+- **The choice lives in the browser only** — no field on the user, nothing in the API. On a new device
+  the language is chosen again
+- **On the first visit** the browser's language decides: Russian for a Russian browser, English for
+  any other
+- **The switcher** — the two languages written in themselves, "English · Русский", the current one
+  marked:
+  - **before signing in** — at the bottom of sign-in, an invitation, registration, no access and the
+    Terms and Privacy pages
+  - **inside the product** — in the user's menu: under the avatar on a desktop, at the bottom of the
+    ☰ menu on a phone
+
+## What is translated
+
+- **Everything the product writes**: menus, titles, buttons, hints, messages, refusals, empty states,
+  statuses, kinds of absence
+- **Nothing people entered**: names of organisations, points, roles and events, people's names,
+  addresses
+- **The fixed roles keep their names in both languages**: Owner, and the platform's Base and
+  Administrator
+- **The mock-ups are in English**; the Russian texts follow the [glossary](#glossary) for its terms,
+  and everything else is translated in the same voice
+
+## Errors from the server
+
+The server knows no language, so **it answers a refusal or an error with a code and its
+parameters**, never with text — for example `shifts_in_the_way` with the shifts. The web turns the
+code into a sentence in the current language; a code the web does not know shows "Something went
+wrong" in that language. Every text a person reads therefore lives in the web. Changes the public
+API — see [architecture](../architecture.md#api). Decided 2026-12-19
+
+## Formats
+
+Dates, numbers and money follow the language of the interface, through the browser's `Intl`:
+
+| | English | Русский |
+|---|---|---|
+| Date | 18 Dec 2026, Thu 17 Dec | 18 дек. 2026, чт 17 дек. |
+| Money | €1,260.00 | 1 260,00 € |
+| Time | 07:30–15:00 | 07:30–15:00 |
+
+- **Time is 24-hour in both languages**, and **a week starts on Monday** in both
+- Plural forms come from `Intl.PluralRules`: "1 смена, 2 смены, 5 смен"
+- One currency per installation, as before — see
+  [organisations](../operations/organisation/organisations.md#currency-is-an-environment-setting)
+
+## Glossary
+
+The terms every screen uses. A translation of anything else keeps to them.
+
+| English | Русский |
+|---|---|
+| Mine | Моё |
+| Schedule | Расписание |
+| Employees | Сотрудники |
+| Economics | Экономика |
+| Payroll | Зарплата |
+| Points | Точки |
+| Settings | Настройки |
+| Platform | Платформа |
+| Organisation | Организация |
+| Point | Точка |
+| Employee | Сотрудник |
+| Role | Роль |
+| Shift | Смена |
+| Absence | Отсутствие |
+| Paid vacation / Unpaid vacation / Sick leave | Оплачиваемый отпуск / Отпуск без оплаты / Больничный |
+| Event | Событие |
+| Salary / Hourly rate / No pay | Оклад / Почасовая ставка / Без оплаты |
+| Labour of the point | Оплата труда точки |
+| Shared costs | Общие расходы |
+| After distribution | После распределения |
+| Working days | Рабочие дни |
+| Vacation balance / Vacation norm | Остаток отпуска / Норма отпуска |
+| Audit log | Журнал действий |
+| Working / Opens on … / Closed | Работает / Откроется … / Закрыта |
+| Late / Left early / Did not come | Опоздал / Ушёл раньше / Не вышел |
+| Linked / Invitation sent / No account | Аккаунт привязан / Приглашение отправлено / Нет аккаунта |
+| None / View / Edit (rights) | Нет / Просмотр / Изменение |
+| Sign in / Sign out | Войти / Выйти |
+| Invite / Invitation | Пригласить / Приглашение |
+| Give a role | Назначить роль |
+| Change from a date | Изменить с даты |
+| Dismiss | Уволить |
+| Archive | В архив |
+| Assign (a shift) | Назначить смену |
+
+Not translated: Owner, Base, Administrator, Crew.
+
+## In the code
+
+- **No translation library**: a typed dictionary per language in the web, with English as the one
+  every key must exist in, and `Intl` for formats and plurals. Two languages need nothing more
+- A text missing in Russian is a failed check, not a silent fallback to English
+
+## Mock-ups
+
+- [sign in phone russian](design/screens/sign-in/sign-in-phone-russian.png) — the Russian texts and the switcher before signing in
+- [menu user menu with language desktop](design/screens/organisation/menu-user-menu-with-language-desktop.png) — the switcher in the user's menu
+- [menu organisation phone](design/screens/organisation/menu-organisation-phone.png) — the switcher at the bottom of the ☰ menu

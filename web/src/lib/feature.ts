@@ -77,3 +77,8 @@ export const MY_VACATION_BALANCE = false;
 // owner lands in Points and anybody else in the first section they may see, or Mine when that is
 // all they have. Story #338. Declared false 2026-12-19 (#339).
 export const LANDING = false;
+
+// languages: the web client in English and Russian, chosen in the browser, with dates, numbers and
+// money following the language; every answer of the server that is not a success is a code with
+// parameters. Story #350. Declared false 2026-12-19 (#351).
+export const LANGUAGES = false;

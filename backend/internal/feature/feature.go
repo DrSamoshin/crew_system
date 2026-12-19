@@ -86,6 +86,11 @@ const MyVacationBalance = false
 // Mine when that is all they have. Story #338. Declared false 2026-12-19 (#339).
 const Landing = false
 
+// Languages is the languages flag: the web client in English and Russian, chosen in the browser,
+// with dates, numbers and money following the language; every answer of the server that is not a
+// success is a code with parameters. Story #350. Declared false 2026-12-19 (#351).
+const Languages = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn              bool
@@ -104,6 +109,7 @@ type Flags struct {
 	AbsenceClearsShifts bool
 	MyVacationBalance   bool
 	Landing             bool
+	Languages           bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -125,5 +131,6 @@ func Production() Flags {
 		AbsenceClearsShifts: AbsenceClearsShifts,
 		MyVacationBalance:   MyVacationBalance,
 		Landing:             Landing,
+		Languages:           Languages,
 	}
 }

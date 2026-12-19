@@ -65,6 +65,7 @@ export interface Flags {
   landing: boolean;
   languages: boolean;
   myVacationBalance: boolean;
+  absenceClearsShifts: boolean;
 }
 
 /**
@@ -243,7 +244,10 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "staff/:employeeId/calendar",
                   element: flags.design ? (
-                    <DesignEmployeeCalendar absences={flags.absences} />
+                    <DesignEmployeeCalendar
+                      absences={flags.absences}
+                      clears={flags.absenceClearsShifts}
+                    />
                   ) : (
                     <EmployeeCalendarPage absences={flags.absences} />
                   ),

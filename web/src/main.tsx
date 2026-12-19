@@ -5,6 +5,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 
 import "./index.css";
 import {
+  ABSENCE_CLEARS_SHIFTS,
   ABSENCES,
   CALENDAR,
   CURRENCY,
@@ -62,6 +63,7 @@ const router = createBrowserRouter(
     landing: LANDING,
     languages: LANGUAGES,
     myVacationBalance: MY_VACATION_BALANCE,
+    absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
   }),
 );
 

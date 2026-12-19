@@ -188,7 +188,8 @@ export function explain(body: unknown, language: ErrorLanguage = current) {
  * Throws a refused request's answer: a CodedError for a code, the server's text otherwise (the
  * languages feature off).
  */
-export function refused(response: Response, error: unknown): never {
+// The response is kept in the signature the screens call it with; the status says nothing a person reads.
+export function refused(_response: Response, error: unknown): never {
   const coded = codeOf(error);
   if (coded !== undefined) {
     throw new CodedError(coded.code, coded.params);

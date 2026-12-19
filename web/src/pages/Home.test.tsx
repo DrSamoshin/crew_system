@@ -175,6 +175,33 @@ describe("with orgs on", () => {
     );
   });
 
+  test("with landing an administrator who is nobody's employee lands in Platform administration", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": { platform: true, organisations: [] },
+    });
+
+    const router = renderAt("/", { landing: true });
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/platform"),
+    );
+  });
+
+  test("with landing an employee of several organisations still chooses one", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": {
+        platform: false,
+        organisations: [org("o1"), org("o2")],
+      },
+    });
+
+    const router = renderAt("/", { landing: true });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/orgs"));
+  });
+
   test("with landing an owner entering an organisation lands in Points", async () => {
     vi.mocked(token).mockResolvedValue("t1");
     stubGet({

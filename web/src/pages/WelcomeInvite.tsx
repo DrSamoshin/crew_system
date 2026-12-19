@@ -168,6 +168,7 @@ function Linking({
   organisation,
 }: {
   code: string;
+  // The organisation's name; the line naming it is left out when it is empty.
   organisation: string;
 }) {
   const accept = useAcceptOnce(code);
@@ -216,9 +217,11 @@ function Linking({
           className="h-8 w-8 animate-spin rounded-full border-3 border-bg-muted border-t-accent-default"
         />
         <p className="text-h3 text-text-primary">Linking your account…</p>
-        <p className="text-small text-text-muted">
-          {organisation} will open in a moment
-        </p>
+        {organisation !== "" && (
+          <p className="text-small text-text-muted">
+            {organisation} will open in a moment
+          </p>
+        )}
       </div>
     </Centered>
   );
@@ -255,7 +258,8 @@ export function DesignInvite() {
       />
     );
   }
-  const { status, organisation, employee } = invitation.data;
+  // A valid invitation answers both names.
+  const { status, organisation = "", employee = "" } = invitation.data;
   if (status !== "valid") {
     return (
       <FailurePage

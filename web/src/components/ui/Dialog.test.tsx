@@ -43,15 +43,9 @@ test("Escape and the close button close a dialog", () => {
   expect(onClose).toHaveBeenCalledTimes(2);
 });
 
-test("the scrim closes a confirmation but never a form", () => {
-  const onClose = vi.fn();
-  const { unmount } = render(<Modal title="Edit" onClose={onClose} />);
-  fireEvent.click(screen.getByTestId("scrim"));
-  expect(onClose).not.toHaveBeenCalled();
-  unmount();
-  render(<Modal kind="confirm" title="Delete?" onClose={onClose} />);
-  fireEvent.click(screen.getByTestId("scrim"));
-  expect(onClose).toHaveBeenCalledTimes(1);
+test("a dialog takes the focus when it opens", () => {
+  render(<Modal title="Edit" onClose={() => {}} />);
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
 });
 
 test("a form is a full-screen page on a phone, a drawer from the right on a computer", () => {

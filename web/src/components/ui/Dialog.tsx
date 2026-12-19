@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useId } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { Icon } from "../Icon";
 
@@ -9,8 +9,7 @@ import { Icon } from "../Icon";
 // - Drawer: from the right, for a long form (a point, a role).
 // - On a phone a form is a full-screen page and a confirmation is a bottom Sheet with a grabber,
 //   the main action pinned to the bottom.
-// Escape and the close button call onClose; the scrim behind closes a confirmation, never a form,
-// so nothing entered is lost by a stray tap.
+// Escape and the close button call onClose. Focus moves into the dialog when it opens.
 export type DialogKind = "form" | "confirm";
 
 type DialogProps = {
@@ -24,15 +23,19 @@ type DialogProps = {
 };
 
 function useEscape(onClose: () => void) {
+  const latest = useRef(onClose);
+  useEffect(() => {
+    latest.current = onClose;
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        onClose();
+        latest.current();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
@@ -69,7 +72,6 @@ const LAYOUTS = {
 function Frame({
   layout,
   grabber,
-  scrimCloses,
   title,
   context,
   onClose,
@@ -78,23 +80,24 @@ function Frame({
 }: DialogProps & {
   layout: keyof typeof LAYOUTS;
   grabber: boolean;
-  scrimCloses: boolean;
 }) {
   useEscape(onClose);
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialog.current?.focus();
+  }, []);
   const titleId = useId();
   const fullScreen = layout === "modalForm" || layout === "drawer";
   return (
     <div className="fixed inset-0 z-50">
+      <div data-testid="scrim" className="absolute inset-0 bg-overlay-scrim" />
       <div
-        data-testid="scrim"
-        className="absolute inset-0 bg-overlay-scrim"
-        onClick={scrimCloses ? onClose : undefined}
-      />
-      <div
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`absolute flex flex-col bg-bg-canvas ${LAYOUTS[layout]}`}
+        className={`absolute flex flex-col bg-bg-canvas focus:outline-none ${LAYOUTS[layout]}`}
       >
         {grabber && (
           <div aria-hidden="true" className="flex justify-center pt-2">
@@ -146,18 +149,15 @@ export function Modal({
     <Frame
       layout={kind === "form" ? "modalForm" : "modalConfirm"}
       grabber={kind === "confirm"}
-      scrimCloses={kind === "confirm"}
       {...props}
     />
   );
 }
 
 export function Drawer(props: DialogProps) {
-  return (
-    <Frame layout="drawer" grabber={false} scrimCloses={false} {...props} />
-  );
+  return <Frame layout="drawer" grabber={false} {...props} />;
 }
 
 export function Sheet(props: DialogProps) {
-  return <Frame layout="sheet" grabber scrimCloses {...props} />;
+  return <Frame layout="sheet" grabber {...props} />;
 }

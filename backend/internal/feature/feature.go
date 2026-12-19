@@ -69,8 +69,9 @@ const Calendar = true
 const PayrollParts = true
 
 // PayOneWay is the pay_one_way flag: a role's default pay and an employee's role carry a salary or
-// an hourly rate, never both; the API refuses both. Story #322. Declared false 2026-12-19 (#323).
-const PayOneWay = false
+// an hourly rate, never both; the API refuses both. Story #322. Declared false 2026-12-19 (#323);
+// released 2026-12-19 (#326).
+const PayOneWay = true
 
 // AbsenceClearsShifts is the absence_clears_shifts flag: saving an absence over days with scheduled
 // assignments clears them in the same action (one already started becomes missed, a later one is

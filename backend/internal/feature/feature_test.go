@@ -74,9 +74,9 @@ func TestPayrollPartsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestPayOneWayIsOffInProduction(t *testing.T) {
-	if Production().PayOneWay {
-		t.Fatal("Production().PayOneWay = true, want false until the pay_one_way release task #326")
+func TestPayOneWayIsOnInProduction(t *testing.T) {
+	if !Production().PayOneWay {
+		t.Fatal("Production().PayOneWay = false, want true since the pay_one_way release task #326")
 	}
 }
 

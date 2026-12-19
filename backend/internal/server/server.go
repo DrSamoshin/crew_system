@@ -52,6 +52,9 @@ type Server struct {
 	// absenceClearsShifts turns on clearing the assignments in an absence's way (the
 	// absence_clears_shifts feature).
 	absenceClearsShifts bool
+	// currency is the deployment's currency answered with the user's organisations (the currency
+	// feature); empty while it is off.
+	currency string
 }
 
 var _ api.ServerInterface = (*Server)(nil)

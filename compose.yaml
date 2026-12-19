@@ -23,6 +23,7 @@ services:
       HTTP_ADDR: ":8080"
       REGISTRATION_INVITATION_TTL: ${REGISTRATION_INVITATION_TTL:-336h}
       INVITATION_TTL: ${INVITATION_TTL:-168h}
+      CURRENCY: ${CURRENCY:-EUR}
       # Signing in (sign_in): read only while the feature is on; secrets come from .env.
       # Google and Apple are each optional, on when all their values are set; at least one is
       # required. A local run has Google alone.

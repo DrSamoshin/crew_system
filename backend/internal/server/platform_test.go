@@ -144,6 +144,16 @@ func TestMyAccessOverHTTP(t *testing.T) {
 	if mine.Platform || len(mine.Organisations) != 0 {
 		t.Errorf("a user with no organisation got %+v", mine)
 	}
+	if mine.Currency != nil {
+		t.Errorf("currency while the feature is off: %q, want none", *mine.Currency)
+	}
+	// With the currency feature the deployment's currency comes next to platform.
+	h = Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCurrency("EUR"), web)
+	rec = get("/v1/me/organisations")
+	mine = api.MyOrganisations{}
+	if err := json.NewDecoder(rec.Body).Decode(&mine); err != nil || mine.Currency == nil || *mine.Currency != "EUR" {
+		t.Errorf("currency with the feature on: %d %v %+v, want EUR", rec.Code, err, mine)
+	}
 	if rec := get("/v1/orgs/" + orgID + "/me/access"); rec.Code != http.StatusNotFound {
 		t.Errorf("an organisation the user is not in: %d, want 404", rec.Code)
 	}

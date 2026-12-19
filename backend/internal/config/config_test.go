@@ -73,3 +73,19 @@ func TestLoadInvitationTTL(t *testing.T) {
 		t.Error("a bad lifetime was accepted")
 	}
 }
+
+func TestTheCurrencyIsEURByDefaultAndAnISOCode(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": "postgres://localhost/crew"}))
+	if err != nil || cfg.Currency != "EUR" {
+		t.Fatalf("default Currency = %q, %v; want EUR", cfg.Currency, err)
+	}
+	cfg, err = Load(env(map[string]string{"DATABASE_URL": "postgres://localhost/crew", "CURRENCY": "PLN"}))
+	if err != nil || cfg.Currency != "PLN" {
+		t.Errorf("CURRENCY=PLN: %q, %v", cfg.Currency, err)
+	}
+	for _, bad := range []string{"eur", "EURO", "€", "E1R"} {
+		if _, err := Load(env(map[string]string{"DATABASE_URL": "postgres://localhost/crew", "CURRENCY": bad})); err == nil {
+			t.Errorf("CURRENCY=%q accepted", bad)
+		}
+	}
+}

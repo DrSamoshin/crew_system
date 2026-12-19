@@ -55,6 +55,8 @@ type Server struct {
 	// currency is the deployment's currency answered with the user's organisations (the currency
 	// feature); empty while it is off.
 	currency string
+	// me turns on GET /v1/me (the me feature).
+	me bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

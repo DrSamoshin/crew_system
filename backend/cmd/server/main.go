@@ -117,6 +117,9 @@ func run() error {
 			if flags.Currency {
 				api.WithCurrency(cfg.Currency)
 			}
+			if flags.Me {
+				api.WithMe()
+			}
 			if flags.Payroll {
 				api.WithPayroll()
 				if flags.PayrollParts {

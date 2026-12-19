@@ -37,6 +37,7 @@ export interface Flags {
   design: boolean;
   currency: boolean;
   me: boolean;
+  landing: boolean;
 }
 
 /**
@@ -48,7 +49,7 @@ export function routes(flags: Flags): RouteObject[] {
     return [{ path: "/", element: <App /> }];
   }
   const pages: RouteObject[] = [
-    { path: "/", element: <Home orgs={flags.orgs} /> },
+    { path: "/", element: <Home orgs={flags.orgs} landing={flags.landing} /> },
     { path: "/sign-in", element: <SignIn /> },
   ];
   if (flags.orgs) {
@@ -64,7 +65,12 @@ export function routes(flags: Flags): RouteObject[] {
         path: "/orgs/:orgId",
         element: flags.design ? <DesignOrgFrame me={flags.me} /> : <OrgFrame />,
         children: [
-          { index: true, element: <OrgLanding /> },
+          {
+            index: true,
+            element: (
+              <OrgLanding landing={flags.landing} design={flags.design} />
+            ),
+          },
           ...(flags.points
             ? [
                 { path: "points", element: <Points /> },

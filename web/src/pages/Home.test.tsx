@@ -162,6 +162,77 @@ describe("with orgs on", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/orgs"));
   });
 
+  test("with landing an administrator lands in Platform administration, employee or not", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": { platform: true, organisations: [org("o1")] },
+    });
+
+    const router = renderAt("/", { landing: true });
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/platform"),
+    );
+  });
+
+  test("with landing an administrator who is nobody's employee lands in Platform administration", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": { platform: true, organisations: [] },
+    });
+
+    const router = renderAt("/", { landing: true });
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/platform"),
+    );
+  });
+
+  test("with landing an employee of several organisations still chooses one", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": {
+        platform: false,
+        organisations: [org("o1"), org("o2")],
+      },
+    });
+
+    const router = renderAt("/", { landing: true });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/orgs"));
+  });
+
+  test("with landing an owner entering an organisation lands in Points", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": { platform: false, organisations: [org("o1")] },
+      "/v1/orgs/{org_id}/me/access": {
+        ...access(["org.staff.view", "org.points.edit"]),
+        owner: true,
+      },
+    });
+
+    const router = renderAt("/", { landing: true });
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/orgs/o1/points"),
+    );
+  });
+
+  test("with landing anybody else enters their first section, or Mine", async () => {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": { platform: false, organisations: [org("o1")] },
+      "/v1/orgs/{org_id}/me/access": { ...access([]), owner: false },
+    });
+
+    const router = renderAt("/", { landing: true, design: true });
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/orgs/o1/me/calendar"),
+    );
+  });
+
   test("neither is still told to ask for an invitation", async () => {
     vi.mocked(token).mockResolvedValue("t1");
     stubGet({

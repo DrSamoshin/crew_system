@@ -205,3 +205,24 @@ export function sectionOf(
       return undefined;
   }
 }
+
+/**
+ * Where entering an organisation lands (the landing feature): an owner in Points, anybody else in
+ * the first section of the organisation they may see, and in Mine when that is all they have.
+ * design picks the menu built from the mock-ups. See docs/web/sign-in.md#sign-in.
+ */
+export function landingIn(
+  orgId: string,
+  access: MyAccess,
+  platform: boolean,
+  design: boolean,
+): string | undefined {
+  if (access.owner === true) {
+    return `/orgs/${orgId}/points`;
+  }
+  // Platform administration is not a section of the organisation.
+  const list = (
+    design ? menu(orgId, access, platform) : sections(orgId, access, platform)
+  ).filter((s) => s.key !== "platform");
+  return (list.find((s) => s.key !== "mine") ?? list[0])?.to;
+}

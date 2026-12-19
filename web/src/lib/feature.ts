@@ -93,3 +93,8 @@ export const CURRENCY = true;
 // its initials in the user menu. Story #381. Declared false 2026-12-19 (#382); released 2026-12-19
 // (#385).
 export const ME = true;
+
+// me_email: GET /v1/me also answers the signed-in user's email, absent when the provider gave none,
+// and the page for a user with access to no organisation names the account: "Signed in as <email>".
+// Story #402. Declared false 2026-12-19 (#403).
+export const ME_EMAIL = false;

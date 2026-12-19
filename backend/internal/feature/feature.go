@@ -103,6 +103,11 @@ const Currency = true
 // released 2026-12-19 (#385).
 const Me = true
 
+// MeEmail is the me_email flag: GET /v1/me also answers the signed-in user's email, absent when the
+// provider gave none, and the page for a user with access to no organisation names the account:
+// "Signed in as <email>". Story #402. Declared false 2026-12-19 (#403).
+const MeEmail = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn              bool
@@ -124,6 +129,7 @@ type Flags struct {
 	Languages           bool
 	Currency            bool
 	Me                  bool
+	MeEmail             bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -148,5 +154,6 @@ func Production() Flags {
 		Languages:           Languages,
 		Currency:            Currency,
 		Me:                  Me,
+		MeEmail:             MeEmail,
 	}
 }

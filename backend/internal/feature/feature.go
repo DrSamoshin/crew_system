@@ -68,6 +68,10 @@ const Calendar = true
 // of their own. Story #283. Declared false 2026-12-15 (#284); released 2026-12-15 (#289).
 const PayrollParts = true
 
+// PayOneWay is the pay_one_way flag: a role's default pay and an employee's role carry a salary or
+// an hourly rate, never both; the API refuses both. Story #322. Declared false 2026-12-19 (#323).
+const PayOneWay = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn        bool
@@ -82,6 +86,7 @@ type Flags struct {
 	Absences      bool
 	Calendar      bool
 	PayrollParts  bool
+	PayOneWay     bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -99,5 +104,6 @@ func Production() Flags {
 		Absences:      Absences,
 		Calendar:      Calendar,
 		PayrollParts:  PayrollParts,
+		PayOneWay:     PayOneWay,
 	}
 }

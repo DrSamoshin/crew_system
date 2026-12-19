@@ -59,3 +59,7 @@ export const PAYROLL_PARTS = true;
 // Lucide icons, the shared components, the new side menu, and the public Terms of Service and
 // Privacy Policy pages. Web only. Story #306. Declared false 2026-12-19 (#307).
 export const DESIGN = false;
+
+// pay_one_way: a role's default pay and an employee's role carry a salary or an hourly rate, never
+// both; the API refuses both. Story #322. Declared false 2026-12-19 (#323).
+export const PAY_ONE_WAY = false;

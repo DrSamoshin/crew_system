@@ -327,3 +327,10 @@ test("without payroll_parts, a part is not labelled as one", async () => {
   expect(screen.queryByText(/also has pay charged elsewhere/)).toBeNull();
   expect(screen.queryByText("→ A 90.00")).toBeNull();
 });
+
+test("with the currency feature a divided line's parts are in the currency", () => {
+  const euro = (v: string | undefined) => (v === undefined ? "" : `€${v}`);
+  expect(
+    chargedTo([{ point_name: "A", amount: "1.00" }, { amount: "2.00" }], euro),
+  ).toBe("→ A €1.00, shared costs €2.00");
+});

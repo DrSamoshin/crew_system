@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
+import { useMoney } from "../lib/money";
 import { kinds } from "./Pay";
 import { clock } from "./Schedule";
 import { input, message, primary, refused } from "./Staff";
@@ -146,6 +147,7 @@ export function AbsenceDialog({
 }) {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<Kind>(absence?.kind ?? "paid_vacation");
+  const money = useMoney();
   const [first, setFirst] = useState(absence?.starts_on ?? "");
   const [last, setLast] = useState(absence?.ends_on ?? "");
   const [amount, setAmount] = useState(absence?.amount ?? "");
@@ -303,12 +305,12 @@ export function AbsenceDialog({
         </div>
         {unchanged && absence?.calculated_amount !== undefined && (
           <p className="text-gray-600">
-            Suggested {absence.calculated_amount}
-            {absence.amount !== undefined && `, paid ${absence.amount}`}
+            Suggested {money(absence.calculated_amount)}
+            {absence.amount !== undefined && `, paid ${money(absence.amount)}`}
           </p>
         )}
         {suggested !== undefined && (
-          <p className="text-gray-600">Suggested amount {suggested}</p>
+          <p className="text-gray-600">Suggested amount {money(suggested)}</p>
         )}
         {inTheWay.length > 0 && (
           <div

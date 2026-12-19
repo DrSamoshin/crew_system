@@ -275,3 +275,23 @@ test("My calendar is in Mine, with no actions and the amounts the server sends",
     params: { path: { org_id: "o1" }, query: { month: "2026-12" } },
   });
 });
+
+test("with the currency feature a shift's and an absence's amounts are in the currency", () => {
+  const euro = (v: string | undefined) => (v === undefined ? "" : `€${v}`);
+  expect(shiftText({ ...shift, amount: "35.00" }, euro)).toBe(
+    "Centre: Barista 14:00–18:00 · €35.00",
+  );
+  expect(
+    absenceText(
+      {
+        id: "a1",
+        employee_id: "e2",
+        kind: "paid_vacation",
+        starts_on: "2026-12-28",
+        ends_on: "2026-12-29",
+        amount: "200.00",
+      },
+      euro,
+    ),
+  ).toBe("Paid vacation · €200.00");
+});

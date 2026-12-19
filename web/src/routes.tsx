@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 
 import { App } from "./App";
+import { MoneyScope } from "./lib/money";
 import { DesignOrgFrame } from "./components/DesignFrame";
 import { OrgFrame, OrgLanding } from "./components/Frame";
 import { EmployeeCalendarPage, MyCalendar } from "./pages/Calendar";
@@ -34,6 +35,7 @@ export interface Flags {
   absences: boolean;
   payrollParts: boolean;
   design: boolean;
+  currency: boolean;
 }
 
 /**
@@ -117,5 +119,6 @@ export function routes(flags: Flags): RouteObject[] {
       },
     );
   }
-  return pages;
+  // Amounts on every page follow the currency feature. See lib/money.tsx.
+  return [{ element: <MoneyScope on={flags.currency} />, children: pages }];
 }

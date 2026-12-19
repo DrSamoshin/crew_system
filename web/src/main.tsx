@@ -7,6 +7,7 @@ import "./index.css";
 import {
   ABSENCES,
   CALENDAR,
+  CURRENCY,
   DESIGN,
   ORGS,
   PAYROLL,
@@ -48,6 +49,7 @@ const router = createBrowserRouter(
     absences: ABSENCES,
     payrollParts: PAYROLL_PARTS,
     design: DESIGN,
+    currency: CURRENCY,
   }),
 );
 

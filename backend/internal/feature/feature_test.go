@@ -116,8 +116,8 @@ func TestMeIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestMeEmailIsOffInProduction(t *testing.T) {
-	if Production().MeEmail {
-		t.Fatal("Production().MeEmail = true, want false until the me_email release task #406")
+func TestMeEmailIsOnInProduction(t *testing.T) {
+	if !Production().MeEmail {
+		t.Fatal("Production().MeEmail = false, want true since the me_email release task #406")
 	}
 }

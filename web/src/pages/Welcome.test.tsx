@@ -215,7 +215,7 @@ test("without me_email the no-access page is as before and does not ask for the 
       email: "anna.petraite@example.com",
     },
   });
-  renderAt("/", design);
+  renderAt("/", { ...design, meEmail: false });
 
   await screen.findByRole("heading", { name: "No organisation yet" });
   expect(screen.queryByText("Signed in as")).toBeNull();

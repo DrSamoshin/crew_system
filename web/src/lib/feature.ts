@@ -96,5 +96,5 @@ export const ME = true;
 
 // me_email: GET /v1/me also answers the signed-in user's email, absent when the provider gave none,
 // and the page for a user with access to no organisation names the account: "Signed in as <email>".
-// Story #402. Declared false 2026-12-19 (#403).
-export const ME_EMAIL = false;
+// Story #402. Declared false 2026-12-19 (#403); released 2026-12-19 (#406).
+export const ME_EMAIL = true;

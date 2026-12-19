@@ -10,6 +10,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { consentShown, LEGAL, type LegalDocument } from "../lib/legal";
 import { LanguageLinks } from "../components/LanguageSwitch";
+import { useLanguage } from "../lib/language";
 import { Markdown } from "../lib/markdown";
 import {
   useMe,
@@ -139,6 +140,7 @@ export function Centered({
   children: ReactNode;
   below?: ReactNode;
 }) {
+  const languages = useLanguage().on;
   return (
     <div className="flex min-h-svh flex-col bg-bg-canvas md:bg-bg-subtle">
       {top}
@@ -147,10 +149,12 @@ export function Centered({
           {children}
         </div>
       </main>
-      <footer className="flex flex-col items-center gap-2 px-5 pb-6 text-caption text-text-muted empty:hidden">
-        {below}
-        <LanguageLinks />
-      </footer>
+      {(below !== undefined || languages) && (
+        <footer className="flex flex-col items-center gap-2 px-5 pb-6 text-caption text-text-muted">
+          {below}
+          <LanguageLinks />
+        </footer>
+      )}
     </div>
   );
 }

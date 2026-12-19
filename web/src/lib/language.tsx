@@ -54,8 +54,8 @@ function store(language: Language) {
 }
 
 /**
- * The language of a first visit: Russian for a Russian browser, English for any other. A choice
- * made before wins.
+ * The language of a first visit: Russian for a Russian browser — one whose first language is
+ * Russian — English for any other. A choice made before wins.
  */
 export function initialLanguage(
   browser: readonly string[] = typeof navigator === "undefined"
@@ -96,8 +96,10 @@ export function LanguageScope({
   );
   const language = on ? chosen : "en";
   useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
+    if (on) {
+      document.documentElement.lang = language;
+    }
+  }, [on, language]);
   const setLanguage = (l: Language) => {
     store(l);
     setChosen(l);

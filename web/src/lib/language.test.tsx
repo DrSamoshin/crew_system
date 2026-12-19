@@ -5,7 +5,9 @@ import { token } from "./session";
 import { renderAt, stubGet } from "../test/render";
 import { en } from "./dictionaries/en";
 import { ru } from "./dictionaries/ru";
-import { formatDay, formatMoney, formatTime } from "./format";
+import { leadingDays } from "../pages/Calendar";
+import { mondayOf } from "../pages/Schedule";
+import { formatDate, formatDay, formatMoney, formatTime } from "./format";
 import { initialLanguage, LOCALES, plural, STORAGE_KEY } from "./language";
 
 vi.mock("./session", () => ({
@@ -79,7 +81,12 @@ test("money, dates and times follow the language; time is 24-hour in both", () =
     "19:05",
   );
   expect(formatDay(moment, LOCALES.en, "UTC")).toBe("Thu 17 Dec");
-  expect(formatDay(moment, LOCALES.ru, "UTC")).toMatch(/^чт,? 17 дек/);
+  expect(formatDay(moment, LOCALES.ru, "UTC")).toBe("чт 17 дек.");
+  expect(formatDate(moment, LOCALES.ru, "UTC")).toBe("17 дек. 2026");
+  expect(formatDate(moment, LOCALES.en, "UTC")).toBe("17 Dec 2026");
+  // A week starts on Monday in both: the grids count from Monday whatever the language.
+  expect(leadingDays("2026-12")).toBe(1);
+  expect(mondayOf("2026-12-20")).toBe("2026-12-14");
 });
 
 test("before signing in the switch is at the bottom; the choice stays in the browser", async () => {
@@ -99,10 +106,27 @@ test("before signing in the switch is at the bottom; the choice stays in the bro
   expect(screen.getByRole("group", { name: "Язык" })).toBeTruthy();
 });
 
-test("the Terms page has the switch too", async () => {
+test("the Terms and Privacy pages have the switch too", async () => {
+  renderAt("/terms", { design: true, languages: true });
+  expect(await screen.findByRole("group", { name: "Language" })).toBeTruthy();
+});
+
+test("the Privacy page has the switch", async () => {
+  renderAt("/privacy", { design: true, languages: true });
+  expect(await screen.findByRole("group", { name: "Language" })).toBeTruthy();
+});
+
+test("a first visit from a Russian browser comes up in Russian", async () => {
+  vi.spyOn(navigator, "languages", "get").mockReturnValue(["ru-RU", "en"]);
   renderAt("/terms", { design: true, languages: true });
 
-  expect(await screen.findByRole("group", { name: "Language" })).toBeTruthy();
+  const group = await screen.findByRole("group", { name: "Язык" });
+  expect(
+    within(group)
+      .getByRole("button", { name: "Русский" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(document.documentElement.lang).toBe("ru");
 });
 
 test("without the languages feature there is no switch and the web is English", async () => {
@@ -113,7 +137,6 @@ test("without the languages feature there is no switch and the web is English", 
 
   await screen.findByRole("heading", { name: "Sign in to Crew" });
   expect(screen.queryByRole("group", { name: /Language|Язык/ })).toBeNull();
-  expect(document.documentElement.lang).toBe("en");
 });
 
 test("inside the product the switch is in the user's menu and at the bottom of the phone's menu", async () => {

@@ -92,3 +92,19 @@ func TestReturnTo(t *testing.T) {
 		}
 	}
 }
+
+func TestAnExpiredStateKeepsItsPage(t *testing.T) {
+	s := states(t)
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	state, err := s.New("google", "/register/R3G1", now)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	page, err := s.Verify(state, "google", now.Add(StateTTL+time.Second))
+	if !errors.Is(err, ErrState) || page != "/register/R3G1" {
+		t.Errorf("Verify() = %q, %v; want /register/R3G1 with %v", page, err, ErrState)
+	}
+	if page, _ := s.Verify(state+"x", "google", now); page != "" {
+		t.Errorf("a forged state gave the page %q", page)
+	}
+}

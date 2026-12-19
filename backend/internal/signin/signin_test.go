@@ -159,6 +159,7 @@ func TestAppleName(t *testing.T) {
 // fakeProvider stands in for Google or Apple.
 type fakeProvider struct {
 	id                    Identity
+	err                   error
 	gotVerifier, gotNonce string
 }
 
@@ -168,7 +169,7 @@ func (f *fakeProvider) AuthURL(state, verifier, nonce string) string {
 
 func (f *fakeProvider) Identify(_ context.Context, _, verifier, nonce string) (Identity, error) {
 	f.gotVerifier, f.gotNonce = verifier, nonce
-	return f.id, nil
+	return f.id, f.err
 }
 
 func TestHandlerSignsInAndSetsTheRefreshCookie(t *testing.T) {

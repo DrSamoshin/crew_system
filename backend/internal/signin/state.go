@@ -58,6 +58,8 @@ func (s *States) New(provider, returnTo string, now time.Time) (string, error) {
 }
 
 // Verify checks a state for the provider at the given time and returns the page to return to.
+// A state that is signed and well formed but has expired is refused with its page all the same:
+// the signature vouches for the page, so a failed sign-in can still go back to it.
 func (s *States) Verify(state, provider string, now time.Time) (string, error) {
 	i := strings.LastIndex(state, ".")
 	if i < 0 {
@@ -81,7 +83,11 @@ func (s *States) Verify(state, provider string, now time.Time) (string, error) {
 	}
 	age := now.Sub(time.Unix(issued, 0))
 	if age < 0 || age > StateTTL {
-		return "", ErrState
+		page, ok := ReturnTo(string(returnTo))
+		if !ok {
+			page = ""
+		}
+		return page, ErrState
 	}
 	return string(returnTo), nil
 }

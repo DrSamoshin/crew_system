@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
@@ -84,13 +85,23 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	ctx := r.Context()
 	page, err := h.states.Verify(state, provider, h.now())
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "the sign-in has expired or is not valid: sign in again")
+		// page is the one the sign-in started from when the state is only too old, and empty when
+		// the state cannot be trusted.
+		failed(w, r, page, http.StatusBadRequest, api.SignInExpired,
+			"the sign-in has expired or is not valid: sign in again")
+		return true
+	}
+	if code == "" {
+		// The person cancelled at the provider, which returns no code: nothing to ask it.
+		failed(w, r, page, http.StatusBadRequest, api.SignInNotConfirmed,
+			"the provider did not confirm the sign-in: sign in again")
 		return true
 	}
 	id, err := p.Identify(ctx, code, h.states.Verifier(state), h.states.Nonce(state))
 	if err != nil {
 		slog.WarnContext(ctx, "sign-in: identify", "provider", provider, "error", err)
-		writeError(w, http.StatusBadRequest, "the provider did not confirm the sign-in: sign in again")
+		failed(w, r, page, http.StatusBadRequest, api.SignInNotConfirmed,
+			"the provider did not confirm the sign-in: sign in again")
 		return true
 	}
 	if provider == Apple && id.Name == "" {
@@ -100,12 +111,33 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	session, err := SignIn(ctx, h.conn, action, "", provider, id, h.refreshTTL, h.now())
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in: record", "provider", provider, "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.SomethingWentWrong, "signing in failed")
+		failed(w, r, page, http.StatusInternalServerError, api.SomethingWentWrong, "signing in failed")
 		return true
 	}
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, h.now())
 	http.Redirect(w, r, page, http.StatusFound)
 	return true
+}
+
+// failed answers a callback that did not sign the person in. The callback is a browser navigation,
+// so with codes (the languages feature) it redirects with the code to the page the sign-in started
+// from — an invitation or registration page — or to /sign-in, where the page writes the sentence.
+// Without codes it answers as before: status with the text, or for status 500 the generic error.
+// See docs/operations/access/authentication.md#the-sign-in-flow.
+func failed(w http.ResponseWriter, r *http.Request, page string, status int, code api.ErrorCode,
+	text string) {
+	if apierror.On(r.Context()) {
+		if page == "" || page == "/" {
+			page = "/sign-in"
+		}
+		http.Redirect(w, r, page+"?error="+url.QueryEscape(string(code)), http.StatusFound)
+		return
+	}
+	if status == http.StatusInternalServerError {
+		apierror.Write(w, r, status, code, text)
+		return
+	}
+	writeError(w, status, text)
 }
 
 // Refresh issues an access token from the refresh cookie and rotates the cookie: the only place

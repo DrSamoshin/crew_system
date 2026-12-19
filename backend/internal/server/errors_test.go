@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -97,5 +98,35 @@ func TestWithoutLanguagesErrorsAnswerText(t *testing.T) {
 	}
 	if body := errorBody(t, rec); body["error"] != "not found" || body["code"] != nil {
 		t.Errorf("body %v, want the text answer as before", body)
+	}
+}
+
+func TestWithLanguagesTheFormCallbackLeavesAnIncompleteSignInToTheCallback(t *testing.T) {
+	f := &fakeSignIn{}
+	h := Handler(New(pinger{}, "abc").WithSignIn(f).WithLanguages(), web)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, form("/v1/auth/apple/callback", url.Values{"state": {"s"}}))
+	if rec.Code != http.StatusFound || f.action != "signInCallbackForm" || f.code != "" || f.state != "s" {
+		t.Errorf("%d, %+v: want the callback to answer with its redirect", rec.Code, f)
+	}
+}
+
+func TestTheGoogleCallbackWithoutACode(t *testing.T) {
+	target := "/v1/auth/google/callback?error=access_denied&state=s"
+
+	f := &fakeSignIn{}
+	rec := httptest.NewRecorder()
+	Handler(New(pinger{}, "abc").WithSignIn(f).WithLanguages(), web).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	if rec.Code != http.StatusFound || f.action != "signInCallback" || f.code != "" || f.state != "s" {
+		t.Errorf("codes on: %d, %+v: want the callback to answer with its redirect", rec.Code, f)
+	}
+
+	f = &fakeSignIn{}
+	rec = httptest.NewRecorder()
+	Handler(New(pinger{}, "abc").WithSignIn(f), web).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+	if rec.Code != http.StatusBadRequest || f.action != "" {
+		t.Errorf("codes off: %d, %+v: want 400 as before", rec.Code, f)
 	}
 }

@@ -71,8 +71,19 @@ func (s *Server) StartSignIn(w http.ResponseWriter, r *http.Request, provider ap
 // SignInCallback is where Google returns.
 func (s *Server) SignInCallback(w http.ResponseWriter, r *http.Request,
 	provider api.SignInCallbackParamsProvider, params api.SignInCallbackParams) {
-	if s.signIn == nil ||
-		!s.signIn.Callback(w, r, "signInCallback", string(provider), params.Code, params.State, "") {
+	if s.signIn == nil {
+		notFound(w, r)
+		return
+	}
+	code := ""
+	if params.Code != nil {
+		code = *params.Code
+	} else if !apierror.On(r.Context()) {
+		// Without codes a callback with no code is refused as it was while the contract required it.
+		apierror.InvalidParams(w, r, &api.RequiredParamError{ParamName: "code"})
+		return
+	}
+	if !s.signIn.Callback(w, r, "signInCallback", string(provider), code, params.State, "") {
 		notFound(w, r)
 	}
 }
@@ -89,7 +100,9 @@ func (s *Server) SignInCallbackForm(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
-	if code == "" || state == "" {
+	// With codes the callback itself redirects a sign-in it cannot complete: an empty state is not
+	// valid, and an empty code is one the provider does not confirm.
+	if (code == "" || state == "") && !apierror.On(r.Context()) {
 		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the sign-in could not be completed"})
 		return
 	}

@@ -6,7 +6,7 @@ import { client } from "../lib/client";
 import { useSession } from "../lib/queries";
 import { SignInButtons } from "./SignIn";
 
-type Status = "valid" | "used" | "expired" | "revoked";
+export type Status = "valid" | "used" | "expired" | "revoked";
 
 // Each failure has its own plain message, with no technical detail. See
 // docs/web/sign-in.md#an-employees-invitation.
@@ -17,7 +17,7 @@ const failures: Record<Exclude<Status, "valid">, string> = {
 };
 
 /** The invitation's status; null when there is no such code. */
-function useRegistration(code: string) {
+export function useRegistration(code: string) {
   return useQuery({
     queryKey: ["registration-invitations", code],
     queryFn: async (): Promise<Status | null> => {
@@ -41,12 +41,11 @@ type Result =
   | { kind: "failed"; status: Exclude<Status, "valid"> }
   | { kind: "name" };
 
-/** After signing in: one field, the organisation's name, and Create. */
-function CreateOrganisation({ code }: { code: string }) {
-  const [name, setName] = useState("");
+/** Creates the organisation with the invitation: the name goes in when it is called. */
+export function useCreateOrganisation(code: string) {
   const queryClient = useQueryClient();
-  const create = useMutation({
-    mutationFn: async (): Promise<Result> => {
+  return useMutation({
+    mutationFn: async (name: string): Promise<Result> => {
       const { data, error, response } = await client.POST(
         "/v1/registration-invitations/{code}/accept",
         { params: { path: { code } }, body: { name: name.trim() } },
@@ -72,6 +71,12 @@ function CreateOrganisation({ code }: { code: string }) {
       }
     },
   });
+}
+
+/** After signing in: one field, the organisation's name, and Create. */
+function CreateOrganisation({ code }: { code: string }) {
+  const [name, setName] = useState("");
+  const create = useCreateOrganisation(code);
 
   const result = create.data;
   if (result?.kind === "created") {
@@ -86,7 +91,7 @@ function CreateOrganisation({ code }: { code: string }) {
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        create.mutate();
+        create.mutate(name);
       }}
     >
       <label className="flex flex-col gap-1">

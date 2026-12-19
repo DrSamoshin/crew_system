@@ -7,8 +7,8 @@ import { client } from "../lib/client";
 import { useSession } from "../lib/queries";
 import { SignInButtons } from "./SignIn";
 
-type Info = components["schemas"]["EmployeeInvitationInfo"];
-type Refusal = components["schemas"]["InvitationRefusal"]["status"];
+export type Info = components["schemas"]["EmployeeInvitationInfo"];
+export type Refusal = components["schemas"]["InvitationRefusal"]["status"];
 
 // Each failure has its own plain message, with no technical detail. See
 // docs/web/sign-in.md#an-employees-invitation.
@@ -23,7 +23,7 @@ const failures: Record<Refusal, string> = {
 };
 
 /** The invitation as its code says; null when there is no such code. */
-function useInvitation(code: string) {
+export function useInvitation(code: string) {
   return useQuery({
     queryKey: ["invitations", code],
     queryFn: async (): Promise<Info | null> => {
@@ -43,8 +43,8 @@ function useInvitation(code: string) {
 
 type Result = { kind: "linked" } | { kind: "refused"; status: Refusal };
 
-/** After signing in the user is linked at once, then lands as after an ordinary sign-in. */
-function Accept({ code }: { code: string }) {
+/** Accepts the invitation once, as soon as it is called: an invitation is single use. */
+export function useAcceptOnce(code: string) {
   const queryClient = useQueryClient();
   const accept = useMutation({
     mutationFn: async (): Promise<Result> => {
@@ -76,7 +76,12 @@ function Accept({ code }: { code: string }) {
       mutate();
     }
   }, [mutate]);
+  return accept;
+}
 
+/** After signing in the user is linked at once, then lands as after an ordinary sign-in. */
+function Accept({ code }: { code: string }) {
+  const accept = useAcceptOnce(code);
   if (accept.data?.kind === "linked") {
     return <Navigate to="/" replace />;
   }

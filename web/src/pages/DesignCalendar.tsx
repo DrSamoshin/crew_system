@@ -1545,12 +1545,15 @@ function MyBalance({ orgId }: { orgId: string }) {
     return null;
   }
   return (
+    // A card on a phone; one line under the tabs from 768 px, as on the employee's calendar.
     <div
       aria-label="Vacation"
-      className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3"
+      className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3 md:flex-row md:gap-1 md:border-0 md:bg-transparent md:p-0"
     >
-      <span className="text-caption text-text-muted">Vacation</span>
-      <span className="text-body text-text-primary tabular-nums">
+      <span className="text-caption text-text-muted md:text-small md:text-text-secondary">
+        Vacation<span className="max-md:hidden"> ·</span>
+      </span>
+      <span className="text-body text-text-primary tabular-nums md:text-small md:text-text-secondary">
         {b.accrued} days accrued · {b.used} used · {b.balance} left
       </span>
     </div>

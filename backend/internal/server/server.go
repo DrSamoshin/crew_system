@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
@@ -57,6 +58,8 @@ type Server struct {
 	currency string
 	// me turns on GET /v1/me (the me feature).
 	me bool
+	// languages turns on answering every error with a code (the languages feature).
+	languages bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)
@@ -97,21 +100,34 @@ func (s *Server) GetVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, api.Version{Sha: s.version})
 }
 
+// WithLanguages turns on the languages feature in the API: every answer that is not a success is a
+// code with its parameters. See docs/web/languages.md#errors-from-the-server.
+func (s *Server) WithLanguages() *Server {
+	s.languages = true
+	return s
+}
+
 // Handler routes /v1 to the API, /health to the probes and everything else to web.
 func Handler(s *Server, web http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	api.HandlerFromMux(s, mux)
+	api.HandlerWithOptions(s, api.StdHTTPServerOptions{
+		BaseRouter:       mux,
+		ErrorHandlerFunc: apierror.InvalidParams,
+	})
 	mux.HandleFunc("GET /health/ready", s.Ready)
 	mux.HandleFunc("GET /health/live", s.Live)
 	mux.HandleFunc("/health/", notFound)
 	mux.HandleFunc("/v1/", notFound)
 	mux.Handle("/", web)
+	if s.languages {
+		return apierror.Codes(mux)
+	}
 	return mux
 }
 
 // notFound keeps unknown /v1 and /health paths from reaching the web, which would answer 200.
-func notFound(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+func notFound(w http.ResponseWriter, r *http.Request) {
+	apierror.Write(w, r, http.StatusNotFound, api.NotFound, "not found")
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

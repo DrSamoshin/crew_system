@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
@@ -84,12 +85,12 @@ func (s *Server) SignInCallbackForm(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the form could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the form could not be read")
 		return
 	}
 	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
 	if code == "" || state == "" {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the sign-in could not be completed"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the sign-in could not be completed"})
 		return
 	}
 	if !s.signIn.Callback(w, r, "signInCallbackForm", string(provider), code, state,

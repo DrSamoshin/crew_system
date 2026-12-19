@@ -10,6 +10,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 )
@@ -86,7 +87,7 @@ func (s *Server) GetVacationBalance(w http.ResponseWriter, r *http.Request, orgI
 	days := 0
 	if params.Days != nil {
 		if *params.Days < 1 {
-			writeJSON(w, http.StatusBadRequest, api.Error{Error: absences.ErrDays.Error()})
+			writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: absences.ErrDays.Error()})
 			return
 		}
 		days = *params.Days
@@ -95,7 +96,7 @@ func (s *Server) GetVacationBalance(w http.ResponseWriter, r *http.Request, orgI
 		on, days)
 	switch {
 	case errors.Is(err, absences.ErrDays):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
 	case err != nil:
 		fail(w, r, err)
 	default:
@@ -107,10 +108,10 @@ func (s *Server) GetVacationBalance(w http.ResponseWriter, r *http.Request, orgI
 func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, absences.ErrKind), errors.Is(err, absences.ErrDates), errors.Is(err, absences.ErrAmount):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
 	case errors.Is(err, absences.ErrNoRole), errors.Is(err, absences.ErrOverlap), errors.Is(err, absences.ErrScheduled),
 		errors.Is(err, absences.ErrUnpaidAmount):
-		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	default:
 		fail(w, r, err)
 	}
@@ -119,7 +120,7 @@ func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) absenceDraft(w http.ResponseWriter, r *http.Request) (absences.Draft, bool) {
 	var body api.NewAbsence
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return absences.Draft{}, false
 	}
 	d := absences.Draft{Kind: string(body.Kind), StartsOn: body.StartsOn.Time, EndsOn: body.EndsOn.Time}
@@ -218,7 +219,7 @@ func (s *Server) SetAbsenceAmount(w http.ResponseWriter, r *http.Request, orgID 
 	}
 	var body api.AbsenceAmount
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return
 	}
 	a, err := absences.SetAmount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},

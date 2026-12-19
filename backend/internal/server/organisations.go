@@ -53,7 +53,7 @@ func (s *Server) setOrganisationActive(w http.ResponseWriter, r *http.Request, o
 		pgtype.UUID{Bytes: orgID, Valid: true}, active, s.orgs.Now())
 	switch {
 	case errors.Is(err, platform.ErrNoChange):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "the organisation already is so"})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "the organisation already is so"})
 	case err != nil:
 		fail(w, r, err)
 	default:

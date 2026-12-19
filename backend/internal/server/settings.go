@@ -9,6 +9,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/settings"
 )
@@ -65,13 +66,13 @@ func (s *Server) RenameOrganisation(w http.ResponseWriter, r *http.Request, orgI
 	}
 	var body api.NewOrganisation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return
 	}
 	err := settings.Rename(r.Context(), s.orgs.Pool, subject, body.Name, s.orgs.Now())
 	switch {
 	case errors.Is(err, settings.ErrName):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the organisation needs a name of 1 to 100 characters"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the organisation needs a name of 1 to 100 characters"})
 	case err != nil:
 		fail(w, r, err)
 	default:
@@ -88,18 +89,18 @@ func (s *Server) CreateVacationNorm(w http.ResponseWriter, r *http.Request, orgI
 	}
 	var body api.NewVacationNorm
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return
 	}
 	n, err := settings.ChangeNorm(r.Context(), s.orgs.Pool, subject, body.DaysPerYear,
 		body.StartsOn.Time, s.orgs.Now())
 	switch {
 	case errors.Is(err, settings.ErrDays):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the days per year must be 0 to 32767"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the days per year must be 0 to 32767"})
 	case errors.Is(err, settings.ErrPast):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "a new norm starts today or later"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "a new norm starts today or later"})
 	case errors.Is(err, settings.ErrNormExists):
-		writeJSON(w, http.StatusConflict, api.Error{Error: "a norm from today is in force and is not replaced"})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: "a norm from today is in force and is not replaced"})
 	case err != nil:
 		fail(w, r, err)
 	default:

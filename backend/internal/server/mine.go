@@ -11,6 +11,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
@@ -35,7 +36,7 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 	name, err := db.New(s.orgs.Pool).UserDisplayName(r.Context(), subject.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeJSON(w, http.StatusUnauthorized, api.Error{Error: "sign in again"})
+		apierror.Write(w, r, http.StatusUnauthorized, api.SignInAgain, "sign in again")
 		return
 	}
 	if err != nil {

@@ -29,6 +29,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: The feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/me/organisations:
     get:
       operationId: listMyOrganisations
@@ -58,6 +66,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: The feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/me/access:
     get:
       operationId: getMyAccess
@@ -87,6 +103,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/settings:
     get:
       operationId: getOrganisationSettings
@@ -110,6 +134,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/name:
     put:
       operationId: renameOrganisation
@@ -133,11 +165,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/vacation-norms:
     post:
       operationId: createVacationNorm
@@ -169,17 +211,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: A norm from today already exists; it is in force and is not replaced
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/events:
     post:
       operationId: createEvent
@@ -216,11 +270,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/events/{event_id}:
     put:
       operationId: updateEvent
@@ -255,13 +319,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such event in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     delete:
       operationId: deleteEvent
       summary: Deletes an event with its participants
@@ -280,6 +354,14 @@ paths:
           description: >-
             Not found — no such event in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points:
     get:
       operationId: listPoints
@@ -307,6 +389,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: createPoint
       summary: Creates a point with its weekly hours
@@ -338,17 +428,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: Another point of the organisation has the name
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/absences:
     post:
       operationId: createAbsence
@@ -389,13 +491,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such employee in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             The employee holds no valid role on some day of it, it overlaps
@@ -404,7 +514,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/absences/preview:
     get:
       operationId: getAbsencePreview
@@ -454,13 +568,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such employee in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/absences/{absence_id}:
     put:
       operationId: changeAbsence
@@ -498,13 +622,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such absence of the employee, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             The employee holds no valid role on some day of it, it overlaps
@@ -513,7 +645,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     delete:
       operationId: deleteAbsence
       summary: Deletes an absence
@@ -534,6 +670,14 @@ paths:
           description: >-
             Not found — no such absence of the employee, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/absences/{absence_id}/amount:
     put:
       operationId: setAbsenceAmount
@@ -569,19 +713,31 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such absence of the employee, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The absence is an unpaid vacation, whose amount is always zero
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/calendar:
     get:
       operationId: getEmployeeCalendar
@@ -614,13 +770,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such employee in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/me/calendar:
     get:
       operationId: getMyCalendar
@@ -645,13 +811,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — the user has no employee in the organisation, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/me/vacation-balance:
     get:
       operationId: getMyVacationBalance
@@ -684,6 +860,14 @@ paths:
           description: >-
             Not found — the user has no employee in the organisation, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/vacation-balance:
     get:
       operationId: getVacationBalance
@@ -728,13 +912,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such employee in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}:
     put:
       operationId: updatePoint
@@ -772,13 +966,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such point in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             Another point has the name, or the timezone or opening date changes
@@ -786,7 +988,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}/hours:
     get:
       operationId: listPointHours
@@ -812,6 +1018,14 @@ paths:
           description: >-
             Not found — no such point in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: createPointHours
       summary: Changes a point's hours from a day
@@ -846,19 +1060,31 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such point in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: A row from today already exists; it is in force and is not replaced
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}/close:
     post:
       operationId: closePoint
@@ -890,13 +1116,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such point in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             The point is already closed (it does not reopen), or shifts lie on
@@ -904,7 +1138,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff:
     get:
       operationId: listEmployees
@@ -955,6 +1193,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: createEmployee
       summary: Creates an employee with only a name
@@ -983,11 +1229,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}:
     get:
       operationId: getEmployee
@@ -1020,6 +1276,14 @@ paths:
           description: >-
             Not found — no such employee in a scope the user may see, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     put:
       operationId: renameEmployee
       summary: Changes an employee's name
@@ -1050,13 +1314,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such employee in a scope the user may change, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/roles:
     post:
       operationId: giveEmployeeRole
@@ -1100,7 +1374,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1111,18 +1387,28 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: >-
             Not found — no such employee or role in the organisation, no
             staff.edit in a scope reaching the employee, or the feature is not
             released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The role is archived, or the employee already holds it in an overlapping period
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "422":
           description: >-
             The pay given has both a salary and an hourly rate: an employee's
@@ -1130,7 +1416,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/changes:
     post:
       operationId: changeEmployeeRole
@@ -1172,7 +1462,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1183,12 +1475,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: >-
             Not found — no such employee or role of theirs in the organisation,
             no staff.edit in a scope reaching the employee, or the feature is not
             released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             After the change a later assignment would lose its hourly rate or
@@ -1196,7 +1496,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "422":
           description: >-
             The pay given has both a salary and an hourly rate: an employee's
@@ -1204,7 +1506,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/end:
     post:
       operationId: endEmployeeRole
@@ -1239,7 +1545,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1249,12 +1557,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: >-
             Not found — no such employee or role of theirs in the organisation,
             no staff.edit in a scope reaching the employee, or the feature is not
             released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             The new end overlaps a later row of the same role, assignments of
@@ -1264,7 +1580,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/dismiss:
     post:
       operationId: dismissEmployee
@@ -1296,7 +1616,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1306,11 +1628,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: >-
             Not found — no such employee in the organisation, no staff.edit in a
             scope reaching the employee, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             Assignments or absences of the employee lie after the day (the error
@@ -1318,7 +1648,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/schedule/points:
     get:
       operationId: listSchedulePoints
@@ -1345,6 +1679,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}/schedule:
     get:
       operationId: getPointWeek
@@ -1382,13 +1724,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such point in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments:
     post:
       operationId: assignShift
@@ -1437,13 +1789,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such point or employee in the organisation, no right,
             or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             The point is closed that day, the employee is absent that day, or
@@ -1453,7 +1813,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record:
     put:
       operationId: recordShiftAssignment
@@ -1500,13 +1864,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such assignment at the point, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: >-
             The shift's day has not come yet in the point's timezone, or the
@@ -1514,7 +1886,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}:
     delete:
       operationId: cancelShiftAssignment
@@ -1544,12 +1920,22 @@ paths:
           description: >-
             Not found — no such assignment at the point, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The assignment has started
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/payroll:
     get:
       operationId: getOrgPayroll
@@ -1582,13 +1968,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such organisation, no payroll.view anywhere in it,
             or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/payroll/export:
     get:
       operationId: exportOrgPayroll
@@ -1622,13 +2018,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — no such organisation, no org.payroll.view, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/payroll:
     get:
       operationId: getEmployeePayroll
@@ -1660,7 +2066,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -1668,6 +2076,14 @@ paths:
             Not found — no such employee in the organisation, no right, no
             pay charged to the reader's points, or the feature is not
             released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/me/payroll:
     get:
       operationId: getMyPayroll
@@ -1692,13 +2108,23 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
             Not found — the user has no employee in the organisation, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/roles:
     get:
       operationId: listRoles
@@ -1723,6 +2149,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: createRole
       summary: Creates a role of the organisation
@@ -1757,7 +2191,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1765,15 +2201,25 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: A role of that level already has the name
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "422":
           description: >-
             Both a default salary and a default hourly rate are given: a role is
@@ -1781,7 +2227,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/rights:
     get:
       operationId: listRightsCatalogue
@@ -1807,6 +2257,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/roles/{role_id}:
     put:
       operationId: updateRole
@@ -1839,7 +2297,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1847,17 +2307,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: >-
             Not found — no such role in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: A role of that level already has the name, or Owner's rights would change
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "422":
           description: >-
             Both a default salary and a default hourly rate are given: a role is
@@ -1865,7 +2335,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     delete:
       operationId: deleteRole
       summary: Removes a role
@@ -1893,12 +2367,22 @@ paths:
           description: >-
             Not found — no such role in the organisation, no right, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The role is Owner, or already archived
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/organisations:
     get:
       operationId: listPlatformOrganisations
@@ -1928,6 +2412,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/organisations/{org_id}/deactivate:
     post:
       operationId: deactivateOrganisation
@@ -1946,12 +2438,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: Already deactivated
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/organisations/{org_id}/reactivate:
     post:
       operationId: reactivateOrganisation
@@ -1968,12 +2470,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: Already active
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/administrators:
     get:
       operationId: listAdministrators
@@ -1994,6 +2506,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: appointAdministrator
       summary: Appoints a user as an administrator
@@ -2020,17 +2540,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such user, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: Already an administrator
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/administrators/{user_id}:
     delete:
       operationId: removeAdministrator
@@ -2051,12 +2583,22 @@ paths:
           description: >-
             Not found — not an administrator, no right, or the feature is not
             released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: Oneself, or the last administrator
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/users:
     get:
       operationId: searchUsers
@@ -2087,6 +2629,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/audit-records:
     get:
       operationId: listAuditRecords
@@ -2167,11 +2717,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/invitations/{code}:
     get:
       operationId: getEmployeeInvitation
@@ -2191,6 +2751,14 @@ paths:
                 $ref: "#/components/schemas/EmployeeInvitationInfo"
         "404":
           description: No such code, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/invitations/{code}/accept:
     post:
       operationId: acceptEmployeeInvitation
@@ -2215,12 +2783,20 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: No such code, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: Why the invitation cannot be accepted
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/InvitationRefusal"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/invitations:
     post:
       operationId: createEmployeeInvitation
@@ -2249,17 +2825,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: >-
             Not found — no such employee in a scope the user may change, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The employee already has a user
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/invitations/{invitation_id}/revoke:
     post:
       operationId: revokeEmployeeInvitation
@@ -2285,12 +2873,22 @@ paths:
           description: >-
             Not found — no such invitation of the employee, no staff.edit in a
             scope reaching them, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The invitation is used, expired or already revoked
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/user:
     delete:
       operationId: unlinkEmployeeUser
@@ -2314,12 +2912,22 @@ paths:
           description: >-
             Not found — no such employee in a scope the user may change, or the
             feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The employee has no user, or is the last owner with one
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/registration-invitations/{code}:
     get:
       operationId: getRegistrationInvitation
@@ -2338,6 +2946,14 @@ paths:
                 $ref: "#/components/schemas/InvitationStatus"
         "404":
           description: No such code, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/registration-invitations/{code}/accept:
     post:
       operationId: acceptRegistrationInvitation
@@ -2368,17 +2984,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: No such code, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The invitation is expired, used or revoked
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/InvitationStatus"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/registration-invitations:
     get:
       operationId: listRegistrationInvitations
@@ -2399,6 +3025,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: createRegistrationInvitation
       summary: Creates an invitation to register an organisation
@@ -2418,6 +3052,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/platform/registration-invitations/{invitation_id}/revoke:
     post:
       operationId: revokeRegistrationInvitation
@@ -2439,12 +3081,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Not found — no such invitation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "409":
           description: The invitation is used, expired or already revoked
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/version:
     get:
       operationId: getVersion
@@ -2456,6 +3108,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Version"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/auth/refresh:
     post:
       operationId: refreshSession
@@ -2479,9 +3133,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: Sign-in is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     delete:
       operationId: signOut
       summary: Signs out
@@ -2495,6 +3159,14 @@ paths:
           description: Signed out; the refresh cookie is cleared
         "404":
           description: Sign-in is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/auth/providers:
     get:
       operationId: listSignInProviders
@@ -2517,6 +3189,14 @@ paths:
                 example: [google, apple]
         "404":
           description: Sign-in is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/auth/{provider}:
     get:
       operationId: startSignIn
@@ -2544,9 +3224,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: Unknown provider or one that is off, or sign-in is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/auth/{provider}/callback:
     get:
       operationId: signInCallback
@@ -2577,9 +3267,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: Unknown provider or one that is off, or sign-in is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: signInCallbackForm
       summary: Where Apple returns after signing in (form_post)
@@ -2602,9 +3302,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
         "404":
           description: Unknown provider or one that is off, or sign-in is not released
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Error"
+                  - $ref: "#/components/schemas/ErrorText"
+        default:
+          $ref: "#/components/responses/Failure"
 components:
   securitySchemes:
     bearer:
@@ -2613,12 +3323,25 @@ components:
       bearerFormat: JWT
       description: The access token from the refresh endpoint, kept in the page's memory
   responses:
+    Failure:
+      description: >-
+        Any other answer that is not a success: 400 invalid_request for a
+        request that cannot be read or does not fit this contract, 404
+        not_found, 500 something_went_wrong for an unexpected failure
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/Error"
+              - $ref: "#/components/schemas/ErrorText"
     Unauthorized:
       description: No access token, or an invalid or expired one — refresh or sign in again
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            oneOf:
+              - $ref: "#/components/schemas/Error"
+              - $ref: "#/components/schemas/ErrorText"
   parameters:
     InvitationCode:
       name: code
@@ -4430,6 +5153,40 @@ components:
           type: string
     Error:
       type: object
+      description: >-
+        Every answer that is not a success, once the languages feature is on: a
+        code and the parameters its sentence needs. The server holds no
+        language; the web writes the sentence. See
+        docs/web/languages.md#errors-from-the-server.
+      required: [code]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        params:
+          type: object
+          additionalProperties: true
+          description: What the code's sentence needs; absent when it needs nothing
+    ErrorCode:
+      type: string
+      description: >-
+        The codes an answer that is not a success can carry. The generic ones
+        can come from any operation: invalid_request (400) for a request that
+        cannot be read or does not fit this contract, sign_in_again (401) for
+        no or an expired access token, not_found (404) for an unknown path or
+        a resource not found, something_went_wrong (500) for an unexpected
+        failure. The web shows "Something went wrong" for a code it does not
+        know.
+      enum:
+        - invalid_request
+        - sign_in_again
+        - not_found
+        - something_went_wrong
+    ErrorText:
+      type: object
+      description: >-
+        The answer with text: every error while the languages feature is off,
+        and the refusals that have no code yet. Removed after the languages
+        release.
       required: [error]
       properties:
         error:

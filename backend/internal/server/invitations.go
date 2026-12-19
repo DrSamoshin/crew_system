@@ -72,9 +72,9 @@ func (s *Server) CreateEmployeeInvitation(w http.ResponseWriter, r *http.Request
 		s.invitationTTL(), s.orgs.Now())
 	switch {
 	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld):
-		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusForbidden, api.ErrorText{Error: err.Error()})
 	case errors.Is(err, staff.ErrAlreadyLinked):
-		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	case err != nil:
 		fail(w, r, err)
 	default:
@@ -94,7 +94,7 @@ func (s *Server) RevokeEmployeeInvitation(w http.ResponseWriter, r *http.Request
 		pgtype.UUID{Bytes: invitationID, Valid: true}, s.orgs.Now())
 	switch {
 	case errors.Is(err, staff.ErrNotRevocable):
-		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	case err != nil:
 		fail(w, r, err)
 	default:
@@ -113,7 +113,7 @@ func (s *Server) UnlinkEmployeeUser(w http.ResponseWriter, r *http.Request, orgI
 		s.orgs.Now())
 	switch {
 	case errors.Is(err, staff.ErrNotLinked), errors.Is(err, staff.ErrLastOwnerUser):
-		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	case err != nil:
 		fail(w, r, err)
 	default:

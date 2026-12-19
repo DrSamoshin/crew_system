@@ -10,6 +10,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/points"
 )
@@ -99,7 +100,7 @@ func (s *Server) CreatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 		return
 	}
 	if body.OpensOn.IsZero() {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "a point needs its opening date"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "a point needs its opening date"})
 		return
 	}
 	d := points.Draft{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time, Hours: hours}
@@ -120,10 +121,10 @@ func pointFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, points.ErrName), errors.Is(err, points.ErrTimezone), errors.Is(err, points.ErrHours),
 		errors.Is(err, points.ErrPast), errors.Is(err, points.ErrBeforeOpening),
 		errors.Is(err, points.ErrNotAfterOpening):
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: err.Error()})
 	case errors.Is(err, points.ErrNameTaken), errors.Is(err, points.ErrOpened), errors.Is(err, points.ErrHoursExist),
 		errors.Is(err, points.ErrClosed), errors.Is(err, points.ErrScheduled):
-		writeJSON(w, http.StatusConflict, api.Error{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, api.ErrorText{Error: err.Error()})
 	default:
 		fail(w, r, err)
 	}
@@ -137,11 +138,11 @@ func readHours(w http.ResponseWriter, r *http.Request, into any) (points.Hours, 
 		Hours *points.Hours `json:"hours"`
 	}
 	if err != nil || json.Unmarshal(raw, into) != nil || json.Unmarshal(raw, &hours) != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return nil, false
 	}
 	if hours.Hours == nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: points.ErrHours.Error()})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: points.ErrHours.Error()})
 		return nil, false
 	}
 	return *hours.Hours, true
@@ -155,11 +156,11 @@ func (s *Server) UpdatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	var body api.PointChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "the request could not be read")
 		return
 	}
 	if body.OpensOn.IsZero() {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "a point needs its opening date"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "a point needs its opening date"})
 		return
 	}
 	c := points.Change{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time}
@@ -210,7 +211,7 @@ func (s *Server) CreatePointHours(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	if body.StartsOn.IsZero() {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the hours need the day they start on"})
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the hours need the day they start on"})
 		return
 	}
 	h, err := points.ChangeHours(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
@@ -229,8 +230,12 @@ func (s *Server) ClosePoint(w http.ResponseWriter, r *http.Request, orgID api.Or
 		return
 	}
 	var body api.PointClosing
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || body.ClosesOn.IsZero() {
-		writeJSON(w, http.StatusBadRequest, api.Error{Error: "a point is closed from a day"})
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, r, http.StatusBadRequest, api.InvalidRequest, "a point is closed from a day")
+		return
+	}
+	if body.ClosesOn.IsZero() {
+		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "a point is closed from a day"})
 		return
 	}
 	closed, err := points.Close(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},

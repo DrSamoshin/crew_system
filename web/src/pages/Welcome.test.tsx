@@ -11,12 +11,11 @@ vi.mock("../lib/session", () => ({
   signOut: vi.fn(),
 }));
 
-const design = { design: true };
 const providers = "/v1/auth/providers";
 
 test("sign-in shows a button for each provider that is on, and no other way in", async () => {
   stubGet({ [providers]: ["google", "apple"] });
-  renderAt("/sign-in?return_to=/invite/abc123", design);
+  renderAt("/sign-in?return_to=/invite/abc123");
 
   screen.getByRole("heading", { name: "Sign in to Crew" });
   const google = await screen.findByRole("link", {
@@ -37,7 +36,7 @@ test("sign-in shows a button for each provider that is on, and no other way in",
 
 test("sign-in shows only the providers that are on", async () => {
   stubGet({ [providers]: ["google"] });
-  renderAt("/sign-in", design);
+  renderAt("/sign-in");
 
   await screen.findByRole("link", { name: "Continue with Google" });
   expect(
@@ -47,7 +46,7 @@ test("sign-in shows only the providers that are on", async () => {
 
 test("no consent line while either document holds the placeholder", async () => {
   stubGet({ [providers]: ["google", "apple"] });
-  renderAt("/sign-in", design);
+  renderAt("/sign-in");
 
   await screen.findByRole("link", { name: "Continue with Google" });
   expect(screen.queryByText(/By continuing/)).toBeNull();
@@ -65,7 +64,7 @@ test("no consent line while either document holds the placeholder", async () => 
 });
 
 test("the Terms of Service and the Privacy Policy are public pages with their text", () => {
-  renderAt("/terms", design);
+  renderAt("/terms");
   screen.getByRole("heading", { name: "Terms of Service" });
   screen.getByText(PLACEHOLDER);
   expect(
@@ -76,17 +75,9 @@ test("the Terms of Service and the Privacy Policy are public pages with their te
 });
 
 test("the Privacy Policy is public", () => {
-  renderAt("/privacy", design);
+  renderAt("/privacy");
   screen.getByRole("heading", { name: "Privacy Policy" });
   screen.getByText(PLACEHOLDER);
-});
-
-test("without the design the documents have no pages yet", () => {
-  stubGet({});
-  renderAt("/terms");
-  expect(
-    screen.queryByRole("heading", { name: "Terms of Service" }),
-  ).toBeNull();
 });
 
 test("Markdown: headings, paragraphs and lists, never HTML", () => {
@@ -126,7 +117,7 @@ test("an employee chooses among their organisations, each with their roles", asy
       ],
     },
   });
-  renderAt("/orgs", design);
+  renderAt("/orgs");
 
   const link = await screen.findByRole("link", { name: /Coffee on Mira/ });
   expect(link.getAttribute("href")).toBe("/orgs/o1");
@@ -141,7 +132,7 @@ test("an administrator sees every organisation with a search, theirs first", asy
   stubGet({
     "/v1/me/organisations": { platform: true, organisations: [coffee, bakery] },
   });
-  renderAt("/orgs", design);
+  renderAt("/orgs");
 
   const yours = (await screen.findByRole("heading", { name: "Yours" }))
     .parentElement as HTMLElement;
@@ -159,7 +150,7 @@ test("a user with no organisation is told to ask their manager for an invitation
   vi.mocked(token).mockResolvedValue("t1");
   vi.mocked(signOut).mockResolvedValue(undefined);
   stubGet({ "/v1/me/organisations": { platform: false, organisations: [] } });
-  const router = renderAt("/", design);
+  const router = renderAt("/");
 
   await screen.findByRole("heading", { name: "No organisation yet" });
   screen.getByText(/Ask your manager for an invitation/);
@@ -182,7 +173,7 @@ test("with me_email the no-access page names the account by its email, without t
       email: "anna.petraite@example.com",
     },
   });
-  renderAt("/", { ...design, meEmail: true });
+  renderAt("/", { meEmail: true });
 
   await screen.findByText("anna.petraite@example.com");
   screen.getByText("Signed in as");
@@ -195,7 +186,7 @@ test("with me_email and no email in the answer the no-access page has no account
     "/v1/me/organisations": { platform: false, organisations: [] },
     "/v1/me": { id: "u1", display_name: "Anna Petraite" },
   });
-  renderAt("/", { ...design, meEmail: true });
+  renderAt("/", { meEmail: true });
 
   await screen.findByRole("heading", { name: "No organisation yet" });
   await vi.waitFor(() => expect(get).toHaveBeenCalledWith("/v1/me"));
@@ -215,7 +206,7 @@ test("without me_email the no-access page is as before and does not ask for the 
       email: "anna.petraite@example.com",
     },
   });
-  renderAt("/", { ...design, meEmail: false });
+  renderAt("/", { meEmail: false });
 
   await screen.findByRole("heading", { name: "No organisation yet" });
   expect(screen.queryByText("Signed in as")).toBeNull();
@@ -239,7 +230,7 @@ test("an administrator's search that finds nothing says so", async () => {
     error: undefined,
     response: new Response(),
   })) as never);
-  renderAt("/orgs", design);
+  renderAt("/orgs");
 
   fireEvent.change(
     await screen.findByRole("searchbox", { name: "Search organisations" }),

@@ -92,7 +92,7 @@ test("money, dates and times follow the language; time is 24-hour in both", () =
 test("before signing in the switch is at the bottom; the choice stays in the browser", async () => {
   vi.mocked(token).mockResolvedValue(undefined as never);
   stubGet({ "/v1/auth/providers": ["google", "apple"] });
-  renderAt("/sign-in", { design: true, languages: true });
+  renderAt("/sign-in", { languages: true });
 
   const group = await screen.findByRole("group", { name: "Language" });
   const english = within(group).getByRole("button", { name: "English" });
@@ -107,18 +107,18 @@ test("before signing in the switch is at the bottom; the choice stays in the bro
 });
 
 test("the Terms and Privacy pages have the switch too", async () => {
-  renderAt("/terms", { design: true, languages: true });
+  renderAt("/terms", { languages: true });
   expect(await screen.findByRole("group", { name: "Language" })).toBeTruthy();
 });
 
 test("the Privacy page has the switch", async () => {
-  renderAt("/privacy", { design: true, languages: true });
+  renderAt("/privacy", { languages: true });
   expect(await screen.findByRole("group", { name: "Language" })).toBeTruthy();
 });
 
 test("a first visit from a Russian browser comes up in Russian", async () => {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(["ru-RU", "en"]);
-  renderAt("/terms", { design: true, languages: true });
+  renderAt("/terms", { languages: true });
 
   const group = await screen.findByRole("group", { name: "Язык" });
   expect(
@@ -133,7 +133,7 @@ test("without the languages feature there is no switch and the web is English", 
   window.localStorage.setItem(STORAGE_KEY, "ru");
   vi.mocked(token).mockResolvedValue(undefined as never);
   stubGet({ "/v1/auth/providers": ["google", "apple"] });
-  renderAt("/sign-in", { design: true });
+  renderAt("/sign-in");
 
   await screen.findByRole("heading", { name: "Sign in to Crew" });
   expect(screen.queryByRole("group", { name: /Language|Язык/ })).toBeNull();
@@ -160,7 +160,7 @@ test("inside the product the switch is in the user's menu and at the bottom of t
       points: [],
     },
   });
-  renderAt("/orgs/o1/points", { design: true, languages: true });
+  renderAt("/orgs/o1/points", { languages: true });
 
   fireEvent.click(await screen.findByRole("button", { name: "Your menu" }));
   const group = screen.getByRole("group", { name: "Language" });

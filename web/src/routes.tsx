@@ -4,14 +4,8 @@ import { App } from "./App";
 import { LanguageScope } from "./lib/language";
 import { MoneyScope } from "./lib/money";
 import { DesignOrgFrame } from "./components/DesignFrame";
-import { OrgFrame, OrgLanding } from "./components/Frame";
-import { EmployeeCalendarPage, MyCalendar } from "./pages/Calendar";
+import { OrgLanding } from "./components/Frame";
 import { Home } from "./pages/Home";
-import { Invite } from "./pages/Invite";
-import { Orgs } from "./pages/Orgs";
-import { EmployeePay, MineNav, MyPay } from "./pages/Pay";
-import { Payroll } from "./pages/Payroll";
-import { Platform } from "./pages/Platform";
 import {
   DesignPlatformFrame,
   PlatformAdministrators,
@@ -20,10 +14,7 @@ import {
   PlatformOrganisations,
 } from "./pages/DesignPlatform";
 import { DesignPointCard, DesignPoints } from "./pages/DesignPoints";
-import { PointCard, Points } from "./pages/Points";
 import { DesignSettings } from "./pages/DesignSettings";
-import { Settings } from "./pages/Settings";
-import { Register } from "./pages/Register";
 import { DesignRoles } from "./pages/DesignRoles";
 import { DesignEmployeeCard, DesignStaff } from "./pages/DesignStaff";
 import {
@@ -35,14 +26,9 @@ import {
   DesignMyPay,
   DesignPayroll,
 } from "./pages/DesignPayroll";
-import { Roles } from "./pages/Roles";
 import { DesignChooseSchedule, DesignSchedule } from "./pages/DesignSchedule";
-import { ChooseSchedule, Schedule } from "./pages/Schedule";
-import { SignIn } from "./pages/SignIn";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
-import { EmployeeCard } from "./pages/EmployeeCard";
-import { Staff } from "./pages/Staff";
 
 /** Which features the pages are built with; production passes the constants of lib/feature. */
 export interface Flags {
@@ -58,7 +44,6 @@ export interface Flags {
   calendar: boolean;
   absences: boolean;
   payrollParts: boolean;
-  design: boolean;
   currency: boolean;
   me: boolean;
   meEmail: boolean;
@@ -84,83 +69,68 @@ export function routes(flags: Flags): RouteObject[] {
         <Home
           orgs={flags.orgs}
           landing={flags.landing}
-          design={flags.design}
           meEmail={flags.meEmail}
         />
       ),
     },
-    { path: "/sign-in", element: flags.design ? <DesignSignIn /> : <SignIn /> },
-    // The public Terms of Service and Privacy Policy come with the design.
-    ...(flags.design
-      ? [
-          { path: "/terms", element: <LegalPage document="terms" /> },
-          { path: "/privacy", element: <LegalPage document="privacy" /> },
-        ]
-      : []),
+    { path: "/sign-in", element: <DesignSignIn /> },
+    { path: "/terms", element: <LegalPage document="terms" /> },
+    { path: "/privacy", element: <LegalPage document="privacy" /> },
   ];
   if (flags.orgs) {
     pages.push(
       {
         path: "/register/:code",
-        element: flags.design ? <DesignRegister /> : <Register />,
+        element: <DesignRegister />,
       },
       ...(flags.staff
         ? [
             {
               path: "/invite/:code",
-              element: flags.design ? <DesignInvite /> : <Invite />,
+              element: <DesignInvite />,
             },
           ]
         : []),
-      { path: "/orgs", element: flags.design ? <DesignOrgs /> : <Orgs /> },
-      flags.design
-        ? {
-            path: "/platform",
-            element: (
-              <DesignPlatformFrame admins={flags.platformAdmin} me={flags.me} />
-            ),
-            children: [
-              { index: true, element: <PlatformOrganisations /> },
-              { path: "invitations", element: <PlatformInvitations /> },
-              ...(flags.platformAdmin
-                ? [
-                    {
-                      path: "administrators",
-                      element: <PlatformAdministrators />,
-                    },
-                    { path: "audit-log", element: <PlatformAuditLog /> },
-                  ]
-                : []),
-            ],
-          }
-        : {
-            path: "/platform",
-            element: <Platform admins={flags.platformAdmin} />,
-          },
+      { path: "/orgs", element: <DesignOrgs /> },
+      {
+        path: "/platform",
+        element: (
+          <DesignPlatformFrame admins={flags.platformAdmin} me={flags.me} />
+        ),
+        children: [
+          { index: true, element: <PlatformOrganisations /> },
+          { path: "invitations", element: <PlatformInvitations /> },
+          ...(flags.platformAdmin
+            ? [
+                {
+                  path: "administrators",
+                  element: <PlatformAdministrators />,
+                },
+                { path: "audit-log", element: <PlatformAuditLog /> },
+              ]
+            : []),
+        ],
+      },
       {
         path: "/orgs/:orgId",
-        element: flags.design ? <DesignOrgFrame me={flags.me} /> : <OrgFrame />,
+        element: <DesignOrgFrame me={flags.me} />,
         children: [
           {
             index: true,
-            element: (
-              <OrgLanding landing={flags.landing} design={flags.design} />
-            ),
+            element: <OrgLanding landing={flags.landing} />,
           },
           ...(flags.points
             ? [
                 {
                   path: "points",
-                  element: flags.design ? <DesignPoints /> : <Points />,
+                  element: <DesignPoints />,
                 },
                 {
                   path: "points/:pointId",
-                  element: flags.design ? (
+                  element: (
                     <DesignPointCard
                       namesEmployee={flags.pointCloseNamesEmployee}
                     />
-                  ) : (
-                    <PointCard />
                   ),
                 },
               ]
@@ -169,7 +139,7 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "settings",
-                  element: flags.design ? <DesignSettings /> : <Settings />,
+                  element: <DesignSettings />,
                 },
               ]
             : []),
@@ -177,7 +147,7 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "roles",
-                  element: flags.design ? <DesignRoles /> : <Roles />,
+                  element: <DesignRoles />,
                 },
               ]
             : []),
@@ -185,15 +155,11 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "staff",
-                  element: flags.design ? <DesignStaff /> : <Staff />,
+                  element: <DesignStaff />,
                 },
                 {
                   path: "staff/:employeeId",
-                  element: flags.design ? (
-                    <DesignEmployeeCard />
-                  ) : (
-                    <EmployeeCard />
-                  ),
+                  element: <DesignEmployeeCard />,
                 },
               ]
             : []),
@@ -201,15 +167,11 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "schedule",
-                  element: flags.design ? (
-                    <DesignChooseSchedule />
-                  ) : (
-                    <ChooseSchedule />
-                  ),
+                  element: <DesignChooseSchedule />,
                 },
                 {
                   path: "points/:pointId/schedule",
-                  element: flags.design ? <DesignSchedule /> : <Schedule />,
+                  element: <DesignSchedule />,
                 },
               ]
             : []),
@@ -217,28 +179,15 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "payroll",
-                  element: flags.design ? (
-                    <DesignPayroll parts={flags.payrollParts} />
-                  ) : (
-                    <Payroll parts={flags.payrollParts} />
-                  ),
+                  element: <DesignPayroll parts={flags.payrollParts} />,
                 },
                 {
                   path: "me/payroll",
-                  element: flags.design ? <DesignMyPay /> : <MyPay />,
+                  element: <DesignMyPay />,
                 },
-                // While the calendar is off, Mine opens on its two tabs, so My pay is reached
-                // from the menu.
-                ...(flags.calendar
-                  ? []
-                  : [{ path: "me/calendar", element: <MineNav /> }]),
                 {
                   path: "staff/:employeeId/payroll",
-                  element: flags.design ? (
-                    <DesignEmployeePay parts={flags.payrollParts} />
-                  ) : (
-                    <EmployeePay parts={flags.payrollParts} />
-                  ),
+                  element: <DesignEmployeePay parts={flags.payrollParts} />,
                 },
               ]
             : []),
@@ -246,21 +195,17 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "me/calendar",
-                  element: flags.design ? (
+                  element: (
                     <DesignMyCalendar balance={flags.myVacationBalance} />
-                  ) : (
-                    <MyCalendar />
                   ),
                 },
                 {
                   path: "staff/:employeeId/calendar",
-                  element: flags.design ? (
+                  element: (
                     <DesignEmployeeCalendar
                       absences={flags.absences}
                       clears={flags.absenceClearsShifts}
                     />
-                  ) : (
-                    <EmployeeCalendarPage absences={flags.absences} />
                   ),
                 },
               ]

@@ -15,7 +15,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const invitation = "/v1/invitations/{code}";
 const registration = "/v1/registration-invitations/{code}";
 const providers = "/v1/auth/providers";
@@ -43,7 +42,7 @@ function stubPost(status: number, body: unknown) {
 test("an invitation before signing in says where it leads, with the sign-in buttons coming back", async () => {
   vi.mocked(token).mockResolvedValue(null);
   stubGet({ [invitation]: valid, [providers]: ["google", "apple"] });
-  renderAt("/invite/K7Q2M9XW4H", design);
+  renderAt("/invite/K7Q2M9XW4H");
 
   await screen.findByRole("heading", { name: "Join Northside Coffee" });
   screen.getByText(/Northside Coffee invites you as Anna Petrova\./);
@@ -69,7 +68,7 @@ test("after signing in the account is linked, then the user lands as after an or
         answer = resolve;
       })) as never,
   );
-  const router = renderAt("/invite/K7Q2M9XW4H", design);
+  const router = renderAt("/invite/K7Q2M9XW4H");
 
   await screen.findByText("Linking your account…");
   screen.getByText("Northside Coffee will open in a moment");
@@ -97,7 +96,7 @@ test.each([
   async (status, title, body) => {
     vi.mocked(token).mockResolvedValue(null);
     stubGet({ [invitation]: { ...valid, status } });
-    renderAt("/invite/K7Q2M9XW4H", design);
+    renderAt("/invite/K7Q2M9XW4H");
 
     await screen.findByRole("heading", { name: title });
     screen.getByText(body);
@@ -111,7 +110,7 @@ test.each([
 test("an unknown invitation code says the link doesn't work", async () => {
   vi.mocked(token).mockResolvedValue(null);
   stubGet({});
-  renderAt("/invite/NOPE", design);
+  renderAt("/invite/NOPE");
 
   await screen.findByRole("heading", { name: "This link doesn’t work" });
   screen.getByText(/ask your manager for a new one/);
@@ -122,7 +121,7 @@ test("an account that is another employee is offered to sign in with another acc
   vi.mocked(signOut).mockResolvedValue(undefined);
   stubGet({ [invitation]: valid });
   stubPost(409, { status: "other_employee" });
-  const router = renderAt("/invite/K7Q2M9XW4H", design);
+  const router = renderAt("/invite/K7Q2M9XW4H");
 
   await screen.findByRole("heading", {
     name: "This account is already in the organisation",
@@ -139,7 +138,7 @@ test("an account that is another employee is offered to sign in with another acc
 test("a registration invitation before signing in invites to create the organisation", async () => {
   vi.mocked(token).mockResolvedValue(null);
   stubGet({ [registration]: { status: "valid" }, [providers]: ["google"] });
-  renderAt("/register/VALIDCODE", design);
+  renderAt("/register/VALIDCODE");
 
   await screen.findByRole("heading", { name: "Create your organisation" });
   screen.getByText(/you will be its owner/);
@@ -154,7 +153,7 @@ test("after signing in, one field and Create organisation; the owner lands in Po
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({ [registration]: { status: "valid" } });
   const post = stubPost(201, { id: "o9", name: "Northside Coffee" });
-  const router = renderAt("/register/VALIDCODE", design);
+  const router = renderAt("/register/VALIDCODE");
 
   await screen.findByRole("heading", { name: "Name your organisation" });
   screen.getByText("Up to 100 characters. Employees see this name.");
@@ -180,7 +179,7 @@ test("a rejected name is told under the field", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({ [registration]: { status: "valid" } });
   stubPost(400, { code: "invalid" });
-  renderAt("/register/VALIDCODE", design);
+  renderAt("/register/VALIDCODE");
 
   fireEvent.change(await screen.findByLabelText("Organisation name"), {
     target: { value: "Northside Coffee" },
@@ -198,7 +197,7 @@ test.each([
   async (status, title, body) => {
     vi.mocked(token).mockResolvedValue(null);
     stubGet({ [registration]: { status } });
-    renderAt("/register/OLDCODE", design);
+    renderAt("/register/OLDCODE");
 
     await screen.findByRole("heading", { name: title });
     screen.getByText(body);
@@ -211,7 +210,7 @@ test.each([
 test("an unknown registration code says the link doesn't work", async () => {
   vi.mocked(token).mockResolvedValue(null);
   stubGet({});
-  renderAt("/register/NOPE", design);
+  renderAt("/register/NOPE");
 
   await screen.findByRole("heading", { name: "This link doesn’t work" });
   screen.getByText(/ask the Crew team for a new one/);
@@ -221,31 +220,11 @@ test("a registration that fails as it is created shows that failure", async () =
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({ [registration]: { status: "valid" } });
   stubPost(409, { status: "used" });
-  renderAt("/register/VALIDCODE", design);
+  renderAt("/register/VALIDCODE");
 
   fireEvent.change(await screen.findByLabelText("Organisation name"), {
     target: { value: "Northside Coffee" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Create organisation" }));
   await screen.findByRole("heading", { name: "This invitation has been used" });
-});
-
-test("without design the invitation page is as before", async () => {
-  vi.mocked(token).mockResolvedValue(null);
-  stubGet({ [invitation]: valid });
-  renderAt("/invite/K7Q2M9XW4H");
-
-  await screen.findByText("Northside Coffee invites you as Anna Petrova");
-  expect(screen.queryByRole("heading", { name: /Join/ })).toBeNull();
-});
-
-test("without design the registration page is as before", async () => {
-  vi.mocked(token).mockResolvedValue(null);
-  stubGet({ [registration]: { status: "valid" } });
-  renderAt("/register/VALIDCODE");
-
-  await screen.findByRole("heading", { name: "Create an organisation" });
-  expect(
-    screen.queryByRole("heading", { name: "Create your organisation" }),
-  ).toBeNull();
 });

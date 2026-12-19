@@ -15,7 +15,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee",
@@ -163,7 +162,7 @@ function stubSend(
 
 test("the list is a table with roles, points and the account; former employees behind a toggle", async () => {
   const get = stub(["org.staff.view"]);
-  renderAt("/orgs/o1/staff", design);
+  renderAt("/orgs/o1/staff");
 
   const table = await screen.findByRole("table");
   const rows = within(table).getAllByRole("row").slice(1);
@@ -190,7 +189,7 @@ test("the list is a table with roles, points and the account; former employees b
 
 test("a row opens the employee's card", async () => {
   stub(["org.staff.view"]);
-  const router = renderAt("/orgs/o1/staff", design);
+  const router = renderAt("/orgs/o1/staff");
 
   const table = await screen.findByRole("table");
   fireEvent.click(within(table).getByText("Boris"));
@@ -200,7 +199,7 @@ test("a row opens the employee's card", async () => {
 test("creating an employee asks only for a name and opens the card", async () => {
   stub(["org.staff.view", "org.staff.edit"]);
   const post = stubSend("POST", { data: { id: "e9" } });
-  const router = renderAt("/orgs/o1/staff", design);
+  const router = renderAt("/orgs/o1/staff");
 
   fireEvent.click(
     (await screen.findAllByRole("button", { name: /New/ }))[0] as HTMLElement,
@@ -227,14 +226,14 @@ test("creating an employee asks only for a name and opens the card", async () =>
 
 test("an empty organisation says how to fill it", async () => {
   stub(["org.staff.view", "org.staff.edit"], { staff: [] });
-  renderAt("/orgs/o1/staff", design);
+  renderAt("/orgs/o1/staff");
 
   expect(await screen.findByText("No employees yet")).toBeTruthy();
 });
 
 test("the card shows current and past rows; amounts only with payroll.view", async () => {
   stub(["org.staff.view"]);
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   expect(await screen.findByRole("heading", { name: "Anna" })).toBeTruthy();
   const current = screen.getByRole("listitem", {
@@ -257,7 +256,7 @@ test("the card shows current and past rows; amounts only with payroll.view", asy
 
 test("with payroll.view the rows show their pay and the Payroll link", async () => {
   stub(["org.staff.view", "org.payroll.view"], { pay: true });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   const current = await screen.findByRole("listitem", {
     name: "Barista from 2026-04-01",
@@ -277,7 +276,7 @@ test("giving a role shows pay as one choice and sends one way of pay with payrol
     { pay: true },
   );
   const post = stubSend("POST");
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
@@ -324,7 +323,7 @@ test("a salary needs its weekdays and hours", async () => {
     { pay: true },
   );
   const post = stubSend("POST");
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
@@ -357,7 +356,7 @@ test("without payroll.edit a role is given at its default pay", async () => {
     pay: true,
   });
   const post = stubSend("POST");
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
@@ -387,7 +386,7 @@ test("changing from a date sends only what changed", async () => {
     { pay: true },
   );
   const post = stubSend("POST");
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   const current = await screen.findByRole("listitem", {
     name: "Barista from 2026-04-01",
@@ -430,7 +429,7 @@ test("changing from a date sends only what changed", async () => {
 test("a linked account shows the user with Unlink, confirmed", async () => {
   stub(["org.staff.view", "org.staff.edit"]);
   const del = stubSend("DELETE", { status: 204 });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   expect(await screen.findByText("anna@example.com")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Unlink account" }));
@@ -462,7 +461,7 @@ test("an invitation shows its link and code to copy, its expiry and Revoke", asy
     },
   });
   const post = stubSend("POST", { status: 204 });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   const link = await screen.findByLabelText("Link");
   expect((link as HTMLInputElement).value).toBe(
@@ -491,7 +490,7 @@ test("on one's own card no role is given and no invitation sent", async () => {
     employeeId: "e2",
     card: { account: "none", user: undefined },
   });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   expect(await screen.findByRole("heading", { name: "Anna" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Give a role/ })).toBeNull();
@@ -515,7 +514,7 @@ test("dismissing is confirmed; a refusal names the shifts in the way and keeps D
       },
     },
   });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   fireEvent.click(
     (
@@ -557,7 +556,7 @@ test("dismissing is confirmed; a refusal names the shifts in the way and keeps D
 
 test("on a phone the list is cards with the same fields, each opening the card", async () => {
   stub(["org.staff.view"]);
-  renderAt("/orgs/o1/staff", design);
+  renderAt("/orgs/o1/staff");
 
   await screen.findByRole("table");
   const cards = screen.getAllByRole("link", { name: /Anna|Boris|Clara/ });
@@ -576,7 +575,7 @@ test("a refusal in words disables Dismiss until the day changes", async () => {
     status: 409,
     error: { error: "Centre on 2027-01-02, 07:30–15:00 lies after the day" },
   });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   fireEvent.click(
     (
@@ -602,7 +601,7 @@ test("a refusal in words disables Dismiss until the day changes", async () => {
 test("the last Owner is named as what is in the way", async () => {
   stub(["org.staff.view", "org.staff.edit"]);
   stubSend("POST", { status: 409, error: { code: "last_owner" } });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   fireEvent.click(
     (
@@ -618,7 +617,7 @@ test("the last Owner is named as what is in the way", async () => {
 test("ending a role is confirmed with its last day", async () => {
   stub(["org.staff.view", "org.staff.edit"]);
   const post = stubSend("POST", { status: 204 });
-  renderAt("/orgs/o1/staff/e2", design);
+  renderAt("/orgs/o1/staff/e2");
 
   const current = await screen.findByRole("listitem", {
     name: "Barista from 2026-04-01",

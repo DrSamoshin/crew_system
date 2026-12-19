@@ -15,7 +15,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Northside Coffee",
@@ -50,7 +49,7 @@ const edit = ["org.settings.view", "org.settings.edit"];
 
 test("Settings shows the name and the vacation norm with the planned one and the history", async () => {
   stub(edit);
-  renderAt("/orgs/o1/settings", design);
+  renderAt("/orgs/o1/settings");
 
   const name = await screen.findByLabelText("Organisation name");
   expect((name as HTMLInputElement).value).toBe("Northside Coffee");
@@ -69,7 +68,7 @@ test("the name is saved", async () => {
     error: undefined,
     response: new Response(null, { status: 204 }),
   })) as never);
-  renderAt("/orgs/o1/settings", design);
+  renderAt("/orgs/o1/settings");
 
   fireEvent.change(await screen.findByLabelText("Organisation name"), {
     target: { value: " Coffee on Mira " },
@@ -90,7 +89,7 @@ test("changing the vacation norm asks for the date it applies from, in a modal",
     error: undefined,
     response: new Response(null, { status: 201 }),
   })) as never);
-  renderAt("/orgs/o1/settings", design);
+  renderAt("/orgs/o1/settings");
 
   fireEvent.click(
     await screen.findByRole("button", { name: "Change from a date" }),
@@ -116,7 +115,7 @@ test("changing the vacation norm asks for the date it applies from, in a modal",
 
 test("without settings.edit the values are read-only and no action is shown", async () => {
   stub(["org.settings.view"]);
-  renderAt("/orgs/o1/settings", design);
+  renderAt("/orgs/o1/settings");
 
   const name = await screen.findByLabelText("Organisation name");
   expect((name as HTMLInputElement).readOnly).toBe(true);
@@ -127,12 +126,4 @@ test("without settings.edit the values are read-only and no action is shown", as
     screen.queryByRole("button", { name: "Change from a date" }),
   ).toBeNull();
   screen.getByText("28 days a year");
-});
-
-test("without design Settings is as before", async () => {
-  stub(edit);
-  renderAt("/orgs/o1/settings");
-
-  await screen.findByRole("form", { name: "Name" });
-  expect(screen.queryByText("28 days a year")).toBeNull();
 });

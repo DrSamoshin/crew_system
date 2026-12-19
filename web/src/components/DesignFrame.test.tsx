@@ -58,7 +58,7 @@ test("the side menu shows the new sections by rights, with no Organisation secti
     "/v1/orgs/{org_id}/me/access": access(every),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true });
+  renderAt("/orgs/o1/nowhere");
 
   const menu = await screen.findAllByRole("navigation", { name: "Sections" });
   const links = await within(menu[0] as HTMLElement).findAllByRole("link");
@@ -84,7 +84,7 @@ test("a page of a section marks the section in the menu", async () => {
     "/v1/orgs/{org_id}/me/access": access(every),
   });
 
-  renderAt("/orgs/o1/roles", { design: true });
+  renderAt("/orgs/o1/roles");
 
   await screen.findAllByRole("navigation", { name: "Sections" });
   const employees = await within(sideMenu()).findByRole("link", {
@@ -108,7 +108,7 @@ test("the top bar names the organisation and switches it when there is more than
     "/v1/orgs/{org_id}/me/access": access([]),
   });
 
-  renderAt("/orgs/o2/nowhere", { design: true });
+  renderAt("/orgs/o2/nowhere");
 
   await screen.findAllByText("Bakery");
   const link = await screen.findByRole("link", { name: "Switch organisation" });
@@ -122,7 +122,7 @@ test("with one organisation there is no switcher", async () => {
     "/v1/orgs/{org_id}/me/access": access([]),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true });
+  renderAt("/orgs/o1/nowhere");
 
   await screen.findAllByText("Coffee on Mira");
   expect(
@@ -137,7 +137,7 @@ test("inside somebody else's organisation the platform bar shows", async () => {
     "/v1/orgs/{org_id}/me/access": access(["org.staff.view"], false),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true });
+  renderAt("/orgs/o1/nowhere");
 
   expect(await screen.findByText(/acting as the platform/)).toBeTruthy();
   expect(
@@ -154,7 +154,7 @@ test("on a phone the menu opens over a scrim from the top bar and closes", async
     "/v1/orgs/{org_id}/me/access": access(every),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true });
+  renderAt("/orgs/o1/nowhere");
 
   fireEvent.click(await screen.findByRole("button", { name: "Open the menu" }));
   const dialog = screen.getByRole("dialog", { name: "Menu" });
@@ -162,19 +162,6 @@ test("on a phone the menu opens over a scrim from the top bar and closes", async
   expect(within(dialog).getByRole("button", { name: "Sign out" })).toBeTruthy();
   fireEvent.click(screen.getByTestId("menu-scrim"));
   expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
-});
-
-test("with the design flag off the frame stays as it was", async () => {
-  vi.mocked(token).mockResolvedValue("t1");
-  stubGet({
-    "/v1/me/organisations": { platform: false, organisations: [coffee] },
-    "/v1/orgs/{org_id}/me/access": access(every),
-  });
-
-  renderAt("/orgs/o1/nowhere");
-
-  await screen.findByRole("link", { name: "Organisation" });
-  expect(screen.queryByRole("link", { name: "Economics" })).toBeNull();
 });
 
 test("a section's header shows its tabs, each at the API's address", async () => {
@@ -227,7 +214,7 @@ test("with the me feature the user menu shows the name and its initials from /v1
     "/v1/orgs/{org_id}/me/access": access(every),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true, me: true });
+  renderAt("/orgs/o1/nowhere", { me: true });
 
   const button = await screen.findByRole("button", { name: "Your menu" });
   expect(await within(button).findByText("TP")).toBeTruthy();
@@ -249,7 +236,7 @@ test("without the me feature the menu asks nobody's name", async () => {
     "/v1/orgs/{org_id}/me/access": access(every),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true, me: false });
+  renderAt("/orgs/o1/nowhere", { me: false });
 
   await screen.findByRole("button", { name: "Your menu" });
   await waitFor(() =>
@@ -270,7 +257,7 @@ test("the name is the user's own, the same inside somebody else's organisation",
     "/v1/orgs/{org_id}/me/access": access(["org.staff.view"], false),
   });
 
-  renderAt("/orgs/o2/nowhere", { design: true, me: true });
+  renderAt("/orgs/o2/nowhere", { me: true });
 
   // An administrator with no employee here: the name comes from /v1/me, not from an employee.
   const button = await screen.findByRole("button", { name: "Your menu" });

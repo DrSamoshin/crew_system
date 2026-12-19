@@ -11,7 +11,7 @@ vi.mock("../lib/legal", async (original) => ({
 
 test("once both documents have real text the consent line links both", async () => {
   stubGet({ "/v1/auth/providers": ["google"] });
-  renderAt("/sign-in", { design: true });
+  renderAt("/sign-in");
 
   await screen.findByRole("link", { name: "Continue with Google" });
   screen.getByText(/By continuing, you agree to the/);

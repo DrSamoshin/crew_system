@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 const providers = "/v1/auth/providers";
-const on = { design: true, languages: true };
+const on = { languages: true };
 
 test("a failed sign-in shows its sentence above the buttons, and the buttons stay", async () => {
   stubGet({ [providers]: ["google", "apple"] });
@@ -71,7 +71,7 @@ test("an invitation's failed sign-in shows on the invitation page", async () => 
 
 test("with the languages feature off no failure is shown", async () => {
   stubGet({ [providers]: ["google"] });
-  renderAt("/sign-in?error=sign_in_expired", { design: true });
+  renderAt("/sign-in?error=sign_in_expired");
 
   await screen.findByRole("link", { name: "Continue with Google" });
   expect(screen.queryByRole("alert")).toBeNull();

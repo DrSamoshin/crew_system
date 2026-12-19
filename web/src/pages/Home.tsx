@@ -1,9 +1,10 @@
 import { Navigate } from "react-router";
 
-import { SignedIn, TopBar } from "../components/Frame";
+import { SignedIn } from "../components/Frame";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { ORGS } from "../lib/feature";
 import { useMyOrganisations, useSession } from "../lib/queries";
-import { DesignNoAccess } from "./Welcome";
+import { Centered, DesignNoAccess, PlainTopBar } from "./Welcome";
 
 /**
  * Where a sign-in lands. Without a session it sends the person to sign in; a user with no
@@ -14,13 +15,10 @@ import { DesignNoAccess } from "./Welcome";
 export function Home({
   orgs = ORGS,
   landing = false,
-  design = false,
   meEmail = false,
 }: {
   orgs?: boolean;
   landing?: boolean;
-  // The design feature: the no-access page from its mock-up.
-  design?: boolean;
   // The me_email feature: the no-access page names the account by its email.
   meEmail?: boolean;
 }) {
@@ -46,7 +44,7 @@ export function Home({
     mine.data !== undefined &&
     !mine.data.platform &&
     mine.data.organisations.length === 0;
-  if (design && none) {
+  if (none) {
     return (
       <SignedIn>
         <DesignNoAccess meEmail={meEmail} />
@@ -55,17 +53,18 @@ export function Home({
   }
   return (
     <SignedIn>
-      <TopBar />
-      <main className="mx-auto max-w-xl p-6">
-        {mine.isError && <p>Something went wrong.</p>}
-        {mine.isPending && <p className="text-sm text-gray-500">Loading…</p>}
-        {none && (
-          <p>
-            You have access to no organisation yet. Ask your manager for an
-            invitation.
-          </p>
+      <Centered top={<PlainTopBar />}>
+        {mine.isError ? (
+          <ErrorPanel
+            title="Your organisations could not be loaded"
+            onRetry={() => void mine.refetch()}
+          />
+        ) : (
+          <div className="w-full">
+            <SkeletonRows rows={2} />
+          </div>
         )}
-      </main>
+      </Centered>
     </SignedIn>
   );
 }

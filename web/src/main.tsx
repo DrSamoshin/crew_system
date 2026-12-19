@@ -55,7 +55,6 @@ const router = createBrowserRouter(
     calendar: CALENDAR,
     absences: ABSENCES,
     payrollParts: PAYROLL_PARTS,
-    design: DESIGN,
     currency: CURRENCY,
     me: ME,
     meEmail: ME_EMAIL,

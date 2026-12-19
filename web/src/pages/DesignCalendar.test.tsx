@@ -16,7 +16,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const design = { design: true };
 const coffee = {
   id: "o1",
   name: "Coffee",
@@ -155,7 +154,7 @@ test("the month shows salary days, shifts, absences and events by their colours;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-17T12:00:00"));
   stub(["org.staff.view", "org.payroll.view"], { amounts: true });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   const grid = (
     await screen.findAllByRole("listitem", { name: "Thu 10 Dec" })
@@ -207,7 +206,7 @@ test("the month shows salary days, shifts, absences and events by their colours;
 
 test("without payroll.view there are no amounts and no calculation; the balance with absences.view", async () => {
   stub(["org.staff.view", "org.absences.view"]);
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   expect(
     await screen.findByText("Vacation · 16 days accrued · 15 used · 1 left"),
@@ -222,7 +221,7 @@ test("without payroll.view there are no amounts and no calculation; the balance 
 test("adding an absence: the kind as a Segmented control, the balance before saving, and saving", async () => {
   stub(absencesEdit);
   const post = stubSend("POST", 201);
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   fireEvent.click(await screen.findByRole("button", { name: "Absence" }));
   const dialog = screen.getByRole("dialog", { name: "Add absence" });
@@ -281,7 +280,6 @@ test("without absence_clears_shifts, shifts in the way are named and block savin
     },
   });
   renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
-    ...design,
     absenceClearsShifts: false,
   });
 
@@ -308,7 +306,7 @@ test("an absence's amount is offered only with payroll.edit", async () => {
     amounts: true,
   });
   const put = stubSend("PUT");
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   fireEvent.click(
     (
@@ -340,7 +338,7 @@ test("an absence's amount is offered only with payroll.edit", async () => {
 
 test("without payroll.edit the amount cannot change", async () => {
   stub([...absencesEdit, "org.payroll.view"], { amounts: true });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   fireEvent.click(
     (
@@ -355,7 +353,7 @@ test("without payroll.edit the amount cannot change", async () => {
 test("an absence is deleted after a confirmation", async () => {
   stub(absencesEdit);
   const del = stubSend("DELETE", 204);
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   fireEvent.click(
     (
@@ -383,7 +381,7 @@ test("an absence is deleted after a confirmation", async () => {
 test("adding an event: this employee by default, others chosen, then saved", async () => {
   stub(["org.staff.view", "org.events.edit"]);
   const post = stubSend("POST", 201);
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   fireEvent.click(await screen.findByRole("button", { name: "Event" }));
   const dialog = screen.getByRole("dialog", { name: "Add event" });
@@ -428,7 +426,7 @@ test("an event is changed with the participants the reader cannot see kept, or d
   stub(["org.staff.view", "org.events.edit"], { participants: true });
   const put = stubSend("PUT");
   const del = stubSend("DELETE", 204);
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   fireEvent.click(
     (
@@ -468,7 +466,7 @@ test("an event is changed with the participants the reader cannot see kept, or d
 
 test("My calendar is in Mine, always with amounts and with no actions", async () => {
   stub([]);
-  renderAt("/orgs/o1/me/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/me/calendar?month=2026-12");
 
   const mine = await screen.findByRole("navigation", { name: "Mine" });
   within(mine).getByRole("link", { name: "My calendar" });
@@ -481,7 +479,7 @@ test("My calendar is in Mine, always with amounts and with no actions", async ()
 
 test("on a phone the month lists the days that hold something, an absence once for its range", async () => {
   stub([]);
-  renderAt("/orgs/o1/me/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/me/calendar?month=2026-12");
 
   const range = await screen.findByRole("listitem", {
     name: "Mon 28 Dec – Tue 29 Dec",
@@ -516,7 +514,6 @@ test("with my_vacation_balance, My calendar shows the vacation balance with no r
     },
   });
   renderAt("/orgs/o1/me/calendar?month=2026-12", {
-    ...design,
     myVacationBalance: true,
   });
 
@@ -527,7 +524,6 @@ test("with my_vacation_balance, My calendar shows the vacation balance with no r
 test("without my_vacation_balance My calendar has no balance", async () => {
   stub([]);
   renderAt("/orgs/o1/me/calendar?month=2026-12", {
-    ...design,
     myVacationBalance: false,
   });
 
@@ -586,7 +582,6 @@ test("with absence_clears_shifts, each shift shows what saving does, and one but
   stub(absencesEdit, { more: shiftsInTheWay(true) });
   const post = stubSend("POST", 201);
   renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
-    ...design,
     absenceClearsShifts: true,
   });
 
@@ -620,7 +615,6 @@ test("with absence_clears_shifts, each shift shows what saving does, and one but
 test("a shift at a point without shifts.edit names the point to ask, and the absence cannot be saved", async () => {
   stub(absencesEdit, { more: shiftsInTheWay(false) });
   renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
-    ...design,
     absenceClearsShifts: true,
   });
 

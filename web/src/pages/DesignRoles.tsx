@@ -249,7 +249,6 @@ function RoleEditor({
   onRemoved: (said: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const money = useMoney();
   const formId = useId();
   const [name, setName] = useState(role?.name ?? "");
   const [level, setLevel] = useState<Level>(role?.level ?? "point");

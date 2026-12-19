@@ -64,6 +64,7 @@ export interface Flags {
   pointCloseNamesEmployee: boolean;
   landing: boolean;
   languages: boolean;
+  myVacationBalance: boolean;
 }
 
 /**
@@ -233,7 +234,11 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "me/calendar",
-                  element: flags.design ? <DesignMyCalendar /> : <MyCalendar />,
+                  element: flags.design ? (
+                    <DesignMyCalendar balance={flags.myVacationBalance} />
+                  ) : (
+                    <MyCalendar />
+                  ),
                 },
                 {
                   path: "staff/:employeeId/calendar",

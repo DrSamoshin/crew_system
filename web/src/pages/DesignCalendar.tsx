@@ -1525,11 +1525,44 @@ export function MineHeader({
 }
 
 /**
- * `/orgs/{org_id}/me/calendar` from the mock-ups, in Mine: the same month with no actions and
- * always with amounts, for every employee with no right. Built for a phone first. See
- * docs/web/calendar.md#my-calendar.
+ * My vacation balance, with no right (the my_vacation_balance feature): accrued, used and left
+ * today, so an employee plans their own vacation by it. A balance the server refuses is left out.
  */
-export function DesignMyCalendar() {
+function MyBalance({ orgId }: { orgId: string }) {
+  const balance = useQuery({
+    queryKey: ["orgs", orgId, "me", "vacation-balance"],
+    retry: false,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/me/vacation-balance",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const b = balance.data;
+  if (b === undefined) {
+    return null;
+  }
+  return (
+    <div
+      aria-label="Vacation"
+      className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3"
+    >
+      <span className="text-caption text-text-muted">Vacation</span>
+      <span className="text-body text-text-primary tabular-nums">
+        {b.accrued} days accrued · {b.used} used · {b.balance} left
+      </span>
+    </div>
+  );
+}
+
+/**
+ * `/orgs/{org_id}/me/calendar` from the mock-ups, in Mine: the same month with no actions and
+ * always with amounts, for every employee with no right; with the my_vacation_balance feature, the
+ * vacation balance too. Built for a phone first. See docs/web/calendar.md#my-calendar.
+ */
+export function DesignMyCalendar({ balance = false }: { balance?: boolean }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const calendar = useQuery({
@@ -1545,6 +1578,7 @@ export function DesignMyCalendar() {
   return (
     <section className="flex flex-col gap-4">
       <MineHeader month={month} setMonth={setMonth} />
+      {balance && <MyBalance orgId={orgId} />}
       <MonthView
         data={calendar.data}
         error={calendar.isError}

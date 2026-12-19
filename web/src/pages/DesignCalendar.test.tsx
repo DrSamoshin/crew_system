@@ -499,3 +499,31 @@ test("on a phone the month lists the days that hold something, an absence once f
   screen.getByText("Shift");
   screen.getByText("Absence");
 });
+
+test("with my_vacation_balance, My calendar shows the vacation balance with no right", async () => {
+  stub([], {
+    more: {
+      "/v1/orgs/{org_id}/me/vacation-balance": {
+        on: "2026-12-19",
+        accrued: 20,
+        used: 8,
+        balance: 12,
+      },
+    },
+  });
+  renderAt("/orgs/o1/me/calendar?month=2026-12", {
+    ...design,
+    myVacationBalance: true,
+  });
+
+  const vacation = await screen.findByLabelText("Vacation");
+  within(vacation).getByText("20 days accrued · 8 used · 12 left");
+});
+
+test("without my_vacation_balance My calendar has no balance", async () => {
+  stub([]);
+  renderAt("/orgs/o1/me/calendar?month=2026-12", design);
+
+  await screen.findByRole("navigation", { name: "Mine" });
+  expect(screen.queryByLabelText("Vacation")).toBeNull();
+});

@@ -1,0 +1,368 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+import { assignRefusal } from "./DesignSchedule";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+beforeEach(() => {
+  // Thursday of the week shown.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const design = { design: true };
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Manager"],
+};
+const open = { open: "08:00", close: "20:00" };
+const centre = {
+  id: "p1",
+  name: "Centre",
+  timezone: "UTC",
+  hours: { monday: open, thursday: open },
+};
+const station = { id: "p2", name: "Station", timezone: "UTC", hours: {} };
+
+const days = [
+  "2026-12-14",
+  "2026-12-15",
+  "2026-12-16",
+  "2026-12-17",
+  "2026-12-18",
+  "2026-12-19",
+  "2026-12-20",
+].map((date, i) => ({
+  date,
+  // Sunday is closed.
+  ...(i < 6 && { hours: open }),
+}));
+
+function assignment(over: Record<string, unknown>) {
+  return {
+    role_id: "r1",
+    role_name: "Barista",
+    status: "scheduled",
+    late: false,
+    left_early: false,
+    minutes: 450,
+    ...over,
+  };
+}
+
+function week(options: { pay?: boolean; empty?: boolean } = {}) {
+  const pay = options.pay ?? false;
+  return {
+    name: "Centre",
+    timezone: "UTC",
+    days: days.map((d) =>
+      d.date === "2026-12-14" && pay ? { ...d, total: "60.00" } : d,
+    ),
+    employees: [
+      { id: "e2", name: "Anna", roles: [{ id: "r1", name: "Barista" }] },
+      {
+        id: "e3",
+        name: "Boris",
+        roles: [
+          { id: "r1", name: "Barista" },
+          { id: "r2", name: "Baker" },
+        ],
+      },
+    ],
+    assignments: options.empty
+      ? []
+      : [
+          assignment({
+            id: "a1",
+            date: "2026-12-14",
+            employee_id: "e2",
+            planned_from: "2026-12-14T07:30:00Z",
+            planned_to: "2026-12-14T15:00:00Z",
+            ...(pay && { cost: "60.00" }),
+          }),
+          assignment({
+            id: "a2",
+            date: "2026-12-18",
+            employee_id: "e2",
+            planned_from: "2026-12-18T07:00:00Z",
+            planned_to: "2026-12-18T15:00:00Z",
+          }),
+          assignment({
+            id: "a3",
+            date: "2026-12-15",
+            employee_id: "e3",
+            status: "missed",
+            planned_from: "2026-12-15T11:00:00Z",
+            planned_to: "2026-12-15T19:00:00Z",
+          }),
+        ],
+    absences: [
+      { employee_id: "e3", starts_on: "2026-12-16", ends_on: "2026-12-17" },
+    ],
+  };
+}
+
+function stub(
+  options: {
+    rights?: string[];
+    points?: unknown[];
+    pay?: boolean;
+    empty?: boolean;
+  } = {},
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: (options.rights ?? ["org.shifts.view"]).map((right) => ({
+        right,
+        via_platform_role: false,
+      })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/schedule/points": options.points ?? [centre, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": week(options),
+  });
+}
+
+function stubSend(
+  method: "POST" | "PUT" | "DELETE",
+  answer: { status?: number; data?: unknown; error?: unknown } = {},
+) {
+  return vi.spyOn(client, method).mockImplementation((async () => ({
+    data: answer.data ?? ((answer.status ?? 200) < 400 ? {} : undefined),
+    error: answer.error,
+    response: new Response(null, { status: answer.status ?? 200 }),
+  })) as never);
+}
+
+const edit = ["org.shifts.view", "org.shifts.edit"];
+
+test("without a point the screen offers the points as cards with today's hours", async () => {
+  stub();
+  renderAt("/orgs/o1/schedule", design);
+
+  const centreCard = await screen.findByRole("link", { name: /Centre/ });
+  expect(centreCard.getAttribute("href")).toBe("/orgs/o1/points/p1/schedule");
+  within(centreCard).getByText("Today 08:00–20:00");
+  within(screen.getByRole("link", { name: /Station/ })).getByText(
+    "Closed today",
+  );
+});
+
+test("with one point the schedule opens straight away", async () => {
+  stub({ points: [station] });
+  const router = renderAt("/orgs/o1/schedule", design);
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p2/schedule"),
+  );
+});
+
+test("the week is a grid: hours and shift per day, today in the accent colour, a closed day shaded", async () => {
+  stub();
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  const thursday = await screen.findByRole("columnheader", {
+    name: /Thu 17 · Today/,
+  });
+  expect(thursday.getAttribute("aria-current")).toBe("date");
+  expect(within(thursday).getByText(/Thu 17 · Today/).className).toContain(
+    "text-accent-text",
+  );
+  const sunday = screen.getByRole("columnheader", { name: /Sun 20/ });
+  within(sunday).getByText("Hours Closed");
+  within(sunday).getByText("No shift");
+  expect(sunday.className).toContain("bg-status-closed-bg");
+  const table = screen.getByRole("table");
+  within(table).getByText("Did not come");
+  expect(within(table).getAllByText("Absent")).toHaveLength(2);
+  // Without payroll.view the server sends no amounts: no costs, no day total.
+  expect(within(table).queryByText("Day total")).toBeNull();
+  expect(within(table).queryByText(/\d+\.\d\d/)).toBeNull();
+});
+
+test("amounts and the day's total show with payroll.view", async () => {
+  stub({ pay: true });
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  const table = await screen.findByRole("table");
+  within(table).getByText("Day total");
+  expect(within(table).getAllByText("60.00").length).toBeGreaterThanOrEqual(2);
+});
+
+test("a week with no shifts shows the empty state", async () => {
+  stub({ empty: true });
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  expect(await screen.findByText("No shifts this week yet")).toBeTruthy();
+  // The phone's day too.
+  expect(screen.getByText("No shifts this day yet")).toBeTruthy();
+});
+
+test("on a phone the week is a day at a time, today first", async () => {
+  stub();
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  const days = await screen.findByRole("tablist", { name: "Day" });
+  const thursday = within(days).getByRole("tab", { name: "Thu 17 Dec" });
+  expect(thursday.getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(within(days).getByRole("tab", { name: "Mon 14 Dec" }));
+  expect(
+    within(days)
+      .getByRole("tab", { name: "Mon 14 Dec" })
+      .getAttribute("aria-selected"),
+  ).toBe("true");
+});
+
+test("assigning is a modal with the point's hours; a refusal names what is in the way", async () => {
+  stub({ rights: edit });
+  const post = stubSend("POST", {
+    status: 409,
+    error: {
+      code: "shift_overlap",
+      params: {
+        shift: {
+          point: "Station",
+          date: "2026-12-18",
+          from: "11:00",
+          to: "19:00",
+        },
+      },
+    },
+  });
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Assign Boris on Fri 18 Dec" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  within(dialog).getByText("Boris · Fri 18 Dec · Centre");
+  expect(
+    (within(dialog).getByLabelText("From") as HTMLInputElement).value,
+  ).toBe("08:00");
+  fireEvent.change(within(dialog).getByLabelText("Role"), {
+    target: { value: "r2" },
+  });
+  const assign = within(dialog).getByRole("button", { name: "Assign" });
+  fireEvent.click(assign);
+
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments",
+      {
+        params: {
+          path: { org_id: "o1", point_id: "p1", date: "2026-12-18" },
+        },
+        body: { employee_id: "e3", role_id: "r2", from: "08:00", to: "20:00" },
+      },
+    ),
+  );
+  expect(
+    await within(dialog).findByText("They already work then"),
+  ).toBeTruthy();
+  within(dialog).getByText(/Overlaps their shift 11:00–19:00 at Station/);
+  expect((assign as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(within(dialog).getByLabelText("From"), {
+    target: { value: "06:00" },
+  });
+  expect((assign as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("a refusal in words is shown as it is", () => {
+  expect(assignRefusal({ error: "Anna is absent that day" })).toEqual({
+    title: "Anna is absent that day",
+  });
+  expect(assignRefusal({ code: "employee_absent" }).title).toBe(
+    "They are absent that day",
+  );
+});
+
+test("a shift that has not started can be removed", async () => {
+  stub({ rights: edit });
+  const del = stubSend("DELETE", { status: 204 });
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+  within(dialog).getByText(/Possible until 07:00 on Fri 18 Dec/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove shift" }));
+
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}",
+      {
+        params: {
+          path: { org_id: "o1", point_id: "p1", assignment_id: "a2" },
+        },
+      },
+    ),
+  );
+});
+
+test("what happened is recorded for a past shift: came late", async () => {
+  stub({ rights: edit });
+  const put = stubSend("PUT");
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Anna on Mon 14 Dec, Barista 07:30–15:00",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Mon 14 Dec" });
+  fireEvent.click(
+    within(dialog).getByRole("radio", { name: "Came late or left early" }),
+  );
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Late/ }));
+  fireEvent.change(within(dialog).getByLabelText("Came at"), {
+    target: { value: "08:00" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [path, options] = put.mock.calls[0] as unknown as [
+    string,
+    { body: { actual_from?: string; late?: boolean; actual_to?: string } },
+  ];
+  expect(path).toBe(
+    "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/record",
+  );
+  expect(options.body.late).toBe(true);
+  expect(Date.parse(options.body.actual_from ?? "")).toBe(
+    Date.parse("2026-12-14T08:00:00Z"),
+  );
+  expect(options.body.actual_to).toBeUndefined();
+});
+
+test("without shifts.edit nothing is assigned or opened", async () => {
+  stub();
+  renderAt("/orgs/o1/points/p1/schedule", design);
+
+  await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: /^Assign / })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Anna on/ })).toBeNull();
+});

@@ -38,14 +38,18 @@ export function absentOn(
 
 // A right is `<level>.<feature>.<view|edit>`; `edit` lists its `view` too. See
 // docs/operations/access/rights-and-roles.md#rights.
-function rightsAt(access: MyAccess, pointId: string): string[] {
+export function rightsAt(access: MyAccess, pointId: string): string[] {
   return [
     ...access.rights.map((r) => r.right),
     ...(access.points.find((p) => p.point_id === pointId)?.rights ?? []),
   ];
 }
 
-function holds(rights: string[], feature: string, edit = false): boolean {
+export function holds(
+  rights: string[],
+  feature: string,
+  edit = false,
+): boolean {
   return rights.some((r) => {
     const [, f, action] = r.split(".");
     return f === feature && (!edit || action === "edit");
@@ -57,7 +61,7 @@ function holds(rights: string[], feature: string, edit = false): boolean {
  * role at the point or an organisation role, with its name, hours and timezone — no points.view
  * needed. See docs/web/schedule.md#a-points-schedule.
  */
-function useSchedulePoints(orgId: string) {
+export function useSchedulePoints(orgId: string) {
   return useQuery({
     queryKey: ["orgs", orgId, "schedule", "points"],
     queryFn: async (): Promise<SchedulePoint[]> => {
@@ -169,7 +173,7 @@ export function nearest(
   );
 }
 
-function scheduleAddress(orgId: string, pointId: string): string {
+export function scheduleAddress(orgId: string, pointId: string): string {
   return `/orgs/${orgId}/points/${pointId}/schedule`;
 }
 
@@ -209,7 +213,7 @@ export function ChooseSchedule() {
   );
 }
 
-function useWeek(
+export function useWeek(
   orgId: string,
   pointId: string,
   week: string,

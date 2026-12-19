@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, sign-in, invitations]
 sources: []
 related: [_index.md, platform.md, ../operations/access/authentication.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../_todo.md, design.md, design/screens/sign-in/_index.md, design/screens/states/_index.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -21,11 +21,17 @@ organisation and choosing one. Built for a phone first. Decided 2026-12-13.
 **Terms of Service and Privacy Policy.** Under the buttons a line says that by continuing the person
 agrees to both, each a link. Both are public pages of their own, open without signing in:
 `/terms` and `/privacy`. Their texts are not written yet — see [_todo.md](../_todo.md). Decided
-2026-12-17
+2026-12-17.
+
+**Built now with a placeholder** (2026-12-19): both pages exist and show "This document is being
+prepared." Each text is read from a Markdown file in the repository, so the real text replaces the
+placeholder without a code change. **The consent line under the buttons is not shown while either
+page holds the placeholder** — agreeing to an empty document means nothing
 
 **A business that wants Crew** has no way to register itself — an organisation is registered only by
 invitation. Under the sign-in card a line leads such a business to the
-[contact form](#the-contact-form). Decided 2026-12-17
+[contact form](#the-contact-form). Decided 2026-12-17. **Not in the current release**: the line is not
+shown until the contact form is built
 
 After signing in:
 
@@ -44,6 +50,10 @@ section, and there is no home page or guided first steps. Decided 2026-12-17:
 - **Anybody else** lands in the first section they may see, and in Mine when that is all they have
 
 ## The contact form
+
+**Planned, not in the current release** (2026-12-19): neither the form, nor the line leading to it,
+nor the Requests section of the platform is built until the backend for requests is designed — see
+[_todo.md](../_todo.md). The mock-ups stay as the design for then.
 
 `/contact` — public, no sign-in. Two fields, both required:
 

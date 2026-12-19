@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, calendar, absences, events]
 sources: []
 related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -40,8 +40,9 @@ no money; and, with `payroll.view`, a link to the month's [calculation](payroll.
   the suggested amount with `payroll.view`, and any shifts in the way, each with what will happen to
   it: one already started becomes "did not come", a later one is removed. One button clears them and
   saves the absence — see [absence](../operations/staff/absence.md#an-absence-blocks-shifts). Without
-  `shifts.edit` at a shift's point the shift is named with its point's manager to ask, and the
-  absence cannot be saved. Decided 2026-12-18
+  `shifts.edit` at a shift's point the shift is named with "Ask who arranges shifts at <point>" —
+  no names, since the product has no point manager and does not show who holds which right — and the
+  absence cannot be saved. Decided 2026-12-18, wording 2026-12-19
 - **Changing or deleting** an absence is done here too. The amount changes only with `payroll.edit`
 
 ### Adding an event

@@ -6,7 +6,7 @@ sources: []
 related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md, web/_index.md, web/sign-in.md, web/design.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -41,8 +41,11 @@ They are answered by editing this topic; the task planner removes answered quest
 - **Texts of the Terms of Service and the Privacy Policy** — the sign-in screen links to `/terms`
   and `/privacy`, public pages that are planned but have no text yet. Who the controller of personal
   data is, what is collected (the provider's name and email, the audit log kept for good) and for how
-  long, are decided with the texts — see [sign-in](web/sign-in.md#sign-in)
-- **Requests from the contact form** — `/contact` collects a company name and a phone, and the
+  long, are decided with the texts. The pages are built with a placeholder; the texts are needed
+  **before the first outside business is invited**, and the consent line appears with them — see
+  [sign-in](web/sign-in.md#sign-in)
+- **Requests from the contact form** — deferred on 2026-12-19: the form, its line on the sign-in
+  screen and the platform's Requests are not in the current release until these are settled. `/contact` collects a company name and a phone, and the
   request reaches the platform administrator. The backend for it is not designed; questions to settle
   first — see [sign-in](web/sign-in.md#the-contact-form):
   - **Storage** — a table of its own (`contact_requests`: company, phone, created_at)? Anything else
@@ -65,8 +68,6 @@ They are answered by editing this topic; the task planner removes answered quest
 - **Trial access from the contact form** — later, the form may offer a test access instead of only
   a call back; how a trial differs from a registered organisation is open — see
   [sign-in](web/sign-in.md#the-contact-form)
-- **The icon set of the web client** — the mock-ups use simple placeholders; a library (Lucide,
-  Heroicons or another) is chosen before the UI is implemented — see [design](web/design.md#components)
 - **How the product earns, later** — the first clients use it free; a pricing model and whether a
   billing area exists are decided when that changes
 
@@ -90,6 +91,9 @@ They are answered by editing this topic; the task planner removes answered quest
   [deployment.md](deployment.md)
 
 ## Resolved
+
+- **The icon set of the web client** *(2026-12-19)* — Lucide (`lucide-react`) — see
+  [design](web/design.md#components)
 
 - **Where a person lands, and first steps of a new owner** *(2026-12-17)* — no onboarding and no
   home page: an owner always lands in the Points section, a platform

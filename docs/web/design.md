@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
 related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md]
-updated: 2026-12-18
+updated: 2026-12-19
 stable: false
 ---
 
@@ -86,6 +86,11 @@ Every colour is a named token. Use the names, never a raw hex. In Tailwind 4 dec
 Inter everywhere. Numbers in tables and amounts use tabular figures (`font-variant-numeric:
 tabular-nums`).
 
+**The font is served by the application itself** from the npm package
+`@fontsource-variable/inter`, bundled by Vite: one variable font for every weight, no request to a
+third party — loading it from Google Fonts would send every visitor's address to Google. Decided
+2026-12-19
+
 | Token | Size / weight | Used for |
 |---|---|---|
 | `display` | 30 / 700 | The main figure of a page: a total |
@@ -128,8 +133,11 @@ Each is a symbol on the Symbols page of the Sketch file — see
 | Sheet | Grabber | The phone's bottom sheet |
 | Empty state | — | Title, one line of help, the action that fills it |
 
-Icons on the mock-ups are simple placeholders; the icon set is not chosen yet — see
-[_todo.md](../_todo.md). Google and Apple sign-in buttons use the providers' official assets.
+**Icons: Lucide** (`lucide-react`), decided 2026-12-19. Outline icons on a 24 px grid, drawn at 16
+px in text and controls and 20 px in the top bar and menus, stroke 1.75, in the colour of the text
+beside them. The glyphs on the mock-ups (⌕, ✕, ›, ☰, ⌂, a lock) are placeholders for the Lucide icons
+of the same meaning: `search`, `x`, `chevron-right`, `menu`, `store`, `lock`. Google and Apple
+sign-in buttons use the providers' official assets.
 
 ## Patterns
 

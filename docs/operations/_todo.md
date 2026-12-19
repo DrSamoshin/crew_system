@@ -80,7 +80,7 @@ The spine is complete. What is left sits outside it. Order of work is in
 - **A role is paid one way** *(2026-12-17)* — a salary or an hourly rate, never both, for a role's
   default pay and for an employee's role alike; a salaried manager who works shifts holds a second,
   hourly role. Replaces "a salary, an hourly rate, both or neither" of 2026-12-02. The code allows
-  both today and follows with the UI update — see [pay](staff/pay.md),
+  both today and follows with the UI update. The database is empty, so the checks are added as they are: no row is converted (2026-12-19) — see [pay](staff/pay.md),
   [memberships](access/memberships.md#employee_roles)
 
 - **Planner's questions of 2026-12-13, fifth round** — salary hours are compared with a shift in the timezone of the shift's point; the calendar shows a `missed` shift beside the absence of its day — see [shifts](staff/shifts.md#shift_assignments), [calendar](staff/calendar.md)

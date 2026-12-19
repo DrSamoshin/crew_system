@@ -13,6 +13,7 @@ import {
   LANGUAGES,
   ME,
   ME_EMAIL,
+  MY_VACATION_BALANCE,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -60,6 +61,7 @@ const router = createBrowserRouter(
     pointCloseNamesEmployee: POINT_CLOSE_NAMES_EMPLOYEE,
     landing: LANDING,
     languages: LANGUAGES,
+    myVacationBalance: MY_VACATION_BALANCE,
   }),
 );
 

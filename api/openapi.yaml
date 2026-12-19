@@ -3249,7 +3249,11 @@ paths:
         - $ref: "#/components/parameters/Provider"
         - name: code
           in: query
-          required: true
+          required: false
+          description: >-
+            Absent when the provider did not confirm the sign-in, for example
+            when the person cancelled; while the languages feature is off a
+            callback without it is refused with 400
           schema:
             type: string
         - name: state
@@ -3261,9 +3265,14 @@ paths:
         "302":
           description: >-
             Signed in: the refresh cookie is set; to `/` or the invitation or
-            registration page
+            registration page. With the languages feature on, also a sign-in
+            that failed: to `/sign-in?error=<code>`, or to the invitation or
+            registration page it started from with the same parameter; the
+            codes are in ErrorCode
         "400":
-          description: The sign-in could not be completed
+          description: >-
+            The sign-in could not be completed; with the languages feature on
+            only a request that cannot be read, such as one with no state
           content:
             application/json:
               schema:
@@ -3296,9 +3305,14 @@ paths:
         "302":
           description: >-
             Signed in: the refresh cookie is set; to `/` or the invitation or
-            registration page
+            registration page. With the languages feature on, also a sign-in
+            that failed: to `/sign-in?error=<code>`, or to the invitation or
+            registration page it started from with the same parameter; the
+            codes are in ErrorCode
         "400":
-          description: The sign-in could not be completed
+          description: >-
+            The sign-in could not be completed; with the languages feature on
+            only a request that cannot be read, such as one with no state
           content:
             application/json:
               schema:
@@ -5175,12 +5189,18 @@ components:
         no or an expired access token, not_found (404) for an unknown path or
         a resource not found, something_went_wrong (500) for an unexpected
         failure. The web shows "Something went wrong" for a code it does not
-        know.
+        know. A failed sign-in callback is a browser navigation and carries
+        its code in a redirect, `?error=<code>`: sign_in_expired when the
+        state has expired or is not valid, sign_in_not_confirmed when the
+        provider did not confirm the sign-in, something_went_wrong when
+        recording it failed.
       enum:
         - invalid_request
         - sign_in_again
         - not_found
         - something_went_wrong
+        - sign_in_expired
+        - sign_in_not_confirmed
     ErrorText:
       type: object
       description: >-

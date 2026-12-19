@@ -73,6 +73,13 @@ site can send it. The web and the API share one host, so the cookie needs nothin
   cross-site `POST`, which a `SameSite=Strict` cookie would not; nothing has to be relaxed to
   `SameSite=None`. The signing key is required configuration with no default
 - **PKCE and `nonce`** are used with both providers — crew used neither
+- **A failed callback redirects with a code, never shows text.** When the `state` has expired or is
+  not valid, the provider did not confirm the sign-in, or recording it failed, the server redirects
+  to `/sign-in?error=<code>` — or back to the invitation or registration page the sign-in started
+  from, with the same parameter. The page shows the sentence in its language above the buttons, so
+  the person can try again at once. The callback is a browser navigation, so a JSON answer would
+  leave the person on a bare code. Decided 2026-12-19 — see the web's
+  [languages](../../web/languages.md#errors-from-the-server)
 - **An email counts only when the provider says it is verified.** It is never used to match a user —
   see [users](users.md)
 - **Apple sends the person's name only on the first sign-in.** It is read then and stored as the user's `display_name`;

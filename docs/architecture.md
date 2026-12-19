@@ -73,7 +73,9 @@ see [deployment](deployment.md#one-image).
   `/v1` — see [deployment](deployment.md#health-probes)
 - **Errors are codes, not text.** A refusal or an error answers a code and its parameters — for
   example `shifts_in_the_way` with the shifts — and the web writes the sentence in the person's
-  language. The server holds no language. Decided 2026-12-19 — see [languages](web/languages.md)
+  language. Every answer that is not a success is `{"code", "params"}`, the generic errors included;
+  the codes are an enum of the contract. The server holds no language. Decided 2026-12-19 — see
+  [languages](web/languages.md#errors-from-the-server)
 - **The access token is a short-lived signed JWT carrying only the user** — no organisation, no
   rights. Rights are loaded from the database on every request, so a revoked role stops working at
   once — see [authentication](operations/access/authentication.md#a-person)

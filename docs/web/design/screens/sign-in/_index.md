@@ -36,6 +36,8 @@ Sign-in, invitations, registration, the contact form, choosing an organisation. 
 | [registration desktop](registration-desktop.png) | [sign-in](../../../sign-in.md) |
 | [registration errors texts](registration-errors-texts.png) | [sign-in](../../../sign-in.md) |
 | [registration phone](registration-phone.png) | [sign-in](../../../sign-in.md) |
+| [sign in desktop failed](sign-in-desktop-failed.png) | [sign-in](../../../sign-in.md) |
 | [sign in desktop](sign-in-desktop.png) | [sign-in](../../../sign-in.md) |
+| [sign in phone failed](sign-in-phone-failed.png) | [sign-in](../../../sign-in.md) |
 | [sign in phone russian](sign-in-phone-russian.png) | [sign-in](../../../sign-in.md) |
 | [sign in phone](sign-in-phone.png) | [sign-in](../../../sign-in.md) |

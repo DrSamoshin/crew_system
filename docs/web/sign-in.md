@@ -28,6 +28,15 @@ prepared." Each text is read from a Markdown file in the repository, so the real
 placeholder without a code change. **The consent line under the buttons is not shown while either
 page holds the placeholder** — agreeing to an empty document means nothing
 
+**In English only** (2026-12-19): one Markdown file per document, the same text in both interface
+languages. The consent line and the pages' own frame are translated like any other text; the
+document itself is not — see [languages](languages.md#what-is-translated)
+
+**A sign-in that failed** comes back as `?error=<code>` on this page, or on the invitation or
+registration page it started from: the sentence for the code is shown above the buttons, in the
+current language, and the buttons stay to try again — see
+[authentication](../operations/access/authentication.md#the-sign-in-flow). Decided 2026-12-19
+
 **A business that wants Crew** has no way to register itself — an organisation is registered only by
 invitation. Under the sign-in card a line leads such a business to the
 [contact form](#the-contact-form). Decided 2026-12-17. **Not in the current release**: the line is not
@@ -132,7 +141,9 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [registration desktop](design/screens/sign-in/registration-desktop.png)
 - [registration errors texts](design/screens/sign-in/registration-errors-texts.png)
 - [registration phone](design/screens/sign-in/registration-phone.png)
+- [sign in desktop failed](design/screens/sign-in/sign-in-desktop-failed.png)
 - [sign in desktop](design/screens/sign-in/sign-in-desktop.png)
+- [sign in phone failed](design/screens/sign-in/sign-in-phone-failed.png)
 - [sign in phone russian](design/screens/sign-in/sign-in-phone-russian.png)
 - [sign in phone](design/screens/sign-in/sign-in-phone.png)
 - [terms of service desktop](design/screens/states/terms-of-service-desktop.png)

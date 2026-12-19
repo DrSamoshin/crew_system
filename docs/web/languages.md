@@ -33,6 +33,11 @@ The web client speaks **English and Russian**. Decided 2026-12-19.
   addresses
 - **The fixed roles keep their names in both languages**: Owner, and the platform's Base and
   Administrator
+- **The payroll CSV is not translated**: English column names, numbers with a dot, the same file
+  for every language — see [payroll](payroll.md#the-organisations-view). Decided 2026-12-19
+- **Terms of Service and Privacy Policy are in English only**: one text each, shown in both
+  languages; the consent line around their links is translated — see
+  [sign-in](sign-in.md#sign-in). Decided 2026-12-19
 - **The mock-ups are in English**; the Russian texts follow the [glossary](#glossary) for its terms,
   and everything else is translated in the same voice
 
@@ -43,6 +48,19 @@ parameters**, never with text — for example `shifts_in_the_way` with the shift
 code into a sentence in the current language; a code the web does not know shows "Something went
 wrong" in that language. Every text a person reads therefore lives in the web. Changes the public
 API — see [architecture](../architecture.md#api). Decided 2026-12-19
+
+- **Every answer that is not a success has one shape:** `{"code": "...", "params": {...}}`;
+  `params` is absent when the code needs none
+- **Every error gets a code**, the generic ones too: `invalid_request` (400), `sign_in_again` (401),
+  `not_found` (404), `something_went_wrong` (500), next to the refusals such as
+  `shifts_in_the_way`
+- **The codes are listed as an enum in the API contract**, so the web knows every code it must
+  write a sentence for
+- **The refusals that already answer a status of their own** (the invitation's refusal and status)
+  become codes in the same shape
+- **A failed sign-in** is not an API answer but a browser navigation back from Google or Apple:
+  the server redirects to the page with `?error=<code>` and the page writes the sentence — see
+  [authentication](../operations/access/authentication.md#the-sign-in-flow)
 
 ## Formats
 

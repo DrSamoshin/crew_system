@@ -34,6 +34,10 @@ figures are calculated is in [pay](../operations/staff/pay.md). Decided 2026-12-
 - **Warnings**: sick leave waiting for an amount; vacation amounts differing from their calculation
 - **Export to CSV** of the table by employee. Pay is made by an accountant outside the product, and
   without an export the figures would be copied by hand
+  - **The file is in English whatever the interface language**: fixed English column names,
+    numbers with a dot as the decimal separator and no thousands separator, dates as `YYYY-MM-DD`.
+    It is a file for an accounting program, not a page, so the server writes it and holds no
+    language for it. Decided 2026-12-19 — see [languages](languages.md#what-is-translated)
 
 ### A point's view
 

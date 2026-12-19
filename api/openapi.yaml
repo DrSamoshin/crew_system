@@ -5183,7 +5183,6 @@ components:
         - something_went_wrong
     ErrorText:
       type: object
-      deprecated: true
       description: >-
         The answer with text: every error while the languages feature is off,
         and the refusals that have no code yet. Removed after the languages

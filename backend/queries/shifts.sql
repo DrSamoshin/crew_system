@@ -138,13 +138,14 @@ ORDER BY e.display_name, e.id, r.name, r.id;
 
 -- name: AssignmentsInTheWay :many
 -- The organisation's assignments dated from @first (to @last when given), narrowed to an employee,
--- a role, a point and a status when given; with the point's name and timezone. A change they would
--- no longer be valid under is refused naming them.
+-- a role, a point and a status when given; with the point's name and timezone and the employee's
+-- name. A change they would no longer be valid under is refused naming them.
 SELECT a.id, a.role_id, s.date, p.id AS point_id, p.name AS point_name, p.timezone, a.planned_from,
-       a.planned_to
+       a.planned_to, e.display_name AS employee_name
 FROM shift_assignments a
 JOIN shifts s ON s.id = a.shift_id
 JOIN points p ON p.id = s.point_id
+JOIN employees e ON e.id = a.employee_id
 WHERE p.org_id = @org_id
   AND (sqlc.narg(employee_id)::uuid IS NULL OR a.employee_id = sqlc.narg(employee_id)::uuid)
   AND (sqlc.narg(role_id)::uuid IS NULL OR a.role_id = sqlc.narg(role_id)::uuid)

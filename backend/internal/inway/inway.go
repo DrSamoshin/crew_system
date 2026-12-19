@@ -16,12 +16,14 @@ import (
 // shown is how many assignments are named at most; the rest are counted.
 const shown = 5
 
-// Shift is an assignment in the way: its point, date and planned time in the point's timezone.
+// Shift is an assignment in the way: its point, date and planned time in the point's timezone, and
+// the employee's name where the refusal names it (RefuseNamingEmployees).
 type Shift struct {
-	Point string `json:"point"`
-	Date  string `json:"date"`
-	From  string `json:"from"`
-	To    string `json:"to"`
+	Point    string `json:"point"`
+	Date     string `json:"date"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Employee string `json:"employee,omitempty"`
 }
 
 // Days are an absence's first and last day, inclusive — never its kind, which is the absences
@@ -43,7 +45,11 @@ type Error struct {
 func (e *Error) Error() string {
 	names := make([]string, 0, shown+1)
 	for _, s := range e.Shifts {
-		names = append(names, fmt.Sprintf("%s on %s, %s–%s", s.Point, s.Date, s.From, s.To))
+		name := fmt.Sprintf("%s on %s, %s–%s", s.Point, s.Date, s.From, s.To)
+		if s.Employee != "" {
+			name += ", " + s.Employee
+		}
+		names = append(names, name)
 	}
 	for _, a := range e.Absences {
 		names = append(names, absence(a))
@@ -75,6 +81,16 @@ func (e *Error) Params() map[string]any {
 // Refuse wraps err with the assignments in the way, each as its point, date and planned time in
 // the point's timezone: "P1 on 2026-12-14, 08:00–12:00". Nil when there are none.
 func Refuse(err error, rows []db.AssignmentsInTheWayRow) error {
+	return refuse(err, rows, false)
+}
+
+// RefuseNamingEmployees is Refuse with each assignment also named by its employee's name: "P1 on
+// 2026-12-14, 08:00–12:00, Anna Petraitė".
+func RefuseNamingEmployees(err error, rows []db.AssignmentsInTheWayRow) error {
+	return refuse(err, rows, true)
+}
+
+func refuse(err error, rows []db.AssignmentsInTheWayRow, employees bool) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -89,8 +105,12 @@ func Refuse(err error, rows []db.AssignmentsInTheWayRow) error {
 		if lerr != nil {
 			loc = time.UTC
 		}
-		e.Shifts = append(e.Shifts, Shift{Point: r.PointName, Date: r.Date.Time.Format(time.DateOnly),
-			From: r.PlannedFrom.Time.In(loc).Format("15:04"), To: r.PlannedTo.Time.In(loc).Format("15:04")})
+		shift := Shift{Point: r.PointName, Date: r.Date.Time.Format(time.DateOnly),
+			From: r.PlannedFrom.Time.In(loc).Format("15:04"), To: r.PlannedTo.Time.In(loc).Format("15:04")}
+		if employees {
+			shift.Employee = r.EmployeeName
+		}
+		e.Shifts = append(e.Shifts, shift)
 	}
 	return e
 }

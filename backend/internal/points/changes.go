@@ -321,9 +321,11 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 
 // Close closes a point from a day: today (the point's own) or later, and after it opens. A closed
 // point does not reopen; a coffee shop working again is a new point. It needs org.points.edit and
-// is recorded. See docs/operations/points/points.md#rules.
+// is recorded. Shifts on or after the closing date refuse it, named; with namesEmployee (the
+// point_close_names_employee feature) each also by its employee's name. See
+// docs/operations/points/points.md#rules.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
-	now time.Time) (Point, error) {
+	now time.Time, namesEmployee bool) (Point, error) {
 	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return Point{}, err
@@ -357,7 +359,11 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 		if err != nil {
 			return fmt.Errorf("points: read the assignments from the closing date: %w", err)
 		}
-		if err := inway.Refuse(ErrScheduled, inTheWay); err != nil {
+		refuse := inway.Refuse
+		if namesEmployee {
+			refuse = inway.RefuseNamingEmployees
+		}
+		if err := refuse(ErrScheduled, inTheWay); err != nil {
 			return err
 		}
 		if err := q.ClosePoint(ctx, db.ClosePointParams{ID: pointID, ClosesOn: closes, Now: ts(now)}); err != nil {

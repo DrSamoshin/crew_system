@@ -22,6 +22,14 @@ func (s *Server) WithPoints() *Server {
 	return s
 }
 
+// WithPointCloseNamesEmployee turns on naming each shift in the way of closing a point by its
+// employee's name too (the point_close_names_employee feature). See
+// docs/operations/points/points.md#points.
+func (s *Server) WithPointCloseNamesEmployee() *Server {
+	s.pointCloseNamesEmployee = true
+	return s
+}
+
 // pointsSubject returns the subject for the points endpoints: 404 while the feature is off.
 func (s *Server) pointsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.points {
@@ -228,7 +236,7 @@ func (s *Server) ClosePoint(w http.ResponseWriter, r *http.Request, orgID api.Or
 		return
 	}
 	closed, err := points.Close(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		body.ClosesOn.Time, s.orgs.Now())
+		body.ClosesOn.Time, s.orgs.Now(), s.pointCloseNamesEmployee)
 	if err != nil {
 		pointFailed(w, r, err)
 		return

@@ -1147,7 +1147,9 @@ paths:
         "409":
           description: >-
             The point is already closed (it does not reopen), or shifts lie on
-            or after the closing date; the error names them. Codes: `point_already_closed`, `shifts_after_closing`
+            or after the closing date; the error names them, each with its
+            point, date and time, and the employee's name (`employee`) once the
+            point_close_names_employee feature is on. Codes: `point_already_closed`, `shifts_after_closing`
           content:
             application/json:
               schema:
@@ -5249,7 +5251,9 @@ components:
         recording it failed. Every other code is a refusal, named for its
         reason; each operation's responses name the refusals they answer, and
         the parameters a refusal carries: `shifts` (each with point, date,
-        from and to) and `more` for the shifts in the way, `absences` (each
+        from and to; for shifts_after_closing also employee, the employee's
+        name, once point_close_names_employee is on) and `more` for the shifts
+        in the way, `absences` (each
         with first and last) and `more` for the absences in the way,
         `shift` (point, date, from, to) for shift_overlap, `salary_hours`
         (role, date, from, to) for salary_hours, `max` for audit_limit.

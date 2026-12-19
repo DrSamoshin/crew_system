@@ -105,6 +105,9 @@ func run() error {
 			}
 			if flags.Points {
 				api.WithPoints()
+				if flags.PointCloseNamesEmployee {
+					api.WithPointCloseNamesEmployee()
+				}
 			}
 			if flags.Shifts {
 				api.WithShifts()

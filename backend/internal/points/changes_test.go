@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/inway"
 )
 
 // The fixture's Mira opened on 2026-01-01; Harbour opens on 2027-03-01. In Vilnius, now is
@@ -165,13 +166,13 @@ func TestClosingAPoint(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	s := load(t, pool, editor)
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-13"), now); !errors.Is(err, ErrPast) {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-13"), now, false); !errors.Is(err, ErrPast) {
 		t.Errorf("from yesterday: error %v, want %v", err, ErrPast)
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, harbour), day("2027-03-01"), now); !errors.Is(err, ErrNotAfterOpening) {
+	if _, err := Close(ctx, pool, s, uuid(t, harbour), day("2027-03-01"), now, false); !errors.Is(err, ErrNotAfterOpening) {
 		t.Errorf("on its opening date: error %v, want %v", err, ErrNotAfterOpening)
 	}
-	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.points.edit: error %v, want %v", err, access.ErrNotFound)
 	}
 	// A shift on or after the closing date is in the way, and named.
@@ -192,16 +193,27 @@ func TestClosingAPoint(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now); !errors.Is(err, ErrScheduled) ||
-		!strings.Contains(err.Error(), "on 2026-12-20") {
-		t.Errorf("a shift on the closing date: error %v, want it named", err)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false)
+	if !errors.Is(err, ErrScheduled) || !strings.Contains(err.Error(), "on 2026-12-20") ||
+		strings.Contains(err.Error(), "Vera") {
+		t.Errorf("a shift on the closing date: error %v, want it named without the employee", err)
+	}
+	// With point_close_names_employee the employee is named too.
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, true)
+	var named interface{ Params() map[string]any }
+	if !errors.Is(err, ErrScheduled) || !strings.Contains(err.Error(), "on 2026-12-20, 10:00–14:00, Vera") ||
+		!errors.As(err, &named) {
+		t.Fatalf("a shift on the closing date, naming employees: error %v, want the employee named", err)
+	}
+	if shifts, _ := named.Params()["shifts"].([]inway.Shift); len(shifts) != 1 || shifts[0].Employee != "Vera" {
+		t.Errorf("params = %+v, want the shift with its employee", named.Params())
 	}
 	for _, q := range []string{`DELETE FROM shift_assignments`, `DELETE FROM shifts`} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now)
+	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now, false)
 	if err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -209,7 +221,7 @@ func TestClosingAPoint(t *testing.T) {
 		t.Errorf("point = %+v, want closed since today", p)
 	}
 	// A closed point does not reopen.
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2027-01-01"), now); !errors.Is(err, ErrClosed) {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2027-01-01"), now, false); !errors.Is(err, ErrClosed) {
 		t.Errorf("closing again: error %v, want %v", err, ErrClosed)
 	}
 }

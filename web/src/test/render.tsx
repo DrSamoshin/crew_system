@@ -25,6 +25,8 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       calendar: true,
       absences: true,
       payrollParts: true,
+      // Released (#321), but the screens built before the mock-ups keep their tests with it off
+      // until #343 removes them; the design tests turn it on themselves.
       design: false,
       currency: true,
       me: true,

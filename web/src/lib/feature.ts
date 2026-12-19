@@ -57,8 +57,9 @@ export const PAYROLL_PARTS = true;
 
 // design: every screen of the web client rebuilt from the mock-ups — the design tokens, Inter,
 // Lucide icons, the shared components, the new side menu, and the public Terms of Service and
-// Privacy Policy pages. Web only. Story #306. Declared false 2026-12-19 (#307).
-export const DESIGN = false;
+// Privacy Policy pages. Web only. Story #306. Declared false 2026-12-19 (#307); released
+// 2026-12-19 (#321).
+export const DESIGN = true;
 
 // pay_one_way: a role's default pay and an employee's role carry a salary or an hourly rate, never
 // both; the API refuses both. Story #322. Declared false 2026-12-19 (#323); released 2026-12-19

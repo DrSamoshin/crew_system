@@ -13,9 +13,11 @@ paths:
       operationId: getMe
       summary: Who is signed in
       description: >-
-        The signed-in user's id and display name, the same in every
-        organisation and for a platform administrator; nothing about any
-        organisation, which stays under /v1/orgs/{org_id}/me/.
+        The signed-in user's id, display name and email (absent when the
+        provider gave none), the same in every organisation and for a platform
+        administrator; nothing about any organisation, which stays under
+        /v1/orgs/{org_id}/me/. The email is only shown: it never identifies the
+        user.
       security:
         - bearer: []
       responses:
@@ -5087,6 +5089,11 @@ components:
           format: uuid
         display_name:
           type: string
+        email:
+          type: string
+          description: >-
+            From the provider; absent when it gave none. With Apple it may be a
+            private relay address. Only shown, never an identity.
     MyOrganisations:
       type: object
       required: [platform, organisations]

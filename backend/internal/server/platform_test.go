@@ -286,3 +286,61 @@ func TestMeOverHTTP(t *testing.T) {
 		t.Errorf("a token of no user: %d, want 401", rec.Code)
 	}
 }
+
+func TestMeEmailOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	const withEmail = "00000000-0000-0000-0000-0000000000c1"
+	const withoutEmail = "00000000-0000-0000-0000-0000000000c2"
+	const sameEmail = "00000000-0000-0000-0000-0000000000c3"
+	const emptyEmail = "00000000-0000-0000-0000-0000000000c4"
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, display_name, email, created_at, updated_at)
+		VALUES ('`+withEmail+`', 'Tomas Paulauskas', 'tomas@example.com', now(), now()),
+		       ('`+withoutEmail+`', 'Ona Kazlauskiene', NULL, now(), now()),
+		       ('`+sameEmail+`', 'Tomas Other', 'tomas@example.com', now(), now()),
+		       ('`+emptyEmail+`', 'Jonas Petraitis', '', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	me := func(h http.Handler, userID string) map[string]any {
+		t.Helper()
+		bearer, _ := signer.Issue(userID, time.Now())
+		r := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		var body map[string]any
+		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("GET /v1/me as %s: %d %v", userID, rec.Code, err)
+		}
+		return body
+	}
+
+	// With the me_email feature off the answer is as before: the id and the name only.
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithMe(), web)
+	if got := me(off, withEmail); len(got) != 2 || got["email"] != nil {
+		t.Errorf("while me_email is off: %v, want the id and the display name only", got)
+	}
+
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithMe().WithMeEmail(),
+		web)
+	got := me(on, withEmail)
+	if len(got) != 3 || got["id"] != withEmail || got["display_name"] != "Tomas Paulauskas" ||
+		got["email"] != "tomas@example.com" {
+		t.Errorf("GET /v1/me = %v, want the id, the name and the email", got)
+	}
+	// No email from the provider: the field is absent, and still nothing about any organisation.
+	if got := me(on, withoutEmail); len(got) != 2 || got["display_name"] != "Ona Kazlauskiene" {
+		t.Errorf("GET /v1/me without an email = %v, want the id and the display name only", got)
+	}
+	if _, ok := me(on, withoutEmail)["email"]; ok {
+		t.Error("GET /v1/me without an email answers an email field, want it absent")
+	}
+	if _, ok := me(on, emptyEmail)["email"]; ok {
+		t.Error("GET /v1/me with an empty email answers an email field, want it absent")
+	}
+	// The email never identifies: another user with the same email is still themselves.
+	if got := me(on, sameEmail); got["id"] != sameEmail || got["display_name"] != "Tomas Other" {
+		t.Errorf("GET /v1/me for a user sharing an email = %v, want that user", got)
+	}
+}

@@ -234,7 +234,11 @@ func TestThePreviewSaysWhatClearingDoesAndWhoMayDoIt(t *testing.T) {
 		t.Errorf("with point.shifts.edit: %+v, want %+v", got, want)
 	}
 	// The editor holds org.absences.edit only.
-	for _, o := range Outcomes(subject(t, pool, editor), p.InTheWay, now) {
+	denied := Outcomes(subject(t, pool, editor), p.InTheWay, now)
+	if len(denied) != 2 {
+		t.Fatalf("without point.shifts.edit: %+v, want two", denied)
+	}
+	for _, o := range denied {
 		if o.MayClear {
 			t.Errorf("without point.shifts.edit: %+v, want may not clear", o)
 		}

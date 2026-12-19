@@ -245,7 +245,10 @@ func (s *Server) GetAbsencePreview(w http.ResponseWriter, r *http.Request, orgID
 		return
 	}
 	out := api.AbsencePreview{Assignments: make([]api.AbsenceInTheWay, 0, len(p.InTheWay))}
-	outcomes := absences.Outcomes(subject, p.InTheWay, s.orgs.Now())
+	var outcomes []absences.Outcome
+	if s.absenceClearsShifts {
+		outcomes = absences.Outcomes(subject, p.InTheWay, s.orgs.Now())
+	}
 	for i, a := range p.InTheWay {
 		item := api.AbsenceInTheWay{Id: a.ID.Bytes,
 			Date: openapi_types.Date{Time: a.Date.Time}, PointId: a.PointID.Bytes, PointName: a.PointName,

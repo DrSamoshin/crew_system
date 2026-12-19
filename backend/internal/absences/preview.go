@@ -55,7 +55,8 @@ func GetPreview(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID
 // Outcome is what saving the absence with clearing would do to an assignment in its way, and
 // whether the subject may clear it. See docs/web/calendar.md#adding-an-absence.
 type Outcome struct {
-	// Clears is missed for an assignment already started and deleted for one not yet started.
+	// Clears is missed for an assignment already started and deleted for one not yet started, which
+	// the API calls removed.
 	Clears shifts.Cleared
 	// MayClear says whether the subject holds point.shifts.edit at the assignment's point.
 	MayClear bool

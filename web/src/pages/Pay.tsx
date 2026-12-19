@@ -42,7 +42,7 @@ export const kinds: Record<AbsencePayLine["kind"], string> = {
 };
 
 /** An absence's figure: its amount, its share of the month when it spans months. */
-function absenceFormula(a: AbsencePayLine, money: Money): string {
+export function absenceFormula(a: AbsencePayLine, money: Money): string {
   if (a.waiting === true) {
     return "waiting for an amount";
   }
@@ -51,7 +51,7 @@ function absenceFormula(a: AbsencePayLine, money: Money): string {
 }
 
 /** A vacation whose amount was changed from its calculation shows both. */
-function differs(a: AbsencePayLine, money: Money): string | undefined {
+export function differs(a: AbsencePayLine, money: Money): string | undefined {
   return a.calculated_amount !== undefined &&
     a.absence_amount !== undefined &&
     a.calculated_amount !== a.absence_amount

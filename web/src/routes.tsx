@@ -22,6 +22,11 @@ import {
   DesignEmployeeCalendar,
   DesignMyCalendar,
 } from "./pages/DesignCalendar";
+import {
+  DesignEmployeePay,
+  DesignMyPay,
+  DesignPayroll,
+} from "./pages/DesignPayroll";
 import { Roles } from "./pages/Roles";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
@@ -170,9 +175,16 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "payroll",
-                  element: <Payroll parts={flags.payrollParts} />,
+                  element: flags.design ? (
+                    <DesignPayroll parts={flags.payrollParts} />
+                  ) : (
+                    <Payroll parts={flags.payrollParts} />
+                  ),
                 },
-                { path: "me/payroll", element: <MyPay /> },
+                {
+                  path: "me/payroll",
+                  element: flags.design ? <DesignMyPay /> : <MyPay />,
+                },
                 // While the calendar is off, Mine opens on its two tabs, so My pay is reached
                 // from the menu.
                 ...(flags.calendar
@@ -180,7 +192,11 @@ export function routes(flags: Flags): RouteObject[] {
                   : [{ path: "me/calendar", element: <MineNav /> }]),
                 {
                   path: "staff/:employeeId/payroll",
-                  element: <EmployeePay parts={flags.payrollParts} />,
+                  element: flags.design ? (
+                    <DesignEmployeePay parts={flags.payrollParts} />
+                  ) : (
+                    <EmployeePay parts={flags.payrollParts} />
+                  ),
                 },
               ]
             : []),

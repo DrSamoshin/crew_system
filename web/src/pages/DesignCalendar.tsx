@@ -251,7 +251,7 @@ function EntryChip({ entry }: { entry: Entry }) {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function MonthSwitcher({
+export function MonthSwitcher({
   month,
   setMonth,
 }: {
@@ -1481,18 +1481,19 @@ export function DesignEmployeeCalendar({ absences }: { absences: boolean }) {
 }
 
 /** Mine's two views, My calendar and My pay, as a segmented switch. */
-function MineTabs() {
+export function MineTabs() {
   const { orgId = "" } = useParams();
+  // A segmented switch on a phone; tabs under the title from 768 px.
   const tab = ({ isActive }: { isActive: boolean }) =>
-    `flex h-8 flex-1 items-center justify-center rounded-control text-small ${
+    `flex h-8 flex-1 items-center justify-center rounded-control text-small md:-mb-px md:h-auto md:flex-none md:rounded-none md:border-b-2 md:pb-2 md:text-body ${
       isActive
-        ? "bg-bg-canvas font-semibold text-text-primary shadow-sm"
-        : "text-text-secondary"
+        ? "bg-bg-canvas font-semibold text-text-primary shadow-sm md:border-accent-default md:bg-transparent md:font-normal md:text-accent-text md:shadow-none"
+        : "text-text-secondary md:border-transparent"
     }`;
   return (
     <nav
       aria-label="Mine"
-      className="flex rounded-small-card border border-border-default bg-bg-muted p-0.5 md:w-80"
+      className="flex rounded-small-card border border-border-default bg-bg-muted p-0.5 md:gap-6 md:rounded-none md:border-0 md:border-b md:bg-transparent md:p-0"
     >
       <NavLink className={tab} to={`/orgs/${orgId}/me/calendar`}>
         My calendar
@@ -1501,6 +1502,25 @@ function MineTabs() {
         My pay
       </NavLink>
     </nav>
+  );
+}
+
+/** Mine's header: its title and tabs, and the month on the right; on a phone the tabs first. */
+export function MineHeader({
+  month,
+  setMonth,
+}: {
+  month: string;
+  setMonth: (m: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div className="flex flex-col gap-3 md:flex-1">
+        <h1 className="text-h1 text-text-primary max-md:sr-only">Mine</h1>
+        <MineTabs />
+      </div>
+      <MonthSwitcher month={month} setMonth={setMonth} />
+    </div>
   );
 }
 
@@ -1524,9 +1544,7 @@ export function DesignMyCalendar() {
   });
   return (
     <section className="flex flex-col gap-4">
-      <MineTabs />
-      <h1 className="sr-only">My calendar</h1>
-      <MonthSwitcher month={month} setMonth={setMonth} />
+      <MineHeader month={month} setMonth={setMonth} />
       <MonthView
         data={calendar.data}
         error={calendar.isError}

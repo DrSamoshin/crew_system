@@ -18,6 +18,10 @@ import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
 import { DesignRoles } from "./pages/DesignRoles";
 import { DesignEmployeeCard, DesignStaff } from "./pages/DesignStaff";
+import {
+  DesignEmployeeCalendar,
+  DesignMyCalendar,
+} from "./pages/DesignCalendar";
 import { Roles } from "./pages/Roles";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
@@ -182,10 +186,17 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.calendar
             ? [
-                { path: "me/calendar", element: <MyCalendar /> },
+                {
+                  path: "me/calendar",
+                  element: flags.design ? <DesignMyCalendar /> : <MyCalendar />,
+                },
                 {
                   path: "staff/:employeeId/calendar",
-                  element: <EmployeeCalendarPage absences={flags.absences} />,
+                  element: flags.design ? (
+                    <DesignEmployeeCalendar absences={flags.absences} />
+                  ) : (
+                    <EmployeeCalendarPage absences={flags.absences} />
+                  ),
                 },
               ]
             : []),

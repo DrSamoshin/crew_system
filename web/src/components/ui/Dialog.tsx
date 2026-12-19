@@ -1,0 +1,163 @@
+import { X } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
+
+import { Icon } from "../Icon";
+
+// Dialogs (docs/web/design.md, Components and Patterns):
+// - Modal: a centred modal for a short form or a confirmation; the footer holds the secondary
+//   action on the left of the primary, both on the right.
+// - Drawer: from the right, for a long form (a point, a role).
+// - On a phone a form is a full-screen page and a confirmation is a bottom Sheet with a grabber,
+//   the main action pinned to the bottom.
+// Escape and the close button call onClose. Focus moves into the dialog when it opens.
+export type DialogKind = "form" | "confirm";
+
+type DialogProps = {
+  title: ReactNode;
+  // A line under the title: what the dialog is about.
+  context?: ReactNode;
+  onClose: () => void;
+  // The actions, secondary first, primary last.
+  footer?: ReactNode;
+  children?: ReactNode;
+};
+
+function useEscape(onClose: () => void) {
+  const latest = useRef(onClose);
+  useEffect(() => {
+    latest.current = onClose;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        latest.current();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+}
+
+function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      className="rounded-control p-1 text-text-secondary hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
+    >
+      <Icon icon={X} place="bar" label="Close" />
+    </button>
+  );
+}
+
+// The footer: on a phone the actions fill the width, the primary at the bottom; from 768 px they
+// sit on the right, the secondary on the left of the primary.
+const FOOTER =
+  "flex flex-col gap-2 *:w-full md:flex-row md:items-center md:justify-end md:*:w-auto";
+
+const LAYOUTS = {
+  // Phone: a full-screen page. Desktop: a centred modal, 480–560 wide.
+  modalForm:
+    "inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:w-[520px] md:max-h-[85vh] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-large-card",
+  // Phone: a bottom sheet. Desktop: a centred modal.
+  modalConfirm:
+    "inset-x-0 bottom-0 max-h-[85vh] rounded-t-large-card md:inset-x-auto md:bottom-auto md:top-1/2 md:left-1/2 md:w-[480px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-large-card",
+  // Phone: a full-screen page. Desktop: a drawer from the right, 520–560 wide.
+  drawer: "inset-0 md:inset-y-0 md:right-0 md:left-auto md:w-[540px]",
+  // A bottom sheet on every width.
+  sheet:
+    "inset-x-0 bottom-0 max-h-[85vh] rounded-t-large-card md:mx-auto md:max-w-[560px]",
+} as const;
+
+function Frame({
+  layout,
+  grabber,
+  title,
+  context,
+  onClose,
+  footer,
+  children,
+}: DialogProps & {
+  layout: keyof typeof LAYOUTS;
+  grabber: boolean;
+}) {
+  useEscape(onClose);
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialog.current?.focus();
+  }, []);
+  const titleId = useId();
+  const fullScreen = layout === "modalForm" || layout === "drawer";
+  return (
+    <div className="fixed inset-0 z-50">
+      <div data-testid="scrim" className="absolute inset-0 bg-overlay-scrim" />
+      <div
+        ref={dialog}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`absolute flex flex-col bg-bg-canvas focus:outline-none ${LAYOUTS[layout]}`}
+      >
+        {grabber && (
+          <div aria-hidden="true" className="flex justify-center pt-2">
+            <span className="h-1 w-9 rounded-full bg-border-control" />
+          </div>
+        )}
+        {/* A full-screen page on a phone has the close button on the left and the title centred. */}
+        <header className="flex items-start justify-between gap-4 border-b border-border-default px-5 py-4 md:px-6">
+          {fullScreen && (
+            <span className="md:hidden">
+              <CloseButton onClose={onClose} />
+            </span>
+          )}
+          <div
+            className={`flex flex-1 flex-col gap-0.5 ${fullScreen ? "text-center md:text-left" : ""}`}
+          >
+            <h2 id={titleId} className="text-h2 text-text-primary">
+              {title}
+            </h2>
+            {context !== undefined && (
+              <p className="text-caption text-text-muted">{context}</p>
+            )}
+          </div>
+          {fullScreen && <span aria-hidden="true" className="w-7 md:hidden" />}
+          <span className={fullScreen ? "hidden md:block" : undefined}>
+            <CloseButton onClose={onClose} />
+          </span>
+        </header>
+        <div className="flex-1 overflow-y-auto px-5 py-4 md:px-6">
+          {children}
+        </div>
+        {footer !== undefined && (
+          <footer
+            className={`border-t border-border-default px-5 py-4 md:px-6 ${FOOTER}`}
+          >
+            {footer}
+          </footer>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Modal({
+  kind = "form",
+  ...props
+}: DialogProps & { kind?: DialogKind }) {
+  return (
+    <Frame
+      layout={kind === "form" ? "modalForm" : "modalConfirm"}
+      grabber={kind === "confirm"}
+      {...props}
+    />
+  );
+}
+
+export function Drawer(props: DialogProps) {
+  return <Frame layout="drawer" grabber={false} {...props} />;
+}
+
+export function Sheet(props: DialogProps) {
+  return <Frame layout="sheet" grabber {...props} />;
+}

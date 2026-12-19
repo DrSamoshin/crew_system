@@ -10,6 +10,7 @@ import {
   CURRENCY,
   DESIGN,
   LANDING,
+  LANGUAGES,
   ME,
   ME_EMAIL,
   ORGS,
@@ -58,6 +59,7 @@ const router = createBrowserRouter(
     meEmail: ME_EMAIL,
     pointCloseNamesEmployee: POINT_CLOSE_NAMES_EMPLOYEE,
     landing: LANDING,
+    languages: LANGUAGES,
   }),
 );
 

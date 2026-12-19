@@ -20,6 +20,7 @@ import {
 import { menu, type MenuSection, sectionOf } from "../lib/sections";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
+import { LanguageList, LanguageSegmented } from "./LanguageSwitch";
 import { Icon } from "./Icon";
 import { Banner } from "./ui/Banner";
 import { SkeletonRows } from "./ui/States";
@@ -184,6 +185,7 @@ export function UserMenu({
             )}
             <span className="text-caption text-text-muted">{who}</span>
           </div>
+          <LanguageList />
           <button
             type="button"
             onClick={leave}
@@ -315,6 +317,7 @@ function PhoneMenu({
           </div>
           <MenuLinks list={list} active={active} onPick={onClose} />
         </nav>
+        <LanguageSegmented />
         <div className="flex items-center justify-between gap-3 border-t border-border-default px-4 py-4">
           <div className="flex items-center gap-3">
             <Avatar user={user} />

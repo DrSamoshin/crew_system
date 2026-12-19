@@ -42,13 +42,13 @@ export function message(error: unknown): string {
 }
 
 /** The list's filters: a point, a role, and whether former employees are shown. */
-interface Filter {
+export interface Filter {
   pointId: string;
   roleId: string;
   former: boolean;
 }
 
-function useEmployees(orgId: string, filter: Filter, enabled: boolean) {
+export function useEmployees(orgId: string, filter: Filter, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "staff", filter],
     enabled,
@@ -93,7 +93,7 @@ export function usePoints(orgId: string, enabled: boolean) {
  * Whether the user may see and change employees: staff.view or staff.edit for the organisation or
  * at any point. The server checks every request and narrows the list to the user's scope.
  */
-function staffRights(access: MyAccess | undefined): {
+export function staffRights(access: MyAccess | undefined): {
   view: boolean;
   edit: boolean;
 } {

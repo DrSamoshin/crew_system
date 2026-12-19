@@ -77,7 +77,8 @@ export function SectionHeader({ action }: { action?: ReactNode }) {
   );
 }
 
-export function useSignOut() {
+/** Signs out, forgets everything of the user, and goes to `to`: sign-in unless said otherwise. */
+export function useSignOut(to = "/sign-in") {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return async () => {
@@ -86,7 +87,7 @@ export function useSignOut() {
     } finally {
       // Nothing of the previous user stays on a shared device.
       queryClient.clear();
-      navigate("/sign-in", { replace: true });
+      navigate(to, { replace: true });
     }
   };
 }

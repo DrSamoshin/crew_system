@@ -18,6 +18,7 @@ import { Roles } from "./pages/Roles";
 import { ChooseSchedule, Schedule } from "./pages/Schedule";
 import { SignIn } from "./pages/SignIn";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
+import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { EmployeeCard } from "./pages/EmployeeCard";
 import { Staff } from "./pages/Staff";
 
@@ -73,8 +74,18 @@ export function routes(flags: Flags): RouteObject[] {
   ];
   if (flags.orgs) {
     pages.push(
-      { path: "/register/:code", element: <Register /> },
-      ...(flags.staff ? [{ path: "/invite/:code", element: <Invite /> }] : []),
+      {
+        path: "/register/:code",
+        element: flags.design ? <DesignRegister /> : <Register />,
+      },
+      ...(flags.staff
+        ? [
+            {
+              path: "/invite/:code",
+              element: flags.design ? <DesignInvite /> : <Invite />,
+            },
+          ]
+        : []),
       { path: "/orgs", element: flags.design ? <DesignOrgs /> : <Orgs /> },
       {
         path: "/platform",

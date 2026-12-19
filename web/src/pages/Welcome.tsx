@@ -23,7 +23,7 @@ import { returnTo } from "./SignIn";
 // See docs/web/sign-in.md and docs/web/design.md.
 
 /** Crew's mark: the letter on the accent square. */
-function Mark({ large = false }: { large?: boolean }) {
+export function Mark({ large = false }: { large?: boolean }) {
   return (
     <span
       aria-hidden="true"
@@ -38,19 +38,23 @@ function Mark({ large = false }: { large?: boolean }) {
   );
 }
 
-/** The top bar of a signed-in page outside an organisation: the mark and Sign out. */
-function PlainTopBar() {
+/**
+ * The top bar of a page outside an organisation: the mark, and Sign out for a signed-in user.
+ */
+export function PlainTopBar({ signedIn = true }: { signedIn?: boolean }) {
   const leave = useSignOut();
   return (
     <header className="flex h-top-bar shrink-0 items-center justify-between gap-4 border-b border-border-default bg-bg-canvas px-5">
       <Mark />
-      <button
-        type="button"
-        className="text-small text-text-secondary"
-        onClick={() => void leave()}
-      >
-        Sign out
-      </button>
+      {signedIn && (
+        <button
+          type="button"
+          className="text-small text-text-secondary"
+          onClick={() => void leave()}
+        >
+          Sign out
+        </button>
+      )}
     </header>
   );
 }
@@ -125,7 +129,7 @@ function ProviderButtons({ page }: { page: string }) {
 }
 
 /** A page before entering an organisation: a card on a desktop, the plain page on a phone. */
-function Centered({
+export function Centered({
   top,
   children,
   below,
@@ -166,26 +170,36 @@ export function DesignSignIn() {
           Shifts, payroll and your team in one place
         </p>
       </div>
-      <div className="mt-4 flex w-full flex-col gap-6">
-        <ProviderButtons page={params.get("return_to") ?? "/"} />
-        <p className="text-center text-caption text-text-muted">
-          No password needed — use your Google or Apple account
-        </p>
-        {consentShown() && (
-          <p className="text-center text-caption text-text-muted">
-            By continuing, you agree to the
-            <br />
-            <Link to="/terms" className="text-accent-text">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link to="/privacy" className="text-accent-text">
-              Privacy Policy
-            </Link>
-          </p>
-        )}
-      </div>
+      <SignInChoices page={params.get("return_to") ?? "/"} />
     </Centered>
+  );
+}
+
+/**
+ * The sign-in buttons coming back to `page`, the no-password line, and the consent line once both
+ * documents are written: the same on sign-in and on an invitation.
+ */
+export function SignInChoices({ page }: { page: string }) {
+  return (
+    <div className="mt-4 flex w-full flex-col gap-6">
+      <ProviderButtons page={page} />
+      <p className="text-center text-caption text-text-muted">
+        No password needed — use your Google or Apple account
+      </p>
+      {consentShown() && (
+        <p className="text-center text-caption text-text-muted">
+          By continuing, you agree to the
+          <br />
+          <Link to="/terms" className="text-accent-text">
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link to="/privacy" className="text-accent-text">
+            Privacy Policy
+          </Link>
+        </p>
+      )}
+    </div>
   );
 }
 

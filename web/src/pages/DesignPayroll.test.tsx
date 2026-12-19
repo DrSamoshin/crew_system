@@ -283,7 +283,7 @@ test("a point-level reader sees only their points' labour and parts", async () =
   ).toBeNull();
   expect(screen.queryByRole("button", { name: /CSV/ })).toBeNull();
   expect(screen.queryByRole("rowheader", { name: "Total" })).toBeNull();
-  screen.getByText(/charged to your points/);
+  screen.getByText(/The part of each employee’s pay charged to your points/);
   expect(screen.queryByRole("list", { name: "Warnings" })).toBeNull();
 });
 
@@ -346,4 +346,35 @@ test("My pay is in Mine, its total first, with a way to the month's shifts", asy
       .getByRole("link", { name: /Shifts of the month in my calendar/ })
       .getAttribute("href"),
   ).toBe("/orgs/o1/me/calendar?month=2026-02");
+});
+
+test("shared costs of a month with no working day are kept on the organisation", async () => {
+  stub({
+    "/v1/orgs/{org_id}/payroll": {
+      ...organisation,
+      totals: { ...organisation.totals, undistributed: "900.00" },
+    },
+  });
+  renderAt("/orgs/o1/payroll?month=2026-02", { ...design, payrollParts: true });
+
+  expect(
+    await screen.findByText("Kept on the organisation, undistributed: 900.00"),
+  ).toBeTruthy();
+});
+
+test("shifts that pay nothing are named on the calculation", async () => {
+  stub({ "/v1/orgs/{org_id}/me/payroll": { ...anna, unpaid_shifts: 2 } }, []);
+  renderAt("/orgs/o1/me/payroll?month=2026-02", design);
+
+  expect(await screen.findByText(/2 shifts pay nothing/)).toBeTruthy();
+});
+
+test("a point reader comes back to the employee", async () => {
+  stub({ "/v1/orgs/{org_id}/staff/{employee_id}/payroll": annaAtA }, [
+    "point.payroll.view",
+  ]);
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", design);
+
+  const back = await screen.findByRole("link", { name: "Anna" });
+  expect(back.getAttribute("href")).toBe("/orgs/o1/staff/e2");
 });

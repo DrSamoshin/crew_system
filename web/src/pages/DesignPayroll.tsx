@@ -21,12 +21,13 @@ import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { ENGLISH } from "../lib/format";
 import { type Money, useMoney } from "../lib/money";
-import { MineTabs, MonthSwitcher } from "./DesignCalendar";
+import { MineHeader, MonthSwitcher } from "./DesignCalendar";
 import { absenceFormula, differs, kinds, useMonth } from "./Pay";
 import { message, refused } from "./Staff";
 
 // The Payroll tab of Economics, an employee's calculation and My pay, built from the mock-ups (the
-// design flag). The figures are the server's; the screen only lays them out. See
+// design flag). The figures are the server's; the screen lays them out, and adds up only the
+// total row of the table by point and what an employee's lines charge to each point. See
 // docs/web/payroll.md and docs/web/design.md.
 
 type OrgPayroll = components["schemas"]["OrgPayroll"];
@@ -161,11 +162,12 @@ function Warnings({
         </span>
         <button
           type="button"
-          className="text-body-strong"
+          className="inline-flex items-center gap-1 text-body-strong"
           aria-expanded={shown}
           onClick={() => setShown(!shown)}
         >
           {shown ? "Hide" : "Show"}
+          <Icon icon={ChevronRight} />
         </button>
       </div>
       <ul
@@ -569,7 +571,7 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
             main
             label="Labour of your points"
             amount={money(labour)}
-            note="Your points only, without shared costs"
+            note="Pay charged to your points"
           />
         )}
         {kept && (
@@ -924,14 +926,19 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
+          {/* A point reader comes back to the employee; the organisation's reader to the payroll. */}
           <Link
-            to={`/orgs/${orgId}/payroll?month=${month}`}
+            to={
+              part
+                ? `/orgs/${orgId}/staff/${employeeId}`
+                : `/orgs/${orgId}/payroll?month=${month}`
+            }
             className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
           >
             <Icon icon={ChevronLeft} />
-            Payroll · {monthLabel(month)}
+            {part ? (data?.name ?? "") : `Payroll · ${monthLabel(month)}`}
           </Link>
-          <h1 className="text-h1 text-text-primary">
+          <h1 className={`text-h1 text-text-primary ${part ? "sr-only" : ""}`}>
             {data?.name ?? "Calculation"}
           </h1>
         </div>
@@ -977,9 +984,7 @@ export function DesignMyPay() {
   });
   return (
     <section className="flex flex-col gap-4">
-      <MineTabs />
-      <h1 className="sr-only">My pay</h1>
-      <MonthSwitcher month={month} setMonth={setMonth} />
+      <MineHeader month={month} setMonth={setMonth} />
       {pay.isError ? (
         <ErrorPanel
           title="Your pay could not be loaded"

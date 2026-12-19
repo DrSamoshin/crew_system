@@ -337,13 +337,15 @@ function RoleEditor({
       footer={
         <>
           {role !== undefined && !role.owner && (
-            <button
-              type="button"
-              className="text-body-strong text-status-missed-text md:mr-auto"
+            // Deleted or archived: the server decides by the role's history, which the
+            // screen does not know.
+            <Button
+              variant="danger-outline"
+              className="md:mr-auto"
               onClick={() => setRemoving(true)}
             >
-              {role.employees > 0 ? "Archive role" : "Remove role"}
-            </button>
+              Remove role
+            </Button>
           )}
           <Button onClick={onClose}>Cancel</Button>
           <Button

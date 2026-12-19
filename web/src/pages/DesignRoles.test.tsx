@@ -281,7 +281,7 @@ test("removing a role with a history archives it and says so", async () => {
     within(await screen.findByRole("table")).getByText("Barista"),
   );
   const drawer = await screen.findByRole("dialog", { name: "Barista" });
-  fireEvent.click(within(drawer).getByRole("button", { name: "Archive role" }));
+  fireEvent.click(within(drawer).getByRole("button", { name: "Remove role" }));
   const confirm = await screen.findByRole("dialog", {
     name: "Remove Barista?",
   });
@@ -289,6 +289,23 @@ test("removing a role with a history archives it and says so", async () => {
   await waitFor(() => expect(del).toHaveBeenCalled());
   await screen.findByText(/Barista is archived/);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("removing a role nobody ever held deletes it and says so", async () => {
+  stub(manager);
+  stubSend("DELETE", { outcome: "deleted" });
+  renderAt("/orgs/o1/roles", design);
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Barista"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Barista" });
+  fireEvent.click(within(drawer).getByRole("button", { name: "Remove role" }));
+  const confirm = await screen.findByRole("dialog", {
+    name: "Remove Barista?",
+  });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove role" }));
+  await screen.findByText("Barista is deleted: nobody ever held it.");
 });
 
 test("Owner's rights do not change", async () => {

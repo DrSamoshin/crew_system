@@ -262,7 +262,7 @@ test("adding an absence: the kind as a Segmented control, the balance before sav
   );
 });
 
-test("shifts in the way are named and block saving", async () => {
+test("without absence_clears_shifts, shifts in the way are named and block saving", async () => {
   stub(absencesEdit, {
     more: {
       "/v1/orgs/{org_id}/staff/{employee_id}/absences/preview": {
@@ -280,7 +280,10 @@ test("shifts in the way are named and block saving", async () => {
       },
     },
   });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", design);
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
+    ...design,
+    absenceClearsShifts: false,
+  });
 
   fireEvent.click(await screen.findByRole("button", { name: "Absence" }));
   const dialog = screen.getByRole("dialog", { name: "Add absence" });
@@ -317,7 +320,10 @@ test("an absence's amount is offered only with payroll.edit", async () => {
   expect((amount as HTMLInputElement).value).toBe("200.00");
   within(dialog).getByText(/Suggested: 180\.00/);
   fireEvent.change(amount, { target: { value: "190.00" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  // Save waits for the preview of the absence's days.
+  const save = within(dialog).getByRole("button", { name: "Save" });
+  await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(save);
 
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(

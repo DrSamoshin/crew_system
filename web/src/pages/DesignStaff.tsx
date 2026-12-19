@@ -18,6 +18,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import { explain } from "../lib/errors";
 import { ENGLISH, formatDate } from "../lib/format";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess, useMyOrganisations } from "../lib/queries";
@@ -1081,11 +1082,8 @@ function inTheWay(error: unknown): InTheWay {
         return { kind: "text", text };
       }
     }
-    if ("error" in error && typeof error.error === "string") {
-      return { kind: "text", text: error.error };
-    }
   }
-  return { kind: "text", text: "Something went wrong." };
+  return { kind: "text", text: explain(error) };
 }
 
 /**

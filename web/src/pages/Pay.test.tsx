@@ -201,7 +201,9 @@ test("a calculation the server refuses shows why", async () => {
 
   renderAt("/orgs/o1/staff/e9/payroll?month=2026-02");
 
-  expect((await screen.findByRole("alert")).textContent).toContain("404");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "It was not found. It may have been removed.",
+  );
 });
 
 test("Mine's tabs lead from My calendar to My pay", async () => {
@@ -312,7 +314,9 @@ test("with payroll_parts, an employee not found at point level shows why", async
 
   renderAt("/orgs/o1/staff/e9/payroll?month=2026-02", { payrollParts: true });
 
-  expect((await screen.findByRole("alert")).textContent).toContain("404");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "It was not found. It may have been removed.",
+  );
 });
 
 test("without payroll_parts, a part is not labelled as one", async () => {

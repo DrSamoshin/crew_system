@@ -1,0 +1,101 @@
+import { expect, test } from "vitest";
+
+import { errorsEn } from "./dictionaries/errors-en";
+import { errorsRu } from "./dictionaries/errors-ru";
+import {
+  CodedError,
+  explain,
+  message,
+  refused,
+  sentence,
+  speak,
+} from "./errors";
+
+// Parameters as the server sends them, enough for every sentence that reads any.
+const params = {
+  shifts: [
+    { point: "Mira", date: "2026-12-14", from: "08:00", to: "12:00" },
+    {
+      point: "Old Town",
+      date: "2026-12-15",
+      from: "09:00",
+      to: "17:00",
+      employee: "Anna Petrova",
+    },
+  ],
+  absences: [{ first: "2026-12-14", last: "2026-12-16" }],
+  more: 2,
+  shift: { point: "Mira", date: "2026-12-14", from: "08:00", to: "12:00" },
+  salary_hours: {
+    role: "Manager",
+    date: "2026-12-14",
+    from: "09:00",
+    to: "18:00",
+  },
+  max: 500,
+};
+
+test("every code has a sentence in English and in Russian, never empty", () => {
+  const codes = Object.keys(errorsEn.sentences);
+  expect(Object.keys(errorsRu.sentences).sort()).toEqual([...codes].sort());
+  for (const code of codes) {
+    for (const language of ["en", "ru"] as const) {
+      const text = sentence(language, code, params);
+      expect(text.trim(), `${language} ${code}`).not.toBe("");
+      expect(text, `${language} ${code}`).not.toMatch(/undefined|\[object/);
+    }
+  }
+});
+
+test("a sentence writes its parameters in the language", () => {
+  expect(sentence("en", "shifts_in_the_way", params)).toBe(
+    "Shifts lie on these days: Mira, 14 Dec 2026, 08:00–12:00; Old Town, 15 Dec 2026, 09:00–17:00, Anna Petrova; and 2 more. Remove them, or mark them missed once their day has come.",
+  );
+  expect(sentence("ru", "shifts_in_the_way", params)).toBe(
+    "В эти дни есть смены: Mira, 14 дек. 2026, 08:00–12:00; Old Town, 15 дек. 2026, 09:00–17:00, Anna Petrova; и ещё 2. Удалите их или, когда их день наступит, отметьте «Не вышел».",
+  );
+  expect(
+    sentence("en", "absences_after_end", { absences: params.absences }),
+  ).toBe(
+    "Absences lie after the employee's last role: 14 Dec 2026 – 16 Dec 2026. Remove or move them first.",
+  );
+  expect(sentence("en", "shift_overlap", params)).toBe(
+    "They already work then: Mira, 14 Dec 2026, 08:00–12:00.",
+  );
+  expect(sentence("ru", "salary_hours", params)).toBe(
+    "Время пересекается с часами оклада по роли Manager: 14 дек. 2026, 09:00–18:00.",
+  );
+  expect(sentence("en", "audit_limit", { max: 500 })).toBe(
+    "Ask for 1 to 500 records.",
+  );
+});
+
+test("a code the web does not know is Something went wrong in the language", () => {
+  expect(sentence("en", "no_such_code")).toBe("Something went wrong");
+  expect(sentence("ru", "no_such_code")).toBe("Что-то пошло не так");
+  expect(explain({ code: "no_such_code" }, "ru")).toBe("Что-то пошло не так");
+});
+
+test("a coded answer is written in the interface's language; text is shown only while the server sends it", () => {
+  const coded = (() => {
+    try {
+      refused(new Response(null, { status: 409 }), {
+        code: "point_already_closed",
+      });
+    } catch (e) {
+      return e;
+    }
+  })();
+  expect(coded).toBeInstanceOf(CodedError);
+  speak("ru");
+  expect(message(coded)).toBe("Точка уже закрыта. Снова она не открывается.");
+  speak("en");
+  expect(message(coded)).toBe(
+    "The point is already closed. It does not reopen.",
+  );
+  // The languages feature off: the server's words as before.
+  expect(() =>
+    refused(new Response(null, { status: 409 }), { error: "the old words" }),
+  ).toThrow("the old words");
+  expect(explain({ error: "the old words" })).toBe("the old words");
+});

@@ -4,6 +4,7 @@ import { Navigate, useParams } from "react-router";
 
 import { client } from "../lib/client";
 import { useSession } from "../lib/queries";
+import { invitationRefusal } from "./Invite";
 import { SignInButtons } from "./SignIn";
 
 export type Status = "valid" | "used" | "expired" | "revoked";
@@ -53,11 +54,12 @@ export function useCreateOrganisation(code: string) {
       if (data !== undefined) {
         return { kind: "created", id: data.id };
       }
-      if (response.status === 409 && error !== undefined && "status" in error) {
-        const status = error.status;
-        if (status !== "valid") {
-          return { kind: "failed", status };
-        }
+      const status = invitationRefusal(error);
+      if (
+        response.status === 409 &&
+        (status === "used" || status === "expired" || status === "revoked")
+      ) {
+        return { kind: "failed", status };
       }
       if (response.status === 400) {
         return { kind: "name" };

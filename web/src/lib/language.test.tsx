@@ -91,7 +91,7 @@ test("money, dates and times follow the language; time is 24-hour in both", () =
 
 test("before signing in the switch is at the bottom; the choice stays in the browser", async () => {
   vi.mocked(token).mockResolvedValue(undefined as never);
-  stubGet({ "/v1/auth/providers": { google: true, apple: true } });
+  stubGet({ "/v1/auth/providers": ["google", "apple"] });
   renderAt("/sign-in", { design: true, languages: true });
 
   const group = await screen.findByRole("group", { name: "Language" });
@@ -132,7 +132,7 @@ test("a first visit from a Russian browser comes up in Russian", async () => {
 test("without the languages feature there is no switch and the web is English", async () => {
   window.localStorage.setItem(STORAGE_KEY, "ru");
   vi.mocked(token).mockResolvedValue(undefined as never);
-  stubGet({ "/v1/auth/providers": { google: true, apple: true } });
+  stubGet({ "/v1/auth/providers": ["google", "apple"] });
   renderAt("/sign-in", { design: true });
 
   await screen.findByRole("heading", { name: "Sign in to Crew" });

@@ -21,21 +21,11 @@ const levels: Record<Level, string> = {
   point: "Point",
 };
 
-/** The server's plain message from a refused request. */
-export function refused(response: Response, error: unknown): never {
-  const text =
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "string"
-      ? error.error
-      : `Something went wrong (${response.status}).`;
-  throw new Error(text);
-}
+// A refused request and what it says: the code's sentence in the interface's language, or the
+// server's text while the languages feature is off. See lib/errors.ts.
+import { message, refused } from "../lib/errors";
 
-export function message(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
+export { message, refused };
 
 export function useRoles(orgId: string, enabled: boolean) {
   return useQuery({

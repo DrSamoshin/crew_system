@@ -16,6 +16,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import { explain } from "../lib/errors";
 import { ENGLISH, formatDate } from "../lib/format";
 import {
   browserTimezone,
@@ -748,11 +749,8 @@ function inTheWay(error: unknown): InTheWay {
     if ("code" in error && error.code === "point_already_closed") {
       return { kind: "closed" };
     }
-    if ("error" in error && typeof error.error === "string") {
-      return { kind: "text", text: error.error };
-    }
   }
-  return { kind: "text", text: "Something went wrong." };
+  return { kind: "text", text: explain(error) };
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 import { Outlet } from "react-router";
 
 import { type Dictionary, en } from "./dictionaries/en";
+import { speak } from "./errors";
 import { ru } from "./dictionaries/ru";
 
 // The language of the web: English or Russian, chosen in the browser only — nothing is sent to the
@@ -95,6 +96,8 @@ export function LanguageScope({
     on ? initialLanguage() : "en",
   );
   const language = on ? chosen : "en";
+  // The server's codes are written in the same language (lib/errors.ts).
+  speak(language);
   useEffect(() => {
     if (on) {
       document.documentElement.lang = language;

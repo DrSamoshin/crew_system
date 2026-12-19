@@ -1,0 +1,153 @@
+import type { ListWords, Sentences } from "../errors";
+
+// The English sentence for every code the server answers with (api/openapi.yaml, ErrorCode). The
+// type keeps the list whole: a code of the contract with no sentence here fails the type check.
+// See docs/web/languages.md#errors-from-the-server.
+
+const sentences: Sentences = {
+  invalid_request:
+    "The request could not be read. Reload the page and try again.",
+  sign_in_again: "Your session has ended. Sign in again.",
+  not_found: "It was not found. It may have been removed.",
+  something_went_wrong: "Something went wrong. Try again.",
+
+  sign_in_expired:
+    "That sign-in expired. It took longer than 10 minutes. Try again.",
+  sign_in_not_confirmed:
+    "Google or Apple did not confirm the sign-in. Try again.",
+  return_to_not_allowed:
+    "That sign-in cannot come back to this page. Open the link you were sent again.",
+
+  role_name: "A role needs a name of 1 to 100 characters.",
+  role_level: "A role is either an organisation role or a point role.",
+  role_right: "A right is not in the list or sits above the role's level.",
+  pay_amount: "An amount has up to 8 digits and 2 decimals.",
+  pay_both_ways:
+    "A role is paid one way, a salary or an hourly rate, never both.",
+  role_rights_not_held: "A role can hold only rights you hold yourself.",
+  role_name_taken: "A role of that level already has this name.",
+  owner_rights: "Owner's rights do not change.",
+  owner_not_archived: "Owner is never archived.",
+  role_already_archived: "The role is already archived.",
+
+  own_employee: "Nobody gives a role to themselves.",
+  give_rights_not_held:
+    "You can give a role only when you may edit employees and hold every right of the role there.",
+  employee_already_linked: "The employee is already linked to an account.",
+  invitation_not_revocable:
+    "This invitation is no longer valid, so there is nothing to withdraw.",
+  employee_not_linked: "The employee has no account.",
+  last_owner:
+    "The organisation would be left with nobody holding Owner with an account. Give Owner to another linked employee first.",
+  last_owner_user:
+    "The organisation would be left with nobody holding Owner with an account. Give Owner to another linked employee first.",
+  employee_name: "An employee needs a name of 1 to 100 characters.",
+  role_points:
+    "A point role is held at one or more points, an organisation role at none.",
+  salary_schedule:
+    "A salary needs at least one day in its schedule, one per weekday, and a schedule needs a salary.",
+  change_date:
+    "A change starts after the role's first day and within its period.",
+  end_date: "A role ends on or after its first day.",
+  nothing_changed: "Nothing changed. Give new points, pay or a schedule.",
+  pay_right:
+    "Pay different from the role's default needs the right to edit payroll.",
+  role_archived: "An archived role is not given.",
+  role_overlap:
+    "The employee already holds this role in an overlapping period.",
+  shifts_after_end: (p, say) =>
+    `Shifts of the role lie after the end date: ${say.listed(say.shifts(p))}. Remove or move them first.`,
+  shifts_after_change: (p, say) =>
+    `Later shifts would not fit the change: ${say.listed(say.shifts(p))}. Remove or move them first.`,
+  absences_after_end: (p, say) =>
+    `Absences lie after the employee's last role: ${say.absences(p)}. Remove or move them first.`,
+
+  vacation_days: "A vacation lasts one day or more.",
+  absence_kind: "Choose paid vacation, unpaid vacation or sick leave.",
+  absence_dates:
+    "Give the first and the last day, the last not before the first.",
+  absence_amount: "An amount has up to 8 digits and 2 decimals.",
+  absence_no_role:
+    "The employee needs a role in the organisation on every day of the absence.",
+  absence_overlap: (p, say) => {
+    const absences = say.absences(p);
+    return absences === ""
+      ? "The employee already has an absence on these days."
+      : `The employee already has an absence on these days: ${absences}.`;
+  },
+  shifts_in_the_way: (p, say) =>
+    `Shifts lie on these days: ${say.listed(say.shifts(p))}. Remove them, or mark them missed once their day has come.`,
+  unpaid_amount: "An unpaid vacation's amount is always zero.",
+
+  week_monday: "A week starts on a Monday.",
+  shift_time:
+    "Give a start and an end as HH:MM; the point has no hours that day to take them from.",
+  shift_role:
+    "The employee holds no role with an hourly rate at this point that day, or several and none is chosen.",
+  shift_record:
+    "That record does not fit: a shift they did not come to has no times; late needs a later start, left early an earlier end, and the end comes after the start.",
+  point_closed_that_day: "The point is closed that day.",
+  shift_overlap: (p, say) => {
+    const s = (p.shift ?? {}) as Record<string, unknown>;
+    return `They already work then: ${say.text(s.point)}, ${say.date(s.date)}, ${say.text(s.from)}–${say.text(s.to)}.`;
+  },
+  salary_hours: (p, say) => {
+    const s = (p.salary_hours ?? {}) as Record<string, unknown>;
+    return `It meets their salary hours as ${say.text(s.role)}: ${say.date(s.date)}, ${say.text(s.from)}–${say.text(s.to)}.`;
+  },
+  shift_started: "Only a shift that has not started can be removed.",
+  shift_not_yet: "What happened is recorded on the day of the shift or later.",
+  employee_absent: "The employee is absent that day.",
+
+  point_name: "A point needs a name of 1 to 100 characters.",
+  timezone: "Choose a timezone from the list, for example Europe/Vilnius.",
+  point_hours: "Give the hours of each weekday, from and to.",
+  day_in_past: "Choose today or a later day.",
+  hours_before_opening: "Hours start on the opening date or later.",
+  closes_before_opening: "A point closes after it opens.",
+  point_name_taken: "Another point of the organisation has this name.",
+  point_opened:
+    "The timezone and the opening date change only before the point opens.",
+  hours_exist: "Hours from today already exist.",
+  point_already_closed: "The point is already closed. It does not reopen.",
+  shifts_after_closing: (p, say) =>
+    `Shifts lie on or after the closing date: ${say.listed(say.shifts(p))}. Remove them first.`,
+  opening_date_missing: "A point needs its opening date.",
+  hours_start_missing: "The hours need the day they start on.",
+  closing_date_missing: "Choose the day the point closes from.",
+
+  event_name: "An event needs a name of 1 to 200 characters.",
+  event_times: "An event ends after it starts.",
+  participant_no_role:
+    "A participant holds no role in the organisation on the day the event starts.",
+
+  month_format: "That month cannot be read.",
+
+  organisation_name: "The organisation needs a name of 1 to 100 characters.",
+  norm_days: "The days per year are 0 to 32767.",
+  norm_in_past: "A new norm starts today or later.",
+  norm_exists: "A norm from today is already in force.",
+
+  already_administrator: "They are already an administrator.",
+  remove_self: "You cannot remove yourself.",
+  last_administrator: "The last administrator cannot be removed.",
+  organisation_already_so: "The organisation already is so.",
+  audit_limit: (p, say) => `Ask for 1 to ${say.text(p.max)} records.`,
+
+  invitation_used: "This invitation has been used.",
+  invitation_expired: "This invitation has expired. Ask for a new invitation.",
+  invitation_revoked:
+    "This invitation has been withdrawn. Ask for a new invitation.",
+  invitation_deactivated: "This organisation is not available.",
+  invitation_linked: "This employee is already linked to an account.",
+  invitation_other_employee:
+    "This account is already another employee of the organisation. Sign in with another account or ask the manager.",
+};
+
+const words: ListWords = {
+  more: (n) => `and ${n} more`,
+  somethingWentWrong: "Something went wrong",
+  locale: "en-GB",
+};
+
+export const errorsEn = { sentences, words };

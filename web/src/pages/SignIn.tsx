@@ -1,5 +1,7 @@
 import { useSearchParams } from "react-router";
 
+import { sentence } from "../lib/errors";
+import { useLanguage, useT } from "../lib/language";
 import { useSignInProviders } from "../lib/queries";
 
 // The pages a sign-in may come back to; the server checks the same list.
@@ -22,6 +24,46 @@ const buttons = {
   },
 };
 
+/**
+ * A sign-in that failed: the server comes back to the page with `?error=<code>`, and the page
+ * writes the code's sentence in the current language. Undefined without a failure or while the
+ * languages feature is off. See docs/web/sign-in.md#sign-in.
+ */
+export function useSignInFailure():
+  | { title?: string; body: string }
+  | undefined {
+  const [params] = useSearchParams();
+  const { on, language } = useLanguage();
+  const t = useT();
+  const code = params.get("error");
+  if (!on || code === null) {
+    return undefined;
+  }
+  if (code === "sign_in_expired") {
+    return {
+      title: t.signInFailed.expiredTitle,
+      body: t.signInFailed.expiredBody,
+    };
+  }
+  return { body: sentence(language, code) };
+}
+
+/** A failed sign-in above the buttons; the buttons stay to try again. */
+function Failure() {
+  const failure = useSignInFailure();
+  if (failure === undefined) {
+    return null;
+  }
+  return (
+    <div role="alert" className="rounded-lg border border-red-300 p-3">
+      {failure.title !== undefined && (
+        <p className="font-medium">{failure.title}</p>
+      )}
+      <p className="text-sm">{failure.body}</p>
+    </div>
+  );
+}
+
 /** A button for each provider that is on, coming back to `page` after signing in. */
 export function SignInButtons({ page }: { page: string }) {
   const providers = useSignInProviders();
@@ -34,6 +76,7 @@ export function SignInButtons({ page }: { page: string }) {
   }
   return (
     <>
+      <Failure />
       {providers.data.map((provider) => (
         <a
           key={provider}

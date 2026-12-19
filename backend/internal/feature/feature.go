@@ -77,6 +77,10 @@ const PayOneWay = false
 // deleted) instead of being refused. Story #327. Declared false 2026-12-19 (#328).
 const AbsenceClearsShifts = false
 
+// MyVacationBalance is the my_vacation_balance flag: an employee sees their own vacation balance
+// (accrued, used, left) in Mine, with no right. Story #333. Declared false 2026-12-19 (#334).
+const MyVacationBalance = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn              bool
@@ -93,6 +97,7 @@ type Flags struct {
 	PayrollParts        bool
 	PayOneWay           bool
 	AbsenceClearsShifts bool
+	MyVacationBalance   bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -112,5 +117,6 @@ func Production() Flags {
 		PayrollParts:        PayrollParts,
 		PayOneWay:           PayOneWay,
 		AbsenceClearsShifts: AbsenceClearsShifts,
+		MyVacationBalance:   MyVacationBalance,
 	}
 }

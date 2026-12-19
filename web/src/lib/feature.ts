@@ -63,3 +63,8 @@ export const DESIGN = false;
 // pay_one_way: a role's default pay and an employee's role carry a salary or an hourly rate, never
 // both; the API refuses both. Story #322. Declared false 2026-12-19 (#323).
 export const PAY_ONE_WAY = false;
+
+// absence_clears_shifts: saving an absence over days with scheduled assignments clears them in the
+// same action (one already started becomes missed, a later one is deleted) instead of being
+// refused. Story #327. Declared false 2026-12-19 (#328).
+export const ABSENCE_CLEARS_SHIFTS = false;

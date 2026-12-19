@@ -72,38 +72,45 @@ const PayrollParts = true
 // an hourly rate, never both; the API refuses both. Story #322. Declared false 2026-12-19 (#323).
 const PayOneWay = false
 
+// AbsenceClearsShifts is the absence_clears_shifts flag: saving an absence over days with scheduled
+// assignments clears them in the same action (one already started becomes missed, a later one is
+// deleted) instead of being refused. Story #327. Declared false 2026-12-19 (#328).
+const AbsenceClearsShifts = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
-	SignIn        bool
-	Orgs          bool
-	PlatformAdmin bool
-	Points        bool
-	Settings      bool
-	Roles         bool
-	Staff         bool
-	Shifts        bool
-	Payroll       bool
-	Absences      bool
-	Calendar      bool
-	PayrollParts  bool
-	PayOneWay     bool
+	SignIn              bool
+	Orgs                bool
+	PlatformAdmin       bool
+	Points              bool
+	Settings            bool
+	Roles               bool
+	Staff               bool
+	Shifts              bool
+	Payroll             bool
+	Absences            bool
+	Calendar            bool
+	PayrollParts        bool
+	PayOneWay           bool
+	AbsenceClearsShifts bool
 }
 
 // Production returns the flags as declared in the constants above.
 func Production() Flags {
 	return Flags{
-		SignIn:        SignIn,
-		Orgs:          Orgs,
-		PlatformAdmin: PlatformAdmin,
-		Points:        Points,
-		Settings:      Settings,
-		Roles:         Roles,
-		Staff:         Staff,
-		Shifts:        Shifts,
-		Payroll:       Payroll,
-		Absences:      Absences,
-		Calendar:      Calendar,
-		PayrollParts:  PayrollParts,
-		PayOneWay:     PayOneWay,
+		SignIn:              SignIn,
+		Orgs:                Orgs,
+		PlatformAdmin:       PlatformAdmin,
+		Points:              Points,
+		Settings:            Settings,
+		Roles:               Roles,
+		Staff:               Staff,
+		Shifts:              Shifts,
+		Payroll:             Payroll,
+		Absences:            Absences,
+		Calendar:            Calendar,
+		PayrollParts:        PayrollParts,
+		PayOneWay:           PayOneWay,
+		AbsenceClearsShifts: AbsenceClearsShifts,
 	}
 }

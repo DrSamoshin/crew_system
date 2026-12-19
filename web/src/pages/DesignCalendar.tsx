@@ -251,7 +251,7 @@ function EntryChip({ entry }: { entry: Entry }) {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function MonthSwitcher({
+export function MonthSwitcher({
   month,
   setMonth,
 }: {
@@ -1481,7 +1481,7 @@ export function DesignEmployeeCalendar({ absences }: { absences: boolean }) {
 }
 
 /** Mine's two views, My calendar and My pay, as a segmented switch. */
-function MineTabs() {
+export function MineTabs() {
   const { orgId = "" } = useParams();
   const tab = ({ isActive }: { isActive: boolean }) =>
     `flex h-8 flex-1 items-center justify-center rounded-control text-small ${

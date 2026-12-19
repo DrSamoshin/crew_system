@@ -10,7 +10,7 @@ import {
 } from "react-router";
 
 import { useAccess, useMyOrganisations, useSession } from "../lib/queries";
-import { landing, sections } from "../lib/sections";
+import { landing, landingIn, sections } from "../lib/sections";
 import { signOut } from "../lib/session";
 
 /** The user's menu in the top bar, with sign-out. */
@@ -124,7 +124,13 @@ export function OrgFrame() {
 }
 
 /** `/orgs/{org_id}`: entering an organisation lands in its first section. */
-export function OrgLanding() {
+export function OrgLanding({
+  landing: byRole = false,
+  design = false,
+}: {
+  landing?: boolean;
+  design?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const mine = useMyOrganisations();
   const access = useAccess(orgId);
@@ -134,9 +140,12 @@ export function OrgLanding() {
   if (access.data === undefined || mine.data === undefined) {
     return <p className="text-sm text-gray-500">Loading…</p>;
   }
-  const to = landing(sections(orgId, access.data, mine.data.platform));
+  // The landing feature: an owner in Points, anybody else in their first section.
+  const to = byRole
+    ? landingIn(orgId, access.data, mine.data.platform, design)
+    : landing(sections(orgId, access.data, mine.data.platform))?.to;
   if (to === undefined) {
     return <p>There is nothing here you may see.</p>;
   }
-  return <Navigate to={to.to} replace />;
+  return <Navigate to={to} replace />;
 }

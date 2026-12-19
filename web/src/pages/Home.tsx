@@ -10,11 +10,22 @@ import { useMyOrganisations, useSession } from "../lib/queries";
  * feature an employee of one organisation enters it, and an employee of several or an
  * administrator chooses one. See docs/web/sign-in.md#sign-in.
  */
-export function Home({ orgs = ORGS }: { orgs?: boolean }) {
+export function Home({
+  orgs = ORGS,
+  landing = false,
+}: {
+  orgs?: boolean;
+  landing?: boolean;
+}) {
   const session = useSession();
   const mine = useMyOrganisations(session.data === true);
 
   if (orgs && mine.data !== undefined) {
+    // The landing feature: a platform administrator lands in Platform administration, whether or
+    // not they are an employee somewhere.
+    if (landing && mine.data.platform) {
+      return <Navigate to="/platform" replace />;
+    }
     if (mine.data.platform || mine.data.organisations.length > 1) {
       return <Navigate to="/orgs" replace />;
     }

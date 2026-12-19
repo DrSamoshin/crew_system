@@ -1015,7 +1015,8 @@ paths:
         past. A point role needs at least one point of the organisation, an org
         role none; an archived role is not given. Pay starts as the role's
         defaults; pay given that differs from them needs payroll.edit in the
-        scope. A role with a salary needs at least one schedule day, and a
+        scope. An employee's role is paid one way: a salary or an hourly rate,
+        never both. A role with a salary needs at least one schedule day, and a
         schedule exists only with a salary. The same role twice in overlapping
         periods is refused.
       security:
@@ -1068,6 +1069,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The pay given has both a salary and an hourly rate: an employee's
+            role is paid one way
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/changes:
     post:
       operationId: changeEmployeeRole
@@ -1080,7 +1089,8 @@ paths:
         holds staff.edit and every right of the role on the old and the new
         points, on an employee the scope reaches who is not their own; any
         change of pay needs payroll.edit there. Points, pay and schedule keep
-        the rules of giving a role.
+        the rules of giving a role: pay is a salary or an hourly rate, never
+        both.
       security:
         - bearer: []
       parameters:
@@ -1129,6 +1139,14 @@ paths:
           description: >-
             After the change a later assignment would lose its hourly rate or
             its point, or meet the new salary hours; the error names them
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The pay given has both a salary and an hourly rate: an employee's
+            role is paid one way
           content:
             application/json:
               schema:
@@ -1659,7 +1677,8 @@ paths:
         creation; device roles are not created yet. Every right must be in the
         catalogue and not above the role's level (a point role holds only
         point.* rights), and the author must hold every right of the role in
-        the organisation.
+        the organisation. A role is paid one way: a default salary or a default
+        hourly rate, never both.
       security:
         - bearer: []
       parameters:
@@ -1701,6 +1720,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            Both a default salary and a default hourly rate are given: a role is
+            paid one way
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/orgs/{org_id}/rights:
     get:
       operationId: listRightsCatalogue
@@ -1733,8 +1760,8 @@ paths:
       description: >-
         Needs org.roles.edit. The level does not change. New rights apply at
         once to everybody holding the role; default pay changes nobody's
-        current pay. The rules of creating apply. Owner's rights are refused
-        any change.
+        current pay. The rules of creating apply, a role being paid one way
+        among them. Owner's rights are refused any change.
       security:
         - bearer: []
       parameters:
@@ -1773,6 +1800,14 @@ paths:
             feature is not released
         "409":
           description: A role of that level already has the name, or Owner's rights would change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            Both a default salary and a default hourly rate are given: a role is
+            paid one way
           content:
             application/json:
               schema:
@@ -3992,8 +4027,9 @@ components:
       type: object
       description: >-
         The employee's pay under the role. Absent, the role's defaults; given,
-        exactly these, a field left out being none. Pay that differs from the
-        defaults needs payroll.edit
+        exactly these, a field left out being none. A salary or an hourly
+        rate, never both. Pay that differs from the defaults needs
+        payroll.edit
       properties:
         salary:
           $ref: "#/components/schemas/Money"

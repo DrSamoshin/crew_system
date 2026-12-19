@@ -347,3 +347,41 @@ func TestRemove(t *testing.T) {
 		t.Errorf("another organisation's role: error %v, want %v", err, access.ErrNotFound)
 	}
 }
+
+func TestARoleIsPaidOneWay(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	both := Draft{Name: "Both", DefaultSalary: "1000", DefaultHourlyRate: "10", OneWay: true}
+	if _, err := Create(ctx, pool, s, LevelOrg, both, now); !errors.Is(err, ErrPayBoth) {
+		t.Errorf("creating with both: error %v, want %v", err, ErrPayBoth)
+	}
+	for _, d := range []Draft{
+		{Name: "Salaried", DefaultSalary: "1000", OneWay: true},
+		{Name: "Hourly", DefaultHourlyRate: "10", OneWay: true},
+		{Name: "Unpaid", OneWay: true},
+	} {
+		if _, err := Create(ctx, pool, s, LevelOrg, d, now); err != nil {
+			t.Errorf("creating %s: %v", d.Name, err)
+		}
+	}
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Barista", DefaultHourlyRate: "10", OneWay: true}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Barista", DefaultSalary: "900", DefaultHourlyRate: "10",
+		OneWay: true}, now); !errors.Is(err, ErrPayBoth) {
+		t.Errorf("changing to both: error %v, want %v", err, ErrPayBoth)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Barista", DefaultSalary: "900", OneWay: true}, now); err != nil {
+		t.Errorf("changing to a salary alone: %v", err)
+	}
+}
+
+func TestBothPaysAreAcceptedWhileTheFeatureIsOff(t *testing.T) {
+	pool, _ := fixture(t)
+	if _, err := Create(context.Background(), pool, subject(t, pool, owner), LevelOrg,
+		Draft{Name: "Both", DefaultSalary: "1000", DefaultHourlyRate: "10"}, now); err != nil {
+		t.Errorf("both while pay_one_way is off: %v", err)
+	}
+}

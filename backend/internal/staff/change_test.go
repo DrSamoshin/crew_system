@@ -302,3 +302,19 @@ func TestAChangeGivesSomething(t *testing.T) {
 		t.Errorf("error %v, want %v", err, ErrNothingChanged)
 	}
 }
+
+func TestAChangeOfPayIsPaidOneWay(t *testing.T) {
+	pool := changeFixture(t)
+	grantAdmin(t, pool, "point.payroll.edit")
+	ctx := context.Background()
+	old, _, _ := rowOf(t, pool, anna, date(2026, 1, 1))
+	both := Change{From: date(2026, 12, 1), Pay: &Pay{Salary: "1000", HourlyRate: "14"},
+		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}, ScheduleGiven: true, OneWay: true}
+	if _, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), old, both, now); !errors.Is(err, ErrPayBoth) {
+		t.Errorf("changing to both: error %v, want %v", err, ErrPayBoth)
+	}
+	if _, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), old,
+		Change{From: date(2026, 12, 1), Pay: &Pay{HourlyRate: "14"}, OneWay: true}, now); err != nil {
+		t.Errorf("changing to a rate alone: %v", err)
+	}
+}

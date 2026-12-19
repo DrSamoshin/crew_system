@@ -20,6 +20,15 @@ func (s *Server) WithRoles() *Server {
 	return s
 }
 
+// WithPayOneWay turns on the pay_one_way feature in the roles and employees endpoints: a salary
+// and an hourly rate together, as a role's default pay or an employee's role pay, are refused with
+// 422. It is given only while the pay_one_way flag is on.
+// See docs/operations/access/memberships.md#roles.
+func (s *Server) WithPayOneWay() *Server {
+	s.payOneWay = true
+	return s
+}
+
 // rolesSubject returns the subject for the roles endpoints: 404 while the feature is off.
 func (s *Server) rolesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.roles {
@@ -66,6 +75,8 @@ func roleFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, roles.ErrName), errors.Is(err, roles.ErrLevel), errors.Is(err, roles.ErrRight),
 		errors.Is(err, roles.ErrPay):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+	case errors.Is(err, roles.ErrPayBoth):
+		writeJSON(w, http.StatusUnprocessableEntity, api.Error{Error: err.Error()})
 	case errors.Is(err, roles.ErrNotHeld):
 		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
 	case errors.Is(err, roles.ErrNameTaken), errors.Is(err, roles.ErrOwnerRights), errors.Is(err, roles.ErrOwner),
@@ -107,6 +118,7 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	d := draft(api.RoleChange{Name: body.Name, Rights: body.Rights, DefaultSalary: body.DefaultSalary,
 		DefaultHourlyRate: body.DefaultHourlyRate})
+	d.OneWay = s.payOneWay
 	created, err := roles.Create(r.Context(), s.orgs.Pool, subject, string(body.Level), d, s.orgs.Now())
 	if err != nil {
 		roleFailed(w, r, err)
@@ -126,8 +138,10 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
 		return
 	}
+	d := draft(body)
+	d.OneWay = s.payOneWay
 	updated, err := roles.Update(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
-		draft(body), s.orgs.Now())
+		d, s.orgs.Now())
 	if err != nil {
 		roleFailed(w, r, err)
 		return

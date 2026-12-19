@@ -244,7 +244,10 @@ test("a refused closing names the shifts in the way, without their employees whi
       more: 1,
     },
   });
-  renderAt("/orgs/o1/points/p1", design);
+  renderAt("/orgs/o1/points/p1", {
+    ...design,
+    pointCloseNamesEmployee: false,
+  });
 
   fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
   const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });

@@ -23,8 +23,16 @@ func (s *Server) WithMe() *Server {
 	return s
 }
 
-// GetMe answers who is signed in: the user's id and display name, nothing about any organisation.
-// See docs/operations/access/users.md#users.
+// WithMeEmail turns on the user's email in GET /v1/me (the me_email feature); without it the
+// answer is the id and the display name only.
+func (s *Server) WithMeEmail() *Server {
+	s.meEmail = true
+	return s
+}
+
+// GetMe answers who is signed in: the user's id and display name, and with the me_email feature
+// their email (absent when the provider gave none), nothing about any organisation. The email is
+// only answered, never used to find a user. See docs/operations/access/users.md#users.
 func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 	if !s.me {
 		notFound(w, r)
@@ -34,7 +42,7 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 	if subject == nil {
 		return
 	}
-	name, err := db.New(s.orgs.Pool).UserDisplayName(r.Context(), subject.UserID)
+	user, err := db.New(s.orgs.Pool).UserNameAndEmail(r.Context(), subject.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		apierror.Write(w, r, http.StatusUnauthorized, api.ErrorCodeSignInAgain, "sign in again")
 		return
@@ -43,7 +51,11 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.Me{Id: subject.UserID.Bytes, DisplayName: name})
+	me := api.Me{Id: subject.UserID.Bytes, DisplayName: user.DisplayName}
+	if s.meEmail && user.Email.Valid && user.Email.String != "" {
+		me.Email = &user.Email.String
+	}
+	writeJSON(w, http.StatusOK, me)
 }
 
 // WithCurrency turns on the currency feature: the user's organisations answer the deployment's

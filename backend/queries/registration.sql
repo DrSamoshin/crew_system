@@ -46,6 +46,10 @@ RETURNING id;
 -- name: UserDisplayName :one
 SELECT display_name FROM users WHERE id = $1;
 
+-- name: UserNameAndEmail :one
+-- Who is signed in, for GET /v1/me: the email is only shown, never used to find a user.
+SELECT display_name, email FROM users WHERE id = $1;
+
 -- name: InsertFounder :one
 -- The founder: an employee linked to the user, created by nobody.
 INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)

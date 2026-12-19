@@ -58,6 +58,8 @@ type Server struct {
 	currency string
 	// me turns on GET /v1/me (the me feature).
 	me bool
+	// meEmail turns on the user's email in GET /v1/me (the me_email feature).
+	meEmail bool
 	// languages turns on answering every error with a code (the languages feature).
 	languages bool
 }

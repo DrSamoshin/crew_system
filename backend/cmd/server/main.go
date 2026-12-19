@@ -123,6 +123,9 @@ func run() error {
 			}
 			if flags.Me {
 				api.WithMe()
+				if flags.MeEmail {
+					api.WithMeEmail()
+				}
 			}
 			if flags.Payroll {
 				api.WithPayroll()

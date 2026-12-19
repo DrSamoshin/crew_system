@@ -299,3 +299,32 @@ func TestTheSameRoleTwiceInOverlappingPeriodsIsRefused(t *testing.T) {
 		t.Errorf("after the old period: %v", err)
 	}
 }
+
+func TestAnEmployeesRoleIsPaidOneWay(t *testing.T) {
+	pool, ids := giveFixture(t)
+	grantAdmin(t, pool, "point.payroll.edit")
+	at := []pgtype.UUID{uuid(t, p1)}
+	both := &Pay{Salary: "1000", HourlyRate: "15"}
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: at, Pay: both,
+		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}, OneWay: true}); !errors.Is(err, ErrPayBoth) {
+		t.Errorf("giving with both: error %v, want %v", err, ErrPayBoth)
+	}
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: at,
+		Pay: &Pay{HourlyRate: "15"}, OneWay: true}); err != nil {
+		t.Errorf("giving with a rate alone: %v", err)
+	}
+	if _, err := give(t, pool, uEdit, boris, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: at,
+		Pay: &Pay{}, OneWay: true}); err != nil {
+		t.Errorf("giving with neither: %v", err)
+	}
+}
+
+func TestBothPaysAreGivenWhileTheFeatureIsOff(t *testing.T) {
+	pool, ids := giveFixture(t)
+	grantAdmin(t, pool, "point.payroll.edit")
+	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past,
+		Points: []pgtype.UUID{uuid(t, p1)}, Pay: &Pay{Salary: "1000", HourlyRate: "15"},
+		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}}); err != nil {
+		t.Errorf("both while pay_one_way is off: %v", err)
+	}
+}

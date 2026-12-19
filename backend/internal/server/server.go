@@ -43,6 +43,8 @@ type Server struct {
 	payroll bool
 	// payrollParts turns on the payroll_parts feature in the payroll endpoints.
 	payrollParts bool
+	// payOneWay turns on the pay_one_way feature in the roles and employees endpoints.
+	payOneWay bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

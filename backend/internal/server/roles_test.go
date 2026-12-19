@@ -164,3 +164,64 @@ func TestRightsCatalogueAndRemovingOverHTTP(t *testing.T) {
 		t.Errorf("remove it again: %d, want 404", rec.Code)
 	}
 }
+
+func TestBothPaysAnswer422WithPayOneWay(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + rolesOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	both := `{"name":"Both","level":"org","rights":[],"default_salary":"1000","default_hourly_rate":"10"}`
+	for _, c := range []struct {
+		srv  *Server
+		want int
+	}{
+		{New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithPayOneWay(), http.StatusUnprocessableEntity},
+		{New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles(), http.StatusCreated},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/v1/orgs/"+rolesOrgID+"/roles", strings.NewReader(both))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(c.srv, web).ServeHTTP(rec, r)
+		if rec.Code != c.want {
+			t.Errorf("payOneWay %v: %d %s, want %d", c.srv.payOneWay, rec.Code, rec.Body, c.want)
+		}
+	}
+
+	// Changing a role, giving and changing an employee's role answer 422 for both pays as well.
+	var roleID string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM roles WHERE org_id = $1 AND name = 'Both'`,
+		rolesOrgID).Scan(&roleID); err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithStaff().
+		WithPayOneWay(), web)
+	const someone = "00000000-0000-0000-0000-000000000001"
+	staffBase := "/v1/orgs/" + rolesOrgID + "/staff/" + someone + "/roles"
+	for _, c := range []struct{ method, target, body string }{
+		{http.MethodPut, "/v1/orgs/" + rolesOrgID + "/roles/" + roleID,
+			`{"name":"Both","rights":[],"default_salary":"900","default_hourly_rate":"9"}`},
+		{http.MethodPost, staffBase, `{"role_id":"` + roleID + `","starts_on":"2026-03-01",` +
+			`"pay":{"salary":"1000","hourly_rate":"10"}}`},
+		{http.MethodPost, staffBase + "/" + someone + "/changes",
+			`{"from":"2026-12-01","pay":{"salary":"1000","hourly_rate":"10"}}`},
+	} {
+		r := httptest.NewRequest(c.method, c.target, strings.NewReader(c.body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s %s: %d %s, want 422", c.method, c.target, rec.Code, rec.Body)
+		}
+	}
+}

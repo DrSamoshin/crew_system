@@ -143,7 +143,8 @@ func (s *Server) GiveEmployeeRole(w http.ResponseWriter, r *http.Request, orgID 
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: "the request could not be read"})
 		return
 	}
-	a := staff.Assignment{RoleID: pgtype.UUID{Bytes: body.RoleId, Valid: true}, StartsOn: body.StartsOn.Time}
+	a := staff.Assignment{RoleID: pgtype.UUID{Bytes: body.RoleId, Valid: true}, StartsOn: body.StartsOn.Time,
+		OneWay: s.payOneWay}
 	if body.Points != nil {
 		for _, p := range *body.Points {
 			a.Points = append(a.Points, pgtype.UUID{Bytes: p, Valid: true})
@@ -183,6 +184,8 @@ func assignmentFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, staff.ErrPoints), errors.Is(err, staff.ErrPay), errors.Is(err, staff.ErrSchedule),
 		errors.Is(err, staff.ErrChangeDate), errors.Is(err, staff.ErrEndDate), errors.Is(err, staff.ErrNothingChanged):
 		writeJSON(w, http.StatusBadRequest, api.Error{Error: err.Error()})
+	case errors.Is(err, staff.ErrPayBoth):
+		writeJSON(w, http.StatusUnprocessableEntity, api.Error{Error: err.Error()})
 	case errors.Is(err, staff.ErrOwnEmployee), errors.Is(err, staff.ErrNotHeld), errors.Is(err, staff.ErrPayRight):
 		writeJSON(w, http.StatusForbidden, api.Error{Error: err.Error()})
 	case errors.Is(err, staff.ErrArchived), errors.Is(err, staff.ErrOverlap), errors.Is(err, staff.ErrLastOwner),
@@ -212,7 +215,7 @@ func (s *Server) ChangeEmployeeRole(w http.ResponseWriter, r *http.Request, orgI
 	if !readBody(w, r, &body) {
 		return
 	}
-	c := staff.Change{From: body.From.Time}
+	c := staff.Change{From: body.From.Time, OneWay: s.payOneWay}
 	if body.Points != nil {
 		c.PointsGiven = true
 		for _, p := range *body.Points {

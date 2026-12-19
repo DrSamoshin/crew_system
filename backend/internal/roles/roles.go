@@ -47,6 +47,9 @@ var (
 	ErrRight = errors.New("roles: a right is not in the catalogue or sits above the role's level")
 	// ErrPay is returned for a malformed amount.
 	ErrPay = errors.New("roles: a pay is an amount of up to 8 digits and 2 decimals")
+	// ErrPayBoth is returned for a default salary and a default hourly rate together while the
+	// pay_one_way feature is on: a role is paid one way.
+	ErrPayBoth = errors.New("roles: a role is paid one way, a salary or an hourly rate, never both")
 	// ErrNotHeld is returned when the author does not hold every right of the role: nobody
 	// grants more than they hold.
 	ErrNotHeld = errors.New("roles: a role is assembled only from rights its author holds")
@@ -82,6 +85,9 @@ type Draft struct {
 	Rights            []string
 	DefaultSalary     string
 	DefaultHourlyRate string
+	// OneWay refuses a salary and an hourly rate together: the pay_one_way feature, given only
+	// while its flag is on. See docs/operations/access/memberships.md#roles.
+	OneWay bool
 }
 
 var amount = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
@@ -160,6 +166,9 @@ func check(d *Draft, level string) ([]access.Right, error) {
 			return nil, ErrPay
 		}
 		*p = twoDecimals(*p)
+	}
+	if d.OneWay && d.DefaultSalary != "" && d.DefaultHourlyRate != "" {
+		return nil, ErrPayBoth
 	}
 	rights := make([]access.Right, 0, len(d.Rights))
 	for _, raw := range d.Rights {

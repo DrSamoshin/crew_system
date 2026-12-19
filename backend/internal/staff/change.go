@@ -56,6 +56,9 @@ type Change struct {
 	// PointsGiven and ScheduleGiven say whether Points and Schedule were sent, as either may be
 	// empty on purpose.
 	PointsGiven, ScheduleGiven bool
+	// OneWay refuses pay given with a salary and an hourly rate together: the pay_one_way feature,
+	// given only while its flag is on.
+	OneWay bool
 }
 
 func dayBefore(t time.Time) time.Time { return t.AddDate(0, 0, -1) }
@@ -321,6 +324,9 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 			return Role{}, err
 		}
 		c.Pay = &p
+	}
+	if err := oneWay(c.OneWay, c.Pay); err != nil {
+		return Role{}, err
 	}
 	request := map[string]any{"employee_id": employeeID, "employee_role_id": employeeRoleID,
 		"from": c.From.Format(time.DateOnly)}

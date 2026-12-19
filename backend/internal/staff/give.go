@@ -28,6 +28,9 @@ var (
 	ErrPoints = errors.New("staff: a point role is held at one or more points of the organisation, an org role at none")
 	// ErrPay is returned for a malformed amount.
 	ErrPay = errors.New("staff: a pay is an amount of up to 8 digits and 2 decimals")
+	// ErrPayBoth is returned for a salary and an hourly rate given together while the pay_one_way
+	// feature is on: an employee's role is paid one way.
+	ErrPayBoth = errors.New("staff: a role is paid one way, a salary or an hourly rate, never both")
 	// ErrSchedule is returned when a salary has no schedule day, a schedule comes without a
 	// salary, or a day is malformed or repeated.
 	ErrSchedule = errors.New("staff: a salary needs at least one schedule day, one per weekday, and a schedule needs a salary")
@@ -66,6 +69,9 @@ type Assignment struct {
 	Points   []pgtype.UUID
 	Pay      *Pay
 	Schedule []ScheduleDay
+	// OneWay refuses pay given with a salary and an hourly rate together: the pay_one_way feature,
+	// given only while its flag is on. See docs/operations/access/memberships.md#employee_roles.
+	OneWay bool
 }
 
 var clock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -83,6 +89,15 @@ func normalPay(p Pay) (Pay, error) {
 		*a = v
 	}
 	return p, nil
+}
+
+// oneWay refuses pay given with both a salary and an hourly rate when the pay_one_way feature is
+// on. See docs/operations/staff/pay.md#pay-belongs-to-roles.
+func oneWay(on bool, p *Pay) error {
+	if on && p != nil && p.Salary != "" && p.HourlyRate != "" {
+		return ErrPayBoth
+	}
+	return nil
 }
 
 func checkSchedule(days []ScheduleDay, salaried bool) error {
@@ -184,6 +199,9 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 			return Role{}, err
 		}
 		a.Pay = &p
+	}
+	if err := oneWay(a.OneWay, a.Pay); err != nil {
+		return Role{}, err
 	}
 
 	request := map[string]any{"employee_id": employeeID, "role_id": a.RoleID,

@@ -1011,6 +1011,8 @@ type InTheWay = components["schemas"]["AbsenceInTheWay"];
  * docs/web/calendar.md#adding-an-absence.
  */
 function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
+  // The moment the list is shown, read once: render stays pure.
+  const [now] = useState(() => Date.now());
   return (
     <div className="flex flex-col gap-2">
       <span className="text-body-strong text-text-primary">
@@ -1026,8 +1028,8 @@ function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
             <span className="flex flex-col">
               <span className="text-body-strong text-text-primary">
                 {dayLabel(a.date)}
-                {Date.parse(a.planned_from) <= Date.now() &&
-                  Date.now() < Date.parse(a.planned_to) &&
+                {Date.parse(a.planned_from) <= now &&
+                  now < Date.parse(a.planned_to) &&
                   " · now"}
               </span>
               <span className="text-small text-text-secondary">

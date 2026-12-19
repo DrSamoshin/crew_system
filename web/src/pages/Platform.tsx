@@ -22,7 +22,7 @@ function date(iso: string): string {
 }
 
 /** The platform's organisations, or null without a platform role that sees them. */
-function usePlatformOrganisations(enabled: boolean, search: string) {
+export function usePlatformOrganisations(enabled: boolean, search: string) {
   return useQuery({
     queryKey: ["platform", "organisations", search],
     enabled,
@@ -48,7 +48,7 @@ function usePlatformOrganisations(enabled: boolean, search: string) {
  * The registration invitations, or null without orgs.edit: the list needs that right, so its
  * answer also says whether the user may change organisations. The server checks every action.
  */
-function useInvitations(enabled: boolean) {
+export function useInvitations(enabled: boolean) {
   return useQuery({
     queryKey: ["platform", "registration-invitations"],
     enabled,

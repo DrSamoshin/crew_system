@@ -121,7 +121,7 @@ export function initials(name: string): string {
 }
 
 /** The user's initials (the me feature), or a generic figure before the name is known. */
-function Avatar({ user }: { user?: string | undefined }) {
+export function Avatar({ user }: { user?: string | undefined }) {
   const letters = user === undefined ? "" : initials(user);
   return (
     <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-bg-muted text-micro text-text-secondary">
@@ -135,7 +135,13 @@ function Avatar({ user }: { user?: string | undefined }) {
 }
 
 /** The user's menu under the avatar: their name, who they are here, and sign-out. */
-function UserMenu({ who, user }: { who: string; user?: string | undefined }) {
+export function UserMenu({
+  who,
+  user,
+}: {
+  who: string;
+  user?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const leave = useSignOut();
   const box = useRef<HTMLDivElement>(null);

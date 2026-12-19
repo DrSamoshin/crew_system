@@ -4,11 +4,14 @@ export function Toggle({
   checked,
   onChange,
   label,
+  hideLabel = false,
   disabled = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
+  // The label is read by a screen reader only: the row shows what the toggle is for.
+  hideLabel?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -29,7 +32,7 @@ export function Toggle({
           }`}
         />
       </button>
-      {label}
+      {hideLabel ? <span className="sr-only">{label}</span> : label}
     </label>
   );
 }

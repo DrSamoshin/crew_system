@@ -11,6 +11,7 @@ import { Orgs } from "./pages/Orgs";
 import { EmployeePay, MineNav, MyPay } from "./pages/Pay";
 import { Payroll } from "./pages/Payroll";
 import { Platform } from "./pages/Platform";
+import { DesignPointCard, DesignPoints } from "./pages/DesignPoints";
 import { PointCard, Points } from "./pages/Points";
 import { Settings } from "./pages/Settings";
 import { Register } from "./pages/Register";
@@ -103,8 +104,14 @@ export function routes(flags: Flags): RouteObject[] {
           },
           ...(flags.points
             ? [
-                { path: "points", element: <Points /> },
-                { path: "points/:pointId", element: <PointCard /> },
+                {
+                  path: "points",
+                  element: flags.design ? <DesignPoints /> : <Points />,
+                },
+                {
+                  path: "points/:pointId",
+                  element: flags.design ? <DesignPointCard /> : <PointCard />,
+                },
               ]
             : []),
           ...(flags.settings

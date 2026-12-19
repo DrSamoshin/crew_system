@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 
 import { App } from "./App";
+import { DesignOrgFrame } from "./components/DesignFrame";
 import { OrgFrame, OrgLanding } from "./components/Frame";
 import { EmployeeCalendarPage, MyCalendar } from "./pages/Calendar";
 import { Home } from "./pages/Home";
@@ -32,6 +33,7 @@ export interface Flags {
   calendar: boolean;
   absences: boolean;
   payrollParts: boolean;
+  design: boolean;
 }
 
 /**
@@ -57,7 +59,7 @@ export function routes(flags: Flags): RouteObject[] {
       },
       {
         path: "/orgs/:orgId",
-        element: <OrgFrame />,
+        element: flags.design ? <DesignOrgFrame /> : <OrgFrame />,
         children: [
           { index: true, element: <OrgLanding /> },
           ...(flags.points

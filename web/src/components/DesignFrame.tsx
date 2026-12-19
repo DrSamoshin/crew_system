@@ -1,0 +1,390 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, Menu, User, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useParams,
+} from "react-router";
+
+import { useAccess, useMyOrganisations, useSession } from "../lib/queries";
+import { menu, type MenuSection, sectionOf } from "../lib/sections";
+import { signOut } from "../lib/session";
+import { SignedIn } from "./Frame";
+import { Icon } from "./Icon";
+import { Banner } from "./ui/Banner";
+import { SkeletonRows } from "./ui/States";
+
+// The frame of an organisation built from the mock-ups (the design flag): the top bar with the
+// organisation and its switcher, the side menu on a desktop and the menu over a scrim on a phone,
+// the sections of docs/web/_index.md#the-frame and their tabs, and the permanent bar inside
+// somebody else's organisation (docs/web/sign-in.md#choosing-an-organisation).
+
+type FrameContext = { section: MenuSection | undefined };
+
+/** The section of the page being shown, for its header and tabs. */
+export function useSection(): MenuSection | undefined {
+  return useOutletContext<FrameContext | undefined>()?.section;
+}
+
+/**
+ * A section's page header: the section's name on the left, the page's main action on the right,
+ * and the section's tabs under it (docs/web/design.md, Patterns).
+ */
+export function SectionHeader({ action }: { action?: ReactNode }) {
+  const section = useSection();
+  if (section === undefined) {
+    return null;
+  }
+  return (
+    <div className="mb-6 flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-h1 text-text-primary">{section.label}</h1>
+        {action}
+      </div>
+      {section.tabs.length > 0 && (
+        <nav
+          aria-label={section.label}
+          className="flex gap-6 border-b border-border-default"
+        >
+          {section.tabs.map((tab) => (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              className={({ isActive }) =>
+                `-mb-px border-b-2 pb-2 text-body ${
+                  isActive
+                    ? "border-accent-default text-accent-text"
+                    : "border-transparent text-text-secondary hover:text-text-primary"
+                }`
+              }
+            >
+              {tab.label}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function useSignOut() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return async () => {
+    try {
+      await signOut();
+    } finally {
+      // Nothing of the previous user stays on a shared device.
+      queryClient.clear();
+      navigate("/sign-in", { replace: true });
+    }
+  };
+}
+
+function Avatar() {
+  return (
+    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-bg-muted text-text-secondary">
+      <Icon icon={User} />
+    </span>
+  );
+}
+
+/** The user's menu under the avatar: who they are here, and sign-out. */
+function UserMenu({ who }: { who: string }) {
+  const [open, setOpen] = useState(false);
+  const leave = useSignOut();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (
+        event instanceof KeyboardEvent
+          ? event.key === "Escape"
+          : !box.current?.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="Your menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="rounded-full focus-visible:outline-2 focus-visible:outline-accent-default"
+      >
+        <Avatar />
+      </button>
+      {open && (
+        <div className="absolute top-10 right-0 z-40 w-60 rounded-small-card border border-border-default bg-bg-canvas py-2 shadow-lg">
+          <p className="border-b border-border-default px-4 pb-2 text-caption text-text-muted">
+            {who}
+          </p>
+          <button
+            type="button"
+            onClick={leave}
+            className="mt-2 w-full px-4 py-2 text-left text-body text-status-missed-text hover:bg-bg-subtle"
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Logo() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-6 w-6 shrink-0 rounded-control bg-accent-default"
+    />
+  );
+}
+
+function MenuLinks({
+  list,
+  active,
+  onPick,
+}: {
+  list: MenuSection[];
+  active: MenuSection["key"] | undefined;
+  onPick?: () => void;
+}) {
+  const item = (section: MenuSection) => (
+    <li key={section.key}>
+      <Link
+        to={section.to}
+        onClick={onPick}
+        aria-current={section.key === active ? "page" : undefined}
+        className={`flex h-9 items-center rounded-control px-3 text-body ${
+          section.key === active
+            ? "bg-accent-subtle font-semibold text-accent-text"
+            : "text-text-secondary hover:bg-bg-muted"
+        }`}
+      >
+        {section.label}
+      </Link>
+    </li>
+  );
+  const top = list.filter((s) => !s.bottom);
+  const bottom = list.filter((s) => s.bottom);
+  return (
+    <>
+      <ul className="flex flex-col gap-1">{top.map(item)}</ul>
+      {bottom.length > 0 && (
+        <ul className="mt-auto flex flex-col gap-1 border-t border-border-default pt-3">
+          {bottom.map(item)}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** The phone's menu: over a scrim, opened from the top bar. */
+function PhoneMenu({
+  name,
+  who,
+  switcher,
+  list,
+  active,
+  onClose,
+}: {
+  name: string;
+  who: string;
+  switcher: boolean;
+  list: MenuSection[];
+  active: MenuSection["key"] | undefined;
+  onClose: () => void;
+}) {
+  const leave = useSignOut();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 md:hidden">
+      <div
+        data-testid="menu-scrim"
+        className="absolute inset-0 bg-overlay-scrim"
+        onClick={onClose}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu"
+        className="absolute inset-y-0 right-0 left-15 flex flex-col bg-bg-canvas"
+      >
+        <div className="flex justify-end px-4 pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-control p-1 text-text-secondary"
+          >
+            <Icon icon={X} place="bar" label="Close the menu" />
+          </button>
+        </div>
+        <nav
+          aria-label="Sections"
+          className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3"
+        >
+          <div className="flex items-center gap-3 rounded-small-card border border-border-default bg-bg-subtle p-3">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-small-card bg-accent-subtle text-h3 text-accent-text">
+              {name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="flex flex-col">
+              <span className="text-body-strong text-text-primary">{name}</span>
+              {switcher && (
+                <Link
+                  to="/orgs"
+                  onClick={onClose}
+                  className="inline-flex items-center text-caption text-accent-text"
+                >
+                  Switch organisation
+                  <Icon icon={ChevronRight} />
+                </Link>
+              )}
+            </div>
+          </div>
+          <MenuLinks list={list} active={active} onPick={onClose} />
+        </nav>
+        <div className="flex items-center justify-between gap-3 border-t border-border-default px-4 py-4">
+          <div className="flex items-center gap-3">
+            <Avatar />
+            <span className="text-caption text-text-muted">{who}</span>
+          </div>
+          <button
+            type="button"
+            onClick={leave}
+            className="text-body text-status-missed-text"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The frame inside an organisation, from the mock-ups. See docs/web/_index.md#the-frame. */
+export function DesignOrgFrame() {
+  const { orgId = "" } = useParams();
+  const { pathname } = useLocation();
+  const session = useSession();
+  const mine = useMyOrganisations(session.data === true);
+  const access = useAccess(orgId, session.data === true);
+  const [phoneMenu, setPhoneMenu] = useState(false);
+
+  const organisations = mine.data?.organisations ?? [];
+  const current = organisations.find((o) => o.id === orgId);
+  const name = current?.name ?? "";
+  // The user's roles here; the API names no user, so the menu says who they are by their roles.
+  const who = [current?.roles.join(", "), name].filter(Boolean).join(" · ");
+  const switcher = organisations.length > 1;
+  const list =
+    access.data === undefined
+      ? []
+      : menu(orgId, access.data, mine.data?.platform ?? false);
+  const activeKey = sectionOf(orgId, pathname);
+  const section = list.find((s) => s.key === activeKey);
+  const asPlatform =
+    access.data !== undefined && access.data.employee_id === undefined;
+
+  return (
+    <SignedIn>
+      <div className="flex min-h-svh flex-col bg-bg-canvas">
+        <header className="flex h-top-bar shrink-0 items-center justify-between gap-4 border-b border-border-default px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <Logo />
+            {switcher ? (
+              <>
+                <span className="truncate text-h3 text-text-primary max-md:hidden">
+                  {name}
+                </span>
+                <Link
+                  to="/orgs"
+                  className="inline-flex items-center gap-1 text-small text-text-secondary max-md:hidden"
+                >
+                  Switch organisation
+                  <Icon icon={ChevronDown} />
+                </Link>
+                <Link
+                  to="/orgs"
+                  aria-label={`${name}, switch organisation`}
+                  className="inline-flex items-center gap-1 truncate text-h3 text-text-primary md:hidden"
+                >
+                  {name}
+                  <Icon icon={ChevronDown} />
+                </Link>
+              </>
+            ) : (
+              <span className="truncate text-h3 text-text-primary">{name}</span>
+            )}
+          </div>
+          <div className="max-md:hidden">
+            <UserMenu who={who} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setPhoneMenu(true)}
+            className="rounded-control p-1 text-text-primary md:hidden"
+          >
+            <Icon icon={Menu} place="bar" label="Open the menu" />
+          </button>
+        </header>
+        {asPlatform && (
+          <p
+            role="status"
+            className="border-b border-status-warning-border bg-status-warning-surface px-5 py-2 text-small text-status-absence-text"
+          >
+            You are acting as the platform in this organisation. Your actions
+            are recorded.
+          </p>
+        )}
+        <div className="flex flex-1">
+          <nav
+            aria-label="Sections"
+            className="flex w-side-menu shrink-0 flex-col border-r border-border-default bg-bg-subtle p-3 max-md:hidden"
+          >
+            <MenuLinks list={list} active={activeKey} />
+          </nav>
+          <main className="min-w-0 flex-1 px-5 py-6 md:px-8">
+            {access.isError && (
+              <Banner tone="error">This organisation is not available.</Banner>
+            )}
+            {access.isPending && <SkeletonRows />}
+            {access.data !== undefined && (
+              <Outlet context={{ section } satisfies FrameContext} />
+            )}
+          </main>
+        </div>
+      </div>
+      {phoneMenu && (
+        <PhoneMenu
+          name={name}
+          who={who}
+          switcher={switcher}
+          list={list}
+          active={activeKey}
+          onClose={() => setPhoneMenu(false)}
+        />
+      )}
+    </SignedIn>
+  );
+}

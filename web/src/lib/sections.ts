@@ -80,3 +80,128 @@ export function sections(
 export function landing(list: Section[]): Section | undefined {
   return list.find((s) => s.key !== "mine") ?? list[0];
 }
+
+/** A tab of a section: one page of it, shown only with its own right. */
+export interface Tab {
+  label: string;
+  to: string;
+}
+
+/** A section of the menu built from the mock-ups (the design flag). */
+export interface MenuSection {
+  key:
+    | "mine"
+    | "schedule"
+    | "employees"
+    | "economics"
+    | "points"
+    | "settings"
+    | "platform";
+  label: string;
+  to: string;
+  // Settings and Platform stand apart at the bottom of the menu.
+  bottom: boolean;
+  // Employees and Economics show their views as tabs under the title.
+  tabs: Tab[];
+}
+
+/**
+ * The sections of the menu built from the mock-ups, in the order of docs/web/_index.md#the-frame:
+ * Mine, Schedule, Employees, Economics, Points, then Settings and Platform apart at the bottom, each
+ * only with its right. There is no Organisation section. A section only groups pages: their
+ * addresses stay as the API's.
+ */
+export function menu(
+  orgId: string,
+  access: MyAccess,
+  platform: boolean,
+): MenuSection[] {
+  const org = `/orgs/${orgId}`;
+  const held = new Set(allRights(access).map(feature));
+  const result: MenuSection[] = [];
+  const add = (
+    section: Omit<MenuSection, "bottom" | "tabs"> & Partial<MenuSection>,
+  ) => result.push({ bottom: false, tabs: [], ...section });
+
+  if (access.employee_id !== undefined) {
+    add({ key: "mine", label: "Mine", to: `${org}/me/calendar` });
+  }
+  if (held.has("shifts")) {
+    add({ key: "schedule", label: "Schedule", to: `${org}/schedule` });
+  }
+  const employees: Tab[] = [];
+  if (held.has("staff")) {
+    employees.push({ label: "Employees", to: `${org}/staff` });
+  }
+  if (held.has("roles")) {
+    employees.push({ label: "Roles", to: `${org}/roles` });
+  }
+  const firstEmployees = employees[0];
+  if (firstEmployees !== undefined) {
+    add({
+      key: "employees",
+      label: "Employees",
+      to: firstEmployees.to,
+      tabs: employees,
+    });
+  }
+  if (held.has("payroll")) {
+    const payroll = `${org}/payroll`;
+    add({
+      key: "economics",
+      label: "Economics",
+      to: payroll,
+      tabs: [{ label: "Payroll", to: payroll }],
+    });
+  }
+  if (held.has("points")) {
+    add({ key: "points", label: "Points", to: `${org}/points` });
+  }
+  if (held.has("settings")) {
+    add({
+      key: "settings",
+      label: "Settings",
+      to: `${org}/settings`,
+      bottom: true,
+    });
+  }
+  // `platform` comes with platform.orgs.view; a right only a platform role grants shows one too.
+  if (
+    platform ||
+    access.rights.some(
+      (r) => r.via_platform_role || r.right.startsWith("platform."),
+    )
+  ) {
+    add({ key: "platform", label: "Platform", to: "/platform", bottom: true });
+  }
+  return result;
+}
+
+/** Which section a page of the organisation belongs to, by its address. */
+export function sectionOf(
+  orgId: string,
+  pathname: string,
+): MenuSection["key"] | undefined {
+  const org = `/orgs/${orgId}/`;
+  if (!pathname.startsWith(org)) {
+    return undefined;
+  }
+  const path = pathname.slice(org.length).split("/");
+  switch (path[0]) {
+    case "me":
+      return "mine";
+    case "schedule":
+      return "schedule";
+    case "staff":
+    case "roles":
+      return "employees";
+    case "payroll":
+      return "economics";
+    case "points":
+      return path[2] === "schedule" ? "schedule" : "points";
+    case "settings":
+      return "settings";
+    default:
+      return undefined;
+  }
+}

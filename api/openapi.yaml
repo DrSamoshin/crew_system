@@ -2696,9 +2696,8 @@ components:
           description: The last day, inclusive
         clear_assignments:
           type: boolean
-          default: false
           description: >-
-            Clear the employee's scheduled assignments on its days in the same
+            False when absent. Clear the employee's scheduled assignments on its days in the same
             action instead of being refused over them: one whose planned start
             has passed in its point's timezone becomes missed, one not yet
             started is deleted, each recorded in the audit log. Needs

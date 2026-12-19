@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, test, vi } from "vitest";
 
@@ -203,4 +209,71 @@ test("a section's header shows its tabs, each at the API's address", async () =>
     ["Employees", "/orgs/o1/staff"],
     ["Roles", "/orgs/o1/roles"],
   ]);
+});
+
+test("initials are the first letters of the first and last words", async () => {
+  const { initials } = await import("./DesignFrame");
+  expect(initials("Tomas Paulauskas")).toBe("TP");
+  expect(initials("  anna  ")).toBe("A");
+  expect(initials("Eglė Marija Stankevičiūtė")).toBe("ES");
+  expect(initials("")).toBe("");
+});
+
+test("with the me feature the user menu shows the name and its initials from /v1/me", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me": { id: "u1", display_name: "Tomas Paulauskas" },
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true, me: true });
+
+  const button = await screen.findByRole("button", { name: "Your menu" });
+  expect(await within(button).findByText("TP")).toBeTruthy();
+  fireEvent.click(button);
+  const menu = button.parentElement as HTMLElement;
+  expect(within(menu).getByText("Tomas Paulauskas")).toBeTruthy();
+  expect(within(menu).getByText("Owner · Coffee on Mira")).toBeTruthy();
+  // The phone's menu shows the same name.
+  fireEvent.click(screen.getByRole("button", { name: "Open the menu" }));
+  const phone = screen.getByRole("dialog", { name: "Menu" });
+  expect(within(phone).getByText("Tomas Paulauskas")).toBeTruthy();
+  expect(within(phone).getByText("TP")).toBeTruthy();
+});
+
+test("without the me feature the menu asks nobody's name", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const get = stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+
+  renderAt("/orgs/o1/nowhere", { design: true });
+
+  await screen.findByRole("button", { name: "Your menu" });
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/me/access",
+      expect.anything(),
+    ),
+  );
+  await screen.findAllByRole("navigation", { name: "Sections" });
+  expect(get).not.toHaveBeenCalledWith("/v1/me");
+});
+
+test("the name is the user's own, the same inside somebody else's organisation", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  const get = stubGet({
+    "/v1/me": { id: "u1", display_name: "Darius Vilkas" },
+    "/v1/me/organisations": { platform: true, organisations: [bakery] },
+    "/v1/orgs/{org_id}/me/access": access(["org.staff.view"], false),
+  });
+
+  renderAt("/orgs/o2/nowhere", { design: true, me: true });
+
+  // An administrator with no employee here: the name comes from /v1/me, not from an employee.
+  const button = await screen.findByRole("button", { name: "Your menu" });
+  expect(await within(button).findByText("DV")).toBeTruthy();
+  expect(get).toHaveBeenCalledWith("/v1/me");
 });

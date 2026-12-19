@@ -61,3 +61,18 @@ export function useAccess(orgId: string, enabled = true) {
     },
   });
 }
+
+/** Who is signed in: the user's id and display name, the same in every organisation. */
+export function useMe(enabled = true) {
+  return useQuery({
+    queryKey: ["me"],
+    enabled,
+    queryFn: async () => {
+      const { data } = await client.GET("/v1/me");
+      if (data === undefined) {
+        throw new Error("me request failed");
+      }
+      return data;
+    },
+  });
+}

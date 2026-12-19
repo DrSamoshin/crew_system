@@ -11,7 +11,12 @@ import {
   useParams,
 } from "react-router";
 
-import { useAccess, useMyOrganisations, useSession } from "../lib/queries";
+import {
+  useAccess,
+  useMe,
+  useMyOrganisations,
+  useSession,
+} from "../lib/queries";
 import { menu, type MenuSection, sectionOf } from "../lib/sections";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
@@ -86,16 +91,36 @@ function useSignOut() {
   };
 }
 
-function Avatar() {
+/** The initials of a name: the first letters of its first and last words, "Tomas Paulauskas" → "TP". */
+export function initials(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w !== "");
+  const first = words[0];
+  const last = words.length > 1 ? words[words.length - 1] : undefined;
+  return [first, last]
+    .map((w) => (w === undefined ? "" : (Array.from(w)[0] ?? "")))
+    .join("")
+    .toUpperCase();
+}
+
+/** The user's initials (the me feature), or a generic figure before the name is known. */
+function Avatar({ user }: { user?: string | undefined }) {
+  const letters = user === undefined ? "" : initials(user);
   return (
-    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-bg-muted text-text-secondary">
-      <Icon icon={User} />
+    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-bg-muted text-micro text-text-secondary">
+      {letters === "" ? (
+        <Icon icon={User} />
+      ) : (
+        <span aria-hidden="true">{letters}</span>
+      )}
     </span>
   );
 }
 
-/** The user's menu under the avatar: who they are here, and sign-out. */
-function UserMenu({ who }: { who: string }) {
+/** The user's menu under the avatar: their name, who they are here, and sign-out. */
+function UserMenu({ who, user }: { who: string; user?: string | undefined }) {
   const [open, setOpen] = useState(false);
   const leave = useSignOut();
   const box = useRef<HTMLDivElement>(null);
@@ -128,13 +153,16 @@ function UserMenu({ who }: { who: string }) {
         onClick={() => setOpen(!open)}
         className="rounded-full focus-visible:outline-2 focus-visible:outline-accent-default"
       >
-        <Avatar />
+        <Avatar user={user} />
       </button>
       {open && (
         <div className="absolute top-10 right-0 z-40 w-60 rounded-small-card border border-border-default bg-bg-canvas py-2 shadow-lg">
-          <p className="border-b border-border-default px-4 pb-2 text-caption text-text-muted">
-            {who}
-          </p>
+          <div className="flex flex-col border-b border-border-default px-4 pb-2">
+            {user !== undefined && (
+              <span className="text-body-strong text-text-primary">{user}</span>
+            )}
+            <span className="text-caption text-text-muted">{who}</span>
+          </div>
           <button
             type="button"
             onClick={leave}
@@ -200,6 +228,7 @@ function MenuLinks({
 function PhoneMenu({
   name,
   who,
+  user,
   switcher,
   list,
   active,
@@ -207,6 +236,7 @@ function PhoneMenu({
 }: {
   name: string;
   who: string;
+  user: string | undefined;
   switcher: boolean;
   list: MenuSection[];
   active: MenuSection["key"] | undefined;
@@ -266,8 +296,15 @@ function PhoneMenu({
         </nav>
         <div className="flex items-center justify-between gap-3 border-t border-border-default px-4 py-4">
           <div className="flex items-center gap-3">
-            <Avatar />
-            <span className="text-caption text-text-muted">{who}</span>
+            <Avatar user={user} />
+            <div className="flex flex-col">
+              {user !== undefined && (
+                <span className="text-body-strong text-text-primary">
+                  {user}
+                </span>
+              )}
+              <span className="text-caption text-text-muted">{who}</span>
+            </div>
           </div>
           <button
             type="button"
@@ -283,18 +320,20 @@ function PhoneMenu({
 }
 
 /** The frame inside an organisation, from the mock-ups. See docs/web/_index.md#the-frame. */
-export function DesignOrgFrame() {
+export function DesignOrgFrame({ me = false }: { me?: boolean }) {
   const { orgId = "" } = useParams();
   const { pathname } = useLocation();
   const session = useSession();
   const mine = useMyOrganisations(session.data === true);
+  // The me feature: the user's own name from /v1/me, the same in every organisation.
+  const user = useMe(me && session.data === true).data?.display_name;
   const access = useAccess(orgId, session.data === true);
   const [phoneMenu, setPhoneMenu] = useState(false);
 
   const organisations = mine.data?.organisations ?? [];
   const current = organisations.find((o) => o.id === orgId);
   const name = current?.name ?? "";
-  // The user's roles here; the API names no user, so the menu says who they are by their roles.
+  // The user's roles here and the organisation, under their name.
   const who = [current?.roles.join(", "), name].filter(Boolean).join(" · ");
   const switcher = organisations.length > 1;
   const list =
@@ -338,7 +377,7 @@ export function DesignOrgFrame() {
             )}
           </div>
           <div className="max-md:hidden">
-            <UserMenu who={who} />
+            <UserMenu who={who} user={user} />
           </div>
           <button
             type="button"
@@ -379,6 +418,7 @@ export function DesignOrgFrame() {
         <PhoneMenu
           name={name}
           who={who}
+          user={user}
           switcher={switcher}
           list={list}
           active={activeKey}

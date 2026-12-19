@@ -74,7 +74,8 @@ Dates, numbers and money follow the language of the interface, through the brows
 
 - **Time is 24-hour in both languages**, and **a week starts on Monday** in both
 - Plural forms come from `Intl.PluralRules`: "1 смена, 2 смены, 5 смен"
-- One currency per installation, as before — see
+- One currency per installation, as before; the web reads its code from the `currency` field of
+  `/v1/me/organisations` — see
   [organisations](../operations/organisation/organisations.md#currency-is-an-environment-setting)
 
 ## Glossary

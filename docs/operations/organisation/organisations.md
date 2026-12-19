@@ -42,6 +42,11 @@ directly or through a point — see [tenancy](tenancy.md).
 
 One currency for a whole deployment, read from configuration rather than stored against a business.
 
+**The web learns it from `/v1/me/organisations`**, which it reads right after signing in: the answer
+carries `currency`, the ISO 4217 code of the deployment (for example `EUR`), next to `platform`.
+Amounts stay bare decimal strings; the web formats them with the code. One place sets the currency —
+the backend's configuration. Decided 2026-12-19
+
 **The consequence is a boundary of the product, not of the schema:** one installation serves
 businesses trading in one currency, and a coffee shop in another country needs another installation.
 Nothing about tenancy changes — an organisation is still where one business ends — but the set of

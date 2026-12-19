@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, identity, oauth]
 sources: []
 related: [_index.md, employees.md, memberships.md, sessions.md, authentication.md, ../customers/identification.md, ../customers/loyalty-programmes.md, ../selling/orders.md, ../organisation/tenancy.md, ../schema.md, ../_todo.md, ../staff/shifts.md, rights-and-roles.md, ../economics/periods.md, audit.md]
-updated: 2026-12-07
+updated: 2026-12-19
 stable: false
 ---
 
@@ -48,6 +48,12 @@ see [identification](../customers/identification.md).
   matching users by it would merge strangers
 - **Every `created_by` and every "who did it" column references a user**: an action is taken by
   whoever is signed in
+
+**`GET /v1/me` answers who is signed in**: the user's `id` and `display_name`, nothing about any
+organisation. The web shows the name and its initials in the user menu, the same in every
+organisation and for a platform administrator. It is the place for anything about the user
+themselves added later; what concerns an organisation stays under `/v1/orgs/{org_id}/me/`. Decided
+2026-12-19
 
 ## `oauth_accounts`
 

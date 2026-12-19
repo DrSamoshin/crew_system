@@ -90,5 +90,6 @@ export const LANGUAGES = false;
 export const CURRENCY = true;
 
 // me: GET /v1/me answers the signed-in user's id and display name, and the web shows the name and
-// its initials in the user menu. Story #381. Declared false 2026-12-19 (#382).
-export const ME = false;
+// its initials in the user menu. Story #381. Declared false 2026-12-19 (#382); released 2026-12-19
+// (#385).
+export const ME = true;

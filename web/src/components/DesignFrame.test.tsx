@@ -249,7 +249,7 @@ test("without the me feature the menu asks nobody's name", async () => {
     "/v1/orgs/{org_id}/me/access": access(every),
   });
 
-  renderAt("/orgs/o1/nowhere", { design: true });
+  renderAt("/orgs/o1/nowhere", { design: true, me: false });
 
   await screen.findByRole("button", { name: "Your menu" });
   await waitFor(() =>

@@ -98,8 +98,9 @@ const Languages = false
 const Currency = true
 
 // Me is the me flag: GET /v1/me answers the signed-in user's id and display name, and the web shows
-// the name and its initials in the user menu. Story #381. Declared false 2026-12-19 (#382).
-const Me = false
+// the name and its initials in the user menu. Story #381. Declared false 2026-12-19 (#382);
+// released 2026-12-19 (#385).
+const Me = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

@@ -110,8 +110,8 @@ func TestCurrencyIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestMeIsOffInProduction(t *testing.T) {
-	if Production().Me {
-		t.Fatal("Production().Me = true, want false until the me release task #385")
+func TestMeIsOnInProduction(t *testing.T) {
+	if !Production().Me {
+		t.Fatal("Production().Me = false, want true since the me release task #385")
 	}
 }

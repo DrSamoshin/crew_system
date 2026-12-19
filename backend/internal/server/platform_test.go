@@ -281,4 +281,8 @@ func TestMeOverHTTP(t *testing.T) {
 	if rec := get(on, "not-a-token"); rec.Code != http.StatusUnauthorized {
 		t.Errorf("with a bad token: %d, want 401", rec.Code)
 	}
+	stranger, _ := signer.Issue("00000000-0000-0000-0000-0000000000b8", time.Now())
+	if rec := get(on, stranger); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a token of no user: %d, want 401", rec.Code)
+	}
 }

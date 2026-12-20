@@ -231,7 +231,7 @@ func TestRegistrationOverHTTP(t *testing.T) {
 	}
 	rec = do(http.MethodPost, "/v1/registration-invitations/OLDCODE/accept", bearer, `{"name":"Coffee"}`)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"invitation_expired"`) {
-		t.Errorf("accept expired: %d %s, want 409 expired", rec.Code, rec.Body)
+		t.Errorf("accept expired: %d %s, want 409 invitation_expired", rec.Code, rec.Body)
 	}
 	rec = do(http.MethodPost, "/v1/registration-invitations/VALIDCODE/accept", bearer, `{"name":" Coffee "}`)
 	var org api.OrganisationRef

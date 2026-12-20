@@ -12,10 +12,10 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
 )
 
-// languagesServer is a server with sign-in faked, the organisation
+// codesServer is a server with sign-in faked, the organisation
 // endpoints on without a database (nothing below reaches it) and GET /v1/me on.
 // It also returns an access token for a user that expired yesterday.
-func languagesServer(t *testing.T) (http.Handler, string) {
+func codesServer(t *testing.T) (http.Handler, string) {
 	t.Helper()
 	signer, err := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
 	if err != nil {
@@ -43,7 +43,7 @@ func errorBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 }
 
 func TestErrorsAnswerGenericCodes(t *testing.T) {
-	h, expired := languagesServer(t)
+	h, expired := codesServer(t)
 	withExpired := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
 	withExpired.Header.Set("Authorization", "Bearer "+expired)
 	form := httptest.NewRequest(http.MethodPost, "/v1/auth/apple/callback", strings.NewReader("code=%zz"))

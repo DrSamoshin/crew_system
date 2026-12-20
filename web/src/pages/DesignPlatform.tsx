@@ -1311,8 +1311,8 @@ function WhoActed({
         <div className="absolute top-10 left-0 z-30 flex w-64 flex-col gap-2 rounded-small-card border border-border-default bg-bg-canvas p-2 shadow-lg">
           <input
             type="search"
-            aria-label={t.platform.searchByName}
-            placeholder={t.platform.searchByName}
+            aria-label={t.platform.actorSearch}
+            placeholder={t.platform.actorSearch}
             className={filterInput}
             value={search}
             autoFocus
@@ -1332,7 +1332,7 @@ function WhoActed({
             {shown.map((a) => option(a.id, a.name))}
             {shown.length === 0 && (
               <li className="px-2 py-1.5 text-small text-text-muted">
-                {t.platform.nobodyFound}
+                {t.platform.actorsNone}
               </li>
             )}
           </ul>

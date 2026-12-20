@@ -306,8 +306,8 @@ export const ru: Dictionary = {
     to: "По",
     apply: "Применить",
     whoActedName: "Кто действовал",
-    searchByName: "Поиск по имени",
-    nobodyFound: "Никого не найдено",
+    actorSearch: "Поиск по имени",
+    actorsNone: "Никого не найдено",
     onlyThisUser: "Только записи: {name}",
     onlyThisTarget: "Только история этого объекта",
     deactivateText: {

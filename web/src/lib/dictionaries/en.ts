@@ -316,8 +316,8 @@ export const en = {
     to: "To",
     apply: "Apply",
     whoActedName: "Who acted",
-    searchByName: "Search by name",
-    nobodyFound: "Nobody found",
+    actorSearch: "Search by name",
+    actorsNone: "Nobody found",
     onlyThisUser: "Only {name}’s records",
     onlyThisTarget: "Only this target’s history",
     deactivateText: {

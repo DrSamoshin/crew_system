@@ -399,12 +399,13 @@ test("in Russian the invitations' dates follow the language", async () => {
 
 /** The reads of the log so far, by their query. */
 function reads(get: ReturnType<typeof stub>) {
-  return get.mock.calls
+  const calls = get.mock.calls as unknown as [
+    string,
+    { params: { query: Record<string, string> } },
+  ][];
+  return calls
     .filter(([path]) => path === "/v1/platform/audit-records")
-    .map(
-      ([, options]) =>
-        (options as { params: { query: Record<string, string> } }).params.query,
-    );
+    .map(([, options]) => options.params.query);
 }
 
 test("with audit_filters the log is read on choosing, with no Apply button", async () => {

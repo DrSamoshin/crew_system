@@ -1667,7 +1667,10 @@ paths:
         its first assignment, and its time — earliest start to latest end — is
         recalculated in the same transaction. The role is the employee's row
         valid on the day with an hourly rate at the point (an org role reaches
-        every point); with one such role it may be left out. The time defaults
+        every point); with one such role it may be left out. With the
+        shifts_every_pay feature it is any such row, whatever its pay — a
+        salary, an hourly rate, a rate per shift or none — and salary hours
+        are not checked. The time defaults
         to the point's hours in force that day for that weekday; an end at or
         before the start runs past midnight and belongs to the day it started.
         Refused on or after the point's closing date and on a day of the
@@ -1701,8 +1704,8 @@ paths:
           description: >-
             The request could not be read, a time is malformed or missing on a
             day with no hours in force for that weekday, or the employee holds no role valid on the
-            day with an hourly rate at the point (or several, and none is
-            chosen). Codes: `shift_time`, `shift_role`
+            day with an hourly rate at the point — any pay with the
+            shifts_every_pay feature — (or several, and none is chosen). Codes: `shift_time`, `shift_role`
           content:
             application/json:
               schema:
@@ -1721,8 +1724,8 @@ paths:
           description: >-
             The point is closed that day, the employee is absent that day, or
             the time meets another assignment of the employee at any point
-            (missed ones counted) or the hours of their salary schedule; the
-            error names which. Codes: `point_closed_that_day`, `shift_overlap`, `salary_hours`, `employee_absent`
+            (missed ones counted) or the hours of their salary schedule — not
+            checked with the shifts_every_pay feature; the error names which. Codes: `point_closed_that_day`, `shift_overlap`, `salary_hours`, `employee_absent`
           content:
             application/json:
               schema:
@@ -1881,7 +1884,8 @@ paths:
           description: >-
             The request could not be read, a time is malformed or missing, or
             the employee no longer holds the assignment's role valid on the day
-            with an hourly rate at the point. Codes: `invalid_request`,
+            with an hourly rate at the point — any pay with the shifts_every_pay
+            feature. Codes: `invalid_request`,
             `shift_time`, `shift_role`
           content:
             application/json:
@@ -1902,8 +1906,8 @@ paths:
             The assignment has started; the new start has already passed; the
             point is closed that day; the employee is absent that day; or the
             new time meets another assignment of the employee at any point
-            (missed ones counted) or the hours of their salary schedule; the
-            error names which. Codes: `shift_started`, `shift_start_past`,
+            (missed ones counted) or the hours of their salary schedule — not
+            checked with the shifts_every_pay feature; the error names which. Codes: `shift_started`, `shift_start_past`,
             `point_closed_that_day`, `shift_overlap`, `salary_hours`,
             `employee_absent`
           content:

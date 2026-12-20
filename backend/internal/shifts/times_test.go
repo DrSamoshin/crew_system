@@ -15,7 +15,7 @@ import (
 func changeTimes(t *testing.T, pool *pgxpool.Pool, point string, a Assignment, from, to string,
 	at time.Time) (Assignment, error) {
 	t.Helper()
-	return ChangeTimes(context.Background(), pool, subject(t, pool, uManager), uuid(t, point), a.ID, from, to, at)
+	return ChangeTimes(context.Background(), pool, subject(t, pool, uManager), uuid(t, point), a.ID, from, to, false, at)
 }
 
 // plan reads an assignment's planned times as stored.
@@ -212,7 +212,7 @@ func TestTimesChangeOnlyAtItsPointWithTheRight(t *testing.T) {
 	if _, err := changeTimes(t, pool, p2, a, "10:00", "12:00", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("at another point: error %v, want %v", err, access.ErrNotFound)
 	}
-	_, err = ChangeTimes(context.Background(), pool, subject(t, pool, uOther), uuid(t, p1), a.ID, "10:00", "12:00", now)
+	_, err = ChangeTimes(context.Background(), pool, subject(t, pool, uOther), uuid(t, p1), a.ID, "10:00", "12:00", false, now)
 	if !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("with no right: error %v, want %v", err, access.ErrNotFound)
 	}

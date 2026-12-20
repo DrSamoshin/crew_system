@@ -34,9 +34,9 @@ const (
 var (
 	// ErrTime is returned for a malformed time, or no time on a day the point's hours leave closed.
 	ErrTime = errors.New("shifts: a time is HH:MM; on a day the point is closed it is given")
-	// ErrRole is returned when the employee holds no role valid on the day with an hourly rate at
-	// the point, or holds several and none is chosen.
-	ErrRole = errors.New("shifts: the employee works under a role valid on the day, with an hourly rate, at the point; with several such roles one is chosen")
+	// ErrRole is returned when the employee holds no role valid on the day at the point — with an
+	// hourly rate unless the shifts_every_pay feature is on — or holds several and none is chosen.
+	ErrRole = errors.New("shifts: the employee works under a role valid on the day at the point, with an hourly rate unless any pay is put on shifts; with several such roles one is chosen")
 
 	// ErrClosed is returned for a day on or after the point's closing date.
 	ErrClosed = errors.New("shifts: the point is closed on that day")
@@ -59,6 +59,10 @@ type Request struct {
 	EmployeeID pgtype.UUID
 	RoleID     pgtype.UUID
 	From, To   string
+	// EveryPay is the shifts_every_pay feature, given only while its flag is on: any role valid on
+	// the day at the point is put on the shift, whatever its pay, and salary hours are not checked.
+	// See docs/operations/staff/shifts.md#shift_assignments.
+	EveryPay bool
 }
 
 // Assignment is an employee on a shift.
@@ -115,12 +119,13 @@ func defaults(ctx context.Context, q *db.Queries, pointID pgtype.UUID, day time.
 }
 
 // role picks the role the employee works under: the one asked for, or the only one possible.
-// It must be valid on the day, carry an hourly rate and reach the point.
+// It must be valid on the day and reach the point, and carry an hourly rate unless everyPay — the
+// shifts_every_pay feature — puts a role on a shift whatever its pay.
 // See docs/operations/staff/shifts.md#shift_assignments.
-func role(rows []db.EmployeeRolesOnDayRow, asked pgtype.UUID) (pgtype.UUID, error) {
+func role(rows []db.EmployeeRolesOnDayRow, asked pgtype.UUID, everyPay bool) (pgtype.UUID, error) {
 	var possible []pgtype.UUID
 	for _, r := range rows {
-		if r.HourlyRate == "" || !r.AtPoint {
+		if (r.HourlyRate == "" && !everyPay) || !r.AtPoint {
 			continue
 		}
 		if asked.Valid && r.RoleID == asked {
@@ -171,9 +176,10 @@ func (o *Overlap) Params() map[string]any {
 // their salary schedule on the shift's date, and the previous date's hours that run past
 // midnight, placed in the point's timezone. The database enforces the first as well. An
 // assignment whose times change is not met by itself: except names it (invalid for a new one).
-// See docs/operations/staff/shifts.md#shift_assignments.
+// With everyPay — the shifts_every_pay feature — a salary has no hours, so only the first is
+// checked. See docs/operations/staff/shifts.md#shift_assignments.
 func clash(ctx context.Context, q *db.Queries, employeeID, except pgtype.UUID, day, start, end time.Time,
-	loc *time.Location) error {
+	loc *time.Location, everyPay bool) error {
 	other, err := q.OverlappingAssignment(ctx, db.OverlappingAssignmentParams{EmployeeID: employeeID,
 		PlannedFrom: pgtype.Timestamptz{Time: start, Valid: true}, PlannedTo: pgtype.Timestamptz{Time: end, Valid: true},
 		ExceptID: except})
@@ -189,6 +195,9 @@ func clash(ctx context.Context, q *db.Queries, employeeID, except pgtype.UUID, d
 			with["date"], with["from"], with["to"])}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("shifts: find an overlapping assignment: %w", err)
+	}
+	if everyPay {
+		return nil
 	}
 
 	before := day.AddDate(0, 0, -1)
@@ -288,7 +297,7 @@ func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		if err != nil {
 			return fmt.Errorf("shifts: read the employee's roles: %w", err)
 		}
-		roleID, err := role(rows, r.RoleID)
+		roleID, err := role(rows, r.RoleID, r.EveryPay)
 		if err != nil {
 			return err
 		}
@@ -303,7 +312,7 @@ func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 			return err
 		}
 
-		if err := clash(ctx, q, r.EmployeeID, pgtype.UUID{}, day, start, end, loc); err != nil {
+		if err := clash(ctx, q, r.EmployeeID, pgtype.UUID{}, day, start, end, loc, r.EveryPay); err != nil {
 			return err
 		}
 

@@ -26,10 +26,11 @@ var ErrStartPast = errors.New("shifts: the new start has passed; it lies in the 
 // start running past midnight. It
 // needs point.shifts.edit at the point. One operation and one audit record, never a cancel and a
 // new assignment; the shift's time is recalculated in the same transaction. The new times pass
-// every check of a new assignment, and a refusal leaves the assignment and its shift as they were.
+// every check of a new assignment, and a refusal leaves the assignment and its shift as they were;
+// everyPay is the shifts_every_pay feature, as in Request.
 // See docs/operations/staff/shifts.md#shift_assignments.
 func ChangeTimes(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, id pgtype.UUID,
-	from, to string, now time.Time) (Assignment, error) {
+	from, to string, everyPay bool, now time.Time) (Assignment, error) {
 	g, err := s.Can(access.PointShiftsEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Assignment{}, err
@@ -82,10 +83,10 @@ func ChangeTimes(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if err != nil {
 			return fmt.Errorf("shifts: read the employee's roles: %w", err)
 		}
-		if _, err := role(rows, a.RoleID); err != nil {
+		if _, err := role(rows, a.RoleID, everyPay); err != nil {
 			return err
 		}
-		if err := clash(ctx, q, a.EmployeeID, a.ID, day, start, end, loc); err != nil {
+		if err := clash(ctx, q, a.EmployeeID, a.ID, day, start, end, loc, everyPay); err != nil {
 			return err
 		}
 

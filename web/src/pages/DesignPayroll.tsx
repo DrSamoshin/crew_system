@@ -59,8 +59,10 @@ function shortDay(d: string, locale: string): string {
   return format(d, { day: "numeric", month: "short" }, locale);
 }
 
+/** `February 2026`, `Февраль 2026`: the month named on its own, capitalised, and the year. */
 function monthLabel(month: string, locale: string): string {
-  return format(`${month}-01`, { month: "long", year: "numeric" }, locale);
+  const name = monthName(month, locale);
+  return `${name.slice(0, 1).toLocaleUpperCase(locale)}${name.slice(1)} ${month.slice(0, 4)}`;
 }
 
 function monthName(month: string, locale: string): string {

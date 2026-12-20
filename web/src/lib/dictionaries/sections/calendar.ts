@@ -135,8 +135,8 @@ export const calendarRu: typeof calendarEn = {
   nothingThisMonth: "В этом месяце ничего нет.",
   loadFailed: "Не удалось загрузить календарь",
   didNotCome: "Не вышел",
-  lateAt: "Опоздал, {time}",
-  leftAt: "Ушёл в {time}",
+  lateAt: "Опоздал: {time}",
+  leftAt: "Ушёл раньше: {time}",
   salaryHours: "{from}–{to} · оклад",
   waitsForAmount: "Ждёт суммы",
   days: {

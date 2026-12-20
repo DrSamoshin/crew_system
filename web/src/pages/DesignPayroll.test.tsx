@@ -11,6 +11,7 @@ vi.mock("../lib/session", () => ({
 }));
 
 afterEach(() => {
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -385,5 +386,4 @@ test("in Russian My pay follows the glossary and the language's plurals", async 
   await screen.findByRole("navigation", { name: "Моё" });
   await screen.findByText("Ваша зарплата за февраль");
   screen.getByText(/^5 смен не оплачиваются/);
-  window.localStorage.clear();
 });

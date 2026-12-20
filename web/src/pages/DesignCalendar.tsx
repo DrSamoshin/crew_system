@@ -62,11 +62,12 @@ function format(
 
 /** `Fri 18 Dec`. */
 function dayLabel(locale: string, d: string): string {
+  // Russian as docs/web/languages.md#formats writes it: no comma after the weekday.
   return format(locale, d, {
     weekday: "short",
     day: "numeric",
     month: "short",
-  });
+  }).replace(/^([^\s,]+), /, "$1 ");
 }
 
 /** `24 Dec`. */

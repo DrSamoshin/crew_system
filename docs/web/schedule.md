@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
-updated: 2026-12-19
+updated: 2026-12-20
 stable: false
 ---
 
@@ -49,7 +49,7 @@ only one — see [addresses](_index.md#addresses).
 - **A week with no shifts** shows an empty state with "+ Assign": it opens the same assigning dialog
   with the employee and the day chosen in it, since there is no cell to start from. Decided
   2026-12-19
-- **Change or remove a future shift**, until its planned start: new times are saved in one step and
+- **Change or remove a future shift**, until its planned start, to a start still in the future: new times are saved in one step and
   refused with the reason as assigning is — see
   [shifts](../operations/staff/shifts.md#shift_assignments). Decided 2026-12-19
 - **Record what happened**, on the day of the shift or later — see

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, platform, administration, audit]
 sources: []
 related: [_index.md, sign-in.md, organisation.md, ../operations/access/rights-and-roles.md, ../operations/access/memberships.md, ../operations/access/audit.md, ../operations/organisation/organisations.md, ../deployment.md, design.md, design/screens/platform/_index.md, design/screens/states/_index.md]
-updated: 2026-12-18
+updated: 2026-12-20
 stable: false
 ---
 
@@ -47,7 +47,16 @@ The first administrator is granted by a command once — see [deployment](../dep
 
 `audit.view` — see [audit](../operations/access/audit.md).
 
-- **Filters**: organisation, who acted, action, target, period; newest first
+- **Filters**: organisation, who acted, action, target, period; newest first. Decided 2026-12-20:
+  - **Applied without an Apply button**, since every read is recorded: a list or the period applies
+    on choosing; the Target field applies on Enter or on leaving it, never per keystroke
+  - **Target is the id of a row**, matched exactly against the record's target; the field's hint is
+    "Target id". The type of the target is not a filter of its own: the action covers it
+  - **Who acted is a list with a search by name** of the users who have records in the log, within
+    the chosen organisation when one is chosen; it filters by the user's id. The list needs an API
+    read of its own
+  - **Clicking a record's target or who acted** sets that filter: the history of one row or one person
+    without copying an id
 - **A record opens** to its request and to its before and after as a difference of fields
 - **Reading the log is itself recorded**
 

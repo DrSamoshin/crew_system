@@ -120,8 +120,8 @@ const PointCloseNamesEmployee = true
 // point's week carries each employee's events, absence kinds for a reader with absences.view and
 // hourly rates for a reader with payroll.view; the schedule's point cards show today's people on
 // shift or the opening date; an empty week's "+ Assign" opens the assigning dialog. Story #433.
-// Declared false 2026-12-20 (#434).
-const ScheduleDetails = false
+// Declared false 2026-12-20 (#434); released 2026-12-20 (#441).
+const ScheduleDetails = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

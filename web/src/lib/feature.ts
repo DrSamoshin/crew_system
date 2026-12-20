@@ -104,3 +104,10 @@ export const ME_EMAIL = true;
 // time and the employee's name. Story #415. Declared false 2026-12-19 (#416); released 2026-12-19
 // (#419).
 export const POINT_CLOSE_NAMES_EMPLOYEE = true;
+
+// schedule_details: a future shift's times change in one operation; the point's week carries each
+// employee's events, absence kinds for a reader with absences.view and hourly rates for a reader
+// with payroll.view; the schedule's point cards show today's people on shift or the opening date;
+// an empty week's "+ Assign" opens the assigning dialog. Story #433. Declared false 2026-12-20
+// (#434).
+export const SCHEDULE_DETAILS = false;

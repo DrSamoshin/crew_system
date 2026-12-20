@@ -13,6 +13,7 @@ vi.mock("../lib/session", () => ({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 const coffee = {
@@ -365,4 +366,23 @@ test("without points.edit the card changes nothing", async () => {
     screen.queryByRole("button", { name: "Change from a date" }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Close point…" })).toBeNull();
+});
+
+test("in Russian the frame and the points follow the glossary; names stay as entered", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(["org.points.view", "org.shifts.view", "org.settings.view"]);
+  renderAt("/orgs/o1/points", { languages: true });
+
+  const menu = (
+    await screen.findAllByRole("navigation", { name: "Разделы" })
+  )[0];
+  await within(menu as HTMLElement).findByRole("link", { name: "Точки" });
+  within(menu as HTMLElement).getByRole("link", { name: "Настройки" });
+  // The table on a desktop and the list on a phone both name each point.
+  await screen.findAllByText("Gedimino 12");
+  expect(screen.getAllByText("Работает").length).toBeGreaterThan(0);
+  // The date follows the language: "Откроется 5 янв. 2099".
+  expect(screen.getAllByText("Откроется 5 янв. 2099").length).toBeGreaterThan(
+    0,
+  );
 });

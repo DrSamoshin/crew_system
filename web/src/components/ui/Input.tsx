@@ -2,6 +2,7 @@ import { Lock } from "lucide-react";
 import { type InputHTMLAttributes, useId } from "react";
 
 import { Icon } from "../Icon";
+import { useT } from "../../lib/language";
 
 // Input (docs/web/design.md, Components): Default, Focus, Error, Locked, Placeholder. A locked field
 // shows a lock and a hint why.
@@ -21,6 +22,7 @@ export function Input({
   error?: string;
   locked?: boolean;
 }) {
+  const t = useT();
   const ownId = useId();
   const inputId = id ?? ownId;
   const noteId = `${inputId}-note`;
@@ -50,7 +52,7 @@ export function Input({
         />
         {locked && (
           <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted">
-            <Icon icon={Lock} label="Locked" />
+            <Icon icon={Lock} label={t.common.locked} />
           </span>
         )}
       </div>

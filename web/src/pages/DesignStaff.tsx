@@ -18,8 +18,10 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
 import { explain } from "../lib/errors";
-import { ENGLISH, formatDate } from "../lib/format";
+import { formatDate } from "../lib/format";
+import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess, useMyOrganisations } from "../lib/queries";
 import { payEditable, rightsOf, useCard, useStaffChange } from "./EmployeeCard";
@@ -49,9 +51,9 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** A `YYYY-MM-DD` day as the interface writes it: `5 Jan 2027`. */
-function day(d: string): string {
-  return formatDate(new Date(`${d}T00:00:00Z`), ENGLISH, "UTC");
+/** A `YYYY-MM-DD` day as the interface writes it in its locale: `5 Jan 2027`. */
+function day(d: string, locale: string): string {
+  return formatDate(new Date(`${d}T00:00:00Z`), locale, "UTC");
 }
 
 /** The day before a `YYYY-MM-DD` day. */
@@ -61,33 +63,46 @@ function dayBefore(d: string): string {
   return t.toISOString().slice(0, 10);
 }
 
-const ACCOUNTS: Record<
-  Employee["account"],
-  { tone: BadgeTone; label: string; short: string }
-> = {
-  linked: { tone: "positive", label: "Linked", short: "Linked" },
-  invited: { tone: "info", label: "Invitation sent", short: "Invited" },
-  none: { tone: "neutral", label: "No account", short: "No account" },
-};
+/** An account's badge: its tone, its label and the phone's shorter label. */
+function accountBadge(
+  account: Employee["account"],
+  t: Dictionary,
+): { tone: BadgeTone; label: string; short: string } {
+  const a = t.staff.accounts;
+  switch (account) {
+    case "linked":
+      return { tone: "positive", label: a.linked, short: a.linkedShort };
+    case "invited":
+      return { tone: "info", label: a.invited, short: a.invitedShort };
+    case "none":
+      return { tone: "neutral", label: a.none, short: a.noneShort };
+  }
+}
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** The weekdays from Monday, as the interface writes them. */
+function weekdays(t: Dictionary): string[] {
+  const w = t.staff.weekdays;
+  return [w.mon, w.tue, w.wed, w.thu, w.fri, w.sat, w.sun];
+}
 
 const select =
   "h-10 w-44 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none max-md:w-full";
 
-const noRight = (
-  <p className="text-body text-text-secondary">
-    You may not see the organisation&apos;s employees.
-  </p>
-);
+function NoRight() {
+  const t = useT();
+  return <p className="text-body text-text-secondary">{t.staff.noRight}</p>;
+}
 
 /** Where a role reaches: `organisation`, or its points by name. */
 function whereText(
   level: "org" | "point",
   points: string[],
   pointName: (id: string) => string,
+  t: Dictionary,
 ): string {
-  return level === "org" ? "organisation" : points.map(pointName).join(", ");
+  return level === "org"
+    ? t.staff.organisation
+    : points.map(pointName).join(", ");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -103,10 +118,16 @@ function RoleInList({
   pointName: (id: string) => string;
   now: string;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const meta = [
-    role.starts_on > now ? `from ${day(role.starts_on)}` : undefined,
-    role.ends_on !== undefined ? `until ${day(role.ends_on)}` : undefined,
-    whereText(role.level, role.points, pointName),
+    role.starts_on > now
+      ? fill(t.staff.fromDate, { date: day(role.starts_on, locale) })
+      : undefined,
+    role.ends_on !== undefined
+      ? fill(t.staff.untilDate, { date: day(role.ends_on, locale) })
+      : undefined,
+    whereText(role.level, role.points, pointName, t),
   ].filter(Boolean);
   return (
     <span className="whitespace-nowrap">
@@ -123,15 +144,19 @@ function rolesShort(
   e: Employee,
   pointName: (id: string) => string,
   now: string,
+  t: Dictionary,
+  locale: string,
 ): string {
   const first = e.roles[0];
   if (first === undefined) {
-    return e.former ? "Former employee" : "No roles";
+    return e.former ? t.staff.formerEmployee : t.staff.noRoles;
   }
-  const where = whereText(first.level, first.points, pointName);
+  const where = whereText(first.level, first.points, pointName, t);
   const parts = [
     first.name,
-    first.starts_on > now ? `from ${day(first.starts_on)}` : where,
+    first.starts_on > now
+      ? fill(t.staff.fromDate, { date: day(first.starts_on, locale) })
+      : where,
   ];
   const more = e.roles.length - 1;
   return `${parts.join(" · ")}${more > 0 ? ` +${more}` : ""}`;
@@ -145,6 +170,7 @@ function NewEmployee({
   orgId: string;
   onClose: () => void;
 }) {
+  const t = useT();
   const navigate = useNavigate();
   const changed = useStaffChange(orgId);
   const formId = useId();
@@ -165,18 +191,18 @@ function NewEmployee({
   return (
     <Modal
       kind="confirm"
-      title="New employee"
+      title={t.staff.newEmployee}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={create.isPending || name.trim() === ""}
           >
-            Create and open
+            {t.staff.createAndOpen}
           </Button>
         </>
       }
@@ -189,12 +215,9 @@ function NewEmployee({
           create.mutate();
         }}
       >
-        <p className="text-body text-text-secondary">
-          Only a name for now. Roles, pay and an invitation are added on the
-          card.
-        </p>
+        <p className="text-body text-text-secondary">{t.staff.onlyName}</p>
         <Input
-          label="Name"
+          label={t.staff.name}
           maxLength={100}
           required
           value={name}
@@ -215,6 +238,8 @@ function NewEmployee({
  * docs/web/staff.md#the-list.
  */
 export function DesignStaff() {
+  const t = useT();
+  const locale = useLocale();
   const { orgId = "" } = useParams();
   const navigate = useNavigate();
   const access = useAccess(orgId);
@@ -236,10 +261,10 @@ export function DesignStaff() {
   const [creating, setCreating] = useState(false);
 
   if (access.data !== undefined && !rights.view) {
-    return noRight;
+    return <NoRight />;
   }
   const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
-  const pointName = (id: string) => names.get(id) ?? "a point";
+  const pointName = (id: string) => names.get(id) ?? t.staff.aPoint;
   const roles = new Map(
     (everyone.data ?? [])
       .flatMap((e) => e.roles)
@@ -255,7 +280,7 @@ export function DesignStaff() {
   if (employees.isError) {
     body = (
       <ErrorPanel
-        title="Employees could not be loaded"
+        title={t.staff.loadFailed}
         onRetry={() => void employees.refetch()}
       />
     );
@@ -264,18 +289,18 @@ export function DesignStaff() {
   } else if (employees.data.length === 0) {
     body = filtered ? (
       <EmptyState
-        title="Nobody matches"
-        help="No employee holds a role that fits these filters."
+        title={t.staff.nobodyMatches}
+        help={t.staff.nobodyMatchesHelp}
       />
     ) : (
       <EmptyState
-        title="No employees yet"
-        help="Create an employee, then give them a role on their card."
+        title={t.staff.noEmployees}
+        help={t.staff.noEmployeesHelp}
         action={
           rights.edit ? (
             <Button variant="primary" onClick={() => setCreating(true)}>
               <Icon icon={Plus} />
-              New employee
+              {t.staff.newEmployee}
             </Button>
           ) : undefined
         }
@@ -288,9 +313,9 @@ export function DesignStaff() {
         <div className="max-md:hidden">
           <Table
             columns={[
-              { label: "Employee" },
-              { label: "Roles" },
-              { label: "Account", align: "right" },
+              { label: t.staff.employee },
+              { label: t.staff.roles },
+              { label: t.staff.account, align: "right" },
             ]}
             opensRows
           >
@@ -301,12 +326,12 @@ export function DesignStaff() {
                     <span className="text-body-strong text-text-primary">
                       {e.name}
                     </span>
-                    {e.former && <Badge>Former</Badge>}
+                    {e.former && <Badge>{t.staff.former}</Badge>}
                   </div>
                 </TableCell>
                 <TableCell>
                   {e.roles.length === 0 ? (
-                    <span className="text-text-muted">No roles</span>
+                    <span className="text-text-muted">{t.staff.noRoles}</span>
                   ) : (
                     <div className="flex flex-wrap gap-x-6 gap-y-1">
                       {e.roles.map((r) => (
@@ -321,8 +346,8 @@ export function DesignStaff() {
                   )}
                 </TableCell>
                 <TableCell align="right">
-                  <Badge tone={ACCOUNTS[e.account].tone}>
-                    {ACCOUNTS[e.account].label}
+                  <Badge tone={accountBadge(e.account, t).tone}>
+                    {accountBadge(e.account, t).label}
                   </Badge>
                 </TableCell>
               </TableRow>
@@ -339,11 +364,11 @@ export function DesignStaff() {
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-h3 text-text-primary">{e.name}</span>
                   <span className="truncate text-caption text-text-muted">
-                    {rolesShort(e, pointName, now)}
+                    {rolesShort(e, pointName, now, t, locale)}
                   </span>
                 </span>
-                <Badge tone={ACCOUNTS[e.account].tone}>
-                  {ACCOUNTS[e.account].short}
+                <Badge tone={accountBadge(e.account, t).tone}>
+                  {accountBadge(e.account, t).short}
                 </Badge>
               </Link>
             </li>
@@ -360,20 +385,20 @@ export function DesignStaff() {
           rights.edit ? (
             <Button variant="primary" onClick={() => setCreating(true)}>
               <Icon icon={Plus} />
-              <span className="max-md:hidden">New employee</span>
-              <span className="md:hidden">New</span>
+              <span className="max-md:hidden">{t.staff.newEmployee}</span>
+              <span className="md:hidden">{t.staff.newShort}</span>
             </Button>
           ) : undefined
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
         <select
-          aria-label="Point"
+          aria-label={t.staff.point}
           className={select}
           value={filter.pointId}
           onChange={(e) => setFilter({ ...filter, pointId: e.target.value })}
         >
-          <option value="">All points</option>
+          <option value="">{t.staff.allPoints}</option>
           {(points.data ?? []).map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -381,12 +406,12 @@ export function DesignStaff() {
           ))}
         </select>
         <select
-          aria-label="Role"
+          aria-label={t.staff.role}
           className={select}
           value={filter.roleId}
           onChange={(e) => setFilter({ ...filter, roleId: e.target.value })}
         >
-          <option value="">All roles</option>
+          <option value="">{t.staff.allRoles}</option>
           {[...roles].map(([id, name]) => (
             <option key={id} value={id}>
               {name}
@@ -397,7 +422,7 @@ export function DesignStaff() {
           <Toggle
             checked={filter.former}
             onChange={(former) => setFilter({ ...filter, former })}
-            label="Show former employees"
+            label={t.staff.showFormer}
           />
         </div>
       </div>
@@ -413,22 +438,27 @@ export function DesignStaff() {
 // The card
 
 /** A row's pay as the card writes it: `€9.50/h`, `€1,500.00 / month`, `No pay`. */
-function payText(pay: Pay | undefined, money: Money): string | undefined {
+function payText(
+  pay: Pay | undefined,
+  money: Money,
+  t: Dictionary,
+): string | undefined {
   if (pay === undefined) {
     return undefined;
   }
   if (pay.salary !== undefined) {
-    return `${money(pay.salary)} / month`;
+    return fill(t.staff.perMonth, { amount: money(pay.salary) });
   }
   if (pay.hourly_rate !== undefined) {
-    return `${money(pay.hourly_rate)}/h`;
+    return fill(t.staff.perHour, { amount: money(pay.hourly_rate) });
   }
-  return "No pay";
+  return t.staff.noPay;
 }
 
-function scheduleText(days: ScheduleDay[]): string {
+function scheduleText(days: ScheduleDay[], t: Dictionary): string {
+  const names = weekdays(t);
   return days
-    .map((d) => `${WEEKDAYS[d.weekday - 1]} ${d.starts_at}–${d.ends_at}`)
+    .map((d) => `${names[d.weekday - 1]} ${d.starts_at}–${d.ends_at}`)
     .join(", ");
 }
 
@@ -470,23 +500,26 @@ function PayChoice({
   onChange: (p: PayInput) => void;
   hint?: string;
 }) {
+  const t = useT();
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
-        <span className="text-body-strong text-text-primary">Pay</span>
+        <span className="text-body-strong text-text-primary">
+          {t.staff.pay}
+        </span>
         {hint !== undefined && (
           <span className="text-caption text-text-muted">{hint}</span>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
-          label="Pay"
+          label={t.staff.pay}
           value={value.kind}
           options={[
-            { value: "salary", label: "Salary" },
-            { value: "hourly", label: "Hourly rate" },
-            { value: "none", label: "No pay" },
+            { value: "salary", label: t.staff.salary },
+            { value: "hourly", label: t.staff.hourlyRate },
+            { value: "none", label: t.staff.noPay },
           ]}
           onChange={(kind) => onChange({ ...value, kind })}
         />
@@ -494,7 +527,9 @@ function PayChoice({
           <div className="flex h-10 w-40 items-center gap-2 rounded-control border border-border-control bg-bg-canvas px-3 focus-within:border-accent-default focus-within:ring-2 focus-within:ring-accent-border">
             <input
               id={id}
-              aria-label={value.kind === "salary" ? "Salary" : "Hourly rate"}
+              aria-label={
+                value.kind === "salary" ? t.staff.salary : t.staff.hourlyRate
+              }
               inputMode="decimal"
               required
               className="min-w-0 flex-1 bg-transparent text-body text-text-primary tabular-nums focus:outline-none"
@@ -502,7 +537,7 @@ function PayChoice({
               onChange={(e) => onChange({ ...value, amount: e.target.value })}
             />
             <span className="text-caption text-text-muted">
-              {value.kind === "salary" ? "/ month" : "/ hour"}
+              {value.kind === "salary" ? t.staff.slashMonth : t.staff.slashHour}
             </span>
           </div>
         )}
@@ -519,20 +554,20 @@ function SalarySchedule({
   value: ScheduleDay[];
   onChange: (days: ScheduleDay[]) => void;
 }) {
+  const t = useT();
   const time =
     "h-9 w-24 rounded-control border border-border-control bg-bg-canvas px-2 text-center text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
         <span className="text-body-strong text-text-primary">
-          Salary schedule
+          {t.staff.salarySchedule}
         </span>
         <span className="text-caption text-text-muted">
-          The days a salary is paid for; absences on them reduce it. Shifts may
-          not overlap these hours
+          {t.staff.salaryScheduleHint}
         </span>
       </div>
-      {WEEKDAYS.map((name, i) => {
+      {weekdays(t).map((name, i) => {
         const weekday = i + 1;
         const d = value.find((x) => x.weekday === weekday);
         const set = (next: ScheduleDay | undefined) =>
@@ -561,12 +596,12 @@ function SalarySchedule({
             />
             {d === undefined ? (
               <span className="text-body text-text-muted">
-                Not a schedule day
+                {t.staff.notScheduleDay}
               </span>
             ) : (
               <>
                 <input
-                  aria-label={`${name} from`}
+                  aria-label={fill(t.staff.dayFrom, { day: name })}
                   className={time}
                   type="time"
                   value={d.starts_at}
@@ -574,7 +609,7 @@ function SalarySchedule({
                 />
                 <span className="text-text-muted">–</span>
                 <input
-                  aria-label={`${name} to`}
+                  aria-label={fill(t.staff.dayTo, { day: name })}
                   className={time}
                   type="time"
                   value={d.ends_at}
@@ -601,10 +636,17 @@ function PointChips({
   onChange: (points: string[]) => void;
   pointName: (id: string) => string;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-body-strong text-text-primary">Points</span>
-      <div role="group" aria-label="Points" className="flex flex-wrap gap-2">
+      <span className="text-body-strong text-text-primary">
+        {t.staff.points}
+      </span>
+      <div
+        role="group"
+        aria-label={t.staff.points}
+        className="flex flex-wrap gap-2"
+      >
         {options.map((p) => {
           const on = value.includes(p);
           return (
@@ -650,6 +692,7 @@ function GiveRole({
   pointName: (id: string) => string;
   onClose: () => void;
 }) {
+  const t = useT();
   const changed = useStaffChange(orgId);
   const money = useMoney();
   const formId = useId();
@@ -674,7 +717,7 @@ function GiveRole({
   const give = useMutation({
     mutationFn: async () => {
       if (role === undefined) {
-        throw new Error("Choose a role.");
+        throw new Error(t.staff.chooseRole);
       }
       const { data, error, response } = await client.POST(
         "/v1/orgs/{org_id}/staff/{employee_id}/roles",
@@ -696,23 +739,23 @@ function GiveRole({
       onClose();
     },
   });
-  const defaults = payText(role?.default_pay, money);
+  const defaults = payText(role?.default_pay, money, t);
 
   return (
     <Modal
-      title="Give a role"
+      title={t.staff.giveARole}
       context={card.name}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={give.isPending || incomplete}
           >
-            Give role
+            {t.staff.giveRole}
           </Button>
         </>
       }
@@ -731,7 +774,7 @@ function GiveRole({
               htmlFor={`${formId}-role`}
               className="text-body-strong text-text-primary"
             >
-              Role
+              {t.staff.role}
             </label>
             <select
               id={`${formId}-role`}
@@ -749,20 +792,23 @@ function GiveRole({
             >
               {card.givable_roles.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name} · {g.level === "org" ? "Organisation" : "Point"}
+                  {g.name} ·{" "}
+                  {g.level === "org"
+                    ? t.staff.levelOrganisation
+                    : t.staff.levelPoint}
                 </option>
               ))}
             </select>
             <span className="text-caption text-text-muted">
-              Roles they already hold are not offered
+              {t.staff.notOffered}
             </span>
           </div>
           <Input
-            label="Starts on"
+            label={t.staff.startsOn}
             type="date"
             required
             value={startsOn}
-            hint="May lie in the past"
+            hint={t.staff.mayBePast}
             onChange={(e) => setStartsOn(e.target.value)}
           />
         </div>
@@ -775,17 +821,15 @@ function GiveRole({
           />
         )}
         {editPay ? (
-          <PayChoice
-            value={pay}
-            onChange={setPay}
-            hint="From the role’s default — change it only if their pay differs"
-          />
+          <PayChoice value={pay} onChange={setPay} hint={t.staff.fromDefault} />
         ) : (
           defaults !== undefined && (
             <div className="flex flex-col gap-0.5">
-              <span className="text-body-strong text-text-primary">Pay</span>
+              <span className="text-body-strong text-text-primary">
+                {t.staff.pay}
+              </span>
               <span className="text-body text-text-secondary">
-                The role’s default: {defaults}
+                {fill(t.staff.roleDefault, { pay: defaults })}
               </span>
             </div>
           )
@@ -816,6 +860,8 @@ function ChangeRole({
   pointName: (id: string) => string;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const changed = useStaffChange(orgId);
   const money = useMoney();
   const formId = useId();
@@ -873,25 +919,25 @@ function ChangeRole({
     },
   });
   const until = [
-    payText(row.pay, money),
+    payText(row.pay, money, t),
     row.level === "point" ? row.points.map(pointName).join(", ") : undefined,
   ].filter(Boolean);
 
   return (
     <Modal
-      title="Change from a date"
+      title={t.staff.changeFromDate}
       context={`${card.name} · ${row.name}`}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={change.isPending || incomplete}
           >
-            Save
+            {t.staff.save}
           </Button>
         </>
       }
@@ -906,7 +952,7 @@ function ChangeRole({
       >
         <div className="grid items-end gap-4 md:grid-cols-2">
           <Input
-            label="From"
+            label={t.staff.from}
             type="date"
             required
             value={from}
@@ -914,7 +960,7 @@ function ChangeRole({
           />
           {from !== "" && (
             <p className="flex h-10 items-center rounded-control border border-border-default bg-bg-subtle px-3 text-caption text-text-secondary">
-              Until {day(dayBefore(from))}
+              {fill(t.staff.untilDay, { date: day(dayBefore(from), locale) })}
               {until.length > 0 && `: ${until.join(" · ")}`}
             </p>
           )}
@@ -930,10 +976,12 @@ function ChangeRole({
         {editPay && <PayChoice value={pay} onChange={setPay} />}
         {salaried && <SalarySchedule value={schedule} onChange={setSchedule} />}
         {from !== "" && (
-          <Banner tone="info" title="What happens">
+          <Banner tone="info" title={t.staff.whatHappens}>
             <p>
-              The current row ends on {day(dayBefore(from))} and a new one opens
-              on {day(from)}. Months before stay as they were.
+              {fill(t.staff.whatHappensText, {
+                end: day(dayBefore(from), locale),
+                start: day(from, locale),
+              })}
             </p>
           </Banner>
         )}
@@ -957,6 +1005,7 @@ function EndRole({
   row: Row;
   onClose: () => void;
 }) {
+  const t = useT();
   const changed = useStaffChange(orgId);
   const [on, setOn] = useState(today());
   const end = useMutation({
@@ -986,29 +1035,26 @@ function EndRole({
   return (
     <Modal
       kind="confirm"
-      title={`End ${row.name}?`}
+      title={fill(t.staff.endTitle, { role: row.name })}
       context={card.name}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
           <Button
             variant="danger"
             disabled={end.isPending || on === ""}
             onClick={() => end.mutate()}
           >
-            End role
+            {t.staff.endRole}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-body text-text-secondary">
-          The role is valid through the last day and then ends; its history,
-          shifts and pay stay.
-        </p>
+        <p className="text-body text-text-secondary">{t.staff.endText}</p>
         <Input
-          label="Last day"
+          label={t.staff.lastDay}
           type="date"
           required
           value={on}
@@ -1037,12 +1083,12 @@ type InTheWay =
   | { kind: "text"; text: string };
 
 // The refusals of a dismissal with nothing to list: what is in the way and how to clear it.
-const DISMISS_REFUSALS: Record<string, string> = {
-  last_owner:
-    "The organisation would be left with nobody holding Owner with an account. Give Owner to another linked employee first.",
-  role_overlap:
-    "A role would overlap another row of the same role. Check the roles to come on the card first.",
-};
+function dismissRefusals(t: Dictionary): Record<string, string> {
+  return {
+    last_owner: t.staff.lastOwner,
+    role_overlap: t.staff.roleOverlap,
+  };
+}
 
 class Refused extends Error {
   constructor(readonly inTheWay: InTheWay) {
@@ -1050,7 +1096,7 @@ class Refused extends Error {
   }
 }
 
-function inTheWay(error: unknown): InTheWay {
+function inTheWay(error: unknown, t: Dictionary): InTheWay {
   if (typeof error === "object" && error !== null) {
     const params = (
       "params" in error && typeof error.params === "object" && error.params
@@ -1077,7 +1123,7 @@ function inTheWay(error: unknown): InTheWay {
       };
     }
     if ("code" in error && typeof error.code === "string") {
-      const text = DISMISS_REFUSALS[error.code];
+      const text = dismissRefusals(t)[error.code];
       if (text !== undefined) {
         return { kind: "text", text };
       }
@@ -1100,6 +1146,8 @@ function Dismiss({
   card: Card;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const changed = useStaffChange(orgId);
   const [on, setOn] = useState(today());
   const dismiss = useMutation({
@@ -1112,7 +1160,7 @@ function Dismiss({
         },
       );
       if (response.status === 409) {
-        throw new Refused(inTheWay(error));
+        throw new Refused(inTheWay(error, t));
       }
       if (!response.ok) {
         refused(response, error);
@@ -1128,28 +1176,25 @@ function Dismiss({
   return (
     <Modal
       kind="confirm"
-      title={`Dismiss ${card.name}?`}
+      title={fill(t.staff.dismissTitle, { name: card.name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
           <Button
             variant="danger"
             disabled={dismiss.isPending || blocked !== null || on === ""}
             onClick={() => dismiss.mutate()}
           >
-            Dismiss
+            {t.staff.dismiss}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-body text-text-secondary">
-          Every role they hold ends on the last day; a role given from a later
-          day is deleted. Their history, shifts and pay stay.
-        </p>
+        <p className="text-body text-text-secondary">{t.staff.dismissText}</p>
         <Input
-          label="Last day"
+          label={t.staff.lastDay}
           type="date"
           required
           value={on}
@@ -1163,45 +1208,49 @@ function Dismiss({
         {blocked?.kind === "shifts" && (
           <Banner
             tone="error"
-            title={`Not possible yet: they have shifts after ${day(on)}`}
+            title={fill(t.staff.shiftsAfter, { date: day(on, locale) })}
           >
             {blocked.shifts.length > 0 && (
               <ul className="list-disc pl-5">
                 {blocked.shifts.map((s, i) => (
                   <li key={i}>
-                    {[day(s.date), s.point, `${s.from}–${s.to}`]
+                    {[day(s.date, locale), s.point, `${s.from}–${s.to}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </li>
                 ))}
-                {blocked.more > 0 && <li>and {blocked.more} more</li>}
+                {blocked.more > 0 && (
+                  <li>
+                    {fill(t.staff.andMore, { count: String(blocked.more) })}
+                  </li>
+                )}
               </ul>
             )}
-            <p className="text-caption">
-              Remove them in the schedule or choose a later day
-            </p>
+            <p className="text-caption">{t.staff.removeShifts}</p>
           </Banner>
         )}
         {blocked?.kind === "absences" && (
           <Banner
             tone="error"
-            title={`Not possible yet: they have absences after ${day(on)}`}
+            title={fill(t.staff.absencesAfter, { date: day(on, locale) })}
           >
             {blocked.absences.length > 0 && (
               <ul className="list-disc pl-5">
                 {blocked.absences.map((a, i) => (
                   <li key={i}>
                     {a.first === a.last
-                      ? day(a.first)
-                      : `${day(a.first)} – ${day(a.last)}`}
+                      ? day(a.first, locale)
+                      : `${day(a.first, locale)} – ${day(a.last, locale)}`}
                   </li>
                 ))}
-                {blocked.more > 0 && <li>and {blocked.more} more</li>}
+                {blocked.more > 0 && (
+                  <li>
+                    {fill(t.staff.andMore, { count: String(blocked.more) })}
+                  </li>
+                )}
               </ul>
             )}
-            <p className="text-caption">
-              Remove them in the calendar or choose a later day
-            </p>
+            <p className="text-caption">{t.staff.removeAbsences}</p>
           </Banner>
         )}
         {blocked?.kind === "text" && (
@@ -1225,11 +1274,12 @@ function Unlink({
   card: Card;
   onClose: () => void;
 }) {
+  const t = useT();
   const changed = useStaffChange(orgId);
   const orgs = useMyOrganisations();
   const orgName =
     orgs.data?.organisations.find((o) => o.id === orgId)?.name ??
-    "the organisation";
+    t.staff.theOrganisation;
   const name = card.user?.name ?? card.name;
   const unlink = useMutation({
     mutationFn: async () => {
@@ -1249,25 +1299,24 @@ function Unlink({
   return (
     <Modal
       kind="confirm"
-      title={`Unlink ${name}’s account?`}
+      title={fill(t.staff.unlinkTitle, { name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
           <Button
             variant="danger"
             disabled={unlink.isPending}
             onClick={() => unlink.mutate()}
           >
-            Unlink
+            {t.staff.unlink}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <p className="text-body text-text-secondary">
-          They will no longer sign in to {orgName}. The employee, their roles,
-          pay and history stay; a new invitation can link an account again.
+          {fill(t.staff.unlinkText, { organisation: orgName })}
         </p>
         {unlink.isError && (
           <Banner tone="error">{message(unlink.error)}</Banner>
@@ -1279,6 +1328,7 @@ function Unlink({
 
 /** A value to copy, read-only, with Copy beside it. */
 function CopyField({ label, text }: { label: string; text: string }) {
+  const t = useT();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <div className="flex flex-col gap-1">
@@ -1291,7 +1341,7 @@ function CopyField({ label, text }: { label: string; text: string }) {
           className="h-10 min-w-0 flex-1 rounded-control border border-border-control bg-bg-subtle px-3 font-mono text-body text-text-primary focus:outline-none"
         />
         <Button
-          aria-label={`Copy the ${label.toLowerCase()}`}
+          aria-label={fill(t.staff.copyThe, { label: label.toLowerCase() })}
           className="h-10"
           onClick={() => {
             // The clipboard is missing outside a secure context; copying is the only way to share.
@@ -1305,12 +1355,12 @@ function CopyField({ label, text }: { label: string; text: string }) {
             );
           }}
         >
-          {state === "copied" ? "Copied" : "Copy"}
+          {state === "copied" ? t.staff.copied : t.staff.copy}
         </Button>
       </div>
       {state === "failed" && (
         <span className="text-caption text-status-missed-text">
-          Could not copy — select and copy it by hand
+          {t.staff.copyFailed}
         </span>
       )}
     </div>
@@ -1333,6 +1383,8 @@ function Account({
   invite: boolean;
   unlink: boolean;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const changed = useStaffChange(orgId);
   const [unlinking, setUnlinking] = useState(false);
   const path = { org_id: orgId, employee_id: card.id };
@@ -1360,13 +1412,13 @@ function Account({
   });
   const failed = [create, revoke].find((m) => m.isError);
   const inv = card.invitation;
-  const account = ACCOUNTS[card.account];
+  const account = accountBadge(card.account, t);
   const action =
     "self-start text-body text-status-missed-text hover:underline disabled:opacity-50";
 
   return (
     <Card
-      title="Account"
+      title={t.staff.account}
       action={<Badge tone={account.tone}>{account.label}</Badge>}
     >
       {card.account === "linked" && card.user !== undefined && (
@@ -1387,26 +1439,25 @@ function Account({
               className={action}
               onClick={() => setUnlinking(true)}
             >
-              Unlink account
+              {t.staff.unlinkAccount}
             </button>
           )}
         </div>
       )}
       {card.account === "invited" && inv === undefined && (
-        <p className="text-body text-text-secondary">
-          An invitation is out; its link goes only to whoever created it.
-        </p>
+        <p className="text-body text-text-secondary">{t.staff.invitationOut}</p>
       )}
       {card.account === "invited" && inv !== undefined && (
         <div className="flex flex-col gap-3">
           <p className="text-body text-text-secondary">
-            {card.name} signs in with this link and their account is linked to
-            this employee.
+            {fill(t.staff.signsInWithLink, { name: card.name })}
           </p>
-          <CopyField label="Link" text={inv.link} />
-          <CopyField label="Code" text={inv.code} />
+          <CopyField label={t.staff.link} text={inv.link} />
+          <CopyField label={t.staff.code} text={inv.code} />
           <span className="text-caption text-text-muted">
-            Expires {formatDate(new Date(inv.expires_at))}
+            {fill(t.staff.expires, {
+              date: formatDate(new Date(inv.expires_at), locale),
+            })}
           </span>
           <button
             type="button"
@@ -1417,15 +1468,14 @@ function Account({
               revoke.mutate(inv.id);
             }}
           >
-            Revoke invitation
+            {t.staff.revokeInvitation}
           </button>
         </div>
       )}
       {card.account === "none" && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-body text-text-secondary">
-            An invitation gives a link and a code to share; whoever signs in
-            with it is linked to this employee.
+            {t.staff.invitationGives}
           </p>
           {invite && (
             <Button
@@ -1435,7 +1485,7 @@ function Account({
                 create.mutate();
               }}
             >
-              Invite
+              {t.staff.invite}
             </Button>
           )}
         </div>
@@ -1460,6 +1510,7 @@ function Name({
   card: Card;
   edit: boolean;
 }) {
+  const t = useT();
   const changed = useStaffChange(orgId);
   const formId = useId();
   const [name, setName] = useState(card.name);
@@ -1480,7 +1531,9 @@ function Name({
     return (
       <Card>
         <div className="flex flex-col gap-1">
-          <span className="text-body-strong text-text-primary">Name</span>
+          <span className="text-body-strong text-text-primary">
+            {t.staff.name}
+          </span>
           <span className="text-body text-text-primary">{card.name}</span>
         </div>
       </Card>
@@ -1498,7 +1551,7 @@ function Name({
       >
         <div className="flex items-end gap-3">
           <Input
-            label="Name"
+            label={t.staff.name}
             className="flex-1"
             maxLength={100}
             required
@@ -1515,7 +1568,7 @@ function Name({
               name.trim() === card.name
             }
           >
-            Save
+            {t.staff.save}
           </Button>
         </div>
         {rename.isError && (
@@ -1551,31 +1604,39 @@ function RoleRow({
   onChange: () => void;
   onEnd: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  const starts = day(row.starts_on, locale);
   const period = [
     row.starts_on > now
-      ? `From ${day(row.starts_on)}`
-      : `Since ${day(row.starts_on)}`,
-    row.ends_on !== undefined ? `until ${day(row.ends_on)}` : undefined,
+      ? fill(t.staff.fromCap, { date: starts })
+      : fill(t.staff.since, { date: starts }),
+    row.ends_on !== undefined
+      ? fill(t.staff.untilDate, { date: day(row.ends_on, locale) })
+      : undefined,
   ]
     .filter(Boolean)
     .join(" ");
-  const meta = [period, payText(row.pay, money)].filter(Boolean).join(" · ");
+  const meta = [period, payText(row.pay, money, t)].filter(Boolean).join(" · ");
   return (
     <li
-      aria-label={`${row.name} from ${row.starts_on}`}
+      aria-label={fill(t.staff.roleFrom, {
+        role: row.name,
+        date: row.starts_on,
+      })}
       className="flex items-start justify-between gap-4 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3"
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-body-strong text-text-primary">{row.name}</span>
         <span className="text-caption text-text-secondary">
           {row.level === "org"
-            ? "Organisation"
+            ? t.staff.levelOrganisation
             : row.points.map(pointName).join(", ")}
         </span>
         <span className="text-caption text-text-muted">{meta}</span>
         {row.schedule.length > 0 && (
           <span className="text-caption text-text-muted">
-            {scheduleText(row.schedule)}
+            {scheduleText(row.schedule, t)}
           </span>
         )}
       </div>
@@ -1586,14 +1647,14 @@ function RoleRow({
             className="text-small text-accent-text hover:underline"
             onClick={onChange}
           >
-            Change from a date
+            {t.staff.change}
           </button>
           <button
             type="button"
             className="text-small text-status-missed-text hover:underline"
             onClick={onEnd}
           >
-            End
+            {t.staff.end}
           </button>
         </div>
       )}
@@ -1611,17 +1672,22 @@ function PastRow({
   pointName: (id: string) => string;
   money: Money;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const where =
     row.level === "org" ? "" : ` · ${row.points.map(pointName).join(", ")}`;
   const meta = [
-    `${day(row.starts_on)} – ${day(row.ends_on ?? row.starts_on)}`,
-    payText(row.pay, money),
+    `${day(row.starts_on, locale)} – ${day(row.ends_on ?? row.starts_on, locale)}`,
+    payText(row.pay, money, t),
   ]
     .filter(Boolean)
     .join(" · ");
   return (
     <li
-      aria-label={`${row.name} from ${row.starts_on}`}
+      aria-label={fill(t.staff.roleFrom, {
+        role: row.name,
+        date: row.starts_on,
+      })}
       className="flex flex-col gap-0.5"
     >
       <span className="text-body text-text-primary">
@@ -1641,6 +1707,7 @@ function PastRow({
  * invitation sent. The server checks every request. See docs/web/staff.md#an-employees-card.
  */
 export function DesignEmployeeCard() {
+  const t = useT();
   const { orgId = "", employeeId = "" } = useParams();
   const access = useAccess(orgId);
   const r = rightsOf(access.data);
@@ -1651,7 +1718,7 @@ export function DesignEmployeeCard() {
   const [open, setOpen] = useState<Open>(null);
 
   if (access.data !== undefined && !view) {
-    return noRight;
+    return <NoRight />;
   }
   const back = (
     <Link
@@ -1659,7 +1726,7 @@ export function DesignEmployeeCard() {
       className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
     >
       <Icon icon={ChevronLeft} />
-      Employees
+      {t.staff.employees}
     </Link>
   );
   if (card.isError) {
@@ -1667,8 +1734,8 @@ export function DesignEmployeeCard() {
       <section className="flex flex-col gap-4">
         {back}
         <ErrorPanel
-          title="This employee could not be loaded"
-          help="They may belong to another organisation, or lie outside your points."
+          title={t.staff.cardLoadFailed}
+          help={t.staff.cardLoadHelp}
           onRetry={() => void card.refetch()}
         />
       </section>
@@ -1679,7 +1746,7 @@ export function DesignEmployeeCard() {
   }
   const c = card.data;
   const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
-  const pointName = (id: string) => names.get(id) ?? "a point";
+  const pointName = (id: string) => names.get(id) ?? t.staff.aPoint;
   // The name changes freely; roles are not given, changed or ended on one's own card, and no
   // invitation is sent there, which the server refuses too.
   const staffEdit =
@@ -1727,14 +1794,14 @@ export function DesignEmployeeCard() {
         to={`/orgs/${orgId}/staff/${c.id}/calendar`}
         className="inline-flex h-9 items-center justify-center rounded-control border border-border-control bg-bg-canvas px-4 text-body-strong text-text-primary"
       >
-        Calendar
+        {t.staff.calendar}
       </Link>
       {payroll && (
         <Link
           to={`/orgs/${orgId}/staff/${c.id}/payroll`}
           className="inline-flex h-9 items-center justify-center rounded-control border border-border-control bg-bg-canvas px-4 text-body-strong text-text-primary"
         >
-          Payroll
+          {t.staff.payroll}
         </Link>
       )}
     </>
@@ -1748,7 +1815,7 @@ export function DesignEmployeeCard() {
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-h1 text-text-primary">{c.name}</h1>
-              {c.former && <Badge>Former employee</Badge>}
+              {c.former && <Badge>{t.staff.formerEmployee}</Badge>}
             </div>
             {subtitle.length > 0 && (
               <p className="flex flex-wrap gap-x-4 text-small text-text-muted max-md:hidden">
@@ -1766,7 +1833,7 @@ export function DesignEmployeeCard() {
                 className="max-md:hidden"
                 onClick={() => setOpen({ kind: "dismiss" })}
               >
-                Dismiss…
+                {t.staff.dismissMenu}
               </Button>
             )}
           </div>
@@ -1776,7 +1843,7 @@ export function DesignEmployeeCard() {
         <div className="flex flex-col gap-6 max-lg:order-2">
           <Name key={c.name} orgId={orgId} card={c} edit={staffEdit} />
           <Card
-            title="Roles"
+            title={t.staff.roles}
             action={
               edit && c.givable_roles.length > 0 ? (
                 <Button
@@ -1784,24 +1851,23 @@ export function DesignEmployeeCard() {
                   onClick={() => setOpen({ kind: "give" })}
                 >
                   <Icon icon={Plus} />
-                  Give a role
+                  {t.staff.giveARole}
                 </Button>
               ) : undefined
             }
           >
             {c.roles.length === 0 ? (
               <p className="text-body text-text-secondary">
-                No roles yet. A role gives the employee their rights, points and
-                pay.
+                {t.staff.noRolesYet}
               </p>
             ) : (
               <div className="flex flex-col gap-5">
-                {group("Current", current)}
-                {group("To come", future)}
+                {group(t.staff.current, current)}
+                {group(t.staff.toCome, future)}
                 {past.length > 0 && (
                   <div className="flex flex-col gap-2">
                     <h4 className="text-micro text-text-muted uppercase">
-                      Past
+                      {t.staff.past}
                     </h4>
                     <ul className="flex flex-col gap-3">
                       {past.map((row) => (
@@ -1828,7 +1894,7 @@ export function DesignEmployeeCard() {
             className="order-3 rounded-card border border-status-danger-border bg-bg-canvas px-5 py-4 text-left text-body text-status-missed-text md:hidden"
             onClick={() => setOpen({ kind: "dismiss" })}
           >
-            Dismiss…
+            {t.staff.dismissMenu}
           </button>
         )}
       </div>

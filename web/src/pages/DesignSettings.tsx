@@ -10,7 +10,14 @@ import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
-import { ENGLISH, formatDate } from "../lib/format";
+import { formatDate } from "../lib/format";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { useAccess } from "../lib/queries";
 import {
   message,
@@ -24,8 +31,8 @@ import {
 // vacation norm changed from a date. See docs/web/organisation.md#settings and docs/web/design.md.
 
 /** A `YYYY-MM-DD` day as the interface writes it: `1 Jan 2027`. */
-function day(d: string): string {
-  return formatDate(new Date(`${d}T00:00:00Z`), ENGLISH, "UTC");
+function day(d: string, locale: string): string {
+  return formatDate(new Date(`${d}T00:00:00Z`), locale, "UTC");
 }
 
 /** The day before a `YYYY-MM-DD` day. */
@@ -47,6 +54,7 @@ function Name({
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(settings.name);
+  const t = useT();
   const rename = useMutation({
     mutationFn: async () => {
       const { error, response } = await client.PUT("/v1/orgs/{org_id}/name", {
@@ -66,7 +74,7 @@ function Name({
   return (
     <Card>
       <form
-        aria-label="Name"
+        aria-label={t.settings.name}
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -76,11 +84,9 @@ function Name({
         <div className="flex flex-col gap-3 md:flex-row md:items-end">
           <Input
             className="flex-1"
-            label="Organisation name"
+            label={t.settings.organisationName}
             locked={!edit}
-            hint={
-              edit ? undefined : "Changing it needs the right to edit settings"
-            }
+            hint={edit ? undefined : t.settings.needsRight}
             maxLength={100}
             required
             value={name}
@@ -93,14 +99,14 @@ function Name({
               className="h-10 self-end md:w-24"
               disabled={rename.isPending || name.trim() === ""}
             >
-              Save
+              {t.settings.save}
             </Button>
           )}
         </div>
         {rename.isError && (
           <Banner tone="error">{message(rename.error)}</Banner>
         )}
-        {rename.isSuccess && <Banner tone="success">Saved.</Banner>}
+        {rename.isSuccess && <Banner tone="success">{t.settings.saved}</Banner>}
       </form>
     </Card>
   );
@@ -119,6 +125,7 @@ function ChangeNorm({
   const queryClient = useQueryClient();
   const formId = useId();
   const today = utcToday();
+  const t = useT();
   const [days, setDays] = useState(
     String(settings.vacation_norm?.days_per_year ?? 24),
   );
@@ -143,18 +150,18 @@ function ChangeNorm({
   });
   return (
     <Modal
-      title="Change the vacation norm"
+      title={t.settings.changeNorm}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.settings.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={change.isPending}
           >
-            Save
+            {t.settings.save}
           </Button>
         </>
       }
@@ -169,7 +176,7 @@ function ChangeNorm({
       >
         <div className="grid gap-4 md:grid-cols-2">
           <Input
-            label="From"
+            label={t.settings.from}
             type="date"
             min={today}
             required
@@ -177,7 +184,7 @@ function ChangeNorm({
             onChange={(e) => setFrom(e.target.value)}
           />
           <Input
-            label="Days a year"
+            label={t.settings.daysAYear}
             type="number"
             min={0}
             max={32767}
@@ -186,10 +193,7 @@ function ChangeNorm({
             onChange={(e) => setDays(e.target.value)}
           />
         </div>
-        <p className="text-caption text-text-muted">
-          Counts only from its date: balances before it stay as they were.
-          Replaces a norm already planned for a later day
-        </p>
+        <p className="text-caption text-text-muted">{t.settings.changeHint}</p>
         {change.isError && (
           <Banner tone="error">{message(change.error)}</Banner>
         )}
@@ -210,6 +214,10 @@ function VacationNorm({
 }) {
   const [changing, setChanging] = useState(false);
   const today = utcToday();
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const days = (n: number) => pluralText(language, n, t.settings.days);
   const rows = [...settings.vacation_norms].sort((a, b) =>
     a.starts_on.localeCompare(b.starts_on),
   );
@@ -218,23 +226,24 @@ function VacationNorm({
   const current = settings.vacation_norm;
   return (
     <Card
-      title="Vacation norm"
+      title={t.settings.vacationNorm}
       action={
         edit && (
-          <Button onClick={() => setChanging(true)}>Change from a date</Button>
+          <Button onClick={() => setChanging(true)}>
+            {t.settings.changeFromDate}
+          </Button>
         )
       }
     >
       {current === undefined ? (
-        <p className="text-body text-text-secondary">No norm in force today.</p>
+        <p className="text-body text-text-secondary">{t.settings.noNorm}</p>
       ) : (
         <div className="flex flex-col gap-1">
           <p className="text-display text-text-primary">
-            {current.days_per_year} days a year
+            {days(current.days_per_year)}
           </p>
           <p className="text-small text-text-secondary">
-            In force since {day(current.starts_on)} · every employee’s balance
-            accrues by it
+            {fill(t.settings.inForce, { date: day(current.starts_on, locale) })}
           </p>
         </div>
       )}
@@ -243,21 +252,29 @@ function VacationNorm({
           key={n.id}
           className="rounded-small-card border border-accent-border bg-accent-subtle px-3 py-2.5 text-small text-accent-text"
         >
-          Planned: from {day(n.starts_on)} · {n.days_per_year} days a year
+          {fill(t.settings.planned, {
+            date: day(n.starts_on, locale),
+            days: days(n.days_per_year),
+          })}
         </p>
       ))}
       {past.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h4 className="text-micro text-text-muted uppercase">History</h4>
+          <h4 className="text-micro text-text-muted uppercase">
+            {t.settings.history}
+          </h4>
           <ul className="flex flex-col gap-1 text-small text-text-secondary">
             {past
               .map((n, i) => {
                 const next = past[i + 1];
                 const until =
-                  next === undefined ? "now" : day(dayBefore(next.starts_on));
+                  next === undefined
+                    ? t.settings.now
+                    : day(dayBefore(next.starts_on), locale);
                 return (
                   <li key={n.id}>
-                    {day(n.starts_on)} – {until} · {n.days_per_year} days a year
+                    {day(n.starts_on, locale)} – {until} ·{" "}
+                    {days(n.days_per_year)}
                   </li>
                 );
               })
@@ -265,10 +282,7 @@ function VacationNorm({
           </ul>
         </div>
       )}
-      <p className="text-caption text-text-muted">
-        A new norm counts only from its date: balances before it stay as they
-        were
-      </p>
+      <p className="text-caption text-text-muted">{t.settings.newNormHint}</p>
       {changing && (
         <ChangeNorm
           orgId={orgId}
@@ -293,19 +307,18 @@ export function DesignSettings() {
   const view = held("org.settings.view");
   const edit = held("org.settings.edit");
   const settings = useSettings(orgId, view);
+  const t = useT();
 
   if (!view) {
     return (
-      <p className="text-body text-text-secondary">
-        You may not see the organisation&apos;s settings.
-      </p>
+      <p className="text-body text-text-secondary">{t.settings.noRight}</p>
     );
   }
   let body;
   if (settings.isError) {
     body = (
       <ErrorPanel
-        title="Settings could not be loaded"
+        title={t.settings.loadFailed}
         onRetry={() => void settings.refetch()}
       />
     );
@@ -322,7 +335,7 @@ export function DesignSettings() {
         />
         <VacationNorm edit={edit} orgId={orgId} settings={settings.data} />
         <p className="text-caption text-text-muted">
-          An organisation is deactivated by the Crew team, not here
+          {t.settings.deactivatedByCrew}
         </p>
       </>
     );

@@ -47,10 +47,11 @@ SELECT id FROM points WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
 
 -- name: InsertEmployeeRole :one
 -- A role given to an employee from a day. Pay is text, null for none.
-INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, ends_on, created_by,
-                            created_at, updated_at)
+INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, shift_rate, starts_on, ends_on,
+                            created_by, created_at, updated_at)
 VALUES (gen_random_uuid(), @employee_id, @role_id, (sqlc.narg(salary)::text)::numeric,
-        (sqlc.narg(hourly_rate)::text)::numeric, @starts_on, sqlc.narg(ends_on)::date, @created_by, @now, @now)
+        (sqlc.narg(hourly_rate)::text)::numeric, (sqlc.narg(shift_rate)::text)::numeric, @starts_on,
+        sqlc.narg(ends_on)::date, @created_by, @now, @now)
 RETURNING id;
 
 -- name: InsertEmployeeRolePoint :one
@@ -69,7 +70,8 @@ RETURNING id;
 -- transaction ends, with the role's name, level and whether it is Owner. Pay is text, empty for none.
 SELECT er.id, er.role_id, r.name, r.level, r.is_owner, er.starts_on, er.ends_on,
        COALESCE(er.salary::text, '')::text AS salary,
-       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate
+       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate,
+       COALESCE(er.shift_rate::text, '')::text AS shift_rate
 FROM employee_roles er
 JOIN employees e ON e.id = er.employee_id
 JOIN roles r ON r.id = er.role_id
@@ -134,7 +136,8 @@ LIMIT 1;
 -- Every role ever given to the employee, with the role's name and level. Pay is text, empty for none.
 SELECT er.id, er.role_id, r.name, r.level, er.starts_on, er.ends_on,
        COALESCE(er.salary::text, '')::text AS salary,
-       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate
+       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate,
+       COALESCE(er.shift_rate::text, '')::text AS shift_rate
 FROM employee_roles er
 JOIN roles r ON r.id = er.role_id
 WHERE er.employee_id = @employee_id

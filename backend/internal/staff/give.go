@@ -29,8 +29,9 @@ var (
 	// ErrPay is returned for a malformed amount.
 	ErrPay = errors.New("staff: a pay is an amount of up to 8 digits and 2 decimals")
 	// ErrPayBoth is returned for a salary and an hourly rate given together while the pay_one_way
-	// feature is on: an employee's role is paid one way.
-	ErrPayBoth = errors.New("staff: a role is paid one way, a salary or an hourly rate, never both")
+	// feature is on, and for more than one of a salary, an hourly rate and a rate per shift while
+	// the shifts_every_pay feature is on: an employee's role is paid one way.
+	ErrPayBoth = errors.New("staff: a role is paid one way, a salary, an hourly rate or a rate per shift, at most one")
 	// ErrSchedule is returned when a salary has no schedule day, a schedule comes without a
 	// salary, or a day is malformed or repeated.
 	ErrSchedule = errors.New("staff: a salary needs at least one schedule day, one per weekday, and a schedule needs a salary")
@@ -48,10 +49,12 @@ var (
 	ErrOverlap = errors.New("staff: the employee already holds the role in an overlapping period")
 )
 
-// Pay is an employee's pay under a role; an empty amount is none.
+// Pay is an employee's pay under a role; an empty amount is none. ShiftRate, the rate per shift,
+// is taken only with the shifts_every_pay feature.
 type Pay struct {
 	Salary     string
 	HourlyRate string
+	ShiftRate  string
 }
 
 // ScheduleDay is a weekday of a salary's schedule: 1 Monday to 7 Sunday, times HH:MM.
@@ -72,13 +75,17 @@ type Assignment struct {
 	// OneWay refuses pay given with a salary and an hourly rate together: the pay_one_way feature,
 	// given only while its flag is on. See docs/operations/access/memberships.md#employee_roles.
 	OneWay bool
+	// EveryPay is the shifts_every_pay feature, given only while its flag is on: pay takes a rate
+	// per shift, one form of pay at most, and a salary has no schedule — Schedule is not used.
+	// See docs/operations/access/memberships.md#employee_roles.
+	EveryPay bool
 }
 
 var clock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 // normalPay checks each amount and writes it as the database keeps it.
 func normalPay(p Pay) (Pay, error) {
-	for _, a := range []*string{&p.Salary, &p.HourlyRate} {
+	for _, a := range []*string{&p.Salary, &p.HourlyRate, &p.ShiftRate} {
 		if *a == "" {
 			continue
 		}
@@ -92,12 +99,45 @@ func normalPay(p Pay) (Pay, error) {
 }
 
 // oneWay refuses pay given with both a salary and an hourly rate when the pay_one_way feature is
-// on. See docs/operations/staff/pay.md#pay-belongs-to-roles.
-func oneWay(on bool, p *Pay) error {
-	if on && p != nil && p.Salary != "" && p.HourlyRate != "" {
+// on, and with more than one of a salary, an hourly rate and a rate per shift when the
+// shifts_every_pay feature is. See docs/operations/staff/pay.md#pay-belongs-to-roles.
+func oneWay(on, everyPay bool, p *Pay) error {
+	if p == nil {
+		return nil
+	}
+	if on && p.Salary != "" && p.HourlyRate != "" {
+		return ErrPayBoth
+	}
+	n := 0
+	for _, a := range []string{p.Salary, p.HourlyRate, p.ShiftRate} {
+		if a != "" {
+			n++
+		}
+	}
+	if everyPay && n > 1 {
 		return ErrPayBoth
 	}
 	return nil
+}
+
+// readyEveryPay readies a request for the shifts_every_pay feature: without it a rate per shift is not
+// taken; with it a schedule is not used.
+func readyEveryPay(on bool, p *Pay, schedule *[]ScheduleDay) {
+	if on {
+		*schedule = nil
+	} else if p != nil {
+		p.ShiftRate = ""
+	}
+}
+
+// payRequest is pay as the audit record's request names it; the rate per shift only with the
+// shifts_every_pay feature.
+func payRequest(p Pay, everyPay bool) map[string]any {
+	out := map[string]any{"salary": p.Salary, "hourly_rate": p.HourlyRate}
+	if everyPay {
+		out["shift_rate"] = p.ShiftRate
+	}
+	return out
 }
 
 func checkSchedule(days []ScheduleDay, salaried bool) error {
@@ -193,6 +233,7 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 	}
 	slices.SortFunc(a.Points, func(x, y pgtype.UUID) int { return slices.Compare(x.Bytes[:], y.Bytes[:]) })
 	a.Points = slices.Compact(a.Points)
+	readyEveryPay(a.EveryPay, a.Pay, &a.Schedule)
 	if a.Pay != nil {
 		p, err := normalPay(*a.Pay)
 		if err != nil {
@@ -200,14 +241,14 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 		}
 		a.Pay = &p
 	}
-	if err := oneWay(a.OneWay, a.Pay); err != nil {
+	if err := oneWay(a.OneWay, a.EveryPay, a.Pay); err != nil {
 		return Role{}, err
 	}
 
 	request := map[string]any{"employee_id": employeeID, "role_id": a.RoleID,
 		"starts_on": a.StartsOn.Format(time.DateOnly), "points": a.Points}
 	if a.Pay != nil {
-		request["pay"] = map[string]any{"salary": a.Pay.Salary, "hourly_rate": a.Pay.HourlyRate}
+		request["pay"] = payRequest(*a.Pay, a.EveryPay)
 	}
 	if len(a.Schedule) > 0 {
 		request["schedule"] = a.Schedule
@@ -266,7 +307,8 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 			return err
 		}
 
-		defaults := Pay{Salary: role.DefaultSalary, HourlyRate: role.DefaultHourlyRate}
+		defaults := Pay{Salary: role.DefaultSalary, HourlyRate: role.DefaultHourlyRate,
+			ShiftRate: role.DefaultShiftRate}
 		pay := defaults
 		if a.Pay != nil {
 			pay = *a.Pay
@@ -274,8 +316,11 @@ func GiveRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emplo
 				return ErrPayRight
 			}
 		}
-		if err := checkSchedule(a.Schedule, pay.Salary != ""); err != nil {
-			return err
+		// With shifts_every_pay a salary has no schedule: its days are its shifts.
+		if !a.EveryPay {
+			if err := checkSchedule(a.Schedule, pay.Salary != ""); err != nil {
+				return err
+			}
 		}
 
 		if c.viaPlatform {
@@ -336,6 +381,7 @@ func insertRow(ctx context.Context, q *db.Queries, change *audit.Change, r row, 
 	params := db.InsertEmployeeRoleParams{EmployeeID: r.employeeID, RoleID: r.roleID,
 		Salary:     pgtype.Text{String: r.pay.Salary, Valid: r.pay.Salary != ""},
 		HourlyRate: pgtype.Text{String: r.pay.HourlyRate, Valid: r.pay.HourlyRate != ""},
+		ShiftRate:  pgtype.Text{String: r.pay.ShiftRate, Valid: r.pay.ShiftRate != ""},
 		StartsOn:   pgtype.Date{Time: r.startsOn, Valid: true}, CreatedBy: r.createdBy, Now: at}
 	fields := audit.Fields{"employee_id": r.employeeID, "role_id": r.roleID,
 		"starts_on": r.startsOn.Format(time.DateOnly), "created_by": r.createdBy}
@@ -348,6 +394,9 @@ func insertRow(ctx context.Context, q *db.Queries, change *audit.Change, r row, 
 	}
 	if r.pay.HourlyRate != "" {
 		fields["hourly_rate"] = r.pay.HourlyRate
+	}
+	if r.pay.ShiftRate != "" {
+		fields["shift_rate"] = r.pay.ShiftRate
 	}
 	id, err := q.InsertEmployeeRole(ctx, params)
 	if overlap(err) {

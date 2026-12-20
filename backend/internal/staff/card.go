@@ -155,7 +155,7 @@ func roleRows(ctx context.Context, q *db.Queries, employeeID pgtype.UUID) ([]Rol
 	for _, r := range rows {
 		row := RoleRow{Role: Role{ID: r.ID, RoleID: r.RoleID, Name: r.Name, Level: r.Level,
 			StartsOn: r.StartsOn.Time}, Salaried: r.Salary != "", Schedule: []ScheduleDay{},
-			Pay: &Pay{Salary: r.Salary, HourlyRate: r.HourlyRate}}
+			Pay: &Pay{Salary: r.Salary, HourlyRate: r.HourlyRate, ShiftRate: r.ShiftRate}}
 		if r.EndsOn.Valid {
 			ends := r.EndsOn.Time
 			row.EndsOn = &ends
@@ -263,7 +263,7 @@ func givable(ctx context.Context, q *db.Queries, s *access.Subject, now time.Tim
 			}
 		}
 		if seeAmounts {
-			g.DefaultPay = &Pay{Salary: r.DefaultSalary, HourlyRate: r.DefaultHourlyRate}
+			g.DefaultPay = &Pay{Salary: r.DefaultSalary, HourlyRate: r.DefaultHourlyRate, ShiftRate: r.DefaultShiftRate}
 		}
 		out = append(out, g)
 	}

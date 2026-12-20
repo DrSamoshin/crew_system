@@ -46,6 +46,8 @@ type Server struct {
 	payrollParts bool
 	// payOneWay turns on the pay_one_way feature in the roles and employees endpoints.
 	payOneWay bool
+	// shiftsEveryPay turns on the shifts_every_pay feature in the roles and employees endpoints.
+	shiftsEveryPay bool
 	// landing turns on the landing feature in the user's access: whether they are an owner.
 	landing bool
 	// myVacationBalance turns on the user's own vacation balance (the my_vacation_balance feature).

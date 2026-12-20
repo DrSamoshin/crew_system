@@ -221,3 +221,77 @@ func TestBothPaysAnswer422WithPayOneWay(t *testing.T) {
 		}
 	}
 }
+
+func TestARatePerShiftWithShiftsEveryPay(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + rolesOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	handler := func(everyPay bool) http.Handler {
+		s := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithStaff().WithPayOneWay()
+		if everyPay {
+			s.WithShiftsEveryPay()
+		}
+		return Handler(s, web)
+	}
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rolesURL := "/v1/orgs/" + rolesOrgID + "/roles"
+	on, off := handler(true), handler(false)
+	if rec := do(on, http.MethodPost, rolesURL, `{"name":"Both","level":"point","rights":[],"default_hourly_rate":"10",`+
+		`"default_shift_rate":"60"}`); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an hourly rate and a rate per shift: %d %s, want 422", rec.Code, rec.Body)
+	}
+	rec := do(on, http.MethodPost, rolesURL, `{"name":"Runner","level":"point","rights":[],"default_shift_rate":"60"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("a rate per shift alone: %d %s", rec.Code, rec.Body)
+	}
+	var created api.Role
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if created.DefaultShiftRate == nil || *created.DefaultShiftRate != "60.00" {
+		t.Errorf("default rate per shift %v, want 60.00", created.DefaultShiftRate)
+	}
+	// Without the feature the rate per shift is not taken.
+	rec = do(off, http.MethodPost, rolesURL, `{"name":"Porter","level":"point","rights":[],"default_shift_rate":"60"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("without the feature: %d %s", rec.Code, rec.Body)
+	}
+	var plain api.Role
+	if err := json.NewDecoder(rec.Body).Decode(&plain); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if plain.DefaultShiftRate != nil {
+		t.Errorf("without the feature the default rate per shift is %v, want none", *plain.DefaultShiftRate)
+	}
+
+	const someone = "00000000-0000-0000-0000-000000000001"
+	staffBase := "/v1/orgs/" + rolesOrgID + "/staff/" + someone + "/roles"
+	for _, c := range []struct{ method, target, body string }{
+		{http.MethodPost, staffBase, `{"role_id":"` + created.Id.String() + `","starts_on":"2026-03-01",` +
+			`"pay":{"salary":"1000","shift_rate":"60"}}`},
+		{http.MethodPost, staffBase + "/" + someone + "/changes",
+			`{"from":"2026-12-01","pay":{"hourly_rate":"10","shift_rate":"60"}}`},
+	} {
+		if rec := do(on, c.method, c.target, c.body); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s %s: %d %s, want 422", c.method, c.target, rec.Code, rec.Body)
+		}
+	}
+}

@@ -26,6 +26,7 @@ export const ru: Dictionary = {
     consentTerms: "Условиями использования",
     consentAnd: "и",
     consentPrivacy: "Политикой конфиденциальности",
+    consentBreak: "afterTerms",
     invited: "Есть приглашение? Откройте ссылку из него.",
     providersFailed: "Не удалось загрузить вход",
   },
@@ -58,7 +59,7 @@ export const ru: Dictionary = {
     loadFailed: "Не удалось загрузить приглашение",
     join: "Присоединяйтесь к {organisation}",
     invites:
-      "{organisation} приглашает вас как сотрудника {employee}. Войдите, чтобы принять приглашение, — ваш аккаунт будет привязан к этому сотруднику.",
+      "{organisation} приглашает вас как {employee}. Войдите, чтобы принять приглашение, — ваш аккаунт будет привязан к этому сотруднику.",
     linkFailed: "Не удалось привязать аккаунт",
     linking: "Привязываем аккаунт…",
     opensSoon: "{organisation} сейчас откроется",

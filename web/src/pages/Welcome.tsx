@@ -212,10 +212,11 @@ export function SignInChoices({ page }: { page: string }) {
       {consentShown() && (
         <p className="text-center text-caption text-text-muted">
           {t.signIn.consent}
-          <br />
+          {t.signIn.consentBreak === "afterIntro" ? <br /> : " "}
           <Link to="/terms" className="text-accent-text">
             {t.signIn.consentTerms}
-          </Link>{" "}
+          </Link>
+          {t.signIn.consentBreak === "afterTerms" ? <br /> : " "}
           {t.signIn.consentAnd}{" "}
           <Link to="/privacy" className="text-accent-text">
             {t.signIn.consentPrivacy}

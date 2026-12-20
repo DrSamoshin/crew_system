@@ -28,6 +28,8 @@ export const en = {
     consentTerms: "Terms of Service",
     consentAnd: "and",
     consentPrivacy: "Privacy Policy",
+    // Where the consent line breaks, as each language's mock-up does: "afterIntro" or "afterTerms".
+    consentBreak: "afterIntro",
     invited: "Got an invitation? Open the link you were sent.",
     providersFailed: "Sign-in could not be loaded",
   },

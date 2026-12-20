@@ -60,9 +60,7 @@ test("an invitation in Russian names the organisation and the employee as entere
   await screen.findByRole("heading", {
     name: "Присоединяйтесь к Northside Coffee",
   });
-  screen.getByText(
-    /^Northside Coffee приглашает вас как сотрудника Anna Petrova\./,
-  );
+  screen.getByText(/^Northside Coffee приглашает вас как Anna Petrova\./);
 });
 
 test("an expired invitation's failure is in Russian", async () => {

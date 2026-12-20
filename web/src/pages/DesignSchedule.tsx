@@ -49,6 +49,7 @@ type WeekDay = components["schemas"]["WeekDay"];
 type WeekEmployee = components["schemas"]["WeekEmployee"];
 type WeekAssignment = components["schemas"]["WeekAssignment"];
 type WeekAbsence = components["schemas"]["WeekAbsence"];
+type WeekEvent = components["schemas"]["WeekEvent"];
 
 /**
  * A `YYYY-MM-DD` day in the interface's locale. Russian as docs/web/languages.md#formats writes
@@ -310,13 +311,25 @@ function ShiftCard({
   );
 }
 
-function AbsenceBox({ absence }: { absence: WeekAbsence }) {
+/**
+ * An absence filling the employee's cells: its kind when the week carries it (a reader with
+ * absences.view, with the schedule's details), "Absent" for anybody else.
+ */
+function AbsenceBox({
+  absence,
+  details = false,
+}: {
+  absence: WeekAbsence;
+  details?: boolean;
+}) {
   const t = useT();
   const locale = useLocale();
   return (
     <div className="flex w-full flex-col rounded-control border border-status-warning-border bg-status-absence-bg px-2 py-1.5">
       <span className="text-body-strong text-status-absence-text">
-        {t.schedule.absent}
+        {details && absence.kind !== undefined
+          ? t.kinds[absence.kind]
+          : t.schedule.absent}
       </span>
       <span className="text-caption text-status-absence-text">
         {fill(t.schedule.shiftsBlocked, {
@@ -353,6 +366,105 @@ function AssignButton({
       {t.schedule.assign}
     </button>
   );
+}
+
+/** The day of a moment on the point's clock. */
+function dayOf(moment: string | number, timezone: string): string {
+  return todayIn(timezone, new Date(moment));
+}
+
+/** The employee's events that meet the day on the point's clock. */
+function eventsOf(
+  data: PointWeek,
+  employeeId: string,
+  day: string,
+  timezone: string,
+): WeekEvent[] {
+  return (data.events ?? []).filter(
+    (e) =>
+      e.employee_id === employeeId &&
+      dayOf(e.starts_at, timezone) <= day &&
+      day <= dayOf(Date.parse(e.ends_at) - 1, timezone),
+  );
+}
+
+/** An event that day, marked in the cell: its name, and its time on the day it starts. */
+function EventMark({
+  event,
+  day,
+  timezone,
+}: {
+  event: WeekEvent;
+  day: string;
+  timezone: string;
+}) {
+  const t = useT();
+  return (
+    <span className="flex items-center gap-1.5 px-1 text-caption text-status-event-text">
+      <span
+        aria-hidden="true"
+        className="h-2 w-2 shrink-0 rounded-full bg-status-event-strong"
+      />
+      {dayOf(event.starts_at, timezone) === day
+        ? fill(t.schedule.eventAt, {
+            name: event.name,
+            time: clock(event.starts_at, timezone),
+          })
+        : event.name}
+    </span>
+  );
+}
+
+/** The minutes from one HH:MM to another; an end at or before the start runs past midnight. */
+function minutesBetween(from: string, to: string): number {
+  const minutes = (v: string) => {
+    const [h = 0, m = 0] = v.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const d = minutes(to) - minutes(from);
+  return d <= 0 ? d + 24 * 60 : d;
+}
+
+/**
+ * The cost a time would have at a rate: "8 h × €8.00 = €64.00", rounded half-up to cents as the
+ * server counts it; nothing without a rate or a time. See docs/web/schedule.md#actions.
+ */
+export function costPreview(
+  from: string,
+  to: string,
+  rate: string | undefined,
+  money: Money,
+  t: Dictionary = en,
+  locale: string = ENGLISH,
+): string | undefined {
+  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (rate === undefined || !hhmm.test(from) || !hhmm.test(to)) {
+    return undefined;
+  }
+  const minutes = minutesBetween(from, to);
+  const cents = Math.round((Math.round(Number(rate) * 100) * minutes) / 60);
+  return fill(t.schedule.costPreview, {
+    hours: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(
+      minutes / 60,
+    ),
+    rate: money(rate),
+    cost: money((cents / 100).toFixed(2)),
+  });
+}
+
+/** A role with its rate when the week carries one: "Barista · €8.00 / h". */
+function roleLabel(
+  role: WeekEmployee["roles"][number],
+  money: Money,
+  t: Dictionary,
+  short = false,
+): string {
+  return role.hourly_rate === undefined
+    ? role.name
+    : fill(short ? t.schedule.rateShort : t.schedule.roleRate, {
+        role: role.name,
+        amount: money(role.hourly_rate),
+      });
 }
 
 /** What a cell holds: the employee's absence, their assignments that day, and Assign. */
@@ -474,6 +586,7 @@ function Assign({
   employee: given,
   day: givenDay,
   choose,
+  details = false,
   onClose,
 }: {
   orgId: string;
@@ -482,12 +595,15 @@ function Assign({
   timezone: string;
   employee?: WeekEmployee;
   day: WeekDay;
+  // With the schedule's details the roles carry their rates and the cost is previewed.
+  details?: boolean;
   // The employees and days to choose from, when the dialog does not start from a cell.
   choose?: { employees: WeekEmployee[]; days: WeekDay[] };
   onClose: () => void;
 }) {
   const t = useT();
   const locale = useLocale();
+  const money = useMoney();
   const changed = useScheduleChange(orgId, pointId);
   const formId = useId();
   const [employeeId, setEmployeeId] = useState(given?.id ?? "");
@@ -553,6 +669,14 @@ function Assign({
     assign.reset();
   };
   const timeError = blocked !== null ? " " : undefined;
+  const preview = costPreview(
+    from,
+    to,
+    employee?.roles.find((r) => r.id === roleId)?.hourly_rate,
+    money,
+    t,
+    locale,
+  );
   // Another employee starts from their only role; another day from its hours.
   const chooseEmployee = (id: string) =>
     edited(() => {
@@ -655,7 +779,7 @@ function Assign({
           <Input
             label={t.schedule.role}
             locked
-            value={only.name}
+            value={details ? roleLabel(only, money, t) : only.name}
             hint={t.schedule.onlyRole}
           />
         ) : (
@@ -676,7 +800,7 @@ function Assign({
               <option value="">{t.schedule.chooseRole}</option>
               {employee.roles.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}
+                  {details ? roleLabel(r, money, t) : r.name}
                 </option>
               ))}
             </select>
@@ -716,6 +840,9 @@ function Assign({
             })}
           </span>
         </div>
+        {details && preview !== undefined && (
+          <p className="text-body text-text-primary tabular-nums">{preview}</p>
+        )}
         {blocked !== null && (
           <Banner tone="error" title={blocked.title}>
             {blocked.text !== undefined && <p>{blocked.text}</p>}
@@ -1004,6 +1131,7 @@ function FutureShift({
   employee,
   assignment: a,
   change,
+  rate,
   onRecord,
   onClose,
 }: {
@@ -1014,6 +1142,8 @@ function FutureShift({
   employee: string;
   assignment: WeekAssignment;
   change: boolean;
+  // The employee's rate of the role, when the week carries it: the new times' cost is previewed.
+  rate?: string;
   // Today's shift, not started yet, can already be recorded.
   onRecord?: () => void;
   onClose: () => void;
@@ -1093,6 +1223,10 @@ function FutureShift({
   const start = clock(a.planned_from, timezone);
   const day = dayLabel(a.date, locale);
   const unchanged = from === start && to === clock(a.planned_to, timezone);
+  const money = useMoney();
+  const preview = change
+    ? costPreview(from, to, rate, money, t, locale)
+    : undefined;
   const timeError = blocked !== null ? " " : undefined;
   return (
     <Modal
@@ -1168,6 +1302,9 @@ function FutureShift({
               />
             </div>
           </form>
+        )}
+        {preview !== undefined && (
+          <p className="text-body text-text-primary tabular-nums">{preview}</p>
         )}
         <p className="text-caption text-text-muted">
           {fill(
@@ -1373,6 +1510,7 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
             timezone={timezone}
             money={money}
             edit={edit}
+            details={details}
             openShift={openShift}
             onAssign={(employee, day) =>
               setOpen({ kind: "assign", employee, day })
@@ -1390,6 +1528,7 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
             timezone={timezone}
             money={money}
             edit={edit}
+            details={details}
             name={name}
             emptyAction={assignFrom(phoneDay)}
             openShift={openShift}
@@ -1431,6 +1570,7 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
           timezone={timezone}
           employee={open.employee}
           day={open.day}
+          details={details}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1444,6 +1584,7 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
             timezone={timezone}
             day={startDay}
             choose={{ employees: data.employees, days: data.days }}
+            details={details}
             onClose={() => setOpen(null)}
           />
         )}
@@ -1456,6 +1597,14 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
           employee={employeeName(open.assignment.employee_id)}
           assignment={open.assignment}
           change={details}
+          rate={
+            details
+              ? data?.employees
+                  .find((e) => e.id === open.assignment.employee_id)
+                  ?.roles.find((r) => r.id === open.assignment.role_id)
+                  ?.hourly_rate
+              : undefined
+          }
           onRecord={
             open.assignment.date <= today
               ? () => setOpen({ kind: "record", assignment: open.assignment })
@@ -1485,6 +1634,7 @@ function WeekGrid({
   timezone,
   money,
   edit,
+  details = false,
   openShift,
   onAssign,
 }: {
@@ -1493,12 +1643,29 @@ function WeekGrid({
   timezone: string;
   money: Money;
   edit: boolean;
+  // With the schedule's details: rates under the names, events marked, an absence one block.
+  details?: boolean;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onAssign: (employee: WeekEmployee, day: WeekDay) => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const totals = data.days.some((d) => d.total !== undefined);
+  // With the details an absence is one block across its days of the week: the cell of its first
+  // day spans them, and the cells it covers are not drawn.
+  const span = (employeeId: string, i: number): number => {
+    const day = data.days[i]?.date ?? "";
+    const { absence } = cellOf(data, employeeId, day);
+    if (!details || absence === undefined) {
+      return 1;
+    }
+    const previous = data.days[i - 1]?.date;
+    if (previous !== undefined && previous >= absence.starts_on) {
+      return 0;
+    }
+    return data.days.filter((d) => d.date >= day && d.date <= absence.ends_on)
+      .length;
+  };
   return (
     <div className="overflow-x-auto rounded-card border border-border-default">
       <table className="w-full min-w-[960px] table-fixed border-collapse text-small">
@@ -1549,21 +1716,59 @@ function WeekGrid({
                   {e.name}
                 </span>
                 <span className="block text-caption text-text-muted">
-                  {e.roles.map((r) => r.name).join(" · ")}
+                  {e.roles
+                    .map((r) =>
+                      details ? roleLabel(r, money, t, true) : r.name,
+                    )
+                    .join(" · ")}
                 </span>
               </th>
-              {data.days.map((d) => {
-                const { absence, assignments } = cellOf(data, e.id, d.date);
+              {data.days.map((d, i) => {
+                const { absence } = cellOf(data, e.id, d.date);
+                const cols = span(e.id, i);
+                if (cols === 0) {
+                  return null;
+                }
+                // A spanning block holds what lies on all its days.
+                const covered = data.days.slice(i, i + cols).map((x) => x.date);
+                const assignments = data.assignments.filter(
+                  (a) => a.employee_id === e.id && covered.includes(a.date),
+                );
+                // Every event on the block's days, once each, with its time on the day it starts.
+                const events = details
+                  ? [
+                      ...new Set(
+                        covered.flatMap((x) =>
+                          eventsOf(data, e.id, x, timezone),
+                        ),
+                      ),
+                    ]
+                  : [];
                 return (
                   <td
                     key={d.date}
+                    colSpan={cols > 1 ? cols : undefined}
                     className={`group border-l border-border-default p-1.5 align-top ${
-                      d.hours === undefined ? "bg-status-closed-bg" : ""
+                      d.hours === undefined && cols === 1
+                        ? "bg-status-closed-bg"
+                        : ""
                     }`}
                   >
                     <div className="flex flex-col gap-1">
+                      {events.map((ev, n) => (
+                        <EventMark
+                          key={`${ev.starts_at}/${n}`}
+                          event={ev}
+                          day={
+                            covered.includes(dayOf(ev.starts_at, timezone))
+                              ? dayOf(ev.starts_at, timezone)
+                              : d.date
+                          }
+                          timezone={timezone}
+                        />
+                      ))}
                       {absence !== undefined && (
-                        <AbsenceBox absence={absence} />
+                        <AbsenceBox absence={absence} details={details} />
                       )}
                       {assignments.map((a) => (
                         <ShiftCard
@@ -1634,6 +1839,7 @@ function DayView({
   edit,
   name,
   emptyAction,
+  details = false,
   openShift,
   onChoose,
   onAssign,
@@ -1645,6 +1851,7 @@ function DayView({
   money: Money;
   edit: boolean;
   name: string;
+  details?: boolean;
   emptyAction?: ReactNode;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onChoose: (day: string) => void;
@@ -1724,7 +1931,18 @@ function DayView({
           return (
             <li key={e.id} className="flex flex-col gap-2">
               <span className="text-body text-text-primary">{e.name}</span>
-              {absence !== undefined && <AbsenceBox absence={absence} />}
+              {details &&
+                eventsOf(data, e.id, d.date, timezone).map((ev, i) => (
+                  <EventMark
+                    key={`${ev.starts_at}/${i}`}
+                    event={ev}
+                    day={d.date}
+                    timezone={timezone}
+                  />
+                ))}
+              {absence !== undefined && (
+                <AbsenceBox absence={absence} details={details} />
+              )}
               {assignments.map((a) => (
                 <ShiftCard
                   key={a.id}

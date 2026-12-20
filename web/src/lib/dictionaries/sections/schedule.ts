@@ -120,6 +120,12 @@ export const scheduleEn = {
     "Choose a start that is still to come, or record what happened",
   // Assigning from a week with no shifts
   chooseEmployee: "Choose an employee",
+  // Rates, events and absence kinds in the week (schedule_details)
+  rateShort: "{role} · {amount}/h",
+  roleRate: "{role} · {amount} / h",
+  costPreview: "{hours} h × {rate} = {cost}",
+  eventAt: "{name} {time}",
+  eventsLabel: "Events",
 };
 
 export const scheduleRu: typeof scheduleEn = {
@@ -233,4 +239,9 @@ export const scheduleRu: typeof scheduleEn = {
   startPastText:
     "Выберите начало, которое ещё впереди, или отметьте, что произошло",
   chooseEmployee: "Выберите сотрудника",
+  rateShort: "{role} · {amount}/ч",
+  roleRate: "{role} · {amount} / ч",
+  costPreview: "{hours} ч × {rate} = {cost}",
+  eventAt: "{name} {time}",
+  eventsLabel: "События",
 };

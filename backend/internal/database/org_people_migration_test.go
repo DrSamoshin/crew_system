@@ -91,6 +91,7 @@ func TestOrgPeopleTablesAsDocumented(t *testing.T) {
 			"id uuid NOT NULL",
 			"role_id uuid NOT NULL",
 			"salary numeric(10,2) NULL",
+			"shift_rate numeric(10,2) NULL",
 			"starts_on date NOT NULL",
 			"updated_at timestamp with time zone NOT NULL",
 		},

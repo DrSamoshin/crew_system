@@ -512,20 +512,17 @@ test("a record's target or who acted sets that filter", async () => {
   const record = await screen.findByRole("listitem", {
     name: "renameEmployee 2026-12-14T10:00:00Z",
   });
-  fireEvent.click(within(record).getByRole("button", { expanded: false }));
   fireEvent.click(
     within(record).getByRole("button", { name: "Only this target’s history" }),
   );
   await waitFor(() => expect(reads(get).at(-1)).toEqual({ target_id: "e1" }));
+  expect(reads(get)).toHaveLength(2);
   expect((screen.getByLabelText("Target id") as HTMLInputElement).value).toBe(
     "e1",
   );
   const again = await screen.findByRole("listitem", {
     name: "renameEmployee 2026-12-14T10:00:00Z",
   });
-  if (within(again).queryByRole("button", { expanded: true }) === null) {
-    fireEvent.click(within(again).getByRole("button", { expanded: false }));
-  }
   fireEvent.click(
     await within(again).findByRole("button", {
       name: "Only Anna Admin’s records",
@@ -537,4 +534,20 @@ test("a record's target or who acted sets that filter", async () => {
       user_id: "u1234567890",
     }),
   );
+  expect(reads(get)).toHaveLength(3);
+});
+
+test("with audit_filters a record still opens to its before and after", async () => {
+  stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [],
+  });
+  renderAt("/platform/audit-log");
+
+  const record = await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  fireEvent.click(within(record).getByRole("button", { expanded: false }));
+  within(record).getByText("display_name");
+  within(record).getByText("Anna K.");
 });

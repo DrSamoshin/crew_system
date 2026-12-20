@@ -1410,65 +1410,100 @@ export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
           const isOpen = open === r.id;
           const org =
             r.org_id === undefined ? "—" : (orgs.get(r.org_id) ?? r.org_id);
+          const when = new Intl.DateTimeFormat(locale, {
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          }).format(new Date(r.occurred_at));
+          // With audit_filters who acted reads as a name.
+          const who =
+            r.user_id === undefined
+              ? ""
+              : (names.get(r.user_id) ?? r.user_id.slice(0, 8));
           return (
             <li
               key={r.id}
               aria-label={`${r.action} ${r.occurred_at}`}
               className="border-b border-border-default last:border-b-0"
             >
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpen(isOpen ? null : r.id)}
-                className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]"
-              >
-                <span className="text-text-secondary">
-                  {new Intl.DateTimeFormat(locale, {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hourCycle: "h23",
-                  }).format(new Date(r.occurred_at))}
-                </span>
-                <span className="truncate text-text-primary" title={r.user_id}>
-                  {r.user_id === undefined
-                    ? t.platform.system
-                    : filters
-                      ? (names.get(r.user_id) ?? r.user_id.slice(0, 8))
+              {filters ? (
+                // With audit_filters who acted and the target set their filter: the history of one
+                // person or one row without copying an id; the rest of the row opens the record.
+                <div className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    className="text-left text-text-secondary"
+                    onClick={() => setOpen(isOpen ? null : r.id)}
+                  >
+                    {when}
+                  </button>
+                  {r.user_id === undefined ? (
+                    <span className="truncate text-text-primary">
+                      {t.platform.system}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={fill(t.platform.onlyThisUser, { name: who })}
+                      title={fill(t.platform.onlyThisUser, { name: who })}
+                      className="truncate text-left text-text-primary hover:text-accent-text hover:underline"
+                      onClick={() => choose("user_id", r.user_id ?? "")}
+                    >
+                      {who}
+                    </button>
+                  )}
+                  <span className="truncate text-text-secondary">{org}</span>
+                  <button
+                    type="button"
+                    className="truncate text-left text-accent-text"
+                    onClick={() => setOpen(isOpen ? null : r.id)}
+                  >
+                    {r.action}
+                  </button>
+                  {r.target_id === undefined ? (
+                    <span className="truncate text-text-primary">
+                      {r.target_type ?? ""}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={t.platform.onlyThisTarget}
+                      title={t.platform.onlyThisTarget}
+                      className="truncate text-left text-text-primary hover:text-accent-text hover:underline"
+                      onClick={() => choose("target_id", r.target_id ?? "")}
+                    >
+                      {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen(isOpen ? null : r.id)}
+                  className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]"
+                >
+                  <span className="text-text-secondary">{when}</span>
+                  <span
+                    className="truncate text-text-primary"
+                    title={r.user_id}
+                  >
+                    {r.user_id === undefined
+                      ? t.platform.system
                       : r.user_id.slice(0, 8)}
-                </span>
-                <span className="truncate text-text-secondary">{org}</span>
-                <span className="truncate text-accent-text">{r.action}</span>
-                <span className="truncate text-text-primary">
-                  {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
-                </span>
-              </button>
+                  </span>
+                  <span className="truncate text-text-secondary">{org}</span>
+                  <span className="truncate text-accent-text">{r.action}</span>
+                  <span className="truncate text-text-primary">
+                    {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
+                  </span>
+                </button>
+              )}
               {isOpen && filters && (
                 <div className="bg-bg-subtle px-4 pb-4">
-                  {/* Who acted and the target set their filter: one person's or one row's history. */}
-                  <div className="mb-2 flex flex-wrap gap-4">
-                    {r.user_id !== undefined && (
-                      <button
-                        type="button"
-                        className="text-caption text-accent-text"
-                        onClick={() => choose("user_id", r.user_id ?? "")}
-                      >
-                        {fill(t.platform.onlyThisUser, {
-                          name: names.get(r.user_id) ?? r.user_id.slice(0, 8),
-                        })}
-                      </button>
-                    )}
-                    {r.target_id !== undefined && (
-                      <button
-                        type="button"
-                        className="text-caption text-accent-text"
-                        onClick={() => choose("target_id", r.target_id ?? "")}
-                      >
-                        {t.platform.onlyThisTarget}
-                      </button>
-                    )}
-                  </div>
                   <RecordDetail record={r} />
                 </div>
               )}
@@ -1543,7 +1578,7 @@ export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && draft.action.trim() !== applied.action) {
                 e.preventDefault();
                 setApplied({ ...applied, action: draft.action.trim() });
               }

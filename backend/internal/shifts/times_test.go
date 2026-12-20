@@ -98,8 +98,19 @@ func TestTimesChangeOnlyUntilThePlannedStart(t *testing.T) {
 	if _, err := changeTimes(t, pool, p1, a, "10:00", "16:00", a.PlannedFrom); !errors.Is(err, ErrStarted) {
 		t.Errorf("at the planned start: error %v, want %v", err, ErrStarted)
 	}
-	if _, err := changeTimes(t, pool, p1, a, "10:00", "16:00", a.PlannedFrom.Add(-time.Minute)); err != nil {
-		t.Errorf("a minute before the start: %v", err)
+	// 07:59 in Vilnius, a minute before the start: a later start moves, one already past does not.
+	before := a.PlannedFrom.Add(-time.Minute)
+	if _, err := changeTimes(t, pool, p1, a, "07:00", "16:00", before); !errors.Is(err, ErrStartPast) {
+		t.Errorf("to a start already past: error %v, want %v", err, ErrStartPast)
+	}
+	if _, err := changeTimes(t, pool, p1, a, "07:59", "16:00", before); !errors.Is(err, ErrStartPast) {
+		t.Errorf("to a start now: error %v, want %v", err, ErrStartPast)
+	}
+	if from, _ := plan(t, pool, a); !from.Equal(a.PlannedFrom) {
+		t.Errorf("a refused move changed the start to %v", from)
+	}
+	if _, err := changeTimes(t, pool, p1, a, "10:00", "16:00", before); err != nil {
+		t.Errorf("a minute before the start, to a later one: %v", err)
 	}
 }
 

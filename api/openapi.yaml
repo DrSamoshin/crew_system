@@ -1800,7 +1800,8 @@ paths:
       summary: Changes a future assignment's planned times
       description: >-
         Needs point.shifts.edit at the point. Moves an assignment that has not
-        started to new times on the same day in one step and one audit record,
+        started to new times on the same day, the new start still in the
+        future, in one step and one audit record,
         never a cancel and a new assignment; the shift's time follows. The new
         times pass every check of a new assignment: the point open that day,
         the employee not absent, the role still valid that day with an hourly
@@ -1854,12 +1855,13 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The assignment has started; the point is closed that day; the
-            employee is absent that day; or the new time meets another
-            assignment of the employee at any point (missed ones counted) or the
-            hours of their salary schedule; the error names which. Codes:
-            `shift_started`, `point_closed_that_day`, `shift_overlap`,
-            `salary_hours`, `employee_absent`
+            The assignment has started; the new start has already passed; the
+            point is closed that day; the employee is absent that day; or the
+            new time meets another assignment of the employee at any point
+            (missed ones counted) or the hours of their salary schedule; the
+            error names which. Codes: `shift_started`, `shift_start_past`,
+            `point_closed_that_day`, `shift_overlap`, `salary_hours`,
+            `employee_absent`
           content:
             application/json:
               schema:
@@ -5086,6 +5088,7 @@ components:
         - salary_hours
         - shift_started
         - shift_not_yet
+        - shift_start_past
         - employee_absent
         - point_name
         - timezone

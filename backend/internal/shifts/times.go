@@ -17,8 +17,13 @@ import (
 // ActionChangeTimes is the operationId of moving an assignment in advance, recorded as its action.
 const ActionChangeTimes = "changeShiftTimes"
 
-// ChangeTimes moves an assignment that has not started to new planned times on the same day, From
-// and To as HH:MM in the point's timezone, an end at or before the start running past midnight. It
+// ErrStartPast is returned when an assignment is moved to a start already past: that would write a
+// plan for time that has begun, where only what happened is recorded.
+var ErrStartPast = errors.New("shifts: the new start has passed; it lies in the future")
+
+// ChangeTimes moves an assignment that has not started to new planned times on the same day, the new
+// start still in the future; From and To as HH:MM in the point's timezone, an end at or before the
+// start running past midnight. It
 // needs point.shifts.edit at the point. One operation and one audit record, never a cancel and a
 // new assignment; the shift's time is recalculated in the same transaction. The new times pass
 // every check of a new assignment, and a refusal leaves the assignment and its shift as they were.
@@ -63,6 +68,9 @@ func ChangeTimes(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		start, end, err := period(day, from, to, loc)
 		if err != nil {
 			return err
+		}
+		if !now.Before(start) {
+			return ErrStartPast
 		}
 		if a.Status != "missed" {
 			if err := absent(ctx, q, a.EmployeeID, day); err != nil {

@@ -102,14 +102,15 @@ func TestShiftsOverHTTP(t *testing.T) {
 	// With it on, the assignment moves; refusals answer the codes of assigning.
 	details := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
 		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().WithScheduleDetails(), web)
-	times := func(body string) *httptest.ResponseRecorder {
+	timesOf := func(id, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPut, "/v1/orgs/"+shiftsOrgID+"/points/"+shiftsPointID+"/assignments/"+
-			a.Id.String()+"/times", strings.NewReader(body))
+			id+"/times", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
 		details.ServeHTTP(rec, r)
 		return rec
 	}
+	times := func(body string) *httptest.ResponseRecorder { return timesOf(a.Id.String(), body) }
 	rec = times(`{"from":"09:00","to":"17:00"}`)
 	var moved api.ShiftAssignment
 	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&moved) != nil || moved.Id != a.Id ||
@@ -123,6 +124,17 @@ func TestShiftsOverHTTP(t *testing.T) {
 	if rec := times(`{"from":"16:00","to":"19:00"}`); rec.Code != http.StatusConflict ||
 		!strings.Contains(rec.Body.String(), `"shift_overlap"`) {
 		t.Errorf("over another assignment: %d %s, want 409 shift_overlap", rec.Code, rec.Body)
+	}
+	// Today, Sunday 13 December at 14:00 in Vilnius: a shift this evening moves only to a start still
+	// to come.
+	rec = do(http.MethodPost, "/shifts/2026-12-13/assignments", `{"employee_id":"`+employee+`","from":"18:00","to":"20:00"}`)
+	var evening api.ShiftAssignment
+	if rec.Code != http.StatusCreated || json.NewDecoder(rec.Body).Decode(&evening) != nil {
+		t.Fatalf("this evening: %d %s", rec.Code, rec.Body)
+	}
+	if rec := timesOf(evening.Id.String(), `{"from":"10:00","to":"20:00"}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"shift_start_past"`) {
+		t.Errorf("to a start already past: %d %s, want 409 shift_start_past", rec.Code, rec.Body)
 	}
 	if rec := times(`{"from":"9:00","to":"17:00"}`); rec.Code != http.StatusBadRequest ||
 		!strings.Contains(rec.Body.String(), `"shift_time"`) {

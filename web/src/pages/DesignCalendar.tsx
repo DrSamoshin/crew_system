@@ -20,13 +20,20 @@ import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
-import { ENGLISH } from "../lib/format";
+import type { Dictionary } from "../lib/dictionaries/en";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { daysOf, leftAfter } from "./AbsenceDialog";
 import { eventOn, leadingDays, monthDays } from "./Calendar";
 import { localInput, moment } from "./EventDialog";
-import { kinds, useMonth } from "./Pay";
+import { ABSENCE_KINDS, useMonth } from "./Pay";
 import { clock } from "./Schedule";
 import { message, refused, usePoints } from "./Staff";
 
@@ -42,31 +49,46 @@ type Kind = Absence["kind"];
 type MyAccess = components["schemas"]["MyAccess"];
 type Employee = components["schemas"]["Employee"];
 
-function format(d: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(ENGLISH, {
+function format(
+  locale: string,
+  d: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  return new Intl.DateTimeFormat(locale, {
     ...options,
     timeZone: "UTC",
   }).format(new Date(`${d}T00:00:00Z`));
 }
 
 /** `Fri 18 Dec`. */
-function dayLabel(d: string): string {
-  return format(d, { weekday: "short", day: "numeric", month: "short" });
+function dayLabel(locale: string, d: string): string {
+  // Russian as docs/web/languages.md#formats writes it: no comma after the weekday.
+  return format(locale, d, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).replace(/^([^\s,]+), /, "$1 ");
 }
 
 /** `24 Dec`. */
-function shortDay(d: string): string {
-  return format(d, { day: "numeric", month: "short" });
+function shortDay(locale: string, d: string): string {
+  return format(locale, d, { day: "numeric", month: "short" });
 }
 
-/** `December 2026`. */
-function monthLabel(month: string): string {
-  return format(`${month}-01`, { month: "long", year: "numeric" });
+/** `December 2026`: the month as named on its own, capitalised, and the year. */
+function monthLabel(locale: string, month: string): string {
+  const name = monthName(locale, month);
+  return `${name.slice(0, 1).toLocaleUpperCase(locale)}${name.slice(1)} ${month.slice(0, 4)}`;
 }
 
 /** `December`. */
-function monthName(month: string): string {
-  return format(`${month}-01`, { month: "long" });
+function monthName(locale: string, month: string): string {
+  return format(locale, `${month}-01`, { month: "long" });
+}
+
+/** A count of days as the language writes numbers: `12.5`, `12,5`. */
+function number(locale: string, n: number): string {
+  return new Intl.NumberFormat(locale).format(n);
 }
 
 function addMonths(month: string, n: number): string {
@@ -81,8 +103,8 @@ function today(): string {
 }
 
 /** A moment's time on the browser's clock: `16:00`. */
-function localTime(m: string): string {
-  return new Date(m).toLocaleTimeString(ENGLISH, {
+function localTime(locale: string, m: string): string {
+  return new Date(m).toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -145,22 +167,32 @@ interface Entry {
   open?: () => void;
 }
 
-function shiftMarks(s: CalendarShift): string[] {
+function shiftMarks(t: Dictionary, s: CalendarShift): string[] {
   if (s.status === "missed") {
-    return ["Did not come"];
+    return [t.calendar.didNotCome];
   }
   const out: string[] = [];
   if (s.late) {
-    out.push(`Late ${clock(s.actual_from ?? s.planned_from, s.timezone)}`);
+    out.push(
+      fill(t.calendar.lateAt, {
+        time: clock(s.actual_from ?? s.planned_from, s.timezone),
+      }),
+    );
   }
   if (s.left_early) {
-    out.push(`Left ${clock(s.actual_to ?? s.planned_to, s.timezone)}`);
+    out.push(
+      fill(t.calendar.leftAt, {
+        time: clock(s.actual_to ?? s.planned_to, s.timezone),
+      }),
+    );
   }
   return out;
 }
 
 /** A day's entries: absences, salary days, shifts and events. */
 function entriesOn(
+  t: Dictionary,
+  locale: string,
   data: EmployeeCalendar,
   date: string,
   money: Money,
@@ -174,8 +206,8 @@ function entriesOn(
         (a): Entry => ({
           key: a.id,
           tone: "absence",
-          title: kinds[a.kind],
-          detail: a.waiting === true ? "Waits for an amount" : "",
+          title: t.kinds[a.kind],
+          detail: a.waiting === true ? t.calendar.waitsForAmount : "",
           ...(a.amount !== undefined &&
             a.waiting !== true && { amount: money(a.amount) }),
           ...(onAbsence !== undefined && { open: () => onAbsence(a) }),
@@ -188,7 +220,10 @@ function entriesOn(
           key: `${s.date}-${s.role_id}`,
           tone: "salary",
           title: s.role_name,
-          detail: `${s.starts_at}–${s.ends_at} · salary`,
+          detail: fill(t.calendar.salaryHours, {
+            from: s.starts_at,
+            to: s.ends_at,
+          }),
         }),
       ),
     ...data.shifts
@@ -200,7 +235,7 @@ function entriesOn(
           title: `${s.role_name} · ${s.point_name}`,
           detail: [
             `${clock(s.planned_from, s.timezone)}–${clock(s.planned_to, s.timezone)}`,
-            ...shiftMarks(s),
+            ...shiftMarks(t, s),
           ].join(" · "),
           ...(s.amount !== undefined && { amount: money(s.amount) }),
         }),
@@ -212,7 +247,7 @@ function entriesOn(
           key: e.id,
           tone: "event",
           title: e.name,
-          detail: `${localTime(e.starts_at)}–${localTime(e.ends_at)}`,
+          detail: `${localTime(locale, e.starts_at)}–${localTime(locale, e.ends_at)}`,
           // The server sends the participants only to whoever may change the event.
           ...(onEvent !== undefined &&
             e.participants !== undefined && { open: () => onEvent(e) }),
@@ -250,7 +285,8 @@ function EntryChip({ entry }: { entry: Entry }) {
 // ---------------------------------------------------------------------------------------------
 // The month
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** The week's days, Monday first in both languages. */
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 export function MonthSwitcher({
   month,
@@ -259,20 +295,24 @@ export function MonthSwitcher({
   month: string;
   setMonth: (m: string) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   return (
     <div className="flex h-10 w-full items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2 md:w-56">
       <button
         type="button"
-        aria-label="Previous month"
+        aria-label={t.calendar.previousMonth}
         className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
         onClick={() => setMonth(addMonths(month, -1))}
       >
         <Icon icon={ChevronLeft} />
       </button>
-      <span className="text-body text-text-primary">{monthLabel(month)}</span>
+      <span className="text-body text-text-primary">
+        {monthLabel(locale, month)}
+      </span>
       <button
         type="button"
-        aria-label="Next month"
+        aria-label={t.calendar.nextMonth}
         className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
         onClick={() => setMonth(addMonths(month, 1))}
       >
@@ -296,6 +336,8 @@ function MonthGrid({
   onAbsence?: (a: Absence) => void;
   onEvent?: (e: CalendarEvent) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const now = today();
   return (
     <div className="overflow-hidden rounded-card border border-border-default">
@@ -305,7 +347,7 @@ function MonthGrid({
             key={w}
             className="border-b border-border-default px-2 py-2 text-caption font-semibold text-text-muted"
           >
-            {w}
+            {t.calendar.weekdays[w]}
           </span>
         ))}
       </div>
@@ -322,7 +364,7 @@ function MonthGrid({
           return (
             <li
               key={date}
-              aria-label={dayLabel(date)}
+              aria-label={dayLabel(locale, date)}
               aria-current={isToday ? "date" : undefined}
               className="flex min-h-28 flex-col gap-1 border-r border-b border-border-default p-1.5"
             >
@@ -335,9 +377,11 @@ function MonthGrid({
               >
                 {Number(date.slice(8))}
               </span>
-              {entriesOn(data, date, money, onAbsence, onEvent).map((e) => (
-                <EntryChip key={e.key} entry={e} />
-              ))}
+              {entriesOn(t, locale, data, date, money, onAbsence, onEvent).map(
+                (e) => (
+                  <EntryChip key={e.key} entry={e} />
+                ),
+              )}
             </li>
           );
         })}
@@ -363,10 +407,13 @@ function MonthAgenda({
   onAbsence?: (a: Absence) => void;
   onEvent?: (e: CalendarEvent) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
   const now = today();
   const days = monthDays(month).map((date) => ({
     date,
-    entries: entriesOn(data, date, money, onAbsence, onEvent),
+    entries: entriesOn(t, locale, data, date, money, onAbsence, onEvent),
   }));
   // The list: an absence once for its range, the other entries by day.
   const first = `${month}-01`;
@@ -375,6 +422,8 @@ function MonthAgenda({
       const from = a.starts_on < first ? first : a.starts_on;
       const n = daysOf(a.starts_on, a.ends_on);
       const entry = entriesOn(
+        t,
+        locale,
         { ...data, salary_days: [], shifts: [], events: [], absences: [a] },
         from,
         money,
@@ -384,12 +433,12 @@ function MonthAgenda({
         key: `${from}-0-${a.id}`,
         label:
           a.starts_on === a.ends_on
-            ? dayLabel(a.starts_on)
-            : `${dayLabel(a.starts_on)} – ${dayLabel(a.ends_on)}`,
+            ? dayLabel(locale, a.starts_on)
+            : `${dayLabel(locale, a.starts_on)} – ${dayLabel(locale, a.ends_on)}`,
         entries: [
           {
             ...entry,
-            detail: [n === 1 ? "1 day" : `${n} days`, entry.detail]
+            detail: [pluralText(language, n, t.calendar.days), entry.detail]
               .filter(Boolean)
               .join(" · "),
           },
@@ -399,7 +448,7 @@ function MonthAgenda({
     ...days
       .map((d) => ({
         key: `${d.date}-1`,
-        label: dayLabel(d.date),
+        label: dayLabel(locale, d.date),
         entries: d.entries.filter((e) => e.tone !== "absence"),
       }))
       .filter((g) => g.entries.length > 0),
@@ -409,7 +458,7 @@ function MonthAgenda({
       <div className="grid grid-cols-7 gap-y-2 text-center">
         {WEEKDAYS.map((w) => (
           <span key={w} className="text-caption text-text-muted">
-            {w.slice(0, 1)}
+            {t.calendar.weekdays[w].slice(0, 1)}
           </span>
         ))}
         {Array.from({ length: leadingDays(month) }, (_, i) => (
@@ -429,8 +478,11 @@ function MonthAgenda({
                 {Number(date.slice(8))}
               </span>
               <span className="flex h-1.5 gap-0.5">
-                {tones.map((t) => (
-                  <span key={t} className={`h-1.5 w-1.5 rounded-full ${t}`} />
+                {tones.map((tone) => (
+                  <span
+                    key={tone}
+                    className={`h-1.5 w-1.5 rounded-full ${tone}`}
+                  />
                 ))}
               </span>
             </span>
@@ -440,15 +492,15 @@ function MonthAgenda({
       <div className="flex gap-4 text-caption text-text-secondary">
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-accent-default" />
-          Shift
+          {t.calendar.shift}
         </span>
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-status-warning-strong" />
-          Absence
+          {t.calendar.absence}
         </span>
         <span className="flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-status-event-strong" />
-          Event
+          {t.calendar.event}
         </span>
       </div>
       <ul className="flex flex-col gap-4 border-t border-border-default pt-4">
@@ -496,7 +548,9 @@ function MonthAgenda({
           </li>
         ))}
         {groups.length === 0 && (
-          <li className="text-body text-text-secondary">Nothing this month.</li>
+          <li className="text-body text-text-secondary">
+            {t.calendar.nothingThisMonth}
+          </li>
         )}
       </ul>
     </div>
@@ -518,11 +572,10 @@ function MonthView({
   onAbsence?: (a: Absence) => void;
   onEvent?: (e: CalendarEvent) => void;
 }) {
+  const t = useT();
   const money = useMoney();
   if (error) {
-    return (
-      <ErrorPanel title="The calendar could not be loaded" onRetry={onRetry} />
-    );
+    return <ErrorPanel title={t.calendar.loadFailed} onRetry={onRetry} />;
   }
   if (data === undefined) {
     return <SkeletonRows rows={5} />;
@@ -571,6 +624,8 @@ function VacationBalance({
   days: number;
   own?: Absence;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const balance = useQuery({
     queryKey: [
       "orgs",
@@ -600,7 +655,7 @@ function VacationBalance({
     // The balance needs absences.view, which adding an absence does not.
     return (
       <p className="text-caption text-text-muted">
-        The vacation balance cannot be read.
+        {t.calendar.balanceUnreadable}
       </p>
     );
   }
@@ -613,18 +668,18 @@ function VacationBalance({
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3">
         <span className="text-caption text-text-secondary">
-          Vacation balance
+          {t.calendar.vacationBalance}
         </span>
         <span className="text-body text-text-primary">
-          By {shortDay(b.on)}: {b.accrued} days accrued, {b.used} used → {left}{" "}
-          left after this vacation
+          {fill(t.calendar.balanceAfter, {
+            date: shortDay(locale, b.on),
+            accrued: number(locale, b.accrued),
+            used: number(locale, b.used),
+            left: number(locale, left),
+          })}
         </span>
       </div>
-      {left < 0 && (
-        <Banner tone="warning">
-          The balance goes negative: this vacation is taken in advance.
-        </Banner>
-      )}
+      {left < 0 && <Banner tone="warning">{t.calendar.balanceNegative}</Banner>}
     </div>
   );
 }
@@ -644,6 +699,7 @@ function DeleteConfirm({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   return (
     <Modal
       kind="confirm"
@@ -651,7 +707,7 @@ function DeleteConfirm({
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.calendar.cancel}</Button>
           <Button variant="danger" disabled={pending} onClick={onConfirm}>
             {action}
           </Button>
@@ -687,6 +743,9 @@ export function DesignAbsenceDialog({
   clears?: boolean;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
   const money = useMoney();
   const formId = useId();
@@ -821,14 +880,16 @@ export function DesignAbsenceDialog({
 
   return (
     <Modal
-      title={absence === undefined ? "Add absence" : kinds[absence.kind]}
+      title={
+        absence === undefined ? t.calendar.addAbsence : t.kinds[absence.kind]
+      }
       context={
         absence === undefined
           ? employeeName
-          : `${employeeName} · ${shortDay(absence.starts_on)}${
+          : `${employeeName} · ${shortDay(locale, absence.starts_on)}${
               absence.starts_on === absence.ends_on
                 ? ""
-                : ` – ${shortDay(absence.ends_on)}`
+                : ` – ${shortDay(locale, absence.ends_on)}`
             }`
       }
       onClose={onClose}
@@ -841,10 +902,10 @@ export function DesignAbsenceDialog({
               disabled={busy}
               onClick={() => setDeleting(true)}
             >
-              Delete absence
+              {t.calendar.deleteAbsence}
             </button>
           )}
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.calendar.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
@@ -859,8 +920,8 @@ export function DesignAbsenceDialog({
             }
           >
             {clearing
-              ? `Clear ${inTheWay.length} ${inTheWay.length === 1 ? "shift" : "shifts"} and save`
-              : "Save"}
+              ? pluralText(language, inTheWay.length, t.calendar.clearAndSave)
+              : t.calendar.save}
           </Button>
         </>
       }
@@ -874,32 +935,32 @@ export function DesignAbsenceDialog({
         }}
       >
         {absence?.waiting === true && (
-          <Banner tone="warning">
-            Waits for an amount — not in payroll until it is set
-          </Banner>
+          <Banner tone="warning">{t.calendar.waitsBanner}</Banner>
         )}
         <div className="flex flex-col gap-1">
-          <span className="text-body-strong text-text-primary">Kind</span>
+          <span className="text-body-strong text-text-primary">
+            {t.calendar.kind}
+          </span>
           <Segmented
-            label="Kind"
+            label={t.calendar.kind}
             value={kind}
-            options={(Object.keys(kinds) as Kind[]).map((k) => ({
+            options={ABSENCE_KINDS.map((k) => ({
               value: k,
-              label: kinds[k],
+              label: t.kinds[k],
             }))}
             onChange={setKind}
           />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <Input
-            label="From"
+            label={t.calendar.from}
             type="date"
             required
             value={first}
             onChange={(e) => setFirst(e.target.value)}
           />
           <Input
-            label="To"
+            label={t.calendar.to}
             type="date"
             required
             min={first}
@@ -919,17 +980,17 @@ export function DesignAbsenceDialog({
         {amountEditable ? (
           <div className="grid items-start gap-4 md:grid-cols-2">
             <Input
-              label="Amount"
+              label={t.calendar.amount}
               inputMode="decimal"
-              placeholder="Waits for an amount"
+              placeholder={t.calendar.waitsForAmount}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
             <p className="text-caption text-text-muted md:pt-7">
               {suggested !== undefined
-                ? `Suggested: ${money(suggested)}. `
+                ? `${fill(t.calendar.suggestedSentence, { amount: money(suggested) })} `
                 : ""}
-              Changes only with payroll edit
+              {t.calendar.changesWithPayrollEdit}
             </p>
           </div>
         ) : (
@@ -937,19 +998,19 @@ export function DesignAbsenceDialog({
             {suggested !== undefined && (
               <div className="flex flex-col gap-0.5">
                 <span className="text-body-strong text-text-primary">
-                  Amount
+                  {t.calendar.amount}
                 </span>
                 <span className="text-body text-text-secondary">
-                  Suggested {money(suggested)}
+                  {fill(t.calendar.suggested, { amount: money(suggested) })}
                   {absence?.amount !== undefined &&
                     unchanged &&
-                    ` · paid ${money(absence.amount)}`}
+                    ` · ${fill(t.calendar.paid, { amount: money(absence.amount) })}`}
                 </span>
               </div>
             )}
             {kind === "sick_leave" && absence === undefined && (
               <p className="text-caption text-text-muted">
-                A sick leave’s amount is set later, with payroll edit
+                {t.calendar.sickLeaveLater}
               </p>
             )}
           </>
@@ -958,7 +1019,7 @@ export function DesignAbsenceDialog({
           <Banner tone="success">
             <span className="flex items-center gap-2">
               <Icon icon={Check} />
-              No shifts in the way
+              {t.calendar.noShiftsInTheWay}
             </span>
           </Banner>
         )}
@@ -966,26 +1027,27 @@ export function DesignAbsenceDialog({
         {!clears && inTheWay.length > 0 && (
           <Banner
             tone="error"
-            title={`${inTheWay.length} ${inTheWay.length === 1 ? "shift" : "shifts"} on these days`}
+            title={pluralText(
+              language,
+              inTheWay.length,
+              t.calendar.shiftsOnTheseDays,
+            )}
           >
             <ul className="list-disc pl-5">
               {inTheWay.map((a) => (
                 <li key={a.id}>
-                  {dayLabel(a.date)} · {a.point_name} ·{" "}
+                  {dayLabel(locale, a.date)} · {a.point_name} ·{" "}
                   {clock(a.planned_from, a.timezone)}–
                   {clock(a.planned_to, a.timezone)}
                 </li>
               ))}
             </ul>
-            <p className="text-caption">
-              Remove them in the schedule, or mark them missed once their day
-              has come, before saving
-            </p>
+            <p className="text-caption">{t.calendar.removeBeforeSaving}</p>
           </Banner>
         )}
         {!(clears && inTheWay.length > 0) && (
           <p className="text-caption text-text-muted">
-            An absence blocks shifts on its days and reduces salary days
+            {t.calendar.absenceBlocks}
           </p>
         )}
         {failed !== undefined && (
@@ -994,9 +1056,9 @@ export function DesignAbsenceDialog({
       </form>
       {deleting && (
         <DeleteConfirm
-          title="Delete this absence?"
-          text="Its days are free again for shifts and salary; the audit log keeps it."
-          action="Delete absence"
+          title={t.calendar.deleteAbsenceTitle}
+          text={t.calendar.deleteAbsenceText}
+          action={t.calendar.deleteAbsence}
           pending={remove.isPending}
           onConfirm={() => remove.mutate()}
           onClose={() => setDeleting(false)}
@@ -1017,13 +1079,18 @@ type InTheWay = components["schemas"]["AbsenceInTheWay"];
 function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
   // The moment the list is shown, read once: render stays pure.
   const [now] = useState(() => Date.now());
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
   return (
     <div className="flex flex-col gap-2">
       <span className="text-body-strong text-text-primary">
-        {shifts.length === 1 ? "1 shift" : `${shifts.length} shifts`} on these
-        days
+        {pluralText(language, shifts.length, t.calendar.shiftsOnTheseDays)}
       </span>
-      <ul aria-label="Shifts on these days" className="flex flex-col gap-2">
+      <ul
+        aria-label={t.calendar.shiftsOnTheseDaysLabel}
+        className="flex flex-col gap-2"
+      >
         {shifts.map((a) => (
           <li
             key={a.id}
@@ -1031,10 +1098,10 @@ function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
           >
             <span className="flex flex-col">
               <span className="text-body-strong text-text-primary">
-                {dayLabel(a.date)}
+                {dayLabel(locale, a.date)}
                 {Date.parse(a.planned_from) <= now &&
                   now < Date.parse(a.planned_to) &&
-                  " · now"}
+                  ` · ${t.calendar.now}`}
               </span>
               <span className="text-small text-text-secondary">
                 {a.point_name} · {clock(a.planned_from, a.timezone)}–
@@ -1043,20 +1110,17 @@ function ClearedShifts({ shifts }: { shifts: InTheWay[] }) {
             </span>
             {a.may_clear !== true ? (
               <span className="text-right text-small text-status-missed-text">
-                Ask who arranges shifts at {a.point_name}
+                {fill(t.calendar.askWhoArranges, { point: a.point_name })}
               </span>
             ) : a.clears === "missed" ? (
-              <Badge tone="danger">Did not come</Badge>
+              <Badge tone="danger">{t.calendar.didNotCome}</Badge>
             ) : a.clears === "removed" ? (
-              <Badge>Removed</Badge>
+              <Badge>{t.calendar.removed}</Badge>
             ) : null}
           </li>
         ))}
       </ul>
-      <p className="text-caption text-text-muted">
-        A shift that has started is kept as “did not come”; a later one is
-        removed. Each change is in the audit log.
-      </p>
+      <p className="text-caption text-text-muted">{t.calendar.clearedHint}</p>
     </div>
   );
 }
@@ -1091,6 +1155,7 @@ function Participants({
   onDone: (people: string[]) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const points = usePoints(orgId, true);
   const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
   const [search, setSearch] = useState("");
@@ -1107,22 +1172,22 @@ function Participants({
       .map((r) =>
         r.level === "org"
           ? r.name
-          : `${r.name} · ${r.points.map((p) => names.get(p) ?? "a point").join(", ")}`,
+          : `${r.name} · ${r.points.map((p) => names.get(p) ?? t.calendar.aPoint).join(", ")}`,
       )
       .join("; ");
   const known = new Set(staff.map((e) => e.id));
   const count = people.filter((p) => known.has(p)).length;
   return (
     <Modal
-      title="Add participants"
+      title={t.calendar.addParticipants}
       onClose={onClose}
       footer={
         <>
           <span className="text-body text-text-secondary md:mr-auto">
-            {count} selected
+            {fill(t.calendar.selected, { count: String(count) })}
           </span>
           <Button variant="primary" onClick={() => onDone(people)}>
-            Done
+            {t.calendar.done}
           </Button>
         </>
       }
@@ -1133,8 +1198,8 @@ function Participants({
             <Icon icon={Search} />
           </span>
           <input
-            aria-label="Search by name"
-            placeholder="Search by name"
+            aria-label={t.calendar.searchByName}
+            placeholder={t.calendar.searchByName}
             className="min-w-0 flex-1 bg-transparent text-body text-text-primary focus:outline-none"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -1143,12 +1208,12 @@ function Participants({
         <div className="flex items-center justify-between gap-3">
           {(points.data ?? []).length > 0 ? (
             <select
-              aria-label="Point"
+              aria-label={t.calendar.point}
               className="h-9 rounded-control border border-border-control bg-bg-canvas px-2 text-body text-text-primary"
               value={pointId}
               onChange={(e) => setPointId(e.target.value)}
             >
-              <option value="">All points</option>
+              <option value="">{t.calendar.allPoints}</option>
               {(points.data ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -1165,7 +1230,7 @@ function Participants({
               setPeople([...new Set([...people, ...shown.map((e) => e.id)])])
             }
           >
-            Select everyone shown
+            {t.calendar.selectEveryoneShown}
           </button>
         </div>
         <ul className="flex flex-col">
@@ -1217,6 +1282,8 @@ export function DesignEventDialog({
   event?: CalendarEvent;
   onClose: () => void;
 }) {
+  const t = useT();
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
   const formId = useId();
   const staff = useStaff(orgId);
@@ -1286,7 +1353,7 @@ export function DesignEventDialog({
 
   return (
     <Modal
-      title={event === undefined ? "Add event" : event.name}
+      title={event === undefined ? t.calendar.addEvent : event.name}
       onClose={onClose}
       footer={
         <>
@@ -1297,10 +1364,10 @@ export function DesignEventDialog({
               disabled={busy}
               onClick={() => setDeleting(true)}
             >
-              Delete event
+              {t.calendar.deleteEvent}
             </button>
           )}
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.calendar.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
@@ -1313,7 +1380,7 @@ export function DesignEventDialog({
               people.length === 0
             }
           >
-            Save
+            {t.calendar.save}
           </Button>
         </>
       }
@@ -1327,7 +1394,7 @@ export function DesignEventDialog({
         }}
       >
         <Input
-          label="Name"
+          label={t.calendar.name}
           maxLength={200}
           required
           value={name}
@@ -1335,14 +1402,14 @@ export function DesignEventDialog({
         />
         <div className="grid gap-4 md:grid-cols-2">
           <Input
-            label="Starts"
+            label={t.calendar.starts}
             type="datetime-local"
             required
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           />
           <Input
-            label="Ends"
+            label={t.calendar.ends}
             type="datetime-local"
             required
             min={from}
@@ -1351,15 +1418,18 @@ export function DesignEventDialog({
           />
         </div>
         <Input
-          label="Address"
+          label={t.calendar.address}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
         />
         <div className="flex flex-col gap-2">
           <span className="text-body-strong text-text-primary">
-            Participants
+            {t.calendar.participants}
           </span>
-          <ul aria-label="Participants" className="flex flex-wrap gap-2">
+          <ul
+            aria-label={t.calendar.participants}
+            className="flex flex-wrap gap-2"
+          >
             {people
               .filter((p) => byId.has(p))
               .map((p) => (
@@ -1370,7 +1440,9 @@ export function DesignEventDialog({
                   {byId.get(p)}
                   <button
                     type="button"
-                    aria-label={`Remove ${byId.get(p) ?? ""}`}
+                    aria-label={fill(t.calendar.removeParticipant, {
+                      name: byId.get(p) ?? "",
+                    })}
                     className="rounded-full p-1 text-text-secondary hover:bg-border-default"
                     onClick={() => setPeople(people.filter((x) => x !== p))}
                   >
@@ -1386,21 +1458,17 @@ export function DesignEventDialog({
                 onClick={() => setChoosing(true)}
               >
                 <Icon icon={Plus} />
-                Add
+                {t.calendar.add}
               </button>
             </li>
           </ul>
           {hidden > 0 && (
             <span className="text-caption text-text-muted">
-              and {hidden} {hidden === 1 ? "participant" : "participants"} you
-              cannot see — they stay on the event
+              {pluralText(language, hidden, t.calendar.hiddenParticipants)}
             </span>
           )}
         </div>
-        <p className="text-caption text-text-muted">
-          Shown in every participant’s calendar. An event blocks nothing and
-          carries no money
-        </p>
+        <p className="text-caption text-text-muted">{t.calendar.eventHint}</p>
         {failed !== undefined && (
           <Banner tone="error">{message(failed.error)}</Banner>
         )}
@@ -1419,9 +1487,9 @@ export function DesignEventDialog({
       )}
       {deleting && (
         <DeleteConfirm
-          title="Delete this event?"
-          text="It disappears from every participant’s calendar; the audit log keeps it."
-          action="Delete event"
+          title={t.calendar.deleteEventTitle}
+          text={t.calendar.deleteEventText}
+          action={t.calendar.deleteEvent}
           pending={remove.isPending}
           onConfirm={() => remove.mutate()}
           onClose={() => setDeleting(false)}
@@ -1449,6 +1517,8 @@ export function DesignEmployeeCalendar({
   // The absence_clears_shifts feature.
   clears?: boolean;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const access = useAccess(orgId);
@@ -1491,7 +1561,7 @@ export function DesignEmployeeCalendar({
     actions.push(
       <Button key="absence" onClick={() => setAbsence(null)}>
         <Icon icon={Plus} />
-        Absence
+        {t.calendar.absence}
       </Button>,
     );
   }
@@ -1499,7 +1569,7 @@ export function DesignEmployeeCalendar({
     actions.push(
       <Button key="event" onClick={() => setEvent(null)}>
         <Icon icon={Plus} />
-        Event
+        {t.calendar.event}
       </Button>,
     );
   }
@@ -1512,10 +1582,10 @@ export function DesignEmployeeCalendar({
           className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
         >
           <Icon icon={ChevronLeft} />
-          {name !== "" ? name : "Employee"}
+          {name !== "" ? name : t.calendar.employee}
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-h1 text-text-primary">Calendar</h1>
+          <h1 className="text-h1 text-text-primary">{t.calendar.calendar}</h1>
           <div className="flex flex-wrap items-center gap-3 max-md:w-full">
             <MonthSwitcher month={month} setMonth={setMonth} />
             {actions.length > 0 && (
@@ -1526,8 +1596,12 @@ export function DesignEmployeeCalendar({
         <div className="flex flex-wrap items-center justify-between gap-2">
           {b !== undefined ? (
             <p className="text-small text-text-secondary">
-              Vacation · {b.accrued} days accrued · {b.used} used · {b.balance}{" "}
-              left
+              {t.calendar.vacation} ·{" "}
+              {fill(t.calendar.balanceLine, {
+                accrued: number(locale, b.accrued),
+                used: number(locale, b.used),
+                balance: number(locale, b.balance),
+              })}
             </p>
           ) : (
             <span />
@@ -1537,7 +1611,9 @@ export function DesignEmployeeCalendar({
               to={`/orgs/${orgId}/staff/${employeeId}/payroll?month=${month}`}
               className="inline-flex items-center gap-1 text-small text-accent-text"
             >
-              {monthName(month)} calculation
+              {fill(t.calendar.monthCalculation, {
+                month: monthName(locale, month),
+              })}
               <Icon icon={ChevronRight} />
             </Link>
           )}
@@ -1578,6 +1654,7 @@ export function DesignEmployeeCalendar({
 
 /** Mine's two views, My calendar and My pay, as a segmented switch. */
 export function MineTabs() {
+  const t = useT();
   const { orgId = "" } = useParams();
   // A segmented switch on a phone; tabs under the title from 768 px.
   const tab = ({ isActive }: { isActive: boolean }) =>
@@ -1588,14 +1665,14 @@ export function MineTabs() {
     }`;
   return (
     <nav
-      aria-label="Mine"
+      aria-label={t.menu.mine}
       className="flex rounded-small-card border border-border-default bg-bg-muted p-0.5 md:gap-6 md:rounded-none md:border-0 md:border-b md:bg-transparent md:p-0"
     >
       <NavLink className={tab} to={`/orgs/${orgId}/me/calendar`}>
-        My calendar
+        {t.calendar.myCalendar}
       </NavLink>
       <NavLink className={tab} to={`/orgs/${orgId}/me/payroll`}>
-        My pay
+        {t.calendar.myPay}
       </NavLink>
     </nav>
   );
@@ -1609,10 +1686,13 @@ export function MineHeader({
   month: string;
   setMonth: (m: string) => void;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
       <div className="flex flex-col gap-3 md:flex-1">
-        <h1 className="text-h1 text-text-primary max-md:sr-only">Mine</h1>
+        <h1 className="text-h1 text-text-primary max-md:sr-only">
+          {t.menu.mine}
+        </h1>
         <MineTabs />
       </div>
       <MonthSwitcher month={month} setMonth={setMonth} />
@@ -1625,6 +1705,8 @@ export function MineHeader({
  * today, so an employee plans their own vacation by it. A balance the server refuses is left out.
  */
 function MyBalance({ orgId }: { orgId: string }) {
+  const t = useT();
+  const locale = useLocale();
   const balance = useQuery({
     queryKey: ["orgs", orgId, "me", "vacation-balance"],
     retry: false,
@@ -1643,14 +1725,19 @@ function MyBalance({ orgId }: { orgId: string }) {
   return (
     // A card on a phone; one line under the tabs from 768 px, as on the employee's calendar.
     <div
-      aria-label="Vacation"
+      aria-label={t.calendar.vacation}
       className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3 md:flex-row md:gap-1 md:border-0 md:bg-transparent md:p-0"
     >
       <span className="text-caption text-text-muted md:text-small md:text-text-secondary">
-        Vacation<span className="max-md:hidden"> ·</span>
+        {t.calendar.vacation}
+        <span className="max-md:hidden"> ·</span>
       </span>
       <span className="text-body text-text-primary tabular-nums md:text-small md:text-text-secondary">
-        {b.accrued} days accrued · {b.used} used · {b.balance} left
+        {fill(t.calendar.balanceLine, {
+          accrued: number(locale, b.accrued),
+          used: number(locale, b.used),
+          balance: number(locale, b.balance),
+        })}
       </span>
     </div>
   );

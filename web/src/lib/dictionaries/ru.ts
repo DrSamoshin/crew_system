@@ -1,4 +1,7 @@
 import type { Dictionary } from "./en";
+import { calendarRu } from "./sections/calendar";
+import { payrollRu } from "./sections/payroll";
+import { scheduleRu } from "./sections/schedule";
 import { pointsRu } from "./sections/points";
 import { rolesRu } from "./sections/roles";
 import { staffRu } from "./sections/staff";
@@ -118,6 +121,16 @@ export const ru: Dictionary = {
   signInFailed: {
     expiredTitle: "Время входа истекло",
     expiredBody: "Прошло больше 10 минут. Попробуйте ещё раз.",
+  },
+  // The kinds of absence (docs/web/languages.md#glossary).
+  kinds: {
+    paid_vacation: "Оплачиваемый отпуск",
+    unpaid_vacation: "Отпуск без оплаты",
+    sick_leave: "Больничный",
+  },
+  absencePay: {
+    waiting: "ждёт суммы",
+    differs: "Рассчитано {calculated}, установлено {set}.",
   },
   menu: {
     mine: "Моё",
@@ -309,4 +322,7 @@ export const ru: Dictionary = {
   points: pointsRu,
   roles: rolesRu,
   staff: staffRu,
+  schedule: scheduleRu,
+  calendar: calendarRu,
+  payroll: payrollRu,
 };

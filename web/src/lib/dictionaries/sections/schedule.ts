@@ -1,0 +1,218 @@
+// The schedule screens' texts (task #359): English first, Russian typed as the English, so a key
+// missing in either fails the type check. Terms follow docs/web/languages.md#glossary.
+
+export const scheduleEn = {
+  // Choosing a point
+  choosePoint: "Choose a point",
+  pointsLoadFailed: "The points could not be loaded",
+  noScheduleTitle: "No schedule to show",
+  noScheduleHelp:
+    "You hold shifts at no point. A role with shifts at a point opens its schedule.",
+  pointsNote:
+    "Points where you hold shifts. With one point the schedule opens straight away",
+  todayHours: "Today {hours}",
+  closedToday: "Closed today",
+  // The week
+  subtitle: "Times on the point’s clock · {timezone}",
+  scheduleLoadFailed: "The schedule could not be loaded",
+  weekLoadFailed: "The week could not be loaded",
+  point: "Point",
+  previousWeek: "Previous week",
+  nextWeek: "Next week",
+  thisWeek: "This week",
+  nobodyTitle: "Nobody can work here this week",
+  nobodyHelp:
+    "Give a role with an hourly rate at this point on an employee’s card.",
+  noShiftsWeek: "No shifts this week yet",
+  noShiftsDay: "No shifts this day yet",
+  noShiftsHelp:
+    "Assign people who can work at {name}. Times come from the point’s hours.",
+  closedDayNote:
+    "A closed day can still be assigned — hours only suggest a time.",
+  employee: "Employee",
+  dayTotal: "Day total",
+  day: "Day",
+  today: "Today",
+  hours: "Hours {hours}",
+  hoursClosed: "Hours Closed",
+  shift: "Shift {hours}",
+  noShift: "No shift",
+  // Cards and cells
+  markLate: "Late {time}",
+  markLeft: "Left {time}",
+  markChanged: "Changed {hours}",
+  didNotCome: "Did not come",
+  shiftLabel: "{employee} on {day}, {role} {time}",
+  absent: "Absent",
+  shiftsBlocked: "{dates} · shifts blocked",
+  assign: "Assign",
+  assignLabel: "Assign {name} on {day}",
+  // Refusals of an assignment
+  overlapTitle: "They already work then",
+  overlapText:
+    "Overlaps their shift {hours} at {point} on {day}. Change the time or that shift",
+  salaryTitle: "It meets their salary hours",
+  salaryText: "Overlaps their salary hours {hours} as {role}. Change the time",
+  absentTitle: "They are absent that day",
+  absentText:
+    "An absence blocks the day. Change the absence in their calendar or choose another day",
+  closedTitle: "The point is closed that day",
+  closedText: "A closed point takes no shifts from its closing date",
+  timeTitle: "The time is missing",
+  timeText: "The point has no hours that weekday, so give a start and an end",
+  roleTitle: "No role to work with that day",
+  roleText:
+    "They hold no role with an hourly rate at this point valid that day",
+  // Assigning
+  assignTitle: "Assign a shift",
+  cancel: "Cancel",
+  save: "Save",
+  role: "Role",
+  onlyRole: "Their only role with an hourly rate at this point",
+  chooseRole: "Choose a role",
+  rolesHint: "Only their roles with an hourly rate at this point",
+  from: "From",
+  to: "To",
+  // The weekday a hint names, with its preposition: "on Monday", "во вторник".
+  weekdaysOn: {
+    monday: "on Monday",
+    tuesday: "on Tuesday",
+    wednesday: "on Wednesday",
+    thursday: "on Thursday",
+    friday: "on Friday",
+    saturday: "on Saturday",
+    sunday: "on Sunday",
+  },
+  hintClosed: "The point is closed {weekday} — hours only suggest a time",
+  hintHours: "From the point’s hours {weekday}",
+  hintMidnight:
+    "{hint} · {timezone}. An end at or before the start runs past midnight",
+  // Recording what happened
+  planned: "planned {hours}",
+  whatHappened: "What happened",
+  asPlanned: "As planned",
+  lateOrLeftEarly: "Came late or left early",
+  lateCameAt: "Late — came at",
+  cameAt: "Came at",
+  leftEarlyAt: "Left early — left at",
+  leftAt: "Left at",
+  byAgreement: "Time changed by agreement",
+  byAgreementHelp:
+    "Started later or ended earlier at the manager’s request — no fault",
+  startedNote:
+    "A started shift cannot be removed — only what happened is recorded",
+  // Removing a shift
+  shiftStarted:
+    "The shift has started: it can no longer be removed, only what happened recorded.",
+  removeShift: "Remove shift",
+  possibleUntil:
+    "Possible until {time} on {day}, when the shift starts. The audit log keeps it",
+  recordedFromDay:
+    "Late, left early and did not come are recorded from the day of the shift",
+  recordWhatHappened: "Record what happened",
+};
+
+export const scheduleRu: typeof scheduleEn = {
+  choosePoint: "Выберите точку",
+  pointsLoadFailed: "Не удалось загрузить точки",
+  noScheduleTitle: "Нет расписания",
+  noScheduleHelp:
+    "У вас нет смен ни на одной точке. Расписание точки открывает роль со сменами на ней.",
+  pointsNote:
+    "Точки, где у вас есть смены. Если точка одна, расписание открывается сразу",
+  todayHours: "Сегодня {hours}",
+  closedToday: "Сегодня закрыта",
+  subtitle: "Время по часовому поясу точки · {timezone}",
+  scheduleLoadFailed: "Не удалось загрузить расписание",
+  weekLoadFailed: "Не удалось загрузить неделю",
+  point: "Точка",
+  previousWeek: "Предыдущая неделя",
+  nextWeek: "Следующая неделя",
+  thisWeek: "Текущая неделя",
+  nobodyTitle: "На этой неделе здесь некому работать",
+  nobodyHelp:
+    "Назначьте сотруднику роль с почасовой ставкой на этой точке в его карточке.",
+  noShiftsWeek: "На этой неделе смен пока нет",
+  noShiftsDay: "В этот день смен пока нет",
+  noShiftsHelp:
+    "Назначьте смены тем, кто может работать на точке {name}. Время берётся из часов работы точки.",
+  closedDayNote:
+    "На закрытый день тоже можно назначить смену — часы работы лишь подсказывают время.",
+  employee: "Сотрудник",
+  dayTotal: "Итого за день",
+  day: "День",
+  today: "Сегодня",
+  hours: "Часы {hours}",
+  hoursClosed: "Закрыта",
+  shift: "Смена {hours}",
+  noShift: "Нет смены",
+  markLate: "Опоздал: {time}",
+  markLeft: "Ушёл раньше: {time}",
+  markChanged: "Изменено: {hours}",
+  didNotCome: "Не вышел",
+  shiftLabel: "{employee}, {day}, {role} {time}",
+  absent: "Отсутствует",
+  shiftsBlocked: "{dates} · смены недоступны",
+  assign: "Назначить смену",
+  assignLabel: "Назначить смену: {name}, {day}",
+  overlapTitle: "В это время сотрудник уже работает",
+  overlapText:
+    "Пересекается с его сменой {hours} на точке {point}, {day}. Измените время или ту смену",
+  salaryTitle: "Пересекается с часами оклада",
+  salaryText:
+    "Пересекается с его часами оклада {hours} в роли {role}. Измените время",
+  absentTitle: "В этот день сотрудник отсутствует",
+  absentText:
+    "День закрыт отсутствием. Измените отсутствие в календаре сотрудника или выберите другой день",
+  closedTitle: "В этот день точка закрыта",
+  closedText: "С даты закрытия точка не принимает смен",
+  timeTitle: "Не указано время",
+  timeText:
+    "В этот день недели у точки нет часов работы — укажите начало и конец",
+  roleTitle: "В этот день нет роли для работы",
+  roleText:
+    "У сотрудника нет роли с почасовой ставкой на этой точке, действующей в этот день",
+  assignTitle: "Назначить смену",
+  cancel: "Отмена",
+  save: "Сохранить",
+  role: "Роль",
+  onlyRole: "Единственная роль сотрудника с почасовой ставкой на этой точке",
+  chooseRole: "Выберите роль",
+  rolesHint: "Только роли сотрудника с почасовой ставкой на этой точке",
+  from: "С",
+  to: "До",
+  weekdaysOn: {
+    monday: "в понедельник",
+    tuesday: "во вторник",
+    wednesday: "в среду",
+    thursday: "в четверг",
+    friday: "в пятницу",
+    saturday: "в субботу",
+    sunday: "в воскресенье",
+  },
+  hintClosed: "Точка закрыта {weekday} — часы работы лишь подсказывают время",
+  hintHours: "По часам работы точки {weekday}",
+  hintMidnight:
+    "{hint} · {timezone}. Если конец не позже начала, смена переходит через полночь",
+  planned: "по плану {hours}",
+  whatHappened: "Что произошло",
+  asPlanned: "По плану",
+  lateOrLeftEarly: "Опоздал или ушёл раньше",
+  lateCameAt: "Опоздал — пришёл в",
+  cameAt: "Пришёл в",
+  leftEarlyAt: "Ушёл раньше — ушёл в",
+  leftAt: "Ушёл в",
+  byAgreement: "Время изменено по договорённости",
+  byAgreementHelp:
+    "Начал позже или закончил раньше по просьбе менеджера — без нарушения",
+  startedNote:
+    "Начавшуюся смену нельзя удалить — можно только отметить, что произошло",
+  shiftStarted:
+    "Смена уже началась: её нельзя удалить, можно только отметить, что произошло.",
+  removeShift: "Удалить смену",
+  possibleUntil:
+    "Удалить можно до {time} {day}, когда начнётся смена. Журнал действий сохранит запись",
+  recordedFromDay:
+    "Опоздание, ранний уход и невыход отмечаются начиная со дня смены",
+  recordWhatHappened: "Отметить, что произошло",
+};

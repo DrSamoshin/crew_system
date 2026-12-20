@@ -40,12 +40,14 @@ func TestWhoActedAnswers404WhileAuditFiltersIsOff(t *testing.T) {
 		New(pinger{}, "abc"),
 		New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithPlatformAdmin(),
 	} {
-		r := httptest.NewRequest(http.MethodGet, "/v1/platform/audit-actors", nil)
-		r.Header.Set("Authorization", "Bearer "+bearer)
-		rec := httptest.NewRecorder()
-		Handler(s, web).ServeHTTP(rec, r)
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("GET /v1/platform/audit-actors = %d, want 404", rec.Code)
+		for _, path := range []string{"/v1/platform/audit-actors", "/v1/platform/audit-actions"} {
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r.Header.Set("Authorization", "Bearer "+bearer)
+			rec := httptest.NewRecorder()
+			Handler(s, web).ServeHTTP(rec, r)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("GET %s = %d, want 404", path, rec.Code)
+			}
 		}
 	}
 }
@@ -164,5 +166,51 @@ func TestWhoActedOverHTTP(t *testing.T) {
 	list = nil
 	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&list) != nil || len(list) != 0 {
 		t.Errorf("who acted in an organisation with no records: %d %+v", rec.Code, list)
+	}
+}
+
+func TestTheActionsOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES
+			('` + adminUserID + `', 'Admin', now(), now()), ('` + otherUserID + `', 'Other', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO audit_records (id, occurred_at, user_id, action, payload) VALUES
+			(gen_random_uuid(), now(), '` + adminUserID + `', 'removeAdministrator', '{}'),
+			(gen_random_uuid(), now(), '` + adminUserID + `', 'appointAdministrator', '{}'),
+			(gen_random_uuid(), now(), '` + adminUserID + `', 'appointAdministrator', '{}')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	admin, _ := signer.Issue(adminUserID, time.Now())
+	other, _ := signer.Issue(otherUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithPlatformAdmin().
+		WithAuditFilters(), web)
+	get := func(target, bearer string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := get("/v1/platform/audit-actions", other); rec.Code != http.StatusNotFound {
+		t.Errorf("without platform.audit.view: %d, want 404", rec.Code)
+	}
+	rec := get("/v1/platform/audit-actions", admin)
+	var list []string
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&list) != nil || len(list) != 2 ||
+		list[0] != "appointAdministrator" || list[1] != "removeAdministrator" {
+		t.Errorf("actions: %d %v, want appointAdministrator and removeAdministrator", rec.Code, list)
+	}
+	rec = get("/v1/platform/audit-actions?org_id=00000000-0000-0000-0000-000000000099", admin)
+	list = nil
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&list) != nil || list == nil || len(list) != 0 {
+		t.Errorf("actions in an organisation with no records: %d %v, want []", rec.Code, list)
 	}
 }

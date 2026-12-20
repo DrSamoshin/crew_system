@@ -45,6 +45,10 @@ table but organisations and users, and a new detail needs no migration.
 when one is chosen, by name — the platform screen's filter chooses from it rather than from every user.
 See [platform](../../web/platform.md#audit-log). Decided 2026-12-20.
 
+**The actions are read as a list too**: the actions with records in the log, within an organisation
+when one is chosen — the action filter chooses from it, so it holds every action recorded and only
+those. Decided 2026-12-20.
+
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |

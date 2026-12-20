@@ -102,9 +102,9 @@ func (s *Server) ListAuditRecords(w http.ResponseWriter, r *http.Request, params
 	writeJSON(w, http.StatusOK, out)
 }
 
-// WithAuditFilters turns on the audit_filters feature: the list of who acted in the log. Without
-// it that endpoint answers 404. It needs the administrators endpoints (WithPlatformAdmin). See
-// docs/web/platform.md#audit-log.
+// WithAuditFilters turns on the audit_filters feature: the lists of who acted and of the actions in
+// the log. Without it those endpoints answer 404. It needs the administrators endpoints
+// (WithPlatformAdmin). See docs/web/platform.md#audit-log.
 func (s *Server) WithAuditFilters() *Server {
 	s.auditFilters = true
 	return s
@@ -130,4 +130,23 @@ func (s *Server) ListAuditActors(w http.ResponseWriter, r *http.Request, params 
 		out = append(out, api.AuditActor{Id: a.ID.Bytes, Name: a.Name})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// ListAuditActions lists the actions in the log, within the organisation when one is given, each
+// once, in alphabetical order.
+func (s *Server) ListAuditActions(w http.ResponseWriter, r *http.Request, params api.ListAuditActionsParams) {
+	if !s.auditFilters {
+		notFound(w, r)
+		return
+	}
+	subject := s.adminSubject(w, r)
+	if subject == nil {
+		return
+	}
+	list, err := platform.ListAuditActions(r.Context(), s.orgs.Pool, subject, optionalUUID(params.OrgId))
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }

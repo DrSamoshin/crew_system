@@ -25,8 +25,10 @@ func (s *Server) WithShifts() *Server {
 }
 
 // WithScheduleDetails turns on the schedule_details feature in the shifts endpoints: changing a
-// future shift's times. Without it that endpoint answers 404. It needs the shifts endpoints
-// (WithShifts). See docs/operations/staff/shifts.md#shift_assignments.
+// future shift's times, and the week carrying the events, the absences' kinds and the hourly rates.
+// Without it changing times answers 404 and the week is as before. It needs the shifts endpoints
+// (WithShifts). See docs/operations/staff/shifts.md#shift_assignments and
+// docs/web/schedule.md#a-week-as-a-grid.
 func (s *Server) WithScheduleDetails() *Server {
 	s.scheduleDetails = true
 	return s
@@ -176,7 +178,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		return
 	}
 	week, err := shifts.GetWeek(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		params.Week.Time)
+		params.Week.Time, s.scheduleDetails)
 	if err != nil {
 		shiftFailed(w, r, err)
 		return
@@ -196,8 +198,23 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		if !s.absences {
 			break
 		}
-		out.Absences = append(out.Absences, api.WeekAbsence{EmployeeId: a.EmployeeID.Bytes,
-			StartsOn: openapi_types.Date{Time: a.StartsOn}, EndsOn: openapi_types.Date{Time: a.EndsOn}})
+		x := api.WeekAbsence{EmployeeId: a.EmployeeID.Bytes,
+			StartsOn: openapi_types.Date{Time: a.StartsOn}, EndsOn: openapi_types.Date{Time: a.EndsOn}}
+		if a.Kind != "" {
+			kind := api.WeekAbsenceKind(a.Kind)
+			x.Kind = &kind
+		}
+		out.Absences = append(out.Absences, x)
+	}
+	// Events come only with the schedule's details (the schedule_details feature), and while the
+	// calendar feature, whose events they are, is on.
+	if week.Events != nil && s.calendar {
+		events := make([]api.WeekEvent, 0, len(week.Events))
+		for _, e := range week.Events {
+			events = append(events, api.WeekEvent{EmployeeId: e.EmployeeID.Bytes, Name: e.Name, StartsAt: e.StartsAt,
+				EndsAt: e.EndsAt})
+		}
+		out.Events = &events
 	}
 	for _, d := range week.Days {
 		day := api.WeekDay{Date: openapi_types.Date{Time: d.Date}, Total: money(d.Total)}
@@ -212,7 +229,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 	for _, e := range week.Employees {
 		x := api.WeekEmployee{Id: e.ID.Bytes, Name: e.Name, Roles: make([]api.WeekRole, 0, len(e.Roles))}
 		for _, role := range e.Roles {
-			x.Roles = append(x.Roles, api.WeekRole{Id: role.ID.Bytes, Name: role.Name})
+			x.Roles = append(x.Roles, api.WeekRole{Id: role.ID.Bytes, Name: role.Name, HourlyRate: money(role.HourlyRate)})
 		}
 		out.Employees = append(out.Employees, x)
 	}

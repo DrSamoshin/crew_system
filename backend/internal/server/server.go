@@ -64,7 +64,7 @@ type Server struct {
 	// point (the point_close_names_employee feature).
 	pointCloseNamesEmployee bool
 	// scheduleDetails turns on the schedule's details (the schedule_details feature): changing a
-	// future shift's times.
+	// future shift's times, and the week's events, absence kinds and hourly rates.
 	scheduleDetails bool
 }
 

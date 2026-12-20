@@ -4440,6 +4440,14 @@ components:
             the employee's cells on its days
           items:
             $ref: "#/components/schemas/WeekAbsence"
+        events:
+          type: array
+          description: >-
+            The events of the grid's employees that meet the week on the point's
+            clock, one per employee taking part, by start. Absent while the
+            schedule's details are not released
+          items:
+            $ref: "#/components/schemas/WeekEvent"
     SchedulePoint:
       type: object
       description: A point whose schedule the user may see, and nothing else of it
@@ -4456,7 +4464,9 @@ components:
           $ref: "#/components/schemas/WeekHours"
     WeekAbsence:
       type: object
-      description: An absence's days only, with no kind and no amount
+      description: >-
+        An absence's days, with no amount; its kind only for a reader with
+        org.absences.view
       required: [employee_id, starts_on, ends_on]
       properties:
         employee_id:
@@ -4469,6 +4479,26 @@ components:
           type: string
           format: date
           description: Inclusive
+        kind:
+          type: string
+          enum: [paid_vacation, unpaid_vacation, sick_leave]
+          description: Only for a reader with org.absences.view
+    WeekEvent:
+      type: object
+      description: An event an employee of the grid takes part in, its name and time only
+      required: [employee_id, name, starts_at, ends_at]
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
     WeekDay:
       type: object
       required: [date]
@@ -4519,6 +4549,13 @@ components:
           format: uuid
         name:
           type: string
+        hourly_rate:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >-
+            The employee's hourly rate of the role in force, the latest of the
+            week when it changes during it; only for a reader with payroll.view
+            at the point
     WeekAssignment:
       type: object
       required:

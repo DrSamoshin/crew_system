@@ -101,7 +101,7 @@ func TestShiftsOverHTTP(t *testing.T) {
 	}
 	// With it on, the assignment moves; refusals answer the codes of assigning.
 	details := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
-		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().WithScheduleDetails(), web)
+		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().WithCalendar().WithScheduleDetails(), web)
 	timesOf := func(id, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPut, "/v1/orgs/"+shiftsOrgID+"/points/"+shiftsPointID+"/assignments/"+
 			id+"/times", strings.NewReader(body))
@@ -164,11 +164,19 @@ func TestShiftsOverHTTP(t *testing.T) {
 	rec = do(http.MethodGet, "/schedule?week=2026-12-14", "")
 	var w api.PointWeek
 	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&w) != nil || w.Name != "P1" ||
-		w.Timezone != "Europe/Vilnius" {
-		t.Errorf("week: %d %+v", rec.Code, w)
+		w.Timezone != "Europe/Vilnius" || w.Events != nil {
+		t.Errorf("week: %d %+v; no events while schedule_details is off", rec.Code, w)
+	}
+	// With schedule_details the week carries the events, none here.
+	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/points/"+shiftsPointID+"/schedule?week=2026-12-14", nil)
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	rec = httptest.NewRecorder()
+	details.ServeHTTP(rec, r)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"events":[]`) {
+		t.Errorf("week with the details: %d %s", rec.Code, rec.Body)
 	}
 	// The points where the user holds shifts, with name, timezone and hours.
-	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil)
+	r = httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil)
 	r.Header.Set("Authorization", "Bearer "+bearer)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, r)

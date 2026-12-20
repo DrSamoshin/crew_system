@@ -696,7 +696,7 @@ test("Delete… needs staff.edit", async () => {
 
 test("without delete_employee the card is unchanged", async () => {
   stub(["org.staff.view", "org.staff.edit"], { card: tomas });
-  renderAt("/orgs/o1/staff/e5");
+  renderAt("/orgs/o1/staff/e5", { deleteEmployee: false });
 
   await screen.findByRole("heading", { name: "Tomas" });
   expect(screen.queryByRole("button", { name: "Delete…" })).toBeNull();

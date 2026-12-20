@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 
+import { useT } from "../lib/language";
 import { useAccess, useMyOrganisations, useSession } from "../lib/queries";
 import { landing, landingIn, sections } from "../lib/sections";
 
@@ -10,11 +11,14 @@ import { landing, landingIn, sections } from "../lib/sections";
  */
 export function SignedIn({ children }: { children: ReactNode }) {
   const session = useSession();
+  const t = useT();
   if (session.data === false) {
     return <Navigate to="/sign-in" replace />;
   }
   if (session.data !== true) {
-    return <p className="p-6 text-sm text-gray-500">Loading…</p>;
+    return (
+      <p className="p-6 text-sm text-gray-500">{`${t.common.loading}…`}</p>
+    );
   }
   return <div className="min-h-svh">{children}</div>;
 }

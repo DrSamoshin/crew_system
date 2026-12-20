@@ -118,6 +118,14 @@ export function useLanguage(): LanguageState {
   return useContext(Context);
 }
 
+/** A text with its `{name}` marks filled in: fill("Join {organisation}", { organisation }). */
+export function fill(text: string, values: Record<string, string>): string {
+  return text.replace(
+    /\{(\w+)\}/g,
+    (mark: string, name: string) => values[name] ?? mark,
+  );
+}
+
 /** The Intl locale of the interface. */
 export function useLocale(): string {
   return LOCALES[useLanguage().language];

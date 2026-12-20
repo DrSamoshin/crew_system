@@ -3,6 +3,7 @@ import { Navigate } from "react-router";
 import { SignedIn } from "../components/Frame";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { ORGS } from "../lib/feature";
+import { useT } from "../lib/language";
 import { useMyOrganisations, useSession } from "../lib/queries";
 import { Centered, DesignNoAccess, PlainTopBar } from "./Welcome";
 
@@ -24,6 +25,7 @@ export function Home({
 }) {
   const session = useSession();
   const mine = useMyOrganisations(session.data === true);
+  const t = useT();
 
   if (orgs && mine.data !== undefined) {
     // The landing feature: a platform administrator lands in Platform administration, whether or
@@ -56,7 +58,7 @@ export function Home({
       <Centered top={<PlainTopBar />}>
         {mine.isError ? (
           <ErrorPanel
-            title="Your organisations could not be loaded"
+            title={t.noAccess.loadFailed}
             onRetry={() => void mine.refetch()}
           />
         ) : (

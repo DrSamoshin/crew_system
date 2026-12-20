@@ -9,9 +9,10 @@ import terms from "../legal/terms.md?raw";
 /** The text each file holds until the document is written. */
 export const PLACEHOLDER = "This document is being prepared.";
 
+// The pages' titles are the frame's, in the dictionaries (legal.terms, legal.privacy).
 export const LEGAL = {
-  terms: { title: "Terms of Service", text: terms },
-  privacy: { title: "Privacy Policy", text: privacy },
+  terms: { text: terms },
+  privacy: { text: privacy },
 } as const;
 
 export type LegalDocument = keyof typeof LEGAL;

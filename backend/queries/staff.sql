@@ -139,3 +139,16 @@ FROM employee_roles er
 JOIN roles r ON r.id = er.role_id
 WHERE er.employee_id = @employee_id
 ORDER BY er.starts_on, er.id;
+
+-- name: EmployeeForDelete :one
+-- The employee of the organisation with every column, locked until the transaction ends.
+SELECT id, user_id, display_name, created_by, created_at, updated_at
+FROM employees WHERE org_id = @org_id AND id = @id FOR UPDATE;
+
+-- name: DeleteEmployeeInvitations :many
+-- Every invitation of the employee, in any state; the code is a credential and is not returned.
+DELETE FROM invitations WHERE employee_id = @employee_id
+RETURNING id, expires_at, used_at, revoked_at, created_by, created_at;
+
+-- name: DeleteEmployee :exec
+DELETE FROM employees WHERE id = @id;

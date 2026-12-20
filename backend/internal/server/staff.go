@@ -269,6 +269,33 @@ func (s *Server) DismissEmployee(w http.ResponseWriter, r *http.Request, orgID a
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// WithDeleteEmployee turns on the delete_employee feature: deleting an employee who has never held
+// a role. Without it the operation answers 404. It needs the employees endpoints (WithStaff).
+// See docs/operations/access/employees.md#rules.
+func (s *Server) WithDeleteEmployee() *Server {
+	s.deleteEmployee = true
+	return s
+}
+
+// DeleteEmployee deletes an employee who has never held a role, with their invitations.
+func (s *Server) DeleteEmployee(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	employeeID api.EmployeeId) {
+	if !s.deleteEmployee {
+		notFound(w, r)
+		return
+	}
+	subject := s.staffSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if err := staff.Delete(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
+		s.orgs.Now()); err != nil {
+		employeeFailed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func payToAPI(p *staff.Pay) *api.EmployeeRolePay {
 	if p == nil {
 		return nil

@@ -1242,6 +1242,45 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteEmployee
+      summary: Deletes an employee who has never held a role
+      description: >-
+        For an employee created by mistake: one who has never held a role,
+        whatever their account. Their invitations, in any state, are deleted
+        with them, and one still open stops working; a linked user stays a
+        user and no longer belongs to the organisation. An employee who has
+        ever held a role, even one ended at once, is dismissed instead. Needs
+        staff.edit in a scope of the organisation, as creating does: an
+        employee who has never held a role is reached by any
+        point.staff.edit. Available once delete_employee is released.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such employee in a scope the user may change, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The employee has held a role and is dismissed instead. Codes: `employee_held_role`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/staff/{employee_id}/roles:
     post:
       operationId: giveEmployeeRole
@@ -5200,6 +5239,7 @@ components:
         - last_owner
         - last_owner_user
         - employee_name
+        - employee_held_role
         - role_points
         - salary_schedule
         - change_date

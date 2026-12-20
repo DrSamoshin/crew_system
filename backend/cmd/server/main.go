@@ -93,6 +93,9 @@ func run() error {
 			}
 			if flags.Staff {
 				api.WithStaff()
+				if flags.DeleteEmployee {
+					api.WithDeleteEmployee()
+				}
 			}
 			if flags.Absences {
 				api.WithAbsences()

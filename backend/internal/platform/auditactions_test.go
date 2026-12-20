@@ -14,13 +14,10 @@ import (
 func TestTheActionsAreThoseWithRecordsEachOnce(t *testing.T) {
 	pool, admin, nobody := admins(t)
 	ctx := context.Background()
-	// Two invitations record the same action twice; a system command records with no user.
+	// Granting the first administrator (in admins) is a system command; two invitations record the
+	// same action twice.
 	inv := create(t, pool, admin, ttl, regNow)
 	create(t, pool, admin, ttl, regNow)
-	if _, err := pool.Exec(ctx, `INSERT INTO audit_records (id, occurred_at, action, payload)
-		VALUES (gen_random_uuid(), now(), 'grantAdministrator', '{}')`); err != nil {
-		t.Fatal(err)
-	}
 	// "Other" accepts an invitation, acting in the organisation it creates.
 	orgID, err := AcceptRegistrationInvitation(ctx, pool, nobody.UserID, inv.Code, "Coffee", regNow)
 	if err != nil {
@@ -32,7 +29,7 @@ func TestTheActionsAreThoseWithRecordsEachOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListAuditActions: %v", err)
 	}
-	want := []string{ActionAcceptRegistrationInvitation, ActionCreateRegistrationInvitation, "grantAdministrator"}
+	want := []string{ActionAcceptRegistrationInvitation, ActionAdminGrant, ActionCreateRegistrationInvitation}
 	if !slices.Equal(all, want) {
 		t.Errorf("actions = %v, want %v", all, want)
 	}

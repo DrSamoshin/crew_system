@@ -178,6 +178,10 @@ func charges(cs []payroll.Charge, names payroll.Names) ([]api.PayCharge, error) 
 			name := names.Points[c.PointID]
 			x.PointId, x.PointName = &pid, &name
 		}
+		if c.Shifts > 0 {
+			n := c.Shifts
+			x.Shifts = &n
+		}
 		out = append(out, x)
 	}
 	return out, nil

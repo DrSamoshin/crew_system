@@ -3,18 +3,25 @@ title: Screens — mock-ups
 type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
-related: [../_index.md, sign-in/_index.md, organisation/_index.md, platform/_index.md, states/_index.md]
-updated: 2026-12-18
+related: [../_index.md, sign-in/_index.md, points/_index.md, schedule/_index.md, employees/_index.md, roles/_index.md, calendar/_index.md, economics/_index.md, mine/_index.md, settings/_index.md, platform/_index.md, states/_index.md]
+updated: 2026-12-20
 stable: false
 ---
 
 # Screens — mock-ups
 
-PNG exports of every screen, phone and desktop, by group.
+PNG exports of every screen, phone and desktop, one folder per section of the Sketch Screens page.
 
 ## Contents
 
-- [sign-in](sign-in/_index.md) — Sign-in, invitations, registration, the contact form, choosing an organisation
-- [organisation](organisation/_index.md) — Points, employees, roles, schedule, Mine, calendars, payroll, settings, the phone menu
-- [platform](platform/_index.md) — Organisations, registration invitations, requests, administrators, audit log
-- [states](states/_index.md) — Empty, loading and error states, and the smaller dialogs
+- [sign-in](sign-in/_index.md) — Sign-in, choosing an organisation, invitations, registration, the contact form, terms
+- [points](points/_index.md) — The list, a new point, the point card, hours from a date, closing
+- [schedule](schedule/_index.md) — Choosing a point, the week, assigning a shift, a shift's record and changes
+- [employees](employees/_index.md) — The list, a new employee, the card, the account, giving and changing roles, dismissing, deleting
+- [roles](roles/_index.md) — The Roles tab, the role editor, a new organisation role
+- [calendar](calendar/_index.md) — An employee's calendar, absences and events
+- [economics](economics/_index.md) — Payroll and an employee's calculation for a manager
+- [mine](mine/_index.md) — My calendar and my pay
+- [settings](settings/_index.md) — Settings, the vacation norm, the phone menu, the user menu and language
+- [platform](platform/_index.md) — Organisations, registration invitations, requests, administrators, audit log, the phone menu
+- [states](states/_index.md) — Empty, loading and error states — the patterns for every screen

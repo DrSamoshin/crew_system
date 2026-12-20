@@ -3,7 +3,7 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
 updated: 2026-12-19
 stable: false
 ---
@@ -77,20 +77,20 @@ Deactivating an organisation is not here: the platform does it — see [platform
 
 How they look — read with [design](design.md). Behaviour stays as described above.
 
-- [employees role editor desktop](design/screens/organisation/employees-role-editor-desktop.png)
-- [employees role editor phone](design/screens/organisation/employees-role-editor-phone.png)
-- [employees roles tab desktop](design/screens/organisation/employees-roles-tab-desktop.png)
-- [employees roles tab phone](design/screens/organisation/employees-roles-tab-phone.png)
-- [points list desktop](design/screens/organisation/points-list-desktop.png)
-- [points list phone](design/screens/organisation/points-list-phone.png)
-- [points new point desktop](design/screens/organisation/points-new-point-desktop.png)
-- [points new point phone](design/screens/organisation/points-new-point-phone.png)
-- [points point card desktop](design/screens/organisation/points-point-card-desktop.png)
-- [points point card phone scrolled page](design/screens/organisation/points-point-card-phone-scrolled-page.png)
-- [settings desktop](design/screens/organisation/settings-desktop.png)
-- [settings phone](design/screens/organisation/settings-phone.png)
+- [point change hours from a date desktop](design/screens/points/point-change-hours-from-a-date-desktop.png)
+- [point close refused desktop](design/screens/points/point-close-refused-desktop.png)
+- [points list desktop](design/screens/points/points-list-desktop.png)
+- [points list phone](design/screens/points/points-list-phone.png)
+- [points new point desktop](design/screens/points/points-new-point-desktop.png)
+- [points new point phone](design/screens/points/points-new-point-phone.png)
+- [points point card desktop](design/screens/points/points-point-card-desktop.png)
+- [points point card phone scrolled page](design/screens/points/points-point-card-phone-scrolled-page.png)
+- [employees role editor desktop](design/screens/roles/employees-role-editor-desktop.png)
+- [employees role editor phone](design/screens/roles/employees-role-editor-phone.png)
+- [employees roles tab desktop](design/screens/roles/employees-roles-tab-desktop.png)
+- [employees roles tab phone](design/screens/roles/employees-roles-tab-phone.png)
+- [new role organisation level desktop](design/screens/roles/new-role-organisation-level-desktop.png)
+- [settings change vacation norm desktop](design/screens/settings/settings-change-vacation-norm-desktop.png)
+- [settings desktop](design/screens/settings/settings-desktop.png)
+- [settings phone](design/screens/settings/settings-phone.png)
 - [empty no points yet desktop](design/screens/states/empty-no-points-yet-desktop.png)
-- [new role organisation level desktop](design/screens/states/new-role-organisation-level-desktop.png)
-- [point change hours from a date desktop](design/screens/states/point-change-hours-from-a-date-desktop.png)
-- [point close refused desktop](design/screens/states/point-close-refused-desktop.png)
-- [settings change vacation norm desktop](design/screens/states/settings-change-vacation-norm-desktop.png)

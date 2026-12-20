@@ -3,7 +3,7 @@ title: Calendars
 type: page
 tags: [crew_system, web, ui, calendar, absences, events]
 sources: []
-related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/calendar/_index.md, design/screens/mine/_index.md]
 updated: 2026-12-19
 stable: false
 ---
@@ -71,15 +71,15 @@ own vacation by it. Decided 2026-12-18
 
 How they look — read with [design](design.md). Behaviour stays as described above.
 
-- [employees add absence desktop](design/screens/organisation/employees-add-absence-desktop.png)
-- [employees add absence shifts cleared on save phone](design/screens/organisation/employees-add-absence-shifts-cleared-on-save-phone.png)
-- [employees add event desktop](design/screens/organisation/employees-add-event-desktop.png)
-- [employees add event participants desktop](design/screens/organisation/employees-add-event-participants-desktop.png)
-- [employees add event participants phone](design/screens/organisation/employees-add-event-participants-phone.png)
-- [employees add event phone](design/screens/organisation/employees-add-event-phone.png)
-- [employees employee calendar desktop](design/screens/organisation/employees-employee-calendar-desktop.png)
-- [employees employee calendar phone](design/screens/organisation/employees-employee-calendar-phone.png)
-- [mine my calendar desktop](design/screens/organisation/mine-my-calendar-desktop.png)
-- [mine my calendar phone](design/screens/organisation/mine-my-calendar-phone.png)
-- [edit absence set a sick leave amount desktop](design/screens/states/edit-absence-set-a-sick-leave-amount-desktop.png)
-- [event edit or delete phone](design/screens/states/event-edit-or-delete-phone.png)
+- [edit absence set a sick leave amount desktop](design/screens/calendar/edit-absence-set-a-sick-leave-amount-desktop.png)
+- [employees add absence desktop](design/screens/calendar/employees-add-absence-desktop.png)
+- [employees add absence shifts cleared on save phone](design/screens/calendar/employees-add-absence-shifts-cleared-on-save-phone.png)
+- [employees add event desktop](design/screens/calendar/employees-add-event-desktop.png)
+- [employees add event participants desktop](design/screens/calendar/employees-add-event-participants-desktop.png)
+- [employees add event participants phone](design/screens/calendar/employees-add-event-participants-phone.png)
+- [employees add event phone](design/screens/calendar/employees-add-event-phone.png)
+- [employees employee calendar desktop](design/screens/calendar/employees-employee-calendar-desktop.png)
+- [employees employee calendar phone](design/screens/calendar/employees-employee-calendar-phone.png)
+- [event edit or delete phone](design/screens/calendar/event-edit-or-delete-phone.png)
+- [mine my calendar desktop](design/screens/mine/mine-my-calendar-desktop.png)
+- [mine my calendar phone](design/screens/mine/mine-my-calendar-phone.png)

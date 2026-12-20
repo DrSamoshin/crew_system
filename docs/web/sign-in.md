@@ -151,4 +151,4 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [sign in phone failed](design/screens/sign-in/sign-in-phone-failed.png)
 - [sign in phone russian](design/screens/sign-in/sign-in-phone-russian.png)
 - [sign in phone](design/screens/sign-in/sign-in-phone.png)
-- [terms of service desktop](design/screens/states/terms-of-service-desktop.png)
+- [terms of service desktop](design/screens/sign-in/terms-of-service-desktop.png)

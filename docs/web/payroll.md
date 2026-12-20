@@ -3,7 +3,7 @@ title: Payroll
 type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
-related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md]
+related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md]
 updated: 2026-12-18
 stable: false
 ---
@@ -76,10 +76,10 @@ The total is the sum of the rounded lines — see [pay](../operations/staff/pay.
 
 How they look — read with [design](design.md). Behaviour stays as described above.
 
-- [economics payroll by employee phone](design/screens/organisation/economics-payroll-by-employee-phone.png)
-- [economics payroll by point phone](design/screens/organisation/economics-payroll-by-point-phone.png)
-- [economics payroll desktop](design/screens/organisation/economics-payroll-desktop.png)
-- [mine my pay desktop](design/screens/organisation/mine-my-pay-desktop.png)
-- [mine my pay phone](design/screens/organisation/mine-my-pay-phone.png)
-- [employee calculation organisation reader desktop](design/screens/states/employee-calculation-organisation-reader-desktop.png)
-- [employee calculation point reader gedimino 12 only phone](design/screens/states/employee-calculation-point-reader-gedimino-12-only-phone.png)
+- [economics payroll by employee phone](design/screens/economics/economics-payroll-by-employee-phone.png)
+- [economics payroll by point phone](design/screens/economics/economics-payroll-by-point-phone.png)
+- [economics payroll desktop](design/screens/economics/economics-payroll-desktop.png)
+- [employee calculation organisation reader desktop](design/screens/economics/employee-calculation-organisation-reader-desktop.png)
+- [employee calculation point reader gedimino 12 only phone](design/screens/economics/employee-calculation-point-reader-gedimino-12-only-phone.png)
+- [mine my pay desktop](design/screens/mine/mine-my-pay-desktop.png)
+- [mine my pay phone](design/screens/mine/mine-my-pay-phone.png)

@@ -130,5 +130,5 @@ Not translated: Owner, Base, Administrator, Crew.
 ## Mock-ups
 
 - [sign in phone russian](design/screens/sign-in/sign-in-phone-russian.png) — the Russian texts and the switcher before signing in
-- [menu user menu with language desktop](design/screens/organisation/menu-user-menu-with-language-desktop.png) — the switcher in the user's menu
-- [menu organisation phone](design/screens/organisation/menu-organisation-phone.png) — the switcher at the bottom of the ☰ menu
+- [menu user menu with language desktop](design/screens/settings/menu-user-menu-with-language-desktop.png) — the switcher in the user's menu
+- [menu organisation phone](design/screens/settings/menu-organisation-phone.png) — the switcher at the bottom of the ☰ menu

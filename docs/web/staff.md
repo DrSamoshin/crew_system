@@ -3,8 +3,8 @@ title: Employees
 type: page
 tags: [crew_system, web, ui, staff, employees, roles]
 sources: []
-related: [_index.md, organisation.md, calendar.md, payroll.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../operations/staff/pay.md, schedule.md, design.md, design/screens/organisation/_index.md]
-updated: 2026-12-18
+related: [_index.md, organisation.md, calendar.md, payroll.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../operations/staff/pay.md, schedule.md, design.md, design/screens/organisation/_index.md, design/screens/employees/_index.md]
+updated: 2026-12-20
 stable: false
 ---
 
@@ -18,7 +18,9 @@ change; amounts need `payroll`. Decided 2026-12-13.
 
 - **Name, roles with their points, account** — linked, invitation sent, or no account
 - **Filters** by point and by role
-- **Former employees** — with no valid role left — are hidden by default
+- **Former employees** — who have held roles and have none valid today and none starting later — are
+  hidden by default. An employee who has never held a role is shown: they wait for their first role
+  — see [employees](../operations/access/employees.md)
 
 ## Creating an employee
 
@@ -42,6 +44,11 @@ Only a name. Roles are given on the card — see [employees](../operations/acces
 - **Dismiss** — every valid role ends on the chosen date, and a role given from a later day is
   deleted with it — see [employee_roles](../operations/access/memberships.md#employee_roles); once the
   date passes, the employee is a former one. History, shifts and pay stay
+- **Delete** — in place of Dismiss, for an employee who has never held a role, with or without an
+  account: one created by mistake, with nothing to dismiss. Confirmed; an invitation they were sent
+  is deleted with them and stops working, and a linked account loses this organisation — see
+  [employees](../operations/access/employees.md).
+  Decided 2026-12-20
 - **Links** to the employee's [calendar](calendar.md) and their [calculation](payroll.md#an-employees-calculation)
 
 ## Rights on this screen
@@ -55,18 +62,20 @@ Only a name. Roles are given on the card — see [employees](../operations/acces
 
 How they look — read with [design](design.md). Behaviour stays as described above.
 
-- [employees change a role from a date desktop](design/screens/organisation/employees-change-a-role-from-a-date-desktop.png)
-- [employees change a role from a date phone](design/screens/organisation/employees-change-a-role-from-a-date-phone.png)
-- [employees dismiss desktop](design/screens/organisation/employees-dismiss-desktop.png)
-- [employees dismiss phone](design/screens/organisation/employees-dismiss-phone.png)
-- [employees dismiss refused desktop](design/screens/organisation/employees-dismiss-refused-desktop.png)
-- [employees dismiss refused phone](design/screens/organisation/employees-dismiss-refused-phone.png)
-- [employees employee card desktop](design/screens/organisation/employees-employee-card-desktop.png)
-- [employees employee card phone](design/screens/organisation/employees-employee-card-phone.png)
-- [employees give a role desktop](design/screens/organisation/employees-give-a-role-desktop.png)
-- [employees give a role phone full height](design/screens/organisation/employees-give-a-role-phone-full-height.png)
-- [employees linked account and unlink desktop](design/screens/organisation/employees-linked-account-and-unlink-desktop.png)
-- [employees list desktop](design/screens/organisation/employees-list-desktop.png)
-- [employees list phone](design/screens/organisation/employees-list-phone.png)
-- [employees new employee desktop](design/screens/organisation/employees-new-employee-desktop.png)
-- [employees new employee phone](design/screens/organisation/employees-new-employee-phone.png)
+- [employees change a role from a date desktop](design/screens/employees/employees-change-a-role-from-a-date-desktop.png)
+- [employees change a role from a date phone](design/screens/employees/employees-change-a-role-from-a-date-phone.png)
+- [employees delete desktop](design/screens/employees/employees-delete-desktop.png)
+- [employees delete phone](design/screens/employees/employees-delete-phone.png)
+- [employees dismiss desktop](design/screens/employees/employees-dismiss-desktop.png)
+- [employees dismiss phone](design/screens/employees/employees-dismiss-phone.png)
+- [employees dismiss refused desktop](design/screens/employees/employees-dismiss-refused-desktop.png)
+- [employees dismiss refused phone](design/screens/employees/employees-dismiss-refused-phone.png)
+- [employees employee card desktop](design/screens/employees/employees-employee-card-desktop.png)
+- [employees employee card phone](design/screens/employees/employees-employee-card-phone.png)
+- [employees give a role desktop](design/screens/employees/employees-give-a-role-desktop.png)
+- [employees give a role phone full height](design/screens/employees/employees-give-a-role-phone-full-height.png)
+- [employees linked account and unlink desktop](design/screens/employees/employees-linked-account-and-unlink-desktop.png)
+- [employees list desktop](design/screens/employees/employees-list-desktop.png)
+- [employees list phone](design/screens/employees/employees-list-phone.png)
+- [employees new employee desktop](design/screens/employees/employees-new-employee-desktop.png)
+- [employees new employee phone](design/screens/employees/employees-new-employee-phone.png)

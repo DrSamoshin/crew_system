@@ -4,13 +4,13 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../sign-in.md]
-updated: 2026-12-19
+updated: 2026-12-20
 stable: false
 ---
 
 # Sign-in and invitations — mock-ups
 
-Sign-in, invitations, registration, the contact form, choosing an organisation. Exports of the Sketch file; how to read them is in [design](../../../design.md).
+Sign-in, choosing an organisation, invitations, registration, the contact form, terms. Exports of the Sketch file; how to read them is in [design](../../../design.md).
 
 ## Contents
 
@@ -41,3 +41,4 @@ Sign-in, invitations, registration, the contact form, choosing an organisation. 
 | [sign in phone failed](sign-in-phone-failed.png) | [sign-in](../../../sign-in.md) |
 | [sign in phone russian](sign-in-phone-russian.png) | [sign-in](../../../sign-in.md) |
 | [sign in phone](sign-in-phone.png) | [sign-in](../../../sign-in.md) |
+| [terms of service desktop](terms-of-service-desktop.png) | [sign-in](../../../sign-in.md#sign-in) |

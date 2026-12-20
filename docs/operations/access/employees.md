@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, staff, employees]
 sources: []
 related: [_index.md, users.md, memberships.md, rights-and-roles.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absences.md, ../staff/events.md, ../staff/calendar.md, ../organisation/tenancy.md, ../schema.md, ../../first-feature.md, visibility.md, ../_todo.md, authentication.md, sessions.md, ../staff/_index.md, ../overview/concept.md, audit.md, ../../web/sign-in.md, ../../web/staff.md]
-updated: 2026-12-14
+updated: 2026-12-20
 stable: false
 ---
 
@@ -32,11 +32,21 @@ absences; a [user](users.md) is only how they sign in. Decided 2026-12-03.
   not unique, so any number of employees may have no user
 - **An employee without a user is an ordinary state.** Roles, pay, shifts, absences and events work
   the same; the employee simply cannot sign in
-- **An employee is never deleted.** Shifts and absences reference them
+- **An employee is deleted only while they have never held a role** — one created by mistake, with
+  no history to keep. Shifts, absences and events need a valid role, so such an employee has none of
+  them. **Invitations and the account do not count**: the employee's invitations, in any state, are
+  deleted with them, and one still open stops working; a linked user stays a user and loses only
+  this organisation, where without a role they held no rights. An employee who has ever held a
+  role stays and is dismissed instead: a role carries pay, points and dates, even one given by
+  mistake and ended at once. Deleting needs `staff.edit` reaching the employee, as creating does,
+  and is recorded in the [audit](audit.md) log; the records of the creation and of the invitations
+  stay. Decided 2026-12-20
 - **Employed for as long as they hold a valid role.** There is no separate employment record; the
   periods of their [roles](memberships.md#employee_roles) say when they worked. **There is no active flag**:
-  a former employee is one with no valid role left, and dismissal ends the roles — one source of
-  truth. A former employee with a linked user still sees their own history in Mine, with no rights;
+  a former employee is one who has held roles and has none valid today and none starting later, and
+  dismissal ends the roles — one source of truth. An employee who has never held a role is not a
+  former one: they are new and wait for their first role; one whose role starts later is not either
+  (decided 2026-12-20). A former employee with a linked user still sees their own history in Mine, with no rights;
   unlinking the user ends that. Decided 2026-12-13
 - **A point scope reaches an employee through any of their roles at that point, ended ones
   included**: a point's former people stay with the point, for its history and to be taken on again.

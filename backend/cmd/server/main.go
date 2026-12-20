@@ -108,6 +108,9 @@ func run() error {
 			}
 			if flags.Shifts {
 				api.WithShifts()
+				if flags.ScheduleDetails {
+					api.WithScheduleDetails()
+				}
 			}
 			if flags.PayOneWay {
 				api.WithPayOneWay()

@@ -31,6 +31,8 @@ func TestShiftsAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodDelete, point+"/assignments/00000000-0000-0000-0000-000000000002", nil),
 		httptest.NewRequest(http.MethodPut, point+"/assignments/00000000-0000-0000-0000-000000000002/record",
 			strings.NewReader(`{"missed":true}`)),
+		httptest.NewRequest(http.MethodPut, point+"/assignments/00000000-0000-0000-0000-000000000002/times",
+			strings.NewReader(`{"from":"10:00","to":"12:00"}`)),
 		httptest.NewRequest(http.MethodGet, point+"/schedule?week=2026-12-14", nil),
 		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil),
 	} {
@@ -93,6 +95,52 @@ func TestShiftsOverHTTP(t *testing.T) {
 		!a.PlannedFrom.Equal(time.Date(2026, 12, 14, 6, 0, 0, 0, time.UTC)) {
 		t.Errorf("assignment = %+v, %v", a, err)
 	}
+	// Changing the times answers 404 while schedule_details is off.
+	if rec := do(http.MethodPut, "/assignments/"+a.Id.String()+"/times", `{"from":"09:00","to":"17:00"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("times while schedule_details is off: %d, want 404", rec.Code)
+	}
+	// With it on, the assignment moves; refusals answer the codes of assigning.
+	details := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().WithScheduleDetails(), web)
+	timesOf := func(id, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPut, "/v1/orgs/"+shiftsOrgID+"/points/"+shiftsPointID+"/assignments/"+
+			id+"/times", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		details.ServeHTTP(rec, r)
+		return rec
+	}
+	times := func(body string) *httptest.ResponseRecorder { return timesOf(a.Id.String(), body) }
+	rec = times(`{"from":"09:00","to":"17:00"}`)
+	var moved api.ShiftAssignment
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&moved) != nil || moved.Id != a.Id ||
+		!moved.PlannedFrom.Equal(time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)) ||
+		!moved.PlannedTo.Equal(time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)) {
+		t.Errorf("times: %d %+v", rec.Code, moved)
+	}
+	if rec := do(http.MethodPost, "/shifts/2026-12-14/assignments", `{"employee_id":"`+employee+`","from":"18:00","to":"20:00"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("an evening assignment: %d %s", rec.Code, rec.Body)
+	}
+	if rec := times(`{"from":"16:00","to":"19:00"}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"shift_overlap"`) {
+		t.Errorf("over another assignment: %d %s, want 409 shift_overlap", rec.Code, rec.Body)
+	}
+	// Today, Sunday 13 December at 14:00 in Vilnius: a shift this evening moves only to a start still
+	// to come.
+	rec = do(http.MethodPost, "/shifts/2026-12-13/assignments", `{"employee_id":"`+employee+`","from":"18:00","to":"20:00"}`)
+	var evening api.ShiftAssignment
+	if rec.Code != http.StatusCreated || json.NewDecoder(rec.Body).Decode(&evening) != nil {
+		t.Fatalf("this evening: %d %s", rec.Code, rec.Body)
+	}
+	if rec := timesOf(evening.Id.String(), `{"from":"10:00","to":"20:00"}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"shift_start_past"`) {
+		t.Errorf("to a start already past: %d %s, want 409 shift_start_past", rec.Code, rec.Body)
+	}
+	if rec := times(`{"from":"9:00","to":"17:00"}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), `"shift_time"`) {
+		t.Errorf("a malformed time: %d %s, want 400 shift_time", rec.Code, rec.Body)
+	}
+
 	if rec := do(http.MethodPost, "/shifts/2026-12-14/assignments", `{"employee_id":"`+employee+`","from":"10:00"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a start without an end: %d, want 400", rec.Code)
 	}

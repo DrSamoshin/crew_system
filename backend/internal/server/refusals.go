@@ -78,6 +78,7 @@ var refusals = []refusal{
 	{shifts.ErrOverlap, http.StatusConflict, api.ErrorCodeShiftOverlap},
 	{shifts.ErrSalaryHours, http.StatusConflict, api.ErrorCodeSalaryHours},
 	{shifts.ErrStarted, http.StatusConflict, api.ErrorCodeShiftStarted},
+	{shifts.ErrStartPast, http.StatusConflict, api.ErrorCodeShiftStartPast},
 	{shifts.ErrNotYet, http.StatusConflict, api.ErrorCodeShiftNotYet},
 	{shifts.ErrAbsence, http.StatusConflict, api.ErrorCodeEmployeeAbsent},
 

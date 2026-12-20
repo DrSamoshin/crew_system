@@ -97,6 +97,7 @@ const sentences: Sentences = {
   },
   shift_started: "Only a shift that has not started can be removed.",
   shift_not_yet: "What happened is recorded on the day of the shift or later.",
+  shift_start_past: "The new start has already passed. Choose a later time.",
   employee_absent: "The employee is absent that day.",
 
   point_name: "A point needs a name of 1 to 100 characters.",

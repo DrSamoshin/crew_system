@@ -47,9 +47,9 @@ var (
 	// ErrAbsence is returned for a scheduled assignment on a day of the employee's absence; the
 	// absence is named.
 	ErrAbsence = errors.New("shifts: the employee is absent that day; only a missed assignment may lie inside an absence")
-	// ErrStarted is returned when cancelling an assignment that has started: what happened is
-	// recorded instead.
-	ErrStarted = errors.New("shifts: only an assignment that has not started is cancelled")
+	// ErrStarted is returned when cancelling an assignment that has started, or changing its times:
+	// what happened is recorded instead.
+	ErrStarted = errors.New("shifts: only an assignment that has not started is changed or cancelled")
 )
 
 // Request is an assignment to add: the employee, the role — empty when the employee holds one
@@ -169,12 +169,14 @@ func (o *Overlap) Params() map[string]any {
 // clash refuses a time that meets another assignment of the employee, at any point of the
 // organisation and around midnight included, missed ones counted, naming it; or the hours of
 // their salary schedule on the shift's date, and the previous date's hours that run past
-// midnight, placed in the point's timezone. The database enforces the first as well.
+// midnight, placed in the point's timezone. The database enforces the first as well. An
+// assignment whose times change is not met by itself: except names it (invalid for a new one).
 // See docs/operations/staff/shifts.md#shift_assignments.
-func clash(ctx context.Context, q *db.Queries, employeeID pgtype.UUID, day, start, end time.Time,
+func clash(ctx context.Context, q *db.Queries, employeeID, except pgtype.UUID, day, start, end time.Time,
 	loc *time.Location) error {
 	other, err := q.OverlappingAssignment(ctx, db.OverlappingAssignmentParams{EmployeeID: employeeID,
-		PlannedFrom: pgtype.Timestamptz{Time: start, Valid: true}, PlannedTo: pgtype.Timestamptz{Time: end, Valid: true}})
+		PlannedFrom: pgtype.Timestamptz{Time: start, Valid: true}, PlannedTo: pgtype.Timestamptz{Time: end, Valid: true},
+		ExceptID: except})
 	switch {
 	case err == nil:
 		there, err := time.LoadLocation(other.Timezone)
@@ -301,7 +303,7 @@ func Assign(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 			return err
 		}
 
-		if err := clash(ctx, q, r.EmployeeID, day, start, end, loc); err != nil {
+		if err := clash(ctx, q, r.EmployeeID, pgtype.UUID{}, day, start, end, loc); err != nil {
 			return err
 		}
 

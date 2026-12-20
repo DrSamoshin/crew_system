@@ -1794,6 +1794,80 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/times:
+    put:
+      operationId: changeShiftTimes
+      summary: Changes a future assignment's planned times
+      description: >-
+        Needs point.shifts.edit at the point. Moves an assignment that has not
+        started to new times on the same day, the new start still in the
+        future, in one step and one audit record,
+        never a cancel and a new assignment; the shift's time follows. The new
+        times pass every check of a new assignment: the point open that day,
+        the employee not absent, the role still valid that day with an hourly
+        rate at the point, and no overlap with another assignment of the
+        employee at any point or the hours of their salary schedule. A refusal
+        leaves the assignment and its shift as they were. An end at or before
+        the start runs past midnight and belongs to the day it started.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: assignment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftTimes"
+      responses:
+        "200":
+          description: The assignment with its new times
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShiftAssignment"
+        "400":
+          description: >-
+            The request could not be read, a time is malformed or missing, or
+            the employee no longer holds the assignment's role valid on the day
+            with an hourly rate at the point. Codes: `invalid_request`,
+            `shift_time`, `shift_role`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such assignment at the point, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The assignment has started; the new start has already passed; the
+            point is closed that day; the employee is absent that day; or the
+            new time meets another assignment of the employee at any point
+            (missed ones counted) or the hours of their salary schedule; the
+            error names which. Codes: `shift_started`, `shift_start_past`,
+            `point_closed_that_day`, `shift_overlap`, `salary_hours`,
+            `employee_absent`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/payroll:
     get:
       operationId: getOrgPayroll
@@ -4298,6 +4372,20 @@ components:
           pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
           description: At or before `from` means past midnight
           example: "15:00"
+    ShiftTimes:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          description: The new planned start on the shift's day, in the point's timezone
+          example: "08:00"
+        to:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          description: At or before `from` means past midnight
+          example: "15:00"
     ShiftAssignment:
       type: object
       required: [id, shift_id, employee_id, role_id, planned_from, planned_to]
@@ -5000,6 +5088,7 @@ components:
         - salary_hours
         - shift_started
         - shift_not_yet
+        - shift_start_past
         - employee_absent
         - point_name
         - timezone

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { difference, query } from "./AuditLog";
+import { day, difference, presetPeriod, query } from "./AuditLog";
 
 // Unit tests of the helpers the screens built from the mock-ups use.
 
@@ -59,4 +59,25 @@ test("the query sends only the filters given; the period's end day is included",
   expect(
     new Date(q.to ?? "").getTime() - new Date(q.from ?? "").getTime(),
   ).toBe(new Date(2026, 11, 15).getTime() - new Date(2026, 11, 1).getTime());
+});
+
+test("the presets end today, both ends included", () => {
+  const today = new Date(2026, 11, 20, 15, 30);
+  expect(presetPeriod("today", today)).toEqual({
+    from: "2026-12-20",
+    to: "2026-12-20",
+  });
+  expect(presetPeriod("last7", today)).toEqual({
+    from: "2026-12-14",
+    to: "2026-12-20",
+  });
+  expect(presetPeriod("last30", today)).toEqual({
+    from: "2026-11-21",
+    to: "2026-12-20",
+  });
+  expect(presetPeriod("thisMonth", today)).toEqual({
+    from: "2026-12-01",
+    to: "2026-12-20",
+  });
+  expect(day(new Date(2027, 0, 5))).toBe("2027-01-05");
 });

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Menu,
   MoreHorizontal,
@@ -18,7 +19,11 @@ import { SignedIn } from "../components/Frame";
 import { LanguageSegmented } from "../components/LanguageSwitch";
 import {
   type Filters,
+  type Preset,
+  day,
   difference,
+  presetPeriod,
+  useAuditActions,
   useAuditActors,
   useRecords,
 } from "../components/AuditLog";
@@ -1342,6 +1347,191 @@ function WhoActed({
   );
 }
 
+/** A `YYYY-MM-DD` day as a local date. */
+function asDate(d: string): Date {
+  return new Date(`${d}T00:00:00`);
+}
+
+/**
+ * The period as a range picker (the audit_filters feature): one field opening a calendar, with
+ * presets beside it. The log is read once when both ends are chosen, never per date typed; a
+ * preset applies on one click. See docs/web/platform.md#audit-log.
+ */
+function Period({
+  from,
+  to,
+  onChoose,
+}: {
+  from: string;
+  to: string;
+  onChoose: (from: string, to: string) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  // The first end chosen on the calendar, until the second one is.
+  const [start, setStart] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => {
+    const d = from === "" ? new Date() : asDate(from);
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const choose = (a: string, b: string) => {
+    setOpen(false);
+    setStart(null);
+    if (a !== from || b !== to) {
+      onChoose(a, b);
+    }
+  };
+  const pick = (d: string) => {
+    if (start === null) {
+      setStart(d);
+      return;
+    }
+    choose(start <= d ? start : d, start <= d ? d : start);
+  };
+  const label =
+    from === ""
+      ? t.platform.anyTime
+      : new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).formatRange(asDate(from), asDate(to));
+  const presets: [Preset, string][] = [
+    ["today", t.platform.today],
+    ["last7", t.platform.last7Days],
+    ["last30", t.platform.last30Days],
+    ["thisMonth", t.platform.thisMonth],
+  ];
+  // The month's days from its Monday's week; blanks before the first.
+  const blanks = (month.getDay() + 6) % 7;
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells: (string | null)[] = [
+    ...Array<null>(blanks).fill(null),
+    ...Array.from({ length: days }, (_, i) =>
+      day(new Date(month.getFullYear(), month.getMonth(), i + 1)),
+    ),
+  ];
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "narrow" });
+  // 2024-01-01 is a Monday.
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    weekday.format(new Date(2024, 0, 1 + i)),
+  );
+  const lo = start ?? from;
+  const hi = start ?? to;
+  const step = (n: number) =>
+    setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={t.platform.period}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={`${filterInput} inline-flex min-w-40 items-center justify-between gap-2`}
+        onClick={() => {
+          setOpen(!open);
+          setStart(null);
+        }}
+      >
+        <span className="truncate">{label}</span>
+        <Icon icon={ChevronDown} />
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label={t.platform.period}
+          className="absolute top-10 right-0 z-30 flex gap-3 rounded-small-card border border-border-default bg-bg-canvas p-3 shadow-lg"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+        >
+          <ul className="flex w-36 flex-col gap-0.5">
+            {presets.map(([p, name]) => (
+              <li key={p}>
+                <button
+                  type="button"
+                  className="w-full rounded-control px-2 py-1.5 text-left text-small text-text-primary hover:bg-bg-subtle"
+                  onClick={() => {
+                    const r = presetPeriod(p, new Date());
+                    choose(r.from, r.to);
+                  }}
+                >
+                  {name}
+                </button>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                className="w-full rounded-control px-2 py-1.5 text-left text-small text-text-secondary hover:bg-bg-subtle"
+                onClick={() => choose("", "")}
+              >
+                {t.platform.anyTime}
+              </button>
+            </li>
+          </ul>
+          <div className="flex w-64 flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                aria-label={t.platform.previousMonth}
+                className="rounded-control p-1 text-text-secondary hover:bg-bg-subtle"
+                onClick={() => step(-1)}
+              >
+                <Icon icon={ChevronLeft} />
+              </button>
+              <span className="text-small font-medium text-text-primary">
+                {new Intl.DateTimeFormat(locale, {
+                  month: "long",
+                  year: "numeric",
+                }).format(month)}
+              </span>
+              <button
+                type="button"
+                aria-label={t.platform.nextMonth}
+                className="rounded-control p-1 text-text-secondary hover:bg-bg-subtle"
+                onClick={() => step(1)}
+              >
+                <Icon icon={ChevronRight} />
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-0.5 text-center text-caption text-text-muted">
+              {weekdays.map((w, i) => (
+                <span key={i}>{w}</span>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-0.5">
+              {cells.map((d, i) =>
+                d === null ? (
+                  <span key={`blank-${i}`} />
+                ) : (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-label={d}
+                    aria-pressed={lo !== "" && d >= lo && d <= hi}
+                    className={`h-8 rounded-control text-small ${
+                      lo !== "" && d >= lo && d <= hi
+                        ? "bg-accent-subtle text-accent-text"
+                        : "text-text-primary hover:bg-bg-subtle"
+                    }`}
+                    onClick={() => pick(d)}
+                  >
+                    {asDate(d).getDate()}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * `/platform/audit-log` from the mock-ups, with the platform_admin feature: filters by
  * organisation, who acted, action, target and period; newest first; a record opens to its before
@@ -1357,6 +1547,7 @@ export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
   const records = useRecords(applied);
   // With audit_filters: who acted within the chosen organisation, for the list and the names.
   const actors = useAuditActors(applied.org_id, filters);
+  const actions = useAuditActions(applied.org_id, filters);
   const names = new Map((actors.data ?? []).map((a) => [a.id, a.name]));
   const orgs = new Map((organisations.data ?? []).map((o) => [o.id, o.name]));
   const t = useT();
@@ -1551,7 +1742,7 @@ export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
           <select
             aria-label={t.platform.organisation}
             className={filterInput}
-            value={draft.org_id}
+            value={applied.org_id}
             onChange={(e) => choose("org_id", e.target.value)}
           >
             <option value="">{t.platform.allOrganisations}</option>
@@ -1566,24 +1757,24 @@ export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
             value={applied.user_id}
             onChoose={(id) => choose("user_id", id)}
           />
-          <input
+          <select
             aria-label={t.platform.action}
-            placeholder={t.platform.allActions}
             className={filterInput}
-            value={draft.action}
-            onChange={set("action")}
-            onBlur={() => {
-              if (draft.action.trim() !== applied.action) {
-                setApplied({ ...applied, action: draft.action.trim() });
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && draft.action.trim() !== applied.action) {
-                e.preventDefault();
-                setApplied({ ...applied, action: draft.action.trim() });
-              }
-            }}
-          />
+            value={applied.action}
+            onChange={(e) => choose("action", e.target.value)}
+          >
+            <option value="">{t.platform.allActions}</option>
+            {/* The chosen action stays listed when another organisation has none of it. */}
+            {applied.action !== "" &&
+              !(actions.data ?? []).includes(applied.action) && (
+                <option value={applied.action}>{applied.action}</option>
+              )}
+            {(actions.data ?? []).map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
           <input
             aria-label={t.platform.targetId}
             placeholder={t.platform.targetId}
@@ -1598,19 +1789,13 @@ export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
               }
             }}
           />
-          <input
-            aria-label={t.platform.from}
-            type="date"
-            className={filterInput}
-            value={draft.from}
-            onChange={(e) => choose("from", e.target.value)}
-          />
-          <input
-            aria-label={t.platform.to}
-            type="date"
-            className={filterInput}
-            value={draft.to}
-            onChange={(e) => choose("to", e.target.value)}
+          <Period
+            from={applied.from}
+            to={applied.to}
+            onChoose={(from, to) => {
+              setDraft({ ...draft, from, to });
+              setApplied({ ...applied, from, to });
+            }}
           />
         </form>
         {body}

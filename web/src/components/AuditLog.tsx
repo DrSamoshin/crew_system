@@ -91,3 +91,25 @@ export function difference(
   }
   return out;
 }
+
+type AuditActor = components["schemas"]["AuditActor"];
+
+/**
+ * Who acted in the log, by name: the users with records in it, within the organisation when one is
+ * given (the audit_filters feature). Not recorded, unlike a read of the log.
+ */
+export function useAuditActors(orgId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["platform", "audit-actors", orgId],
+    enabled,
+    queryFn: async (): Promise<AuditActor[]> => {
+      const { data } = await client.GET("/v1/platform/audit-actors", {
+        params: { query: orgId === "" ? {} : { org_id: orgId } },
+      });
+      if (data === undefined) {
+        throw new Error("who acted could not be read");
+      }
+      return data;
+    },
+  });
+}

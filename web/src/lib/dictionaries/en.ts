@@ -315,6 +315,11 @@ export const en = {
     from: "From",
     to: "To",
     apply: "Apply",
+    whoActedName: "Who acted",
+    searchByName: "Search by name",
+    nobodyFound: "Nobody found",
+    onlyThisUser: "Only {name}’s records",
+    onlyThisTarget: "Only this target’s history",
     deactivateText: {
       one: "Its {count} employee loses access at once; nothing is deleted and it can be reactivated. Recorded in the audit log.",
       few: "Its {count} employees lose access at once; nothing is deleted and it can be reactivated. Recorded in the audit log.",

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  ChevronDown,
   ChevronRight,
   Menu,
   MoreHorizontal,
@@ -15,7 +16,12 @@ import type { components } from "../api/schema";
 import { Avatar, UserMenu, useSignOut } from "../components/DesignFrame";
 import { SignedIn } from "../components/Frame";
 import { LanguageSegmented } from "../components/LanguageSwitch";
-import { type Filters, difference, useRecords } from "../components/AuditLog";
+import {
+  type Filters,
+  difference,
+  useAuditActors,
+  useRecords,
+} from "../components/AuditLog";
 import { useAdministrators, useUsers } from "../components/Administrators";
 import { Icon } from "../components/Icon";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
@@ -49,6 +55,7 @@ type Organisation = components["schemas"]["PlatformOrganisation"];
 type Invitation = components["schemas"]["RegistrationInvitation"];
 type User = components["schemas"]["PlatformUser"];
 type AuditRecord = components["schemas"]["AuditRecord"];
+type AuditActor = components["schemas"]["AuditActor"];
 
 interface PlatformContext {
   // platform_admin: the administrators and the audit log.
@@ -1241,23 +1248,132 @@ const filterInput =
   "h-9 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
 
 /**
+ * Who acted, as a list with a search by name (the audit_filters feature): the users with records in
+ * the log within the chosen organisation. Choosing one reads the log once; typing in the search
+ * only narrows the list. See docs/web/platform.md#audit-log.
+ */
+function WhoActed({
+  actors,
+  value,
+  onChoose,
+}: {
+  actors: AuditActor[];
+  value: string;
+  onChoose: (userId: string) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const current =
+    value === ""
+      ? t.platform.anyone
+      : (actors.find((a) => a.id === value)?.name ?? value.slice(0, 8));
+  const words = search.trim().toLocaleLowerCase();
+  const shown = actors.filter((a) =>
+    a.name.toLocaleLowerCase().includes(words),
+  );
+  const pick = (id: string) => {
+    setOpen(false);
+    setSearch("");
+    if (id !== value) {
+      onChoose(id);
+    }
+  };
+  const option = (id: string, name: string) => (
+    <li key={id === "" ? "anyone" : id}>
+      <button
+        type="button"
+        role="option"
+        aria-selected={id === value}
+        className={`w-full rounded-control px-2 py-1.5 text-left text-small hover:bg-bg-subtle ${
+          id === value ? "text-accent-text" : "text-text-primary"
+        }`}
+        onClick={() => pick(id)}
+      >
+        {name}
+      </button>
+    </li>
+  );
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={t.platform.whoActedName}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`${filterInput} inline-flex min-w-36 items-center justify-between gap-2`}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="truncate">{current}</span>
+        <Icon icon={ChevronDown} />
+      </button>
+      {open && (
+        <div className="absolute top-10 left-0 z-30 flex w-64 flex-col gap-2 rounded-small-card border border-border-default bg-bg-canvas p-2 shadow-lg">
+          <input
+            type="search"
+            aria-label={t.platform.searchByName}
+            placeholder={t.platform.searchByName}
+            className={filterInput}
+            value={search}
+            autoFocus
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+              }
+            }}
+          />
+          <ul
+            role="listbox"
+            aria-label={t.platform.whoActedName}
+            className="flex max-h-64 flex-col overflow-y-auto"
+          >
+            {words === "" && option("", t.platform.anyone)}
+            {shown.map((a) => option(a.id, a.name))}
+            {shown.length === 0 && (
+              <li className="px-2 py-1.5 text-small text-text-muted">
+                {t.platform.nobodyFound}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * `/platform/audit-log` from the mock-ups, with the platform_admin feature: filters by
  * organisation, who acted, action, target and period; newest first; a record opens to its before
  * and after as a difference of fields, and to its request. The log is read on opening, then only
  * when the filters are applied, since every read is itself recorded. See
  * docs/web/platform.md#audit-log.
  */
-export function PlatformAuditLog() {
+export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
   const organisations = usePlatformOrganisations(true, "");
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
   const [applied, setApplied] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
   const records = useRecords(applied);
+  // With audit_filters: who acted within the chosen organisation, for the list and the names.
+  const actors = useAuditActors(applied.org_id, filters);
+  const names = new Map((actors.data ?? []).map((a) => [a.id, a.name]));
   const orgs = new Map((organisations.data ?? []).map((o) => [o.id, o.name]));
   const t = useT();
   const locale = useLocale();
   const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
     setDraft({ ...draft, [key]: e.target.value });
+  // With audit_filters every filter but the target reads the log on choosing; the target only on
+  // Enter or on leaving its field. A filter not yet committed (a target being typed) is not read.
+  const choose = (key: keyof Filters, v: string) => {
+    setDraft({ ...draft, [key]: v });
+    setApplied({ ...applied, [key]: v });
+  };
+  const commitTarget = () => {
+    if (draft.target_id.trim() !== applied.target_id) {
+      setApplied({ ...applied, target_id: draft.target_id.trim() });
+    }
+  };
 
   if (records.data === null) {
     return <NoRight what="noRightAudit" />;
@@ -1318,7 +1434,9 @@ export function PlatformAuditLog() {
                 <span className="truncate text-text-primary" title={r.user_id}>
                   {r.user_id === undefined
                     ? t.platform.system
-                    : r.user_id.slice(0, 8)}
+                    : filters
+                      ? (names.get(r.user_id) ?? r.user_id.slice(0, 8))
+                      : r.user_id.slice(0, 8)}
                 </span>
                 <span className="truncate text-text-secondary">{org}</span>
                 <span className="truncate text-accent-text">{r.action}</span>
@@ -1326,7 +1444,35 @@ export function PlatformAuditLog() {
                   {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
                 </span>
               </button>
-              {isOpen && (
+              {isOpen && filters && (
+                <div className="bg-bg-subtle px-4 pb-4">
+                  {/* Who acted and the target set their filter: one person's or one row's history. */}
+                  <div className="mb-2 flex flex-wrap gap-4">
+                    {r.user_id !== undefined && (
+                      <button
+                        type="button"
+                        className="text-caption text-accent-text"
+                        onClick={() => choose("user_id", r.user_id ?? "")}
+                      >
+                        {fill(t.platform.onlyThisUser, {
+                          name: names.get(r.user_id) ?? r.user_id.slice(0, 8),
+                        })}
+                      </button>
+                    )}
+                    {r.target_id !== undefined && (
+                      <button
+                        type="button"
+                        className="text-caption text-accent-text"
+                        onClick={() => choose("target_id", r.target_id ?? "")}
+                      >
+                        {t.platform.onlyThisTarget}
+                      </button>
+                    )}
+                  </div>
+                  <RecordDetail record={r} />
+                </div>
+              )}
+              {isOpen && !filters && (
                 <div className="bg-bg-subtle px-4 pb-4">
                   {r.user_id !== undefined && (
                     <button
@@ -1348,6 +1494,92 @@ export function PlatformAuditLog() {
           );
         })}
       </ul>
+    );
+  }
+
+  if (filters) {
+    return (
+      <section>
+        <PageHeader
+          title={t.platform.auditLog}
+          subtitle={t.platform.auditSubtitle}
+        />
+        {/* No Apply button: every read of the log is recorded, so nothing reads it per keystroke. */}
+        <form
+          aria-label={t.platform.filters}
+          className="mb-4 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commitTarget();
+          }}
+        >
+          <select
+            aria-label={t.platform.organisation}
+            className={filterInput}
+            value={draft.org_id}
+            onChange={(e) => choose("org_id", e.target.value)}
+          >
+            <option value="">{t.platform.allOrganisations}</option>
+            {(organisations.data ?? []).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          <WhoActed
+            actors={actors.data ?? []}
+            value={applied.user_id}
+            onChoose={(id) => choose("user_id", id)}
+          />
+          <input
+            aria-label={t.platform.action}
+            placeholder={t.platform.allActions}
+            className={filterInput}
+            value={draft.action}
+            onChange={set("action")}
+            onBlur={() => {
+              if (draft.action.trim() !== applied.action) {
+                setApplied({ ...applied, action: draft.action.trim() });
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                setApplied({ ...applied, action: draft.action.trim() });
+              }
+            }}
+          />
+          <input
+            aria-label={t.platform.targetId}
+            placeholder={t.platform.targetId}
+            className={filterInput}
+            value={draft.target_id}
+            onChange={set("target_id")}
+            onBlur={commitTarget}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitTarget();
+              }
+            }}
+          />
+          <input
+            aria-label={t.platform.from}
+            type="date"
+            className={filterInput}
+            value={draft.from}
+            onChange={(e) => choose("from", e.target.value)}
+          />
+          <input
+            aria-label={t.platform.to}
+            type="date"
+            className={filterInput}
+            value={draft.to}
+            onChange={(e) => choose("to", e.target.value)}
+          />
+        </form>
+        {body}
+      </section>
     );
   }
 

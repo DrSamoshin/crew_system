@@ -22,6 +22,7 @@ import {
   POINT_CLOSE_NAMES_EMPLOYEE,
   POINTS,
   ROLES,
+  SCHEDULE_DETAILS,
   SETTINGS,
   SHIFTS,
   SIGN_IN,
@@ -63,6 +64,7 @@ const router = createBrowserRouter(
     languages: LANGUAGES,
     myVacationBalance: MY_VACATION_BALANCE,
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
+    scheduleDetails: SCHEDULE_DETAILS,
   }),
 );
 

@@ -368,3 +368,147 @@ test("without shifts.edit nothing is assigned or opened", async () => {
   expect(screen.queryByRole("button", { name: /^Assign / })).toBeNull();
   expect(screen.queryByRole("button", { name: /Anna on/ })).toBeNull();
 });
+
+test("a future shift's times change in one step", async () => {
+  stub({ rights: edit });
+  const put = stubSend("PUT", { data: {} });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+  const from = within(dialog).getByLabelText("From") as HTMLInputElement;
+  expect(from.value).toBe("07:00");
+  expect((within(dialog).getByLabelText("To") as HTMLInputElement).value).toBe(
+    "15:00",
+  );
+  const save = within(dialog).getByRole("button", { name: "Save" });
+  // Nothing to save until a time changes.
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(from, { target: { value: "08:00" } });
+  fireEvent.click(save);
+
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/times",
+      {
+        params: {
+          path: { org_id: "o1", point_id: "p1", assignment_id: "a2" },
+        },
+        body: { from: "08:00", to: "15:00" },
+      },
+    ),
+  );
+});
+
+test("a refused change names what is in the way and keeps the shift", async () => {
+  stub({ rights: edit });
+  stubSend("PUT", {
+    status: 409,
+    error: {
+      code: "shift_overlap",
+      params: {
+        shift: {
+          point: "Station",
+          date: "2026-12-18",
+          from: "05:00",
+          to: "07:30",
+        },
+      },
+    },
+  });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+  fireEvent.change(within(dialog).getByLabelText("From"), {
+    target: { value: "06:00" },
+  });
+  const save = within(dialog).getByRole("button", { name: "Save" });
+  fireEvent.click(save);
+
+  expect(
+    await within(dialog).findByText("They already work then"),
+  ).toBeTruthy();
+  within(dialog).getByText(/Overlaps their shift 05:00–07:30 at Station/);
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  // The dialog stays open on the shift.
+  screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+});
+
+test("a start already past is its own refusal", () => {
+  expect(assignRefusal({ code: "shift_start_past" }).title).toBe(
+    "The new start has passed",
+  );
+});
+
+test("without the schedule's details a future shift is only removed", async () => {
+  stub({ rights: edit });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleDetails: false });
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+  expect(within(dialog).queryByLabelText("From")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Save" })).toBeNull();
+  within(dialog).getByRole("button", { name: "Remove shift" });
+});
+
+test("a week with no shifts assigns from its empty state, the employee and the day chosen in the dialog", async () => {
+  stub({ rights: edit, empty: true });
+  const post = stubSend("POST", { status: 201, data: {} });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  await screen.findByText("No shifts this week yet");
+  // The week's empty state and the phone's day each offer it.
+  const buttons = screen.getAllByRole("button", { name: "Assign" });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[0] as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  const assign = within(dialog).getByRole("button", { name: "Assign" });
+  expect((assign as HTMLButtonElement).disabled).toBe(true);
+  // Today, Thursday, is the day it starts on; its hours fill the time.
+  expect(
+    (within(dialog).getByLabelText("Day") as HTMLSelectElement).value,
+  ).toBe("2026-12-17");
+  fireEvent.change(within(dialog).getByLabelText("Employee"), {
+    target: { value: "e3" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Role"), {
+    target: { value: "r2" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Day"), {
+    target: { value: "2026-12-18" },
+  });
+  fireEvent.click(assign);
+
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments",
+      {
+        params: {
+          path: { org_id: "o1", point_id: "p1", date: "2026-12-18" },
+        },
+        body: { employee_id: "e3", role_id: "r2", from: "08:00", to: "20:00" },
+      },
+    ),
+  );
+});
+
+test("without the schedule's details an empty week offers no Assign of its own", async () => {
+  stub({ rights: edit, empty: true });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleDetails: false });
+
+  await screen.findByText("No shifts this week yet");
+  expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
+});

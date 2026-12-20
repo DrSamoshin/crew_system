@@ -15,6 +15,7 @@ export const en = {
       "Check the connection and try again. Nothing you entered was lost.",
     loading: "Loading",
     signOut: "Sign out",
+    yourMenu: "Your menu",
   },
   // The screens before entering an organisation (docs/web/sign-in.md). {name} marks a value
   // filled in by fill().

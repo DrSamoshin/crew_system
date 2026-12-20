@@ -15,6 +15,7 @@ export const ru: Dictionary = {
       "Проверьте подключение и попробуйте снова. Всё, что вы ввели, сохранено.",
     loading: "Загрузка",
     signOut: "Выйти",
+    yourMenu: "Ваше меню",
   },
   signIn: {
     title: "Вход в Crew",

@@ -370,27 +370,35 @@ func everyRole(ctx context.Context, q *db.Queries, week *Week, orgID, pointID pg
 }
 
 // worth is what an assignment is worth by the pay of its role row in force on its date, with the
-// shifts_every_pay feature: hours times the hourly rate, the rate per shift unless missed, and no
-// cost for a salary or no pay. See docs/operations/staff/shifts.md#labour-cost-of-a-point.
+// shifts_every_pay feature. See Worth.
 func worth(a WeekAssignment, r db.WeekAssignmentsRow) (*decimal.Decimal, string, error) {
+	return Worth(a.Worked(), a.Status == StatusMissed,
+		RolePay{Salary: r.Salary, HourlyRate: r.HourlyRate, ShiftRate: r.ShiftRate})
+}
+
+// Worth is what an assignment is worth by the pay of its role row in force on its date, with the
+// shifts_every_pay feature, and the form of pay it is worth by: hours times the hourly rate, the
+// rate per shift unless missed, and no amount for a salary or no pay.
+// See docs/operations/staff/shifts.md#labour-cost-of-a-point.
+func Worth(worked time.Duration, missed bool, p RolePay) (*decimal.Decimal, string, error) {
 	switch {
-	case r.HourlyRate != "":
-		c, err := Cost(a.Worked(), r.HourlyRate)
+	case p.HourlyRate != "":
+		c, err := Cost(worked, p.HourlyRate)
 		if err != nil {
 			return nil, "", err
 		}
 		return &c, PayHourlyRate, nil
-	case r.ShiftRate != "":
+	case p.ShiftRate != "":
 		c := decimal.Zero
-		if a.Status != StatusMissed {
-			v, err := decimal.NewFromString(r.ShiftRate)
+		if !missed {
+			v, err := decimal.NewFromString(p.ShiftRate)
 			if err != nil {
-				return nil, "", fmt.Errorf("shifts: the rate per shift %q: %w", r.ShiftRate, err)
+				return nil, "", fmt.Errorf("shifts: the rate per shift %q: %w", p.ShiftRate, err)
 			}
 			c = v
 		}
 		return &c, PayShiftRate, nil
-	case r.Salary != "":
+	case p.Salary != "":
 		return nil, PaySalary, nil
 	default:
 		return nil, PayNone, nil

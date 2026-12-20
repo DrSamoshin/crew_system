@@ -698,7 +698,9 @@ paths:
         schedule of each salaried role valid that day, replaced by an absence;
         shifts at any point of the organisation with what happened (a missed
         one on a day of absence beside it, with zero amount); absences; and
-        the events the employee takes part in. Read from the rows that exist;
+        the events the employee takes part in. With the shifts_every_pay
+        feature there are no salary days, and each shift carries its form of
+        pay and what it is worth by it. Read from the rows that exist;
         nothing is stored.
       security:
         - bearer: []
@@ -3437,7 +3439,9 @@ components:
           example: "2026-11"
         salary_days:
           type: array
-          description: By date, then role; none on a day of absence
+          description: >-
+            By date, then role; none on a day of absence. Empty with the
+            shifts_every_pay feature: a salary works shifts
           items:
             $ref: "#/components/schemas/CalendarSalaryDay"
         shifts:
@@ -3537,7 +3541,21 @@ components:
           type: integer
           description: Time worked, from the actual or planned times; zero when missed
         amount:
-          $ref: "#/components/schemas/Money"
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >-
+            What the shift is worth, only where the reader sees pay at its
+            point: hours times the hourly rate, zero when missed; with the
+            shifts_every_pay feature, by its form of pay — hours times the
+            hourly rate, the rate per shift unless missed, absent for a salary
+            or no pay
+        pay_form:
+          type: string
+          enum: [hourly_rate, shift_rate, salary, none]
+          description: >-
+            With the shifts_every_pay feature and where the reader sees pay at
+            the shift's point, the form of pay of the employee's row of the
+            role in force on the date
     CalendarEvent:
       type: object
       required: [id, name, starts_at, ends_at]

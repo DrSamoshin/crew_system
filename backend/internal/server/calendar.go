@@ -38,7 +38,7 @@ func (s *Server) GetEmployeeCalendar(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	m, err := calendar.Get(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true}, year,
-		month)
+		month, s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -53,7 +53,7 @@ func (s *Server) GetMyCalendar(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	m, err := calendar.Mine(r.Context(), s.orgs.Pool, subject, year, month)
+	m, err := calendar.Mine(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -76,6 +76,10 @@ func calendarOut(m calendar.Month) api.EmployeeCalendar {
 			RoleName: sh.RoleName, PlannedFrom: sh.PlannedFrom, PlannedTo: sh.PlannedTo, ActualFrom: sh.ActualFrom,
 			ActualTo: sh.ActualTo, Status: api.CalendarShiftStatus(sh.Status), Late: sh.Late, LeftEarly: sh.LeftEarly,
 			Minutes: int(sh.Worked() / time.Minute), Amount: fixedOf(sh.Amount)})
+		if sh.PayForm != "" {
+			form := api.CalendarShiftPayForm(sh.PayForm)
+			out.Shifts[len(out.Shifts)-1].PayForm = &form
+		}
 	}
 	for _, a := range m.Absences {
 		out.Absences = append(out.Absences, absenceWith(absences.Absence{ID: a.ID, EmployeeID: m.EmployeeID,

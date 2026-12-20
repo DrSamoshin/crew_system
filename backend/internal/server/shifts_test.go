@@ -182,7 +182,26 @@ func TestShiftsOverHTTP(t *testing.T) {
 	h.ServeHTTP(rec, r)
 	var list []api.SchedulePoint
 	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&list) != nil || len(list) != 1 ||
-		list[0].Name != "P1" || list[0].Timezone != "Europe/Vilnius" || list[0].Hours.Monday == nil {
+		list[0].Name != "P1" || list[0].Timezone != "Europe/Vilnius" || list[0].Hours.Monday == nil ||
+		list[0].OnShiftToday != nil || list[0].OpensOn != nil {
 		t.Errorf("schedule points: %d %+v", rec.Code, list)
+	}
+	// With schedule_details each card counts today's people on shift: this evening's assignment; a
+	// point not yet open carries its opening date.
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ('00000000-0000-0000-0000-0000000000d9', $1, 'P2', 'Europe/Vilnius', '2027-02-01', now(), now())`,
+		shiftsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	r = httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil)
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	rec = httptest.NewRecorder()
+	details.ServeHTTP(rec, r)
+	list = nil
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&list) != nil || len(list) != 2 ||
+		list[0].OnShiftToday == nil || *list[0].OnShiftToday != 1 || list[0].OpensOn != nil ||
+		list[1].OpensOn == nil || list[1].OpensOn.String() != "2027-02-01" || list[1].OnShiftToday == nil ||
+		*list[1].OnShiftToday != 0 {
+		t.Errorf("schedule points with the details: %d %+v", rec.Code, list)
 	}
 }

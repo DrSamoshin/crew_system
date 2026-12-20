@@ -119,3 +119,9 @@ export const SCHEDULE_DETAILS = true;
 // target or who acted sets that filter. Story #460.
 // Declared false 2026-12-20 (#461); released 2026-12-20 (#464).
 export const AUDIT_FILTERS = true;
+
+// delete_employee: an employee who has never held a role (one created by mistake) is deleted from
+// the employee card instead of dismissed; their invitations go with them, a linked user loses only
+// this organisation, and the deletion is recorded in the audit log. Story #492.
+// Declared false 2026-12-20 (#493).
+export const DELETE_EMPLOYEE = false;

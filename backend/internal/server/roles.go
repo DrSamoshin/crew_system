@@ -29,6 +29,16 @@ func (s *Server) WithPayOneWay() *Server {
 	return s
 }
 
+// WithShiftsEveryPay turns on the shifts_every_pay feature in the roles and employees endpoints: a
+// rate per shift is taken as a role's default pay and an employee's role pay, one form of pay at
+// most (422 otherwise); a salary is given and changed with no schedule, which is not used; and a
+// change from a date checks only that the new row holds the point of each later assignment. It is
+// given only while the shifts_every_pay flag is on. See docs/operations/access/memberships.md.
+func (s *Server) WithShiftsEveryPay() *Server {
+	s.shiftsEveryPay = true
+	return s
+}
+
 // rolesSubject returns the subject for the roles endpoints: 404 while the feature is off.
 func (s *Server) rolesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.roles {
@@ -48,7 +58,8 @@ func money(a string) *api.Money {
 func role(r roles.Role) api.Role {
 	out := api.Role{Id: r.ID.Bytes, Name: r.Name, Level: api.RoleLevel(r.Level), Owner: r.Owner, Archived: r.Archived,
 		Rights: make([]string, 0, len(r.Rights)), DefaultSalary: money(r.DefaultSalary),
-		DefaultHourlyRate: money(r.DefaultHourlyRate), Employees: int(r.Employees)}
+		DefaultHourlyRate: money(r.DefaultHourlyRate), DefaultShiftRate: money(r.DefaultShiftRate),
+		Employees: int(r.Employees)}
 	for _, right := range r.Rights {
 		out.Rights = append(out.Rights, string(right))
 	}
@@ -62,6 +73,9 @@ func draft(c api.RoleChange) roles.Draft {
 	}
 	if c.DefaultHourlyRate != nil {
 		d.DefaultHourlyRate = *c.DefaultHourlyRate
+	}
+	if c.DefaultShiftRate != nil {
+		d.DefaultShiftRate = *c.DefaultShiftRate
 	}
 	if d.Rights == nil {
 		d.Rights = []string{}
@@ -104,8 +118,9 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 		return
 	}
 	d := draft(api.RoleChange{Name: body.Name, Rights: body.Rights, DefaultSalary: body.DefaultSalary,
-		DefaultHourlyRate: body.DefaultHourlyRate})
+		DefaultHourlyRate: body.DefaultHourlyRate, DefaultShiftRate: body.DefaultShiftRate})
 	d.OneWay = s.payOneWay
+	d.EveryPay = s.shiftsEveryPay
 	created, err := roles.Create(r.Context(), s.orgs.Pool, subject, string(body.Level), d, s.orgs.Now())
 	if err != nil {
 		roleFailed(w, r, err)
@@ -127,6 +142,7 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	d := draft(body)
 	d.OneWay = s.payOneWay
+	d.EveryPay = s.shiftsEveryPay
 	updated, err := roles.Update(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {

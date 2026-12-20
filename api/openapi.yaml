@@ -1354,8 +1354,9 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The pay given has both a salary and an hourly rate: an employee's
-            role is paid one way. Codes: `pay_both_ways`
+            The pay given has both a salary and an hourly rate, or, with the
+            shifts_every_pay feature, more than one of a salary, an hourly rate
+            and a rate per shift: an employee's role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -1375,7 +1376,9 @@ paths:
         points, on an employee the scope reaches who is not their own; any
         change of pay needs payroll.edit there. Points, pay and schedule keep
         the rules of giving a role: pay is a salary or an hourly rate, never
-        both.
+        both. With the shifts_every_pay feature pay is a salary, an hourly rate
+        or a rate per shift, at most one, and may change form freely; the
+        schedule is not used and the new row has none.
       security:
         - bearer: []
       parameters:
@@ -1427,15 +1430,17 @@ paths:
         "409":
           description: >-
             After the change a later assignment would lose its hourly rate or
-            its point, or meet the new salary hours; the error names them. Codes: `shifts_after_change`, `role_overlap`
+            its point, or meet the new salary hours — with the shifts_every_pay
+            feature, only lose its point; the error names them. Codes: `shifts_after_change`, `role_overlap`
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The pay given has both a salary and an hourly rate: an employee's
-            role is paid one way. Codes: `pay_both_ways`
+            The pay given has both a salary and an hourly rate, or, with the
+            shifts_every_pay feature, more than one of a salary, an hourly rate
+            and a rate per shift: an employee's role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -2173,8 +2178,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            Both a default salary and a default hourly rate are given: a role is
-            paid one way. Codes: `pay_both_ways`
+            Both a default salary and a default hourly rate are given, or, with
+            the shifts_every_pay feature, more than one of a default salary, a
+            default hourly rate and a default rate per shift: a role is paid one
+            way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -2272,8 +2279,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            Both a default salary and a default hourly rate are given: a role is
-            paid one way. Codes: `pay_both_ways`
+            Both a default salary and a default hourly rate are given, or, with
+            the shifts_every_pay feature, more than one of a default salary, a
+            default hourly rate and a default rate per shift: a role is paid one
+            way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -4396,10 +4405,14 @@ components:
             format: uuid
         salaried:
           type: boolean
-          description: The row has a salary, so it has a schedule
+          description: >-
+            The row has a salary, so it has a schedule — with the
+            shifts_every_pay feature a salary has none
         schedule:
           type: array
-          description: The salary's weekdays and hours; empty without a salary
+          description: >-
+            The salary's weekdays and hours; empty without a salary, and for a
+            row given or changed with the shifts_every_pay feature
           items:
             $ref: "#/components/schemas/ScheduleDay"
         pay:
@@ -4423,7 +4436,9 @@ components:
           enum: [org, point]
         salaried:
           type: boolean
-          description: The role's default pay has a salary, so giving it needs weekdays and hours
+          description: >-
+            The role's default pay has a salary, so giving it needs weekdays and
+            hours — not with the shifts_every_pay feature
         points:
           type: array
           description: >-
@@ -4469,7 +4484,7 @@ components:
           type: array
           description: >-
             The new schedule of a salary; absent to keep it (dropped with the
-            salary)
+            salary). Not used with the shifts_every_pay feature
           items:
             $ref: "#/components/schemas/ScheduleDay"
     RoleEnd:
@@ -4842,7 +4857,10 @@ components:
           $ref: "#/components/schemas/EmployeeRolePay"
         schedule:
           type: array
-          description: The weekly days and hours of a salary; at least one day with a salary, none without
+          description: >-
+            The weekly days and hours of a salary; at least one day with a
+            salary, none without. Not used with the shifts_every_pay feature: a
+            salary has no schedule
           items:
             $ref: "#/components/schemas/ScheduleDay"
     EmployeeRolePay:
@@ -4850,13 +4868,20 @@ components:
       description: >-
         The employee's pay under the role. Absent, the role's defaults; given,
         exactly these, a field left out being none. A salary or an hourly
-        rate, never both. Pay that differs from the defaults needs
-        payroll.edit
+        rate, never both; with the shifts_every_pay feature a salary, an
+        hourly rate or a rate per shift, at most one. Pay that differs from the
+        defaults needs payroll.edit
       properties:
         salary:
           $ref: "#/components/schemas/Money"
         hourly_rate:
           $ref: "#/components/schemas/Money"
+        shift_rate:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >-
+            Per shift, whatever its hours; taken only with the shifts_every_pay
+            feature
     ScheduleDay:
       type: object
       required: [weekday, starts_at, ends_at]
@@ -5010,6 +5035,10 @@ components:
           $ref: "#/components/schemas/Money"
         default_hourly_rate:
           $ref: "#/components/schemas/Money"
+        default_shift_rate:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Per shift, whatever its hours
         employees:
           type: integer
           description: How many employees hold the role today
@@ -5029,6 +5058,13 @@ components:
           $ref: "#/components/schemas/Money"
         default_hourly_rate:
           $ref: "#/components/schemas/Money"
+        default_shift_rate:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >-
+            Per shift, whatever its hours; taken only with the shifts_every_pay
+            feature. At most one of a salary, an hourly rate and a rate per
+            shift
     NewRole:
       allOf:
         - $ref: "#/components/schemas/RoleChange"

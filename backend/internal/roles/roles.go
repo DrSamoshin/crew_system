@@ -48,8 +48,9 @@ var (
 	// ErrPay is returned for a malformed amount.
 	ErrPay = errors.New("roles: a pay is an amount of up to 8 digits and 2 decimals")
 	// ErrPayBoth is returned for a default salary and a default hourly rate together while the
-	// pay_one_way feature is on: a role is paid one way.
-	ErrPayBoth = errors.New("roles: a role is paid one way, a salary or an hourly rate, never both")
+	// pay_one_way feature is on, and for more than one of a salary, an hourly rate and a rate per
+	// shift while the shifts_every_pay feature is on: a role is paid one way.
+	ErrPayBoth = errors.New("roles: a role is paid one way, a salary, an hourly rate or a rate per shift, at most one")
 	// ErrNotHeld is returned when the author does not hold every right of the role: nobody
 	// grants more than they hold.
 	ErrNotHeld = errors.New("roles: a role is assembled only from rights its author holds")
@@ -76,6 +77,7 @@ type Role struct {
 	Rights            []access.Right
 	DefaultSalary     string
 	DefaultHourlyRate string
+	DefaultShiftRate  string
 	Employees         int64
 }
 
@@ -85,9 +87,15 @@ type Draft struct {
 	Rights            []string
 	DefaultSalary     string
 	DefaultHourlyRate string
+	// DefaultShiftRate is the rate per shift, taken only with EveryPay.
+	DefaultShiftRate string
 	// OneWay refuses a salary and an hourly rate together: the pay_one_way feature, given only
 	// while its flag is on. See docs/operations/access/memberships.md#roles.
 	OneWay bool
+	// EveryPay takes a default rate per shift and refuses more than one of a salary, an hourly
+	// rate and a rate per shift: the shifts_every_pay feature, given only while its flag is on.
+	// Without it a rate per shift is not taken. See docs/operations/access/memberships.md#roles.
+	EveryPay bool
 }
 
 var amount = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
@@ -135,7 +143,7 @@ func load(ctx context.Context, q *db.Queries, orgID, roleID pgtype.UUID, now tim
 	for i, r := range rows {
 		out = append(out, Role{ID: r.ID, Name: r.Name, Level: r.Level, Owner: r.IsOwner, Archived: r.Archived,
 			Rights: []access.Right{}, DefaultSalary: r.DefaultSalary,
-			DefaultHourlyRate: r.DefaultHourlyRate, Employees: r.Employees})
+			DefaultHourlyRate: r.DefaultHourlyRate, DefaultShiftRate: r.DefaultShiftRate, Employees: r.Employees})
 		ids = append(ids, r.ID)
 		byID[r.ID] = i
 	}
@@ -158,7 +166,10 @@ func check(d *Draft, level string) ([]access.Right, error) {
 	if d.Name == "" || utf8.RuneCountInString(d.Name) > maxName {
 		return nil, ErrName
 	}
-	for _, p := range []*string{&d.DefaultSalary, &d.DefaultHourlyRate} {
+	if !d.EveryPay {
+		d.DefaultShiftRate = ""
+	}
+	for _, p := range []*string{&d.DefaultSalary, &d.DefaultHourlyRate, &d.DefaultShiftRate} {
 		if *p == "" {
 			continue
 		}
@@ -168,6 +179,9 @@ func check(d *Draft, level string) ([]access.Right, error) {
 		*p = twoDecimals(*p)
 	}
 	if d.OneWay && d.DefaultSalary != "" && d.DefaultHourlyRate != "" {
+		return nil, ErrPayBoth
+	}
+	if d.EveryPay && forms(d.DefaultSalary, d.DefaultHourlyRate, d.DefaultShiftRate) > 1 {
 		return nil, ErrPayBoth
 	}
 	rights := make([]access.Right, 0, len(d.Rights))
@@ -181,6 +195,17 @@ func check(d *Draft, level string) ([]access.Right, error) {
 	}
 	slices.Sort(rights)
 	return slices.Compact(rights), nil
+}
+
+// forms counts the forms of pay given.
+func forms(amounts ...string) int {
+	n := 0
+	for _, a := range amounts {
+		if a != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // held checks that the author holds every right in the organisation: a role is assembled only
@@ -205,6 +230,9 @@ func request(d Draft, level string) map[string]any {
 	}
 	if d.DefaultHourlyRate != "" {
 		req["default_hourly_rate"] = d.DefaultHourlyRate
+	}
+	if d.DefaultShiftRate != "" {
+		req["default_shift_rate"] = d.DefaultShiftRate
 	}
 	return req
 }
@@ -257,13 +285,18 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, level s
 		}
 		ts := pgtype.Timestamptz{Time: now, Valid: true}
 		id, err := q.InsertRole(ctx, db.InsertRoleParams{Level: level, OrgID: s.OrgID, Name: d.Name,
-			DefaultSalary: pay(d.DefaultSalary), DefaultHourlyRate: pay(d.DefaultHourlyRate), Now: ts})
+			DefaultSalary: pay(d.DefaultSalary), DefaultHourlyRate: pay(d.DefaultHourlyRate),
+			DefaultShiftRate: pay(d.DefaultShiftRate), Now: ts})
 		if err != nil {
 			return fmt.Errorf("roles: create: %w", err)
 		}
 		change.Target("roles", id)
-		change.Created("roles", id, audit.Fields{"level": level, "org_id": s.OrgID, "name": d.Name,
-			"default_salary": pay(d.DefaultSalary), "default_hourly_rate": pay(d.DefaultHourlyRate)})
+		fields := audit.Fields{"level": level, "org_id": s.OrgID, "name": d.Name,
+			"default_salary": pay(d.DefaultSalary), "default_hourly_rate": pay(d.DefaultHourlyRate)}
+		if d.EveryPay {
+			fields["default_shift_rate"] = pay(d.DefaultShiftRate)
+		}
+		change.Created("roles", id, fields)
 		for _, r := range rights {
 			rowID, err := q.InsertRoleRight(ctx, db.InsertRoleRightParams{RoleID: id, Right: string(r)})
 			if err != nil {
@@ -348,15 +381,19 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, roleID 
 		}
 		if err := q.UpdateRole(ctx, db.UpdateRoleParams{ID: roleID, Name: d.Name,
 			DefaultSalary: pay(d.DefaultSalary), DefaultHourlyRate: pay(d.DefaultHourlyRate),
-			Now: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+			DefaultShiftRate: pay(d.DefaultShiftRate), Now: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
 			return fmt.Errorf("roles: change: %w", err)
 		}
 		change.Target("roles", roleID)
-		if err := change.Updated("roles", roleID,
-			audit.Fields{"name": role.Name, "default_salary": pay(role.DefaultSalary),
-				"default_hourly_rate": pay(role.DefaultHourlyRate)},
-			audit.Fields{"name": d.Name, "default_salary": pay(d.DefaultSalary),
-				"default_hourly_rate": pay(d.DefaultHourlyRate)}); err != nil {
+		before := audit.Fields{"name": role.Name, "default_salary": pay(role.DefaultSalary),
+			"default_hourly_rate": pay(role.DefaultHourlyRate)}
+		after := audit.Fields{"name": d.Name, "default_salary": pay(d.DefaultSalary),
+			"default_hourly_rate": pay(d.DefaultHourlyRate)}
+		if d.EveryPay || role.DefaultShiftRate != "" {
+			before["default_shift_rate"] = pay(role.DefaultShiftRate)
+			after["default_shift_rate"] = pay(d.DefaultShiftRate)
+		}
+		if err := change.Updated("roles", roleID, before, after); err != nil {
 			return err
 		}
 		for _, r := range rights {
@@ -458,8 +495,12 @@ func Remove(ctx context.Context, conn audit.Beginner, s *access.Subject, roleID 
 		if err := q.DeleteRole(ctx, roleID); err != nil {
 			return fmt.Errorf("roles: delete: %w", err)
 		}
-		change.Deleted("roles", roleID, audit.Fields{"level": role.Level, "org_id": s.OrgID, "name": role.Name,
-			"default_salary": pay(role.DefaultSalary), "default_hourly_rate": pay(role.DefaultHourlyRate)})
+		fields := audit.Fields{"level": role.Level, "org_id": s.OrgID, "name": role.Name,
+			"default_salary": pay(role.DefaultSalary), "default_hourly_rate": pay(role.DefaultHourlyRate)}
+		if role.DefaultShiftRate != "" {
+			fields["default_shift_rate"] = pay(role.DefaultShiftRate)
+		}
+		change.Deleted("roles", roleID, fields)
 		out = Deleted
 		return nil
 	})

@@ -377,3 +377,55 @@ func TestARoleIsPaidOneWay(t *testing.T) {
 		t.Errorf("changing to a salary alone: %v", err)
 	}
 }
+
+func TestARoleTakesARatePerShiftWithShiftsEveryPay(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Runner", DefaultShiftRate: "60", OneWay: true,
+		EveryPay: true}, now)
+	if err != nil {
+		t.Fatalf("creating with a rate per shift: %v", err)
+	}
+	if r.DefaultShiftRate != "60.00" || r.DefaultSalary != "" || r.DefaultHourlyRate != "" {
+		t.Errorf("created %+v, want a rate per shift of 60.00 alone", r)
+	}
+	for _, d := range []Draft{
+		{Name: "Salary and shift", DefaultSalary: "1000", DefaultShiftRate: "60"},
+		{Name: "Hourly and shift", DefaultHourlyRate: "10", DefaultShiftRate: "60"},
+		{Name: "Salary and hourly", DefaultSalary: "1000", DefaultHourlyRate: "10"},
+	} {
+		d.OneWay, d.EveryPay = true, true
+		if _, err := Create(ctx, pool, s, LevelPoint, d, now); !errors.Is(err, ErrPayBoth) {
+			t.Errorf("creating %s: error %v, want %v", d.Name, err, ErrPayBoth)
+		}
+	}
+	if _, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Bad", DefaultShiftRate: "6.123", EveryPay: true},
+		now); !errors.Is(err, ErrPay) {
+		t.Errorf("a malformed rate per shift: error %v, want %v", err, ErrPay)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Runner", DefaultSalary: "900", DefaultShiftRate: "60",
+		OneWay: true, EveryPay: true}, now); !errors.Is(err, ErrPayBoth) {
+		t.Errorf("changing to a salary and a rate per shift: error %v, want %v", err, ErrPayBoth)
+	}
+	u, err := Update(ctx, pool, s, r.ID, Draft{Name: "Runner", DefaultSalary: "900", OneWay: true, EveryPay: true}, now)
+	if err != nil {
+		t.Fatalf("changing to a salary alone: %v", err)
+	}
+	if u.DefaultSalary != "900.00" || u.DefaultShiftRate != "" {
+		t.Errorf("changed %+v, want a salary of 900.00 alone", u)
+	}
+}
+
+func TestARatePerShiftIsNotTakenWithoutShiftsEveryPay(t *testing.T) {
+	pool, _ := fixture(t)
+	s := subject(t, pool, owner)
+	r, err := Create(context.Background(), pool, s, LevelPoint, Draft{Name: "Runner", DefaultHourlyRate: "10",
+		DefaultShiftRate: "60", OneWay: true}, now)
+	if err != nil {
+		t.Fatalf("creating: %v", err)
+	}
+	if r.DefaultShiftRate != "" || r.DefaultHourlyRate != "10.00" {
+		t.Errorf("created %+v, want the hourly rate alone", r)
+	}
+}

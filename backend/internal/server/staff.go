@@ -140,21 +140,13 @@ func (s *Server) GiveEmployeeRole(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	a := staff.Assignment{RoleID: pgtype.UUID{Bytes: body.RoleId, Valid: true}, StartsOn: body.StartsOn.Time,
-		OneWay: s.payOneWay}
+		OneWay: s.payOneWay, EveryPay: s.shiftsEveryPay}
 	if body.Points != nil {
 		for _, p := range *body.Points {
 			a.Points = append(a.Points, pgtype.UUID{Bytes: p, Valid: true})
 		}
 	}
-	if body.Pay != nil {
-		a.Pay = &staff.Pay{}
-		if body.Pay.Salary != nil {
-			a.Pay.Salary = *body.Pay.Salary
-		}
-		if body.Pay.HourlyRate != nil {
-			a.Pay.HourlyRate = *body.Pay.HourlyRate
-		}
-	}
+	a.Pay = payFromAPI(body.Pay)
 	if body.Schedule != nil {
 		for _, d := range *body.Schedule {
 			a.Schedule = append(a.Schedule, staff.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt,
@@ -198,22 +190,14 @@ func (s *Server) ChangeEmployeeRole(w http.ResponseWriter, r *http.Request, orgI
 	if !readBody(w, r, &body) {
 		return
 	}
-	c := staff.Change{From: body.From.Time, OneWay: s.payOneWay}
+	c := staff.Change{From: body.From.Time, OneWay: s.payOneWay, EveryPay: s.shiftsEveryPay}
 	if body.Points != nil {
 		c.PointsGiven = true
 		for _, p := range *body.Points {
 			c.Points = append(c.Points, pgtype.UUID{Bytes: p, Valid: true})
 		}
 	}
-	if body.Pay != nil {
-		c.Pay = &staff.Pay{}
-		if body.Pay.Salary != nil {
-			c.Pay.Salary = *body.Pay.Salary
-		}
-		if body.Pay.HourlyRate != nil {
-			c.Pay.HourlyRate = *body.Pay.HourlyRate
-		}
-	}
+	c.Pay = payFromAPI(body.Pay)
 	if body.Schedule != nil {
 		c.ScheduleGiven = true
 		for _, d := range *body.Schedule {
@@ -306,6 +290,27 @@ func payToAPI(p *staff.Pay) *api.EmployeeRolePay {
 	}
 	if p.HourlyRate != "" {
 		out.HourlyRate = &p.HourlyRate
+	}
+	if p.ShiftRate != "" {
+		out.ShiftRate = &p.ShiftRate
+	}
+	return out
+}
+
+// payFromAPI reads pay given in a request; nil when none is given.
+func payFromAPI(p *api.EmployeeRolePay) *staff.Pay {
+	if p == nil {
+		return nil
+	}
+	out := &staff.Pay{}
+	if p.Salary != nil {
+		out.Salary = *p.Salary
+	}
+	if p.HourlyRate != nil {
+		out.HourlyRate = *p.HourlyRate
+	}
+	if p.ShiftRate != nil {
+		out.ShiftRate = *p.ShiftRate
 	}
 	return out
 }

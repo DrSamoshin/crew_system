@@ -59,6 +59,10 @@ type Change struct {
 	// OneWay refuses pay given with a salary and an hourly rate together: the pay_one_way feature,
 	// given only while its flag is on.
 	OneWay bool
+	// EveryPay is the shifts_every_pay feature, given only while its flag is on: pay takes a rate
+	// per shift, one form of pay at most; a salary has no schedule, so Schedule is not used; and
+	// later assignments are checked only for their point.
+	EveryPay bool
 }
 
 func dayBefore(t time.Time) time.Time { return t.AddDate(0, 0, -1) }
@@ -136,6 +140,26 @@ func changeKeepsAssignments(ctx context.Context, q *db.Queries, orgID, employeeI
 			ok = !salaryMeets(schedule, r.Date.Time, r.PlannedFrom.Time, r.PlannedTo.Time, loc)
 		}
 		if !ok {
+			inTheWay = append(inTheWay, r)
+		}
+	}
+	return inway.Refuse(ErrChangeScheduled, inTheWay)
+}
+
+// changeKeepsPoints refuses a change from a day, with the shifts_every_pay feature, unless the new
+// row holds the point of each later assignment of the role within the row's period; an org role
+// reaches every point. Its pay may change form freely: a shift is worked under any role, paid or
+// not. See docs/operations/staff/shifts.md#a-change-never-invalidates-what-is-scheduled.
+func changeKeepsPoints(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, old held,
+	from time.Time, points []pgtype.UUID) error {
+	rows, err := q.AssignmentsInTheWay(ctx, db.AssignmentsInTheWayParams{OrgID: orgID, EmployeeID: employeeID,
+		RoleID: old.RoleID, First: pgtype.Date{Time: from, Valid: true}, Last: old.EndsOn})
+	if err != nil {
+		return fmt.Errorf("staff: read the assignments after the change: %w", err)
+	}
+	var inTheWay []db.AssignmentsInTheWayRow
+	for _, r := range rows {
+		if old.Level != levelOrg && !slices.Contains(points, r.PointID) {
 			inTheWay = append(inTheWay, r)
 		}
 	}
@@ -298,6 +322,9 @@ func deleteRow(ctx context.Context, q *db.Queries, change *audit.Change, h held,
 	if h.HourlyRate != "" {
 		before["hourly_rate"] = h.HourlyRate
 	}
+	if h.ShiftRate != "" {
+		before["shift_rate"] = h.ShiftRate
+	}
 	change.Deleted("employee_roles", h.ID, before)
 	return nil
 }
@@ -313,6 +340,10 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 	if err != nil {
 		return Role{}, err
 	}
+	readyEveryPay(c.EveryPay, c.Pay, &c.Schedule)
+	if c.EveryPay {
+		c.ScheduleGiven = false
+	}
 	if !c.PointsGiven && c.Pay == nil && !c.ScheduleGiven {
 		return Role{}, ErrNothingChanged
 	}
@@ -325,7 +356,7 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 		}
 		c.Pay = &p
 	}
-	if err := oneWay(c.OneWay, c.Pay); err != nil {
+	if err := oneWay(c.OneWay, c.EveryPay, c.Pay); err != nil {
 		return Role{}, err
 	}
 	request := map[string]any{"employee_id": employeeID, "employee_role_id": employeeRoleID,
@@ -334,7 +365,7 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 		request["points"] = c.Points
 	}
 	if c.Pay != nil {
-		request["pay"] = map[string]any{"salary": c.Pay.Salary, "hourly_rate": c.Pay.HourlyRate}
+		request["pay"] = payRequest(*c.Pay, c.EveryPay)
 	}
 	if c.ScheduleGiven {
 		request["schedule"] = c.Schedule
@@ -351,7 +382,8 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 			if !c.From.After(old.StartsOn.Time) || (old.EndsOn.Valid && c.From.After(old.EndsOn.Time)) {
 				return ErrChangeDate
 			}
-			points, pay, schedule := old.points, Pay{Salary: old.Salary, HourlyRate: old.HourlyRate}, old.schedule
+			oldPay := Pay{Salary: old.Salary, HourlyRate: old.HourlyRate, ShiftRate: old.ShiftRate}
+			points, pay, schedule := old.points, oldPay, old.schedule
 			if c.PointsGiven {
 				points = c.Points
 			}
@@ -360,7 +392,8 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 			}
 			if c.ScheduleGiven {
 				schedule = c.Schedule
-			} else if pay.Salary == "" {
+			} else if pay.Salary == "" || c.EveryPay {
+				// With shifts_every_pay a salary has no schedule: the new row carries none.
 				schedule = nil
 			}
 			if (old.Level == levelOrg) != (len(points) == 0) {
@@ -375,8 +408,10 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 					return ErrPoints
 				}
 			}
-			if err := checkSchedule(schedule, pay.Salary != ""); err != nil {
-				return err
+			if !c.EveryPay {
+				if err := checkSchedule(schedule, pay.Salary != ""); err != nil {
+					return err
+				}
 			}
 			// The scope is both where the role was and where it will be.
 			where := slices.Concat(old.points, points)
@@ -386,13 +421,17 @@ func ChangeRole(ctx context.Context, conn audit.Beginner, s *access.Subject, emp
 			if err := chk.assigner(ctx, q, old.RoleID, old.Level, on); err != nil {
 				return err
 			}
-			if pay != (Pay{Salary: old.Salary, HourlyRate: old.HourlyRate}) && !chk.payrollEdit(old.Level, on) {
+			if pay != oldPay && !chk.payrollEdit(old.Level, on) {
 				return ErrPayRight
 			}
 			if chk.viaPlatform {
 				change.ViaPlatformRole()
 			}
-			if err := changeKeepsAssignments(ctx, q, s.OrgID, employeeID, old, c.From, points, pay,
+			if c.EveryPay {
+				if err := changeKeepsPoints(ctx, q, s.OrgID, employeeID, old, c.From, points); err != nil {
+					return err
+				}
+			} else if err := changeKeepsAssignments(ctx, q, s.OrgID, employeeID, old, c.From, points, pay,
 				schedule); err != nil {
 				return err
 			}

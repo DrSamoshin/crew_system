@@ -4,6 +4,7 @@
 SELECT r.id, r.level, r.name, r.is_owner, (r.archived_at IS NOT NULL)::boolean AS archived,
        COALESCE(r.default_salary::text, '')::text AS default_salary,
        COALESCE(r.default_hourly_rate::text, '')::text AS default_hourly_rate,
+       COALESCE(r.default_shift_rate::text, '')::text AS default_shift_rate,
        (SELECT count(DISTINCT er.employee_id) FROM employee_roles er
         WHERE er.role_id = r.id AND er.starts_on <= @day
           AND (er.ends_on IS NULL OR er.ends_on >= @day))::bigint AS employees
@@ -20,7 +21,8 @@ SELECT role_id, "right" FROM role_rights WHERE role_id = ANY(@role_ids::uuid[]) 
 -- text, empty when there is none.
 SELECT id, level, name, is_owner, (archived_at IS NOT NULL)::boolean AS archived,
        COALESCE(default_salary::text, '')::text AS default_salary,
-       COALESCE(default_hourly_rate::text, '')::text AS default_hourly_rate
+       COALESCE(default_hourly_rate::text, '')::text AS default_hourly_rate,
+       COALESCE(default_shift_rate::text, '')::text AS default_shift_rate
 FROM roles
 WHERE id = @id AND org_id = @org_id
 FOR UPDATE;
@@ -34,10 +36,11 @@ SELECT EXISTS (
 );
 
 -- name: InsertRole :one
-INSERT INTO roles (id, level, org_id, name, default_salary, default_hourly_rate, created_at, updated_at)
+INSERT INTO roles (id, level, org_id, name, default_salary, default_hourly_rate, default_shift_rate,
+                   created_at, updated_at)
 VALUES (gen_random_uuid(), @level, @org_id, @name,
         (sqlc.narg(default_salary)::text)::numeric, (sqlc.narg(default_hourly_rate)::text)::numeric,
-        @now, @now)
+        (sqlc.narg(default_shift_rate)::text)::numeric, @now, @now)
 RETURNING id;
 
 -- name: UpdateRole :exec
@@ -45,6 +48,7 @@ UPDATE roles
 SET name = @name,
     default_salary = (sqlc.narg(default_salary)::text)::numeric,
     default_hourly_rate = (sqlc.narg(default_hourly_rate)::text)::numeric,
+    default_shift_rate = (sqlc.narg(default_shift_rate)::text)::numeric,
     updated_at = @now
 WHERE id = @id;
 

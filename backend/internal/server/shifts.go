@@ -24,6 +24,14 @@ func (s *Server) WithShifts() *Server {
 	return s
 }
 
+// WithScheduleDetails turns on the schedule_details feature in the shifts endpoints: changing a
+// future shift's times. Without it that endpoint answers 404. It needs the shifts endpoints
+// (WithShifts). See docs/operations/staff/shifts.md#shift_assignments.
+func (s *Server) WithScheduleDetails() *Server {
+	s.scheduleDetails = true
+	return s
+}
+
 // shiftsSubject returns the subject for the shifts endpoints: 404 while the feature is off.
 func (s *Server) shiftsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.shifts {
@@ -86,6 +94,32 @@ func (s *Server) CancelShiftAssignment(w http.ResponseWriter, r *http.Request, o
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ChangeShiftTimes moves a future assignment to new planned times in one step.
+func (s *Server) ChangeShiftTimes(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	assignmentID openapi_types.UUID) {
+	if !s.scheduleDetails {
+		notFound(w, r)
+		return
+	}
+	subject := s.shiftsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.ShiftTimes
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	a, err := shifts.ChangeTimes(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: assignmentID, Valid: true}, body.From, body.To, s.orgs.Now())
+	if err != nil {
+		shiftFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.ShiftAssignment{Id: a.ID.Bytes, ShiftId: a.ShiftID.Bytes,
+		EmployeeId: a.EmployeeID.Bytes, RoleId: a.RoleID.Bytes, PlannedFrom: a.PlannedFrom, PlannedTo: a.PlannedTo})
 }
 
 // RecordShiftAssignment records what happened on an assignment.

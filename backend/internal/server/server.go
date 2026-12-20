@@ -63,6 +63,9 @@ type Server struct {
 	// pointCloseNamesEmployee turns on naming the employee of each shift in the way of closing a
 	// point (the point_close_names_employee feature).
 	pointCloseNamesEmployee bool
+	// scheduleDetails turns on the schedule's details (the schedule_details feature): changing a
+	// future shift's times.
+	scheduleDetails bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

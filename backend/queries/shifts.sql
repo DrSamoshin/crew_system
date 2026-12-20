@@ -51,6 +51,19 @@ JOIN shifts s ON s.id = a.shift_id
 WHERE a.id = @id AND s.point_id = @point_id
 FOR UPDATE OF a, s;
 
+-- name: AssignmentForTimes :one
+-- An assignment at the point with its status and its shift, both locked until the transaction ends.
+SELECT a.id, a.shift_id, a.employee_id, a.role_id, a.planned_from, a.planned_to, a.status, s.date,
+       s.starts_at AS shift_starts_at, s.ends_at AS shift_ends_at
+FROM shift_assignments a
+JOIN shifts s ON s.id = a.shift_id
+WHERE a.id = @id AND s.point_id = @point_id
+FOR UPDATE OF a, s;
+
+-- name: ChangeAssignmentTimes :exec
+UPDATE shift_assignments SET planned_from = @planned_from, planned_to = @planned_to, updated_at = @now
+WHERE id = @id;
+
 -- name: DeleteShiftAssignment :exec
 DELETE FROM shift_assignments WHERE id = $1;
 
@@ -62,12 +75,14 @@ DELETE FROM shifts WHERE id = $1;
 
 -- name: OverlappingAssignment :one
 -- The employee's first assignment, at any point, whose planned time meets [@planned_from,
--- @planned_to); missed ones count. With its point's name and timezone, and the shift's date.
+-- @planned_to); missed ones count. With its point's name and timezone, and the shift's date. An
+-- assignment whose times change leaves itself out (@except_id).
 SELECT a.id, s.date, p.name AS point_name, p.timezone, a.planned_from, a.planned_to
 FROM shift_assignments a
 JOIN shifts s ON s.id = a.shift_id
 JOIN points p ON p.id = s.point_id
 WHERE a.employee_id = @employee_id AND a.planned_from < @planned_to AND a.planned_to > @planned_from
+  AND (sqlc.narg(except_id)::uuid IS NULL OR a.id <> sqlc.narg(except_id)::uuid)
 ORDER BY a.planned_from, a.id
 LIMIT 1;
 

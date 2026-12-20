@@ -28,3 +28,11 @@ WHERE EXISTS (
   WHERE a.user_id = u.id AND (sqlc.narg(org_id)::uuid IS NULL OR a.org_id = sqlc.narg(org_id)::uuid)
 )
 ORDER BY u.display_name, u.id;
+
+-- name: AuditActions :many
+-- The actions with at least one record in the log, within the organisation when one is given, each
+-- once, in alphabetical order.
+SELECT DISTINCT action
+FROM audit_records
+WHERE sqlc.narg(org_id)::uuid IS NULL OR org_id = sqlc.narg(org_id)::uuid
+ORDER BY action;

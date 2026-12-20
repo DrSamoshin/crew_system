@@ -205,6 +205,29 @@ func WithShifts(ctx context.Context, conn db.DBTX, s *access.Subject, now time.T
 	return out, nil
 }
 
+// OnShiftToday counts, for each of the points, the employees with an assignment on its shift of
+// today, its own today being the date of now in its timezone. Only for points the caller already
+// may list, as WithShifts gives them. See docs/web/schedule.md.
+func OnShiftToday(ctx context.Context, conn db.DBTX, list []Point, now time.Time) (map[pgtype.UUID]int, error) {
+	out := make(map[pgtype.UUID]int, len(list))
+	if len(list) == 0 {
+		return out, nil
+	}
+	ids := make([]pgtype.UUID, 0, len(list))
+	for _, p := range list {
+		ids = append(ids, p.ID)
+	}
+	rows, err := db.New(conn).PeopleOnShift(ctx, db.PeopleOnShiftParams{Ids: ids,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}})
+	if err != nil {
+		return nil, fmt.Errorf("points: count the people on shift: %w", err)
+	}
+	for _, r := range rows {
+		out[r.ID] = int(r.People)
+	}
+	return out, nil
+}
+
 // point builds a point from its row and its hours rows, the latest first.
 func point(r row, hours []db.PointHoursOfRow, now time.Time) (Point, error) {
 	loc, err := time.LoadLocation(r.Timezone)

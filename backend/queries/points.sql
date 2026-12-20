@@ -77,3 +77,13 @@ UPDATE point_hours SET starts_on = @starts_on, updated_at = @now WHERE id = @id;
 
 -- name: DeletePointHours :exec
 DELETE FROM point_hours WHERE id = $1;
+
+-- name: PeopleOnShift :many
+-- For each of the points, how many employees have an assignment on its shift of today, its own
+-- today being the date of the given moment in its timezone.
+SELECT p.id, count(DISTINCT a.employee_id)::bigint AS people
+FROM points p
+LEFT JOIN shifts s ON s.point_id = p.id AND s.date = timezone(p.timezone, sqlc.arg(now)::timestamptz)::date
+LEFT JOIN shift_assignments a ON a.shift_id = s.id
+WHERE p.id = ANY(@ids::uuid[])
+GROUP BY p.id;

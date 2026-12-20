@@ -4462,6 +4462,19 @@ components:
           type: string
         hours:
           $ref: "#/components/schemas/WeekHours"
+        on_shift_today:
+          type: integer
+          minimum: 0
+          description: >-
+            How many employees have an assignment at the point on its today, on
+            its clock. Absent while the schedule's details are not released
+        opens_on:
+          type: string
+          format: date
+          description: >-
+            The opening date of a point not yet open, which its card shows
+            instead of the people on shift; absent once it is open and while the
+            schedule's details are not released
     WeekAbsence:
       type: object
       description: >-

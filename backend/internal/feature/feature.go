@@ -136,6 +136,14 @@ const AuditFilters = true
 // Story #492. Declared false 2026-12-20 (#493); released 2026-12-20 (#496).
 const DeleteEmployee = true
 
+// ShiftsEveryPay is the shifts_every_pay flag: every working day is a shift assignment under any
+// role, paid or not — a salary, an hourly rate, a rate per shift, or no pay; a role carries one form
+// of pay at most. A rate per shift pays the full rate for each assignment that is not missed,
+// charged to the shift's point; a salary is reduced only by absences, by calendar days, and charged
+// to the points of its shifts. The weekly schedule of a salary and the rule that a shift may not
+// overlap salary hours go. Story #504. Declared false 2026-12-20 (#505).
+const ShiftsEveryPay = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -162,6 +170,7 @@ type Flags struct {
 	ScheduleDetails         bool
 	AuditFilters            bool
 	DeleteEmployee          bool
+	ShiftsEveryPay          bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -191,5 +200,6 @@ func Production() Flags {
 		ScheduleDetails:         ScheduleDetails,
 		AuditFilters:            AuditFilters,
 		DeleteEmployee:          DeleteEmployee,
+		ShiftsEveryPay:          ShiftsEveryPay,
 	}
 }

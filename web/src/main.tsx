@@ -26,6 +26,7 @@ import {
   SCHEDULE_DETAILS,
   SETTINGS,
   SHIFTS,
+  SHIFTS_EVERY_PAY,
   SIGN_IN,
   STAFF,
 } from "./lib/feature";
@@ -67,6 +68,7 @@ const router = createBrowserRouter(
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
     scheduleDetails: SCHEDULE_DETAILS,
     deleteEmployee: DELETE_EMPLOYEE,
+    shiftsEveryPay: SHIFTS_EVERY_PAY,
   }),
 );
 

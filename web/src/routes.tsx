@@ -54,6 +54,7 @@ export interface Flags {
   absenceClearsShifts: boolean;
   scheduleDetails: boolean;
   deleteEmployee: boolean;
+  shiftsEveryPay: boolean;
 }
 
 /**

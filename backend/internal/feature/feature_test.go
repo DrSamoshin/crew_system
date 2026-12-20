@@ -145,3 +145,9 @@ func TestDeleteEmployeeIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().DeleteEmployee = false, want true since the delete_employee release task #496")
 	}
 }
+
+func TestShiftsEveryPayIsOffInProduction(t *testing.T) {
+	if Production().ShiftsEveryPay {
+		t.Fatal("Production().ShiftsEveryPay = true, want false until the shifts_every_pay release task #518")
+	}
+}

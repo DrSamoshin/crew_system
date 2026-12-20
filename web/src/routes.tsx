@@ -211,7 +211,10 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "me/calendar",
                   element: (
-                    <DesignMyCalendar balance={flags.myVacationBalance} />
+                    <DesignMyCalendar
+                      balance={flags.myVacationBalance}
+                      shiftsEveryPay={flags.shiftsEveryPay}
+                    />
                   ),
                 },
                 {
@@ -220,6 +223,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignEmployeeCalendar
                       absences={flags.absences}
                       clears={flags.absenceClearsShifts}
+                      shiftsEveryPay={flags.shiftsEveryPay}
                     />
                   ),
                 },

@@ -189,7 +189,36 @@ function shiftMarks(t: Dictionary, s: CalendarShift): string[] {
   return out;
 }
 
-/** A day's entries: absences, salary days, shifts and events. */
+/**
+ * What a shift is worth as the calendar writes it. With the shifts_every_pay flag (everyPay): the
+ * amount by the hour, the amount per shift, "In the salary" or "No pay" — given by the server only
+ * with payroll.view at the shift's point; without the flag, the hourly amount as before.
+ */
+function shiftWorth(
+  t: Dictionary,
+  s: CalendarShift,
+  money: Money,
+  everyPay: boolean,
+): string | undefined {
+  if (!everyPay || s.pay_form === undefined) {
+    return s.amount !== undefined ? money(s.amount) : undefined;
+  }
+  switch (s.pay_form) {
+    case "shift_rate":
+      return fill(t.calendar.perShift, { amount: money(s.amount ?? "0") });
+    case "salary":
+      return t.calendar.inTheSalary;
+    case "none":
+      return t.calendar.noPay;
+    default:
+      return s.amount !== undefined ? money(s.amount) : undefined;
+  }
+}
+
+/**
+ * A day's entries: absences, salary days, shifts and events. With everyPay (the shifts_every_pay
+ * flag) there are no salary days and a shift says what it is worth by its form of pay.
+ */
 function entriesOn(
   t: Dictionary,
   locale: string,
@@ -198,6 +227,7 @@ function entriesOn(
   money: Money,
   onAbsence?: (a: Absence) => void,
   onEvent?: (e: CalendarEvent) => void,
+  everyPay = false,
 ): Entry[] {
   return [
     ...data.absences
@@ -214,7 +244,7 @@ function entriesOn(
         }),
       ),
     ...data.salary_days
-      .filter((s) => s.date === date)
+      .filter((s) => !everyPay && s.date === date)
       .map(
         (s): Entry => ({
           key: `${s.date}-${s.role_id}`,
@@ -237,7 +267,7 @@ function entriesOn(
             `${clock(s.planned_from, s.timezone)}–${clock(s.planned_to, s.timezone)}`,
             ...shiftMarks(t, s),
           ].join(" · "),
-          ...(s.amount !== undefined && { amount: money(s.amount) }),
+          amount: shiftWorth(t, s, money, everyPay),
         }),
       ),
     ...data.events
@@ -329,12 +359,14 @@ function MonthGrid({
   money,
   onAbsence,
   onEvent,
+  everyPay,
 }: {
   data: EmployeeCalendar;
   month: string;
   money: Money;
   onAbsence?: (a: Absence) => void;
   onEvent?: (e: CalendarEvent) => void;
+  everyPay: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -377,11 +409,18 @@ function MonthGrid({
               >
                 {Number(date.slice(8))}
               </span>
-              {entriesOn(t, locale, data, date, money, onAbsence, onEvent).map(
-                (e) => (
-                  <EntryChip key={e.key} entry={e} />
-                ),
-              )}
+              {entriesOn(
+                t,
+                locale,
+                data,
+                date,
+                money,
+                onAbsence,
+                onEvent,
+                everyPay,
+              ).map((e) => (
+                <EntryChip key={e.key} entry={e} />
+              ))}
             </li>
           );
         })}
@@ -400,12 +439,14 @@ function MonthAgenda({
   money,
   onAbsence,
   onEvent,
+  everyPay,
 }: {
   data: EmployeeCalendar;
   month: string;
   money: Money;
   onAbsence?: (a: Absence) => void;
   onEvent?: (e: CalendarEvent) => void;
+  everyPay: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -413,7 +454,16 @@ function MonthAgenda({
   const now = today();
   const days = monthDays(month).map((date) => ({
     date,
-    entries: entriesOn(t, locale, data, date, money, onAbsence, onEvent),
+    entries: entriesOn(
+      t,
+      locale,
+      data,
+      date,
+      money,
+      onAbsence,
+      onEvent,
+      everyPay,
+    ),
   }));
   // The list: an absence once for its range, the other entries by day.
   const first = `${month}-01`;
@@ -564,6 +614,7 @@ function MonthView({
   onRetry,
   onAbsence,
   onEvent,
+  everyPay = false,
 }: {
   data: EmployeeCalendar | undefined;
   error: boolean;
@@ -571,6 +622,8 @@ function MonthView({
   onRetry: () => void;
   onAbsence?: (a: Absence) => void;
   onEvent?: (e: CalendarEvent) => void;
+  // The shifts_every_pay flag.
+  everyPay?: boolean;
 }) {
   const t = useT();
   const money = useMoney();
@@ -589,6 +642,7 @@ function MonthView({
           money={money}
           onAbsence={onAbsence}
           onEvent={onEvent}
+          everyPay={everyPay}
         />
       </div>
       <div className="md:hidden">
@@ -598,6 +652,7 @@ function MonthView({
           money={money}
           onAbsence={onAbsence}
           onEvent={onEvent}
+          everyPay={everyPay}
         />
       </div>
     </>
@@ -1512,10 +1567,13 @@ export function DesignEventDialog({
 export function DesignEmployeeCalendar({
   absences,
   clears = false,
+  shiftsEveryPay = false,
 }: {
   absences: boolean;
   // The absence_clears_shifts feature.
   clears?: boolean;
+  // The shifts_every_pay feature.
+  shiftsEveryPay?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -1626,6 +1684,7 @@ export function DesignEmployeeCalendar({
         onRetry={() => void calendar.refetch()}
         onAbsence={absencesEdit ? setAbsence : undefined}
         onEvent={eventsEdit ? setEvent : undefined}
+        everyPay={shiftsEveryPay}
       />
       {absencesEdit && absence !== undefined && (
         <DesignAbsenceDialog
@@ -1748,7 +1807,14 @@ function MyBalance({ orgId }: { orgId: string }) {
  * always with amounts, for every employee with no right; with the my_vacation_balance feature, the
  * vacation balance too. Built for a phone first. See docs/web/calendar.md#my-calendar.
  */
-export function DesignMyCalendar({ balance = false }: { balance?: boolean }) {
+export function DesignMyCalendar({
+  balance = false,
+  shiftsEveryPay = false,
+}: {
+  balance?: boolean;
+  // The shifts_every_pay feature.
+  shiftsEveryPay?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const calendar = useQuery({
@@ -1770,6 +1836,7 @@ export function DesignMyCalendar({ balance = false }: { balance?: boolean }) {
         error={calendar.isError}
         month={month}
         onRetry={() => void calendar.refetch()}
+        everyPay={shiftsEveryPay}
       />
     </section>
   );

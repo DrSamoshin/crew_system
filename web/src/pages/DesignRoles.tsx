@@ -15,6 +15,14 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
+import {
+  fill,
+  type Language,
+  pluralText,
+  useLanguage,
+  useT,
+} from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
@@ -33,49 +41,31 @@ import {
 // The Roles tab of the Employees section and the role editor, built from the mock-ups (the design
 // flag). See docs/web/organisation.md#roles and docs/web/design.md.
 
-const LEVELS: Record<Level, string> = {
-  org: "Organisation",
-  point: "Point",
-};
-
-// The features of the catalogue by their names on the screens.
-const FEATURES: Record<string, string> = {
-  points: "Points",
-  settings: "Settings",
-  roles: "Roles",
-  staff: "Employees",
-  absences: "Absences",
-  events: "Events",
-  payroll: "Payroll",
-  shifts: "Shifts",
-};
-
-// What a point feature covers, under its name in a point role's editor.
-const POINT_FEATURES: Record<string, string> = {
-  staff: "Employees and their roles at the point",
-  shifts: "The point’s schedule",
-  payroll: "Pay and labour of the point",
-};
+// The features of the catalogue by their names on the screens, in t.roles.features; what a point
+// feature covers, under its name in a point role's editor, in t.roles.pointFeatures.
+function featureName(t: Dictionary, feature: string): string {
+  return (t.roles.features as Record<string, string>)[feature] ?? feature;
+}
 
 type Pay = "salary" | "hourly" | "none";
 
 /** A role's default pay: a salary a month, a rate an hour, or none. */
-function payOf(r: Role, money: Money): string | undefined {
+function payOf(r: Role, money: Money, t: Dictionary): string | undefined {
   if (r.default_salary !== undefined) {
-    return `${money(r.default_salary)} / month`;
+    return fill(t.roles.perMonth, { amount: money(r.default_salary) });
   }
   if (r.default_hourly_rate !== undefined) {
-    return `${money(r.default_hourly_rate)} / h`;
+    return fill(t.roles.perHour, { amount: money(r.default_hourly_rate) });
   }
   return undefined;
 }
 
 /** How many hold the role now, as a phone card says it. */
-function holders(n: number): string {
+function holders(n: number, t: Dictionary, language: Language): string {
   if (n === 0) {
-    return "Nobody yet";
+    return t.roles.nobodyYet;
   }
-  return n === 1 ? "1 employee" : `${n} employees`;
+  return pluralText(language, n, t.roles.holders);
 }
 
 /** An amount with what it counts per, styled as an Input. */
@@ -123,16 +113,15 @@ function FeatureRow({
   described: boolean;
   onGrant: (g: Grant) => void;
 }) {
-  const name = FEATURES[feature.feature] ?? feature.feature;
+  const t = useT();
+  const name = featureName(t, feature.feature);
   const current = grantOf(feature, rights);
   const grants: Grant[] =
     feature.rights.length > 1 ? ["none", "view", "edit"] : ["none", "view"];
-  const labels: Record<Grant, string> = {
-    none: "None",
-    view: "View",
-    edit: "Edit",
-  };
-  const description = described ? POINT_FEATURES[feature.feature] : undefined;
+  const labels: Record<Grant, string> = t.roles.grants;
+  const description = described
+    ? (t.roles.pointFeatures as Record<string, string>)[feature.feature]
+    : undefined;
   return (
     <div
       className={`flex items-center justify-between gap-4 ${
@@ -148,7 +137,10 @@ function FeatureRow({
         )}
       </div>
       <Segmented
-        label={`${LEVELS[feature.level]} ${name}`}
+        label={fill(t.roles.featureLabel, {
+          level: t.roles.levels[feature.level],
+          feature: name,
+        })}
         value={current}
         disabled={fixed}
         options={grants.map((g) => ({
@@ -176,6 +168,7 @@ function RemoveRole({
   onClose: () => void;
   onRemoved: (said: string) => void;
 }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: async () => {
@@ -190,36 +183,33 @@ function RemoveRole({
         queryKey: ["orgs", orgId, "roles"],
       });
       onRemoved(
-        removal.outcome === "deleted"
-          ? `${role.name} is deleted: nobody ever held it.`
-          : `${role.name} is archived: it is no longer offered, and the assignments holding it run on.`,
+        fill(
+          removal.outcome === "deleted" ? t.roles.deleted : t.roles.archived,
+          { name: role.name },
+        ),
       );
     },
   });
   return (
     <Modal
       kind="confirm"
-      title={`Remove ${role.name}?`}
+      title={fill(t.roles.removeTitle, { name: role.name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.roles.cancel}</Button>
           <Button
             variant="danger"
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            Remove role
+            {t.roles.removeRole}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-body text-text-secondary">
-          A role nobody has ever held is deleted. A role with a history is
-          archived: it is no longer offered when roles are given, and the
-          assignments holding it run on to their end.
-        </p>
+        <p className="text-body text-text-secondary">{t.roles.removeText}</p>
         {remove.isError && (
           <Banner tone="error">{message(remove.error)}</Banner>
         )}
@@ -248,6 +238,8 @@ function RoleEditor({
   onClose: () => void;
   onRemoved: (said: string) => void;
 }) {
+  const t = useT();
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
   const formId = useId();
   const [name, setName] = useState(role?.name ?? "");
@@ -319,11 +311,11 @@ function RoleEditor({
     level === "org"
       ? [
           {
-            label: "Organisation",
+            label: t.roles.levels.org,
             features: features.filter((f) => f.level === "org"),
           },
           {
-            label: "At every point",
+            label: t.roles.atEveryPoint,
             features: features.filter((f) => f.level === "point"),
           },
         ]
@@ -331,7 +323,7 @@ function RoleEditor({
 
   return (
     <Drawer
-      title={role === undefined ? "New role" : role.name}
+      title={role === undefined ? t.roles.newRole : role.name}
       onClose={onClose}
       footer={
         <>
@@ -343,10 +335,10 @@ function RoleEditor({
               className="md:mr-auto"
               onClick={() => setRemoving(true)}
             >
-              Remove role
+              {t.roles.removeRole}
             </Button>
           )}
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.roles.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
@@ -358,7 +350,7 @@ function RoleEditor({
               name.trim() === ""
             }
           >
-            {role === undefined ? "Create" : "Save"}
+            {role === undefined ? t.roles.create : t.roles.save}
           </Button>
         </>
       }
@@ -373,15 +365,12 @@ function RoleEditor({
       >
         {role !== undefined && role.employees > 0 && (
           <Banner tone="warning">
-            {role.employees === 1
-              ? "1 employee holds this role"
-              : `${role.employees} employees hold this role`}{" "}
-            — new rights apply to them at once
+            {pluralText(language, role.employees, t.roles.holdersWarning)}
           </Banner>
         )}
         <div className="grid gap-4 md:grid-cols-[1fr_auto]">
           <Input
-            label="Name"
+            label={t.roles.name}
             maxLength={100}
             required
             value={name}
@@ -389,57 +378,59 @@ function RoleEditor({
           />
           {role === undefined ? (
             <div className="flex flex-col gap-1">
-              <span className="text-body-strong text-text-primary">Level</span>
+              <span className="text-body-strong text-text-primary">
+                {t.roles.level}
+              </span>
               <Segmented
-                label="Level"
+                label={t.roles.level}
                 value={level}
                 options={[
-                  { value: "org", label: "Organisation" },
-                  { value: "point", label: "Point" },
+                  { value: "org", label: t.roles.levels.org },
+                  { value: "point", label: t.roles.levels.point },
                 ]}
                 onChange={setLevel}
               />
             </div>
           ) : (
             <Input
-              label="Level"
+              label={t.roles.level}
               locked
-              value={LEVELS[role.level]}
-              hint="Fixed after the role is created"
+              value={t.roles.levels[role.level]}
+              hint={t.roles.levelFixed}
             />
           )}
         </div>
         {role === undefined && (
           <p className="-mt-4 text-caption text-text-muted">
-            {level === "org"
-              ? "Reaches every point, including future ones. Fixed after creation"
-              : "Given at points; reaches only those points. Fixed after creation"}
+            {level === "org" ? t.roles.orgLevelHint : t.roles.pointLevelHint}
           </p>
         )}
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-0.5">
             <span className="text-body-strong text-text-primary">
-              Default pay
+              {t.roles.defaultPay}
             </span>
             <span className="text-caption text-text-muted">
-              For new assignments only — changes nobody’s current pay
+              {t.roles.defaultPayHint}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Segmented
-              label="Default pay"
+              label={t.roles.defaultPay}
               value={pay}
               options={[
-                { value: "salary", label: "Salary" },
-                { value: "hourly", label: "Hourly rate" },
-                { value: "none", label: "No pay" },
+                { value: "salary", label: t.roles.salary },
+                { value: "hourly", label: t.roles.hourlyRate },
+                { value: "none", label: t.roles.noPay },
               ]}
               onChange={setPay}
             />
             {pay !== "none" && (
               <AmountField
-                label={pay === "salary" ? "Salary" : "Hourly rate"}
-                per={pay === "salary" ? "per month" : "per hour"}
+                label={pay === "salary" ? t.roles.salary : t.roles.hourlyRate}
+                per={
+                  pay === "salary" ? t.roles.perMonthUnit : t.roles.perHourUnit
+                }
                 value={amount}
                 onChange={setAmount}
               />
@@ -448,15 +439,17 @@ function RoleEditor({
         </div>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-0.5">
-            <span className="text-body-strong text-text-primary">Rights</span>
+            <span className="text-body-strong text-text-primary">
+              {t.roles.rights}
+            </span>
             {fixed ? (
               <span className="text-caption text-text-muted">
-                Owner’s rights do not change
+                {t.roles.ownerRightsFixed}
               </span>
             ) : (
               level === "point" && (
                 <span className="text-caption text-text-muted">
-                  A point role reaches only the points it is given at
+                  {t.roles.pointRoleHint}
                 </span>
               )
             )}
@@ -482,16 +475,10 @@ function RoleEditor({
             </div>
           ))}
           <p className="text-caption text-text-muted">
-            Edit includes view. A right you do not hold yourself is shown
-            disabled.
+            {t.roles.editIncludesView}
           </p>
         </div>
-        {lacking.length > 0 && (
-          <Banner tone="error">
-            You do not hold every right of this role, so you cannot save it: a
-            role is assembled only from rights its author holds.
-          </Banner>
-        )}
+        {lacking.length > 0 && <Banner tone="error">{t.roles.lacking}</Banner>}
         {save.isError && <Banner tone="error">{message(save.error)}</Banner>}
       </form>
       {removing && role !== undefined && (
@@ -516,6 +503,8 @@ function RoleEditor({
  * roles.edit to change. See docs/web/organisation.md#roles.
  */
 export function DesignRoles() {
+  const t = useT();
+  const { language } = useLanguage();
   const { orgId = "" } = useParams();
   const money = useMoney();
   const access = useAccess(orgId);
@@ -530,11 +519,7 @@ export function DesignRoles() {
   const [removed, setRemoved] = useState<string | null>(null);
 
   if (!view) {
-    return (
-      <p className="text-body text-text-secondary">
-        You may not see the organisation&apos;s roles.
-      </p>
-    );
+    return <p className="text-body text-text-secondary">{t.roles.mayNotSee}</p>;
   }
   const all = roles.data ?? [];
   const list = all.filter((r) => archived || !r.archived);
@@ -545,7 +530,7 @@ export function DesignRoles() {
       ? undefined
       : all.find((r) => r.id === editing);
   const secondary = (r: Role) =>
-    [LEVELS[r.level], r.owner ? "rights fixed" : undefined]
+    [t.roles.levels[r.level], r.owner ? t.roles.rightsFixed : undefined]
       .filter(Boolean)
       .join(" · ");
 
@@ -553,7 +538,7 @@ export function DesignRoles() {
   if (roles.isError) {
     body = (
       <ErrorPanel
-        title="Roles could not be loaded"
+        title={t.roles.loadFailed}
         onRetry={() => void roles.refetch()}
       />
     );
@@ -565,9 +550,9 @@ export function DesignRoles() {
         <div className="max-md:hidden">
           <Table
             columns={[
-              { label: "Role" },
-              { label: "Employees now", align: "right" },
-              { label: "Default pay", align: "right" },
+              { label: t.roles.role },
+              { label: t.roles.employeesNow, align: "right" },
+              { label: t.roles.defaultPay, align: "right" },
             ]}
             opensRows={edit}
           >
@@ -576,12 +561,12 @@ export function DesignRoles() {
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <RowTitle title={r.name} secondary={secondary(r)} />
-                    {r.archived && <Badge>Archived</Badge>}
+                    {r.archived && <Badge>{t.roles.archivedBadge}</Badge>}
                   </div>
                 </TableCell>
                 <TableCell align="right">{r.employees}</TableCell>
                 <TableCell align="right">
-                  {payOf(r, money) ?? (
+                  {payOf(r, money, t) ?? (
                     <span className="text-text-muted">—</span>
                   )}
                 </TableCell>
@@ -598,12 +583,14 @@ export function DesignRoles() {
                 <div className="flex items-start justify-between gap-3">
                   <span className="text-h3 text-text-primary">{r.name}</span>
                   <span className="text-caption text-text-muted">
-                    {r.archived ? "Archived" : LEVELS[r.level]}
+                    {r.archived
+                      ? t.roles.archivedBadge
+                      : t.roles.levels[r.level]}
                   </span>
                 </div>
                 <span className="text-small text-text-secondary">
-                  {holders(r.employees)} ·{" "}
-                  {r.owner ? "rights fixed" : (payOf(r, money) ?? "—")}
+                  {holders(r.employees, t, language)} ·{" "}
+                  {r.owner ? t.roles.rightsFixed : (payOf(r, money, t) ?? "—")}
                 </span>
               </>
             );
@@ -633,7 +620,7 @@ export function DesignRoles() {
           edit ? (
             <Button variant="primary" onClick={() => setEditing("new")}>
               <Icon icon={Plus} />
-              New role
+              {t.roles.newRole}
             </Button>
           ) : undefined
         }
@@ -642,7 +629,7 @@ export function DesignRoles() {
         <Toggle
           checked={archived}
           onChange={setArchived}
-          label="Show archived roles"
+          label={t.roles.showArchived}
         />
       </div>
       {removed !== null && (
@@ -654,9 +641,9 @@ export function DesignRoles() {
       {editing !== null &&
         (catalogue.data === undefined ? (
           catalogue.isError ? (
-            <Drawer title="Role" onClose={() => setEditing(null)}>
+            <Drawer title={t.roles.role} onClose={() => setEditing(null)}>
               <ErrorPanel
-                title="The rights could not be loaded"
+                title={t.roles.rightsLoadFailed}
                 onRetry={() => void catalogue.refetch()}
               />
             </Drawer>

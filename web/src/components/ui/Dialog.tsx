@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { Icon } from "../Icon";
+import { useT } from "../../lib/language";
 
 // Dialogs (docs/web/design.md, Components and Patterns):
 // - Modal: a centred modal for a short form or a confirmation; the footer holds the secondary
@@ -39,13 +40,14 @@ function useEscape(onClose: () => void) {
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={onClose}
       className="rounded-control p-1 text-text-secondary hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
     >
-      <Icon icon={X} place="bar" label="Close" />
+      <Icon icon={X} place="bar" label={t.common.close} />
     </button>
   );
 }

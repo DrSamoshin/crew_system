@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { Icon } from "../Icon";
+import { useT } from "../../lib/language";
 
 // Table (docs/web/design.md, Components): Header, Row. A row opens its card; a chevron on the right
 // says so. Money and statuses are right-aligned. On a phone a list shows as cards with the same
@@ -18,6 +19,7 @@ export function Table({
   opensRows?: boolean;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="overflow-x-auto rounded-card border border-border-default">
       <table className="w-full border-collapse text-small text-text-primary">
@@ -36,7 +38,7 @@ export function Table({
             ))}
             {opensRows && (
               <th scope="col" className="w-10 border-b border-border-default">
-                <span className="sr-only">Open</span>
+                <span className="sr-only">{t.common.open}</span>
               </th>
             )}
           </tr>

@@ -1,4 +1,7 @@
 import type { Dictionary } from "./en";
+import { pointsRu } from "./sections/points";
+import { rolesRu } from "./sections/roles";
+import { staffRu } from "./sections/staff";
 
 // The Russian dictionary. Typed as the English one, so a key missing here, or one English does not
 // have, fails the type check; a test checks that no text is left empty. Terms follow the glossary
@@ -16,6 +19,9 @@ export const ru: Dictionary = {
     loading: "Загрузка",
     signOut: "Выйти",
     yourMenu: "Ваше меню",
+    close: "Закрыть",
+    locked: "Заблокировано",
+    open: "Открыть",
   },
   signIn: {
     title: "Вход в Crew",
@@ -112,6 +118,58 @@ export const ru: Dictionary = {
   signInFailed: {
     expiredTitle: "Время входа истекло",
     expiredBody: "Прошло больше 10 минут. Попробуйте ещё раз.",
+  },
+  menu: {
+    mine: "Моё",
+    schedule: "Расписание",
+    employees: "Сотрудники",
+    economics: "Экономика",
+    points: "Точки",
+    settings: "Настройки",
+    platform: "Платформа",
+    roles: "Роли",
+    payroll: "Зарплата",
+  },
+  frame: {
+    menu: "Меню",
+    openMenu: "Открыть меню",
+    closeMenu: "Закрыть меню",
+    sections: "Разделы",
+    switchOrganisation: "Сменить организацию",
+    nameSwitch: "{name}, сменить организацию",
+    notAvailable: "Эта организация недоступна.",
+  },
+  settings: {
+    name: "Название",
+    organisationName: "Название организации",
+    needsRight: "Чтобы изменить, нужно право изменять настройки",
+    save: "Сохранить",
+    saved: "Сохранено.",
+    changeNorm: "Изменить норму отпуска",
+    cancel: "Отмена",
+    from: "С",
+    daysAYear: "Дней в году",
+    changeHint:
+      "Действует только с этой даты: остатки до неё не меняются. Заменяет норму, уже запланированную на более поздний день",
+    vacationNorm: "Норма отпуска",
+    changeFromDate: "Изменить с даты",
+    noNorm: "Сегодня норма не действует.",
+    inForce:
+      "Действует с {date} · по ней начисляется остаток отпуска каждого сотрудника",
+    planned: "Запланирована: с {date} · {days}",
+    history: "История",
+    now: "сейчас",
+    newNormHint:
+      "Новая норма действует только со своей даты: остатки до неё не меняются",
+    noRight: "Вам нельзя видеть настройки организации.",
+    loadFailed: "Не удалось загрузить настройки",
+    deactivatedByCrew: "Организацию деактивирует команда Crew, не здесь",
+    days: {
+      one: "{count} день в году",
+      few: "{count} дня в году",
+      many: "{count} дней в году",
+      other: "{count} дня в году",
+    },
   },
   platform: {
     nav: "Платформа",
@@ -248,4 +306,7 @@ export const ru: Dictionary = {
       other: "{count} сотрудника",
     },
   },
+  points: pointsRu,
+  roles: rolesRu,
+  staff: staffRu,
 };

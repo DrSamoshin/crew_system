@@ -16,8 +16,9 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
 import { explain } from "../lib/errors";
-import { ENGLISH, formatDate } from "../lib/format";
+import { formatDate } from "../lib/format";
 import {
   browserTimezone,
   type DayHours,
@@ -27,6 +28,13 @@ import {
   type Weekday,
   weekdays,
 } from "../lib/hours";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import {
   dayAfter,
   message,
@@ -43,8 +51,8 @@ import {
 // docs/web/design.md.
 
 /** A `YYYY-MM-DD` day as the interface writes it: `5 Jan 2027`. */
-function day(d: string): string {
-  return formatDate(new Date(`${d}T00:00:00Z`), ENGLISH, "UTC");
+function day(d: string, locale: string): string {
+  return formatDate(new Date(`${d}T00:00:00Z`), locale, "UTC");
 }
 
 /** The day before a `YYYY-MM-DD` day. */
@@ -54,41 +62,43 @@ function dayBefore(d: string): string {
   return t.toISOString().slice(0, 10);
 }
 
-const WEEKDAY_NAMES: Record<Weekday, string> = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
-  sunday: "Sunday",
-};
-
 /** A point's status: opens on a date, working, closed since a date. */
-function status(p: Point): { tone: BadgeTone; label: string } {
+function status(
+  p: Point,
+  t: Dictionary,
+  locale: string,
+): { tone: BadgeTone; label: string } {
   switch (p.status) {
     case "opens":
-      return { tone: "info", label: `Opens ${day(p.opens_on ?? "")}` };
+      return {
+        tone: "info",
+        label: fill(t.points.statusOpens, {
+          date: day(p.opens_on ?? "", locale),
+        }),
+      };
     case "closed":
       return {
         tone: "neutral",
-        label: `Closed since ${day(p.closes_on ?? "")}`,
+        label: fill(t.points.statusClosedSince, {
+          date: day(p.closes_on ?? "", locale),
+        }),
       };
     default:
-      return { tone: "positive", label: "Working" };
+      return { tone: "positive", label: t.points.statusWorking };
   }
 }
 
 function StatusBadge({ point }: { point: Point }) {
-  const { tone, label } = status(point);
+  const t = useT();
+  const locale = useLocale();
+  const { tone, label } = status(point, t, locale);
   return <Badge tone={tone}>{label}</Badge>;
 }
 
-const noRight = (
-  <p className="text-body text-text-secondary">
-    You may not see the organisation&apos;s points.
-  </p>
-);
+function NoRight() {
+  const t = useT();
+  return <p className="text-body text-text-secondary">{t.points.noRight}</p>;
+}
 
 /** Opening hours per weekday: open from and to, or closed. */
 function HoursEditor({
@@ -98,6 +108,7 @@ function HoursEditor({
   value: WeekHours;
   onChange: (h: WeekHours) => void;
 }) {
+  const t = useT();
   const set = (d: Weekday, h: DayHours | undefined) => {
     // A weekday left out is closed.
     const next: WeekHours = {};
@@ -115,7 +126,7 @@ function HoursEditor({
     <div className="flex flex-col gap-2">
       {weekdays.map((d) => {
         const h = value[d];
-        const name = WEEKDAY_NAMES[d];
+        const name = t.points.weekdays[d];
         return (
           <div key={d} className="flex h-9 items-center gap-3">
             <span className="w-24 shrink-0 text-body text-text-primary">
@@ -124,17 +135,19 @@ function HoursEditor({
             <Toggle
               checked={h !== undefined}
               hideLabel
-              label={`${name} open`}
+              label={fill(t.points.dayOpen, { day: name })}
               onChange={(open) =>
                 set(d, open ? { open: "08:00", close: "20:00" } : undefined)
               }
             />
             {h === undefined ? (
-              <span className="text-body text-text-muted">Closed</span>
+              <span className="text-body text-text-muted">
+                {t.points.dayClosed}
+              </span>
             ) : (
               <>
                 <input
-                  aria-label={`${name} opens`}
+                  aria-label={fill(t.points.dayOpens, { day: name })}
                   className={time}
                   type="time"
                   value={h.open}
@@ -144,7 +157,7 @@ function HoursEditor({
                   –
                 </span>
                 <input
-                  aria-label={`${name} closes`}
+                  aria-label={fill(t.points.dayCloses, { day: name })}
                   className={time}
                   type="time"
                   value={h.close}
@@ -175,11 +188,12 @@ function TimezoneSelect({
   onChange: (tz: string) => void;
   hint: string;
 }) {
+  const t = useT();
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-body-strong text-text-primary">
-        Timezone
+        {t.points.timezone}
       </label>
       <select
         id={id}
@@ -203,6 +217,7 @@ function TimezoneSelect({
 
 /** A new point: a drawer on a desktop, a full-screen page on a phone. */
 function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const formId = useId();
@@ -241,33 +256,33 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
   };
   return (
     <Drawer
-      title="New point"
+      title={t.points.newPoint}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.points.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={create.isPending || name.trim() === ""}
           >
-            Create point
+            {t.points.createPoint}
           </Button>
         </>
       }
     >
       <form id={formId} className="flex flex-col gap-5" onSubmit={submit}>
         <Input
-          label="Name"
+          label={t.points.name}
           maxLength={100}
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <Input
-          label="Address"
-          hint="One line, as written on the sign"
+          label={t.points.address}
+          hint={t.points.addressHint}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
         />
@@ -275,11 +290,11 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
           <TimezoneSelect
             value={timezone}
             onChange={setTimezone}
-            hint="Fixed once the point opens"
+            hint={t.points.timezoneHint}
           />
           <Input
-            label="Opens on"
-            hint="The first working day"
+            label={t.points.opensOn}
+            hint={t.points.opensOnHint}
             required
             type="date"
             value={opensOn}
@@ -289,10 +304,10 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-0.5">
             <span className="text-body-strong text-text-primary">
-              Opening hours
+              {t.points.openingHours}
             </span>
             <span className="text-caption text-text-muted">
-              Suggest shift times; they forbid nothing
+              {t.points.openingHoursHint}
             </span>
           </div>
           <HoursEditor value={hours} onChange={setHours} />
@@ -311,6 +326,7 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
  * docs/web/organisation.md#points.
  */
 export function DesignPoints() {
+  const t = useT();
   const { orgId = "" } = useParams();
   const navigate = useNavigate();
   const points = usePoints(orgId);
@@ -318,14 +334,14 @@ export function DesignPoints() {
   const [closed, setClosed] = useState(false);
   const [creating, setCreating] = useState(false);
   if (!view) {
-    return noRight;
+    return <NoRight />;
   }
   const all = points.data ?? [];
   const list = all.filter((p) => closed || p.status !== "closed");
   const newPoint = edit ? (
     <Button variant="primary" onClick={() => setCreating(true)}>
       <Icon icon={Plus} />
-      New point
+      {t.points.newPoint}
     </Button>
   ) : undefined;
   const open = (p: Point) => navigate(`/orgs/${orgId}/points/${p.id}`);
@@ -334,7 +350,7 @@ export function DesignPoints() {
   if (points.isError) {
     body = (
       <ErrorPanel
-        title="Points could not be loaded"
+        title={t.points.loadFailed}
         onRetry={() => void points.refetch()}
       />
     );
@@ -344,8 +360,8 @@ export function DesignPoints() {
     body = (
       <EmptyState
         icon={<Icon icon={Store} place="bar" />}
-        title="Create your first point"
-        help="A point is a coffee shop or a kitchen. Shifts, schedules and payroll start from it."
+        title={t.points.emptyTitle}
+        help={t.points.emptyHelp}
         action={newPoint}
       />
     );
@@ -354,7 +370,10 @@ export function DesignPoints() {
       <>
         <div className="max-md:hidden">
           <Table
-            columns={[{ label: "Point" }, { label: "Status", align: "right" }]}
+            columns={[
+              { label: t.points.columnPoint },
+              { label: t.points.columnStatus, align: "right" },
+            ]}
             opensRows
           >
             {list.map((p) => (
@@ -394,7 +413,7 @@ export function DesignPoints() {
           <Toggle
             checked={closed}
             onChange={setClosed}
-            label="Show closed points"
+            label={t.points.showClosed}
           />
         </div>
       )}
@@ -416,6 +435,8 @@ function Details({
   point: Point;
   edit: boolean;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const [name, setName] = useState(point.name);
   const [address, setAddress] = useState(point.address ?? "");
@@ -442,9 +463,9 @@ function Details({
       queryClient.invalidateQueries({ queryKey: ["orgs", orgId, "points"] }),
   });
   return (
-    <Card title="Details">
+    <Card title={t.points.details}>
       <form
-        aria-label="Details"
+        aria-label={t.points.details}
         className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
@@ -453,7 +474,7 @@ function Details({
       >
         <div className="grid gap-5 md:grid-cols-2">
           <Input
-            label="Name"
+            label={t.points.name}
             locked={!edit}
             maxLength={100}
             required
@@ -461,7 +482,7 @@ function Details({
             onChange={(e) => setName(e.target.value)}
           />
           <Input
-            label="Address"
+            label={t.points.address}
             locked={!edit}
             value={address}
             onChange={(e) => setAddress(e.target.value)}
@@ -470,41 +491,41 @@ function Details({
             <TimezoneSelect
               value={timezone}
               onChange={setTimezone}
-              hint="Fixed once the point opens"
+              hint={t.points.timezoneHint}
             />
           ) : (
             <Input
-              label="Timezone"
+              label={t.points.timezone}
               locked
               value={timezone}
-              hint={before ? undefined : "Fixed: the point has opened"}
+              hint={before ? undefined : t.points.timezoneFixed}
             />
           )}
           {edit && before ? (
             <Input
-              label="Opens on"
+              label={t.points.opensOn}
               type="date"
               min={todayIn(point.timezone ?? "UTC")}
               required
               value={opensOn}
               onChange={(e) => setOpensOn(e.target.value)}
-              hint="The first working day"
+              hint={t.points.opensOnHint}
             />
           ) : (
             <Input
-              label="Opens on"
+              label={t.points.opensOn}
               locked
-              value={opensOn === "" ? "" : day(opensOn)}
-              hint={before ? undefined : "Fixed: the date has passed"}
+              value={opensOn === "" ? "" : day(opensOn, locale)}
+              hint={before ? undefined : t.points.opensOnFixed}
             />
           )}
         </div>
         {save.isError && <Banner tone="error">{message(save.error)}</Banner>}
-        {save.isSuccess && <Banner tone="success">Saved.</Banner>}
+        {save.isSuccess && <Banner tone="success">{t.points.saved}</Banner>}
         {edit && (
           <div className="flex justify-end">
             <Button variant="primary" type="submit" disabled={save.isPending}>
-              Save
+              {t.points.save}
             </Button>
           </div>
         )}
@@ -523,6 +544,7 @@ function ChangeHours({
   point: Point;
   onClose: () => void;
 }) {
+  const t = useT();
   const queryClient = useQueryClient();
   const formId = useId();
   const today = todayIn(point.timezone ?? "UTC");
@@ -552,19 +574,19 @@ function ChangeHours({
   });
   return (
     <Modal
-      title="Change hours from a date"
+      title={t.points.changeHoursTitle}
       context={point.name}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.points.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={change.isPending}
           >
-            Save
+            {t.points.save}
           </Button>
         </>
       }
@@ -578,13 +600,13 @@ function ChangeHours({
         }}
       >
         <Input
-          label="From"
+          label={t.points.from}
           type="date"
           min={earliest}
           required
           value={from}
           onChange={(e) => setFrom(e.target.value)}
-          hint="Today or later; current hours stay until then"
+          hint={t.points.fromHint}
         />
         <HoursEditor value={hours} onChange={setHours} />
         {change.isError && (
@@ -605,6 +627,8 @@ function Hours({
   point: Point;
   edit: boolean;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const history = useHours(orgId, point.id);
   const [changing, setChanging] = useState(false);
   const today = todayIn(point.timezone ?? "UTC");
@@ -617,17 +641,21 @@ function Hours({
   const closed = point.status === "closed";
   return (
     <Card
-      title="Opening hours"
+      title={t.points.openingHours}
       action={
         edit &&
         !closed && (
-          <Button onClick={() => setChanging(true)}>Change from a date</Button>
+          <Button onClick={() => setChanging(true)}>
+            {t.points.changeFromDate}
+          </Button>
         )
       }
     >
       {current !== undefined && (
         <p className="-mt-3 text-caption text-text-muted">
-          In force since {day(current.starts_on)}
+          {fill(t.points.inForceSince, {
+            date: day(current.starts_on, locale),
+          })}
         </p>
       )}
       <dl className="grid grid-cols-[4.5rem_1fr] gap-y-2 text-body">
@@ -636,7 +664,7 @@ function Hours({
           return (
             <div key={d} className="contents">
               <dt className="text-text-secondary">
-                {WEEKDAY_NAMES[d].slice(0, 3)}
+                {t.points.weekdaysShort[d]}
               </dt>
               <dd
                 className={
@@ -645,7 +673,7 @@ function Hours({
                     : "text-text-primary tabular-nums"
                 }
               >
-                {h === undefined ? "Closed" : `${h.open}–${h.close}`}
+                {h === undefined ? t.points.dayClosed : `${h.open}–${h.close}`}
               </dd>
             </div>
           );
@@ -653,7 +681,7 @@ function Hours({
       </dl>
       {history.isError && (
         <ErrorPanel
-          title="The history of hours could not be loaded"
+          title={t.points.historyLoadFailed}
           onRetry={() => void history.refetch()}
         />
       )}
@@ -661,31 +689,48 @@ function Hours({
         <div className="flex flex-col gap-4 border-t border-border-default pt-4">
           {planned.length > 0 && (
             <div className="flex flex-col gap-2">
-              <h4 className="text-micro text-text-muted uppercase">Planned</h4>
+              <h4 className="text-micro text-text-muted uppercase">
+                {t.points.planned}
+              </h4>
               {planned.map((r) => (
                 <p
                   key={r.id}
                   className="rounded-small-card border border-accent-border bg-accent-subtle px-3 py-2 text-small text-accent-text"
                 >
-                  From {day(r.starts_on)} · {hoursInShort(r.hours)}
+                  {fill(t.points.plannedFrom, {
+                    date: day(r.starts_on, locale),
+                    hours: hoursInShort(r.hours, {
+                      short: t.points.weekdaysShort,
+                      closed: t.points.closedShort,
+                    }),
+                  })}
                 </p>
               ))}
             </div>
           )}
           {past.length > 0 && (
             <div className="flex flex-col gap-2">
-              <h4 className="text-micro text-text-muted uppercase">History</h4>
+              <h4 className="text-micro text-text-muted uppercase">
+                {t.points.history}
+              </h4>
               <ul className="flex flex-col gap-1 text-small text-text-secondary">
                 {past
                   .map((r, i) => {
                     const next = rows[rows.indexOf(r) + 1];
                     const until =
                       i === past.length - 1 || next === undefined
-                        ? "now"
-                        : day(dayBefore(next.starts_on));
+                        ? t.points.historyNow
+                        : day(dayBefore(next.starts_on), locale);
                     return (
                       <li key={r.id}>
-                        {day(r.starts_on)} – {until} · {hoursInShort(r.hours)}
+                        {fill(t.points.historyRow, {
+                          from: day(r.starts_on, locale),
+                          until,
+                          hours: hoursInShort(r.hours, {
+                            short: t.points.weekdaysShort,
+                            closed: t.points.closedShort,
+                          }),
+                        })}
                       </li>
                     );
                   })
@@ -769,6 +814,9 @@ function ClosePoint({
   namesEmployee: boolean;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
   // Today or later, and after the opening date.
   const today = todayIn(point.timezone ?? "UTC");
@@ -806,28 +854,25 @@ function ClosePoint({
   return (
     <Modal
       kind="confirm"
-      title={`Close ${point.name}?`}
+      title={fill(t.points.closeTitle, { name: point.name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.points.cancel}</Button>
           <Button
             variant="danger"
             disabled={close.isPending || blocked !== null}
             onClick={() => close.mutate()}
           >
-            Close point
+            {t.points.closePoint}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-body text-text-secondary">
-          From the closing date the point takes no shifts. A closed point does
-          not reopen.
-        </p>
+        <p className="text-body text-text-secondary">{t.points.closeText}</p>
         <Input
-          label="Closes on"
+          label={t.points.closesOn}
           type="date"
           min={earliest}
           required
@@ -843,8 +888,12 @@ function ClosePoint({
             tone="error"
             title={
               count > 0
-                ? `${count} ${count === 1 ? "shift is" : "shifts are"} on or after ${day(on)}`
-                : `Shifts are on or after ${day(on)}`
+                ? fill(pluralText(language, count, t.points.shiftsInTheWay), {
+                    date: day(on, locale),
+                  })
+                : fill(t.points.shiftsInTheWayUncounted, {
+                    date: day(on, locale),
+                  })
             }
           >
             {blocked.shifts.length > 0 && (
@@ -852,7 +901,7 @@ function ClosePoint({
                 {blocked.shifts.map((s, i) => (
                   <li key={i}>
                     {[
-                      formatShiftDay(s.date),
+                      formatShiftDay(s.date, locale),
                       namesEmployee ? s.employee : undefined,
                       `${s.from}–${s.to}`,
                     ]
@@ -860,18 +909,18 @@ function ClosePoint({
                       .join(" · ")}
                   </li>
                 ))}
-                {blocked.more > 0 && <li>and {blocked.more} more</li>}
+                {blocked.more > 0 && (
+                  <li>
+                    {fill(t.points.andMore, { count: String(blocked.more) })}
+                  </li>
+                )}
               </ul>
             )}
-            <p className="text-caption">
-              Remove them in the schedule or choose a later day
-            </p>
+            <p className="text-caption">{t.points.removeShifts}</p>
           </Banner>
         )}
         {blocked?.kind === "closed" && (
-          <Banner tone="error">
-            This point is already closed. A closed point does not reopen.
-          </Banner>
+          <Banner tone="error">{t.points.alreadyClosed}</Banner>
         )}
         {blocked?.kind === "text" && (
           <Banner tone="error">{blocked.text}</Banner>
@@ -885,8 +934,8 @@ function ClosePoint({
 }
 
 /** A shift's day without its year: `31 Dec`. */
-function formatShiftDay(d: string): string {
-  return new Intl.DateTimeFormat(ENGLISH, {
+function formatShiftDay(d: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
@@ -904,17 +953,19 @@ export function DesignPointCard({
   // The point_close_names_employee feature.
   namesEmployee?: boolean;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const { orgId = "", pointId = "" } = useParams();
   const points = usePoints(orgId);
   const { view, edit } = useRights(orgId);
   const [closing, setClosing] = useState(false);
   if (!view) {
-    return noRight;
+    return <NoRight />;
   }
   if (points.isError) {
     return (
       <ErrorPanel
-        title="The point could not be loaded"
+        title={t.points.cardLoadFailed}
         onRetry={() => void points.refetch()}
       />
     );
@@ -926,11 +977,11 @@ export function DesignPointCard({
   if (point === undefined) {
     return (
       <EmptyState
-        title="No such point"
-        help="It may belong to another organisation."
+        title={t.points.noSuchPoint}
+        help={t.points.noSuchPointHelp}
         action={
           <Link to={`/orgs/${orgId}/points`} className="text-accent-text">
-            All points
+            {t.points.allPoints}
           </Link>
         }
       />
@@ -939,9 +990,9 @@ export function DesignPointCard({
   const since =
     point.opens_on === undefined
       ? undefined
-      : point.status === "opens"
-        ? `Opens ${day(point.opens_on)}`
-        : `Since ${day(point.opens_on)}`;
+      : fill(point.status === "opens" ? t.points.statusOpens : t.points.since, {
+          date: day(point.opens_on, locale),
+        });
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -950,7 +1001,7 @@ export function DesignPointCard({
           className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
         >
           <Icon icon={ChevronLeft} />
-          Points
+          {t.points.back}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-h1 text-text-primary">{point.name}</h1>
@@ -965,17 +1016,18 @@ export function DesignPointCard({
           <Details key={point.id} edit={edit} orgId={orgId} point={point} />
           {edit && point.status !== "closed" && (
             <section className="flex flex-col items-start gap-2 rounded-card border border-status-danger-border bg-bg-canvas p-5">
-              <h3 className="text-h3 text-text-primary">Close the point</h3>
+              <h3 className="text-h3 text-text-primary">
+                {t.points.closeSection}
+              </h3>
               <p className="text-body text-text-secondary">
-                From the closing date the point takes no shifts. A closed point
-                does not reopen — a coffee shop working again is a new point.
+                {t.points.closeSectionText}
               </p>
               <Button
                 variant="danger-outline"
                 className="mt-2"
                 onClick={() => setClosing(true)}
               >
-                Close point…
+                {t.points.closePointEllipsis}
               </Button>
             </section>
           )}

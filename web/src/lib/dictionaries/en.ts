@@ -1,3 +1,7 @@
+import { pointsEn } from "./sections/points";
+import { rolesEn } from "./sections/roles";
+import { staffEn } from "./sections/staff";
+
 // The English dictionary: every key the web writes exists here first. Russian must have each of
 // them — the type of this object is the contract (docs/web/languages.md#in-the-code). The screens
 // move their texts here with their own tasks; this one holds the language machinery's.
@@ -16,6 +20,9 @@ export const en = {
     loading: "Loading",
     signOut: "Sign out",
     yourMenu: "Your menu",
+    close: "Close",
+    locked: "Locked",
+    open: "Open",
   },
   // The screens before entering an organisation (docs/web/sign-in.md). {name} marks a value
   // filled in by fill().
@@ -119,6 +126,60 @@ export const en = {
   },
   // Platform administration (docs/web/platform.md). A count's texts come in the plural forms
   // either language has; English uses one and other.
+  // The frame inside an organisation: the menu's sections and tabs by their key
+  // (docs/web/_index.md#the-frame).
+  menu: {
+    mine: "Mine",
+    schedule: "Schedule",
+    employees: "Employees",
+    economics: "Economics",
+    points: "Points",
+    settings: "Settings",
+    platform: "Platform",
+    roles: "Roles",
+    payroll: "Payroll",
+  },
+  frame: {
+    menu: "Menu",
+    openMenu: "Open the menu",
+    closeMenu: "Close the menu",
+    sections: "Sections",
+    switchOrganisation: "Switch organisation",
+    nameSwitch: "{name}, switch organisation",
+    notAvailable: "This organisation is not available.",
+  },
+  settings: {
+    name: "Name",
+    organisationName: "Organisation name",
+    needsRight: "Changing it needs the right to edit settings",
+    save: "Save",
+    saved: "Saved.",
+    changeNorm: "Change the vacation norm",
+    cancel: "Cancel",
+    from: "From",
+    daysAYear: "Days a year",
+    changeHint:
+      "Counts only from its date: balances before it stay as they were. Replaces a norm already planned for a later day",
+    vacationNorm: "Vacation norm",
+    changeFromDate: "Change from a date",
+    noNorm: "No norm in force today.",
+    inForce: "In force since {date} · every employee’s balance accrues by it",
+    planned: "Planned: from {date} · {days}",
+    history: "History",
+    now: "now",
+    newNormHint:
+      "A new norm counts only from its date: balances before it stay as they were",
+    noRight: "You may not see the organisation's settings.",
+    loadFailed: "Settings could not be loaded",
+    deactivatedByCrew:
+      "An organisation is deactivated by the Crew team, not here",
+    days: {
+      one: "{count} day a year",
+      few: "{count} days a year",
+      many: "{count} days a year",
+      other: "{count} days a year",
+    },
+  },
   platform: {
     nav: "Platform",
     noRight: "This page is for the platform's administrators who {what}.",
@@ -255,6 +316,9 @@ export const en = {
       other: "{count} employees",
     },
   },
+  points: pointsEn,
+  roles: rolesEn,
+  staff: staffEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

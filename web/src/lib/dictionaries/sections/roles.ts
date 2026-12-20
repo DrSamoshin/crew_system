@@ -1,0 +1,171 @@
+// The roles screens' texts (task #358): English first, Russian typed as the English, so a key
+// missing in either fails the type check. Terms follow docs/web/languages.md#glossary.
+
+export const rolesEn = {
+  levels: {
+    org: "Organisation",
+    point: "Point",
+  },
+  features: {
+    points: "Points",
+    settings: "Settings",
+    roles: "Roles",
+    staff: "Employees",
+    absences: "Absences",
+    events: "Events",
+    payroll: "Payroll",
+    shifts: "Shifts",
+  },
+  pointFeatures: {
+    staff: "Employees and their roles at the point",
+    shifts: "The point’s schedule",
+    payroll: "Pay and labour of the point",
+  },
+  grants: {
+    none: "None",
+    view: "View",
+    edit: "Edit",
+  },
+  featureLabel: "{level} {feature}",
+  perMonth: "{amount} / month",
+  perHour: "{amount} / h",
+  nobodyYet: "Nobody yet",
+  holders: {
+    one: "{count} employee",
+    few: "{count} employees",
+    many: "{count} employees",
+    other: "{count} employees",
+  },
+  deleted: "{name} is deleted: nobody ever held it.",
+  archived:
+    "{name} is archived: it is no longer offered, and the assignments holding it run on.",
+  removeTitle: "Remove {name}?",
+  removeRole: "Remove role",
+  removeText:
+    "A role nobody has ever held is deleted. A role with a history is archived: it is no longer offered when roles are given, and the assignments holding it run on to their end.",
+  cancel: "Cancel",
+  create: "Create",
+  save: "Save",
+  newRole: "New role",
+  atEveryPoint: "At every point",
+  holdersWarning: {
+    one: "{count} employee holds this role — new rights apply to them at once",
+    few: "{count} employees hold this role — new rights apply to them at once",
+    many: "{count} employees hold this role — new rights apply to them at once",
+    other:
+      "{count} employees hold this role — new rights apply to them at once",
+  },
+  name: "Name",
+  level: "Level",
+  levelFixed: "Fixed after the role is created",
+  orgLevelHint:
+    "Reaches every point, including future ones. Fixed after creation",
+  pointLevelHint:
+    "Given at points; reaches only those points. Fixed after creation",
+  defaultPay: "Default pay",
+  defaultPayHint: "For new assignments only — changes nobody’s current pay",
+  salary: "Salary",
+  hourlyRate: "Hourly rate",
+  noPay: "No pay",
+  perMonthUnit: "per month",
+  perHourUnit: "per hour",
+  rights: "Rights",
+  ownerRightsFixed: "Owner’s rights do not change",
+  pointRoleHint: "A point role reaches only the points it is given at",
+  editIncludesView:
+    "Edit includes view. A right you do not hold yourself is shown disabled.",
+  lacking:
+    "You do not hold every right of this role, so you cannot save it: a role is assembled only from rights its author holds.",
+  mayNotSee: "You may not see the organisation's roles.",
+  rightsFixed: "rights fixed",
+  loadFailed: "Roles could not be loaded",
+  role: "Role",
+  employeesNow: "Employees now",
+  archivedBadge: "Archived",
+  showArchived: "Show archived roles",
+  rightsLoadFailed: "The rights could not be loaded",
+};
+
+export const rolesRu: typeof rolesEn = {
+  levels: {
+    org: "Организация",
+    point: "Точка",
+  },
+  features: {
+    points: "Точки",
+    settings: "Настройки",
+    roles: "Роли",
+    staff: "Сотрудники",
+    absences: "Отсутствия",
+    events: "События",
+    payroll: "Зарплата",
+    shifts: "Смены",
+  },
+  pointFeatures: {
+    staff: "Сотрудники и их роли на точке",
+    shifts: "Расписание точки",
+    payroll: "Зарплата и оплата труда точки",
+  },
+  grants: {
+    none: "Нет",
+    view: "Просмотр",
+    edit: "Изменение",
+  },
+  featureLabel: "{level}: {feature}",
+  perMonth: "{amount} / мес.",
+  perHour: "{amount} / ч",
+  nobodyYet: "Пока никого",
+  holders: {
+    one: "{count} сотрудник",
+    few: "{count} сотрудника",
+    many: "{count} сотрудников",
+    other: "{count} сотрудника",
+  },
+  deleted: "Роль {name} удалена: её никто никогда не занимал.",
+  archived:
+    "Роль {name} в архиве: её больше не предлагают, а назначения с ней продолжают действовать.",
+  removeTitle: "Удалить {name}?",
+  removeRole: "Удалить роль",
+  removeText:
+    "Роль, которую никто никогда не занимал, удаляется. Роль с историей уходит в архив: её больше не предлагают при назначении ролей, а назначения с ней действуют до своего окончания.",
+  cancel: "Отмена",
+  create: "Создать",
+  save: "Сохранить",
+  newRole: "Новая роль",
+  atEveryPoint: "На каждой точке",
+  holdersWarning: {
+    one: "Эта роль у {count} сотрудника — новые права действуют сразу",
+    few: "Эта роль у {count} сотрудников — новые права действуют сразу",
+    many: "Эта роль у {count} сотрудников — новые права действуют сразу",
+    other: "Эта роль у {count} сотрудника — новые права действуют сразу",
+  },
+  name: "Название",
+  level: "Уровень",
+  levelFixed: "Не меняется после создания роли",
+  orgLevelHint:
+    "Действует на всех точках, включая будущие. Не меняется после создания",
+  pointLevelHint:
+    "Назначается на точках и действует только на них. Не меняется после создания",
+  defaultPay: "Оплата по умолчанию",
+  defaultPayHint: "Только для новых назначений — текущую оплату не меняет",
+  salary: "Оклад",
+  hourlyRate: "Почасовая ставка",
+  noPay: "Без оплаты",
+  perMonthUnit: "в месяц",
+  perHourUnit: "в час",
+  rights: "Права",
+  ownerRightsFixed: "Права Owner не меняются",
+  pointRoleHint: "Роль точки действует только на тех точках, где она назначена",
+  editIncludesView:
+    "Изменение включает просмотр. Права, которых нет у вас самих, недоступны.",
+  lacking:
+    "У вас нет всех прав этой роли, поэтому сохранить её нельзя: роль собирается только из прав, которые есть у её автора.",
+  mayNotSee: "Роли организации вам недоступны.",
+  rightsFixed: "права не меняются",
+  loadFailed: "Не удалось загрузить роли",
+  role: "Роль",
+  employeesNow: "Сотрудников сейчас",
+  archivedBadge: "В архиве",
+  showArchived: "Показать роли в архиве",
+  rightsLoadFailed: "Не удалось загрузить права",
+};

@@ -18,7 +18,8 @@ import {
   useSession,
 } from "../lib/queries";
 import { menu, type MenuSection, sectionOf } from "../lib/sections";
-import { useT } from "../lib/language";
+import type { Dictionary } from "../lib/dictionaries/en";
+import { fill, useT } from "../lib/language";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
 import { LanguageList, LanguageSegmented } from "./LanguageSwitch";
@@ -268,6 +269,7 @@ function PhoneMenu({
   onClose: () => void;
 }) {
   const leave = useSignOut();
+  const t = useT();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -283,7 +285,7 @@ function PhoneMenu({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Menu"
+        aria-label={t.frame.menu}
         className="absolute inset-y-0 right-0 left-15 flex flex-col bg-bg-canvas"
       >
         <div className="flex justify-end px-4 pt-4">
@@ -292,11 +294,11 @@ function PhoneMenu({
             onClick={onClose}
             className="rounded-control p-1 text-text-secondary"
           >
-            <Icon icon={X} place="bar" label="Close the menu" />
+            <Icon icon={X} place="bar" label={t.frame.closeMenu} />
           </button>
         </div>
         <nav
-          aria-label="Sections"
+          aria-label={t.frame.sections}
           className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3"
         >
           <div className="flex items-center gap-3 rounded-small-card border border-border-default bg-bg-subtle p-3">
@@ -311,7 +313,7 @@ function PhoneMenu({
                   onClick={onClose}
                   className="inline-flex items-center text-caption text-accent-text"
                 >
-                  Switch organisation
+                  {t.frame.switchOrganisation}
                   <Icon icon={ChevronRight} />
                 </Link>
               )}
@@ -337,12 +339,27 @@ function PhoneMenu({
             onClick={leave}
             className="text-body text-status-missed-text"
           >
-            Sign out
+            {t.common.signOut}
           </button>
         </div>
       </div>
     </div>
   );
+}
+
+/** The menu's sections and tabs named in the interface's language (lib/sections names them in English). */
+function spoken(list: MenuSection[], t: Dictionary): MenuSection[] {
+  const name = (label: string) => {
+    const key = label.toLowerCase();
+    return Object.hasOwn(t.menu, key)
+      ? t.menu[key as keyof Dictionary["menu"]]
+      : label;
+  };
+  return list.map((s) => ({
+    ...s,
+    label: name(s.label),
+    tabs: s.tabs.map((tab) => ({ ...tab, label: name(tab.label) })),
+  }));
 }
 
 /** The frame inside an organisation, from the mock-ups. See docs/web/_index.md#the-frame. */
@@ -355,6 +372,7 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
   const user = useMe(me && session.data === true).data?.display_name;
   const access = useAccess(orgId, session.data === true);
   const [phoneMenu, setPhoneMenu] = useState(false);
+  const t = useT();
 
   const organisations = mine.data?.organisations ?? [];
   const current = organisations.find((o) => o.id === orgId);
@@ -365,12 +383,11 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
   const list =
     access.data === undefined
       ? []
-      : menu(orgId, access.data, mine.data?.platform ?? false);
+      : spoken(menu(orgId, access.data, mine.data?.platform ?? false), t);
   const activeKey = sectionOf(orgId, pathname);
   const section = list.find((s) => s.key === activeKey);
   const asPlatform =
     access.data !== undefined && access.data.employee_id === undefined;
-  const t = useT();
 
   return (
     <SignedIn>
@@ -387,12 +404,12 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
                   to="/orgs"
                   className="inline-flex items-center gap-1 text-small text-text-secondary max-md:hidden"
                 >
-                  Switch organisation
+                  {t.frame.switchOrganisation}
                   <Icon icon={ChevronDown} />
                 </Link>
                 <Link
                   to="/orgs"
-                  aria-label={`${name}, switch organisation`}
+                  aria-label={fill(t.frame.nameSwitch, { name })}
                   className="inline-flex items-center gap-1 truncate text-h3 text-text-primary md:hidden"
                 >
                   {name}
@@ -411,7 +428,7 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
             onClick={() => setPhoneMenu(true)}
             className="rounded-control p-1 text-text-primary md:hidden"
           >
-            <Icon icon={Menu} place="bar" label="Open the menu" />
+            <Icon icon={Menu} place="bar" label={t.frame.openMenu} />
           </button>
         </header>
         {asPlatform && (
@@ -424,14 +441,14 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
         )}
         <div className="flex flex-1">
           <nav
-            aria-label="Sections"
+            aria-label={t.frame.sections}
             className="flex w-side-menu shrink-0 flex-col border-r border-border-default bg-bg-subtle p-3 max-md:hidden"
           >
             <MenuLinks list={list} active={activeKey} />
           </nav>
           <main className="min-w-0 flex-1 px-5 py-6 md:px-8">
             {access.isError && (
-              <Banner tone="error">This organisation is not available.</Banner>
+              <Banner tone="error">{t.frame.notAvailable}</Banner>
             )}
             {access.isPending && <SkeletonRows />}
             {access.data !== undefined && (

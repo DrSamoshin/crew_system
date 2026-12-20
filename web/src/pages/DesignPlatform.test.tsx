@@ -283,7 +283,8 @@ test("administrators: never removing oneself; others removed after a confirmatio
 
 test("the audit log has its filters and opens a record to its before and after", async () => {
   const get = stub(true, { "/v1/platform/audit-records": [renamed] });
-  renderAt("/platform/audit-log", { platformAdmin: true });
+  // The filters as before audit_filters.
+  renderAt("/platform/audit-log", { platformAdmin: true, auditFilters: false });
 
   const record = await screen.findByRole("listitem", {
     name: "renameEmployee 2026-12-14T10:00:00Z",
@@ -394,4 +395,250 @@ test("in Russian the invitations' dates follow the language", async () => {
   const table = await screen.findByRole("table");
   within(table).getByText("Создано 14 дек. 2026 · истекает 28 дек. 2026");
   within(table).getByText("Действует");
+});
+
+/** The reads of the log so far, by their query. */
+function reads(get: ReturnType<typeof stub>) {
+  const calls = get.mock.calls as unknown as [
+    string,
+    { params: { query: Record<string, string> } },
+  ][];
+  return calls
+    .filter(([path]) => path === "/v1/platform/audit-records")
+    .map(([, options]) => options.params.query);
+}
+
+test("with audit_filters the log is read on choosing, with no Apply button", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [
+      { id: "u1234567890", name: "Anna Admin" },
+      { id: "u2", name: "Boris" },
+    ],
+    "/v1/platform/audit-actions": ["renameEmployee"],
+  });
+  renderAt("/platform/audit-log");
+
+  const record = await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  // Who acted reads as a name.
+  await within(record).findByText("Anna Admin");
+  const filters = screen.getByRole("form", { name: "Filters" });
+  expect(within(filters).queryByRole("button", { name: "Apply" })).toBeNull();
+  expect(within(filters).queryByLabelText("Target table")).toBeNull();
+  expect(reads(get)).toHaveLength(1);
+
+  fireEvent.change(within(filters).getByLabelText("Organisation"), {
+    target: { value: "o1" },
+  });
+  await waitFor(() => expect(reads(get).at(-1)).toEqual({ org_id: "o1" }));
+  // Who acted is listed within the chosen organisation.
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/platform/audit-actors", {
+      params: { query: { org_id: "o1" } },
+    }),
+  );
+
+  // The actions are listed within the chosen organisation too.
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/platform/audit-actions", {
+      params: { query: { org_id: "o1" } },
+    }),
+  );
+});
+
+test("the action is a list from the API; choosing one reads the log once", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [],
+    "/v1/platform/audit-actions": ["giveRole", "renameEmployee"],
+  });
+  renderAt("/platform/audit-log");
+
+  await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  const action = screen.getByLabelText("Action");
+  await within(action).findByRole("option", { name: "giveRole" });
+  expect(
+    within(action)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["All actions", "giveRole", "renameEmployee"]);
+  fireEvent.change(action, { target: { value: "giveRole" } });
+  await waitFor(() =>
+    expect(reads(get).at(-1)).toEqual({ action: "giveRole" }),
+  );
+  expect(reads(get)).toHaveLength(2);
+});
+
+test("the period is read once when both ends are chosen, and a preset on one click", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [],
+    "/v1/platform/audit-actions": [],
+  });
+  renderAt("/platform/audit-log");
+
+  await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  const filters = screen.getByRole("form", { name: "Filters" });
+  expect(within(filters).queryByLabelText("From")).toBeNull();
+  const field = within(filters).getByRole("button", { name: "Period" });
+  fireEvent.click(field);
+  const calendar = screen.getByRole("dialog", { name: "Period" });
+  const now = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  const ym = `${now.getFullYear()}-${p(now.getMonth() + 1)}`;
+  // The later end first: the period is put in order.
+  fireEvent.click(within(calendar).getByRole("button", { name: `${ym}-05` }));
+  expect(reads(get)).toHaveLength(1);
+  fireEvent.click(within(calendar).getByRole("button", { name: `${ym}-02` }));
+  await waitFor(() => expect(reads(get)).toHaveLength(2));
+  expect(reads(get).at(-1)).toEqual({
+    from: new Date(`${ym}-02T00:00:00`).toISOString(),
+    to: new Date(`${ym}-06T00:00:00`).toISOString(),
+  });
+  expect(screen.queryByRole("dialog", { name: "Period" })).toBeNull();
+
+  fireEvent.click(field);
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Period" })).getByRole("button", {
+      name: "Today",
+    }),
+  );
+  await waitFor(() => expect(reads(get)).toHaveLength(3));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  expect(reads(get).at(-1)).toEqual({
+    from: today.toISOString(),
+    to: tomorrow.toISOString(),
+  });
+
+  // Every preset applies on one click, each a single read.
+  for (const [n, preset] of [
+    "Last 7 days",
+    "Last 30 days",
+    "This month",
+  ].entries()) {
+    fireEvent.click(field);
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Period" })).getByRole(
+        "button",
+        { name: preset },
+      ),
+    );
+    await waitFor(() => expect(reads(get)).toHaveLength(4 + n));
+    expect(reads(get).at(-1)?.to).toBe(tomorrow.toISOString());
+  }
+});
+
+test("who acted is a list searched by name; choosing one reads the log by their id", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [
+      { id: "u1234567890", name: "Anna Admin" },
+      { id: "u2", name: "Boris" },
+    ],
+    "/v1/platform/audit-actions": ["renameEmployee"],
+  });
+  renderAt("/platform/audit-log");
+
+  await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  const filters = screen.getByRole("form", { name: "Filters" });
+  fireEvent.click(within(filters).getByRole("button", { name: "Who acted" }));
+  fireEvent.change(
+    within(filters).getByRole("searchbox", { name: "Search by name" }),
+    {
+      target: { value: "bor" },
+    },
+  );
+  // The search only narrows the list.
+  expect(
+    within(filters).queryByRole("option", { name: "Anna Admin" }),
+  ).toBeNull();
+  const before = reads(get).length;
+  fireEvent.click(within(filters).getByRole("option", { name: "Boris" }));
+  await waitFor(() => expect(reads(get).at(-1)).toEqual({ user_id: "u2" }));
+  expect(reads(get)).toHaveLength(before + 1);
+});
+
+test("the target is read on Enter or on leaving it, never per keystroke", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [],
+    "/v1/platform/audit-actions": [],
+  });
+  renderAt("/platform/audit-log");
+
+  await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  const target = screen.getByLabelText("Target id");
+  fireEvent.change(target, { target: { value: "e" } });
+  fireEvent.change(target, { target: { value: "e1" } });
+  expect(reads(get)).toHaveLength(1);
+  fireEvent.keyDown(target, { key: "Enter" });
+  await waitFor(() => expect(reads(get).at(-1)).toEqual({ target_id: "e1" }));
+  fireEvent.change(target, { target: { value: "e2" } });
+  fireEvent.blur(target);
+  await waitFor(() => expect(reads(get).at(-1)).toEqual({ target_id: "e2" }));
+  expect(reads(get)).toHaveLength(3);
+});
+
+test("a record's target or who acted sets that filter", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [{ id: "u1234567890", name: "Anna Admin" }],
+    "/v1/platform/audit-actions": [],
+  });
+  renderAt("/platform/audit-log");
+
+  const record = await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  fireEvent.click(
+    within(record).getByRole("button", { name: "Only this target’s history" }),
+  );
+  await waitFor(() => expect(reads(get).at(-1)).toEqual({ target_id: "e1" }));
+  expect(reads(get)).toHaveLength(2);
+  expect((screen.getByLabelText("Target id") as HTMLInputElement).value).toBe(
+    "e1",
+  );
+  const again = await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  fireEvent.click(
+    await within(again).findByRole("button", {
+      name: "Only Anna Admin’s records",
+    }),
+  );
+  await waitFor(() =>
+    expect(reads(get).at(-1)).toEqual({
+      target_id: "e1",
+      user_id: "u1234567890",
+    }),
+  );
+  expect(reads(get)).toHaveLength(3);
+});
+
+test("with audit_filters a record still opens to its before and after", async () => {
+  stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [],
+    "/v1/platform/audit-actions": [],
+  });
+  renderAt("/platform/audit-log");
+
+  const record = await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  fireEvent.click(within(record).getByRole("button", { expanded: false }));
+  within(record).getByText("display_name");
+  within(record).getByText("Anna K.");
 });

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Menu,
   MoreHorizontal,
@@ -15,7 +17,16 @@ import type { components } from "../api/schema";
 import { Avatar, UserMenu, useSignOut } from "../components/DesignFrame";
 import { SignedIn } from "../components/Frame";
 import { LanguageSegmented } from "../components/LanguageSwitch";
-import { type Filters, difference, useRecords } from "../components/AuditLog";
+import {
+  type Filters,
+  type Preset,
+  day,
+  difference,
+  presetPeriod,
+  useAuditActions,
+  useAuditActors,
+  useRecords,
+} from "../components/AuditLog";
 import { useAdministrators, useUsers } from "../components/Administrators";
 import { Icon } from "../components/Icon";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
@@ -49,6 +60,7 @@ type Organisation = components["schemas"]["PlatformOrganisation"];
 type Invitation = components["schemas"]["RegistrationInvitation"];
 type User = components["schemas"]["PlatformUser"];
 type AuditRecord = components["schemas"]["AuditRecord"];
+type AuditActor = components["schemas"]["AuditActor"];
 
 interface PlatformContext {
   // platform_admin: the administrators and the audit log.
@@ -1241,23 +1253,318 @@ const filterInput =
   "h-9 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
 
 /**
+ * Who acted, as a list with a search by name (the audit_filters feature): the users with records in
+ * the log within the chosen organisation. Choosing one reads the log once; typing in the search
+ * only narrows the list. See docs/web/platform.md#audit-log.
+ */
+function WhoActed({
+  actors,
+  value,
+  onChoose,
+}: {
+  actors: AuditActor[];
+  value: string;
+  onChoose: (userId: string) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const current =
+    value === ""
+      ? t.platform.anyone
+      : (actors.find((a) => a.id === value)?.name ?? value.slice(0, 8));
+  const words = search.trim().toLocaleLowerCase();
+  const shown = actors.filter((a) =>
+    a.name.toLocaleLowerCase().includes(words),
+  );
+  const pick = (id: string) => {
+    setOpen(false);
+    setSearch("");
+    if (id !== value) {
+      onChoose(id);
+    }
+  };
+  const option = (id: string, name: string) => (
+    <li key={id === "" ? "anyone" : id}>
+      <button
+        type="button"
+        role="option"
+        aria-selected={id === value}
+        className={`w-full rounded-control px-2 py-1.5 text-left text-small hover:bg-bg-subtle ${
+          id === value ? "text-accent-text" : "text-text-primary"
+        }`}
+        onClick={() => pick(id)}
+      >
+        {name}
+      </button>
+    </li>
+  );
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={t.platform.whoActedName}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`${filterInput} inline-flex min-w-36 items-center justify-between gap-2`}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="truncate">{current}</span>
+        <Icon icon={ChevronDown} />
+      </button>
+      {open && (
+        <div className="absolute top-10 left-0 z-30 flex w-64 flex-col gap-2 rounded-small-card border border-border-default bg-bg-canvas p-2 shadow-lg">
+          <input
+            type="search"
+            aria-label={t.platform.actorSearch}
+            placeholder={t.platform.actorSearch}
+            className={filterInput}
+            value={search}
+            autoFocus
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+              }
+            }}
+          />
+          <ul
+            role="listbox"
+            aria-label={t.platform.whoActedName}
+            className="flex max-h-64 flex-col overflow-y-auto"
+          >
+            {words === "" && option("", t.platform.anyone)}
+            {shown.map((a) => option(a.id, a.name))}
+            {shown.length === 0 && (
+              <li className="px-2 py-1.5 text-small text-text-muted">
+                {t.platform.actorsNone}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A `YYYY-MM-DD` day as a local date. */
+function asDate(d: string): Date {
+  return new Date(`${d}T00:00:00`);
+}
+
+/**
+ * The period as a range picker (the audit_filters feature): one field opening a calendar, with
+ * presets beside it. The log is read once when both ends are chosen, never per date typed; a
+ * preset applies on one click. See docs/web/platform.md#audit-log.
+ */
+function Period({
+  from,
+  to,
+  onChoose,
+}: {
+  from: string;
+  to: string;
+  onChoose: (from: string, to: string) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  // The first end chosen on the calendar, until the second one is.
+  const [start, setStart] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => {
+    const d = from === "" ? new Date() : asDate(from);
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const choose = (a: string, b: string) => {
+    setOpen(false);
+    setStart(null);
+    if (a !== from || b !== to) {
+      onChoose(a, b);
+    }
+  };
+  const pick = (d: string) => {
+    if (start === null) {
+      setStart(d);
+      return;
+    }
+    choose(start <= d ? start : d, start <= d ? d : start);
+  };
+  const label =
+    from === ""
+      ? t.platform.anyTime
+      : new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).formatRange(asDate(from), asDate(to));
+  const presets: [Preset, string][] = [
+    ["today", t.platform.today],
+    ["last7", t.platform.last7Days],
+    ["last30", t.platform.last30Days],
+    ["thisMonth", t.platform.thisMonth],
+  ];
+  // The month's days from its Monday's week; blanks before the first.
+  const blanks = (month.getDay() + 6) % 7;
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells: (string | null)[] = [
+    ...Array<null>(blanks).fill(null),
+    ...Array.from({ length: days }, (_, i) =>
+      day(new Date(month.getFullYear(), month.getMonth(), i + 1)),
+    ),
+  ];
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "narrow" });
+  // 2024-01-01 is a Monday.
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    weekday.format(new Date(2024, 0, 1 + i)),
+  );
+  const lo = start ?? from;
+  const hi = start ?? to;
+  const step = (n: number) =>
+    setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={t.platform.period}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={`${filterInput} inline-flex min-w-40 items-center justify-between gap-2`}
+        onClick={() => {
+          setOpen(!open);
+          setStart(null);
+        }}
+      >
+        <span className="truncate">{label}</span>
+        <Icon icon={ChevronDown} />
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label={t.platform.period}
+          className="absolute top-10 right-0 z-30 flex gap-3 rounded-small-card border border-border-default bg-bg-canvas p-3 shadow-lg"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+        >
+          <ul className="flex w-36 flex-col gap-0.5">
+            {presets.map(([p, name]) => (
+              <li key={p}>
+                <button
+                  type="button"
+                  className="w-full rounded-control px-2 py-1.5 text-left text-small text-text-primary hover:bg-bg-subtle"
+                  onClick={() => {
+                    const r = presetPeriod(p, new Date());
+                    choose(r.from, r.to);
+                  }}
+                >
+                  {name}
+                </button>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                className="w-full rounded-control px-2 py-1.5 text-left text-small text-text-secondary hover:bg-bg-subtle"
+                onClick={() => choose("", "")}
+              >
+                {t.platform.anyTime}
+              </button>
+            </li>
+          </ul>
+          <div className="flex w-64 flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                aria-label={t.platform.previousMonth}
+                className="rounded-control p-1 text-text-secondary hover:bg-bg-subtle"
+                onClick={() => step(-1)}
+              >
+                <Icon icon={ChevronLeft} />
+              </button>
+              <span className="text-small font-medium text-text-primary">
+                {new Intl.DateTimeFormat(locale, {
+                  month: "long",
+                  year: "numeric",
+                }).format(month)}
+              </span>
+              <button
+                type="button"
+                aria-label={t.platform.nextMonth}
+                className="rounded-control p-1 text-text-secondary hover:bg-bg-subtle"
+                onClick={() => step(1)}
+              >
+                <Icon icon={ChevronRight} />
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-0.5 text-center text-caption text-text-muted">
+              {weekdays.map((w, i) => (
+                <span key={i}>{w}</span>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-0.5">
+              {cells.map((d, i) =>
+                d === null ? (
+                  <span key={`blank-${i}`} />
+                ) : (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-label={d}
+                    aria-pressed={lo !== "" && d >= lo && d <= hi}
+                    className={`h-8 rounded-control text-small ${
+                      lo !== "" && d >= lo && d <= hi
+                        ? "bg-accent-subtle text-accent-text"
+                        : "text-text-primary hover:bg-bg-subtle"
+                    }`}
+                    onClick={() => pick(d)}
+                  >
+                    {asDate(d).getDate()}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * `/platform/audit-log` from the mock-ups, with the platform_admin feature: filters by
  * organisation, who acted, action, target and period; newest first; a record opens to its before
  * and after as a difference of fields, and to its request. The log is read on opening, then only
  * when the filters are applied, since every read is itself recorded. See
  * docs/web/platform.md#audit-log.
  */
-export function PlatformAuditLog() {
+export function PlatformAuditLog({ filters = false }: { filters?: boolean }) {
   const organisations = usePlatformOrganisations(true, "");
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
   const [applied, setApplied] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
   const records = useRecords(applied);
+  // With audit_filters: who acted within the chosen organisation, for the list and the names.
+  const actors = useAuditActors(applied.org_id, filters);
+  const actions = useAuditActions(applied.org_id, filters);
+  const names = new Map((actors.data ?? []).map((a) => [a.id, a.name]));
   const orgs = new Map((organisations.data ?? []).map((o) => [o.id, o.name]));
   const t = useT();
   const locale = useLocale();
   const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
     setDraft({ ...draft, [key]: e.target.value });
+  // With audit_filters every filter but the target reads the log on choosing; the target only on
+  // Enter or on leaving its field. A filter not yet committed (a target being typed) is not read.
+  const choose = (key: keyof Filters, v: string) => {
+    setDraft({ ...draft, [key]: v });
+    setApplied({ ...applied, [key]: v });
+  };
+  const commitTarget = () => {
+    if (draft.target_id.trim() !== applied.target_id) {
+      setApplied({ ...applied, target_id: draft.target_id.trim() });
+    }
+  };
 
   if (records.data === null) {
     return <NoRight what="noRightAudit" />;
@@ -1294,39 +1601,104 @@ export function PlatformAuditLog() {
           const isOpen = open === r.id;
           const org =
             r.org_id === undefined ? "—" : (orgs.get(r.org_id) ?? r.org_id);
+          const when = new Intl.DateTimeFormat(locale, {
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          }).format(new Date(r.occurred_at));
+          // With audit_filters who acted reads as a name.
+          const who =
+            r.user_id === undefined
+              ? ""
+              : (names.get(r.user_id) ?? r.user_id.slice(0, 8));
           return (
             <li
               key={r.id}
               aria-label={`${r.action} ${r.occurred_at}`}
               className="border-b border-border-default last:border-b-0"
             >
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpen(isOpen ? null : r.id)}
-                className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]"
-              >
-                <span className="text-text-secondary">
-                  {new Intl.DateTimeFormat(locale, {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hourCycle: "h23",
-                  }).format(new Date(r.occurred_at))}
-                </span>
-                <span className="truncate text-text-primary" title={r.user_id}>
-                  {r.user_id === undefined
-                    ? t.platform.system
-                    : r.user_id.slice(0, 8)}
-                </span>
-                <span className="truncate text-text-secondary">{org}</span>
-                <span className="truncate text-accent-text">{r.action}</span>
-                <span className="truncate text-text-primary">
-                  {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
-                </span>
-              </button>
-              {isOpen && (
+              {filters ? (
+                // With audit_filters who acted and the target set their filter: the history of one
+                // person or one row without copying an id; the rest of the row opens the record.
+                <div className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    className="text-left text-text-secondary"
+                    onClick={() => setOpen(isOpen ? null : r.id)}
+                  >
+                    {when}
+                  </button>
+                  {r.user_id === undefined ? (
+                    <span className="truncate text-text-primary">
+                      {t.platform.system}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={fill(t.platform.onlyThisUser, { name: who })}
+                      title={fill(t.platform.onlyThisUser, { name: who })}
+                      className="truncate text-left text-text-primary hover:text-accent-text hover:underline"
+                      onClick={() => choose("user_id", r.user_id ?? "")}
+                    >
+                      {who}
+                    </button>
+                  )}
+                  <span className="truncate text-text-secondary">{org}</span>
+                  <button
+                    type="button"
+                    className="truncate text-left text-accent-text"
+                    onClick={() => setOpen(isOpen ? null : r.id)}
+                  >
+                    {r.action}
+                  </button>
+                  {r.target_id === undefined ? (
+                    <span className="truncate text-text-primary">
+                      {r.target_type ?? ""}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={t.platform.onlyThisTarget}
+                      title={t.platform.onlyThisTarget}
+                      className="truncate text-left text-text-primary hover:text-accent-text hover:underline"
+                      onClick={() => choose("target_id", r.target_id ?? "")}
+                    >
+                      {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen(isOpen ? null : r.id)}
+                  className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]"
+                >
+                  <span className="text-text-secondary">{when}</span>
+                  <span
+                    className="truncate text-text-primary"
+                    title={r.user_id}
+                  >
+                    {r.user_id === undefined
+                      ? t.platform.system
+                      : r.user_id.slice(0, 8)}
+                  </span>
+                  <span className="truncate text-text-secondary">{org}</span>
+                  <span className="truncate text-accent-text">{r.action}</span>
+                  <span className="truncate text-text-primary">
+                    {[r.target_type, r.target_id].filter(Boolean).join(" · ")}
+                  </span>
+                </button>
+              )}
+              {isOpen && filters && (
+                <div className="bg-bg-subtle px-4 pb-4">
+                  <RecordDetail record={r} />
+                </div>
+              )}
+              {isOpen && !filters && (
                 <div className="bg-bg-subtle px-4 pb-4">
                   {r.user_id !== undefined && (
                     <button
@@ -1348,6 +1720,86 @@ export function PlatformAuditLog() {
           );
         })}
       </ul>
+    );
+  }
+
+  if (filters) {
+    return (
+      <section>
+        <PageHeader
+          title={t.platform.auditLog}
+          subtitle={t.platform.auditSubtitle}
+        />
+        {/* No Apply button: every read of the log is recorded, so nothing reads it per keystroke. */}
+        <form
+          aria-label={t.platform.filters}
+          className="mb-4 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commitTarget();
+          }}
+        >
+          <select
+            aria-label={t.platform.organisation}
+            className={filterInput}
+            value={applied.org_id}
+            onChange={(e) => choose("org_id", e.target.value)}
+          >
+            <option value="">{t.platform.allOrganisations}</option>
+            {(organisations.data ?? []).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          <WhoActed
+            actors={actors.data ?? []}
+            value={applied.user_id}
+            onChoose={(id) => choose("user_id", id)}
+          />
+          <select
+            aria-label={t.platform.action}
+            className={filterInput}
+            value={applied.action}
+            onChange={(e) => choose("action", e.target.value)}
+          >
+            <option value="">{t.platform.allActions}</option>
+            {/* The chosen action stays listed when another organisation has none of it. */}
+            {applied.action !== "" &&
+              !(actions.data ?? []).includes(applied.action) && (
+                <option value={applied.action}>{applied.action}</option>
+              )}
+            {(actions.data ?? []).map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t.platform.targetId}
+            placeholder={t.platform.targetId}
+            className={filterInput}
+            value={draft.target_id}
+            onChange={set("target_id")}
+            onBlur={commitTarget}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitTarget();
+              }
+            }}
+          />
+          <Period
+            from={applied.from}
+            to={applied.to}
+            onChoose={(from, to) => {
+              setDraft({ ...draft, from, to });
+              setApplied({ ...applied, from, to });
+            }}
+          />
+        </form>
+        {body}
+      </section>
     );
   }
 

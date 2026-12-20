@@ -91,3 +91,73 @@ export function difference(
   }
   return out;
 }
+
+type AuditActor = components["schemas"]["AuditActor"];
+
+/**
+ * Who acted in the log, by name: the users with records in it, within the organisation when one is
+ * given (the audit_filters feature). Not recorded, unlike a read of the log.
+ */
+export function useAuditActors(orgId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["platform", "audit-actors", orgId],
+    enabled,
+    queryFn: async (): Promise<AuditActor[]> => {
+      const { data } = await client.GET("/v1/platform/audit-actors", {
+        params: { query: orgId === "" ? {} : { org_id: orgId } },
+      });
+      if (data === undefined) {
+        throw new Error("who acted could not be read");
+      }
+      return data;
+    },
+  });
+}
+
+/**
+ * The actions in the log: those with records in it, within the organisation when one is given,
+ * each once (the audit_filters feature). Not recorded, unlike a read of the log.
+ */
+export function useAuditActions(orgId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["platform", "audit-actions", orgId],
+    enabled,
+    queryFn: async (): Promise<string[]> => {
+      const { data } = await client.GET("/v1/platform/audit-actions", {
+        params: { query: orgId === "" ? {} : { org_id: orgId } },
+      });
+      if (data === undefined) {
+        throw new Error("the actions could not be read");
+      }
+      return data;
+    },
+  });
+}
+
+/** A day as `YYYY-MM-DD` in local time. */
+export function day(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export type Preset = "today" | "last7" | "last30" | "thisMonth";
+
+/** The days of a preset period, both included, ending today. */
+export function presetPeriod(
+  preset: Preset,
+  today: Date,
+): { from: string; to: string } {
+  const start = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
+  if (preset === "last7") {
+    start.setDate(start.getDate() - 6);
+  } else if (preset === "last30") {
+    start.setDate(start.getDate() - 29);
+  } else if (preset === "thisMonth") {
+    start.setDate(1);
+  }
+  return { from: day(start), to: day(today) };
+}

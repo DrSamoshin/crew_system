@@ -53,6 +53,7 @@ export interface Flags {
   myVacationBalance: boolean;
   absenceClearsShifts: boolean;
   scheduleDetails: boolean;
+  auditFilters: boolean;
 }
 
 /**
@@ -107,7 +108,10 @@ export function routes(flags: Flags): RouteObject[] {
                   path: "administrators",
                   element: <PlatformAdministrators />,
                 },
-                { path: "audit-log", element: <PlatformAuditLog /> },
+                {
+                  path: "audit-log",
+                  element: <PlatformAuditLog filters={flags.auditFilters} />,
+                },
               ]
             : []),
         ],

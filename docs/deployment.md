@@ -3,7 +3,7 @@ title: Deployment
 type: reference
 tags: [crew_system, deployment, kubernetes, argocd, ci, environments, rollback]
 sources: []
-related: [_index.md, _todo.md, architecture.md, configuration.md, first-feature.md, operations/access/memberships.md, operations/access/rights-and-roles.md, operations/access/audit.md, web/platform.md]
+related: [_index.md, production-runbook.md, _todo.md, architecture.md, configuration.md, first-feature.md, operations/access/memberships.md, operations/access/rights-and-roles.md, operations/access/audit.md, web/platform.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/quality-gates.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
@@ -152,7 +152,7 @@ configuration reaches each environment is in [configuration](configuration.md).
 
 ## One-time setup
 
-Done once by hand, following a runbook written when it is done:
+Done once by hand on 2026-12-20; the commands, names and keys are in the [production runbook](production-runbook.md):
 
 - The cluster, the managed database, DNS and the TLS certificate
 - ArgoCD and its application pointing at `crew_system_infra`

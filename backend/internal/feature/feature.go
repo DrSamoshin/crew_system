@@ -130,6 +130,12 @@ const ScheduleDetails = true
 // way (#477); a record's target or who acted sets that filter. Story #460. Declared false 2026-12-20 (#461); released 2026-12-20 (#464).
 const AuditFilters = true
 
+// DeleteEmployee is the delete_employee flag: an employee who has never held a role (one created by
+// mistake) is deleted from the employee card instead of dismissed; their invitations go with them, a
+// linked user loses only this organisation, and the deletion is recorded in the audit log.
+// Story #492. Declared false 2026-12-20 (#493).
+const DeleteEmployee = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -155,6 +161,7 @@ type Flags struct {
 	PointCloseNamesEmployee bool
 	ScheduleDetails         bool
 	AuditFilters            bool
+	DeleteEmployee          bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -183,5 +190,6 @@ func Production() Flags {
 		PointCloseNamesEmployee: PointCloseNamesEmployee,
 		ScheduleDetails:         ScheduleDetails,
 		AuditFilters:            AuditFilters,
+		DeleteEmployee:          DeleteEmployee,
 	}
 }

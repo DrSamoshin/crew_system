@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, audit]
 sources: []
 related: [_index.md, rights-and-roles.md, employees.md, users.md, memberships.md, sessions.md, ../schema.md, ../../first-feature.md, ../../architecture.md, ../../deployment.md, ../_todo.md, authentication.md, ../../web/platform.md]
-updated: 2026-12-13
+updated: 2026-12-20
 stable: false
 ---
 
@@ -40,6 +40,10 @@ changes something; reads are not recorded, except an administrator's reading of 
 **A column only for what the log is searched by** — organisation, who acted, action, target, period;
 everything else about an event is in the payload. Decided 2026-12-13, so the log depends on no other
 table but organisations and users, and a new detail needs no migration.
+
+**Who acted is read as a list of its own**: the users with records in the log, within an organisation
+when one is chosen, by name — the platform screen's filter chooses from it rather than from every user.
+See [platform](../../web/platform.md#audit-log). Decided 2026-12-20.
 
 | Column | Type | Notes |
 |---|---|---|

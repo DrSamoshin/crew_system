@@ -25,7 +25,7 @@ func grantLead(t *testing.T, pool *pgxpool.Pool, rights ...string) {
 
 func week(t *testing.T, pool *pgxpool.Pool, user string, monday time.Time) (Week, error) {
 	t.Helper()
-	return GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, false)
+	return GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, false, false)
 }
 
 func TestAWeekShowsHoursShiftsRowsAndAssignments(t *testing.T) {

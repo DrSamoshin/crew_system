@@ -1619,7 +1619,13 @@ paths:
         at the point — a point role listing it, or an organisation role. Each
         assignment with its time, role, status, marks and minutes worked. Each
         assignment's cost and the day's total only with payroll.view at the
-        point (org.payroll.view or point.payroll.view there).
+        point (org.payroll.view or point.payroll.view there). With the
+        shifts_every_pay feature the rows are everybody holding, on any day
+        of the week, a role valid at the point or an organisation role,
+        whatever its pay; with payroll.view each role carries its pay and each
+        assignment its form of pay, a salary or no pay giving no cost and
+        adding nothing to the day's total; and each row carries the role to
+        suggest for each day.
       security:
         - bearer: []
       parameters:
@@ -4698,9 +4704,30 @@ components:
           type: string
         roles:
           type: array
-          description: The roles with an hourly rate reaching the point during the week
+          description: >-
+            The roles with an hourly rate reaching the point during the week —
+            whatever their pay with the shifts_every_pay feature
           items:
             $ref: "#/components/schemas/WeekRole"
+        suggested_roles:
+          type: array
+          description: >-
+            With the shifts_every_pay feature, the days of the week with a role
+            to fill in when the employee is assigned: that of their assignment
+            at this point with the latest planned start on an earlier date whose
+            role is valid that day and reaches the point. A day absent has none
+          items:
+            $ref: "#/components/schemas/WeekSuggestedRole"
+    WeekSuggestedRole:
+      type: object
+      required: [date, role_id]
+      properties:
+        date:
+          type: string
+          format: date
+        role_id:
+          type: string
+          format: uuid
     WeekRole:
       type: object
       required: [id, name]
@@ -4717,6 +4744,14 @@ components:
             The employee's hourly rate of the role in force, the latest of the
             week when it changes during it; only for a reader with payroll.view
             at the point
+        pay:
+          description: >-
+            With the shifts_every_pay feature, the employee's pay of the role in
+            force, the latest of the week when it changes during it: a missing
+            amount is a form not paid, an empty object no pay; only for a reader
+            with payroll.view at the point
+          allOf:
+            - $ref: "#/components/schemas/EmployeeRolePay"
     WeekAssignment:
       type: object
       required:
@@ -4771,7 +4806,18 @@ components:
           type: integer
           description: Time worked, from the actual or planned times; zero when missed
         cost:
-          $ref: "#/components/schemas/Money"
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >-
+            What the assignment is worth, only with payroll.view: hours times
+            the hourly rate, or with the shifts_every_pay feature the rate per
+            shift unless missed; absent for a salary or no pay
+        pay_form:
+          type: string
+          enum: [hourly_rate, shift_rate, salary, none]
+          description: >-
+            With the shifts_every_pay feature and payroll.view, the form of pay
+            of the employee's role row in force on the date
     ShiftRecord:
       type: object
       properties:

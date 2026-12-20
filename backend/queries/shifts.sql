@@ -122,20 +122,52 @@ ORDER BY date;
 
 -- name: WeekAssignments :many
 -- The assignments of the point's shifts dated in [@first, @last], with the role's name and the
--- hourly rate of the employee's row of that role in force on the shift's date, as text (empty for
--- none). Rows of one employee and role never overlap (an EXCLUDE on employee_roles), so at most one
+-- pay — hourly rate, rate per shift, salary — of the employee's row of that role in force on the
+-- shift's date, as text (empty for none). Rows of one employee and role never overlap (an EXCLUDE on employee_roles), so at most one
 -- is in force.
 SELECT a.id, s.date, a.employee_id, a.role_id, r.name AS role_name, a.planned_from, a.planned_to,
        a.actual_from, a.actual_to, a.status, a.late, a.left_early,
-       COALESCE((SELECT er.hourly_rate::text FROM employee_roles er
-                 WHERE er.employee_id = a.employee_id AND er.role_id = a.role_id
-                   AND er.starts_on <= s.date AND (er.ends_on IS NULL OR er.ends_on >= s.date)
-                 LIMIT 1), '')::text AS hourly_rate
+       COALESCE(inforce.hourly_rate::text, '')::text AS hourly_rate,
+       COALESCE(inforce.shift_rate::text, '')::text AS shift_rate,
+       COALESCE(inforce.salary::text, '')::text AS salary
 FROM shift_assignments a
 JOIN shifts s ON s.id = a.shift_id
 JOIN roles r ON r.id = a.role_id
+LEFT JOIN LATERAL (
+    SELECT er.hourly_rate, er.shift_rate, er.salary FROM employee_roles er
+    WHERE er.employee_id = a.employee_id AND er.role_id = a.role_id
+      AND er.starts_on <= s.date AND (er.ends_on IS NULL OR er.ends_on >= s.date)
+    LIMIT 1
+) inforce ON true
 WHERE s.point_id = @point_id AND s.date BETWEEN @first AND @last
 ORDER BY s.date, a.planned_from, a.id;
+
+-- name: WeekRoleRows :many
+-- The organisation's employees' role rows valid on a day of [@first, @last] that reach @point_id —
+-- a point role listing it, or an org role — whatever their pay, with their periods and pay as text
+-- (empty for none). The rows of the grid with the shifts_every_pay feature.
+SELECT e.id AS employee_id, e.display_name, r.id AS role_id, r.name AS role_name, er.starts_on, er.ends_on,
+       COALESCE(er.salary::text, '')::text AS salary,
+       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate,
+       COALESCE(er.shift_rate::text, '')::text AS shift_rate
+FROM employees e
+JOIN employee_roles er ON er.employee_id = e.id
+JOIN roles r ON r.id = er.role_id
+WHERE e.org_id = @org_id
+  AND er.starts_on <= @last AND (er.ends_on IS NULL OR er.ends_on >= @first)
+  AND (r.level = 'org' OR EXISTS (
+    SELECT 1 FROM employee_role_points erp WHERE erp.employee_role_id = er.id AND erp.point_id = @point_id
+  ))
+ORDER BY e.display_name, e.id, r.name, r.id, er.starts_on;
+
+-- name: LastAssignmentsBefore :many
+-- Each employee's latest planned start at @point_id under each role on a date before @first: with
+-- the week's own assignments, what the role to suggest for a day is chosen from.
+SELECT DISTINCT ON (a.employee_id, a.role_id) a.employee_id, a.role_id, a.planned_from
+FROM shift_assignments a
+JOIN shifts s ON s.id = a.shift_id
+WHERE s.point_id = @point_id AND s.date < @first
+ORDER BY a.employee_id, a.role_id, a.planned_from DESC;
 
 -- name: WeekEmployees :many
 -- The organisation's employees holding, on a day of [@first, @last], a role with an hourly rate at

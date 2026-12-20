@@ -32,8 +32,11 @@ func (s *Server) WithPayOneWay() *Server {
 // WithShiftsEveryPay turns on the shifts_every_pay feature in the roles and employees endpoints: a
 // rate per shift is taken as a role's default pay and an employee's role pay, one form of pay at
 // most (422 otherwise); a salary is given and changed with no schedule, which is not used; and a
-// change from a date checks only that the new row holds the point of each later assignment. It is
-// given only while the shifts_every_pay flag is on. See docs/operations/access/memberships.md.
+// change from a date checks only that the new row holds the point of each later assignment. In the
+// shifts endpoints an assignment is written, and its times changed, under any role valid on the
+// day at the point whatever its pay, and salary hours are not checked. It is given only while the
+// shifts_every_pay flag is on. See docs/operations/access/memberships.md and
+// docs/operations/staff/shifts.md#shift_assignments.
 func (s *Server) WithShiftsEveryPay() *Server {
 	s.shiftsEveryPay = true
 	return s

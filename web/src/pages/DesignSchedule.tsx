@@ -841,9 +841,7 @@ function Assign({
           </span>
         </div>
         {details && preview !== undefined && (
-          <p className="text-body-strong text-text-primary tabular-nums">
-            {preview}
-          </p>
+          <p className="text-body text-text-primary tabular-nums">{preview}</p>
         )}
         {blocked !== null && (
           <Banner tone="error" title={blocked.title}>
@@ -1306,9 +1304,7 @@ function FutureShift({
           </form>
         )}
         {preview !== undefined && (
-          <p className="text-body-strong text-text-primary tabular-nums">
-            {preview}
-          </p>
+          <p className="text-body text-text-primary tabular-nums">{preview}</p>
         )}
         <p className="text-caption text-text-muted">
           {fill(
@@ -1738,8 +1734,15 @@ function WeekGrid({
                 const assignments = data.assignments.filter(
                   (a) => a.employee_id === e.id && covered.includes(a.date),
                 );
+                // Every event on the block's days, once each, with its time on the day it starts.
                 const events = details
-                  ? eventsOf(data, e.id, d.date, timezone)
+                  ? [
+                      ...new Set(
+                        covered.flatMap((x) =>
+                          eventsOf(data, e.id, x, timezone),
+                        ),
+                      ),
+                    ]
                   : [];
                 return (
                   <td
@@ -1756,7 +1759,11 @@ function WeekGrid({
                         <EventMark
                           key={`${ev.starts_at}/${n}`}
                           event={ev}
-                          day={d.date}
+                          day={
+                            covered.includes(dayOf(ev.starts_at, timezone))
+                              ? dayOf(ev.starts_at, timezone)
+                              : d.date
+                          }
                           timezone={timezone}
                         />
                       ))}

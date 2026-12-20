@@ -140,6 +140,13 @@ function week(
           starts_at: "2026-12-15T16:00:00Z",
           ends_at: "2026-12-15T17:00:00Z",
         },
+        // On the second day of Boris's absence.
+        {
+          employee_id: "e3",
+          name: "Training",
+          starts_at: "2026-12-17T10:00:00Z",
+          ends_at: "2026-12-17T11:00:00Z",
+        },
       ],
     }),
   };
@@ -555,6 +562,8 @@ test("with the week's details: rates under the names, events marked, an absence'
   // One block across Wednesday and Thursday.
   const block = within(table).getByText("Sick leave").closest("td");
   expect(block?.getAttribute("colspan")).toBe("2");
+  // An event on a later day of the block is marked in it too.
+  within(block as HTMLElement).getByText("Training 10:00");
 });
 
 test("without the schedule's details the week shows no rates, events or kinds", async () => {
@@ -600,4 +609,39 @@ test("the cost preview rounds to cents and runs past midnight", () => {
   );
   expect(costPreview("08:00", "", "10.00", bare)).toBeUndefined();
   expect(costPreview("08:00", "09:00", undefined, bare)).toBeUndefined();
+});
+
+test("changing a future shift previews the new times' cost at the rate", async () => {
+  stub({ rights: edit, details: true });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+  within(dialog).getByText("8 h × 8.00 = 64.00");
+  fireEvent.change(within(dialog).getByLabelText("To"), {
+    target: { value: "11:00" },
+  });
+  within(dialog).getByText("4 h × 8.00 = 32.00");
+});
+
+test("without rates in the week the roles read plain and nothing is previewed", async () => {
+  stub({ rights: edit });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Anna on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLInputElement).value,
+  ).toBe("Barista");
+  expect(within(dialog).queryByText(/ h × /)).toBeNull();
 });

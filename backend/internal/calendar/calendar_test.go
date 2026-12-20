@@ -153,7 +153,7 @@ func subject(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
 
 func get(t *testing.T, pool *pgxpool.Pool, user string) (Month, error) {
 	t.Helper()
-	return Get(context.Background(), pool, subject(t, pool, user), uuid(t, anna), 2026, time.December)
+	return Get(context.Background(), pool, subject(t, pool, user), uuid(t, anna), 2026, time.December, false)
 }
 
 func TestADayShowsSalaryDaysShiftsAbsencesAndEvents(t *testing.T) {
@@ -228,7 +228,7 @@ func TestSomebodyElsesCalendarNeedsStaffViewReachingThem(t *testing.T) {
 
 func TestMyCalendarNeedsNoRightAndHasAmounts(t *testing.T) {
 	pool := fixture(t)
-	m, err := Mine(context.Background(), pool, subject(t, pool, uAnna), 2026, time.December)
+	m, err := Mine(context.Background(), pool, subject(t, pool, uAnna), 2026, time.December, false)
 	if err != nil {
 		t.Fatalf("Mine: %v", err)
 	}
@@ -251,10 +251,10 @@ func TestAnEmployeeWithNoRoleIsReachedOnlyByTheOrganisation(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := Get(ctx, pool, subject(t, pool, uP1), uuid(t, fresh), 2026, time.December); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Get(ctx, pool, subject(t, pool, uP1), uuid(t, fresh), 2026, time.December, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a point scope: %v, want %v", err, access.ErrNotFound)
 	}
-	if _, err := Get(ctx, pool, subject(t, pool, uStaff), uuid(t, fresh), 2026, time.December); err != nil {
+	if _, err := Get(ctx, pool, subject(t, pool, uStaff), uuid(t, fresh), 2026, time.December, false); err != nil {
 		t.Errorf("the organisation's scope: %v", err)
 	}
 }

@@ -38,7 +38,7 @@ func (s *Server) GetEmployeeCalendar(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	m, err := calendar.Get(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true}, year,
-		month)
+		month, s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -53,7 +53,7 @@ func (s *Server) GetMyCalendar(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	m, err := calendar.Mine(r.Context(), s.orgs.Pool, subject, year, month)
+	m, err := calendar.Mine(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -71,11 +71,16 @@ func calendarOut(m calendar.Month) api.EmployeeCalendar {
 			RoleId: d.RoleID.Bytes, RoleName: d.RoleName, StartsAt: d.StartsAt, EndsAt: d.EndsAt})
 	}
 	for _, sh := range m.Shifts {
-		out.Shifts = append(out.Shifts, api.CalendarShift{Id: sh.ID.Bytes, Date: openapi_types.Date{Time: sh.Date},
+		x := api.CalendarShift{Id: sh.ID.Bytes, Date: openapi_types.Date{Time: sh.Date},
 			PointId: sh.PointID.Bytes, PointName: sh.PointName, Timezone: sh.Timezone, RoleId: sh.RoleID.Bytes,
 			RoleName: sh.RoleName, PlannedFrom: sh.PlannedFrom, PlannedTo: sh.PlannedTo, ActualFrom: sh.ActualFrom,
 			ActualTo: sh.ActualTo, Status: api.CalendarShiftStatus(sh.Status), Late: sh.Late, LeftEarly: sh.LeftEarly,
-			Minutes: int(sh.Worked() / time.Minute), Amount: fixedOf(sh.Amount)})
+			Minutes: int(sh.Worked() / time.Minute), Amount: fixedOf(sh.Amount)}
+		if sh.PayForm != "" {
+			form := api.CalendarShiftPayForm(sh.PayForm)
+			x.PayForm = &form
+		}
+		out.Shifts = append(out.Shifts, x)
 	}
 	for _, a := range m.Absences {
 		out.Absences = append(out.Absences, absenceWith(absences.Absence{ID: a.ID, EmployeeID: m.EmployeeID,

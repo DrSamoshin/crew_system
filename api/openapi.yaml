@@ -3437,7 +3437,9 @@ components:
           example: "2026-11"
         salary_days:
           type: array
-          description: By date, then role; none on a day of absence
+          description: >-
+            By date, then role; none on a day of absence, and none at all with
+            the shifts_every_pay feature, a salary having no weekly schedule
           items:
             $ref: "#/components/schemas/CalendarSalaryDay"
         shifts:
@@ -3537,7 +3539,20 @@ components:
           type: integer
           description: Time worked, from the actual or planned times; zero when missed
         amount:
-          $ref: "#/components/schemas/Money"
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >-
+            Only where the reader sees pay at the shift's point: the hourly rate
+            times the hours, zero when missed; with the shifts_every_pay feature
+            also the rate per shift (zero when missed), and absent for a salary
+            or no pay
+        pay_form:
+          type: string
+          enum: [hourly_rate, shift_rate, salary, none]
+          description: >-
+            With the shifts_every_pay feature, the form of pay of the employee's
+            role row in force on the date; only where the reader sees pay at the
+            shift's point, as the amount
     CalendarEvent:
       type: object
       required: [id, name, starts_at, ends_at]

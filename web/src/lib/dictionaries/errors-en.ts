@@ -42,6 +42,8 @@ const sentences: Sentences = {
   last_owner_user:
     "The organisation would be left with nobody holding Owner with an account. Give Owner to another linked employee first.",
   employee_name: "An employee needs a name of 1 to 100 characters.",
+  employee_held_role:
+    "This employee has held a role, so they are dismissed, not deleted.",
   role_points:
     "A point role is held at one or more points, an organisation role at none.",
   salary_schedule:

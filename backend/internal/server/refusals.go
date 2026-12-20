@@ -58,6 +58,7 @@ var refusals = []refusal{
 	{staff.ErrChangeScheduled, http.StatusConflict, api.ErrorCodeShiftsAfterChange},
 	{staff.ErrAbsences, http.StatusConflict, api.ErrorCodeAbsencesAfterEnd},
 	{staff.ErrAlreadyLinked, http.StatusConflict, api.ErrorCodeEmployeeAlreadyLinked},
+	{staff.ErrHeldRole, http.StatusConflict, api.ErrorCodeEmployeeHeldRole},
 	{staff.ErrNotRevocable, http.StatusConflict, api.ErrorCodeInvitationNotRevocable},
 	{staff.ErrNotLinked, http.StatusConflict, api.ErrorCodeEmployeeNotLinked},
 

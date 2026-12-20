@@ -69,6 +69,9 @@ type Server struct {
 	// auditFilters turns on the audit log's filters (the audit_filters feature): the lists of who
 	// acted and of the actions.
 	auditFilters bool
+	// deleteEmployee turns on deleting an employee who has never held a role (the delete_employee
+	// feature).
+	deleteEmployee bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

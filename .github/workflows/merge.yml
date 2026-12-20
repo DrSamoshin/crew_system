@@ -9,10 +9,16 @@
 #   its full sha and pushed as ghcr.io/drsamoshin/crew-system:main-<sha> with this workflow's
 #   token. It runs whether or not there is production; a failed build or push is a failed
 #   deploy.
-# - The deploy runs here too, after the image. It is skipped while there is no production
-#   (vars.PRODUCTION_URL).
+# - The deploy runs here too, after the image, in the same job, so the next merge waits for
+#   it (.github/scripts/deploy.sh). CI commits image.tag: main-<sha> to values-prod.yaml in
+#   crew_system_infra with the deploy key secrets.INFRA_DEPLOY_KEY (no cluster access; ArgoCD
+#   rolls it out), polls $PRODUCTION_URL/v1/version until it reports the sha, for about ten
+#   minutes, then runs read-only checks: /health/live, /health/ready, /v1/version,
+#   /v1/auth/providers and the web at /. A timeout or a failed check is a failed deploy. It is
+#   skipped while there is no production (vars.PRODUCTION_URL).
 # - A failed deploy opens a p0 type:bug labelled deploy-blocked before the run ends, so the
-#   next run waits for its fix. (The rollback itself comes with the deploy.)
+#   next run waits for its fix. (The rollback is not built yet: production stays on the new
+#   tag until it comes.)
 # - After a successful deploy the task is closed with status:deployed, and the tasks it
 #   blocked lose `blocked` once no open blocker is left: a merge made with this workflow's
 #   token does not close the issue its "Closes #<n>" names.
@@ -90,13 +96,13 @@ jobs:
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
           SHA: ${{ steps.merge.outputs.sha }}
+          INFRA_DEPLOY_KEY: ${{ secrets.INFRA_DEPLOY_KEY }}
         run: |
           if [ -z "$PRODUCTION_URL" ]; then
             echo "No production yet: the deploy of $SHA is skipped."
             exit 0
           fi
-          echo "::error::PRODUCTION_URL is set but the deploy is not implemented yet"
-          exit 1
+          .github/scripts/deploy.sh
 
       - name: Freeze deploys after a failed deploy
         if: failure() && steps.merge.outputs.merged != ''

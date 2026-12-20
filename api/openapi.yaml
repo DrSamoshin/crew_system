@@ -2646,6 +2646,46 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/platform/audit-actions:
+    get:
+      operationId: listAuditActions
+      summary: The actions in the audit log
+      description: >-
+        Needs platform.audit.view; no organisation role reads it. The actions
+        that have at least one record in the log, within the organisation when
+        one is given, each once and in alphabetical order: an operationId or the
+        name of a system command. The list the log's action filter chooses
+        from. A list of actions, not a reading of the log's records, so it is
+        not recorded.
+      security:
+        - bearer: []
+      parameters:
+        - name: org_id
+          in: query
+          required: false
+          description: Only the actions with records in this organisation
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The actions, in alphabetical order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/invitations/{code}:
     get:
       operationId: getEmployeeInvitation

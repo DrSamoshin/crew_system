@@ -177,3 +177,22 @@ func ListAuditActors(ctx context.Context, conn db.DBTX, s *access.Subject, orgID
 	}
 	return out, nil
 }
+
+// ListAuditActions lists the actions in the log: each operationId or system command with at least
+// one record, within the organisation when one is given, once and in alphabetical order — the list
+// the log's action filter chooses from. Only platform.audit.view reads it. It is a list of actions,
+// not a reading of the log's records, so it is not recorded. See
+// docs/operations/access/audit.md#audit_records and docs/web/platform.md#audit-log.
+func ListAuditActions(ctx context.Context, conn db.DBTX, s *access.Subject, orgID pgtype.UUID) ([]string, error) {
+	if _, err := s.Can(access.PlatformAuditView, access.PlatformResource{}); err != nil {
+		return nil, err
+	}
+	actions, err := db.New(conn).AuditActions(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("platform: list actions: %w", err)
+	}
+	if actions == nil {
+		actions = []string{}
+	}
+	return actions, nil
+}

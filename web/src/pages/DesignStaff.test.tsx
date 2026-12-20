@@ -876,8 +876,11 @@ test("with shifts_every_pay changing from a date changes pay with no schedule", 
 });
 
 test("the card shows a role paid per shift with its rate", async () => {
-  const card = anna(true);
-  card.roles[1] = { ...card.roles[1], pay: { shift_rate: "45.00" } };
+  const base = anna(true);
+  const card = {
+    ...base,
+    roles: [base.roles[0], { ...base.roles[1], pay: { shift_rate: "45.00" } }],
+  };
   stub(payrollEditor, { pay: true, card });
   renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
 
@@ -885,4 +888,39 @@ test("the card shows a role paid per shift with its rate", async () => {
     name: "Barista from 2026-04-01",
   });
   within(current).getByText(/45\.00 per shift/);
+});
+
+test("with shifts_every_pay a role's default rate per shift is filled in", async () => {
+  const base = anna(true);
+  stub(payrollEditor, {
+    pay: true,
+    card: {
+      givable_roles: [
+        { ...base.givable_roles[0], default_pay: { shift_rate: "45.00" } },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
+  const dialog = screen.getByRole("dialog", { name: "Give a role" });
+  expect(
+    within(dialog)
+      .getByRole("radio", { name: "Rate per shift" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(
+    (within(dialog).getByLabelText("Rate per shift") as HTMLInputElement).value,
+  ).toBe("45.00");
+});
+
+test("without shifts_every_pay giving a role offers no rate per shift", async () => {
+  stub(payrollEditor, { pay: true });
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: false });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
+  const dialog = screen.getByRole("dialog", { name: "Give a role" });
+  expect(
+    within(dialog).queryByRole("radio", { name: "Rate per shift" }),
+  ).toBeNull();
 });

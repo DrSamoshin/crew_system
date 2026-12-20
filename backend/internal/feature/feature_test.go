@@ -133,3 +133,9 @@ func TestScheduleDetailsIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().ScheduleDetails = false, want true since the schedule_details release task #441")
 	}
 }
+
+func TestAuditFiltersIsOffInProduction(t *testing.T) {
+	if Production().AuditFilters {
+		t.Fatal("Production().AuditFilters = true, want false until the audit_filters release task #464")
+	}
+}

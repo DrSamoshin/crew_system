@@ -111,3 +111,10 @@ export const POINT_CLOSE_NAMES_EMPLOYEE = true;
 // an empty week's "+ Assign" opens the assigning dialog. Story #433. Declared false 2026-12-20
 // (#434); released 2026-12-20 (#441).
 export const SCHEDULE_DETAILS = true;
+
+// audit_filters: the platform audit log's filters apply with no Apply button — a list or the period
+// on choosing, the target on Enter or on leaving it; the target is a row id matched exactly; who
+// acted is a searchable list of the users with records in the log within the chosen organisation,
+// read by an API read of its own; a record's target or who acted sets that filter. Story #460.
+// Declared false 2026-12-20 (#461).
+export const AUDIT_FILTERS = false;

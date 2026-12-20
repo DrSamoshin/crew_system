@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 )
 
 func TestProvidersAreThoseConfigured(t *testing.T) {
@@ -42,25 +40,13 @@ func TestAProviderThatIsOffAnswersAsUnknown(t *testing.T) {
 
 func TestRefreshWithoutASessionAnswersSignInAgain(t *testing.T) {
 	h := NewHandler(nil, nil, nil, nil, 0)
-	for _, tc := range []struct {
-		codes bool
-		want  string
-	}{
-		{true, `{"code":"sign_in_again"}`},
-		{false, `{"error":"the session has ended: sign in again"}`},
-	} {
-		var serve http.Handler = http.HandlerFunc(h.Refresh)
-		if tc.codes {
-			serve = apierror.Codes(serve)
-		}
-		rec := httptest.NewRecorder()
-		serve.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, RefreshPath, nil))
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("codes %v: status %d, want 401", tc.codes, rec.Code)
-		}
-		if got := strings.TrimSpace(rec.Body.String()); got != tc.want {
-			t.Errorf("codes %v: body %s, want %s", tc.codes, got, tc.want)
-		}
+	rec := httptest.NewRecorder()
+	h.Refresh(rec, httptest.NewRequest(http.MethodPost, RefreshPath, nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status %d, want 401", rec.Code)
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != `{"code":"sign_in_again"}` {
+		t.Errorf("body %s, want sign_in_again", got)
 	}
 }
 
@@ -119,9 +105,8 @@ func TestAFailedCallbackRedirectsWithACode(t *testing.T) {
 				h.now = func() time.Time { return started.Add(StateTTL + time.Minute) }
 			}
 			rec := httptest.NewRecorder()
-			apierror.Codes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				h.Callback(w, r, "signInCallback", Google, tc.code, state, "")
-			})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback", nil))
+			h.Callback(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback", nil),
+				"signInCallback", Google, tc.code, state, "")
 			if rec.Code != http.StatusFound || rec.Header().Get("Location") != tc.want {
 				t.Errorf("%d to %q, want 302 to %q", rec.Code, rec.Header().Get("Location"), tc.want)
 			}
@@ -137,44 +122,12 @@ func TestAFailedCallbackRedirectsWithACode(t *testing.T) {
 	}
 }
 
-func TestWithoutCodesAFailedCallbackAnswersAsBefore(t *testing.T) {
-	refused := &fakeProvider{err: errors.New("the code was not accepted")}
-	h := NewHandler(nil, states(t), nil, map[string]Provider{Google: refused}, 0)
-	for _, tc := range []struct {
-		state, want string
-	}{
-		{"forged", `{"error":"the sign-in has expired or is not valid: sign in again"}`},
-		{startedState(t, h, "/invite/K7Q2M9"),
-			`{"error":"the provider did not confirm the sign-in: sign in again"}`},
-	} {
-		rec := httptest.NewRecorder()
-		h.Callback(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback", nil),
-			"signInCallback", Google, "code", tc.state, "")
-		if rec.Code != http.StatusBadRequest || strings.TrimSpace(rec.Body.String()) != tc.want {
-			t.Errorf("%d %s, want 400 %s", rec.Code, rec.Body.String(), tc.want)
-		}
-	}
-}
-
 func TestAPageThatCannotBeReturnedToAnswersItsCode(t *testing.T) {
 	h := NewHandler(nil, states(t), nil, map[string]Provider{Google: &fakeProvider{}}, 0)
-	for _, tc := range []struct {
-		codes bool
-		want  string
-	}{
-		{true, `{"code":"return_to_not_allowed"}`},
-		{false, `{"error":"this page cannot be returned to after signing in"}`},
-	} {
-		var serve http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			h.Start(w, r, Google, "https://evil.example")
-		})
-		if tc.codes {
-			serve = apierror.Codes(serve)
-		}
-		rec := httptest.NewRecorder()
-		serve.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google", nil))
-		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != tc.want {
-			t.Errorf("codes %v: %d %s, want 400 %s", tc.codes, rec.Code, got, tc.want)
-		}
+	rec := httptest.NewRecorder()
+	h.Start(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google", nil), Google, "https://evil.example")
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest ||
+		got != `{"code":"return_to_not_allowed"}` {
+		t.Errorf("%d %s, want 400 return_to_not_allowed", rec.Code, got)
 	}
 }

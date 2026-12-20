@@ -109,7 +109,7 @@ func absenceFailed(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) absenceDraft(w http.ResponseWriter, r *http.Request) (absences.Draft, bool) {
 	var body api.NewAbsence
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return absences.Draft{}, false
 	}
 	d := absences.Draft{Kind: string(body.Kind), StartsOn: body.StartsOn.Time, EndsOn: body.EndsOn.Time}
@@ -208,7 +208,7 @@ func (s *Server) SetAbsenceAmount(w http.ResponseWriter, r *http.Request, orgID 
 	}
 	var body api.AbsenceAmount
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	a, err := absences.SetAmount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},

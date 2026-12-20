@@ -107,7 +107,7 @@ func (s *Server) CreatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 		return
 	}
 	if body.OpensOn.IsZero() {
-		refuseText(w, r, http.StatusBadRequest, api.ErrorCodeOpeningDateMissing, "a point needs its opening date")
+		refuseCode(w, http.StatusBadRequest, api.ErrorCodeOpeningDateMissing)
 		return
 	}
 	d := points.Draft{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time, Hours: hours}
@@ -135,7 +135,7 @@ func readHours(w http.ResponseWriter, r *http.Request, into any) (points.Hours, 
 		Hours *points.Hours `json:"hours"`
 	}
 	if err != nil || json.Unmarshal(raw, into) != nil || json.Unmarshal(raw, &hours) != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return nil, false
 	}
 	if hours.Hours == nil {
@@ -153,11 +153,11 @@ func (s *Server) UpdatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	var body api.PointChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	if body.OpensOn.IsZero() {
-		refuseText(w, r, http.StatusBadRequest, api.ErrorCodeOpeningDateMissing, "a point needs its opening date")
+		refuseCode(w, http.StatusBadRequest, api.ErrorCodeOpeningDateMissing)
 		return
 	}
 	c := points.Change{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time}
@@ -208,7 +208,7 @@ func (s *Server) CreatePointHours(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	if body.StartsOn.IsZero() {
-		refuseText(w, r, http.StatusBadRequest, api.ErrorCodeHoursStartMissing, "the hours need the day they start on")
+		refuseCode(w, http.StatusBadRequest, api.ErrorCodeHoursStartMissing)
 		return
 	}
 	h, err := points.ChangeHours(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
@@ -228,11 +228,11 @@ func (s *Server) ClosePoint(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	var body api.PointClosing
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "a point is closed from a day")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	if body.ClosesOn.IsZero() {
-		refuseText(w, r, http.StatusBadRequest, api.ErrorCodeClosingDateMissing, "a point is closed from a day")
+		refuseCode(w, http.StatusBadRequest, api.ErrorCodeClosingDateMissing)
 		return
 	}
 	closed, err := points.Close(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},

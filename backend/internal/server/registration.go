@@ -35,7 +35,7 @@ func (s *Server) AcceptRegistrationInvitation(w http.ResponseWriter, r *http.Req
 	}
 	var body api.NewOrganisation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	now := s.orgs.Now()
@@ -44,8 +44,7 @@ func (s *Server) AcceptRegistrationInvitation(w http.ResponseWriter, r *http.Req
 		body.Name, now)
 	switch {
 	case errors.As(err, &unusable):
-		refuseInvitation(w, r, unusable.Status,
-			api.InvitationStatus{Status: api.InvitationStatusStatus(unusable.Status)})
+		refuseInvitation(w, r, unusable.Status)
 	case err != nil:
 		failed(w, r, err)
 	default:

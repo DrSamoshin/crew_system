@@ -230,7 +230,7 @@ func TestRegistrationOverHTTP(t *testing.T) {
 		t.Errorf("accept without a token: %d, want 401", rec.Code)
 	}
 	rec = do(http.MethodPost, "/v1/registration-invitations/OLDCODE/accept", bearer, `{"name":"Coffee"}`)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"expired"`) {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"invitation_expired"`) {
 		t.Errorf("accept expired: %d %s, want 409 expired", rec.Code, rec.Body)
 	}
 	rec = do(http.MethodPost, "/v1/registration-invitations/VALIDCODE/accept", bearer, `{"name":" Coffee "}`)

@@ -285,9 +285,12 @@ test("assigning is a modal with the point's hours; a refusal names what is in th
   expect((assign as HTMLButtonElement).disabled).toBe(false);
 });
 
-test("a refusal in words is shown as it is", () => {
+test("any other refusal is its code's sentence, and words from the server are not shown", () => {
+  expect(assignRefusal({ code: "week_monday" })).toEqual({
+    title: "A week starts on a Monday.",
+  });
   expect(assignRefusal({ error: "Anna is absent that day" })).toEqual({
-    title: "Anna is absent that day",
+    title: "Something went wrong",
   });
   expect(assignRefusal({ code: "employee_absent" }).title).toBe(
     "They are absent that day",

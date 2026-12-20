@@ -10,15 +10,11 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
-// answer runs h with or without codes and decodes the body as a map.
-func answer(t *testing.T, codes bool, h http.HandlerFunc) (*httptest.ResponseRecorder, map[string]any) {
+// answer runs h and decodes the body as a map.
+func answer(t *testing.T, h http.HandlerFunc) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	var handler http.Handler = h
-	if codes {
-		handler = Codes(h)
-	}
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/x", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/x", nil))
 	var body map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("body %q: %v", rec.Body.String(), err)
@@ -26,7 +22,7 @@ func answer(t *testing.T, codes bool, h http.HandlerFunc) (*httptest.ResponseRec
 	return rec, body
 }
 
-func TestWriteAnswersTheCodeWithCodesOn(t *testing.T) {
+func TestWriteAnswersTheCode(t *testing.T) {
 	for _, tc := range []struct {
 		status int
 		code   api.ErrorCode
@@ -36,8 +32,8 @@ func TestWriteAnswersTheCodeWithCodesOn(t *testing.T) {
 		{http.StatusNotFound, api.ErrorCodeNotFound},
 		{http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong},
 	} {
-		rec, body := answer(t, true, func(w http.ResponseWriter, r *http.Request) {
-			Write(w, r, tc.status, tc.code, "some text")
+		rec, body := answer(t, func(w http.ResponseWriter, _ *http.Request) {
+			Write(w, tc.status, tc.code)
 		})
 		if rec.Code != tc.status {
 			t.Errorf("%s: status %d, want %d", tc.code, rec.Code, tc.status)
@@ -51,27 +47,21 @@ func TestWriteAnswersTheCodeWithCodesOn(t *testing.T) {
 	}
 }
 
-func TestWriteAnswersTextWithCodesOff(t *testing.T) {
-	rec, body := answer(t, false, func(w http.ResponseWriter, r *http.Request) {
-		Write(w, r, http.StatusNotFound, api.ErrorCodeNotFound, "not found")
+func TestRefuseAnswersTheCodeWithItsParams(t *testing.T) {
+	rec, body := answer(t, func(w http.ResponseWriter, _ *http.Request) {
+		Refuse(w, http.StatusBadRequest, api.ErrorCodeAuditLimit, map[string]any{"max": 500})
 	})
-	if rec.Code != http.StatusNotFound || len(body) != 1 || body["error"] != "not found" {
-		t.Errorf("%d %v, want 404 with the text", rec.Code, body)
+	params, _ := body["params"].(map[string]any)
+	if rec.Code != http.StatusBadRequest || body["code"] != "audit_limit" || params["max"] != float64(500) {
+		t.Errorf("%d %v, want 400 audit_limit with max", rec.Code, body)
 	}
 }
 
 func TestInvalidParams(t *testing.T) {
-	err := errors.New("invalid format for parameter org_id")
-	rec, body := answer(t, true, func(w http.ResponseWriter, r *http.Request) {
-		InvalidParams(w, r, err)
+	rec, body := answer(t, func(w http.ResponseWriter, r *http.Request) {
+		InvalidParams(w, r, errors.New("invalid format for parameter org_id"))
 	})
 	if rec.Code != http.StatusBadRequest || len(body) != 1 || body["code"] != "invalid_request" {
-		t.Errorf("codes on: %d %v, want 400 invalid_request", rec.Code, body)
-	}
-
-	rec = httptest.NewRecorder()
-	InvalidParams(rec, httptest.NewRequest(http.MethodGet, "/v1/x", nil), err)
-	if rec.Code != http.StatusBadRequest || rec.Body.String() != err.Error()+"\n" {
-		t.Errorf("codes off: %d %q, want 400 with the text as before", rec.Code, rec.Body.String())
+		t.Errorf("%d %v, want 400 invalid_request", rec.Code, body)
 	}
 }

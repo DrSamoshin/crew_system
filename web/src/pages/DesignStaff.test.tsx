@@ -569,11 +569,11 @@ test("on a phone the list is cards with the same fields, each opening the card",
   within(cards[2] as HTMLElement).getByText("Barista · from 5 Jan 2999");
 });
 
-test("a refusal in words disables Dismiss until the day changes", async () => {
+test("another refusal shows its sentence and disables Dismiss until the day changes", async () => {
   stub(["org.staff.view", "org.staff.edit"]);
   stubSend("POST", {
     status: 409,
-    error: { error: "Centre on 2027-01-02, 07:30–15:00 lies after the day" },
+    error: { code: "end_date" },
   });
   renderAt("/orgs/o1/staff/e2");
 
@@ -587,9 +587,7 @@ test("a refusal in words disables Dismiss until the day changes", async () => {
   fireEvent.click(dismiss);
 
   expect(
-    await within(dialog).findByText(
-      "Centre on 2027-01-02, 07:30–15:00 lies after the day",
-    ),
+    await within(dialog).findByText("A role ends on or after its first day."),
   ).toBeTruthy();
   expect((dismiss as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(within(dialog).getByLabelText("Last day"), {

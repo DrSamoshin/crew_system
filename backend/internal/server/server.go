@@ -63,8 +63,6 @@ type Server struct {
 	// pointCloseNamesEmployee turns on naming the employee of each shift in the way of closing a
 	// point (the point_close_names_employee feature).
 	pointCloseNamesEmployee bool
-	// languages turns on answering every error with a code (the languages feature).
-	languages bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)
@@ -105,13 +103,6 @@ func (s *Server) GetVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, api.Version{Sha: s.version})
 }
 
-// WithLanguages turns on the languages feature in the API: every answer that is not a success is a
-// code with its parameters. See docs/web/languages.md#errors-from-the-server.
-func (s *Server) WithLanguages() *Server {
-	s.languages = true
-	return s
-}
-
 // Handler routes /v1 to the API, /health to the probes and everything else to web.
 func Handler(s *Server, web http.Handler) http.Handler {
 	mux := http.NewServeMux()
@@ -124,15 +115,12 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	mux.HandleFunc("/health/", notFound)
 	mux.HandleFunc("/v1/", notFound)
 	mux.Handle("/", web)
-	if s.languages {
-		return apierror.Codes(mux)
-	}
 	return mux
 }
 
 // notFound keeps unknown /v1 and /health paths from reaching the web, which would answer 200.
 func notFound(w http.ResponseWriter, r *http.Request) {
-	apierror.Write(w, r, http.StatusNotFound, api.ErrorCodeNotFound, "not found")
+	apierror.Write(w, http.StatusNotFound, api.ErrorCodeNotFound)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

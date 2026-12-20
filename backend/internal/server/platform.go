@@ -60,7 +60,7 @@ func (s *Server) subject(w http.ResponseWriter, r *http.Request, orgID pgtype.UU
 		}
 	}
 	if !userID.Valid {
-		apierror.Write(w, r, http.StatusUnauthorized, api.ErrorCodeSignInAgain, "sign in again")
+		apierror.Write(w, http.StatusUnauthorized, api.ErrorCodeSignInAgain)
 		return nil
 	}
 	subject, err := access.Load(r.Context(), s.orgs.Pool, userID, orgID, now.UTC())
@@ -70,7 +70,7 @@ func (s *Server) subject(w http.ResponseWriter, r *http.Request, orgID pgtype.UU
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "load the subject", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "something went wrong")
+		apierror.Write(w, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong)
 		return nil
 	}
 	return subject
@@ -83,7 +83,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	slog.ErrorContext(r.Context(), "request failed", "error", err)
-	apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "something went wrong")
+	apierror.Write(w, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong)
 }
 
 func (s *Server) registrationInvitation(i platform.RegistrationInvitation) api.RegistrationInvitation {

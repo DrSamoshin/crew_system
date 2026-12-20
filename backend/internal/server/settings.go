@@ -65,7 +65,7 @@ func (s *Server) RenameOrganisation(w http.ResponseWriter, r *http.Request, orgI
 	}
 	var body api.NewOrganisation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	err := settings.Rename(r.Context(), s.orgs.Pool, subject, body.Name, s.orgs.Now())
@@ -86,7 +86,7 @@ func (s *Server) CreateVacationNorm(w http.ResponseWriter, r *http.Request, orgI
 	}
 	var body api.NewVacationNorm
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	n, err := settings.ChangeNorm(r.Context(), s.orgs.Pool, subject, body.DaysPerYear,

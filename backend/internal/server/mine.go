@@ -44,7 +44,7 @@ func (s *Server) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := db.New(s.orgs.Pool).UserNameAndEmail(r.Context(), subject.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		apierror.Write(w, r, http.StatusUnauthorized, api.ErrorCodeSignInAgain, "sign in again")
+		apierror.Write(w, http.StatusUnauthorized, api.ErrorCodeSignInAgain)
 		return
 	}
 	if err != nil {

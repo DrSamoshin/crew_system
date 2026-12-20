@@ -76,7 +76,7 @@ test("a code the web does not know is Something went wrong in the language", () 
   expect(explain({ code: "no_such_code" }, "ru")).toBe("Что-то пошло не так");
 });
 
-test("a coded answer is written in the interface's language; text is shown only while the server sends it", () => {
+test("a coded answer is written in the interface's language; text from the server is never shown", () => {
   const coded = (() => {
     try {
       refused(new Response(null, { status: 409 }), {
@@ -93,9 +93,9 @@ test("a coded answer is written in the interface's language; text is shown only 
   expect(message(coded)).toBe(
     "The point is already closed. It does not reopen.",
   );
-  // The languages feature off: the server's words as before.
+  // An answer without a code: the web shows no text the server sends.
   expect(() =>
     refused(new Response(null, { status: 409 }), { error: "the old words" }),
-  ).toThrow("the old words");
-  expect(explain({ error: "the old words" })).toBe("the old words");
+  ).toThrow("Something went wrong");
+  expect(explain({ error: "the old words" })).toBe("Something went wrong");
 });

@@ -151,3 +151,29 @@ func auditRequest(f AuditFilter) map[string]any {
 	}
 	return req
 }
+
+// AuditActor is a user who has records in the log.
+type AuditActor struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+// ListAuditActors lists who acted in the log: the users with at least one record, within the
+// organisation when one is given, by name — the list the log's "who acted" filter chooses from.
+// Only platform.audit.view reads it. It is a list of users, not a reading of the log's records,
+// so it is not recorded. See docs/operations/access/audit.md#audit_records and
+// docs/web/platform.md#audit-log.
+func ListAuditActors(ctx context.Context, conn db.DBTX, s *access.Subject, orgID pgtype.UUID) ([]AuditActor, error) {
+	if _, err := s.Can(access.PlatformAuditView, access.PlatformResource{}); err != nil {
+		return nil, err
+	}
+	rows, err := db.New(conn).AuditActors(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("platform: list who acted: %w", err)
+	}
+	out := make([]AuditActor, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, AuditActor{ID: r.ID, Name: r.DisplayName})
+	}
+	return out, nil
+}

@@ -17,3 +17,14 @@ WHERE (sqlc.narg(org_id)::uuid IS NULL OR org_id = sqlc.narg(org_id)::uuid)
   AND (sqlc.narg(period_to)::timestamptz IS NULL OR occurred_at < sqlc.narg(period_to)::timestamptz)
 ORDER BY occurred_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: AuditActors :many
+-- The users with at least one record in the log, within the organisation when one is given, by
+-- name.
+SELECT u.id, u.display_name
+FROM users u
+WHERE EXISTS (
+  SELECT 1 FROM audit_records a
+  WHERE a.user_id = u.id AND (sqlc.narg(org_id)::uuid IS NULL OR a.org_id = sqlc.narg(org_id)::uuid)
+)
+ORDER BY u.display_name, u.id;

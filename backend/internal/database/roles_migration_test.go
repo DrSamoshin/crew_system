@@ -46,6 +46,7 @@ func TestRolesTablesAsDocumented(t *testing.T) {
 			"created_at timestamp with time zone NOT NULL",
 			"default_hourly_rate numeric(10,2) NULL",
 			"default_salary numeric(10,2) NULL",
+			"default_shift_rate numeric(10,2) NULL",
 			"id uuid NOT NULL",
 			"is_owner boolean NOT NULL",
 			"level character varying(16) NOT NULL",

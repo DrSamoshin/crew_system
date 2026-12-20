@@ -168,7 +168,10 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "staff/:employeeId",
                   element: (
-                    <DesignEmployeeCard deleteEmployee={flags.deleteEmployee} />
+                    <DesignEmployeeCard
+                      deleteEmployee={flags.deleteEmployee}
+                      shiftsEveryPay={flags.shiftsEveryPay}
+                    />
                   ),
                 },
               ]

@@ -52,12 +52,18 @@ export const staffEn = {
   // Pay and schedule
   perMonth: "{amount} / month",
   perHour: "{amount}/h",
+  perShift: "{amount} per shift",
   noPay: "No pay",
   pay: "Pay",
   salary: "Salary",
   hourlyRate: "Hourly rate",
+  shiftRate: "Rate per shift",
   slashMonth: "/ month",
   slashHour: "/ hour",
+  slashShift: "per shift",
+  salaryDays: "Days",
+  salaryDaysNote:
+    "A salary is paid for the month. Its days are its shifts in the schedule — two on, two off as easily as Monday to Friday; only an absence reduces it, by calendar days.",
   salarySchedule: "Salary schedule",
   salaryScheduleHint:
     "The days a salary is paid for; absences on them reduce it. Shifts may not overlap these hours",
@@ -204,12 +210,18 @@ export const staffRu: typeof staffEn = {
   showFormer: "Показать бывших сотрудников",
   perMonth: "{amount} / мес.",
   perHour: "{amount}/ч",
+  perShift: "{amount} за смену",
   noPay: "Без оплаты",
   pay: "Оплата",
   salary: "Оклад",
   hourlyRate: "Почасовая ставка",
+  shiftRate: "Ставка за смену",
   slashMonth: "/ мес.",
   slashHour: "/ час",
+  slashShift: "за смену",
+  salaryDays: "Дни",
+  salaryDaysNote:
+    "Оклад платится за месяц. Его дни — это его смены в расписании: два через два так же просто, как с понедельника по пятницу; уменьшает его только отсутствие, по календарным дням.",
   salarySchedule: "График оклада",
   salaryScheduleHint:
     "Дни, за которые платится оклад; отсутствия в эти дни его уменьшают. Смены не могут пересекаться с этими часами",

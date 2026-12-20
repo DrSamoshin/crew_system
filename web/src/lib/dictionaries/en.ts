@@ -1,3 +1,6 @@
+import { calendarEn } from "./sections/calendar";
+import { payrollEn } from "./sections/payroll";
+import { scheduleEn } from "./sections/schedule";
 import { pointsEn } from "./sections/points";
 import { rolesEn } from "./sections/roles";
 import { staffEn } from "./sections/staff";
@@ -128,6 +131,16 @@ export const en = {
   // either language has; English uses one and other.
   // The frame inside an organisation: the menu's sections and tabs by their key
   // (docs/web/_index.md#the-frame).
+  // The kinds of absence (docs/web/languages.md#glossary).
+  kinds: {
+    paid_vacation: "Paid vacation",
+    unpaid_vacation: "Unpaid vacation",
+    sick_leave: "Sick leave",
+  },
+  absencePay: {
+    waiting: "waiting for an amount",
+    differs: "Calculated {calculated}, set to {set}.",
+  },
   menu: {
     mine: "Mine",
     schedule: "Schedule",
@@ -319,6 +332,9 @@ export const en = {
   points: pointsEn,
   roles: rolesEn,
   staff: staffEn,
+  schedule: scheduleEn,
+  calendar: calendarEn,
+  payroll: payrollEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

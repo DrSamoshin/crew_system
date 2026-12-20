@@ -19,10 +19,17 @@ import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
-import { ENGLISH } from "../lib/format";
+import type { Dictionary } from "../lib/dictionaries/en";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { MineHeader, MonthSwitcher } from "./DesignCalendar";
-import { absenceFormula, differs, kinds, useMonth } from "./Pay";
+import { absenceFormula, differs, useMonth } from "./Pay";
 import { message, refused } from "./Staff";
 
 // The Payroll tab of Economics, an employee's calculation and My pay, built from the mock-ups (the
@@ -36,30 +43,44 @@ type PayrollWarning = components["schemas"]["PayrollWarning"];
 type EmployeePayroll = components["schemas"]["EmployeePayroll"];
 type PayCharge = components["schemas"]["PayCharge"];
 
-function format(d: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(ENGLISH, {
+function format(
+  d: string,
+  options: Intl.DateTimeFormatOptions,
+  locale: string,
+): string {
+  return new Intl.DateTimeFormat(locale, {
     ...options,
     timeZone: "UTC",
   }).format(new Date(`${d}T00:00:00Z`));
 }
 
 /** `9 Nov`. */
-function shortDay(d: string): string {
-  return format(d, { day: "numeric", month: "short" });
+function shortDay(d: string, locale: string): string {
+  return format(d, { day: "numeric", month: "short" }, locale);
 }
 
-function monthLabel(month: string): string {
-  return format(`${month}-01`, { month: "long", year: "numeric" });
+function monthLabel(month: string, locale: string): string {
+  return format(`${month}-01`, { month: "long", year: "numeric" }, locale);
 }
 
-function monthName(month: string): string {
-  return format(`${month}-01`, { month: "long" });
+function monthName(month: string, locale: string): string {
+  return format(`${month}-01`, { month: "long" }, locale);
 }
 
-function range(first: string, last: string): string {
+function range(first: string, last: string, locale: string): string {
   return first === last
-    ? shortDay(first)
-    : `${shortDay(first)} – ${shortDay(last)}`;
+    ? shortDay(first, locale)
+    : `${shortDay(first, locale)} – ${shortDay(last, locale)}`;
+}
+
+/** The API's hours, `6.00`, in the language's number format with the same digits. */
+function hoursOf(hours: string, locale: string): string {
+  const digits = hours.split(".")[1]?.length ?? 0;
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    useGrouping: false,
+  }).format(Number(hours));
 }
 
 /** Sums the API's amounts exactly, in cents, for a table's total row. */
@@ -86,14 +107,23 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function warningText(w: PayrollWarning, money: Money): string {
+function warningText(
+  w: PayrollWarning,
+  money: Money,
+  t: Dictionary,
+  locale: string,
+): string {
   return w.kind === "sick_leave_waiting"
-    ? `Sick leave waits for an amount — ${w.name}, ${range(w.starts_on, w.ends_on)}`
-    : `Vacation amount differs from its calculation — ${w.name}, ${
-        w.amount === undefined ? "—" : money(w.amount)
-      } entered, ${
-        w.calculated_amount === undefined ? "—" : money(w.calculated_amount)
-      } calculated`;
+    ? fill(t.payroll.sickLeaveWaiting, {
+        name: w.name,
+        dates: range(w.starts_on, w.ends_on, locale),
+      })
+    : fill(t.payroll.vacationDiffers, {
+        name: w.name,
+        entered: w.amount === undefined ? "—" : money(w.amount),
+        calculated:
+          w.calculated_amount === undefined ? "—" : money(w.calculated_amount),
+      });
 }
 
 /** A figure on a card: its label, the amount and a line under it. */
@@ -148,6 +178,9 @@ function Warnings({
   money: Money;
 }) {
   const [shown, setShown] = useState(false);
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
   if (warnings.length === 0) {
     return null;
   }
@@ -156,9 +189,7 @@ function Warnings({
       <div className="flex items-center justify-between gap-3 md:hidden">
         <span className="flex items-center gap-2 text-body-strong">
           <Icon icon={AlertTriangle} />
-          {warnings.length === 1
-            ? "1 thing needs attention"
-            : `${warnings.length} things need attention`}
+          {pluralText(language, warnings.length, t.payroll.attention)}
         </span>
         <button
           type="button"
@@ -166,12 +197,12 @@ function Warnings({
           aria-expanded={shown}
           onClick={() => setShown(!shown)}
         >
-          {shown ? "Hide" : "Show"}
+          {shown ? t.payroll.hide : t.payroll.show}
           <Icon icon={ChevronRight} />
         </button>
       </div>
       <ul
-        aria-label="Warnings"
+        aria-label={t.payroll.warnings}
         className={`flex flex-col gap-1 ${shown ? "max-md:mt-2" : "max-md:hidden"}`}
       >
         {warnings.map((w) => (
@@ -179,7 +210,7 @@ function Warnings({
             <span className="mt-0.5 shrink-0">
               <Icon icon={AlertTriangle} />
             </span>
-            {warningText(w, money)}
+            {warningText(w, money, t, locale)}
           </li>
         ))}
       </ul>
@@ -200,6 +231,7 @@ function PointsTable({
   org: boolean;
   money: Money;
 }) {
+  const t = useT();
   const cells = (p: {
     shifts: string;
     salaries: string;
@@ -222,11 +254,17 @@ function PointsTable({
       : []),
   ];
   const heads = [
-    "Shifts",
-    "Salaries",
-    "Absences",
-    "Labour of the point",
-    ...(org ? ["Working days", "Shared costs", "After distribution"] : []),
+    t.payroll.shifts,
+    t.payroll.salaries,
+    t.payroll.absences,
+    t.payroll.labourOfThePoint,
+    ...(org
+      ? [
+          t.payroll.workingDays,
+          t.payroll.sharedCosts,
+          t.payroll.afterDistribution,
+        ]
+      : []),
   ];
   const total =
     org && data.totals !== undefined
@@ -249,7 +287,7 @@ function PointsTable({
         <thead className="bg-bg-subtle">
           <tr>
             <th scope="col" className={`${th} text-left`}>
-              Point
+              {t.payroll.point}
             </th>
             {heads.map((h) => (
               <th key={h} scope="col" className={`${th} text-right`}>
@@ -279,7 +317,7 @@ function PointsTable({
           <tfoot className="bg-bg-subtle">
             <tr className="h-11">
               <th scope="row" className="px-4 text-left font-normal">
-                Total
+                {t.payroll.total}
               </th>
               {cells(total).map((c, i) => (
                 <td
@@ -306,6 +344,8 @@ function PointCards({
   org: boolean;
   money: Money;
 }) {
+  const t = useT();
+  const { language } = useLanguage();
   return (
     <ul className="flex flex-col gap-3">
       {points.map((p) => (
@@ -322,7 +362,7 @@ function PointCards({
               </span>
               {org && (
                 <span className="text-caption text-text-muted">
-                  after distribution
+                  {t.payroll.afterDistributionNote}
                 </span>
               )}
             </span>
@@ -330,18 +370,27 @@ function PointCards({
           {org && (
             <dl className="flex flex-col gap-0.5 text-small text-text-secondary">
               <div className="flex justify-between">
-                <dt>Labour of the point</dt>
+                <dt>{t.payroll.labourOfThePoint}</dt>
                 <dd className="tabular-nums">{money(p.labour)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt>Shared costs · {p.working_days ?? 0} working days</dt>
+                <dt>
+                  {pluralText(
+                    language,
+                    p.working_days ?? 0,
+                    t.payroll.sharedCostsDays,
+                  )}
+                </dt>
                 <dd className="tabular-nums">+ {money(p.share)}</dd>
               </div>
             </dl>
           )}
           <span className="text-caption text-text-muted">
-            Shifts {money(p.shifts)} · Salaries {money(p.salaries)} · Absences{" "}
-            {money(p.absences)}
+            {fill(t.payroll.pointSummary, {
+              shifts: money(p.shifts),
+              salaries: money(p.salaries),
+              absences: money(p.absences),
+            })}
           </span>
         </li>
       ))}
@@ -363,6 +412,8 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
   const navigate = useNavigate();
   const [month, setMonth] = useMonth();
   const money = useMoney();
+  const t = useT();
+  const { language } = useLanguage();
   const [view, setView] = useState<"points" | "employees">("employees");
   const payroll = useQuery({
     queryKey: ["orgs", orgId, "payroll", month],
@@ -412,8 +463,8 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
           disabled={exported.isPending}
           onClick={() => exported.mutate()}
         >
-          <span className="max-md:hidden">Export CSV</span>
-          <span className="md:hidden">CSV</span>
+          <span className="max-md:hidden">{t.payroll.exportCsv}</span>
+          <span className="md:hidden">{t.payroll.csv}</span>
           <Icon icon={Download} />
         </Button>
       )}
@@ -424,7 +475,7 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
   if (payroll.isError) {
     body = (
       <ErrorPanel
-        title="The payroll could not be loaded"
+        title={t.payroll.loadFailed}
         onRetry={() => void payroll.refetch()}
       />
     );
@@ -434,21 +485,18 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
     const labour = org ? undefined : sum(data.points.map((p) => p.labour));
     const employees =
       data.employees.length === 0 ? (
-        <EmptyState
-          title="Nobody this month"
-          help="No pay is charged in this month yet."
-        />
+        <EmptyState title={t.payroll.nobody} help={t.payroll.nobodyHelp} />
       ) : (
         <>
           <div className="max-md:hidden">
             <Table
               columns={[
-                { label: "Employee" },
+                { label: t.payroll.employee },
                 { label: "" },
-                { label: "Salaries", align: "right" },
-                { label: "Shifts", align: "right" },
-                { label: "Absences", align: "right" },
-                { label: "Total", align: "right" },
+                { label: t.payroll.salaries, align: "right" },
+                { label: t.payroll.shifts, align: "right" },
+                { label: t.payroll.absences, align: "right" },
+                { label: t.payroll.total, align: "right" },
               ]}
               opensRows
             >
@@ -491,10 +539,18 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
                     </span>
                     <span className="text-caption text-text-muted">
                       {[
-                        e.salaries !== "0.00" && `Salary ${money(e.salaries)}`,
-                        e.shifts !== "0.00" && `Shifts ${money(e.shifts)}`,
+                        e.salaries !== "0.00" &&
+                          fill(t.payroll.salaryAmount, {
+                            amount: money(e.salaries),
+                          }),
+                        e.shifts !== "0.00" &&
+                          fill(t.payroll.shiftsAmount, {
+                            amount: money(e.shifts),
+                          }),
                         e.absences !== "0.00" &&
-                          `Absences ${money(e.absences)}`,
+                          fill(t.payroll.absencesAmount, {
+                            amount: money(e.absences),
+                          }),
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -517,51 +573,49 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
           </ul>
         </>
       );
-    const rule = org
-      ? "Shared costs are distributed by working days: each point’s share = shared costs × its working days ÷ all working days."
-      : "The labour of your points only, without shared costs.";
+    const rule = org ? t.payroll.ruleOrg : t.payroll.ruleOwn;
     body = (
       <div className="flex flex-col gap-6">
         <p className="text-small text-text-secondary max-md:hidden">
-          Recalculated when read — no month is closed yet
+          {t.payroll.recalculated}
         </p>
         {totals !== undefined ? (
           <>
             <div className="grid gap-4 max-md:hidden md:grid-cols-3">
               <Figure
                 display
-                label="Organisation payroll"
+                label={t.payroll.orgPayroll}
                 amount={money(totals.payroll)}
-                note="Labour of points + shared costs"
+                note={t.payroll.orgPayrollNote}
               />
               <Figure
-                label="Labour of points"
+                label={t.payroll.labourOfPoints}
                 amount={money(totals.labour)}
-                note={
-                  data.points.length === 1
-                    ? "1 point"
-                    : `${data.points.length} points`
-                }
+                note={pluralText(
+                  language,
+                  data.points.length,
+                  t.payroll.pointCount,
+                )}
               />
               <Figure
-                label="Shared costs"
+                label={t.payroll.sharedCosts}
                 amount={money(totals.shared)}
-                note="Organisation roles, distributed to points"
+                note={t.payroll.sharedCostsNote}
               />
             </div>
             <div className="flex flex-col gap-1 rounded-card border border-accent-border bg-accent-subtle px-4 py-3 md:hidden">
               <span className="text-small text-accent-text">
-                Organisation payroll
+                {t.payroll.orgPayroll}
               </span>
               <span className="text-display text-text-primary tabular-nums">
                 {money(totals.payroll)}
               </span>
               <span className="flex justify-between text-small text-text-secondary">
-                Labour of points
+                {t.payroll.labourOfPoints}
                 <span className="tabular-nums">{money(totals.labour)}</span>
               </span>
               <span className="flex justify-between text-small text-text-secondary">
-                Shared costs
+                {t.payroll.sharedCosts}
                 <span className="tabular-nums">{money(totals.shared)}</span>
               </span>
             </div>
@@ -569,28 +623,27 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
         ) : (
           <Figure
             main
-            label="Labour of your points"
+            label={t.payroll.labourOfYourPoints}
             amount={money(labour)}
-            note="Pay charged to your points"
+            note={t.payroll.payChargedToYourPoints}
           />
         )}
         {kept && (
           <Banner
             tone="info"
-            title={`Kept on the organisation, undistributed: ${money(undistributed)}`}
+            title={fill(t.payroll.kept, { amount: money(undistributed) })}
           >
-            No point had a working day this month, so the shared costs stay on
-            the organisation as a line of their own and no point carries them.
+            {t.payroll.keptText}
           </Banner>
         )}
         <Warnings warnings={data.warnings ?? []} money={money} />
         <div className="md:hidden">
           <Segmented
-            label="View"
+            label={t.payroll.view}
             value={view}
             options={[
-              { value: "points", label: "By point" },
-              { value: "employees", label: "By employee" },
+              { value: "points", label: t.payroll.byPoint },
+              { value: "employees", label: t.payroll.byEmployee },
             ]}
             onChange={setView}
           />
@@ -598,7 +651,9 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
         <section
           className={`flex flex-col gap-3 ${view === "points" ? "" : "max-md:hidden"}`}
         >
-          <h2 className="text-h3 text-text-primary max-md:hidden">By point</h2>
+          <h2 className="text-h3 text-text-primary max-md:hidden">
+            {t.payroll.byPoint}
+          </h2>
           <div className="max-md:hidden">
             <PointsTable data={data} org={org} money={money} />
           </div>
@@ -611,15 +666,15 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
           className={`flex flex-col gap-3 ${view === "employees" ? "" : "max-md:hidden"}`}
         >
           <div className="flex items-baseline justify-between gap-3 max-md:hidden">
-            <h2 className="text-h3 text-text-primary">By employee</h2>
+            <h2 className="text-h3 text-text-primary">
+              {t.payroll.byEmployee}
+            </h2>
             <span className="text-caption text-text-muted">
-              A row opens the employee’s calculation
+              {t.payroll.rowOpens}
             </span>
           </div>
           {!org && (
-            <p className="text-caption text-text-muted">
-              The part of each employee’s pay charged to your points.
-            </p>
+            <p className="text-caption text-text-muted">{t.payroll.yourPart}</p>
           )}
           {employees}
         </section>
@@ -640,14 +695,17 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
 }
 
 function EmployeeBadges({ kinds: k }: { kinds?: PayrollWarning["kind"][] }) {
+  const t = useT();
   if (k === undefined) {
     return null;
   }
   return (
     <span className="flex gap-1">
-      {k.includes("vacation_differs") && <Badge tone="warning">Differs</Badge>}
+      {k.includes("vacation_differs") && (
+        <Badge tone="warning">{t.payroll.differsBadge}</Badge>
+      )}
       {k.includes("sick_leave_waiting") && (
-        <Badge tone="warning">No amount</Badge>
+        <Badge tone="warning">{t.payroll.noAmountBadge}</Badge>
       )}
     </span>
   );
@@ -665,15 +723,23 @@ interface Line {
   note?: string;
 }
 
-function linesOf(data: EmployeePayroll, money: Money): Line[] {
+function linesOf(
+  data: EmployeePayroll,
+  money: Money,
+  t: Dictionary,
+  locale: string,
+): Line[] {
   return [
     ...data.salaries.map(
       (l, i): Line => ({
         key: `s${i}`,
-        label: `${l.role_name}, salary`,
+        label: fill(t.payroll.salaryLine, { role: l.role_name }),
         formula:
           l.divided === true
-            ? `${l.days}/${l.of} days`
+            ? fill(t.payroll.dividedDays, {
+                days: String(l.days),
+                of: String(l.of),
+              })
             : `${l.salary === undefined ? "—" : money(l.salary)} × ${l.days}/${l.of}`,
         charges: l.charges,
         amount: l.amount,
@@ -682,9 +748,16 @@ function linesOf(data: EmployeePayroll, money: Money): Line[] {
     ...data.shifts.map(
       (l): Line => ({
         key: `h${l.point_id}`,
-        label: `${[...new Set(l.parts.map((p) => p.role_name))].join(", ")}, shifts`,
+        label: fill(t.payroll.shiftsLine, {
+          roles: [...new Set(l.parts.map((p) => p.role_name))].join(", "),
+        }),
         formula: l.parts
-          .map((p) => `${p.hours} h × ${money(p.rate)}`)
+          .map((p) =>
+            fill(t.payroll.hoursTimesRate, {
+              hours: hoursOf(p.hours, locale),
+              rate: money(p.rate),
+            }),
+          )
           .join(" + "),
         charges: [
           { point_id: l.point_id, point_name: l.point_name, amount: l.amount },
@@ -693,12 +766,14 @@ function linesOf(data: EmployeePayroll, money: Money): Line[] {
       }),
     ),
     ...data.absences.map((l): Line => {
-      const note = differs(l, money);
+      const note = differs(l, money, t);
       return {
         key: l.absence_id,
-        label: `${kinds[l.kind]}, ${range(l.starts_on, l.ends_on)}`,
+        label: `${t.kinds[l.kind]}, ${range(l.starts_on, l.ends_on, locale)}`,
         formula:
-          l.divided === true ? "Your points’ share" : absenceFormula(l, money),
+          l.divided === true
+            ? t.payroll.pointsShare
+            : absenceFormula(l, money, t),
         charges: l.charges,
         amount: l.amount,
         ...(note !== undefined && { note }),
@@ -707,21 +782,27 @@ function linesOf(data: EmployeePayroll, money: Money): Line[] {
   ];
 }
 
-const pointOf = (c: PayCharge) => c.point_name ?? "Shared costs";
+const pointOf = (c: PayCharge, t: Dictionary) =>
+  c.point_name ?? t.payroll.sharedCosts;
 
-function chargedText(charges: PayCharge[], money: Money): string {
+function chargedText(
+  charges: PayCharge[],
+  money: Money,
+  t: Dictionary,
+): string {
   if (charges.length === 1 && charges[0] !== undefined) {
-    return pointOf(charges[0]);
+    return pointOf(charges[0], t);
   }
-  return charges.map((c) => `${pointOf(c)} ${money(c.amount)}`).join(" · ");
+  return charges.map((c) => `${pointOf(c, t)} ${money(c.amount)}`).join(" · ");
 }
 
 /** What is charged where, summed over the lines: one card per point, then shared costs. */
-function byPlace(lines: Line[]): [string, string][] {
+function byPlace(lines: Line[], t: Dictionary): [string, string][] {
   const amounts = new Map<string, string[]>();
   for (const l of lines) {
     for (const c of l.charges) {
-      amounts.set(pointOf(c), [...(amounts.get(pointOf(c)) ?? []), c.amount]);
+      const place = pointOf(c, t);
+      amounts.set(place, [...(amounts.get(place) ?? []), c.amount]);
     }
   }
   return [...amounts].map(([place, list]) => [place, sum(list)]);
@@ -745,11 +826,12 @@ function Calculation({
   title: string;
 }) {
   const money = useMoney();
-  const lines = linesOf(data, money);
-  const places = part ? [] : byPlace(lines);
-  const total = part
-    ? "Your points’ part"
-    : "Total — the sum of the rounded lines";
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const lines = linesOf(data, money, t, locale);
+  const places = part ? [] : byPlace(lines, t);
+  const total = part ? t.payroll.yourPointsPart : t.payroll.totalOfLines;
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 md:grid-cols-3">
@@ -760,34 +842,36 @@ function Calculation({
           note={
             part
               ? data.charged_elsewhere === true
-                ? "Also has pay charged to other points or as shared costs — not shown"
+                ? t.payroll.chargedElsewhere
                 : undefined
-              : "Recalculated until the month is closed"
+              : t.payroll.recalculatedUntilClosed
           }
         />
         {places.length > 1 &&
           places.map(([place, amount]) => (
             <div key={place} className="max-md:hidden">
-              <Figure label={`Charged to ${place}`} amount={money(amount)} />
+              <Figure
+                label={fill(t.payroll.chargedTo, { place })}
+                amount={money(amount)}
+              />
             </div>
           ))}
       </div>
       {data.unpaid_shifts !== undefined && data.unpaid_shifts > 0 && (
         <Banner tone="warning">
-          {data.unpaid_shifts === 1
-            ? "1 shift pays nothing"
-            : `${data.unpaid_shifts} shifts pay nothing`}
-          : their role has no hourly rate on their date.
+          {pluralText(language, data.unpaid_shifts, t.payroll.unpaidShifts)}
         </Banner>
       )}
       <section className="flex flex-col gap-3">
         <h2 className="text-h3 text-text-primary max-md:text-micro max-md:text-text-muted max-md:uppercase">
-          How it is calculated
+          {t.payroll.howCalculated}
         </h2>
         {lines.length === 0 ? (
           <EmptyState
-            title="Nothing this month"
-            help={`No pay for ${monthName(month)} yet.`}
+            title={t.payroll.nothing}
+            help={fill(t.payroll.nothingHelp, {
+              month: monthName(month, locale),
+            })}
           />
         ) : (
           <>
@@ -797,16 +881,16 @@ function Calculation({
                   <thead className="bg-bg-subtle">
                     <tr>
                       <th scope="col" className={`${th} text-left`}>
-                        Line
+                        {t.payroll.line}
                       </th>
                       <th scope="col" className={`${th} text-left`}>
-                        Calculation
+                        {t.payroll.calculation}
                       </th>
                       <th scope="col" className={`${th} text-left`}>
-                        Charged to
+                        {t.payroll.chargedToHead}
                       </th>
                       <th scope="col" className={`${th} text-right`}>
-                        Amount
+                        {t.payroll.amount}
                       </th>
                     </tr>
                   </thead>
@@ -831,7 +915,7 @@ function Calculation({
                           {l.formula}
                         </td>
                         <td className="px-4 py-3 text-text-secondary tabular-nums">
-                          {chargedText(l.charges, money)}
+                          {chargedText(l.charges, money, t)}
                         </td>
                         <td className="px-4 py-3 text-right text-body-strong tabular-nums">
                           {money(l.amount)}
@@ -874,7 +958,7 @@ function Calculation({
                     {l.formula}
                   </span>
                   <span className="text-caption text-text-muted">
-                    → {chargedText(l.charges, money)}
+                    → {chargedText(l.charges, money, t)}
                   </span>
                   {l.note !== undefined && (
                     <span className="text-caption text-status-absence-text">
@@ -905,6 +989,8 @@ function Calculation({
 export function DesignEmployeePay({ parts }: { parts: boolean }) {
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
+  const t = useT();
+  const locale = useLocale();
   const pay = useQuery({
     queryKey: ["orgs", orgId, "staff", employeeId, "payroll", month],
     queryFn: async () => {
@@ -936,17 +1022,21 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
             className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
           >
             <Icon icon={ChevronLeft} />
-            {part ? (data?.name ?? "") : `Payroll · ${monthLabel(month)}`}
+            {part
+              ? (data?.name ?? "")
+              : fill(t.payroll.backToPayroll, {
+                  month: monthLabel(month, locale),
+                })}
           </Link>
           <h1 className={`text-h1 text-text-primary ${part ? "sr-only" : ""}`}>
-            {data?.name ?? "Calculation"}
+            {data?.name ?? t.payroll.calculationTitle}
           </h1>
         </div>
         <MonthSwitcher month={month} setMonth={setMonth} />
       </div>
       {pay.isError ? (
         <ErrorPanel
-          title="The calculation could not be loaded"
+          title={t.payroll.calculationLoadFailed}
           onRetry={() => void pay.refetch()}
         />
       ) : data === undefined ? (
@@ -957,7 +1047,9 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
           month={month}
           part={part}
           title={
-            part ? "Pay charged to your points" : `Pay for ${monthName(month)}`
+            part
+              ? t.payroll.payChargedToYourPoints
+              : fill(t.payroll.payFor, { month: monthName(month, locale) })
           }
         />
       )}
@@ -972,6 +1064,8 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
 export function DesignMyPay() {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
+  const t = useT();
+  const locale = useLocale();
   const pay = useQuery({
     queryKey: ["orgs", orgId, "me", "payroll", month],
     queryFn: async () => {
@@ -987,7 +1081,7 @@ export function DesignMyPay() {
       <MineHeader month={month} setMonth={setMonth} />
       {pay.isError ? (
         <ErrorPanel
-          title="Your pay could not be loaded"
+          title={t.payroll.myPayLoadFailed}
           onRetry={() => void pay.refetch()}
         />
       ) : pay.data === undefined ? (
@@ -997,14 +1091,16 @@ export function DesignMyPay() {
           data={pay.data}
           month={month}
           part={false}
-          title={`Your pay for ${monthName(month)}`}
+          title={fill(t.payroll.yourPayFor, {
+            month: monthName(month, locale),
+          })}
         />
       )}
       <Link
         to={`/orgs/${orgId}/me/calendar?month=${month}`}
         className="inline-flex items-center gap-1 self-start text-body text-accent-text"
       >
-        Shifts of the month in my calendar
+        {t.payroll.shiftsInCalendar}
         <Icon icon={ChevronRight} />
       </Link>
     </section>

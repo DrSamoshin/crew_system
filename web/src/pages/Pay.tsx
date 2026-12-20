@@ -1,6 +1,8 @@
 import { useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
+import type { Dictionary } from "../lib/dictionaries/en";
+import { fill } from "../lib/language";
 import { type Money } from "../lib/money";
 
 type AbsencePayLine = components["schemas"]["AbsencePayLine"];
@@ -21,26 +23,38 @@ export function useMonth(): [string, (month: string) => void] {
   return [month, (m) => setSearch(m === thisMonth() ? {} : { month: m })];
 }
 
-export const kinds: Record<AbsencePayLine["kind"], string> = {
-  paid_vacation: "Paid vacation",
-  unpaid_vacation: "Unpaid vacation",
-  sick_leave: "Sick leave",
-};
+/** The kinds of absence in the order they are offered; each one's name is t.kinds[kind]. */
+export const ABSENCE_KINDS: readonly AbsencePayLine["kind"][] = [
+  "paid_vacation",
+  "unpaid_vacation",
+  "sick_leave",
+];
 
 /** An absence's figure: its amount, its share of the month when it spans months. */
-export function absenceFormula(a: AbsencePayLine, money: Money): string {
+export function absenceFormula(
+  a: AbsencePayLine,
+  money: Money,
+  t: Dictionary,
+): string {
   if (a.waiting === true) {
-    return "waiting for an amount";
+    return t.absencePay.waiting;
   }
   const amount = money(a.absence_amount ?? a.amount);
   return a.days === a.of ? amount : `${amount} × ${a.days}/${a.of}`;
 }
 
 /** A vacation whose amount was changed from its calculation shows both. */
-export function differs(a: AbsencePayLine, money: Money): string | undefined {
+export function differs(
+  a: AbsencePayLine,
+  money: Money,
+  t: Dictionary,
+): string | undefined {
   return a.calculated_amount !== undefined &&
     a.absence_amount !== undefined &&
     a.calculated_amount !== a.absence_amount
-    ? `Calculated ${money(a.calculated_amount)}, set to ${money(a.absence_amount)}.`
+    ? fill(t.absencePay.differs, {
+        calculated: money(a.calculated_amount),
+        set: money(a.absence_amount),
+      })
     : undefined;
 }

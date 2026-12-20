@@ -376,3 +376,14 @@ test("a point reader comes back to the employee", async () => {
   const back = await screen.findByRole("link", { name: "Anna" });
   expect(back.getAttribute("href")).toBe("/orgs/o1/staff/e2");
 });
+
+test("in Russian My pay follows the glossary and the language's plurals", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub({ "/v1/orgs/{org_id}/me/payroll": { ...anna, unpaid_shifts: 5 } }, []);
+  renderAt("/orgs/o1/me/payroll?month=2026-02", { languages: true });
+
+  await screen.findByRole("navigation", { name: "Моё" });
+  await screen.findByText("Ваша зарплата за февраль");
+  screen.getByText(/^5 смен не оплачиваются/);
+  window.localStorage.clear();
+});

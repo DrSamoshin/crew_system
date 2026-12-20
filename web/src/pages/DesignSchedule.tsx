@@ -17,8 +17,10 @@ import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { type Dictionary, en } from "../lib/dictionaries/en";
 import { ENGLISH } from "../lib/format";
 import { browserTimezone, todayIn, type Weekday, weekdays } from "../lib/hours";
+import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { client } from "../lib/client";
@@ -48,31 +50,32 @@ type WeekEmployee = components["schemas"]["WeekEmployee"];
 type WeekAssignment = components["schemas"]["WeekAssignment"];
 type WeekAbsence = components["schemas"]["WeekAbsence"];
 
-const WEEKDAY_NAMES: Record<Weekday, string> = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
-  sunday: "Sunday",
-};
-
-function date(d: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(ENGLISH, {
+/**
+ * A `YYYY-MM-DD` day in the interface's locale. Russian as docs/web/languages.md#formats writes
+ * it: no "г." after the year and no comma after the weekday — `чт 17 дек.`.
+ */
+function date(
+  d: string,
+  options: Intl.DateTimeFormatOptions,
+  locale: string,
+): string {
+  const text = new Intl.DateTimeFormat(locale, {
     ...options,
     timeZone: "UTC",
   }).format(new Date(`${d}T00:00:00Z`));
+  return locale.startsWith("ru")
+    ? text.replace(/\s?г\.$/, "").replace(/^([^\s,]+), /, "$1 ")
+    : text;
 }
 
 /** `Thu 17 Dec`. */
-function dayLabel(d: string): string {
-  return date(d, { weekday: "short", day: "numeric", month: "short" });
+function dayLabel(d: string, locale: string): string {
+  return date(d, { weekday: "short", day: "numeric", month: "short" }, locale);
 }
 
 /** `17 Dec`. */
-function shortDay(d: string): string {
-  return date(d, { day: "numeric", month: "short" });
+function shortDay(d: string, locale: string): string {
+  return date(d, { day: "numeric", month: "short" }, locale);
 }
 
 /** The weekday of a `YYYY-MM-DD` day. */
@@ -82,23 +85,29 @@ function weekdayOf(d: string): Weekday {
 }
 
 /** The week as the switcher writes it: `14 – 20 Dec 2026`, or across months `28 Dec – 3 Jan 2027`. */
-function weekLabel(monday: string): string {
+function weekLabel(monday: string, locale: string): string {
   const sunday = addDays(monday, 6);
   const sameMonth = monday.slice(0, 7) === sunday.slice(0, 7);
-  const first = sameMonth ? date(monday, { day: "numeric" }) : shortDay(monday);
-  return `${first} – ${date(sunday, { day: "numeric", month: "short", year: "numeric" })}`;
+  const first = sameMonth
+    ? date(monday, { day: "numeric" }, locale)
+    : shortDay(monday, locale);
+  return `${first} – ${date(sunday, { day: "numeric", month: "short", year: "numeric" }, locale)}`;
 }
 
-function hoursText(day: WeekDay): string {
+function hoursText(day: WeekDay, t: Dictionary): string {
   return day.hours === undefined
-    ? "Hours Closed"
-    : `Hours ${day.hours.open}–${day.hours.close}`;
+    ? t.schedule.hoursClosed
+    : fill(t.schedule.hours, {
+        hours: `${day.hours.open}–${day.hours.close}`,
+      });
 }
 
-function shiftText(day: WeekDay, timezone: string): string {
+function shiftText(day: WeekDay, timezone: string, t: Dictionary): string {
   return day.shift === undefined
-    ? "No shift"
-    : `Shift ${clock(day.shift.starts_at, timezone)}–${clock(day.shift.ends_at, timezone)}`;
+    ? t.schedule.noShift
+    : fill(t.schedule.shift, {
+        hours: `${clock(day.shift.starts_at, timezone)}–${clock(day.shift.ends_at, timezone)}`,
+      });
 }
 
 const select =
@@ -115,10 +124,11 @@ const select =
 export function DesignChooseSchedule() {
   const { orgId = "" } = useParams();
   const points = useSchedulePoints(orgId);
+  const t = useT();
   const header = (
     <div className="mb-6 flex flex-col gap-0.5">
-      <h1 className="text-h1 text-text-primary">Schedule</h1>
-      <p className="text-small text-text-secondary">Choose a point</p>
+      <h1 className="text-h1 text-text-primary">{t.menu.schedule}</h1>
+      <p className="text-small text-text-secondary">{t.schedule.choosePoint}</p>
     </div>
   );
   if (points.isError) {
@@ -126,7 +136,7 @@ export function DesignChooseSchedule() {
       <section>
         {header}
         <ErrorPanel
-          title="The points could not be loaded"
+          title={t.schedule.pointsLoadFailed}
           onRetry={() => void points.refetch()}
         />
       </section>
@@ -144,8 +154,8 @@ export function DesignChooseSchedule() {
       <section>
         {header}
         <EmptyState
-          title="No schedule to show"
-          help="You hold shifts at no point. A role with shifts at a point opens its schedule."
+          title={t.schedule.noScheduleTitle}
+          help={t.schedule.noScheduleHelp}
         />
       </section>
     );
@@ -163,7 +173,7 @@ export function DesignChooseSchedule() {
               <span className="flex flex-col gap-1">
                 <span className="text-h3 text-text-primary">{p.name}</span>
                 <span className="text-small text-text-secondary">
-                  {todayHours(p)}
+                  {todayHours(p, t)}
                 </span>
               </span>
               <span className="text-text-muted">
@@ -174,33 +184,42 @@ export function DesignChooseSchedule() {
         ))}
       </ul>
       <p className="mt-4 text-caption text-text-muted">
-        Points where you hold shifts. With one point the schedule opens straight
-        away
+        {t.schedule.pointsNote}
       </p>
     </section>
   );
 }
 
 /** Today's hours on the point's own clock: `Today 07:30–19:00`, or closed. */
-function todayHours(p: SchedulePoint): string {
+function todayHours(p: SchedulePoint, t: Dictionary): string {
   const h = p.hours[weekdayOf(todayIn(p.timezone))];
-  return h === undefined ? "Closed today" : `Today ${h.open}–${h.close}`;
+  return h === undefined
+    ? t.schedule.closedToday
+    : fill(t.schedule.todayHours, { hours: `${h.open}–${h.close}` });
 }
 
 // ---------------------------------------------------------------------------------------------
 // Shifts and cells
 
 /** What happened on an assignment, as its card's second line: `Late 11:25`, `Left 10:30`. */
-function marks(a: WeekAssignment, timezone: string): string[] {
+function marks(a: WeekAssignment, timezone: string, t: Dictionary): string[] {
   if (a.status === "missed") {
-    return ["Did not come"];
+    return [t.schedule.didNotCome];
   }
   const out: string[] = [];
   if (a.late) {
-    out.push(`Late ${clock(a.actual_from ?? a.planned_from, timezone)}`);
+    out.push(
+      fill(t.schedule.markLate, {
+        time: clock(a.actual_from ?? a.planned_from, timezone),
+      }),
+    );
   }
   if (a.left_early) {
-    out.push(`Left ${clock(a.actual_to ?? a.planned_to, timezone)}`);
+    out.push(
+      fill(t.schedule.markLeft, {
+        time: clock(a.actual_to ?? a.planned_to, timezone),
+      }),
+    );
   }
   if (
     !a.late &&
@@ -208,7 +227,9 @@ function marks(a: WeekAssignment, timezone: string): string[] {
     (a.actual_from !== undefined || a.actual_to !== undefined)
   ) {
     out.push(
-      `Changed ${clock(a.actual_from ?? a.planned_from, timezone)}–${clock(a.actual_to ?? a.planned_to, timezone)}`,
+      fill(t.schedule.markChanged, {
+        hours: `${clock(a.actual_from ?? a.planned_from, timezone)}–${clock(a.actual_to ?? a.planned_to, timezone)}`,
+      }),
     );
   }
   return out;
@@ -228,8 +249,10 @@ function ShiftCard({
   money: Money;
   onOpen?: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const missed = a.status === "missed";
-  const flagged = marks(a, timezone);
+  const flagged = marks(a, timezone, t);
   const time = `${clock(a.planned_from, timezone)}–${clock(a.planned_to, timezone)}`;
   const content = (
     <>
@@ -273,7 +296,12 @@ function ShiftCard({
   return (
     <button
       type="button"
-      aria-label={`${employee} on ${dayLabel(a.date)}, ${a.role_name} ${time}`}
+      aria-label={fill(t.schedule.shiftLabel, {
+        employee,
+        day: dayLabel(a.date, locale),
+        role: a.role_name,
+        time,
+      })}
       className={`${box} hover:border-accent-default focus-visible:outline-2 focus-visible:outline-accent-default`}
       onClick={onOpen}
     >
@@ -283,14 +311,20 @@ function ShiftCard({
 }
 
 function AbsenceBox({ absence }: { absence: WeekAbsence }) {
+  const t = useT();
+  const locale = useLocale();
   return (
     <div className="flex w-full flex-col rounded-control border border-status-warning-border bg-status-absence-bg px-2 py-1.5">
-      <span className="text-body-strong text-status-absence-text">Absent</span>
+      <span className="text-body-strong text-status-absence-text">
+        {t.schedule.absent}
+      </span>
       <span className="text-caption text-status-absence-text">
-        {absence.starts_on === absence.ends_on
-          ? shortDay(absence.starts_on)
-          : `${shortDay(absence.starts_on)} – ${shortDay(absence.ends_on)}`}{" "}
-        · shifts blocked
+        {fill(t.schedule.shiftsBlocked, {
+          dates:
+            absence.starts_on === absence.ends_on
+              ? shortDay(absence.starts_on, locale)
+              : `${shortDay(absence.starts_on, locale)} – ${shortDay(absence.ends_on, locale)}`,
+        })}
       </span>
     </div>
   );
@@ -305,6 +339,7 @@ function AssignButton({
   onClick: () => void;
   wide?: boolean;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -315,7 +350,7 @@ function AssignButton({
       }`}
     >
       <Icon icon={Plus} />
-      Assign
+      {t.schedule.assign}
     </button>
   );
 }
@@ -357,47 +392,46 @@ function str(v: unknown): string {
 }
 
 /** Reads a refused assignment: the code's parameters, or the server's words. */
-export function assignRefusal(error: unknown): InTheWay {
+export function assignRefusal(
+  error: unknown,
+  t: Dictionary = en,
+  locale: string = ENGLISH,
+): InTheWay {
   if (typeof error === "object" && error !== null) {
     const code = "code" in error ? error.code : undefined;
     const params = paramsOf(error);
     if (code === "shift_overlap") {
       const s = (params.shift ?? {}) as Record<string, unknown>;
       return {
-        title: "They already work then",
-        text: `Overlaps their shift ${str(s.from)}–${str(s.to)} at ${str(s.point)} on ${dayLabel(str(s.date))}. Change the time or that shift`,
+        title: t.schedule.overlapTitle,
+        text: fill(t.schedule.overlapText, {
+          hours: `${str(s.from)}–${str(s.to)}`,
+          point: str(s.point),
+          day: dayLabel(str(s.date), locale),
+        }),
       };
     }
     if (code === "salary_hours") {
       const s = (params.salary_hours ?? {}) as Record<string, unknown>;
       return {
-        title: "It meets their salary hours",
-        text: `Overlaps their salary hours ${str(s.from)}–${str(s.to)} as ${str(s.role)}. Change the time`,
+        title: t.schedule.salaryTitle,
+        text: fill(t.schedule.salaryText, {
+          hours: `${str(s.from)}–${str(s.to)}`,
+          role: str(s.role),
+        }),
       };
     }
     if (code === "employee_absent") {
-      return {
-        title: "They are absent that day",
-        text: "An absence blocks the day. Change the absence in their calendar or choose another day",
-      };
+      return { title: t.schedule.absentTitle, text: t.schedule.absentText };
     }
     if (code === "point_closed_that_day") {
-      return {
-        title: "The point is closed that day",
-        text: "A closed point takes no shifts from its closing date",
-      };
+      return { title: t.schedule.closedTitle, text: t.schedule.closedText };
     }
     if (code === "shift_time") {
-      return {
-        title: "The time is missing",
-        text: "The point has no hours that weekday, so give a start and an end",
-      };
+      return { title: t.schedule.timeTitle, text: t.schedule.timeText };
     }
     if (code === "shift_role") {
-      return {
-        title: "No role to work with that day",
-        text: "They hold no role with an hourly rate at this point valid that day",
-      };
+      return { title: t.schedule.roleTitle, text: t.schedule.roleText };
     }
   }
   return { title: explain(error) };
@@ -433,6 +467,8 @@ function Assign({
   day: WeekDay;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const changed = useScheduleChange(orgId, pointId);
   const formId = useId();
   const only = employee.roles.length === 1 ? employee.roles[0] : undefined;
@@ -468,7 +504,7 @@ function Assign({
         code === "shift_role" ||
         code === "shift_time"
       ) {
-        throw new Refused(assignRefusal(error));
+        throw new Refused(assignRefusal(error, t, locale));
       }
       return refused(response, error);
     },
@@ -487,12 +523,12 @@ function Assign({
   const timeError = blocked !== null ? " " : undefined;
   return (
     <Modal
-      title="Assign a shift"
-      context={`${employee.name} · ${dayLabel(day.date)} · ${pointName}`}
+      title={t.schedule.assignTitle}
+      context={`${employee.name} · ${dayLabel(day.date, locale)} · ${pointName}`}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.schedule.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
@@ -505,7 +541,7 @@ function Assign({
               to === ""
             }
           >
-            Assign
+            {t.schedule.assign}
           </Button>
         </>
       }
@@ -520,10 +556,10 @@ function Assign({
       >
         {only !== undefined ? (
           <Input
-            label="Role"
+            label={t.schedule.role}
             locked
             value={only.name}
-            hint="Their only role with an hourly rate at this point"
+            hint={t.schedule.onlyRole}
           />
         ) : (
           <div className="flex flex-col gap-1">
@@ -531,7 +567,7 @@ function Assign({
               htmlFor={`${formId}-role`}
               className="text-body-strong text-text-primary"
             >
-              Role
+              {t.schedule.role}
             </label>
             <select
               id={`${formId}-role`}
@@ -540,7 +576,7 @@ function Assign({
               value={roleId}
               onChange={(e) => edited(() => setRoleId(e.target.value))}
             >
-              <option value="">Choose a role</option>
+              <option value="">{t.schedule.chooseRole}</option>
               {employee.roles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -548,14 +584,14 @@ function Assign({
               ))}
             </select>
             <span className="text-caption text-text-muted">
-              Only their roles with an hourly rate at this point
+              {t.schedule.rolesHint}
             </span>
           </div>
         )}
         <div className="flex flex-col gap-1">
           <div className="grid grid-cols-2 gap-4">
             <Input
-              label="From"
+              label={t.schedule.from}
               type="time"
               required
               value={from}
@@ -563,7 +599,7 @@ function Assign({
               onChange={(e) => edited(() => setFrom(e.target.value))}
             />
             <Input
-              label="To"
+              label={t.schedule.to}
               type="time"
               required
               value={to}
@@ -572,10 +608,15 @@ function Assign({
             />
           </div>
           <span className="text-caption text-text-muted">
-            {day.hours === undefined
-              ? `The point is closed on ${WEEKDAY_NAMES[weekdayOf(day.date)]} — hours only suggest a time`
-              : `From the point’s hours on ${WEEKDAY_NAMES[weekdayOf(day.date)]}`}{" "}
-            · {timezone}. An end at or before the start runs past midnight
+            {fill(t.schedule.hintMidnight, {
+              hint: fill(
+                day.hours === undefined
+                  ? t.schedule.hintClosed
+                  : t.schedule.hintHours,
+                { weekday: t.schedule.weekdaysOn[weekdayOf(day.date)] },
+              ),
+              timezone,
+            })}
           </span>
         </div>
         {blocked !== null && (
@@ -676,6 +717,8 @@ function RecordShift({
   assignment: WeekAssignment;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const changed = useScheduleChange(orgId, pointId);
   const formId = useId();
   const plannedFrom = clock(a.planned_from, timezone);
@@ -723,19 +766,19 @@ function RecordShift({
   const incomplete = happened === "late" && !late && !leftEarly;
   return (
     <Modal
-      title={`${employee} · ${dayLabel(a.date)}`}
-      context={`${a.role_name} · ${pointName} · planned ${plannedFrom}–${plannedTo}`}
+      title={`${employee} · ${dayLabel(a.date, locale)}`}
+      context={`${a.role_name} · ${pointName} · ${fill(t.schedule.planned, { hours: `${plannedFrom}–${plannedTo}` })}`}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.schedule.cancel}</Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
             disabled={record.isPending || incomplete}
           >
-            Save
+            {t.schedule.save}
           </Button>
         </>
       }
@@ -750,20 +793,20 @@ function RecordShift({
       >
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-2 text-body-strong text-text-primary">
-            What happened
+            {t.schedule.whatHappened}
           </legend>
           <Choice
             name={radio}
             value="planned"
             current={happened}
-            label="As planned"
+            label={t.schedule.asPlanned}
             onChoose={setHappened}
           />
           <Choice
             name={radio}
             value="late"
             current={happened}
-            label="Came late or left early"
+            label={t.schedule.lateOrLeftEarly}
             onChoose={setHappened}
           >
             <div className="flex flex-col gap-2 pl-7">
@@ -775,10 +818,10 @@ function RecordShift({
                     onChange={(e) => setLate(e.target.checked)}
                     className="h-4 w-4 accent-accent-default"
                   />
-                  Late — came at
+                  {t.schedule.lateCameAt}
                 </label>
                 <input
-                  aria-label="Came at"
+                  aria-label={t.schedule.cameAt}
                   type="time"
                   className={time}
                   disabled={!late}
@@ -794,10 +837,10 @@ function RecordShift({
                     onChange={(e) => setLeftEarly(e.target.checked)}
                     className="h-4 w-4 accent-accent-default"
                   />
-                  Left early — left at
+                  {t.schedule.leftEarlyAt}
                 </label>
                 <input
-                  aria-label="Left at"
+                  aria-label={t.schedule.leftAt}
                   type="time"
                   className={time}
                   disabled={!leftEarly}
@@ -811,20 +854,20 @@ function RecordShift({
             name={radio}
             value="missed"
             current={happened}
-            label="Did not come"
+            label={t.schedule.didNotCome}
             onChoose={setHappened}
           />
           <Choice
             name={radio}
             value="agreement"
             current={happened}
-            label="Time changed by agreement"
-            help="Started later or ended earlier at the manager’s request — no fault"
+            label={t.schedule.byAgreement}
+            help={t.schedule.byAgreementHelp}
             onChoose={setHappened}
           >
             <div className="flex items-center gap-3 pl-7">
               <input
-                aria-label="From"
+                aria-label={t.schedule.from}
                 type="time"
                 className={time}
                 value={from}
@@ -832,7 +875,7 @@ function RecordShift({
               />
               <span className="text-text-muted">–</span>
               <input
-                aria-label="To"
+                aria-label={t.schedule.to}
                 type="time"
                 className={time}
                 value={to}
@@ -841,9 +884,7 @@ function RecordShift({
             </div>
           </Choice>
         </fieldset>
-        <p className="text-caption text-text-muted">
-          A started shift cannot be removed — only what happened is recorded
-        </p>
+        <p className="text-caption text-text-muted">{t.schedule.startedNote}</p>
         {record.isError && (
           <Banner tone="error">{message(record.error)}</Banner>
         )}
@@ -876,6 +917,8 @@ function FutureShift({
   onRecord?: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const changed = useScheduleChange(orgId, pointId);
   const remove = useMutation({
     mutationFn: async () => {
@@ -894,9 +937,7 @@ function FutureShift({
           "code" in error &&
           error.code === "shift_started"
         ) {
-          throw new Error(
-            "The shift has started: it can no longer be removed, only what happened recorded.",
-          );
+          throw new Error(t.schedule.shiftStarted);
         }
         refused(response, error);
       }
@@ -907,33 +948,32 @@ function FutureShift({
     },
   });
   const start = clock(a.planned_from, timezone);
+  const day = dayLabel(a.date, locale);
   return (
     <Modal
       kind="confirm"
-      title={`${employee} · ${dayLabel(a.date)}`}
-      context={`${a.role_name} · ${pointName} · planned ${start}–${clock(a.planned_to, timezone)}`}
+      title={`${employee} · ${day}`}
+      context={`${a.role_name} · ${pointName} · ${fill(t.schedule.planned, { hours: `${start}–${clock(a.planned_to, timezone)}` })}`}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.schedule.cancel}</Button>
           <Button
             variant="danger-outline"
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            Remove shift
+            {t.schedule.removeShift}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
         <p className="text-caption text-text-muted">
-          Possible until {start} on {dayLabel(a.date)}, when the shift starts.
-          The audit log keeps it
+          {fill(t.schedule.possibleUntil, { time: start, day })}
         </p>
         <p className="rounded-small-card border border-border-default bg-bg-subtle px-3 py-2 text-caption text-text-secondary">
-          Late, left early and did not come are recorded from the day of the
-          shift
+          {t.schedule.recordedFromDay}
         </p>
         {onRecord !== undefined && (
           <button
@@ -941,7 +981,7 @@ function FutureShift({
             className="self-start text-small text-accent-text hover:underline"
             onClick={onRecord}
           >
-            Record what happened
+            {t.schedule.recordWhatHappened}
           </button>
         )}
         {remove.isError && (
@@ -971,6 +1011,8 @@ export function DesignSchedule() {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
+  const t = useT();
+  const locale = useLocale();
   const access = useAccess(orgId);
   const points = useSchedulePoints(orgId);
   const point = points.data?.find((p) => p.id === pointId);
@@ -1019,7 +1061,7 @@ export function DesignSchedule() {
   if (points.isError) {
     return (
       <ErrorPanel
-        title="The schedule could not be loaded"
+        title={t.schedule.scheduleLoadFailed}
         onRetry={() => void points.refetch()}
       />
     );
@@ -1029,7 +1071,7 @@ export function DesignSchedule() {
     <div className="flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
       {choice.length > 1 && (
         <select
-          aria-label="Point"
+          aria-label={t.schedule.point}
           className={`${select} md:w-48`}
           value={pointId}
           onChange={(e) =>
@@ -1048,18 +1090,18 @@ export function DesignSchedule() {
       <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2">
         <button
           type="button"
-          aria-label="Previous week"
+          aria-label={t.schedule.previousWeek}
           className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
           onClick={() => goTo(addDays(week, -7))}
         >
           <Icon icon={ChevronLeft} />
         </button>
         <span className="text-body text-text-primary tabular-nums">
-          {weekLabel(week)}
+          {weekLabel(week, locale)}
         </span>
         <button
           type="button"
-          aria-label="Next week"
+          aria-label={t.schedule.nextWeek}
           className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
           onClick={() => goTo(addDays(week, 7))}
         >
@@ -1067,7 +1109,7 @@ export function DesignSchedule() {
         </button>
       </div>
       {week !== thisWeek && (
-        <Button onClick={() => goTo(thisWeek)}>This week</Button>
+        <Button onClick={() => goTo(thisWeek)}>{t.schedule.thisWeek}</Button>
       )}
     </div>
   );
@@ -1076,7 +1118,7 @@ export function DesignSchedule() {
   if (grid.isError) {
     body = (
       <ErrorPanel
-        title="The week could not be loaded"
+        title={t.schedule.weekLoadFailed}
         onRetry={() => void grid.refetch()}
       />
     );
@@ -1084,10 +1126,7 @@ export function DesignSchedule() {
     body = <SkeletonRows rows={5} />;
   } else if (data.employees.length === 0) {
     body = (
-      <EmptyState
-        title="Nobody can work here this week"
-        help="Give a role with an hourly rate at this point on an employee’s card."
-      />
+      <EmptyState title={t.schedule.nobodyTitle} help={t.schedule.nobodyHelp} />
     );
   } else {
     body = (
@@ -1096,8 +1135,8 @@ export function DesignSchedule() {
           {data.assignments.length === 0 && (
             <div className="mb-4">
               <EmptyState
-                title="No shifts this week yet"
-                help={`Assign people who can work at ${name}. Times come from the point’s hours.`}
+                title={t.schedule.noShiftsWeek}
+                help={fill(t.schedule.noShiftsHelp, { name })}
               />
             </div>
           )}
@@ -1113,7 +1152,7 @@ export function DesignSchedule() {
             }
           />
           <p className="mt-3 text-caption text-text-muted">
-            A closed day can still be assigned — hours only suggest a time.
+            {t.schedule.closedDayNote}
           </p>
         </div>
         <div className="md:hidden">
@@ -1140,9 +1179,10 @@ export function DesignSchedule() {
     <section>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-h1 text-text-primary">Schedule</h1>
+          <h1 className="text-h1 text-text-primary">{t.menu.schedule}</h1>
           <p className="text-small text-text-secondary">
-            {name !== "" && `${name} · `}Times on the point’s clock · {timezone}
+            {name !== "" && `${name} · `}
+            {fill(t.schedule.subtitle, { timezone })}
           </p>
         </div>
         {switcher}
@@ -1208,6 +1248,8 @@ function WeekGrid({
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onAssign: (employee: WeekEmployee, day: WeekDay) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const totals = data.days.some((d) => d.total !== undefined);
   return (
     <div className="overflow-x-auto rounded-card border border-border-default">
@@ -1218,7 +1260,7 @@ function WeekGrid({
               scope="col"
               className="w-44 border-b border-border-default px-4 py-3 text-left align-top text-caption font-semibold text-text-muted"
             >
-              Employee
+              {t.schedule.employee}
             </th>
             {data.days.map((d) => {
               const isToday = d.date === today;
@@ -1234,14 +1276,14 @@ function WeekGrid({
                   <span
                     className={`block text-body ${isToday ? "text-accent-text" : "text-text-primary"}`}
                   >
-                    {date(d.date, { weekday: "short", day: "numeric" })}
-                    {isToday && " · Today"}
+                    {date(d.date, { weekday: "short", day: "numeric" }, locale)}
+                    {isToday && ` · ${t.schedule.today}`}
                   </span>
                   <span className="block text-caption text-text-secondary">
-                    {hoursText(d)}
+                    {hoursText(d, t)}
                   </span>
                   <span className="block text-caption text-text-muted">
-                    {shiftText(d, timezone)}
+                    {shiftText(d, timezone, t)}
                   </span>
                 </th>
               );
@@ -1295,7 +1337,10 @@ function WeekGrid({
                           }
                         >
                           <AssignButton
-                            label={`Assign ${e.name} on ${dayLabel(d.date)}`}
+                            label={fill(t.schedule.assignLabel, {
+                              name: e.name,
+                              day: dayLabel(d.date, locale),
+                            })}
                             onClick={() => onAssign(e, d)}
                           />
                         </div>
@@ -1314,7 +1359,7 @@ function WeekGrid({
                 scope="row"
                 className="px-4 py-3 text-left text-small font-normal text-text-secondary"
               >
-                Day total
+                {t.schedule.dayTotal}
               </th>
               {data.days.map((d) => (
                 <td
@@ -1355,6 +1400,8 @@ function DayView({
   onChoose: (day: string) => void;
   onAssign: (employee: WeekEmployee, day: WeekDay) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   const d = data.days.find((x) => x.date === day) ?? data.days[0];
   if (d === undefined) {
     return null;
@@ -1362,7 +1409,11 @@ function DayView({
   const none = !data.assignments.some((a) => a.date === d.date);
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label="Day" className="grid grid-cols-7 gap-1">
+      <div
+        role="tablist"
+        aria-label={t.schedule.day}
+        className="grid grid-cols-7 gap-1"
+      >
         {data.days.map((x) => {
           const on = x.date === d.date;
           const isToday = x.date === today;
@@ -1372,7 +1423,7 @@ function DayView({
               type="button"
               role="tab"
               aria-selected={on}
-              aria-label={dayLabel(x.date)}
+              aria-label={dayLabel(x.date, locale)}
               onClick={() => onChoose(x.date)}
               className={`flex flex-col items-center rounded-small-card py-1.5 ${
                 on
@@ -1385,10 +1436,10 @@ function DayView({
               }`}
             >
               <span className="text-caption">
-                {date(x.date, { weekday: "short" })}
+                {date(x.date, { weekday: "short" }, locale)}
               </span>
               <span className="text-h3">
-                {date(x.date, { day: "numeric" })}
+                {date(x.date, { day: "numeric" }, locale)}
               </span>
             </button>
           );
@@ -1397,8 +1448,8 @@ function DayView({
       <div className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3">
         <div className="flex items-center justify-between gap-3">
           <span className="text-body-strong text-text-primary">
-            {dayLabel(d.date)}
-            {d.date === today && " · Today"}
+            {dayLabel(d.date, locale)}
+            {d.date === today && ` · ${t.schedule.today}`}
           </span>
           {d.total !== undefined && (
             <span className="text-body-strong text-text-primary tabular-nums">
@@ -1407,13 +1458,13 @@ function DayView({
           )}
         </div>
         <span className="text-caption text-text-secondary">
-          {hoursText(d)} · {shiftText(d, timezone)} · {timezone}
+          {hoursText(d, t)} · {shiftText(d, timezone, t)} · {timezone}
         </span>
       </div>
       {none && (
         <EmptyState
-          title="No shifts this day yet"
-          help={`Assign people who can work at ${name}. Times come from the point’s hours.`}
+          title={t.schedule.noShiftsDay}
+          help={fill(t.schedule.noShiftsHelp, { name })}
         />
       )}
       <ul className="flex flex-col gap-4">
@@ -1436,7 +1487,10 @@ function DayView({
               {edit && absence === undefined && (
                 <AssignButton
                   wide
-                  label={`Assign ${e.name} on ${dayLabel(d.date)}`}
+                  label={fill(t.schedule.assignLabel, {
+                    name: e.name,
+                    day: dayLabel(d.date, locale),
+                  })}
                   onClick={() => onAssign(e, d)}
                 />
               )}

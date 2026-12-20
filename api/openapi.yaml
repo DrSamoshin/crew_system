@@ -3826,10 +3826,14 @@ components:
           $ref: "#/components/schemas/Money"
         days:
           type: integer
-          description: Schedule days the row is valid on, less absence days
+          description: >-
+            Schedule days the row is valid on, less absence days; calendar days
+            with the shifts_every_pay feature
         of:
           type: integer
-          description: Schedule days of the whole month by the row's schedule
+          description: >-
+            Schedule days of the whole month by the row's schedule; calendar
+            days with the shifts_every_pay feature
         amount:
           $ref: "#/components/schemas/Money"
         charges:
@@ -3940,6 +3944,14 @@ components:
           type: string
         amount:
           $ref: "#/components/schemas/Money"
+        shifts:
+          type: integer
+          description: >-
+            With the shifts_every_pay feature, for a salary divided by its
+            shifts: the role's shifts at the point dated within the row's period
+            that month, missed ones left out, that the share follows. A salary
+            line with no charge carrying shifts was divided equally between its
+            points, or is a shared cost; absent for every other line
     AccessToken:
       type: object
       required: [access_token, token_type, expires_in]

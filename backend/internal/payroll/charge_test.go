@@ -98,7 +98,8 @@ func TestASalaryIsSharedEquallyTheExtraCentToThePointCreatedFirst(t *testing.T) 
 	line := SalaryLine{RowID: "r", Amount: money("1000")}
 	row := Row{ID: "r", Points: []string{"A", "B", "C"}}
 	got := ChargeSalary(line, row, []string{"C", "A", "B"})
-	want := []Charge{{"C", money("333.34")}, {"A", money("333.33")}, {"B", money("333.33")}}
+	want := []Charge{{PointID: "C", Amount: money("333.34")}, {PointID: "A", Amount: money("333.33")},
+		{PointID: "B", Amount: money("333.33")}}
 	if len(got) != len(want) {
 		t.Fatalf("charges = %+v, want %+v", got, want)
 	}

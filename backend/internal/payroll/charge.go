@@ -15,6 +15,9 @@ const Shared = ""
 type Charge struct {
 	PointID string
 	Amount  decimal.Decimal
+	// Shifts are, for a salary divided by its shifts (the shifts_every_pay feature), the role's
+	// shifts at the point the share follows; zero otherwise.
+	Shifts int
 }
 
 // order puts point ids in the order of the points' creation, first created first, which is how a
@@ -56,9 +59,28 @@ func unique(ids []string) []string {
 func cents(x decimal.Decimal) int64 { return HalfUp(x).Shift(2).IntPart() }
 
 // ChargeSalary charges a row's salary line equally to the points the role is held at; an
-// organisation role, which has no points, makes it a shared cost.
-// See docs/operations/staff/pay.md#an-employees-payroll-for-a-month.
+// organisation role, which has no points, makes it a shared cost. With the shifts_every_pay feature
+// a line with shifts (ByShifts) is divided between their points in proportion to their number
+// instead, keeping every cent; with none it is charged as above.
+// See docs/operations/staff/pay.md#where-a-salary-is-charged.
 func ChargeSalary(line SalaryLine, row Row, byCreation []string) []Charge {
+	if row.EveryPay && len(line.ByShifts) > 0 {
+		var ids []string
+		for p := range line.ByShifts {
+			ids = append(ids, p)
+		}
+		points := order(ids, byCreation)
+		weights := make([]int64, len(points))
+		for i, p := range points {
+			weights[i] = int64(line.ByShifts[p])
+		}
+		shares := Split(line.Amount, weights)
+		out := make([]Charge, len(points))
+		for i, p := range points {
+			out[i] = Charge{PointID: p, Amount: shares[i], Shifts: line.ByShifts[p]}
+		}
+		return out
+	}
 	points := order(unique(row.Points), byCreation)
 	if len(points) == 0 {
 		return []Charge{{PointID: Shared, Amount: line.Amount}}

@@ -23,14 +23,14 @@ func exampleEveryPay() ([]Row, []Shift, []Absence) {
 			EveryPay: true},
 	}
 	var shifts []Shift
-	// Manager shifts: 12 at A and 6 at B, one of them missed — a salary takes nothing from that.
+	// Manager shifts: 12 at A and 6 at B, and one more at B missed — a salary takes nothing from that.
 	for d := 1; d <= 12; d++ {
 		shifts = append(shifts, Shift{Date: nov(d + 12), PointID: "A", RoleID: "manager", Seconds: hours(8)})
 	}
 	for d := 1; d <= 6; d++ {
-		shifts = append(shifts, Shift{Date: nov(d + 24), PointID: "B", RoleID: "manager", Seconds: hours(8),
-			Missed: d == 6})
+		shifts = append(shifts, Shift{Date: nov(d + 24), PointID: "B", RoleID: "manager", Seconds: hours(8)})
 	}
+	shifts = append(shifts, Shift{Date: nov(12), PointID: "B", RoleID: "manager", Missed: true})
 	shifts = append(shifts,
 		Shift{Date: nov(13), PointID: "A", RoleID: "barista", Seconds: hours(6)},
 		Shift{Date: nov(14), PointID: "A", RoleID: "barista", Seconds: hours(4)},

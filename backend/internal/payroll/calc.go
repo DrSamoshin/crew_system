@@ -65,6 +65,10 @@ type SalaryLine struct {
 	// of the whole month. With the shifts_every_pay feature both are calendar days.
 	Days, Of int
 	Amount   decimal.Decimal
+	// ByShifts are, with the shifts_every_pay feature, the role's shifts at each point dated within
+	// the row's period in the month, missed ones left out: what the salary is charged by. Empty
+	// without the feature or with no such shift.
+	ByShifts map[string]int
 }
 
 // ShiftsLine is the month's shifts at one point: Seconds of those by the hour, Shifts the number at
@@ -214,6 +218,34 @@ func salary(r Row, year int, month time.Month, absences []Absence) (SalaryLine, 
 	return line, true
 }
 
+// countSalaryShifts sets each salary line's ByShifts, with the shifts_every_pay feature: the shifts
+// of the month under the line's row — of its role, dated within its period — at each point, missed
+// ones left out. See docs/operations/staff/pay.md#where-a-salary-is-charged.
+func countSalaryShifts(lines []SalaryLine, year int, month time.Month, rows []Row, shifts []Shift) {
+	index := map[string]int{}
+	for i, l := range lines {
+		index[l.RowID] = i
+	}
+	for _, s := range shifts {
+		d := date(s.Date)
+		if d.Year() != year || d.Month() != month || s.Missed {
+			continue
+		}
+		r := rowOn(rows, s.RoleID, d)
+		if r == nil || !r.EveryPay || r.Salary == nil {
+			continue
+		}
+		i, ok := index[r.ID]
+		if !ok {
+			continue
+		}
+		if lines[i].ByShifts == nil {
+			lines[i].ByShifts = map[string]int{}
+		}
+		lines[i].ByShifts[s.PointID]++
+	}
+}
+
 // rowOn is the employee's row of the role in force on the day; nil when there is none. Rows of one
 // role never overlap.
 func rowOn(rows []Row, roleID string, d time.Time) *Row {
@@ -297,6 +329,7 @@ func Calculate(year int, month time.Month, rows []Row, shifts []Shift, absences 
 			out.Total = out.Total.Add(line.Amount)
 		}
 	}
+	countSalaryShifts(out.Salaries, year, month, rows, shifts)
 
 	// Rate × seconds per point, exact; divided by 3600 once, when the line is rounded.
 	byPoint := map[string]decimal.Decimal{}

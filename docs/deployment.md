@@ -9,7 +9,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/cicd/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/secrets/_index.md
-updated: 2026-12-15
+updated: 2026-12-20
 stable: false
 ---
 
@@ -28,11 +28,19 @@ touching this one.
 
 | Part | What |
 |---|---|
-| Cluster | DOKS, Crew System only |
-| Database | Managed PostgreSQL, one database |
+| Address | `https://app.crewservices.org` — the web at `/`, the API at `/v1` |
+| Cluster | DOKS `crew-system`, Crew System only, region `fra1`, one node `s-2vcpu-4gb-intel` |
+| Database | Managed PostgreSQL 18 `crew-system-db`, one node, in the cluster's VPC; its firewall admits the cluster only |
+| Entry | ingress-nginx behind one DigitalOcean Load Balancer, `crew-system-lb`; DNS of `crewservices.org` at DigitalOcean |
+| TLS | cert-manager with Let's Encrypt (`ClusterIssuer` `letsencrypt-prod`, HTTP-01 through the ingress) |
 | Delivery | ArgoCD in the cluster, automatic sync with self-heal |
-| Images | GitHub Container Registry, `ghcr.io/drsamoshin/crew-system` |
+| Images | GitHub Container Registry, `ghcr.io/drsamoshin/crew-system`, private; the cluster pulls with a read-only token kept as a sealed secret |
 | Secrets | Sealed Secrets controller in the cluster |
+
+Created 2026-12-20. **One node** keeps the cost down while only the owner uses production; a node
+replaced by an upgrade takes the service down for its restart. **The Load Balancer** gives the
+address a fixed IP: a node's own IP changes when the node is replaced. A second node is added when
+the coffee shops move to Crew System.
 
 The shape repeats the Crew platform's CI/CD (see `external`), which is known and documented, with
 two additions: checks after deploy and a rollback CI performs on its own.

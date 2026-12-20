@@ -119,7 +119,7 @@ func TestSuggestVacationAveragesFromTheFirstDayWithARole(t *testing.T) {
 		t.Fatalf("insert the vacation: %v", err)
 	}
 	got, err := SuggestVacation(ctx, pool, o, e, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), vacation)
+		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), vacation, false)
 	if err != nil {
 		t.Fatalf("SuggestVacation: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestSuggestVacationAveragesFromTheFirstDayWithARole(t *testing.T) {
 	}
 	// Without leaving it out its two June days would count: 1600 + 3100 × 28/30 over 44 days.
 	other, err := SuggestVacation(ctx, pool, o, e, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), "")
+		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), "", false)
 	if err != nil {
 		t.Fatalf("SuggestVacation: %v", err)
 	}

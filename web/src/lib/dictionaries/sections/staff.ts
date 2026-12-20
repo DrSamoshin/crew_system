@@ -156,9 +156,9 @@ export const staffRu: typeof staffEn = {
   noRoles: "Нет ролей",
   accounts: {
     linked: "Аккаунт привязан",
-    linkedShort: "Привязан",
+    linkedShort: "Аккаунт привязан",
     invited: "Приглашение отправлено",
-    invitedShort: "Приглашён",
+    invitedShort: "Приглашение отправлено",
     none: "Нет аккаунта",
     noneShort: "Нет аккаунта",
   },

@@ -14,6 +14,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/points"
 	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
+	"github.com/DrSamoshin/crew_system/backend/internal/staff"
 )
 
 // WithShifts turns the shifts endpoints on; without it they answer 404. It is given only while the
@@ -195,7 +196,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		return
 	}
 	week, err := shifts.GetWeek(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		params.Week.Time, s.scheduleDetails)
+		params.Week.Time, s.scheduleDetails, s.shiftsEveryPay)
 	if err != nil {
 		shiftFailed(w, r, err)
 		return
@@ -246,16 +247,34 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 	for _, e := range week.Employees {
 		x := api.WeekEmployee{Id: e.ID.Bytes, Name: e.Name, Roles: make([]api.WeekRole, 0, len(e.Roles))}
 		for _, role := range e.Roles {
-			x.Roles = append(x.Roles, api.WeekRole{Id: role.ID.Bytes, Name: role.Name, HourlyRate: money(role.HourlyRate)})
+			wr := api.WeekRole{Id: role.ID.Bytes, Name: role.Name, HourlyRate: money(role.HourlyRate)}
+			if role.Pay != nil {
+				wr.Pay = payToAPI(&staff.Pay{Salary: role.Pay.Salary, HourlyRate: role.Pay.HourlyRate,
+					ShiftRate: role.Pay.ShiftRate})
+			}
+			x.Roles = append(x.Roles, wr)
+		}
+		if e.Suggested != nil {
+			suggested := make([]api.WeekSuggestedRole, 0, len(e.Suggested))
+			for _, sg := range e.Suggested {
+				suggested = append(suggested, api.WeekSuggestedRole{Date: openapi_types.Date{Time: sg.Date},
+					RoleId: sg.RoleID.Bytes})
+			}
+			x.SuggestedRoles = &suggested
 		}
 		out.Employees = append(out.Employees, x)
 	}
 	for _, a := range week.Assignments {
-		out.Assignments = append(out.Assignments, api.WeekAssignment{Id: a.ID.Bytes,
+		x := api.WeekAssignment{Id: a.ID.Bytes,
 			Date: openapi_types.Date{Time: a.Date}, EmployeeId: a.EmployeeID.Bytes, RoleId: a.RoleID.Bytes,
 			RoleName: a.RoleName, PlannedFrom: a.PlannedFrom, PlannedTo: a.PlannedTo, ActualFrom: a.ActualFrom,
 			ActualTo: a.ActualTo, Status: api.WeekAssignmentStatus(a.Status), Late: a.Late, LeftEarly: a.LeftEarly,
-			Minutes: int(a.Worked() / time.Minute), Cost: money(a.Cost)})
+			Minutes: int(a.Worked() / time.Minute), Cost: money(a.Cost)}
+		if a.PayForm != "" {
+			form := api.WeekAssignmentPayForm(a.PayForm)
+			x.PayForm = &form
+		}
+		out.Assignments = append(out.Assignments, x)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

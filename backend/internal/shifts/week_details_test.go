@@ -11,7 +11,7 @@ import (
 
 func weekDetails(t *testing.T, pool *pgxpool.Pool, user string, monday time.Time) Week {
 	t.Helper()
-	w, err := GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, true)
+	w, err := GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, true, false)
 	if err != nil {
 		t.Fatalf("week: %v", err)
 	}

@@ -34,8 +34,7 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       myVacationBalance: true,
       absenceClearsShifts: true,
       scheduleDetails: true,
-      // Not released yet: tests turn it on themselves.
-      deleteEmployee: false,
+      deleteEmployee: true,
       ...flags,
     }),
     {

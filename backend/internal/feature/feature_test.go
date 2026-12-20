@@ -140,8 +140,8 @@ func TestAuditFiltersIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestDeleteEmployeeIsOffInProduction(t *testing.T) {
-	if Production().DeleteEmployee {
-		t.Fatal("Production().DeleteEmployee = true, want false until the delete_employee release task #496")
+func TestDeleteEmployeeIsOnInProduction(t *testing.T) {
+	if !Production().DeleteEmployee {
+		t.Fatal("Production().DeleteEmployee = false, want true since the delete_employee release task #496")
 	}
 }

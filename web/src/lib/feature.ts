@@ -123,5 +123,5 @@ export const AUDIT_FILTERS = true;
 // delete_employee: an employee who has never held a role (one created by mistake) is deleted from
 // the employee card instead of dismissed; their invitations go with them, a linked user loses only
 // this organisation, and the deletion is recorded in the audit log. Story #492.
-// Declared false 2026-12-20 (#493).
-export const DELETE_EMPLOYEE = false;
+// Declared false 2026-12-20 (#493); released 2026-12-20 (#496).
+export const DELETE_EMPLOYEE = true;

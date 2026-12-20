@@ -125,3 +125,12 @@ export const AUDIT_FILTERS = true;
 // this organisation, and the deletion is recorded in the audit log. Story #492.
 // Declared false 2026-12-20 (#493); released 2026-12-20 (#496).
 export const DELETE_EMPLOYEE = true;
+
+// shifts_every_pay: every working day is a shift assignment under any role, paid or not — a
+// salary, an hourly rate, a rate per shift, or no pay; a role carries one form of pay at most. A
+// rate per shift pays the full rate for each assignment that is not missed, charged to the shift's
+// point; a salary is reduced only by absences, by calendar days, and charged to the points of its
+// shifts. The weekly schedule of a salary and the rule that a shift may not overlap salary hours
+// go. Story #504.
+// Declared false 2026-12-20 (#505).
+export const SHIFTS_EVERY_PAY = false;

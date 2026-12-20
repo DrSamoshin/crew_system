@@ -110,6 +110,16 @@ export const scheduleEn = {
   recordedFromDay:
     "Late, left early and did not come are recorded from the day of the shift",
   recordWhatHappened: "Record what happened",
+  // Changing a future shift's times (schedule_details)
+  possibleUntilChange:
+    "Possible until {time} on {day}, when the shift starts. The audit log keeps it",
+  shiftStartedChange:
+    "The shift has started: it can no longer be changed or removed, only what happened recorded.",
+  startPastTitle: "The new start has passed",
+  startPastText:
+    "Choose a start that is still to come, or record what happened",
+  // Assigning from a week with no shifts
+  chooseEmployee: "Choose an employee",
 };
 
 export const scheduleRu: typeof scheduleEn = {
@@ -215,4 +225,12 @@ export const scheduleRu: typeof scheduleEn = {
   recordedFromDay:
     "Опоздание, ранний уход и невыход отмечаются начиная со дня смены",
   recordWhatHappened: "Отметить, что произошло",
+  possibleUntilChange:
+    "Изменить или удалить можно до {time} {day}, когда начнётся смена. Журнал действий сохранит запись",
+  shiftStartedChange:
+    "Смена уже началась: её нельзя изменить или удалить, можно только отметить, что произошло.",
+  startPastTitle: "Новое начало уже прошло",
+  startPastText:
+    "Выберите начало, которое ещё впереди, или отметьте, что произошло",
+  chooseEmployee: "Выберите сотрудника",
 };

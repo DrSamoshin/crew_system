@@ -52,6 +52,7 @@ export interface Flags {
   languages: boolean;
   myVacationBalance: boolean;
   absenceClearsShifts: boolean;
+  scheduleDetails: boolean;
 }
 
 /**
@@ -171,7 +172,7 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "points/:pointId/schedule",
-                  element: <DesignSchedule />,
+                  element: <DesignSchedule details={flags.scheduleDetails} />,
                 },
               ]
             : []),

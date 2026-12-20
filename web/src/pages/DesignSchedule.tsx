@@ -433,6 +433,16 @@ export function assignRefusal(
     if (code === "shift_role") {
       return { title: t.schedule.roleTitle, text: t.schedule.roleText };
     }
+    // Changing a future shift's times (schedule_details).
+    if (code === "shift_start_past") {
+      return {
+        title: t.schedule.startPastTitle,
+        text: t.schedule.startPastText,
+      };
+    }
+    if (code === "shift_started") {
+      return { title: t.schedule.shiftStartedChange };
+    }
   }
   return { title: explain(error) };
 }
@@ -445,38 +455,60 @@ function useScheduleChange(orgId: string, pointId: string) {
     });
 }
 
+/** The only role an employee may be put on a shift with, when there is one. */
+function onlyRole(employee: WeekEmployee | undefined) {
+  return employee?.roles.length === 1 ? employee.roles[0] : undefined;
+}
+
 /**
  * Assigning: the role filled in when there is one and the time from the point's hours for that
  * day, both editable. A refusal names what is in the way, and Assign stays disabled until the
- * role or the time changes. See docs/web/schedule.md#actions.
+ * role or the time changes. From a week with no shifts there is no cell to start from, so the
+ * employee and the day are chosen in the dialog (`choose`). See docs/web/schedule.md#actions.
  */
 function Assign({
   orgId,
   pointId,
   pointName,
   timezone,
-  employee,
-  day,
+  employee: given,
+  day: givenDay,
+  choose,
   onClose,
 }: {
   orgId: string;
   pointId: string;
   pointName: string;
   timezone: string;
-  employee: WeekEmployee;
+  employee?: WeekEmployee;
   day: WeekDay;
+  // The employees and days to choose from, when the dialog does not start from a cell.
+  choose?: { employees: WeekEmployee[]; days: WeekDay[] };
   onClose: () => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const changed = useScheduleChange(orgId, pointId);
   const formId = useId();
-  const only = employee.roles.length === 1 ? employee.roles[0] : undefined;
+  const [employeeId, setEmployeeId] = useState(given?.id ?? "");
+  const [date, setDate] = useState(givenDay.date);
+  const employee =
+    choose === undefined
+      ? given
+      : choose.employees.find((e) => e.id === employeeId);
+  const day =
+    choose === undefined
+      ? givenDay
+      : (choose.days.find((d) => d.date === date) ?? givenDay);
+  const only = onlyRole(employee);
   const [roleId, setRoleId] = useState(only?.id ?? "");
   const [from, setFrom] = useState(day.hours?.open ?? "");
   const [to, setTo] = useState(day.hours?.close ?? "");
   const assign = useMutation({
     mutationFn: async () => {
+      if (employee === undefined) {
+        throw new Error("no employee chosen");
+      }
       const { data, error, response } = await client.POST(
         "/v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments",
         {
@@ -521,10 +553,27 @@ function Assign({
     assign.reset();
   };
   const timeError = blocked !== null ? " " : undefined;
+  // Another employee starts from their only role; another day from its hours.
+  const chooseEmployee = (id: string) =>
+    edited(() => {
+      setEmployeeId(id);
+      setRoleId(onlyRole(choose?.employees.find((e) => e.id === id))?.id ?? "");
+    });
+  const chooseDay = (value: string) =>
+    edited(() => {
+      const next = choose?.days.find((d) => d.date === value);
+      setDate(value);
+      setFrom(next?.hours?.open ?? "");
+      setTo(next?.hours?.close ?? "");
+    });
   return (
     <Modal
       title={t.schedule.assignTitle}
-      context={`${employee.name} · ${dayLabel(day.date, locale)} · ${pointName}`}
+      context={
+        choose === undefined && employee !== undefined
+          ? `${employee.name} · ${dayLabel(day.date, locale)} · ${pointName}`
+          : pointName
+      }
       onClose={onClose}
       footer={
         <>
@@ -536,6 +585,7 @@ function Assign({
             disabled={
               assign.isPending ||
               blocked !== null ||
+              employee === undefined ||
               roleId === "" ||
               from === "" ||
               to === ""
@@ -554,7 +604,54 @@ function Assign({
           assign.mutate();
         }}
       >
-        {only !== undefined ? (
+        {choose !== undefined && (
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor={`${formId}-employee`}
+                className="text-body-strong text-text-primary"
+              >
+                {t.schedule.employee}
+              </label>
+              <select
+                id={`${formId}-employee`}
+                className={select}
+                required
+                value={employeeId}
+                onChange={(e) => chooseEmployee(e.target.value)}
+              >
+                <option value="">{t.schedule.chooseEmployee}</option>
+                {choose.employees.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor={`${formId}-day`}
+                className="text-body-strong text-text-primary"
+              >
+                {t.schedule.day}
+              </label>
+              <select
+                id={`${formId}-day`}
+                className={select}
+                required
+                value={date}
+                onChange={(e) => chooseDay(e.target.value)}
+              >
+                {choose.days.map((d) => (
+                  <option key={d.date} value={d.date}>
+                    {dayLabel(d.date, locale)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+        {employee === undefined ? null : only !== undefined ? (
           <Input
             label={t.schedule.role}
             locked
@@ -894,8 +991,10 @@ function RecordShift({
 }
 
 /**
- * A shift that has not started: removed before it starts, the audit log keeping it. What happened
- * is recorded from the day of the shift.
+ * A shift that has not started: removed before it starts, the audit log keeping it. With the
+ * schedule's details (`change`) its times are changed in one step too, to a start still to come,
+ * and a refusal names what is in the way as assigning does. What happened is recorded from the day
+ * of the shift. See docs/web/schedule.md#actions.
  */
 function FutureShift({
   orgId,
@@ -904,6 +1003,7 @@ function FutureShift({
   timezone,
   employee,
   assignment: a,
+  change,
   onRecord,
   onClose,
 }: {
@@ -913,6 +1013,7 @@ function FutureShift({
   timezone: string;
   employee: string;
   assignment: WeekAssignment;
+  change: boolean;
   // Today's shift, not started yet, can already be recorded.
   onRecord?: () => void;
   onClose: () => void;
@@ -920,6 +1021,48 @@ function FutureShift({
   const t = useT();
   const locale = useLocale();
   const changed = useScheduleChange(orgId, pointId);
+  const formId = useId();
+  const [from, setFrom] = useState(clock(a.planned_from, timezone));
+  const [to, setTo] = useState(clock(a.planned_to, timezone));
+  const save = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/points/{point_id}/assignments/{assignment_id}/times",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, assignment_id: a.id },
+          },
+          body: { from, to },
+        },
+      );
+      if (data !== undefined) {
+        return data;
+      }
+      // What stands in the way is named as when assigning; the shift stays as it was.
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? error.code
+          : undefined;
+      if (
+        response.status === 409 ||
+        code === "shift_role" ||
+        code === "shift_time"
+      ) {
+        throw new Refused(assignRefusal(error, t, locale));
+      }
+      return refused(response, error);
+    },
+    onSuccess: async () => {
+      await changed();
+      onClose();
+    },
+  });
+  const blocked = save.error instanceof Refused ? save.error.inTheWay : null;
+  const edited = (f: () => void) => {
+    f();
+    // New times are asked again.
+    save.reset();
+  };
   const remove = useMutation({
     mutationFn: async () => {
       const { error, response } = await client.DELETE(
@@ -949,6 +1092,8 @@ function FutureShift({
   });
   const start = clock(a.planned_from, timezone);
   const day = dayLabel(a.date, locale);
+  const unchanged = from === start && to === clock(a.planned_to, timezone);
+  const timeError = blocked !== null ? " " : undefined;
   return (
     <Modal
       kind="confirm"
@@ -956,21 +1101,79 @@ function FutureShift({
       context={`${a.role_name} · ${pointName} · ${fill(t.schedule.planned, { hours: `${start}–${clock(a.planned_to, timezone)}` })}`}
       onClose={onClose}
       footer={
-        <>
-          <Button onClick={onClose}>{t.schedule.cancel}</Button>
-          <Button
-            variant="danger-outline"
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-          >
-            {t.schedule.removeShift}
-          </Button>
-        </>
+        change ? (
+          <>
+            <Button
+              variant="danger-outline"
+              disabled={remove.isPending || save.isPending}
+              onClick={() => remove.mutate()}
+            >
+              {t.schedule.removeShift}
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              disabled={
+                save.isPending ||
+                remove.isPending ||
+                blocked !== null ||
+                unchanged ||
+                from === "" ||
+                to === ""
+              }
+            >
+              {t.schedule.save}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={onClose}>{t.schedule.cancel}</Button>
+            <Button
+              variant="danger-outline"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate()}
+            >
+              {t.schedule.removeShift}
+            </Button>
+          </>
+        )
       }
     >
       <div className="flex flex-col gap-3">
+        {change && (
+          <form
+            id={formId}
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate();
+            }}
+          >
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                label={t.schedule.from}
+                type="time"
+                required
+                value={from}
+                error={timeError}
+                onChange={(e) => edited(() => setFrom(e.target.value))}
+              />
+              <Input
+                label={t.schedule.to}
+                type="time"
+                required
+                value={to}
+                error={timeError}
+                onChange={(e) => edited(() => setTo(e.target.value))}
+              />
+            </div>
+          </form>
+        )}
         <p className="text-caption text-text-muted">
-          {fill(t.schedule.possibleUntil, { time: start, day })}
+          {fill(
+            change ? t.schedule.possibleUntilChange : t.schedule.possibleUntil,
+            { time: start, day },
+          )}
         </p>
         <p className="rounded-small-card border border-border-default bg-bg-subtle px-3 py-2 text-caption text-text-secondary">
           {t.schedule.recordedFromDay}
@@ -983,6 +1186,14 @@ function FutureShift({
           >
             {t.schedule.recordWhatHappened}
           </button>
+        )}
+        {blocked !== null && (
+          <Banner tone="error" title={blocked.title}>
+            {blocked.text !== undefined && <p>{blocked.text}</p>}
+          </Banner>
+        )}
+        {save.isError && blocked === null && (
+          <Banner tone="error">{message(save.error)}</Banner>
         )}
         {remove.isError && (
           <Banner tone="error">{message(remove.error)}</Banner>
@@ -997,6 +1208,8 @@ function FutureShift({
 
 type Open =
   | { kind: "assign"; employee: WeekEmployee; day: WeekDay }
+  // From a week with no shifts: the employee and the day are chosen in the dialog.
+  | { kind: "choose"; day: string }
   | { kind: "shift"; assignment: WeekAssignment }
   | { kind: "record"; assignment: WeekAssignment }
   | null;
@@ -1005,9 +1218,11 @@ type Open =
  * `/orgs/{org_id}/points/{point_id}/schedule` from the mock-ups: the week as a grid on a desktop
  * and a day at a time on a phone, on the point's clock. A closed day is shaded but can be
  * assigned; an absence fills its cells and blocks them; today is in the accent colour. Amounts and
- * the day's total come only with payroll.view, which the server decides. See docs/web/schedule.md.
+ * the day's total come only with payroll.view, which the server decides. With the schedule's
+ * details (`details`, the schedule_details feature) a future shift's times change in one step and
+ * a week with no shifts offers "+ Assign". See docs/web/schedule.md.
  */
-export function DesignSchedule() {
+export function DesignSchedule({ details = false }: { details?: boolean }) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
@@ -1129,6 +1344,17 @@ export function DesignSchedule() {
       <EmptyState title={t.schedule.nobodyTitle} help={t.schedule.nobodyHelp} />
     );
   } else {
+    // A week with no shifts has no cell to start from: "+ Assign" chooses the employee and the day.
+    const assignFrom = (day: string) =>
+      edit && details && data.assignments.length === 0 ? (
+        <Button
+          variant="primary"
+          onClick={() => setOpen({ kind: "choose", day })}
+        >
+          <Icon icon={Plus} />
+          {t.schedule.assign}
+        </Button>
+      ) : undefined;
     body = (
       <>
         <div className="max-md:hidden">
@@ -1137,6 +1363,7 @@ export function DesignSchedule() {
               <EmptyState
                 title={t.schedule.noShiftsWeek}
                 help={fill(t.schedule.noShiftsHelp, { name })}
+                action={assignFrom(phoneDay)}
               />
             </div>
           )}
@@ -1164,6 +1391,7 @@ export function DesignSchedule() {
             money={money}
             edit={edit}
             name={name}
+            emptyAction={assignFrom(phoneDay)}
             openShift={openShift}
             onChoose={setChosen}
             onAssign={(employee, day) =>
@@ -1174,6 +1402,12 @@ export function DesignSchedule() {
       </>
     );
   }
+
+  // The day "+ Assign" starts the dialog on.
+  const startDay =
+    open?.kind === "choose"
+      ? (data?.days.find((d) => d.date === open.day) ?? data?.days[0])
+      : undefined;
 
   return (
     <section>
@@ -1200,6 +1434,19 @@ export function DesignSchedule() {
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === "choose" &&
+        data !== undefined &&
+        startDay !== undefined && (
+          <Assign
+            orgId={orgId}
+            pointId={pointId}
+            pointName={name}
+            timezone={timezone}
+            day={startDay}
+            choose={{ employees: data.employees, days: data.days }}
+            onClose={() => setOpen(null)}
+          />
+        )}
       {open?.kind === "shift" && (
         <FutureShift
           orgId={orgId}
@@ -1208,6 +1455,7 @@ export function DesignSchedule() {
           timezone={timezone}
           employee={employeeName(open.assignment.employee_id)}
           assignment={open.assignment}
+          change={details}
           onRecord={
             open.assignment.date <= today
               ? () => setOpen({ kind: "record", assignment: open.assignment })
@@ -1385,6 +1633,7 @@ function DayView({
   money,
   edit,
   name,
+  emptyAction,
   openShift,
   onChoose,
   onAssign,
@@ -1396,6 +1645,7 @@ function DayView({
   money: Money;
   edit: boolean;
   name: string;
+  emptyAction?: ReactNode;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onChoose: (day: string) => void;
   onAssign: (employee: WeekEmployee, day: WeekDay) => void;
@@ -1465,6 +1715,7 @@ function DayView({
         <EmptyState
           title={t.schedule.noShiftsDay}
           help={fill(t.schedule.noShiftsHelp, { name })}
+          action={emptyAction}
         />
       )}
       <ul className="flex flex-col gap-4">

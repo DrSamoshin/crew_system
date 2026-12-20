@@ -385,7 +385,7 @@ test("in Russian deactivating counts the employees in the language's plural", as
   within(dialog).getByText(/^Её 12 сотрудников сразу теряют доступ;/);
 });
 
-test("in Russian the administrators keep the role's name and the invitations' dates follow the language", async () => {
+test("in Russian the invitations' dates follow the language", async () => {
   window.localStorage.setItem("crew.language", "ru");
   stub(true);
   renderAt("/platform/invitations", { languages: true });

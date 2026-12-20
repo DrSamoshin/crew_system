@@ -7,7 +7,6 @@ import "./index.css";
 import {
   ABSENCE_CLEARS_SHIFTS,
   ABSENCES,
-  AUDIT_FILTERS,
   CALENDAR,
   CURRENCY,
   DESIGN,
@@ -66,7 +65,6 @@ const router = createBrowserRouter(
     myVacationBalance: MY_VACATION_BALANCE,
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
     scheduleDetails: SCHEDULE_DETAILS,
-    auditFilters: AUDIT_FILTERS,
   }),
 );
 

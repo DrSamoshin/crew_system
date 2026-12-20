@@ -281,65 +281,6 @@ test("administrators: never removing oneself; others removed after a confirmatio
   );
 });
 
-test("the audit log has its filters and opens a record to its before and after", async () => {
-  const get = stub(true, { "/v1/platform/audit-records": [renamed] });
-  // The filters as before audit_filters.
-  renderAt("/platform/audit-log", { platformAdmin: true, auditFilters: false });
-
-  const record = await screen.findByRole("listitem", {
-    name: "renameEmployee 2026-12-14T10:00:00Z",
-  });
-  within(record).getByText("Coffee on Mira");
-  fireEvent.click(within(record).getByRole("button", { expanded: false }));
-  within(record).getByText("display_name");
-  within(record).getByText("Anna");
-  within(record).getByText("Anna K.");
-  expect(within(record).queryByText("org_id")).toBeNull();
-  fireEvent.click(
-    within(record).getByRole("button", { name: /Show the request/ }),
-  );
-  within(record).getByText(/"name": "Anna K."/);
-
-  const filters = screen.getByRole("form", { name: "Filters" });
-  fireEvent.change(within(filters).getByLabelText("Organisation"), {
-    target: { value: "o1" },
-  });
-  fireEvent.change(within(filters).getByLabelText("Action"), {
-    target: { value: "renameEmployee" },
-  });
-  fireEvent.change(within(filters).getByLabelText("Who acted (user id)"), {
-    target: { value: "u1" },
-  });
-  fireEvent.change(within(filters).getByLabelText("Target table"), {
-    target: { value: "employees" },
-  });
-  fireEvent.change(within(filters).getByLabelText("Target id"), {
-    target: { value: "e1" },
-  });
-  fireEvent.change(within(filters).getByLabelText("From"), {
-    target: { value: "2026-12-01" },
-  });
-  fireEvent.change(within(filters).getByLabelText("To"), {
-    target: { value: "2026-12-18" },
-  });
-  fireEvent.click(within(filters).getByRole("button", { name: "Apply" }));
-  await waitFor(() =>
-    expect(get).toHaveBeenCalledWith("/v1/platform/audit-records", {
-      params: {
-        query: expect.objectContaining({
-          org_id: "o1",
-          action: "renameEmployee",
-          user_id: "u1",
-          target_type: "employees",
-          target_id: "e1",
-          from: expect.any(String),
-          to: expect.any(String),
-        }),
-      },
-    }),
-  );
-});
-
 test("the platform is shown only to a platform role", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({});
@@ -408,7 +349,7 @@ function reads(get: ReturnType<typeof stub>) {
     .map(([, options]) => options.params.query);
 }
 
-test("with audit_filters the log is read on choosing, with no Apply button", async () => {
+test("the log is read on choosing, with no Apply button", async () => {
   const get = stub(true, {
     "/v1/platform/audit-records": [renamed],
     "/v1/platform/audit-actors": [
@@ -627,7 +568,7 @@ test("a record's target or who acted sets that filter", async () => {
   expect(reads(get)).toHaveLength(3);
 });
 
-test("with audit_filters a record still opens to its before and after", async () => {
+test("a record opens to its before and after, and to its request", async () => {
   stub(true, {
     "/v1/platform/audit-records": [renamed],
     "/v1/platform/audit-actors": [],
@@ -638,7 +579,15 @@ test("with audit_filters a record still opens to its before and after", async ()
   const record = await screen.findByRole("listitem", {
     name: "renameEmployee 2026-12-14T10:00:00Z",
   });
+  within(record).getByText("Coffee on Mira");
   fireEvent.click(within(record).getByRole("button", { expanded: false }));
   within(record).getByText("display_name");
+  within(record).getByText("Anna");
   within(record).getByText("Anna K.");
+  // Only the fields that changed.
+  expect(within(record).queryByText("org_id")).toBeNull();
+  fireEvent.click(
+    within(record).getByRole("button", { name: /Show the request/ }),
+  );
+  within(record).getByText(/"name": "Anna K."/);
 });

@@ -9,7 +9,6 @@ export interface Filters {
   org_id: string;
   user_id: string;
   action: string;
-  target_type: string;
   target_id: string;
   /** Days, `YYYY-MM-DD`, both included. */
   from: string;
@@ -19,13 +18,7 @@ export interface Filters {
 /** The query of the API: the period's days as instants, its end exclusive. */
 export function query(f: Filters) {
   const q: Record<string, string> = {};
-  for (const key of [
-    "org_id",
-    "user_id",
-    "action",
-    "target_type",
-    "target_id",
-  ] as const) {
+  for (const key of ["org_id", "user_id", "action", "target_id"] as const) {
     const v = f[key].trim();
     if (v !== "") {
       q[key] = v;
@@ -96,12 +89,11 @@ type AuditActor = components["schemas"]["AuditActor"];
 
 /**
  * Who acted in the log, by name: the users with records in it, within the organisation when one is
- * given (the audit_filters feature). Not recorded, unlike a read of the log.
+ * given. Not recorded, unlike a read of the log.
  */
-export function useAuditActors(orgId: string, enabled: boolean) {
+export function useAuditActors(orgId: string) {
   return useQuery({
     queryKey: ["platform", "audit-actors", orgId],
-    enabled,
     queryFn: async (): Promise<AuditActor[]> => {
       const { data } = await client.GET("/v1/platform/audit-actors", {
         params: { query: orgId === "" ? {} : { org_id: orgId } },
@@ -116,12 +108,11 @@ export function useAuditActors(orgId: string, enabled: boolean) {
 
 /**
  * The actions in the log: those with records in it, within the organisation when one is given,
- * each once (the audit_filters feature). Not recorded, unlike a read of the log.
+ * each once. Not recorded, unlike a read of the log.
  */
-export function useAuditActions(orgId: string, enabled: boolean) {
+export function useAuditActions(orgId: string) {
   return useQuery({
     queryKey: ["platform", "audit-actions", orgId],
-    enabled,
     queryFn: async (): Promise<string[]> => {
       const { data } = await client.GET("/v1/platform/audit-actions", {
         params: { query: orgId === "" ? {} : { org_id: orgId } },

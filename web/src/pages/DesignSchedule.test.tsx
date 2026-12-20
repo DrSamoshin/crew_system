@@ -645,3 +645,41 @@ test("without rates in the week the roles read plain and nothing is previewed", 
   ).toBe("Barista");
   expect(within(dialog).queryByText(/ h × /)).toBeNull();
 });
+
+test("with the schedule's details a card shows today's people on shift, or a point's opening date", async () => {
+  stub({
+    points: [
+      { ...centre, on_shift_today: 4 },
+      { ...station, on_shift_today: 1 },
+      {
+        id: "p3",
+        name: "Harbour",
+        timezone: "UTC",
+        hours: {},
+        on_shift_today: 0,
+        opens_on: "2027-01-05",
+      },
+    ],
+  });
+  renderAt("/orgs/o1/schedule");
+
+  const centreCard = await screen.findByRole("link", { name: /Centre/ });
+  within(centreCard).getByText("Today 08:00–20:00 · 4 people on shift");
+  within(screen.getByRole("link", { name: /Station/ })).getByText(
+    "Closed today · 1 person on shift",
+  );
+  within(screen.getByRole("link", { name: /Harbour/ })).getByText(
+    "Opens 5 Jan 2027 · no shifts yet",
+  );
+  // No timezone on the cards.
+  expect(screen.queryByText(/UTC/)).toBeNull();
+});
+
+test("without the schedule's details a card shows today's hours only", async () => {
+  stub({ points: [{ ...centre, on_shift_today: 4 }, station] });
+  renderAt("/orgs/o1/schedule", { scheduleDetails: false });
+
+  const centreCard = await screen.findByRole("link", { name: /Centre/ });
+  within(centreCard).getByText("Today 08:00–20:00");
+  expect(screen.queryByText(/people on shift/)).toBeNull();
+});

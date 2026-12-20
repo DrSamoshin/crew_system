@@ -18,9 +18,16 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { type Dictionary, en } from "../lib/dictionaries/en";
-import { ENGLISH } from "../lib/format";
+import { ENGLISH, formatDate } from "../lib/format";
 import { browserTimezone, todayIn, type Weekday, weekdays } from "../lib/hours";
-import { fill, useLocale, useT } from "../lib/language";
+import {
+  fill,
+  type Language,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { client } from "../lib/client";
@@ -119,13 +126,20 @@ const select =
 
 /**
  * `/orgs/{org_id}/schedule` from the mock-ups: the points where the person holds shifts as cards,
- * each with today's hours; with one point the schedule opens straight away. See
- * docs/web/schedule.md.
+ * each with today's hours; with one point the schedule opens straight away. With the schedule's
+ * details (`details`) a card also shows how many people are on shift today, and a point not yet
+ * open its opening date instead. See docs/web/schedule.md.
  */
-export function DesignChooseSchedule() {
+export function DesignChooseSchedule({
+  details = false,
+}: {
+  details?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const points = useSchedulePoints(orgId);
   const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
   const header = (
     <div className="mb-6 flex flex-col gap-0.5">
       <h1 className="text-h1 text-text-primary">{t.menu.schedule}</h1>
@@ -174,7 +188,9 @@ export function DesignChooseSchedule() {
               <span className="flex flex-col gap-1">
                 <span className="text-h3 text-text-primary">{p.name}</span>
                 <span className="text-small text-text-secondary">
-                  {todayHours(p, t)}
+                  {details
+                    ? cardLine(p, t, language, locale)
+                    : todayHours(p, t)}
                 </span>
               </span>
               <span className="text-text-muted">
@@ -189,6 +205,28 @@ export function DesignChooseSchedule() {
       </p>
     </section>
   );
+}
+
+/**
+ * A card's line with the schedule's details: today's hours and the people on shift today, or for
+ * a point not yet open its opening date — `Opens 5 Jan 2027 · no shifts yet`.
+ */
+function cardLine(
+  p: SchedulePoint,
+  t: Dictionary,
+  language: Language,
+  locale: string,
+): string {
+  // The server sends the opening date only for a point not yet open.
+  if (p.opens_on !== undefined) {
+    return fill(t.schedule.opensNoShifts, {
+      date: formatDate(new Date(`${p.opens_on}T00:00:00Z`), locale, "UTC"),
+    });
+  }
+  const hours = todayHours(p, t);
+  return p.on_shift_today === undefined
+    ? hours
+    : `${hours} · ${pluralText(language, p.on_shift_today, t.schedule.peopleOnShift)}`;
 }
 
 /** Today's hours on the point's own clock: `Today 07:30–19:00`, or closed. */

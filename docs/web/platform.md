@@ -60,7 +60,8 @@ The first administrator is granted by a command once — see [deployment](../dep
     drifts from `api/openapi.yaml` nor only the actions of the records shown
   - **The period is a range picker**: one field opening a calendar, read once when both ends are
     chosen, never per date typed; presets beside the calendar — Today, Last 7 days, Last 30 days,
-    This month — apply on one click
+    This month — apply on one click; a fifth, Any time, clears the period back to the whole log, as
+    "All organisations", "Anyone" and "All actions" clear the other filters
   - **Clicking a record's target or who acted** sets that filter: the history of one row or one person
     without copying an id
 - **A record opens** to its request and to its before and after as a difference of fields

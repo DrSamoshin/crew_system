@@ -5,6 +5,8 @@ import { useSignOut } from "../components/DesignFrame";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import type { Dictionary } from "../lib/dictionaries/en";
+import { fill, useT } from "../lib/language";
 import { useSession } from "../lib/queries";
 import { type Refusal, useAcceptOnce, useInvitation } from "./Invite";
 import {
@@ -21,60 +23,37 @@ type Failure = { title: string; body: string };
 
 // An invitation's failures, the texts of the "invitation errors texts" mock-up. The organisation's
 // name is not known once an invitation is not valid, so no text names it.
-const INVITATION_FAILURES: Record<Refusal | "missing", Failure> = {
-  missing: {
-    title: "This link doesn’t work",
-    body: "Check that you opened the whole link, or ask your manager for a new one.",
-  },
-  expired: {
-    title: "This invitation has expired",
-    body: "Invitations work for 7 days. Ask your manager to send you a new one.",
-  },
-  used: {
-    title: "This invitation has been used",
-    body: "Someone has already accepted it. If it was you, just sign in.",
-  },
-  revoked: {
-    title: "This invitation was withdrawn",
-    body: "Your manager cancelled it. Ask them to send you a new one.",
-  },
-  deactivated: {
-    title: "This organisation is not available",
-    body: "It can’t be joined at the moment. Ask your manager.",
-  },
-  linked: {
-    title: "Already linked to an account",
-    body: "This employee already has an account. If it’s yours, just sign in.",
-  },
-  other_employee: {
-    title: "This account is already in the organisation",
-    body: "You signed in with an account that belongs to another employee here. Sign in with another account or ask your manager.",
-  },
-};
+function invitationFailures(
+  t: Dictionary,
+): Record<Refusal | "missing", Failure> {
+  const i = t.invitation;
+  return {
+    missing: { title: i.missingTitle, body: i.missingBody },
+    expired: { title: i.expiredTitle, body: i.expiredBody },
+    used: { title: i.usedTitle, body: i.usedBody },
+    revoked: { title: i.revokedTitle, body: i.revokedBody },
+    deactivated: { title: i.deactivatedTitle, body: i.deactivatedBody },
+    linked: { title: i.linkedTitle, body: i.linkedBody },
+    other_employee: {
+      title: i.otherEmployeeTitle,
+      body: i.otherEmployeeBody,
+    },
+  };
+}
 
 // A registration invitation's failures, the texts of the "registration errors texts" mock-up: it
 // comes from the platform, so the texts send the person to the Crew team, not a manager.
-const REGISTRATION_FAILURES: Record<
-  Exclude<Status, "valid"> | "missing",
-  Failure
-> = {
-  missing: {
-    title: "This link doesn’t work",
-    body: "Check that you opened the whole link, or ask the Crew team for a new one.",
-  },
-  expired: {
-    title: "This invitation has expired",
-    body: "Invitations to create an organisation work for 14 days. Ask the Crew team for a new one.",
-  },
-  used: {
-    title: "This invitation has been used",
-    body: "An organisation has already been created with it. If it was you, just sign in.",
-  },
-  revoked: {
-    title: "This invitation was withdrawn",
-    body: "Ask the Crew team to send you a new one.",
-  },
-};
+function registrationFailures(
+  t: Dictionary,
+): Record<Exclude<Status, "valid"> | "missing", Failure> {
+  const r = t.registration;
+  return {
+    missing: { title: r.missingTitle, body: r.missingBody },
+    expired: { title: r.expiredTitle, body: r.expiredBody },
+    used: { title: r.usedTitle, body: r.usedBody },
+    revoked: { title: r.revokedTitle, body: r.revokedBody },
+  };
+}
 
 /** The one template of every failure: an icon, the title, the body and one button. */
 function FailurePage({
@@ -87,6 +66,7 @@ function FailurePage({
   // The button; Go to sign-in unless given.
   action?: { label: string; onClick: () => void };
 }) {
+  const t = useT();
   return (
     <Centered top={<PlainTopBar signedIn={signedIn} />}>
       <span
@@ -104,7 +84,7 @@ function FailurePage({
           to="/sign-in"
           className="inline-flex h-11 w-full items-center justify-center rounded-control border border-border-control bg-bg-canvas text-body-strong text-text-primary"
         >
-          Go to sign-in
+          {t.invitation.goToSignIn}
         </Link>
       ) : (
         <Button large className="w-full" onClick={action.onClick}>
@@ -117,13 +97,11 @@ function FailurePage({
 
 /** What could not be loaded, with Try again, on the page's card. */
 function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
   return (
     <Centered>
       <div className="w-full">
-        <ErrorPanel
-          title="The invitation could not be loaded"
-          onRetry={onRetry}
-        />
+        <ErrorPanel title={t.invitation.loadFailed} onRetry={onRetry} />
       </div>
     </Centered>
   );
@@ -174,6 +152,7 @@ function Linking({
   const accept = useAcceptOnce(code);
   // Signing out comes back to the invitation, to sign in with another account.
   const again = useSignOut(`/invite/${code}`);
+  const t = useT();
   if (accept.data?.kind === "linked") {
     return <Navigate to="/" replace />;
   }
@@ -181,12 +160,12 @@ function Linking({
     const status = accept.data.status;
     return (
       <FailurePage
-        failure={INVITATION_FAILURES[status]}
+        failure={invitationFailures(t)[status]}
         signedIn
         action={
           status === "other_employee"
             ? {
-                label: "Sign in with another account",
+                label: t.invitation.anotherAccount,
                 onClick: () => void again(),
               }
             : undefined
@@ -199,7 +178,7 @@ function Linking({
       <Centered>
         <div className="w-full">
           <ErrorPanel
-            title="Your account could not be linked"
+            title={t.invitation.linkFailed}
             onRetry={() => accept.mutate()}
           />
         </div>
@@ -216,10 +195,10 @@ function Linking({
           aria-hidden="true"
           className="h-8 w-8 animate-spin rounded-full border-3 border-bg-muted border-t-accent-default"
         />
-        <p className="text-h3 text-text-primary">Linking your account…</p>
+        <p className="text-h3 text-text-primary">{t.invitation.linking}</p>
         {organisation !== "" && (
           <p className="text-small text-text-muted">
-            {organisation} will open in a moment
+            {fill(t.invitation.opensSoon, { organisation })}
           </p>
         )}
       </div>
@@ -236,6 +215,7 @@ export function DesignInvite() {
   const { code = "" } = useParams();
   const session = useSession();
   const invitation = useInvitation(code);
+  const t = useT();
 
   if (invitation.isError || session.isError) {
     return (
@@ -253,7 +233,7 @@ export function DesignInvite() {
   if (invitation.data === null) {
     return (
       <FailurePage
-        failure={INVITATION_FAILURES.missing}
+        failure={invitationFailures(t).missing}
         signedIn={session.data}
       />
     );
@@ -263,7 +243,7 @@ export function DesignInvite() {
   if (status !== "valid") {
     return (
       <FailurePage
-        failure={INVITATION_FAILURES[status]}
+        failure={invitationFailures(t)[status]}
         signedIn={session.data}
       />
     );
@@ -271,8 +251,8 @@ export function DesignInvite() {
   if (!session.data) {
     return (
       <Invitation
-        title={`Join ${organisation}`}
-        text={`${organisation} invites you as ${employee}. Sign in to accept — your account will be linked to this employee.`}
+        title={fill(t.invitation.join, { organisation })}
+        text={fill(t.invitation.invites, { organisation, employee })}
         page={`/invite/${code}`}
       />
     );
@@ -284,6 +264,7 @@ export function DesignInvite() {
 function NameOrganisation({ code }: { code: string }) {
   const [name, setName] = useState("");
   const create = useCreateOrganisation(code);
+  const t = useT();
 
   const result = create.data;
   if (result?.kind === "created") {
@@ -292,7 +273,7 @@ function NameOrganisation({ code }: { code: string }) {
   }
   if (result?.kind === "failed") {
     return (
-      <FailurePage failure={REGISTRATION_FAILURES[result.status]} signedIn />
+      <FailurePage failure={registrationFailures(t)[result.status]} signedIn />
     );
   }
   return (
@@ -305,28 +286,25 @@ function NameOrganisation({ code }: { code: string }) {
         }}
       >
         <div className="flex flex-col gap-2">
-          <h1 className="text-h1 text-text-primary">Name your organisation</h1>
+          <h1 className="text-h1 text-text-primary">
+            {t.registration.nameTitle}
+          </h1>
           <p className="text-body text-text-secondary">
-            You will be its owner. Next you add your points, then roles and
-            employees.
+            {t.registration.nameText}
           </p>
         </div>
         <Input
-          label="Organisation name"
+          label={t.registration.nameLabel}
           maxLength={100}
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          hint="Up to 100 characters. Employees see this name."
-          error={
-            result?.kind === "name"
-              ? "Enter a name of up to 100 characters."
-              : undefined
-          }
+          hint={t.registration.nameHint}
+          error={result?.kind === "name" ? t.registration.nameError : undefined}
         />
         {create.isError && (
           <ErrorPanel
-            title="The organisation could not be created"
+            title={t.registration.createFailed}
             onRetry={() => create.mutate(name)}
           />
         )}
@@ -336,7 +314,7 @@ function NameOrganisation({ code }: { code: string }) {
           type="submit"
           disabled={create.isPending || name.trim() === ""}
         >
-          Create organisation
+          {t.registration.create}
         </Button>
       </form>
     </Centered>
@@ -352,6 +330,7 @@ export function DesignRegister() {
   const { code = "" } = useParams();
   const session = useSession();
   const invitation = useRegistration(code);
+  const t = useT();
 
   if (invitation.isError || session.isError) {
     return (
@@ -369,7 +348,7 @@ export function DesignRegister() {
   if (invitation.data === null) {
     return (
       <FailurePage
-        failure={REGISTRATION_FAILURES.missing}
+        failure={registrationFailures(t).missing}
         signedIn={session.data}
       />
     );
@@ -377,7 +356,7 @@ export function DesignRegister() {
   if (invitation.data !== "valid") {
     return (
       <FailurePage
-        failure={REGISTRATION_FAILURES[invitation.data]}
+        failure={registrationFailures(t)[invitation.data]}
         signedIn={session.data}
       />
     );
@@ -385,8 +364,8 @@ export function DesignRegister() {
   if (!session.data) {
     return (
       <Invitation
-        title="Create your organisation"
-        text="You are invited to run your coffee business in Crew. Sign in to start — you will be its owner."
+        title={t.registration.title}
+        text={t.registration.text}
         page={`/register/${code}`}
       />
     );

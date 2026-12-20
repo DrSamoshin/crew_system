@@ -11,7 +11,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { consentShown, LEGAL, type LegalDocument } from "../lib/legal";
 import { LanguageLinks } from "../components/LanguageSwitch";
-import { useLanguage } from "../lib/language";
+import { useLanguage, useT } from "../lib/language";
 import { Markdown } from "../lib/markdown";
 import {
   useMe,
@@ -46,6 +46,7 @@ export function Mark({ large = false }: { large?: boolean }) {
  */
 export function PlainTopBar({ signedIn = true }: { signedIn?: boolean }) {
   const leave = useSignOut();
+  const t = useT();
   return (
     <header className="flex h-top-bar shrink-0 items-center justify-between gap-4 border-b border-border-default bg-bg-canvas px-5">
       <Mark />
@@ -55,7 +56,7 @@ export function PlainTopBar({ signedIn = true }: { signedIn?: boolean }) {
           className="text-small text-text-secondary"
           onClick={() => void leave()}
         >
-          Sign out
+          {t.common.signOut}
         </button>
       )}
     </header>
@@ -88,12 +89,12 @@ function GoogleMark() {
 
 const providerButtons = {
   google: {
-    label: "Continue with Google",
+    label: "google" as const,
     mark: <GoogleMark />,
     className: "border-border-control bg-bg-canvas text-text-primary",
   },
   apple: {
-    label: "Continue with Apple",
+    label: "apple" as const,
     // Apple's own mark comes with its official asset; see the task's pull request.
     mark: null,
     className: "border-platform-brand bg-platform-brand text-bg-canvas",
@@ -103,11 +104,12 @@ const providerButtons = {
 /** A button for each provider that is on, coming back to `page` after signing in. */
 function ProviderButtons({ page }: { page: string }) {
   const providers = useSignInProviders();
+  const t = useT();
   const back = encodeURIComponent(returnTo(page));
   if (providers.isError) {
     return (
       <ErrorPanel
-        title="Sign-in could not be loaded"
+        title={t.signIn.providersFailed}
         onRetry={() => void providers.refetch()}
       />
     );
@@ -124,7 +126,7 @@ function ProviderButtons({ page }: { page: string }) {
           href={`/v1/auth/${provider}?return_to=${back}`}
         >
           {providerButtons[provider].mark}
-          {providerButtons[provider].label}
+          {t.signIn[providerButtons[provider].label]}
         </a>
       ))}
     </div>
@@ -166,14 +168,13 @@ export function Centered({
  */
 export function DesignSignIn() {
   const [params] = useSearchParams();
+  const t = useT();
   return (
-    <Centered below={<p>Got an invitation? Open the link you were sent.</p>}>
+    <Centered below={<p>{t.signIn.invited}</p>}>
       <Mark large />
       <div className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-h1 text-text-primary">Sign in to Crew</h1>
-        <p className="text-body text-text-secondary">
-          Shifts, payroll and your team in one place
-        </p>
+        <h1 className="text-h1 text-text-primary">{t.signIn.title}</h1>
+        <p className="text-body text-text-secondary">{t.signIn.subtitle}</p>
       </div>
       <SignInChoices page={params.get("return_to") ?? "/"} />
     </Centered>
@@ -186,6 +187,7 @@ export function DesignSignIn() {
  */
 export function SignInChoices({ page }: { page: string }) {
   const failure = useSignInFailure();
+  const t = useT();
   return (
     <div className="mt-4 flex w-full flex-col gap-6">
       {failure !== undefined && (
@@ -205,18 +207,18 @@ export function SignInChoices({ page }: { page: string }) {
       )}
       <ProviderButtons page={page} />
       <p className="text-center text-caption text-text-muted">
-        No password needed — use your Google or Apple account
+        {t.signIn.noPassword}
       </p>
       {consentShown() && (
         <p className="text-center text-caption text-text-muted">
-          By continuing, you agree to the
+          {t.signIn.consent}
           <br />
           <Link to="/terms" className="text-accent-text">
-            Terms of Service
+            {t.signIn.consentTerms}
           </Link>{" "}
-          and{" "}
+          {t.signIn.consentAnd}{" "}
           <Link to="/privacy" className="text-accent-text">
-            Privacy Policy
+            {t.signIn.consentPrivacy}
           </Link>
         </p>
       )}
@@ -226,7 +228,10 @@ export function SignInChoices({ page }: { page: string }) {
 
 /** `/terms` and `/privacy`: public, the document's Markdown as plain reading text. */
 export function LegalPage({ document }: { document: LegalDocument }) {
-  const { title, text } = LEGAL[document];
+  const { text } = LEGAL[document];
+  const t = useT();
+  // The page's frame is translated; the document is one English text in both languages.
+  const title = t.legal[document];
   return (
     <div className="min-h-svh bg-bg-canvas">
       <main className="mx-auto flex min-h-svh max-w-[720px] flex-col gap-8 px-5 py-12">
@@ -240,7 +245,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link to="/sign-in" className="text-small text-accent-text">
-            ‹ Back to sign-in
+            {t.legal.back}
           </Link>
           <LanguageLinks />
         </div>
@@ -257,6 +262,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
 export function DesignNoAccess({ meEmail = false }: { meEmail?: boolean }) {
   const leave = useSignOut();
   const email = useMe(meEmail).data?.email;
+  const t = useT();
   return (
     <Centered top={<PlainTopBar />}>
       <span
@@ -266,20 +272,19 @@ export function DesignNoAccess({ meEmail = false }: { meEmail?: boolean }) {
         ?
       </span>
       <div className="flex flex-col items-center gap-3 text-center">
-        <h1 className="text-h1 text-text-primary">No organisation yet</h1>
-        <p className="text-body text-text-secondary">
-          Your account has no access to any organisation. Ask your manager for
-          an invitation and open the link they send you.
-        </p>
+        <h1 className="text-h1 text-text-primary">{t.noAccess.title}</h1>
+        <p className="text-body text-text-secondary">{t.noAccess.text}</p>
       </div>
       {meEmail && email && (
         <div className="flex w-full flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-2.5">
-          <span className="text-caption text-text-muted">Signed in as</span>
+          <span className="text-caption text-text-muted">
+            {t.noAccess.signedInAs}
+          </span>
           <span className="text-body break-all text-text-primary">{email}</span>
         </div>
       )}
       <Button large className="w-full" onClick={() => void leave()}>
-        Sign in with another account
+        {t.noAccess.anotherAccount}
       </Button>
     </Centered>
   );
@@ -303,6 +308,7 @@ function OrganisationRow({
   platform: boolean;
 }) {
   const yours = org.employee;
+  const t = useT();
   return (
     <li>
       <Link
@@ -328,11 +334,7 @@ function OrganisationRow({
             {org.name}
           </span>
           <span className="truncate text-small text-text-muted">
-            {yours
-              ? org.roles.join(", ")
-              : platform
-                ? "You enter as the platform"
-                : ""}
+            {yours ? org.roles.join(", ") : platform ? t.orgs.asPlatform : ""}
           </span>
         </span>
         <span className="text-text-muted">
@@ -359,6 +361,7 @@ export function DesignOrgs() {
     ((platform ? found.data : undefined) ?? all.data)?.organisations ?? [];
   const yours = list.filter((o) => o.employee);
   const others = list.filter((o) => !o.employee);
+  const t = useT();
 
   return (
     <SignedIn>
@@ -366,13 +369,9 @@ export function DesignOrgs() {
         <PlainTopBar />
         <main className="mx-auto flex w-full max-w-[616px] flex-col gap-6 px-5 py-10 md:pt-16">
           <div className="flex flex-col gap-2">
-            <h1 className="text-h1 text-text-primary">
-              Choose an organisation
-            </h1>
+            <h1 className="text-h1 text-text-primary">{t.orgs.title}</h1>
             <p className="text-body text-text-secondary">
-              {platform
-                ? "Every organisation of the platform"
-                : "You can switch later from the top bar"}
+              {platform ? t.orgs.platform : t.orgs.switchLater}
             </p>
           </div>
           {platform && (
@@ -381,9 +380,9 @@ export function DesignOrgs() {
                 <Icon icon={Search} />
               </span>
               <input
-                aria-label="Search organisations"
+                aria-label={t.orgs.search}
                 className="h-11 w-full rounded-control border border-border-control bg-bg-canvas pr-3 pl-10 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none"
-                placeholder="Search by name"
+                placeholder={t.orgs.searchPlaceholder}
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -392,7 +391,7 @@ export function DesignOrgs() {
           )}
           {all.isError && (
             <ErrorPanel
-              title="Organisations could not be loaded"
+              title={t.orgs.loadFailed}
               onRetry={() => void all.refetch()}
             />
           )}
@@ -400,18 +399,15 @@ export function DesignOrgs() {
           {platform &&
             search !== "" &&
             found.data?.organisations.length === 0 && (
-              <EmptyState
-                title="No organisation found"
-                help="Try another name."
-              />
+              <EmptyState title={t.orgs.noneFound} help={t.orgs.tryAnother} />
             )}
           {platform ? (
             <>
               {yours.length > 0 && (
-                <Group label="Yours" list={yours} platform />
+                <Group label={t.orgs.yours} list={yours} platform />
               )}
               {others.length > 0 && (
-                <Group label="Other organisations" list={others} platform />
+                <Group label={t.orgs.others} list={others} platform />
               )}
             </>
           ) : (

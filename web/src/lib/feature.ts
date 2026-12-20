@@ -115,6 +115,7 @@ export const SCHEDULE_DETAILS = true;
 // audit_filters: the platform audit log's filters apply with no Apply button — a list or the period
 // on choosing, the target on Enter or on leaving it; the target is a row id matched exactly; who
 // acted is a searchable list of the users with records in the log within the chosen organisation,
-// read by an API read of its own; a record's target or who acted sets that filter. Story #460.
-// Declared false 2026-12-20 (#461).
-export const AUDIT_FILTERS = false;
+// read by an API read of its own, and the actions are a list read the same way (#477); a record's
+// target or who acted sets that filter. Story #460.
+// Declared false 2026-12-20 (#461); released 2026-12-20 (#464).
+export const AUDIT_FILTERS = true;

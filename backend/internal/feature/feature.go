@@ -126,9 +126,9 @@ const ScheduleDetails = true
 // AuditFilters is the audit_filters flag: the platform audit log's filters apply with no Apply
 // button — a list or the period on choosing, the target on Enter or on leaving it; the target is a
 // row id matched exactly; who acted is a searchable list of the users with records in the log within
-// the chosen organisation, read by an API read of its own; a record's target or who acted sets that
-// filter. Story #460. Declared false 2026-12-20 (#461).
-const AuditFilters = false
+// the chosen organisation, read by an API read of its own, and the actions are a list read the same
+// way (#477); a record's target or who acted sets that filter. Story #460. Declared false 2026-12-20 (#461); released 2026-12-20 (#464).
+const AuditFilters = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

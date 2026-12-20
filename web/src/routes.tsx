@@ -153,7 +153,9 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "roles",
-                  element: <DesignRoles />,
+                  element: (
+                    <DesignRoles shiftsEveryPay={flags.shiftsEveryPay} />
+                  ),
                 },
               ]
             : []),

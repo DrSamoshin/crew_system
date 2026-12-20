@@ -323,7 +323,7 @@ test("a salary needs its weekdays and hours", async () => {
     { pay: true },
   );
   const post = stubSend("POST");
-  renderAt("/orgs/o1/staff/e2");
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: false });
 
   fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
@@ -386,7 +386,7 @@ test("changing from a date sends only what changed", async () => {
     { pay: true },
   );
   const post = stubSend("POST");
-  renderAt("/orgs/o1/staff/e2");
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: false });
 
   const current = await screen.findByRole("listitem", {
     name: "Barista from 2026-04-01",
@@ -777,4 +777,150 @@ test("a refusal is shown in the dialog", async () => {
     ),
   ).toBeTruthy();
   expect(router.state.location.pathname).toBe("/orgs/o1/staff/e5");
+});
+
+const payrollEditor = [
+  "org.staff.view",
+  "org.staff.edit",
+  "org.payroll.view",
+  "org.payroll.edit",
+];
+
+test("with shifts_every_pay giving a role offers four forms of pay and no weekdays for a salary", async () => {
+  stub(payrollEditor, { pay: true });
+  const post = stubSend("POST");
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
+  const dialog = screen.getByRole("dialog", { name: "Give a role" });
+  const pay = within(dialog).getByRole("radiogroup", { name: "Pay" });
+  expect(
+    within(pay)
+      .getAllByRole("radio")
+      .map((r) => r.textContent),
+  ).toEqual(["Salary", "Hourly rate", "Rate per shift", "No pay"]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Centre" }));
+  fireEvent.click(within(pay).getByRole("radio", { name: "Salary" }));
+  fireEvent.change(within(dialog).getByLabelText("Salary"), {
+    target: { value: "1500" },
+  });
+  expect(within(dialog).queryByRole("switch", { name: "Mon" })).toBeNull();
+  within(dialog).getByText(/Its days are its shifts in the schedule/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Give role" }));
+
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const [, init] = post.mock.calls[0] as unknown as [
+    string,
+    { body: Record<string, unknown> },
+  ];
+  expect(init.body.pay).toEqual({ salary: "1500" });
+  expect(init.body).not.toHaveProperty("schedule");
+});
+
+test("with shifts_every_pay a role is given at a rate per shift", async () => {
+  stub(payrollEditor, { pay: true });
+  const post = stubSend("POST");
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
+  const dialog = screen.getByRole("dialog", { name: "Give a role" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Centre" }));
+  fireEvent.click(
+    within(dialog).getByRole("radio", { name: "Rate per shift" }),
+  );
+  fireEvent.change(within(dialog).getByLabelText("Rate per shift"), {
+    target: { value: "45" },
+  });
+  within(dialog).getByText("per shift");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Give role" }));
+
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const [, init] = post.mock.calls[0] as unknown as [
+    string,
+    { body: Record<string, unknown> },
+  ];
+  expect(init.body.pay).toEqual({ shift_rate: "45" });
+});
+
+test("with shifts_every_pay changing from a date changes pay with no schedule", async () => {
+  stub(payrollEditor, { pay: true });
+  const post = stubSend("POST");
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
+
+  const current = await screen.findByRole("listitem", {
+    name: "Barista from 2026-04-01",
+  });
+  fireEvent.click(within(current).getByText("Change from a date"));
+  const dialog = screen.getByRole("dialog", { name: "Change from a date" });
+  fireEvent.change(within(dialog).getByLabelText("From"), {
+    target: { value: "2027-02-01" },
+  });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Salary" }));
+  fireEvent.change(within(dialog).getByLabelText("Salary"), {
+    target: { value: "1500" },
+  });
+  expect(within(dialog).queryByRole("switch", { name: "Mon" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff/{employee_id}/roles/{employee_role_id}/changes",
+      {
+        params: {
+          path: { org_id: "o1", employee_id: "e2", employee_role_id: "er2" },
+        },
+        body: { from: "2027-02-01", pay: { salary: "1500" } },
+      },
+    ),
+  );
+});
+
+test("the card shows a role paid per shift with its rate", async () => {
+  const base = anna(true);
+  const card = {
+    ...base,
+    roles: [base.roles[0], { ...base.roles[1], pay: { shift_rate: "45.00" } }],
+  };
+  stub(payrollEditor, { pay: true, card });
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
+
+  const current = await screen.findByRole("listitem", {
+    name: "Barista from 2026-04-01",
+  });
+  within(current).getByText(/45\.00 per shift/);
+});
+
+test("with shifts_every_pay a role's default rate per shift is filled in", async () => {
+  const base = anna(true);
+  stub(payrollEditor, {
+    pay: true,
+    card: {
+      givable_roles: [
+        { ...base.givable_roles[0], default_pay: { shift_rate: "45.00" } },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
+  const dialog = screen.getByRole("dialog", { name: "Give a role" });
+  expect(
+    within(dialog)
+      .getByRole("radio", { name: "Rate per shift" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(
+    (within(dialog).getByLabelText("Rate per shift") as HTMLInputElement).value,
+  ).toBe("45.00");
+});
+
+test("without shifts_every_pay giving a role offers no rate per shift", async () => {
+  stub(payrollEditor, { pay: true });
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: false });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
+  const dialog = screen.getByRole("dialog", { name: "Give a role" });
+  expect(
+    within(dialog).queryByRole("radio", { name: "Rate per shift" }),
+  ).toBeNull();
 });

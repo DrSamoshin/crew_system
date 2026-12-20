@@ -347,3 +347,37 @@ test("the platform is shown only to a platform role", async () => {
     await screen.findByText(/for the platform's administrators/),
   ).toBeTruthy();
 });
+
+test("in Russian the platform's texts and dates follow the language; Administrator keeps its name", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(true);
+  renderAt("/platform", { platformAdmin: true, languages: true });
+
+  await screen.findByRole("heading", { name: "Организации" });
+  const table = await screen.findByRole("table");
+  within(table).getByText("Создана 1 дек. 2026");
+  within(table).getByText("Работает");
+  within(table).getByText("Деактивирована");
+  const nav = screen.getAllByRole("navigation", { name: "Платформа" })[0];
+  within(nav as HTMLElement).getByRole("link", { name: "Журнал действий" });
+  within(nav as HTMLElement).getByRole("link", { name: "Приглашения" });
+  window.localStorage.clear();
+});
+
+test("in Russian deactivating counts the employees in the language's plural", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(true);
+  renderAt("/platform", { languages: true });
+
+  const table = await screen.findByRole("table");
+  const row = within(table)
+    .getByText("Coffee on Mira")
+    .closest("tr") as HTMLElement;
+  fireEvent.click(
+    within(row).getByRole("button", { name: "Ещё для Coffee on Mira" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Деактивировать…" }));
+  const dialog = await screen.findByRole("dialog");
+  within(dialog).getByText(/^Её 12 сотрудников сразу теряют доступ;/);
+  window.localStorage.clear();
+});

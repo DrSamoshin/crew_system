@@ -18,6 +18,7 @@ import {
   useSession,
 } from "../lib/queries";
 import { menu, type MenuSection, sectionOf } from "../lib/sections";
+import { useT } from "../lib/language";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
 import { LanguageList, LanguageSegmented } from "./LanguageSwitch";
@@ -368,6 +369,7 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
   const section = list.find((s) => s.key === activeKey);
   const asPlatform =
     access.data !== undefined && access.data.employee_id === undefined;
+  const t = useT();
 
   return (
     <SignedIn>
@@ -416,8 +418,7 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
             role="status"
             className="border-b border-status-warning-border bg-status-warning-surface px-5 py-2 text-small text-status-absence-text"
           >
-            You are acting as the platform in this organisation. Your actions
-            are recorded.
+            {t.platform.actingAsPlatform}
           </p>
         )}
         <div className="flex flex-1">

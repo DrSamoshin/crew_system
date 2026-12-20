@@ -35,10 +35,12 @@ type WeekDay struct {
 	Total *decimal.Decimal
 }
 
-// WeekRole is a role an employee may work under at the point.
+// WeekRole is a role an employee may work under at the point, with the employee's hourly rate of it
+// in force — the latest of the week when it changes during it — when rates are shown.
 type WeekRole struct {
-	ID   pgtype.UUID
-	Name string
+	ID         pgtype.UUID
+	Name       string
+	HourlyRate *decimal.Decimal
 }
 
 // WeekEmployee is a row of the grid.
@@ -57,12 +59,23 @@ type WeekAssignment struct {
 	Cost     *decimal.Decimal
 }
 
-// WeekAbsence is an absence of an employee in the grid that meets the week: its days only, the
-// first and the last inclusive, with no kind and no amount. It fills the employee's cells.
+// WeekAbsence is an absence of an employee in the grid that meets the week: its days, the first and
+// the last inclusive, with no amount, and its kind only when the reader may see absences (empty
+// otherwise). It fills the employee's cells.
 type WeekAbsence struct {
 	EmployeeID pgtype.UUID
 	StartsOn   time.Time
 	EndsOn     time.Time
+	Kind       string
+}
+
+// WeekEvent is an event an employee of the grid takes part in that meets the week: its name and
+// time only.
+type WeekEvent struct {
+	EmployeeID pgtype.UUID
+	Name       string
+	StartsAt   time.Time
+	EndsAt     time.Time
 }
 
 // Week is what a point's schedule grid shows for one week: the point's name and timezone, on whose
@@ -74,6 +87,8 @@ type Week struct {
 	Employees   []WeekEmployee
 	Assignments []WeekAssignment
 	Absences    []WeekAbsence
+	// Events are read only with the schedule's details; nil without them.
+	Events []WeekEvent
 }
 
 // Cost is the time worked at the rate, rounded half-up to cents; no rate pays nothing.
@@ -95,8 +110,13 @@ func Cost(worked time.Duration, rate string) (decimal.Decimal, error) {
 // on a day of the week — every assignment with what happened, and the days of those employees'
 // absences that meet the week, which fill their cells. It needs point.shifts.view at the point;
 // costs and the day's totals only with payroll.view there.
+//
+// With details (the schedule_details feature) the week also carries each row employee's events
+// that meet it on the point's clock, each absence's kind for a reader with org.absences.view, and
+// each role's hourly rate in force for a reader with payroll.view at the point.
 // See docs/web/schedule.md#a-week-as-a-grid.
-func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, monday time.Time) (Week, error) {
+func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, monday time.Time,
+	details bool) (Week, error) {
 	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
 	if _, err := s.Can(access.PointShiftsView, at); err != nil {
 		return Week{}, err
@@ -107,6 +127,9 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 	_, orgPay := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
 	_, pointPay := s.Can(access.PointPayrollView, at)
 	amounts := orgPay == nil || pointPay == nil
+	_, absencesView := s.Can(access.OrgAbsencesView, access.OrgResource{ID: s.OrgID})
+	kinds := details && absencesView == nil
+	rates := details && amounts
 
 	q := db.New(conn)
 	p, err := q.PointForShift(ctx, db.PointForShiftParams{OrgID: s.OrgID, ID: pointID})
@@ -166,7 +189,15 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 			week.Employees = append(week.Employees, WeekEmployee{ID: p.ID, Name: p.DisplayName})
 			n++
 		}
-		week.Employees[n-1].Roles = append(week.Employees[n-1].Roles, WeekRole{ID: p.RoleID, Name: p.RoleName})
+		role := WeekRole{ID: p.RoleID, Name: p.RoleName}
+		if rates {
+			r, err := decimal.NewFromString(p.HourlyRate)
+			if err != nil {
+				return Week{}, fmt.Errorf("shifts: the rate %q: %w", p.HourlyRate, err)
+			}
+			role.HourlyRate = &r
+		}
+		week.Employees[n-1].Roles = append(week.Employees[n-1].Roles, role)
 	}
 
 	off, err := q.WeekAbsences(ctx, db.WeekAbsencesParams{OrgID: s.OrgID, First: first, Last: last})
@@ -179,8 +210,32 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 	}
 	for _, r := range off {
 		if shown[r.EmployeeID] {
-			week.Absences = append(week.Absences, WeekAbsence{EmployeeID: r.EmployeeID, StartsOn: r.StartsOn.Time,
-				EndsOn: r.EndsOn.Time})
+			a := WeekAbsence{EmployeeID: r.EmployeeID, StartsOn: r.StartsOn.Time, EndsOn: r.EndsOn.Time}
+			if kinds {
+				a.Kind = r.Kind
+			}
+			week.Absences = append(week.Absences, a)
+		}
+	}
+
+	if details {
+		loc, err := time.LoadLocation(p.Timezone)
+		if err != nil {
+			return Week{}, fmt.Errorf("shifts: the point's timezone: %w", err)
+		}
+		since := time.Date(monday.Year(), monday.Month(), monday.Day(), 0, 0, 0, 0, loc)
+		until := time.Date(monday.Year(), monday.Month(), monday.Day()+7, 0, 0, 0, 0, loc)
+		evs, err := q.WeekEvents(ctx, db.WeekEventsParams{OrgID: s.OrgID, Since: pgtype.Timestamptz{Time: since, Valid: true},
+			Until: pgtype.Timestamptz{Time: until, Valid: true}})
+		if err != nil {
+			return Week{}, fmt.Errorf("shifts: read the events: %w", err)
+		}
+		week.Events = []WeekEvent{}
+		for _, e := range evs {
+			if shown[e.EmployeeID] {
+				week.Events = append(week.Events, WeekEvent{EmployeeID: e.EmployeeID, Name: e.Name,
+					StartsAt: e.StartsAt.Time, EndsAt: e.EndsAt.Time})
+			}
 		}
 	}
 

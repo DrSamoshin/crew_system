@@ -139,8 +139,10 @@ ORDER BY s.date, a.planned_from, a.id;
 
 -- name: WeekEmployees :many
 -- The organisation's employees holding, on a day of [@first, @last], a role with an hourly rate at
--- @point_id: a point role listing it, or an org role. One row per employee and role.
-SELECT DISTINCT e.id, e.display_name, r.id AS role_id, r.name AS role_name
+-- @point_id: a point role listing it, or an org role. One row per employee and role, with the
+-- hourly rate of the latest of those rows as text.
+SELECT e.id, e.display_name, r.id AS role_id, r.name AS role_name,
+       (array_agg(er.hourly_rate::text ORDER BY er.starts_on DESC))[1]::text AS hourly_rate
 FROM employees e
 JOIN employee_roles er ON er.employee_id = e.id
 JOIN roles r ON r.id = er.role_id
@@ -149,6 +151,7 @@ WHERE e.org_id = @org_id AND er.hourly_rate IS NOT NULL
   AND (r.level = 'org' OR EXISTS (
     SELECT 1 FROM employee_role_points erp WHERE erp.employee_role_id = er.id AND erp.point_id = @point_id
   ))
+GROUP BY e.id, e.display_name, r.id, r.name
 ORDER BY e.display_name, e.id, r.name, r.id;
 
 -- name: AssignmentsInTheWay :many
@@ -176,10 +179,19 @@ WHERE employee_id = @employee_id AND starts_on <= @day AND ends_on >= @day
 LIMIT 1;
 
 -- name: WeekAbsences :many
--- The absences of the organisation's employees that meet [@first, @last]: dates only, no kind and no
--- amount.
-SELECT a.employee_id, a.starts_on, a.ends_on
+-- The absences of the organisation's employees that meet [@first, @last]: dates and kind, no
+-- amount. The kind is shown only to a reader with org.absences.view.
+SELECT a.employee_id, a.starts_on, a.ends_on, a.kind
 FROM absences a
 JOIN employees e ON e.id = a.employee_id
 WHERE e.org_id = @org_id AND a.starts_on <= @last AND a.ends_on >= @first
 ORDER BY a.employee_id, a.starts_on;
+
+-- name: WeekEvents :many
+-- The events of the organisation that meet [@since, @until), one row per participant: name and time
+-- only.
+SELECT p.employee_id, ev.name, ev.starts_at, ev.ends_at
+FROM events ev
+JOIN event_participants p ON p.event_id = ev.id
+WHERE ev.org_id = @org_id AND ev.starts_at < @until AND ev.ends_at > @since
+ORDER BY ev.starts_at, ev.id, p.employee_id;

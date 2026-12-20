@@ -53,8 +53,7 @@ func (s *Server) AcceptEmployeeInvitation(w http.ResponseWriter, r *http.Request
 	var refused staff.RefusedError
 	switch {
 	case errors.As(err, &refused):
-		refuseInvitation(w, r, refused.Status,
-			api.InvitationRefusal{Status: api.InvitationRefusalStatus(refused.Status)})
+		refuseInvitation(w, r, refused.Status)
 	case err != nil:
 		failed(w, r, err)
 	default:

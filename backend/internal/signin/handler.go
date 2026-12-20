@@ -58,14 +58,13 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request, provider, return
 	}
 	page, ok := ReturnTo(returnTo)
 	if !ok {
-		apierror.Refuse(w, r, http.StatusBadRequest, api.ErrorCodeReturnToNotAllowed, nil,
-			"this page cannot be returned to after signing in")
+		apierror.Refuse(w, http.StatusBadRequest, api.ErrorCodeReturnToNotAllowed, nil)
 		return true
 	}
 	state, err := h.states.New(provider, page, h.now())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "sign-in: new state", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "signing in failed")
+		apierror.Write(w, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong)
 		return true
 	}
 	http.Redirect(w, r, p.AuthURL(state, h.states.Verifier(state), h.states.Nonce(state)),
@@ -88,21 +87,18 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	if err != nil {
 		// page is the one the sign-in started from when the state is only too old, and empty when
 		// the state cannot be trusted.
-		failed(w, r, page, http.StatusBadRequest, api.ErrorCodeSignInExpired,
-			"the sign-in has expired or is not valid: sign in again")
+		failed(w, r, page, api.ErrorCodeSignInExpired)
 		return true
 	}
 	if code == "" {
 		// The person cancelled at the provider, which returns no code: nothing to ask it.
-		failed(w, r, page, http.StatusBadRequest, api.ErrorCodeSignInNotConfirmed,
-			"the provider did not confirm the sign-in: sign in again")
+		failed(w, r, page, api.ErrorCodeSignInNotConfirmed)
 		return true
 	}
 	id, err := p.Identify(ctx, code, h.states.Verifier(state), h.states.Nonce(state))
 	if err != nil {
 		slog.WarnContext(ctx, "sign-in: identify", "provider", provider, "error", err)
-		failed(w, r, page, http.StatusBadRequest, api.ErrorCodeSignInNotConfirmed,
-			"the provider did not confirm the sign-in: sign in again")
+		failed(w, r, page, api.ErrorCodeSignInNotConfirmed)
 		return true
 	}
 	if provider == Apple && id.Name == "" {
@@ -112,7 +108,7 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 	session, err := SignIn(ctx, h.conn, action, "", provider, id, h.refreshTTL, h.now())
 	if err != nil {
 		slog.ErrorContext(ctx, "sign-in: record", "provider", provider, "error", err)
-		failed(w, r, page, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong, "signing in failed")
+		failed(w, r, page, api.ErrorCodeSomethingWentWrong)
 		return true
 	}
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, h.now())
@@ -121,24 +117,14 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 }
 
 // failed answers a callback that did not sign the person in. The callback is a browser navigation,
-// so with codes (the languages feature) it redirects with the code to the page the sign-in started
-// from — an invitation or registration page — or to /sign-in, where the page writes the sentence.
-// Without codes it answers as before: status with the text, or for status 500 the generic error.
-// See docs/operations/access/authentication.md#the-sign-in-flow.
-func failed(w http.ResponseWriter, r *http.Request, page string, status int, code api.ErrorCode,
-	text string) {
-	if apierror.On(r.Context()) {
-		if page == "" || page == "/" {
-			page = "/sign-in"
-		}
-		http.Redirect(w, r, page+"?error="+url.QueryEscape(string(code)), http.StatusFound)
-		return
+// so it redirects with the code to the page the sign-in started from — an invitation or
+// registration page — or to /sign-in, where the page writes the sentence. See
+// docs/operations/access/authentication.md#the-sign-in-flow.
+func failed(w http.ResponseWriter, r *http.Request, page string, code api.ErrorCode) {
+	if page == "" || page == "/" {
+		page = "/sign-in"
 	}
-	if status == http.StatusInternalServerError {
-		apierror.Write(w, r, status, code, text)
-		return
-	}
-	writeError(w, status, text)
+	http.Redirect(w, r, page+"?error="+url.QueryEscape(string(code)), http.StatusFound)
 }
 
 // Refresh issues an access token from the refresh cookie and rotates the cookie: the only place
@@ -153,21 +139,18 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	session, err := Refresh(ctx, h.conn, old, h.refreshTTL, now)
 	if errors.Is(err, ErrNoSession) {
 		ClearRefreshCookie(w)
-		apierror.Write(w, r, http.StatusUnauthorized, api.ErrorCodeSignInAgain,
-			"the session has ended: sign in again")
+		apierror.Write(w, http.StatusUnauthorized, api.ErrorCodeSignInAgain)
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "refresh", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong,
-			"refreshing the session failed")
+		apierror.Write(w, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong)
 		return
 	}
 	access, err := h.tokens.Issue(uuidString(session.UserID), now)
 	if err != nil {
 		slog.ErrorContext(ctx, "refresh: issue the access token", "error", err)
-		apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong,
-			"refreshing the session failed")
+		apierror.Write(w, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong)
 		return
 	}
 	SetRefreshCookie(w, session.RefreshToken, session.ExpiresAt, now)
@@ -190,8 +173,7 @@ func (h *Handler) SignOut(w http.ResponseWriter, r *http.Request, action string)
 		err := SignOut(ctx, h.conn, action, c.Value, h.now())
 		if err != nil && !errors.Is(err, ErrNoSession) {
 			slog.ErrorContext(ctx, "sign out", "error", err)
-			apierror.Write(w, r, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong,
-				"signing out failed")
+			apierror.Write(w, http.StatusInternalServerError, api.ErrorCodeSomethingWentWrong)
 			return
 		}
 	}
@@ -222,11 +204,4 @@ func SetRefreshCookie(w http.ResponseWriter, token string, expires, now time.Tim
 		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
-}
-
-// writeError answers a failed callback without codes, as before: the ErrorText schema with the text.
-func writeError(w http.ResponseWriter, status int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
 }

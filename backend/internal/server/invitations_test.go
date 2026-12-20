@@ -100,9 +100,9 @@ func TestInvitationsOverHTTP(t *testing.T) {
 		t.Fatalf("accept: %d %+v %v", rec.Code, accepted, err)
 	}
 	rec = do(http.MethodPost, "/v1/invitations/"+inv.Code+"/accept", anna)
-	var refusal api.InvitationRefusal
+	var refusal api.Error
 	if err := json.NewDecoder(rec.Body).Decode(&refusal); err != nil || rec.Code != http.StatusConflict ||
-		refusal.Status != api.InvitationRefusalStatusUsed {
+		refusal.Code != api.ErrorCodeInvitationUsed {
 		t.Errorf("accept twice: %d %+v %v", rec.Code, refusal, err)
 	}
 	if rec := do(http.MethodPost, base+"/invitations", admin); rec.Code != http.StatusConflict {

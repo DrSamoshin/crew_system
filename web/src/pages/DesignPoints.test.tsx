@@ -336,9 +336,9 @@ test("a point closed meanwhile says so, not that shifts are in the way", async (
   expect(within(dialog).queryByText(/shifts? (is|are) on or after/)).toBeNull();
 });
 
-test("a refused closing answered with text shows the server's words in the red block", async () => {
+test("a refused closing with another code shows its sentence in the red block", async () => {
   stub(edit);
-  stubPost(409, { error: "shifts lie on or after the closing date" });
+  stubPost(409, { code: "day_in_past" });
   renderAt("/orgs/o1/points/p1");
 
   fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
@@ -346,7 +346,7 @@ test("a refused closing answered with text shows the server's words in the red b
   fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
 
   const block = await within(dialog).findByRole("alert");
-  within(block).getByText("shifts lie on or after the closing date");
+  within(block).getByText("Choose today or a later day.");
   expect(
     (
       within(dialog).getByRole("button", {

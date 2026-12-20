@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
-	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 	"github.com/DrSamoshin/crew_system/backend/internal/inway"
@@ -97,13 +96,10 @@ func TestEveryReasonHasACode(t *testing.T) {
 	}
 }
 
-// answered answers err through failed, with or without codes.
-func answered(t *testing.T, codes bool, err error) (*httptest.ResponseRecorder, map[string]any) {
+// answered answers err through failed.
+func answered(t *testing.T, err error) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { failed(w, r, err) })
-	if codes {
-		h = apierror.Codes(h)
-	}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { failed(w, r, err) })
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", nil))
 	var body map[string]any
@@ -113,9 +109,9 @@ func answered(t *testing.T, codes bool, err error) (*httptest.ResponseRecorder, 
 	return rec, body
 }
 
-func TestWithLanguagesARefusalAnswersItsCode(t *testing.T) {
+func TestARefusalAnswersItsCode(t *testing.T) {
 	for _, f := range refusals {
-		rec, body := answered(t, true, f.err)
+		rec, body := answered(t, f.err)
 		if rec.Code != f.status || body["code"] != string(f.code) {
 			t.Errorf("%v: %d %v, want %d %s", f.err, rec.Code, body, f.status, f.code)
 		}
@@ -126,22 +122,9 @@ func TestWithLanguagesARefusalAnswersItsCode(t *testing.T) {
 			t.Errorf("%v: params %v the code does not need", f.err, body["params"])
 		}
 	}
-	if _, body := answered(t, true, platform.ErrAuditLimit); body["params"] == nil ||
+	if _, body := answered(t, platform.ErrAuditLimit); body["params"] == nil ||
 		body["params"].(map[string]any)["max"] != float64(platform.MaxAuditLimit) {
 		t.Errorf("audit_limit: %v, want the max as a parameter", body)
-	}
-}
-
-func TestWithoutLanguagesARefusalAnswersItsTextAsBefore(t *testing.T) {
-	for _, f := range refusals {
-		rec, body := answered(t, false, f.err)
-		want := f.text
-		if want == "" {
-			want = f.err.Error()
-		}
-		if rec.Code != f.status || len(body) != 1 || body["error"] != want {
-			t.Errorf("%v: %d %v, want %d with %q", f.err, rec.Code, body, f.status, want)
-		}
 	}
 }
 
@@ -153,7 +136,7 @@ func TestARefusalNamesWhatIsInTheWay(t *testing.T) {
 		PointName: "P1", Timezone: "UTC",
 		Date:        pgtype.Date{Time: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Valid: true},
 		PlannedFrom: at(8), PlannedTo: at(12)}})
-	rec, body := answered(t, true, err)
+	rec, body := answered(t, err)
 	params, _ := body["params"].(map[string]any)
 	list, _ := params["shifts"].([]any)
 	if rec.Code != http.StatusConflict || body["code"] != "shifts_in_the_way" || len(list) != 1 {
@@ -165,7 +148,7 @@ func TestARefusalNamesWhatIsInTheWay(t *testing.T) {
 	}
 
 	day := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
-	_, body = answered(t, true, inway.Absence(shifts.ErrAbsence, day, day.AddDate(0, 0, 2)))
+	_, body = answered(t, inway.Absence(shifts.ErrAbsence, day, day.AddDate(0, 0, 2)))
 	params, _ = body["params"].(map[string]any)
 	absences, _ := params["absences"].([]any)
 	if body["code"] != "employee_absent" || len(absences) != 1 ||
@@ -175,9 +158,8 @@ func TestARefusalNamesWhatIsInTheWay(t *testing.T) {
 }
 
 func TestEveryInvitationRefusalHasACode(t *testing.T) {
-	statuses := []string{string(api.InvitationRefusalStatusUsed), string(api.InvitationRefusalStatusExpired),
-		string(api.InvitationRefusalStatusRevoked), string(api.InvitationRefusalStatusDeactivated),
-		string(api.InvitationRefusalStatusLinked), string(api.InvitationRefusalStatusOtherEmployee),
+	// An employee's invitation and a registration invitation are refused for these statuses.
+	statuses := []string{"used", "expired", "revoked", "deactivated", "linked", "other_employee",
 		string(api.InvitationStatusStatusUsed), string(api.InvitationStatusStatusExpired),
 		string(api.InvitationStatusStatusRevoked)}
 	for _, status := range statuses {
@@ -187,9 +169,9 @@ func TestEveryInvitationRefusalHasACode(t *testing.T) {
 			continue
 		}
 		rec := httptest.NewRecorder()
-		apierror.Codes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			refuseInvitation(w, r, status, api.InvitationRefusal{Status: api.InvitationRefusalStatus(status)})
-		})).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", nil))
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			refuseInvitation(w, r, status)
+		}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", nil))
 		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusConflict ||
 			got != `{"code":"`+string(code)+`"}` {
 			t.Errorf("%s: %d %s", status, rec.Code, got)
@@ -198,27 +180,15 @@ func TestEveryInvitationRefusalHasACode(t *testing.T) {
 }
 
 func TestTheRefusalsAHandlerFindsItselfAnswerTheirCodes(t *testing.T) {
-	for _, tc := range []struct {
-		code api.ErrorCode
-		text string
-	}{
-		{api.ErrorCodeOpeningDateMissing, "a point needs its opening date"},
-		{api.ErrorCodeHoursStartMissing, "the hours need the day they start on"},
-		{api.ErrorCodeClosingDateMissing, "a point is closed from a day"},
-	} {
-		for _, codes := range []bool{true, false} {
-			var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				refuseText(w, r, http.StatusBadRequest, tc.code, tc.text)
-			})
-			want := `{"error":"` + tc.text + `"}`
-			if codes {
-				h, want = apierror.Codes(h), `{"code":"`+string(tc.code)+`"}`
-			}
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", nil))
-			if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != want {
-				t.Errorf("%s, codes %v: %d %s, want 400 %s", tc.code, codes, rec.Code, got, want)
-			}
+	for _, code := range []api.ErrorCode{api.ErrorCodeOpeningDateMissing, api.ErrorCodeHoursStartMissing,
+		api.ErrorCodeClosingDateMissing} {
+		rec := httptest.NewRecorder()
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			refuseCode(w, http.StatusBadRequest, code)
+		}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/x", nil))
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest ||
+			got != `{"code":"`+string(code)+`"}` {
+			t.Errorf("%s: %d %s", code, rec.Code, got)
 		}
 	}
 }

@@ -46,7 +46,7 @@ func (s *Server) AssignShift(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	var body api.NewShiftAssignment
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	req := shifts.Request{EmployeeID: pgtype.UUID{Bytes: body.EmployeeId, Valid: true}}
@@ -97,7 +97,7 @@ func (s *Server) RecordShiftAssignment(w http.ResponseWriter, r *http.Request, o
 	}
 	var body api.ShiftRecord
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	flag := func(b *bool) bool { return b != nil && *b }

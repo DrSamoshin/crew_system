@@ -12,10 +12,10 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
 )
 
-// languagesServer is a server with the languages feature on, sign-in faked, the organisation
+// codesServer is a server with sign-in faked, the organisation
 // endpoints on without a database (nothing below reaches it) and GET /v1/me on.
 // It also returns an access token for a user that expired yesterday.
-func languagesServer(t *testing.T) (http.Handler, string) {
+func codesServer(t *testing.T) (http.Handler, string) {
 	t.Helper()
 	signer, err := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
 	if err != nil {
@@ -25,8 +25,7 @@ func languagesServer(t *testing.T) (http.Handler, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(pinger{}, "abc").WithSignIn(&fakeSignIn{}).WithOrgs(&Orgs{Tokens: signer}).WithMe().
-		WithLanguages()
+	s := New(pinger{}, "abc").WithSignIn(&fakeSignIn{}).WithOrgs(&Orgs{Tokens: signer}).WithMe()
 	return Handler(s, web), expired
 }
 
@@ -43,8 +42,8 @@ func errorBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return body
 }
 
-func TestLanguagesAnswersGenericCodes(t *testing.T) {
-	h, expired := languagesServer(t)
+func TestErrorsAnswerGenericCodes(t *testing.T) {
+	h, expired := codesServer(t)
 	withExpired := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
 	withExpired.Header.Set("Authorization", "Bearer "+expired)
 	form := httptest.NewRequest(http.MethodPost, "/v1/auth/apple/callback", strings.NewReader("code=%zz"))
@@ -91,19 +90,9 @@ func TestLanguagesAnswersGenericCodes(t *testing.T) {
 	}
 }
 
-func TestWithoutLanguagesErrorsAnswerText(t *testing.T) {
-	rec := serve(t, pinger{}, "/v1/nothing-here")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status %d, want 404", rec.Code)
-	}
-	if body := errorBody(t, rec); body["error"] != "not found" || body["code"] != nil {
-		t.Errorf("body %v, want the text answer as before", body)
-	}
-}
-
-func TestWithLanguagesTheFormCallbackLeavesAnIncompleteSignInToTheCallback(t *testing.T) {
+func TestTheFormCallbackLeavesAnIncompleteSignInToTheCallback(t *testing.T) {
 	f := &fakeSignIn{}
-	h := Handler(New(pinger{}, "abc").WithSignIn(f).WithLanguages(), web)
+	h := Handler(New(pinger{}, "abc").WithSignIn(f), web)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, form("/v1/auth/apple/callback", url.Values{"state": {"s"}}))
 	if rec.Code != http.StatusFound || f.action != "signInCallbackForm" || f.code != "" || f.state != "s" {
@@ -116,17 +105,9 @@ func TestTheGoogleCallbackWithoutACode(t *testing.T) {
 
 	f := &fakeSignIn{}
 	rec := httptest.NewRecorder()
-	Handler(New(pinger{}, "abc").WithSignIn(f).WithLanguages(), web).
-		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
-	if rec.Code != http.StatusFound || f.action != "signInCallback" || f.code != "" || f.state != "s" {
-		t.Errorf("codes on: %d, %+v: want the callback to answer with its redirect", rec.Code, f)
-	}
-
-	f = &fakeSignIn{}
-	rec = httptest.NewRecorder()
 	Handler(New(pinger{}, "abc").WithSignIn(f), web).
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
-	if rec.Code != http.StatusBadRequest || f.action != "" {
-		t.Errorf("codes off: %d, %+v: want 400 as before", rec.Code, f)
+	if rec.Code != http.StatusFound || f.action != "signInCallback" || f.code != "" || f.state != "s" {
+		t.Errorf("%d, %+v: want the callback to answer with its redirect", rec.Code, f)
 	}
 }

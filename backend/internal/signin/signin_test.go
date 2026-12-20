@@ -236,8 +236,8 @@ func TestHandlerRefusesABadState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.Callback(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback", nil),
 		"signInCallback", Google, "code", "forged", "")
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", rec.Code)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/sign-in?error=sign_in_expired" {
+		t.Errorf("%d to %q, want 302 to /sign-in?error=sign_in_expired", rec.Code, rec.Header().Get("Location"))
 	}
 	if n := count(t, pool, "SELECT count(*) FROM users"); n != 0 {
 		t.Error("a user was created from a forged state")

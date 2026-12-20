@@ -100,7 +100,7 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	var body api.NewRole
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	d := draft(api.RoleChange{Name: body.Name, Rights: body.Rights, DefaultSalary: body.DefaultSalary,
@@ -122,7 +122,7 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	var body api.RoleChange
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	d := draft(body)

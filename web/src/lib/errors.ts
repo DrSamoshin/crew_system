@@ -5,8 +5,7 @@ import { formatDate } from "./format";
 
 // The server's codes as sentences. The server knows no language: every answer that is not a
 // success is a code with its parameters, and the web writes the sentence in the language of the
-// interface; a code the web does not know shows "Something went wrong". While the languages
-// feature is off the server still answers with text, shown as it comes. See
+// interface; a code the web does not know shows "Something went wrong". See
 // docs/web/languages.md#errors-from-the-server.
 
 export type ErrorCode = components["schemas"]["ErrorCode"];
@@ -164,47 +163,28 @@ export function speak(language: ErrorLanguage) {
   current = language;
 }
 
-/**
- * What a refused answer's body says, in the language of the interface: the code's sentence, or the
- * server's text while it still answers with text.
- */
+/** What a refused answer's body says, in the language of the interface: the code's sentence. */
 export function explain(body: unknown, language: ErrorLanguage = current) {
   const coded = codeOf(body);
-  if (coded !== undefined) {
-    return sentence(language, coded.code, coded.params);
-  }
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    "error" in body &&
-    typeof body.error === "string"
-  ) {
-    return body.error;
-  }
-  return LANGUAGES[language].words.somethingWentWrong;
+  return coded === undefined
+    ? LANGUAGES[language].words.somethingWentWrong
+    : sentence(language, coded.code, coded.params);
 }
 
 /**
- * Throws a refused request's answer: a CodedError for a code, the server's text otherwise (the
- * languages feature off).
+ * Throws a refused request's answer: a CodedError for its code, or "Something went wrong" for an
+ * answer with none. The response is kept in the signature the screens call it with; its status says
+ * nothing a person reads.
  */
-// The response is kept in the signature the screens call it with; the status says nothing a person reads.
 export function refused(_response: Response, error: unknown): never {
   const coded = codeOf(error);
   if (coded !== undefined) {
     throw new CodedError(coded.code, coded.params);
   }
-  const text =
-    typeof error === "object" &&
-    error !== null &&
-    "error" in error &&
-    typeof error.error === "string"
-      ? error.error
-      : LANGUAGES[current].words.somethingWentWrong;
-  throw new Error(text);
+  throw new Error(LANGUAGES[current].words.somethingWentWrong);
 }
 
-/** What a failed request says to the person: a code's sentence in the current language, or the text. */
+/** What a failed request says to the person: a code's sentence in the current language. */
 export function message(error: unknown, language: ErrorLanguage = current) {
   if (error instanceof CodedError) {
     return sentence(language, error.code, error.params);

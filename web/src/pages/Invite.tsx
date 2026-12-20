@@ -5,18 +5,22 @@ import type { components } from "../api/schema";
 import { client } from "../lib/client";
 
 export type Info = components["schemas"]["EmployeeInvitationInfo"];
-export type Refusal = components["schemas"]["InvitationRefusal"]["status"];
+/** Why an invitation cannot be accepted: its code without the `invitation_` prefix. */
+export type Refusal =
+  | "used"
+  | "expired"
+  | "revoked"
+  | "deactivated"
+  | "linked"
+  | "other_employee";
 
 /**
- * The invitation's refusal from a 409's body: its status, or with the languages feature its code
- * (`invitation_expired` and so on). See docs/web/languages.md#errors-from-the-server.
+ * The invitation's refusal from a 409's code (`invitation_expired` and so on). See
+ * docs/web/languages.md#errors-from-the-server.
  */
 export function invitationRefusal(body: unknown): Refusal | undefined {
   if (typeof body !== "object" || body === null) {
     return undefined;
-  }
-  if ("status" in body && typeof body.status === "string") {
-    return body.status as Refusal;
   }
   if (
     "code" in body &&

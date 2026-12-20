@@ -5,8 +5,8 @@ import { client } from "../lib/client";
 
 type MyAccess = components["schemas"]["MyAccess"];
 
-// A refused request and what it says: the code's sentence in the interface's language, or the
-// server's text while the languages feature is off. See lib/errors.ts.
+// A refused request and what it says: the code's sentence in the interface's language. See
+// lib/errors.ts.
 import { message, refused } from "../lib/errors";
 
 export { message, refused };

@@ -75,13 +75,10 @@ func (s *Server) SignInCallback(w http.ResponseWriter, r *http.Request,
 		notFound(w, r)
 		return
 	}
+	// No code is a sign-in the provider did not confirm: the callback redirects it with its code.
 	code := ""
 	if params.Code != nil {
 		code = *params.Code
-	} else if !apierror.On(r.Context()) {
-		// Without codes a callback with no code is refused as it was while the contract required it.
-		apierror.InvalidParams(w, r, &api.RequiredParamError{ParamName: "code"})
-		return
 	}
 	if !s.signIn.Callback(w, r, "signInCallback", string(provider), code, params.State, "") {
 		notFound(w, r)
@@ -96,17 +93,12 @@ func (s *Server) SignInCallbackForm(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the form could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
+	// The callback itself redirects a sign-in it cannot complete: an empty state is not valid, and
+	// an empty code is one the provider does not confirm.
 	code, state := r.PostForm.Get("code"), r.PostForm.Get("state")
-	// With codes the callback itself redirects a sign-in it cannot complete: an empty state is not
-	// valid, and an empty code is one the provider does not confirm.
-	if (code == "" || state == "") && !apierror.On(r.Context()) {
-		// Only without codes: with them the callback redirects an incomplete sign-in itself.
-		writeJSON(w, http.StatusBadRequest, api.ErrorText{Error: "the sign-in could not be completed"})
-		return
-	}
 	if !s.signIn.Callback(w, r, "signInCallbackForm", string(provider), code, state,
 		r.PostForm.Get("user")) {
 		notFound(w, r)

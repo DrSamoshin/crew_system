@@ -82,7 +82,7 @@ func (s *Server) AppointAdministrator(w http.ResponseWriter, r *http.Request) {
 	}
 	var body api.NewAdministrator
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, r, http.StatusBadRequest, api.ErrorCodeInvalidRequest, "the request could not be read")
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
 	u, err := platform.AppointAdministrator(r.Context(), s.orgs.Pool, subject,

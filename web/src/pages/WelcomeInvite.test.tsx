@@ -120,7 +120,7 @@ test("an account that is another employee is offered to sign in with another acc
   vi.mocked(token).mockResolvedValue("t1");
   vi.mocked(signOut).mockResolvedValue(undefined);
   stubGet({ [invitation]: valid });
-  stubPost(409, { status: "other_employee" });
+  stubPost(409, { code: "invitation_other_employee" });
   const router = renderAt("/invite/K7Q2M9XW4H");
 
   await screen.findByRole("heading", {
@@ -219,7 +219,7 @@ test("an unknown registration code says the link doesn't work", async () => {
 test("a registration that fails as it is created shows that failure", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({ [registration]: { status: "valid" } });
-  stubPost(409, { status: "used" });
+  stubPost(409, { code: "invitation_used" });
   renderAt("/register/VALIDCODE");
 
   fireEvent.change(await screen.findByLabelText("Organisation name"), {

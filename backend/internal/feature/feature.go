@@ -116,6 +116,13 @@ const MeEmail = true
 // 2026-12-19 (#416); released 2026-12-19 (#419).
 const PointCloseNamesEmployee = true
 
+// ScheduleDetails is the schedule_details flag: a future shift's times change in one operation; the
+// point's week carries each employee's events, absence kinds for a reader with absences.view and
+// hourly rates for a reader with payroll.view; the schedule's point cards show today's people on
+// shift or the opening date; an empty week's "+ Assign" opens the assigning dialog. Story #433.
+// Declared false 2026-12-20 (#434).
+const ScheduleDetails = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -139,6 +146,7 @@ type Flags struct {
 	Me                      bool
 	MeEmail                 bool
 	PointCloseNamesEmployee bool
+	ScheduleDetails         bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -165,5 +173,6 @@ func Production() Flags {
 		Me:                      Me,
 		MeEmail:                 MeEmail,
 		PointCloseNamesEmployee: PointCloseNamesEmployee,
+		ScheduleDetails:         ScheduleDetails,
 	}
 }

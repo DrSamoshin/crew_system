@@ -127,3 +127,9 @@ func TestPointCloseNamesEmployeeIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().PointCloseNamesEmployee = false, want true since the point_close_names_employee release task #419")
 	}
 }
+
+func TestScheduleDetailsIsOffInProduction(t *testing.T) {
+	if Production().ScheduleDetails {
+		t.Fatal("Production().ScheduleDetails = true, want false until the schedule_details release task #441")
+	}
+}

@@ -126,6 +126,25 @@ export function fill(text: string, values: Record<string, string>): string {
   );
 }
 
+/**
+ * A text in the language's plural form for n, its `{count}` filled in: the forms come from the
+ * dictionary, one, few, many and other, as Intl.PluralRules names them.
+ */
+export function pluralText(
+  language: Language,
+  n: number,
+  forms: { one: string; few: string; many: string; other: string },
+): string {
+  const rule = new Intl.PluralRules(LOCALES[language]).select(n);
+  const form =
+    rule === "one" || rule === "few" || rule === "many"
+      ? forms[rule]
+      : forms.other;
+  return fill(form, {
+    count: new Intl.NumberFormat(LOCALES[language]).format(n),
+  });
+}
+
 /** The Intl locale of the interface. */
 export function useLocale(): string {
   return LOCALES[useLanguage().language];

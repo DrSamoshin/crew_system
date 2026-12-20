@@ -18,6 +18,7 @@ import {
   useSession,
 } from "../lib/queries";
 import { menu, type MenuSection, sectionOf } from "../lib/sections";
+import { useT } from "../lib/language";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
 import { LanguageList, LanguageSegmented } from "./LanguageSwitch";
@@ -146,6 +147,7 @@ export function UserMenu({
   const [open, setOpen] = useState(false);
   const leave = useSignOut();
   const box = useRef<HTMLDivElement>(null);
+  const t = useT();
   useEffect(() => {
     if (!open) {
       return;
@@ -170,7 +172,7 @@ export function UserMenu({
     <div ref={box} className="relative">
       <button
         type="button"
-        aria-label="Your menu"
+        aria-label={t.common.yourMenu}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="rounded-full focus-visible:outline-2 focus-visible:outline-accent-default"
@@ -191,7 +193,7 @@ export function UserMenu({
             onClick={leave}
             className="mt-2 w-full px-4 py-2 text-left text-body text-status-missed-text hover:bg-bg-subtle"
           >
-            Sign out
+            {t.common.signOut}
           </button>
         </div>
       )}
@@ -368,6 +370,7 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
   const section = list.find((s) => s.key === activeKey);
   const asPlatform =
     access.data !== undefined && access.data.employee_id === undefined;
+  const t = useT();
 
   return (
     <SignedIn>
@@ -416,8 +419,7 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
             role="status"
             className="border-b border-status-warning-border bg-status-warning-surface px-5 py-2 text-small text-status-absence-text"
           >
-            You are acting as the platform in this organisation. Your actions
-            are recorded.
+            {t.platform.actingAsPlatform}
           </p>
         )}
         <div className="flex flex-1">

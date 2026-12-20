@@ -28,7 +28,15 @@ import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
-import { ENGLISH, formatDate } from "../lib/format";
+import type { Dictionary } from "../lib/dictionaries/en";
+import { formatDate } from "../lib/format";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { useMe, useSession } from "../lib/queries";
 import { userId } from "../lib/session";
 import { useInvitations, usePlatformOrganisations } from "./Platform";
@@ -47,8 +55,9 @@ interface PlatformContext {
   admins: boolean;
 }
 
-function date(iso: string): string {
-  return formatDate(new Date(iso));
+/** A date in the language of the interface: `18 Dec 2026`, `18 дек. 2026`. */
+function date(iso: string, locale: string): string {
+  return formatDate(new Date(iso), locale);
 }
 
 function PageHeader({
@@ -73,11 +82,20 @@ function PageHeader({
   );
 }
 
-const noRight = (what: string) => (
-  <p className="text-body text-text-secondary">
-    This page is for the platform&apos;s administrators who {what}.
-  </p>
-);
+type NoRightWhat =
+  | "noRightOrganisations"
+  | "noRightManage"
+  | "noRightAdministrators"
+  | "noRightAudit";
+
+function NoRight({ what }: { what: NoRightWhat }) {
+  const t = useT();
+  return (
+    <p className="text-body text-text-secondary">
+      {fill(t.platform.noRight, { what: t.platform[what] })}
+    </p>
+  );
+}
 
 // ---------------------------------------------------------------------------------------------
 // The frame
@@ -98,16 +116,16 @@ interface Item {
   label: string;
 }
 
-function items(admins: boolean, invitations: boolean): Item[] {
+function items(admins: boolean, invitations: boolean, t: Dictionary): Item[] {
   return [
-    { to: "/platform", label: "Organisations" },
+    { to: "/platform", label: t.platform.organisations },
     ...(invitations
-      ? [{ to: "/platform/invitations", label: "Invitations" }]
+      ? [{ to: "/platform/invitations", label: t.platform.invitations }]
       : []),
     ...(admins
       ? [
-          { to: "/platform/administrators", label: "Administrators" },
-          { to: "/platform/audit-log", label: "Audit log" },
+          { to: "/platform/administrators", label: t.platform.administrators },
+          { to: "/platform/audit-log", label: t.platform.auditLog },
         ]
       : []),
   ];
@@ -156,6 +174,7 @@ function PhoneMenu({
   onClose: () => void;
 }) {
   const leave = useSignOut();
+  const t = useT();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -167,7 +186,7 @@ function PhoneMenu({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Menu"
+        aria-label={t.platform.menu}
         className="absolute inset-y-0 right-0 left-15 flex flex-col bg-bg-canvas"
       >
         <div className="flex justify-end px-4 pt-4">
@@ -176,17 +195,17 @@ function PhoneMenu({
             onClick={onClose}
             className="rounded-control p-1 text-text-secondary"
           >
-            <Icon icon={X} place="bar" label="Close the menu" />
+            <Icon icon={X} place="bar" label={t.platform.closeMenu} />
           </button>
         </div>
         <nav
-          aria-label="Platform"
+          aria-label={t.platform.nav}
           className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3"
         >
           <div className="flex flex-col rounded-small-card bg-platform-brand px-4 py-3">
-            <span className="text-h3 text-bg-canvas">Crew Platform</span>
+            <span className="text-h3 text-bg-canvas">{t.platform.brand}</span>
             <span className="text-caption text-border-control">
-              Every organisation · actions are recorded
+              {t.platform.everyOrganisation}
             </span>
           </div>
           <Links list={list} onPick={onClose} large />
@@ -195,7 +214,7 @@ function PhoneMenu({
             onClick={onClose}
             className="flex h-11 items-center gap-1 border-t border-border-default px-3 pt-3 text-h3 font-normal text-text-primary"
           >
-            Organisations I work in
+            {t.platform.workIn}
             <Icon icon={ChevronRight} />
           </Link>
         </nav>
@@ -210,7 +229,7 @@ function PhoneMenu({
                 </span>
               )}
               <span className="text-caption text-text-muted">
-                Administrator
+                {t.platform.administrator}
               </span>
             </div>
           </div>
@@ -219,7 +238,7 @@ function PhoneMenu({
             onClick={leave}
             className="text-body text-status-missed-text"
           >
-            Sign out
+            {t.common.signOut}
           </button>
         </div>
       </div>
@@ -246,18 +265,20 @@ export function DesignPlatformFrame({
   const invitations = useInvitations(signedIn);
   const user = useMe(me && signedIn).data?.display_name;
   const [phoneMenu, setPhoneMenu] = useState(false);
+  const t = useT();
   const list = items(
     admins,
     invitations.data !== null && invitations.data !== undefined,
+    t,
   );
 
   let body: ReactNode;
   if (organisations.data === null) {
-    body = noRight("see the organisations");
+    body = <NoRight what="noRightOrganisations" />;
   } else if (organisations.isError) {
     body = (
       <ErrorPanel
-        title="The platform could not be loaded"
+        title={t.platform.loadFailed}
         onRetry={() => void organisations.refetch()}
       />
     );
@@ -274,30 +295,30 @@ export function DesignPlatformFrame({
           <div className="flex min-w-0 items-center gap-3">
             <Logo />
             <span className="truncate text-h3 text-text-primary">
-              Crew Platform
+              {t.platform.brand}
             </span>
             <Link
               to="/orgs"
               className="ml-6 inline-flex items-center gap-1 text-small text-text-secondary max-md:hidden"
             >
-              Organisations I work in
+              {t.platform.workIn}
               <Icon icon={ChevronRight} />
             </Link>
           </div>
           <div className="max-md:hidden">
-            <UserMenu who="Platform administrator" user={user} />
+            <UserMenu who={t.platform.platformAdministrator} user={user} />
           </div>
           <button
             type="button"
             onClick={() => setPhoneMenu(true)}
             className="rounded-control p-1 text-text-primary md:hidden"
           >
-            <Icon icon={Menu} place="bar" label="Open the menu" />
+            <Icon icon={Menu} place="bar" label={t.platform.openMenu} />
           </button>
         </header>
         <div className="flex flex-1">
           <nav
-            aria-label="Platform"
+            aria-label={t.platform.nav}
             className="flex w-side-menu shrink-0 flex-col border-r border-border-default bg-bg-subtle p-3 max-md:hidden"
           >
             <Links list={list} />
@@ -329,6 +350,8 @@ function Deactivate({
 }) {
   const queryClient = useQueryClient();
   const [typed, setTyped] = useState("");
+  const t = useT();
+  const { language } = useLanguage();
   const deactivate = useMutation({
     mutationFn: async () => {
       const { response } = await client.POST(
@@ -337,7 +360,7 @@ function Deactivate({
       );
       // 409: it already is; the list is read again either way.
       if (!response.ok && response.status !== 409) {
-        throw new Error("Something went wrong. Try again.");
+        throw new Error(t.platform.tryAgain);
       }
     },
     onSuccess: onClose,
@@ -350,30 +373,27 @@ function Deactivate({
   return (
     <Modal
       kind="confirm"
-      title={`Deactivate ${org.name}?`}
+      title={fill(t.platform.deactivateTitle, { name: org.name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.platform.cancel}</Button>
           <Button
             variant="danger"
             disabled={!matches || deactivate.isPending}
             onClick={() => deactivate.mutate()}
           >
-            Deactivate
+            {t.platform.deactivate}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <p className="text-body text-text-secondary">
-          Its {org.employees}{" "}
-          {org.employees === 1 ? "employee loses" : "employees lose"} access at
-          once; nothing is deleted and it can be reactivated. Recorded in the
-          audit log.
+          {pluralText(language, org.employees, t.platform.deactivateText)}
         </p>
         <Input
-          label={`Type ${org.name} to confirm`}
+          label={fill(t.platform.typeToConfirm, { name: org.name })}
           value={typed}
           autoComplete="off"
           onChange={(e) => setTyped(e.target.value)}
@@ -397,6 +417,7 @@ function RowMenu({
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
+  const t = useT();
   const reactivate = useMutation({
     mutationFn: async () => {
       const { response } = await client.POST(
@@ -428,7 +449,7 @@ function RowMenu({
     <div ref={box} className="relative">
       <button
         type="button"
-        aria-label={`More for ${org.name}`}
+        aria-label={fill(t.platform.moreFor, { name: org.name })}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="rounded-control p-1.5 text-text-secondary hover:bg-bg-muted"
@@ -446,7 +467,7 @@ function RowMenu({
                 onDeactivate();
               }}
             >
-              Deactivate…
+              {t.platform.deactivateMenu}
             </button>
           ) : (
             <button
@@ -458,14 +479,14 @@ function RowMenu({
                 reactivate.mutate();
               }}
             >
-              Reactivate
+              {t.platform.reactivate}
             </button>
           )}
         </div>
       )}
       {reactivate.isError && (
         <span role="alert" className="text-caption text-status-missed-text">
-          Not reactivated. Try again.
+          {t.platform.notReactivated}
         </span>
       )}
     </div>
@@ -473,10 +494,11 @@ function RowMenu({
 }
 
 function StatusBadge({ org }: { org: Organisation }) {
+  const t = useT();
   return org.active ? (
-    <Badge tone="positive">Working</Badge>
+    <Badge tone="positive">{t.platform.working}</Badge>
   ) : (
-    <Badge>Deactivated</Badge>
+    <Badge>{t.platform.deactivated}</Badge>
   );
 }
 
@@ -518,27 +540,30 @@ export function PlatformOrganisations() {
   const invitations = useInvitations(true).data;
   const edit = invitations !== null && invitations !== undefined;
   const [deactivating, setDeactivating] = useState<Organisation | null>(null);
+  const t = useT();
+  const { language } = useLanguage();
+  const locale = useLocale();
 
   let body: ReactNode;
   if (list.isError) {
     body = (
       <ErrorPanel
-        title="Organisations could not be loaded"
+        title={t.platform.organisationsFailed}
         onRetry={() => void list.refetch()}
       />
     );
   } else if (list.data === undefined) {
     body = <SkeletonRows />;
   } else if (list.data === null) {
-    body = noRight("see the organisations");
+    body = <NoRight what="noRightOrganisations" />;
   } else if (list.data.length === 0) {
     body = (
       <EmptyState
-        title="No organisation"
+        title={t.platform.noOrganisation}
         help={
           search === ""
-            ? "A registration invitation lets a business create one."
-            : "No organisation has this name."
+            ? t.platform.noOrganisationHelp
+            : t.platform.noOrganisationFound
         }
       />
     );
@@ -549,9 +574,9 @@ export function PlatformOrganisations() {
         <div className="max-md:hidden">
           <Table
             columns={[
-              { label: "Organisation" },
-              { label: "Employees", align: "right" },
-              { label: "Status" },
+              { label: t.platform.organisation },
+              { label: t.platform.employees, align: "right" },
+              { label: t.platform.status },
               { label: "" },
             ]}
           >
@@ -565,7 +590,9 @@ export function PlatformOrganisations() {
                       {o.name}
                     </span>
                     <span className="text-caption text-text-muted">
-                      Created {date(o.created_at)}
+                      {fill(t.platform.organisationCreated, {
+                        date: date(o.created_at, locale),
+                      })}
                     </span>
                   </div>
                 </TableCell>
@@ -579,7 +606,7 @@ export function PlatformOrganisations() {
                       to={`/orgs/${o.id}`}
                       className="inline-flex h-8 items-center rounded-control border border-border-control px-4 text-body text-text-primary"
                     >
-                      Open
+                      {t.platform.open}
                     </Link>
                     {edit && (
                       <RowMenu
@@ -606,7 +633,7 @@ export function PlatformOrganisations() {
                   {o.name}
                 </span>
                 <span className="text-caption text-text-muted">
-                  {`${o.active ? "" : "Deactivated · "}${o.employees} ${o.employees === 1 ? "employee" : "employees"} · since ${date(o.created_at)}`}
+                  {`${o.active ? "" : t.platform.deactivatedPrefix}${pluralText(language, o.employees, t.platform.employeeCount)} · ${fill(t.platform.since, { date: date(o.created_at, locale) })}`}
                 </span>
               </Link>
               {edit && (
@@ -621,10 +648,10 @@ export function PlatformOrganisations() {
 
   return (
     <section>
-      <PageHeader title="Organisations" />
+      <PageHeader title={t.platform.organisations} />
       <div className="mb-4">
         <SearchField
-          label="Search by name"
+          label={t.platform.searchByName}
           value={search}
           onChange={setSearch}
         />
@@ -640,19 +667,18 @@ export function PlatformOrganisations() {
 // ---------------------------------------------------------------------------------------------
 // Registration invitations
 
-const INVITATION_STATUS: Record<
-  Invitation["status"],
-  { tone: BadgeTone; label: string }
-> = {
-  valid: { tone: "info", label: "Valid" },
-  used: { tone: "positive", label: "Used" },
-  expired: { tone: "neutral", label: "Expired" },
-  revoked: { tone: "neutral", label: "Revoked" },
+// Each status's badge tone; its label is the dictionary's text of the same name.
+const INVITATION_STATUS: Record<Invitation["status"], BadgeTone> = {
+  valid: "info",
+  used: "positive",
+  expired: "neutral",
+  revoked: "neutral",
 };
 
 /** A value to copy, read-only, with Copy beside it. */
 function CopyField({ label, text }: { label: string; text: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const t = useT();
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
@@ -664,7 +690,7 @@ function CopyField({ label, text }: { label: string; text: string }) {
           className="h-10 min-w-0 flex-1 rounded-control border border-border-control bg-bg-canvas px-3 font-mono text-body text-text-primary focus:outline-none"
         />
         <Button
-          aria-label={`Copy the ${label.toLowerCase()}`}
+          aria-label={fill(t.platform.copyThe, { label: label.toLowerCase() })}
           className="h-10"
           onClick={() => {
             const write =
@@ -677,12 +703,12 @@ function CopyField({ label, text }: { label: string; text: string }) {
             );
           }}
         >
-          {state === "copied" ? "Copied" : "Copy"}
+          {state === "copied" ? t.platform.copied : t.platform.copy}
         </Button>
       </div>
       {state === "failed" && (
         <span className="text-caption text-status-missed-text">
-          Could not copy — select and copy it by hand
+          {t.platform.copyFailed}
         </span>
       )}
     </div>
@@ -698,6 +724,8 @@ export function PlatformInvitations() {
   const queryClient = useQueryClient();
   const list = useInvitations(true);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
+  const t = useT();
+  const locale = useLocale();
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["platform", "registration-invitations"],
@@ -708,7 +736,7 @@ export function PlatformInvitations() {
         "/v1/platform/registration-invitations",
       );
       if (data === undefined) {
-        throw new Error("The invitation was not created. Try again.");
+        throw new Error(t.platform.notCreated);
       }
       return data;
     },
@@ -721,7 +749,7 @@ export function PlatformInvitations() {
         { params: { path: { invitation_id: id } } },
       );
       if (!response.ok && response.status !== 409) {
-        throw new Error("The invitation was not revoked. Try again.");
+        throw new Error(t.platform.notRevoked);
       }
     },
     onSuccess: () => setRevoking(null),
@@ -729,7 +757,7 @@ export function PlatformInvitations() {
   });
 
   if (list.data === null) {
-    return noRight("manage organisations");
+    return <NoRight what="noRightManage" />;
   }
   const createButton = (
     <Button
@@ -738,14 +766,14 @@ export function PlatformInvitations() {
       onClick={() => create.mutate()}
     >
       <Icon icon={Plus} />
-      Create invitation
+      {t.platform.createInvitation}
     </Button>
   );
   let body: ReactNode;
   if (list.isError) {
     body = (
       <ErrorPanel
-        title="Invitations could not be loaded"
+        title={t.platform.invitationsFailed}
         onRetry={() => void list.refetch()}
       />
     );
@@ -754,8 +782,8 @@ export function PlatformInvitations() {
   } else if (list.data.length === 0) {
     body = (
       <EmptyState
-        title="No invitations yet"
-        help="An invitation lets one business create its organisation."
+        title={t.platform.noInvitations}
+        help={t.platform.noInvitationsHelp}
         action={createButton}
       />
     );
@@ -769,7 +797,7 @@ export function PlatformInvitations() {
           className="text-body text-status-missed-text hover:underline"
           onClick={() => setRevoking(i)}
         >
-          Revoke
+          {t.platform.revoke}
         </button>
       ) : i.organisation !== undefined ? (
         <Link
@@ -781,12 +809,22 @@ export function PlatformInvitations() {
         </Link>
       ) : null;
     const created = (i: Invitation) =>
-      `Created ${date(i.created_at)}${i.status === "valid" ? ` · expires ${date(i.expires_at)}` : ""}`;
+      `${fill(t.platform.invitationCreated, { date: date(i.created_at, locale) })}${
+        i.status === "valid"
+          ? fill(t.platform.invitationExpiresLater, {
+              date: date(i.expires_at, locale),
+            })
+          : ""
+      }`;
     body = (
       <>
         <div className="max-md:hidden">
           <Table
-            columns={[{ label: "Code" }, { label: "Status" }, { label: "" }]}
+            columns={[
+              { label: t.platform.code },
+              { label: t.platform.status },
+              { label: "" },
+            ]}
           >
             {all.map((i) => (
               <TableRow key={i.id}>
@@ -801,8 +839,8 @@ export function PlatformInvitations() {
                   </div>
                 </TableCell>
                 <TableCell>
-                  <Badge tone={INVITATION_STATUS[i.status].tone}>
-                    {INVITATION_STATUS[i.status].label}
+                  <Badge tone={INVITATION_STATUS[i.status]}>
+                    {t.platform[i.status]}
                   </Badge>
                 </TableCell>
                 <TableCell align="right">{action(i)}</TableCell>
@@ -821,8 +859,8 @@ export function PlatformInvitations() {
                 <span className="font-mono text-h3 text-text-primary">
                   {i.code}
                 </span>
-                <Badge tone={INVITATION_STATUS[i.status].tone}>
-                  {INVITATION_STATUS[i.status].label}
+                <Badge tone={INVITATION_STATUS[i.status]}>
+                  {t.platform[i.status]}
                 </Badge>
               </span>
               <span className="text-caption text-text-muted">{created(i)}</span>
@@ -837,20 +875,19 @@ export function PlatformInvitations() {
   return (
     <section className="flex flex-col gap-4">
       <PageHeader
-        title="Registration invitations"
-        subtitle="A link lets one business create its organisation. Valid for 14 days"
+        title={t.platform.invitationsTitle}
+        subtitle={t.platform.invitationsSubtitle}
         action={createButton}
       />
       {create.data !== undefined && (
-        <Banner
-          tone="success"
-          title="Invitation created — send this link to the future owner"
-        >
+        <Banner tone="success" title={t.platform.invitationMade}>
           <div className="flex flex-col gap-2 pt-1 text-text-primary">
-            <CopyField label="Link" text={create.data.link} />
-            <CopyField label="Code" text={create.data.code} />
+            <CopyField label={t.platform.link} text={create.data.link} />
+            <CopyField label={t.platform.code} text={create.data.code} />
             <span className="text-caption text-text-secondary">
-              Expires {date(create.data.expires_at)}
+              {fill(t.platform.expires, {
+                date: date(create.data.expires_at, locale),
+              })}
             </span>
           </div>
         </Banner>
@@ -867,24 +904,25 @@ export function PlatformInvitations() {
       {revoking !== null && (
         <Modal
           kind="confirm"
-          title={`Revoke ${revoking.code}?`}
+          title={fill(t.platform.revokeTitle, { code: revoking.code })}
           onClose={() => setRevoking(null)}
           footer={
             <>
-              <Button onClick={() => setRevoking(null)}>Cancel</Button>
+              <Button onClick={() => setRevoking(null)}>
+                {t.platform.cancel}
+              </Button>
               <Button
                 variant="danger"
                 disabled={revoke.isPending}
                 onClick={() => revoke.mutate(revoking.id)}
               >
-                Revoke
+                {t.platform.revoke}
               </Button>
             </>
           }
         >
           <p className="text-body text-text-secondary">
-            Its link and code stop working at once; nobody can create an
-            organisation with them. The invitation stays in the list as revoked.
+            {t.platform.revokeText}
           </p>
         </Modal>
       )}
@@ -898,6 +936,7 @@ export function PlatformInvitations() {
 /** Removing an administrator, confirmed. */
 function RemoveAdmin({ user, onClose }: { user: User; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const t = useT();
   const remove = useMutation({
     mutationFn: async () => {
       const { response } = await client.DELETE(
@@ -905,7 +944,7 @@ function RemoveAdmin({ user, onClose }: { user: User; onClose: () => void }) {
         { params: { path: { user_id: user.id } } },
       );
       if (!response.ok) {
-        throw new Error("Not removed. Try again.");
+        throw new Error(t.platform.notRemoved);
       }
     },
     onSuccess: onClose,
@@ -917,26 +956,23 @@ function RemoveAdmin({ user, onClose }: { user: User; onClose: () => void }) {
   return (
     <Modal
       kind="confirm"
-      title={`Remove ${user.name}?`}
+      title={fill(t.platform.removeTitle, { name: user.name })}
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.platform.cancel}</Button>
           <Button
             variant="danger"
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            Remove
+            {t.platform.remove}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-body text-text-secondary">
-          They lose the platform at once. Their account stays, and the audit log
-          keeps what they did.
-        </p>
+        <p className="text-body text-text-secondary">{t.platform.removeText}</p>
         {remove.isError && (
           <Banner tone="error">{(remove.error as Error).message}</Banner>
         )}
@@ -951,13 +987,14 @@ function Appoint({ current }: { current: User[] }) {
   const [search, setSearch] = useState("");
   const users = useUsers(search.trim());
   const queryClient = useQueryClient();
+  const t = useT();
   const appoint = useMutation({
     mutationFn: async (userId: string) => {
       const { response } = await client.POST("/v1/platform/administrators", {
         body: { user_id: userId },
       });
       if (!response.ok && response.status !== 409) {
-        throw new Error("Not appointed. Try again.");
+        throw new Error(t.platform.notAppointed);
       }
     },
     onSuccess: () => setSearch(""),
@@ -972,29 +1009,27 @@ function Appoint({ current }: { current: User[] }) {
     <Card>
       <div className="flex flex-col gap-0.5">
         <h2 id={id} className="text-h3 text-text-primary">
-          Appoint an administrator
+          {t.platform.appointTitle}
         </h2>
-        <p className="text-caption text-text-muted">
-          Only people who have signed in to Crew at least once can be found
-        </p>
+        <p className="text-caption text-text-muted">{t.platform.appointHelp}</p>
       </div>
       <Input
         aria-labelledby={id}
-        placeholder="Search by name or email"
+        placeholder={t.platform.searchUsers}
         type="search"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {users.isError && (
-        <Banner tone="error">The search failed. Try again.</Banner>
-      )}
+      {users.isError && <Banner tone="error">{t.platform.searchFailed}</Banner>}
       {appoint.isError && (
         <Banner tone="error">{(appoint.error as Error).message}</Banner>
       )}
       {search.trim() !== "" &&
         users.data !== undefined &&
         found.length === 0 && (
-          <p className="text-small text-text-secondary">Nobody found.</p>
+          <p className="text-small text-text-secondary">
+            {t.platform.nobodyFound}
+          </p>
         )}
       <ul className="flex flex-col gap-3">
         {found.map((u) => (
@@ -1013,7 +1048,7 @@ function Appoint({ current }: { current: User[] }) {
               disabled={appoint.isPending}
               onClick={() => appoint.mutate(u.id)}
             >
-              Appoint
+              {t.platform.appoint}
             </Button>
           </li>
         ))}
@@ -1032,14 +1067,15 @@ export function PlatformAdministrators() {
   const list = useAdministrators();
   const me = useQuery({ queryKey: ["me", "id"], queryFn: userId });
   const [removing, setRemoving] = useState<User | null>(null);
+  const t = useT();
   if (list.data === null) {
-    return noRight("manage administrators");
+    return <NoRight what="noRightAdministrators" />;
   }
   let table: ReactNode;
   if (list.isError) {
     table = (
       <ErrorPanel
-        title="Administrators could not be loaded"
+        title={t.platform.administratorsFailed}
         onRetry={() => void list.refetch()}
       />
     );
@@ -1049,7 +1085,7 @@ export function PlatformAdministrators() {
     const admins = list.data;
     const last = admins.length <= 1;
     table = (
-      <Table columns={[{ label: "Administrator" }, { label: "" }]}>
+      <Table columns={[{ label: t.platform.administrator }, { label: "" }]}>
         {admins.map((u) => {
           const self = me.data === u.id;
           return (
@@ -1060,18 +1096,18 @@ export function PlatformAdministrators() {
                     {u.name}
                   </span>
                   <span className="text-caption text-text-muted">
-                    {self ? "You" : (u.email ?? "")}
+                    {self ? t.platform.you : (u.email ?? "")}
                   </span>
                 </div>
               </TableCell>
               <TableCell align="right">
                 {self ? (
                   <span className="text-caption text-text-muted">
-                    Cannot remove yourself
+                    {t.platform.cannotRemoveSelf}
                   </span>
                 ) : last ? (
                   <span className="text-caption text-text-muted">
-                    The last administrator stays
+                    {t.platform.lastStays}
                   </span>
                 ) : typeof me.data === "string" ? (
                   <button
@@ -1079,7 +1115,7 @@ export function PlatformAdministrators() {
                     className="text-body text-status-missed-text hover:underline"
                     onClick={() => setRemoving(u)}
                   >
-                    Remove
+                    {t.platform.remove}
                   </button>
                 ) : null}
               </TableCell>
@@ -1092,8 +1128,8 @@ export function PlatformAdministrators() {
   return (
     <section>
       <PageHeader
-        title="Administrators"
-        subtitle="They see and do everything on the platform; every action is in the audit log"
+        title={t.platform.administrators}
+        subtitle={t.platform.administratorsSubtitle}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         {table}
@@ -1127,17 +1163,20 @@ function value(v: unknown): string {
 function RecordDetail({ record }: { record: AuditRecord }) {
   const [request, setRequest] = useState(false);
   const changes = difference(record.before, record.after);
+  const t = useT();
   return (
     <div className="flex flex-col gap-3 rounded-card border border-border-default bg-bg-canvas p-4">
       {changes.length === 0 ? (
-        <p className="text-small text-text-secondary">No field changed.</p>
+        <p className="text-small text-text-secondary">
+          {t.platform.noFieldChanged}
+        </p>
       ) : (
         <table className="w-full table-fixed border-collapse text-small">
           <thead>
             <tr className="text-left text-caption font-semibold text-text-muted">
-              <th className="w-1/3 pb-1 font-semibold">Field</th>
-              <th className="pb-1 font-semibold">Before</th>
-              <th className="pb-1 font-semibold">After</th>
+              <th className="w-1/3 pb-1 font-semibold">{t.platform.field}</th>
+              <th className="pb-1 font-semibold">{t.platform.before}</th>
+              <th className="pb-1 font-semibold">{t.platform.after}</th>
             </tr>
           </thead>
           <tbody>
@@ -1168,7 +1207,9 @@ function RecordDetail({ record }: { record: AuditRecord }) {
                         : "bg-status-positive-surface text-status-positive-text"
                     }`}
                   >
-                    {c.after === undefined ? "— (removed)" : value(c.after)}
+                    {c.after === undefined
+                      ? t.platform.removedValue
+                      : value(c.after)}
                   </span>
                 </td>
               </tr>
@@ -1182,13 +1223,13 @@ function RecordDetail({ record }: { record: AuditRecord }) {
         className="inline-flex items-center gap-1 self-start text-small text-accent-text"
         onClick={() => setRequest(!request)}
       >
-        {request ? "Hide the request" : "Show the request"}
+        {request ? t.platform.hideRequest : t.platform.showRequest}
         <Icon icon={ChevronRight} />
       </button>
       {request && (
         <pre className="overflow-x-auto rounded-control bg-bg-subtle p-3 text-caption text-text-primary">
           {record.request === undefined
-            ? "No request body"
+            ? t.platform.noRequestBody
             : JSON.stringify(record.request, null, 2)}
         </pre>
       )}
@@ -1213,18 +1254,20 @@ export function PlatformAuditLog() {
   const [open, setOpen] = useState<string | null>(null);
   const records = useRecords(applied);
   const orgs = new Map((organisations.data ?? []).map((o) => [o.id, o.name]));
+  const t = useT();
+  const locale = useLocale();
   const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
     setDraft({ ...draft, [key]: e.target.value });
 
   if (records.data === null) {
-    return noRight("read the audit log");
+    return <NoRight what="noRightAudit" />;
   }
   let body: ReactNode;
   if (records.isError) {
     body = (
       <ErrorPanel
-        title="The audit log could not be read"
-        help="Check the filters and try again."
+        title={t.platform.auditFailed}
+        help={t.platform.checkFilters}
         onRetry={() => void records.refetch()}
       />
     );
@@ -1232,7 +1275,7 @@ export function PlatformAuditLog() {
     body = <SkeletonRows />;
   } else if (records.data.length === 0) {
     body = (
-      <EmptyState title="No records" help="Nothing matches these filters." />
+      <EmptyState title={t.platform.noRecords} help={t.platform.noMatch} />
     );
   } else {
     body = (
@@ -1241,11 +1284,11 @@ export function PlatformAuditLog() {
           aria-hidden="true"
           className="grid grid-cols-[8rem_10rem_10rem_1fr_1fr] gap-4 border-b border-border-default bg-bg-subtle px-4 py-2 text-caption font-semibold text-text-muted max-md:hidden"
         >
-          <span>When</span>
-          <span>Who</span>
-          <span>Organisation</span>
-          <span>Action</span>
-          <span>Target</span>
+          <span>{t.platform.when}</span>
+          <span>{t.platform.who}</span>
+          <span>{t.platform.organisation}</span>
+          <span>{t.platform.action}</span>
+          <span>{t.platform.target}</span>
         </li>
         {records.data.map((r) => {
           const isOpen = open === r.id;
@@ -1264,7 +1307,7 @@ export function PlatformAuditLog() {
                 className="grid w-full gap-x-4 gap-y-0.5 px-4 py-3 text-left text-small hover:bg-bg-subtle md:grid-cols-[8rem_10rem_10rem_1fr_1fr]"
               >
                 <span className="text-text-secondary">
-                  {new Intl.DateTimeFormat(ENGLISH, {
+                  {new Intl.DateTimeFormat(locale, {
                     day: "numeric",
                     month: "short",
                     hour: "2-digit",
@@ -1273,7 +1316,9 @@ export function PlatformAuditLog() {
                   }).format(new Date(r.occurred_at))}
                 </span>
                 <span className="truncate text-text-primary" title={r.user_id}>
-                  {r.user_id === undefined ? "System" : r.user_id.slice(0, 8)}
+                  {r.user_id === undefined
+                    ? t.platform.system
+                    : r.user_id.slice(0, 8)}
                 </span>
                 <span className="truncate text-text-secondary">{org}</span>
                 <span className="truncate text-accent-text">{r.action}</span>
@@ -1293,7 +1338,7 @@ export function PlatformAuditLog() {
                         setApplied(next);
                       }}
                     >
-                      Only this user’s records
+                      {t.platform.onlyUser}
                     </button>
                   )}
                   <RecordDetail record={r} />
@@ -1309,11 +1354,11 @@ export function PlatformAuditLog() {
   return (
     <section>
       <PageHeader
-        title="Audit log"
-        subtitle="Every write in every organisation, newest first. Reading the log is recorded too"
+        title={t.platform.auditLog}
+        subtitle={t.platform.auditSubtitle}
       />
       <form
-        aria-label="Filters"
+        aria-label={t.platform.filters}
         className="mb-4 flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -1321,12 +1366,12 @@ export function PlatformAuditLog() {
         }}
       >
         <select
-          aria-label="Organisation"
+          aria-label={t.platform.organisation}
           className={filterInput}
           value={draft.org_id}
           onChange={set("org_id")}
         >
-          <option value="">All organisations</option>
+          <option value="">{t.platform.allOrganisations}</option>
           {(organisations.data ?? []).map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
@@ -1334,49 +1379,49 @@ export function PlatformAuditLog() {
           ))}
         </select>
         <input
-          aria-label="Who acted (user id)"
-          placeholder="Anyone"
+          aria-label={t.platform.whoActed}
+          placeholder={t.platform.anyone}
           className={filterInput}
           value={draft.user_id}
           onChange={set("user_id")}
         />
         <input
-          aria-label="Action"
-          placeholder="All actions"
+          aria-label={t.platform.action}
+          placeholder={t.platform.allActions}
           className={filterInput}
           value={draft.action}
           onChange={set("action")}
         />
         <input
-          aria-label="Target table"
-          placeholder="Target"
+          aria-label={t.platform.targetTable}
+          placeholder={t.platform.target}
           className={filterInput}
           value={draft.target_type}
           onChange={set("target_type")}
         />
         <input
-          aria-label="Target id"
-          placeholder="Target id"
+          aria-label={t.platform.targetId}
+          placeholder={t.platform.targetId}
           className={filterInput}
           value={draft.target_id}
           onChange={set("target_id")}
         />
         <input
-          aria-label="From"
+          aria-label={t.platform.from}
           type="date"
           className={filterInput}
           value={draft.from}
           onChange={set("from")}
         />
         <input
-          aria-label="To"
+          aria-label={t.platform.to}
           type="date"
           className={filterInput}
           value={draft.to}
           onChange={set("to")}
         />
         <Button type="submit" variant="primary">
-          Apply
+          {t.platform.apply}
         </Button>
       </form>
       {body}

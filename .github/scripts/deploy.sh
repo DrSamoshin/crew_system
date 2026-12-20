@@ -11,7 +11,11 @@
 #    carries a credential or touches data.
 #
 # Any failure or the timeout exits non-zero, so the task is not closed and the workflow
-# freezes deploys.
+# freezes deploys; a failure after the tag commit is also rolled back
+# (.github/scripts/rollback.sh).
+#
+# Writes tag_commit=<commit in crew_system_infra> to $GITHUB_OUTPUT as soon as the tag commit
+# is pushed, so a failure after it can be rolled back; a failure before it writes nothing.
 set -euo pipefail
 
 : "${SHA:?SHA is the merged commit}"
@@ -19,6 +23,7 @@ set -euo pipefail
 : "${INFRA_DEPLOY_KEY:?INFRA_DEPLOY_KEY is the deploy key of crew_system_infra}"
 
 INFRA_REPO="git@github.com:DrSamoshin/crew_system_infra.git"
+out="${GITHUB_OUTPUT:-/dev/stdout}"
 TAG="main-$SHA"
 URL="${PRODUCTION_URL%/}"
 WAIT_SECONDS=600
@@ -60,6 +65,16 @@ for attempt in 1 2 3; do
   # Already there (a re-run of the same merge): nothing to commit, the wait below decides.
   if [ -z "$changed" ]; then
     echo "$values already has image.tag $TAG"
+    # A re-run: the earlier run's tag commit, possibly under later commits of the owner, is
+    # the one a failure below rolls back.
+    git fetch --quiet --deepen 100 origin "$branch" || true
+    earlier=$(git log --format='%H%x09%s' | awk -F '\t' -v s="deploy: crew-system $TAG" \
+      '!found && $2 == s { print $1; found = 1 }')
+    if [ -n "$earlier" ]; then
+      echo "tag_commit=$earlier" >>"$out"
+    else
+      echo "::warning::no tag commit for $TAG found: a failure below rolls nothing back"
+    fi
     pushed=yes
     break
   fi
@@ -73,6 +88,7 @@ for attempt in 1 2 3; do
   if git push --quiet origin "HEAD:$branch"; then
     pushed=yes
     echo "crew_system_infra: image.tag $TAG in $(git rev-parse HEAD)"
+    echo "tag_commit=$(git rev-parse HEAD)" >>"$out"
     break
   fi
   echo "push rejected (attempt $attempt), retrying on top of $branch"

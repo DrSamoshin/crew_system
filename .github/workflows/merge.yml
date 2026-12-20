@@ -16,9 +16,16 @@
 #   minutes, then runs read-only checks: /health/live, /health/ready, /v1/version,
 #   /v1/auth/providers and the web at /. A timeout or a failed check is a failed deploy. It is
 #   skipped while there is no production (vars.PRODUCTION_URL).
-# - A failed deploy opens a p0 type:bug labelled deploy-blocked before the run ends, so the
-#   next run waits for its fix. (The rollback is not built yet: production stays on the new
-#   tag until it comes.)
+# - A failed check or a timeout after the tag commit rolls production back
+#   (.github/scripts/rollback.sh): CI reverts its own tag commit in crew_system_infra with a
+#   revert commit, pushed with the same deploy key, so ArgoCD returns the previous image, then
+#   polls $PRODUCTION_URL/v1/version until it reports the previous sha, for about ten minutes.
+#   A failure before the tag commit (the build, the push of the image, the commit itself)
+#   reverts nothing. The faulty commit on main is never reverted: the fix goes forward.
+# - Any failed deploy then opens one p0 type:bug labelled deploy-blocked, linking the run and
+#   saying whether the rollback was pushed and whether the previous sha came back, so the next
+#   run waits for its fix. When the pull request that closes it deploys and passes the checks,
+#   the step below closes it and the freeze lifts.
 # - After a successful deploy the task is closed with status:deployed, and the tasks it
 #   blocked lose `blocked` once no open blocker is left: a merge made with this workflow's
 #   token does not close the issue its "Closes #<n>" names.
@@ -91,7 +98,8 @@ jobs:
           docker build --build-arg VERSION="$SHA" -t "$image" .
           docker push "$image"
 
-      - name: Deploy
+      - id: deploy
+        name: Deploy
         if: steps.merge.outputs.merged != ''
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
@@ -104,14 +112,45 @@ jobs:
           fi
           .github/scripts/deploy.sh
 
+      # Only after the tag commit: a failure before it has nothing in crew_system_infra to revert.
+      # Its own failure does not stop the issue below, which says how far the rollback got.
+      - id: rollback
+        name: Roll back a failed deploy
+        if: failure() && steps.deploy.outputs.tag_commit != ''
+        continue-on-error: true
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          TAG_COMMIT: ${{ steps.deploy.outputs.tag_commit }}
+          INFRA_DEPLOY_KEY: ${{ secrets.INFRA_DEPLOY_KEY }}
+        run: .github/scripts/rollback.sh
+
       - name: Freeze deploys after a failed deploy
         if: failure() && steps.merge.outputs.merged != ''
         env:
           PR: ${{ steps.merge.outputs.merged }}
           SHA: ${{ steps.merge.outputs.sha }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TAG_COMMIT: ${{ steps.deploy.outputs.tag_commit }}
+          REVERTED: ${{ steps.rollback.outputs.reverted }}
+          PREVIOUS_SHA: ${{ steps.rollback.outputs.previous_sha }}
+          RESTORED: ${{ steps.rollback.outputs.restored }}
         run: |
-          body="The deploy of $SHA (#$PR) failed: $RUN. Nothing merges until the pull request that closes this issue deploys. The fix goes forward; the faulty commit is not reverted."
+          if [ -z "$TAG_COMMIT" ]; then
+            rollback="The deploy failed before the tag commit in crew_system_infra, so nothing was rolled back."
+          elif [ "$REVERTED" != yes ]; then
+            rollback="**The rollback failed:** the tag commit $TAG_COMMIT in crew_system_infra was not reverted, so production may still run $SHA. See the run."
+          elif [ -z "$PREVIOUS_SHA" ]; then
+            rollback="**No previous sha to wait for:** the tag commit $TAG_COMMIT in crew_system_infra was reverted, but the image.tag it returns to is not main-<sha>, so CI could not check that production came back. See the run."
+          elif [ "$RESTORED" = yes ]; then
+            rollback="The tag commit $TAG_COMMIT in crew_system_infra was reverted and production reports the previous sha $PREVIOUS_SHA again."
+          else
+            rollback="**The previous sha did not come back:** the tag commit $TAG_COMMIT in crew_system_infra was reverted, but production did not report the previous sha ${PREVIOUS_SHA:-(unknown)} within the wait. See the run."
+          fi
+          body="The deploy of $SHA (#$PR) failed: $RUN.
+
+          $rollback
+
+          Nothing merges until the pull request that closes this issue deploys. The fix goes forward; the faulty commit on main is not reverted."
           gh api "repos/$REPO/issues" -f title="Deploy failed: #$PR" -f body="$body" \
             -f "labels[]=type:bug" -f "labels[]=p0" -f "labels[]=deploy-blocked"
 

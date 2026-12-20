@@ -60,7 +60,19 @@ for attempt in 1 2 3; do
     git fetch --quiet --depth 1 origin "$branch"
     git reset --quiet --hard "origin/$branch"
   fi
-  TAG="$TAG" yq -i '.image.tag = strenv(TAG)' "$values"
+  # Only the value on the image.tag line is replaced, in place: `yq -i` rewrites the whole file
+  # and drops its blank lines, which the check below refuses (#498). yq finds the line.
+  line=$(yq '.image.tag | line' "$values")
+  if [ "$line" -lt 1 ]; then
+    echo "::error::$values has no image.tag line to write"
+    exit 1
+  fi
+  sed -i -E "${line}s/^([[:space:]]*tag:[[:space:]]*)[^[:space:]#]+/\\1${TAG}/" "$values"
+  if [ "$(yq '.image.tag' "$values")" != "$TAG" ]; then
+    echo "::error::could not write image.tag $TAG to line $line of $values"
+    git diff
+    exit 1
+  fi
   changed=$(git status --porcelain)
   # Already there (a re-run of the same merge): nothing to commit, the wait below decides.
   if [ -z "$changed" ]; then

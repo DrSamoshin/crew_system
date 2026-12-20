@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { assignRefusal } from "./DesignSchedule";
+import { assignRefusal, costPreview } from "./DesignSchedule";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -65,8 +65,11 @@ function assignment(over: Record<string, unknown>) {
   };
 }
 
-function week(options: { pay?: boolean; empty?: boolean } = {}) {
+function week(
+  options: { pay?: boolean; empty?: boolean; details?: boolean } = {},
+) {
   const pay = options.pay ?? false;
+  const details = options.details ?? false;
   return {
     name: "Centre",
     timezone: "UTC",
@@ -74,7 +77,17 @@ function week(options: { pay?: boolean; empty?: boolean } = {}) {
       d.date === "2026-12-14" && pay ? { ...d, total: "60.00" } : d,
     ),
     employees: [
-      { id: "e2", name: "Anna", roles: [{ id: "r1", name: "Barista" }] },
+      {
+        id: "e2",
+        name: "Anna",
+        roles: [
+          {
+            id: "r1",
+            name: "Barista",
+            ...(details && { hourly_rate: "8.00" }),
+          },
+        ],
+      },
       {
         id: "e3",
         name: "Boris",
@@ -112,8 +125,23 @@ function week(options: { pay?: boolean; empty?: boolean } = {}) {
           }),
         ],
     absences: [
-      { employee_id: "e3", starts_on: "2026-12-16", ends_on: "2026-12-17" },
+      {
+        employee_id: "e3",
+        starts_on: "2026-12-16",
+        ends_on: "2026-12-17",
+        ...(details && { kind: "sick_leave" }),
+      },
     ],
+    ...(details && {
+      events: [
+        {
+          employee_id: "e2",
+          name: "Team meeting",
+          starts_at: "2026-12-15T16:00:00Z",
+          ends_at: "2026-12-15T17:00:00Z",
+        },
+      ],
+    }),
   };
 }
 
@@ -123,6 +151,7 @@ function stub(
     points?: unknown[];
     pay?: boolean;
     empty?: boolean;
+    details?: boolean;
   } = {},
 ) {
   vi.mocked(token).mockResolvedValue("t1");
@@ -192,7 +221,8 @@ test("the week is a grid: hours and shift per day, today in the accent colour, a
   expect(sunday.className).toContain("bg-status-closed-bg");
   const table = screen.getByRole("table");
   within(table).getByText("Did not come");
-  expect(within(table).getAllByText("Absent")).toHaveLength(2);
+  // Boris's absence on Wed and Thu is one block across its days.
+  expect(within(table).getAllByText("Absent")).toHaveLength(1);
   // Without payroll.view the server sends no amounts: no costs, no day total.
   expect(within(table).queryByText("Day total")).toBeNull();
   expect(within(table).queryByText(/\d+\.\d\d/)).toBeNull();
@@ -511,4 +541,63 @@ test("without the schedule's details an empty week offers no Assign of its own",
 
   await screen.findByText("No shifts this week yet");
   expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
+});
+
+test("with the week's details: rates under the names, events marked, an absence's kind", async () => {
+  stub({ details: true });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  const table = await screen.findByRole("table");
+  within(table).getByText("Barista · 8.00/h");
+  within(table).getByText("Team meeting 16:00");
+  within(table).getByText("Sick leave");
+  expect(within(table).queryByText("Absent")).toBeNull();
+  // One block across Wednesday and Thursday.
+  const block = within(table).getByText("Sick leave").closest("td");
+  expect(block?.getAttribute("colspan")).toBe("2");
+});
+
+test("without the schedule's details the week shows no rates, events or kinds", async () => {
+  stub({ details: true });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleDetails: false });
+
+  const table = await screen.findByRole("table");
+  expect(within(table).queryByText("Barista · 8.00/h")).toBeNull();
+  expect(within(table).queryByText("Team meeting 16:00")).toBeNull();
+  expect(within(table).getAllByText("Absent")).toHaveLength(2);
+});
+
+test("assigning previews the cost at the employee's rate", async () => {
+  stub({ rights: edit, details: true });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  // The grid's cell and the phone's day each offer it.
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Anna on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLInputElement).value,
+  ).toBe("Barista · 8.00 / h");
+  within(dialog).getByText("12 h × 8.00 = 96.00");
+  fireEvent.change(within(dialog).getByLabelText("To"), {
+    target: { value: "15:30" },
+  });
+  within(dialog).getByText("7.5 h × 8.00 = 60.00");
+});
+
+test("the cost preview rounds to cents and runs past midnight", () => {
+  const bare = (a: string | undefined) => a ?? "";
+  expect(costPreview("22:00", "02:00", "9.50", bare)).toBe(
+    "4 h × 9.50 = 38.00",
+  );
+  expect(costPreview("08:00", "08:20", "10.00", bare)).toBe(
+    "0.33 h × 10.00 = 3.33",
+  );
+  expect(costPreview("08:00", "", "10.00", bare)).toBeUndefined();
+  expect(costPreview("08:00", "09:00", undefined, bare)).toBeUndefined();
 });

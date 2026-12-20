@@ -4,8 +4,13 @@
 #   a squash merge. Nothing else is merged here.
 # - While an issue labelled deploy-blocked is open, only the pull request that closes it
 #   ("Closes #<n>" in its body) merges.
-# - The deploy runs here, after the merge: a merge made with this workflow's token starts
-#   no other workflow. It is skipped while there is no production (vars.PRODUCTION_URL).
+# - The image is built and pushed here, after the merge, since a merge made with this
+#   workflow's token starts no other workflow: the merged commit is built with VERSION set to
+#   its full sha and pushed as ghcr.io/drsamoshin/crew-system:main-<sha> with this workflow's
+#   token. It runs whether or not there is production; a failed build or push is a failed
+#   deploy.
+# - The deploy runs here too, after the image. It is skipped while there is no production
+#   (vars.PRODUCTION_URL).
 # - A failed deploy opens a p0 type:bug labelled deploy-blocked before the run ends, so the
 #   next run waits for its fix. (The rollback itself comes with the deploy.)
 # - After a successful deploy the task is closed with status:deployed, and the tasks it
@@ -34,6 +39,7 @@ permissions:
   checks: read
   statuses: read
   actions: write # starts itself again for the next pull request
+  packages: write # pushes the image main-<sha> to GHCR
 
 concurrency:
   group: merge
@@ -58,6 +64,26 @@ jobs:
       - id: merge
         name: Merge one green pull request
         run: .github/scripts/merge-green.sh
+
+      # The merged commit, apart from the checkout above that runs the scripts.
+      - name: Check out the merged commit
+        if: steps.merge.outputs.merged != ''
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.merge.outputs.sha }}
+          path: merged
+
+      - name: Build and push the image
+        if: steps.merge.outputs.merged != ''
+        env:
+          SHA: ${{ steps.merge.outputs.sha }}
+          OWNER: ${{ github.repository_owner }}
+        working-directory: merged
+        run: |
+          image="ghcr.io/drsamoshin/crew-system:main-$SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$OWNER" --password-stdin
+          docker build --build-arg VERSION="$SHA" -t "$image" .
+          docker push "$image"
 
       - name: Deploy
         if: steps.merge.outputs.merged != ''

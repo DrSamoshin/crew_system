@@ -322,3 +322,83 @@ test("Owner's rights do not change", async () => {
   }
   expect(within(drawer).queryByRole("button", { name: /role$/ })).toBeNull();
 });
+
+test("with shifts_every_pay the default pay offers Rate per shift and saves it", async () => {
+  stub(manager);
+  const put = stubSend("PUT", pointManager);
+  renderAt("/orgs/o1/roles", { shiftsEveryPay: true });
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
+  fireEvent.click(within(pay).getByRole("radio", { name: "Rate per shift" }));
+  fireEvent.change(within(drawer).getByLabelText("Rate per shift"), {
+    target: { value: "45" },
+  });
+  within(drawer).getByText("per shift");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [, init] = put.mock.calls[0] as unknown as [
+    string,
+    { body: Record<string, unknown> },
+  ];
+  expect(init.body.default_shift_rate).toBe("45");
+  expect(init.body).not.toHaveProperty("default_salary");
+  expect(init.body).not.toHaveProperty("default_hourly_rate");
+});
+
+test("without shifts_every_pay the default pay offers no Rate per shift", async () => {
+  stub(manager);
+  renderAt("/orgs/o1/roles", { shiftsEveryPay: false });
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
+  expect(within(pay).getAllByRole("radio")).toHaveLength(3);
+  expect(
+    within(pay).queryByRole("radio", { name: "Rate per shift" }),
+  ).toBeNull();
+});
+
+test("with shifts_every_pay a role's rate per shift is listed and opens chosen", async () => {
+  const runner = {
+    id: "r4",
+    name: "Runner",
+    level: "point",
+    owner: false,
+    archived: false,
+    rights: [],
+    default_shift_rate: "45.00",
+    employees: 2,
+  };
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: manager.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [owner, runner],
+    "/v1/orgs/{org_id}/rights": catalogue,
+  });
+  renderAt("/orgs/o1/roles", { shiftsEveryPay: true });
+
+  const table = await screen.findByRole("table");
+  within(table).getByText(/45\.00 per shift/);
+  fireEvent.click(within(table).getByText("Runner"));
+  const drawer = await screen.findByRole("dialog", { name: "Runner" });
+  const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
+  expect(
+    within(pay)
+      .getByRole("radio", { name: "Rate per shift" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(
+    (within(drawer).getByLabelText("Rate per shift") as HTMLInputElement).value,
+  ).toBe("45.00");
+});

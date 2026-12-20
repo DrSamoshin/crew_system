@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, access, roles, rights, payroll]
 sources: []
 related: [_index.md, rights-and-roles.md, visibility.md, users.md, employees.md, sessions.md, ../staff/pay.md, ../staff/shifts.md, ../staff/absence.md, ../staff/calendar.md, ../organisation/organisations.md, ../points/points.md, ../economics/costs-tables.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../staff/absences.md, ../economics/profit.md, ../../deployment.md, ../../configuration.md, ../../_todo.md, ../discounts/discounts.md, ../staff/_index.md, audit.md, ../../web/organisation.md, ../../web/platform.md, ../../web/sign-in.md, ../../web/staff.md]
-updated: 2026-12-17
+updated: 2026-12-20
 stable: false
 ---
 
@@ -26,6 +26,7 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
 | `name` | `VARCHAR(100) NOT NULL` | Unique on `(level, org_id, LOWER(name))` |
 | `default_salary` | `NUMERIC(10,2)` | Per month |
 | `default_hourly_rate` | `NUMERIC(10,2)` | Per hour |
+| `default_shift_rate` | `NUMERIC(10,2)` | Per shift, whatever its hours. Added 2026-12-20 |
 | `is_owner` | `BOOLEAN NOT NULL DEFAULT false` | The fixed Owner role, one per organisation |
 | `archived_at` | `TIMESTAMPTZ` | Set when a role with a history is retired |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -34,13 +35,14 @@ they are paid by default. Decided 2026-12-03, replacing separate positions of 20
 - **Platform roles belong to the product**: Base and Administrator, seeded with the installation
 - **Every other role belongs to an organisation.** A new organisation receives only Owner; roles for
   the organisation, for points and for devices are rows it creates
-- **Pay only on `org` and `point` roles.** `CHECK (level IN ('org', 'point') OR (default_salary IS NULL AND default_hourly_rate IS NULL))`.
+- **Pay only on `org` and `point` roles.** `CHECK (level IN ('org', 'point') OR (default_salary IS NULL AND default_hourly_rate IS NULL AND default_shift_rate IS NULL))`.
   The platform has no payroll and a device is not paid — see
   [rights-and-roles](rights-and-roles.md#roles-of-the-platform-and-of-devices-carry-no-pay)
 - **A role may carry no pay at all** — an access-only role for an outside accountant, for instance
-- **A role is paid one way: a salary or an hourly rate, never both.**
-  `CHECK (default_salary IS NULL OR default_hourly_rate IS NULL)`. The same holds for an employee's
-  role — see [employee_roles](#employee_roles). Decided 2026-12-17
+- **A role is paid one way: a salary, an hourly rate or a rate per shift — at most one of them.**
+  `CHECK (num_nonnulls(default_salary, default_hourly_rate, default_shift_rate) <= 1)`. The same holds
+  for an employee's role — see [employee_roles](#employee_roles). Decided 2026-12-17; the rate per
+  shift added 2026-12-20
 - **Its pay values are defaults only**, copied into an employee's role when it is given. Changing
   them changes nobody's pay
 - **`level = 'device'` is reserved in the first feature**: no device role is created until devices
@@ -100,7 +102,7 @@ has no employees.
 ### `employee_roles`
 
 An [employee](employees.md) holding a role of their organisation, with their own pay, for a period.
-Every organisation and point right, and every salary and hourly rate, comes from here.
+Every organisation and point right, and every salary and rate, comes from here.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -108,16 +110,20 @@ Every organisation and point right, and every salary and hourly rate, comes from
 | `employee_id` | `UUID NOT NULL REFERENCES employees(id)` | |
 | `role_id` | `UUID NOT NULL REFERENCES roles(id)` | An `org` or `point` role of the employee's organisation |
 | `salary` | `NUMERIC(10,2)` | Per month. Null when this role is not salaried |
-| `hourly_rate` | `NUMERIC(10,2)` | Per hour. Null when the employee is not put on shifts under it |
+| `hourly_rate` | `NUMERIC(10,2)` | Per hour. Null when this role is not paid by the hour |
+| `shift_rate` | `NUMERIC(10,2)` | Per shift, whatever its hours. Null when this role is not paid by the shift. Added 2026-12-20 |
 | `starts_on` | `DATE NOT NULL` | |
 | `ends_on` | `DATE` | Null while it continues |
 | `created_by` | `UUID REFERENCES users(id)` | Null for the founder's Owner role |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- **Pay starts as the role's defaults** and may be personal. **A salary or an hourly rate, never
-  both**: `CHECK (salary IS NULL OR hourly_rate IS NULL)`. A manager on a salary who also works
-  shifts holds a second role with an hourly rate — see [pay](../staff/pay.md). Decided 2026-12-17
+- **Pay starts as the role's defaults** and may be personal. **One form of pay at most**:
+  `CHECK (num_nonnulls(salary, hourly_rate, shift_rate) <= 1)`. A manager on a salary who also works
+  as a barista holds a second role paid by the hour or by the shift — see [pay](../staff/pay.md).
+  Decided 2026-12-17; the rate per shift added 2026-12-20
+- **Shifts are worked under any role, paid or not** — see [shifts](../staff/shifts.md). The role's
+  pay decides only what a shift is worth. Decided 2026-12-20
 - **Several roles at once**, including several at one point — a baker and a barista at different
   rates. Only the same role twice in overlapping periods is refused:
 
@@ -129,27 +135,27 @@ Every organisation and point right, and every salary and hourly rate, comes from
   ```
 
 - **A change is a new row.** A raise from the first of May closes the old row on the thirtieth of
-  April and opens another. The same holds for its points and its schedule below, which hang off this
-  row. Editing in place would move months already reported
+  April and opens another. The same holds for its points below, which hang off this row. Editing in place would move months already reported
 - **Rights end with the period.** A role whose `ends_on` was yesterday grants nothing today
 - **Ending a role — or dismissing, which ends every role — is refused while something depends on it
   after the end date**: shift assignments of that employee and role, or absences after the last
   valid role. They are named, and the manager removes them or moves the date. Changing a row from a
-  date checks that the new row still has an hourly rate and the point of every assignment after it;
-  assignments refer to the employee and the role and take the rate of the row in force on their day —
+  date checks that the new row still holds the point of every assignment after it; assignments refer
+  to the employee and the role and take the pay of the row in force on their day —
   see [shifts](../staff/shifts.md#a-change-never-invalidates-what-is-scheduled). Decided 2026-12-13
-- **Dismissing also deletes the rows that start after the chosen day**, with their points and
-  schedule, in the same operation and audit record: a row that never started has no history, and the
+- **Dismissing also deletes the rows that start after the chosen day**, with their points, in the same operation and audit record: a row that never started has no history, and the
   employee is a former one once the day passes. Assignments and absences after the day still refuse
   the dismissal, as above. Decided 2026-12-14
-- `CHECK (ends_on IS NULL OR ends_on >= starts_on)`, `CHECK (salary >= 0)`, `CHECK (hourly_rate >= 0)`
-- **A row with a salary has at least one schedule day**, checked on write: without one, an absence
-  has no days to reduce the salary against — see [absence](../staff/absence.md)
+- `CHECK (ends_on IS NULL OR ends_on >= starts_on)`, `CHECK (salary >= 0)`, `CHECK (hourly_rate >= 0)`,
+  `CHECK (shift_rate >= 0)`
+- **A salary has no weekly schedule.** Its days are its shifts, and an absence reduces it by calendar
+  days — see [pay](../staff/pay.md#part-of-a-month). The table `employee_role_schedules` and the
+  rule that no shift falls within a salary's hours were removed 2026-12-20
 
 ### `employee_role_points`
 
-The points a point role is held at. One list decides three things: where the role's rights reach,
-where its salary is charged, and where the employee may be put on shifts under it.
+The points a point role is held at. One list decides where the role's rights reach and where the
+employee may be put on shifts under it; its salary follows those shifts.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -162,27 +168,9 @@ where its salary is charged, and where the employee may be put on shifts under i
 - **A point role has at least one point; an org role has none**, checked on write. An org role
   reaches every point of the organisation, including points created later
 - **The point belongs to the employee's organisation**, checked on write
-- **A salary is shared equally between the points.** An org role's salary is a shared cost of the
-  organisation — see [pay](../staff/pay.md)
-
-### `employee_role_schedules`
-
-The weekly days and hours of a salary.
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | `UUID PRIMARY KEY` | |
-| `employee_role_id` | `UUID NOT NULL REFERENCES employee_roles(id)` | |
-| `weekday` | `SMALLINT NOT NULL` | 1 Monday to 7 Sunday |
-| `starts_at` | `TIME NOT NULL` | |
-| `ends_at` | `TIME NOT NULL` | Earlier than `starts_at` means past midnight |
-| `created_at` | `TIMESTAMPTZ NOT NULL` | |
-
-- `UNIQUE (employee_role_id, weekday)`
-- **Only for a salary.** The referenced row has a `salary`, checked on write. Hourly work is planned
-  in [shifts](../staff/shifts.md), not here, and no shift of the employee may fall within these hours
-- **The salary does not depend on how many days the month has.** The schedule decides the days shown
-  in the [calendar](../staff/calendar.md) and the divisor when an absence reduces the salary
+- **A salary is charged to the points of the role's shifts** in proportion to their number; in a
+  month with none, equally between these points, and an org role's salary is then a shared cost of
+  the organisation — see [pay](../staff/pay.md#where-a-salary-is-charged)
 
 ### Writing an assignment checks the assigner
 

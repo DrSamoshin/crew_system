@@ -21,7 +21,7 @@ calculated without it.
   as fact
 - [absence.md](absence.md) — vacation and sick leave: blocked shifts, reduced salaries, balance,
   amount, distribution
-- [calendar.md](calendar.md) — an employee's salary days, shifts, absences and events in one view
+- [calendar.md](calendar.md) — an employee's shifts, absences and events in one view
 
 Who an employee is, which roles they hold and at what pay is in access — see
 [employees](../access/employees.md) and [employee_roles](../access/memberships.md#employee_roles). A

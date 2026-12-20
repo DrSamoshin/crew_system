@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, payroll, cost-attribution]
 sources: []
 related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md, ../../web/payroll.md, ../../web/staff.md]
-updated: 2026-12-17
+updated: 2026-12-20
 stable: false
 ---
 
@@ -20,10 +20,17 @@ An [employee](../access/employees.md) is paid according to the roles they hold �
 position**, decided 2026-12-03, see [memberships](../access/memberships.md#roles). The role carries
 default pay; the employee's role carries their own.
 
-**An employee's role carries a salary, an hourly rate, or neither — never both,** and an employee
-may hold several roles, several at one point among them. A manager on a salary who also works shifts
-holds a second role with an hourly rate, a Barista for instance: one role, one way of paying, so every
-line of a calculation reads as one role and one form of pay. Decided 2026-12-17
+**An employee's role carries one form of pay: a salary, an hourly rate, a rate per shift, or none**,
+and an employee may hold several roles, several at one point among them. A manager on a salary who
+also works as a barista holds a second role, a Barista with an hourly rate or a rate per shift: one
+role, one way of paying, so every line of a calculation reads as one role and one form of pay.
+Decided 2026-12-17; the rate per shift added 2026-12-20
+
+**Every working day is a shift, whatever the pay.** When and where anybody works — on a salary, by
+the hour, by the shift or unpaid — is a [shift assignment](shifts.md#shift_assignments) under one of
+their roles, arranged in the schedule; the form of pay decides only what a shift is worth. There is
+no weekly schedule of a salary: a salary works shifts like everybody else, two days on and two off as
+easily as Monday to Friday. Decided 2026-12-20
 
 **Giving a role and setting pay are different rights.** `staff.edit` gives a role at its default pay;
 a personal salary or rate, and every change of pay, needs `payroll.edit` — see
@@ -38,12 +45,15 @@ amount of an absence, and even there the system's suggestion is kept beside it �
 
 | Part | Calculated as | Charged to |
 |---|---|---|
-| **Salary** | Salary × (schedule days in the role's period − absence days on them) / schedule days of the whole month, for each row of a salaried role — see [below](#part-of-a-month) | The points the role is held at, equally; an organisation role makes it a shared cost |
-| **Shifts** | Hourly rate × hours of each shift assignment | The point of the shift |
+| **Salary** | Salary × (calendar days in the role's period − absence days in it) / calendar days of the month, for each row of a salaried role — see [below](#part-of-a-month) | The points of the role's shifts that month, in proportion to their number, `missed` ones left out; with no such shift, the points the role is held at, equally; an organisation role with no shift makes it a shared cost — see [below](#where-a-salary-is-charged) |
+| **Hourly shifts** | Hourly rate × hours of each shift assignment | The point of the shift |
+| **Shifts at a rate per shift** | The rate for each shift assignment that is not `missed`, whatever its hours | The point of the shift |
 | **Absences** | The amount of each absence, split by its days across months | The points in proportion to what the employee earned at each over the averaging period — see [absence](absence.md#which-point-carries-it) |
 
-- **A salary is fixed per month.** It does not depend on how many schedule days the month has; the
-  schedule only decides what an absence takes away — see [absence](absence.md#an-absence-reduces-every-salary)
+- **A salary is fixed per month.** It does not depend on how many shifts the month has or whether
+  they were worked: a `missed` shift takes nothing from it; only an absence does, by its calendar
+  days — see [absence](absence.md#an-absence-reduces-every-salary). Decided 2026-12-20
+- **A shift under a role with no pay costs nothing**: it shows who works when, and adds no line
 - **What reaches a point is labour of that point** and part of its profit before distribution.
   **What reaches no point is a shared cost** of the organisation, distributed by working days in the
   estimate after distribution — see [profit](../economics/profit.md)
@@ -52,50 +62,64 @@ amount of an absence, and even there the system's suggestion is kept beside it �
 
 ## An example
 
-A month in which Anna's salary schedules give 20 weekdays and 4 Mondays. Anna holds three roles, all
-of them point roles:
+A 30-day month. Anna holds three roles, all of them point roles:
 
-- Manager — salary 1500, Monday to Friday, at point A
-- Buyer — salary 500, Mondays, at points A and B
-- Barista — hourly 8.00, at points A and B
+- Manager — salary 1500, at points A and B; her manager shifts that month: 12 at A, 6 at B
+- Barista — hourly 8.00, at points A and B; 10 hours of shifts at A and 6 at B
+- Runner — 20.00 per shift, at point B; 3 shifts, one of them `missed`
 
-She works 10 hours of shifts at A and 6 at B, and is on sick leave from Monday to Thursday of one
-week, with an amount of 120. Over the averaging period three quarters of her earnings were at A.
-The organisation also has an accountant on a salary of 1200 in an organisation role, and three points
-working the whole month.
+She is on sick leave for 6 days, with an amount of 120. Over the averaging period three quarters of
+her earnings were at A. The organisation also has an accountant on a salary of 1200 in an
+organisation role with no shifts, and three points working the whole month.
 
 | | Point A | Point B | Point C | Shared |
 |---|---|---|---|---|
-| Anna, manager: 1500 × 16/20 = 1200 | 1200.00 | — | — | — |
-| Anna, buyer: 500 × 3/4 = 375 | 187.50 | 187.50 | — | — |
+| Anna, manager: 1500 × 24/30 = 1200, by shifts 12 : 6 | 800.00 | 400.00 | — | — |
 | Anna, barista shifts: 128 | 80.00 | 48.00 | — | — |
+| Anna, runner: 2 shifts × 20.00 | — | 40.00 | — | — |
 | Anna, sick leave: 120 | 90.00 | 30.00 | — | — |
-| **Labour of the point** | **1557.50** | **265.50** | **0** | |
+| **Labour of the point** | **970.00** | **518.00** | **0** | |
 | Accountant: 1200 | | | | 1200.00 |
 | Shared, distributed by working days | 400.00 | 400.00 | 400.00 | |
 
-Anna's payroll is 1823; the organisation's is 3023.
+Anna's payroll is 1488; the organisation's is 2688.
 
 ## Part of a month
 
-**Each row of an employee's role is calculated on its own.** Decided 2026-12-13:
+**Each row of an employee's role is calculated on its own, by calendar days.** Decided 2026-12-13;
+calendar days in place of the days of a weekly schedule since 2026-12-20, when salaries moved onto
+shifts:
 
 ```
-salary × (schedule days inside the row's period − absence days on them)
-       / schedule days of the whole month, by that row's schedule
+salary × (calendar days inside the row's period − absence days inside it)
+       / calendar days of the month
 ```
 
 The numerator counts the days the row is valid; the denominator counts the month as if it were
 valid throughout. A hire, a departure or a raise in the middle of a month then splits the month
-exactly, and no change has to wait for the first of a month.
+exactly, and no change has to wait for the first of a month. Calendar days keep the calculation
+apart from the schedule: a salary does not change with how the shifts were arranged, an absence that
+clears shifts still takes its share, and an employee can check the figure by hand.
 
-A schedule of Monday to Friday, 20 such days in the month:
+A month of 30 days:
 
 | Case | Calculation | Salary |
 |---|---|---|
-| Hired on the 15th, 10 schedule days left | 1500 × 10/20 | 750 |
-| Raised from 1500 to 1800 from the 16th, 10 days on each row | 1500 × 10/20 + 1800 × 10/20 | 1650 |
-| Hired on the 15th, 2 of those 10 days on sick leave | 1500 × 8/20 | 600 |
+| Hired on the 16th, 15 days left | 1500 × 15/30 | 750 |
+| Raised from 1500 to 1800 from the 16th, 15 days on each row | 1500 × 15/30 + 1800 × 15/30 | 1650 |
+| Hired on the 16th, 3 of those 15 days on sick leave | 1500 × 12/30 | 600 |
+
+## Where a salary is charged
+
+**A salary follows the shifts worked under it.** Its amount for the month is divided between the
+points of the role's shifts in that month in proportion to their number, leaving out `missed` ones —
+a shift missed did not hold the person at the point. With no such shift — a month of vacation, a
+schedule not arranged — the amount is divided equally between the points the role is held at, and an
+organisation role with no shift makes it a shared cost. The division keeps every cent, as below.
+Decided 2026-12-20.
+
+A salary of 1200 with 10 shifts at Gedimino 12 and 5 at Pilies 4, one of those 5 `missed`: 10 : 4,
+857.14 and 342.86.
 
 ## Rounding
 

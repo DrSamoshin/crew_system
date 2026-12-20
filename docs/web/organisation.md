@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
 related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
-updated: 2026-12-19
+updated: 2026-12-20
 stable: false
 ---
 
@@ -63,7 +63,7 @@ Deactivating an organisation is not here: the platform does it — see [platform
     offered: an organisation role gets organisation and point features — a `point.*` right in it
     reaches every point — and a point role gets point features only. A right the editor does not hold is shown disabled with a note: a role is assembled only
     from rights its author holds
-  - **Default pay** — a choice of Salary, Hourly rate or No pay — never a salary and a rate together; No pay is for a role that only gives access, such as Owner or an outside accountant — with a note that it is the default
+  - **Default pay** — a choice of Salary, Hourly rate, Rate per shift or No pay, one of them (rate per shift added 2026-12-20); No pay is for a role that only gives access, such as Owner or an outside accountant, and its shifts cost nothing — with a note that it is the default
     for new assignments and changes nobody's current pay
   - **Changing rights warns** how many employees hold the role and that the new rights apply to them
     at once

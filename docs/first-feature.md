@@ -22,11 +22,11 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Organisations** | Registration by invitation, the owner as an employee, the vacation norm | [memberships](operations/access/memberships.md#registration_invitations), [organisations](operations/organisation/organisations.md) |
 | **Points** | A point with its timezone and opening hours; no selling capabilities are used yet | [points](operations/points/points.md) |
 | **Users and employees** | Signing in, employees with and without a user, invitations, linking and unlinking | [users](operations/access/users.md), [employees](operations/access/employees.md) |
-| **Roles and rights** | Roles that are also positions, with default pay; employees' roles with pay, points and a salary schedule; the features below | [rights-and-roles](operations/access/rights-and-roles.md), [memberships](operations/access/memberships.md) |
+| **Roles and rights** | Roles that are also positions, with default pay; employees' roles with pay and points; the features below | [rights-and-roles](operations/access/rights-and-roles.md), [memberships](operations/access/memberships.md) |
 | **Shifts** | One shift per point per day, defaults from the point's hours, plan as fact | [timesheet](operations/staff/timesheet.md), [shifts](operations/staff/shifts.md) |
 | **Absences** | Paid and unpaid vacation, sick leave, the vacation balance, suggested amounts | [absence](operations/staff/absence.md) |
 | **Events** | Name, time, address, participants | [events](operations/staff/events.md) |
-| **Calendar** | An employee's salary days, shifts, absences and events | [calendar](operations/staff/calendar.md) |
+| **Calendar** | An employee's shifts, absences and events | [calendar](operations/staff/calendar.md) |
 | **Audit log** | A record of every write, with old and new values, read by the platform Administrator | [audit](operations/access/audit.md) |
 | **Web** | The screens of all of the above, with navigation by rights | [web](web/_index.md) |
 | **Payroll** | An employee's payroll in three parts, the organisation's, and each point's labour with shared costs distributed by working days | [pay](operations/staff/pay.md), [profit](operations/economics/profit.md#shared-costs-are-distributed-by-working-days) |

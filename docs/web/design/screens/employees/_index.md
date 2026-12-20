@@ -27,7 +27,7 @@ The list, a new employee, the card, the account, giving and changing roles, dism
 | [employees employee card desktop](employees-employee-card-desktop.png) | [staff](../../../staff.md) |
 | [employees employee card phone](employees-employee-card-phone.png) | [staff](../../../staff.md) |
 | [employees give a role desktop](employees-give-a-role-desktop.png) | [staff](../../../staff.md) |
-| [employees give a role phone full height](employees-give-a-role-phone-full-height.png) | [staff](../../../staff.md) |
+| [employees give a role phone](employees-give-a-role-phone.png) | [staff](../../../staff.md) |
 | [employees linked account and unlink desktop](employees-linked-account-and-unlink-desktop.png) | [staff](../../../staff.md) |
 | [employees list desktop](employees-list-desktop.png) | [staff](../../../staff.md) |
 | [employees list phone](employees-list-phone.png) | [staff](../../../staff.md) |

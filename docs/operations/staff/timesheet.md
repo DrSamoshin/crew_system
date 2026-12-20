@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, timesheet, schedule, shifts]
 sources: []
 related: [_index.md, shifts.md, pay.md, ../access/memberships.md, ../points/points.md, absence.md, calendar.md, ../economics/profit.md, ../economics/month-close.md, ../access/authentication.md, ../overview/concept.md, ../_todo.md, ../../first-feature.md, ../access/_index.md, ../../web/schedule.md]
-updated: 2026-12-13
+updated: 2026-12-20
 stable: false
 ---
 
@@ -50,15 +50,17 @@ The same hours decide which days the point worked when shared costs are distribu
 
 ## An assignment names a role
 
-**An assignment is an employee, a role and a time.** The employee's role decides the hourly rate —
+**An assignment is an employee, a role and a time.** The employee's role decides what it is worth —
 see [employee_roles](../access/memberships.md#employee_roles).
 
-- **Only a role with an hourly rate is put on a shift.** A salary does not depend on hours and is not
-  costed from shifts; its days come from its own weekly schedule
+- **Any role is put on a shift**, whatever its pay: hours times an hourly rate, a rate per shift, a
+  share of a salary that is paid for the month anyway, or nothing — see [pay](pay.md). Decided
+  2026-12-20
 - **Only at a point of the role.** A point role is held at a list of points; an organisation role
   reaches every point
-- **An employee with one such role gets it filled in**; choosing is needed only when they hold
-  several
+- **An employee with one such role gets it filled in**; with several, the role of their last
+  assignment at this point is filled in, and with none such it is chosen. Each choice shows its form
+  of pay. Decided 2026-12-20
 - **Nobody is assigned on a day of their absence** — see [absence](absence.md#an-absence-blocks-shifts)
 - **An employee may have two assignments in one shift** under different roles — a baker in the
   morning and a barista in the afternoon

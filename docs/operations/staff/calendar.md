@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, calendar, schedule]
 sources: []
 related: [_index.md, ../access/memberships.md, shifts.md, timesheet.md, absence.md, absences.md, events.md, pay.md, ../access/visibility.md, ../../first-feature.md, ../access/employees.md, ../_todo.md, ../../web/calendar.md]
-updated: 2026-12-13
+updated: 2026-12-20
 stable: false
 ---
 
@@ -20,17 +20,16 @@ own.
 
 | Entry | Comes from | Shows |
 |---|---|---|
-| **Salary day** | The weekly schedule of each salaried role valid that day — see [employee_roles](../access/memberships.md#employee_roles) | Role and hours |
-| **Shift** | Shift assignments at any point of the organisation — see [shifts](shifts.md) | Point, role, time, and the amount: hourly rate times hours |
+| **Shift** | Shift assignments at any point of the organisation, under any role — see [shifts](shifts.md) | Point, role, time, and what it is worth: hourly rate times hours, the rate per shift, "in the salary" or "no pay" |
 | **Absence** | [absences](absences.md) | Kind, and the amount for a paid one |
 | **Event** | [events](events.md) the employee takes part in | Name, time, address |
 
-- **An absence replaces salary days.** A day of absence shows the absence instead of the salary
-  schedule. A shift on it can only be `missed`, and is shown beside the absence, marked as not come,
-  with zero amount — the calendar matches the schedule — see [absence](absence.md#an-absence-blocks-shifts)
-- **A salary day and a shift may share a day, not the same hours.** A salaried manager who also
-  works shifts as an hourly barista has both, one after the other — see
-  [shifts](shifts.md#shift_assignments)
+- **A day of absence shows the absence.** A shift on it can only be `missed`, and is shown beside the
+  absence, marked as not come, with zero amount — the calendar matches the schedule — see
+  [absence](absence.md#an-absence-blocks-shifts)
+- **Two shifts may share a day, not the same hours.** A manager on a salary who also works as a
+  barista has two shifts under two roles, one after the other — see [shifts](shifts.md#shift_assignments).
+  Salary days of a weekly schedule are gone since 2026-12-20: a salary works shifts
 - **Events overlap anything.** They block nothing
 
 ## Whose calendar

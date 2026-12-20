@@ -37,9 +37,9 @@ Only a name. Roles are given on the card — see [employees](../operations/acces
   [employee_roles](../operations/access/memberships.md#employee_roles):
   - **Give a role**: the role, its points for a point role, a start date — today by default, and **it
     may lie in the past**: a forgotten employee is entered after the fact, and the audit log records
-    it. Pay is filled in from the role's defaults. A salaried role needs its weekdays and hours
-  - **Change from a date** — pay, schedule or points: the current row ends the day before and a new
-    one opens
+    it. Pay is filled in from the role's defaults: a salary, an hourly rate, a rate per shift or none.
+    A salary has no weekdays or hours: its days are its shifts in the schedule (decided 2026-12-20)
+  - **Change from a date** — pay or points: the current row ends the day before and a new one opens
   - **End a role** on a date
 - **Dismiss** — every valid role ends on the chosen date, and a role given from a later day is
   deleted with it — see [employee_roles](../operations/access/memberships.md#employee_roles); once the
@@ -73,7 +73,7 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [employees employee card desktop](design/screens/employees/employees-employee-card-desktop.png)
 - [employees employee card phone](design/screens/employees/employees-employee-card-phone.png)
 - [employees give a role desktop](design/screens/employees/employees-give-a-role-desktop.png)
-- [employees give a role phone full height](design/screens/employees/employees-give-a-role-phone-full-height.png)
+- [employees give a role phone](design/screens/employees/employees-give-a-role-phone.png)
 - [employees linked account and unlink desktop](design/screens/employees/employees-linked-account-and-unlink-desktop.png)
 - [employees list desktop](design/screens/employees/employees-list-desktop.png)
 - [employees list phone](design/screens/employees/employees-list-phone.png)

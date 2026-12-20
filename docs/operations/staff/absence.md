@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, absence, vacation, sick-leave, payroll]
 sources: []
 related: [_index.md, absences.md, pay.md, ../access/memberships.md, shifts.md, timesheet.md, calendar.md, ../economics/profit.md, ../economics/periods.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../_todo.md, events.md, ../../first-feature.md, ../../configuration.md, ../../web/calendar.md, ../../web/payroll.md, ../../web/schedule.md, ../access/visibility.md]
-updated: 2026-12-18
+updated: 2026-12-20
 stable: false
 ---
 
@@ -62,16 +62,17 @@ overlap.
 
 ## An absence reduces every salary
 
-A salary is a fixed sum per month, worked on the days of its weekly schedule — see
-[employee_roles](../access/memberships.md#employee_roles). For each salaried role separately:
+A salary is a fixed sum per month. For each salaried role separately, by calendar days — see
+[pay](pay.md#part-of-a-month):
 
 ```
-salary × (schedule days in the role's period − absence days on them) / schedule days of the whole month
+salary × (calendar days in the role's period − absence days in it) / calendar days of the month
 ```
 
-A buyer's salary worked only on Mondays is untouched by sick leave from Tuesday to Thursday. The
-reduction applies to all three kinds: on paid vacation the employee is paid the vacation amount
-instead of the salary, not on top of it.
+Every absence day takes its share, whether or not a shift stood on it: the shifts are cleared by the
+absence, and a salary does not depend on them. Calendar days since 2026-12-20, when salaries moved
+onto shifts; before, the days of a weekly schedule. The reduction applies to all three kinds: on paid
+vacation the employee is paid the vacation amount instead of the salary, not on top of it.
 
 ## The vacation balance
 

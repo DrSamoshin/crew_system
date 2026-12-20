@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
 related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md]
-updated: 2026-12-19
+updated: 2026-12-20
 stable: false
 ---
 
@@ -100,7 +100,8 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Absence | Отсутствие |
 | Paid vacation / Unpaid vacation / Sick leave | Оплачиваемый отпуск / Отпуск без оплаты / Больничный |
 | Event | Событие |
-| Salary / Hourly rate / No pay | Оклад / Почасовая ставка / Без оплаты |
+| Salary / Hourly rate / Rate per shift / No pay | Оклад / Почасовая ставка / Ставка за смену / Без оплаты |
+| In the salary / per shift | Входит в оклад / за смену |
 | Labour of the point | Оплата труда точки |
 | Shared costs | Общие расходы |
 | After distribution | После распределения |

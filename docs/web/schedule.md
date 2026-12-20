@@ -31,8 +31,9 @@ only one — see [addresses](_index.md#addresses).
 - **Columns are the seven days.** Above each, the point's hours in force that day and, once a shift
   exists, its span — see [timesheet](../operations/staff/timesheet.md). A day the hours mark as closed
   is shaded but can still be assigned: hours only suggest a time, they forbid nothing
-- **Rows are the employees who can work at the point**: everybody holding a role with an hourly rate
-  at this point, or an organisation role with an hourly rate
+- **Rows are the employees who can work at the point**: everybody holding a valid role at this point
+  or an organisation role, whatever its pay — a salary, an hourly rate, a rate per shift or none.
+  Decided 2026-12-20
 - **A cell** holds the assignment or assignments — time and role. An absence fills the cell and
   blocks it — one block across its days, with its kind ("Paid vacation", "Sick leave") only for a
   reader with `absences.view`, and "Absent" for anybody else: whoever arranges shifts need not learn
@@ -41,10 +42,12 @@ only one — see [addresses](_index.md#addresses).
 
 ## Actions
 
-- **Assign**: tapping a cell fills in the role when there is one and the time from the point's hours
-  for that day, both editable. It is refused — with the reason — on a day of absence, when it overlaps
-  another assignment of the employee at any point or the hours of their salary schedule, or when the
-  role is not valid that day — see
+- **Assign**: tapping a cell fills in the time from the point's hours for that day and the role: the
+  one role when there is one; with several, the role of the employee's last assignment at this point,
+  or none to be chosen. Each role in the choice shows its form of pay — "Manager · salary",
+  "Barista · €45 per shift". All editable. It is refused — with the reason — on a day of absence, when
+  it overlaps another assignment of the employee at any point, or when the role is not valid that day
+  (decided 2026-12-20) — see
   [shifts](../operations/staff/shifts.md#shift_assignments)
 - **A week with no shifts** shows an empty state with "+ Assign": it opens the same assigning dialog
   with the employee and the day chosen in it, since there is no cell to start from. Decided
@@ -61,8 +64,11 @@ only one — see [addresses](_index.md#addresses).
 - **No copying and no recurring shifts** for now: every assignment is arranged on its own; either is
   added when it is needed
 - **Amounts** — each assignment's cost and the day's total — only with `payroll.view`. With it the
-  week also carries each employee's hourly rate in force: it is shown under the name, and assigning
-  previews the cost ("8 h × €8.00 = €64.00"). Without it the week carries no rate. Decided 2026-12-19
+  week also carries the pay of each employee's roles in force: it is shown under the name, and
+  assigning previews what the shift is worth by the chosen role — "8 h × €8.00 = €64.00" by the
+  hour, "€45.00 per shift", "In the salary" for a salary, "No pay" for a role without pay. A salary
+  and no pay add nothing to the day's total. Without the right the week carries no pay. Decided
+  2026-12-19; every form of pay 2026-12-20
 - **Past weeks can be edited**, since there is no month close; every change is in the
   [audit log](../operations/access/audit.md)
 

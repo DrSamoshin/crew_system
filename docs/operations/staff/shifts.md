@@ -71,14 +71,17 @@ that held them before was a second weekly schedule of the same point and was rem
     as two changes. The same window as cancelling: until the planned start. The new start must lie in
     the future too: a move to a start already past would write a plan for time that has begun, where
     only what happened is recorded (decided 2026-12-20). The new times pass every check of a new
-    assignment (absence, overlap, salary hours, closed point, the role valid that day); a refusal
+    assignment (absence, overlap, closed point, the role valid that day); a refusal
     leaves the shift as it was. Decided 2026-12-19
-- **The employee and the role, not a period of it.** Decided 2026-12-13. The rate, the points and the
+- **The employee and the role, not a period of it.** Decided 2026-12-13. The pay, the points and the
   validity come from the `employee_roles` row of that employee and role in force on the shift's date.
   A raise from a date needs no change to shifts: those after it are paid at the new rate. Ending a
   role or dismissing an employee is refused while assignments of that role lie after the end date —
   see [employee_roles](../access/memberships.md#employee_roles)
-- **Only a role with an hourly rate**: the row in force that day has `hourly_rate`, checked on write
+- **Under any role, whatever its pay** — a salary, an hourly rate, a rate per shift or none. Every
+  working day is a shift; the pay of the row in force that day decides what the shift is worth — see
+  [pay](pay.md). Until 2026-12-20 only a role with an hourly rate was put on a shift, and a salary
+  had a weekly schedule instead
 - **At a point of the role**: the shift's point is among the role's points, or the role is an
   organisation role, which reaches every point — see
   [employee_role_points](../access/memberships.md#employee_role_points)
@@ -97,12 +100,8 @@ that held them before was a second weekly schedule of the same point and was rem
     arranges. Enforced by the database:
     `EXCLUDE USING gist (employee_id WITH =, tstzrange(planned_from, planned_to) WITH &&)`.
     Two rows in one shift under different roles — a baker in the morning, a barista in the
-    afternoon — are fine as long as their times do not meet
-  - **No assignment overlaps the hours of the employee's salary schedule** on that day, checked on
-    write: a manager on a salary 09:00–13:00 may work a shift as a barista 14:00–20:00 the same day,
-    not 12:00–20:00. **The salary hours are placed in the timezone of the shift's point** — where the
-    employee physically is — for the shift's date, and the previous date's hours that run past
-    midnight are counted too. Decided 2026-12-13
+    afternoon — are fine as long as their times do not meet. A salary works shifts too, so a manager
+    09:00–13:00 and a barista 14:00–20:00 the same day are two assignments under the one rule
 
 ## A change never invalidates what is scheduled
 
@@ -114,7 +113,7 @@ Nothing is corrected silently. Decided 2026-12-13.
 | Change | Checked against what is scheduled |
 |---|---|
 | Ending a role, dismissing | Assignments of that role, and absences, after the end date — see [employee_roles](../access/memberships.md#employee_roles) |
-| A role changed from a date | Assignments after the date: the new row has an hourly rate and holds each one's point, and its salary hours overlap none of them |
+| A role changed from a date | Assignments after the date: the new row holds each one's point; its pay may change form freely |
 | An absence created or moved | `scheduled` assignments of the employee on its days; `missed` ones do not block it — see [absence](absence.md#an-absence-blocks-shifts) |
 | A point's closing date | Assignments on or after it — see [points](../points/points.md#a-point-works-within-a-period) |
 | A point's opening date or hours | Nothing: shifts before opening and outside the hours are allowed |
@@ -122,11 +121,13 @@ Nothing is corrected silently. Decided 2026-12-13.
 | Archiving a role | Nothing: assignments already holding it run on |
 
 **Every assignment is arranged one by one.** Copying a week or recurring shifts are not built; they
-are added when a coffee shop needs them — see [_todo.md](../_todo.md). Decided 2026-12-13.
+are added when a coffee shop needs them — see [_todo.md](../_todo.md). Decided 2026-12-13; confirmed
+2026-12-20 when salaries moved onto shifts: no weekly template and no copying of a week.
 
 ## Labour cost of a point
 
-Hours of every assignment at the point, times the hourly rate of the employee's role row in force on
-the shift's date, summed over
-the month. Salaries and absences reach a point by other rules — see [pay](pay.md). Not stored: it is recalculated from these rows, which are frozen once the month closes — see
+For every assignment at the point, by the pay of the employee's role row in force on the shift's
+date: hours times the hourly rate, or the rate per shift unless the assignment is `missed`; a
+salary or no pay adds nothing here. Summed over the month. Salaries reach a point in proportion to
+their shifts, absences by their own rule — see [pay](pay.md). Not stored: it is recalculated from these rows, which are frozen once the month closes — see
 [pay](pay.md).

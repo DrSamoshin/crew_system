@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md]
-updated: 2026-12-18
+updated: 2026-12-20
 stable: false
 ---
 
@@ -52,9 +52,10 @@ charged to it — that part only. No shared costs and no organisation totals.
 Every line with its formula and the point it is charged to:
 
 ```
-Manager, salary    1500 × 16/20       = 1200.00   → point A
+Manager, salary    1500 × 24/30 days  = 1200.00   → by shifts 12 : 6, A 800.00, B 400.00
 Barista, shifts    10 h × 8.00        =   80.00   → point A
 Barista, shifts     6 h × 8.00        =   48.00   → point B
+Runner, shifts     2 × 20.00          =   40.00   → point B
 Sick leave         120.00             →  A 90.00, B 30.00
 ```
 
@@ -68,9 +69,12 @@ The total is the sum of the rounded lines — see [pay](../operations/staff/pay.
   the point's share** — no whole formula and no whole amount, which would tell the employee's pay
   beyond the point; the mock-up's formula is illustration. Confirmed 2026-12-19
 - **A point-level reader opens only an employee with pay charged to that point** in the month — the
-  same employees as [a point's view](#a-points-view). An employee in an organisation role, whose
-  salary is wholly a shared cost, is not found at point level, even though the role reaches every
-  point. Decided 2026-12-15
+  same employees as [a point's view](#a-points-view). An employee in an organisation role with no
+  shifts that month, whose salary is wholly a shared cost, is not found at point level, even though
+  the role reaches every point. Decided 2026-12-15
+- **A salary line shows how it was divided**: by the role's shifts at each point that month, or
+  equally between its points when it had none — see [pay](../operations/staff/pay.md#where-a-salary-is-charged).
+  Decided 2026-12-20
 
 ## Mock-ups
 

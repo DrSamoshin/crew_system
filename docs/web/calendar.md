@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, calendar, absences, events]
 sources: []
 related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/calendar/_index.md, design/screens/mine/_index.md]
-updated: 2026-12-19
+updated: 2026-12-20
 stable: false
 ---
 
@@ -19,9 +19,9 @@ is in [calendar](../operations/staff/calendar.md). Decided 2026-12-13.
 
 **A month as a grid.** Each day shows:
 
-- **Salary days** — the role and its hours by schedule
-- **Shifts** — point, role, time, and the marks late, left early or did not come; the amount with
-  `payroll.view`
+- **Shifts** — point, role, time, and the marks late, left early or did not come; with `payroll.view`
+  what it is worth: the amount by the hour or per shift, "In the salary" or "No pay". Every working
+  day is a shift, a salary's too — weekly salary days are gone since 2026-12-20
 - **Absences** — the kind; the amount with `payroll.view`. A sick leave with no amount yet is marked
   as waiting for one
 - **Events** — name and time

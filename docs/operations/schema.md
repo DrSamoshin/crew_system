@@ -31,8 +31,7 @@ logic that justifies it.
 | [role_rights](access/memberships.md) | access | The rights in a role |
 | [platform_assignments](access/memberships.md) | access | A user and a platform role |
 | [employee_roles](access/memberships.md) | access | An employee holding a role, with their own pay, for a period |
-| [employee_role_points](access/memberships.md) | access | The points a point role is held at: access, salary, shifts |
-| [employee_role_schedules](access/memberships.md) | access | The weekly days and hours of a salary |
+| [employee_role_points](access/memberships.md) | access | The points a point role is held at: access and shifts |
 | [invitations](access/memberships.md) | access | A link or code that links a user to an employee |
 | [registration_invitations](access/memberships.md) | access | A link or code that creates an organisation |
 | [audit_records](access/audit.md) | access | Every change: who, as whom, what it was before and after |

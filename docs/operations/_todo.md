@@ -77,6 +77,12 @@ The spine is complete. What is left sits outside it. Order of work is in
 
 ## Resolved
 
+- **Shifts under every form of pay** *(2026-12-20)* — every working day is a shift, under any role,
+  paid or not; a rate per shift joins the salary and the hourly rate, one form per role; a salary is
+  fixed per month, reduced only by absences by calendar days, and charged to the points of its shifts
+  in proportion to their number (equally when it had none); the weekly schedule of a salary and its
+  table are removed, with no copying of a week instead — see [pay](staff/pay.md),
+  [shifts](staff/shifts.md). Replaces "a salary has a weekly schedule" of 2026-12-13
 - **A role is paid one way** *(2026-12-17)* — a salary or an hourly rate, never both, for a role's
   default pay and for an employee's role alike; a salaried manager who works shifts holds a second,
   hourly role. Replaces "a salary, an hourly rate, both or neither" of 2026-12-02. The code allows

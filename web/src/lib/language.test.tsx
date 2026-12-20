@@ -133,7 +133,7 @@ test("without the languages feature there is no switch and the web is English", 
   window.localStorage.setItem(STORAGE_KEY, "ru");
   vi.mocked(token).mockResolvedValue(undefined as never);
   stubGet({ "/v1/auth/providers": ["google", "apple"] });
-  renderAt("/sign-in");
+  renderAt("/sign-in", { languages: false });
 
   await screen.findByRole("heading", { name: "Sign in to Crew" });
   expect(screen.queryByRole("group", { name: /Language|Язык/ })).toBeNull();

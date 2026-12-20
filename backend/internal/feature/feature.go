@@ -92,8 +92,9 @@ const Landing = true
 
 // Languages is the languages flag: the web client in English and Russian, chosen in the browser,
 // with dates, numbers and money following the language; every answer of the server that is not a
-// success is a code with parameters. Story #350. Declared false 2026-12-19 (#351).
-const Languages = false
+// success is a code with parameters. Story #350. Declared false 2026-12-19 (#351); released
+// 2026-12-20 (#361).
+const Languages = true
 
 // Currency is the currency flag: the web formats every amount with the deployment's currency, which
 // /v1/me/organisations answers from the backend's configuration. Story #376. Declared false

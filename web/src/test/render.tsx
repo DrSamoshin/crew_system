@@ -30,7 +30,7 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       meEmail: true,
       pointCloseNamesEmployee: true,
       landing: true,
-      languages: false,
+      languages: true,
       myVacationBalance: true,
       absenceClearsShifts: true,
       ...flags,

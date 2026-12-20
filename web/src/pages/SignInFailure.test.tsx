@@ -71,7 +71,7 @@ test("an invitation's failed sign-in shows on the invitation page", async () => 
 
 test("with the languages feature off no failure is shown", async () => {
   stubGet({ [providers]: ["google"] });
-  renderAt("/sign-in?error=sign_in_expired");
+  renderAt("/sign-in?error=sign_in_expired", { languages: false });
 
   await screen.findByRole("link", { name: "Continue with Google" });
   expect(screen.queryByRole("alert")).toBeNull();

@@ -98,9 +98,9 @@ func TestLandingIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestLanguagesIsOffInProduction(t *testing.T) {
-	if Production().Languages {
-		t.Fatal("Production().Languages = true, want false until the languages release task #361")
+func TestLanguagesIsOnInProduction(t *testing.T) {
+	if !Production().Languages {
+		t.Fatal("Production().Languages = false, want true since the languages release task #361")
 	}
 }
 

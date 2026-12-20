@@ -637,9 +637,9 @@ test("a shift at a point without shifts.edit names the point to ask, and the abs
 
 test("with shifts_every_pay there are no salary days and each shift says what it is worth", async () => {
   const base = month(true);
+  // Salary days sent anyway are not shown.
   const worth = {
     ...base,
-    salary_days: [],
     shifts: [
       { ...shift, amount: "35.00", pay_form: "hourly_rate" as const },
       {
@@ -666,6 +666,7 @@ test("with shifts_every_pay there are no salary days and each shift says what it
   within(await day("Fri 11 Dec")).getByText(/45\.00 per shift/);
   within(await day("Wed 16 Dec")).getByText(/In the salary/);
   within(await day("Thu 17 Dec")).getByText(/No pay/);
+  expect(within(await day("Mon 7 Dec")).queryByText("Manager")).toBeNull();
 });
 
 test("without shifts_every_pay the salary days stay", async () => {

@@ -205,7 +205,9 @@ function shiftWorth(
   }
   switch (s.pay_form) {
     case "shift_rate":
-      return fill(t.calendar.perShift, { amount: money(s.amount ?? "0") });
+      return s.amount !== undefined
+        ? fill(t.calendar.perShift, { amount: money(s.amount) })
+        : undefined;
     case "salary":
       return t.calendar.inTheSalary;
     case "none":

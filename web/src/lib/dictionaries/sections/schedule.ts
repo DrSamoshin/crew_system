@@ -126,6 +126,14 @@ export const scheduleEn = {
   costPreview: "{hours} h × {rate} = {cost}",
   eventAt: "{name} {time}",
   eventsLabel: "Events",
+  // The cards for choosing a point (schedule_details)
+  peopleOnShift: {
+    one: "{count} person on shift",
+    few: "{count} people on shift",
+    many: "{count} people on shift",
+    other: "{count} people on shift",
+  },
+  opensNoShifts: "Opens {date} · no shifts yet",
 };
 
 export const scheduleRu: typeof scheduleEn = {
@@ -244,4 +252,11 @@ export const scheduleRu: typeof scheduleEn = {
   costPreview: "{hours} ч × {rate} = {cost}",
   eventAt: "{name} {time}",
   eventsLabel: "События",
+  peopleOnShift: {
+    one: "{count} человек на смене",
+    few: "{count} человека на смене",
+    many: "{count} человек на смене",
+    other: "{count} человека на смене",
+  },
+  opensNoShifts: "Откроется {date} · смен пока нет",
 };

@@ -61,6 +61,9 @@ see [employee_roles](../access/memberships.md#employee_roles).
 - **An employee with one such role gets it filled in**; with several, the role of their last
   assignment at this point is filled in, and with none such it is chosen. Each choice shows its form
   of pay. Decided 2026-12-20
+- **"Last" is the assignment at this point with the latest planned start before the day being
+  assigned, whose role is valid that day and reaches the point.** Without one nothing is filled in,
+  so what is suggested is never refused. Decided 2026-12-20
 - **Nobody is assigned on a day of their absence** — see [absence](absence.md#an-absence-blocks-shifts)
 - **An employee may have two assignments in one shift** under different roles — a baker in the
   morning and a barista in the afternoon

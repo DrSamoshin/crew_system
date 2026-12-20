@@ -43,8 +43,9 @@ only one — see [addresses](_index.md#addresses).
 ## Actions
 
 - **Assign**: tapping a cell fills in the time from the point's hours for that day and the role: the
-  one role when there is one; with several, the role of the employee's last assignment at this point,
-  or none to be chosen. Each role in the choice shows its form of pay — "Manager · salary",
+  one role when there is one; with several, the role of the employee's last assignment at this point
+  before that day, if that role is valid that day and reaches the point — see
+  [timesheet](../operations/staff/timesheet.md#an-assignment-names-a-role) — or none to be chosen. Each role in the choice shows its form of pay — "Manager · salary",
   "Barista · €45 per shift". All editable. It is refused — with the reason — on a day of absence, when
   it overlaps another assignment of the employee at any point, or when the role is not valid that day
   (decided 2026-12-20) — see

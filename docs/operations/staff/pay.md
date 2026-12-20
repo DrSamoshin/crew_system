@@ -121,6 +121,12 @@ Decided 2026-12-20.
 A salary of 1200 with 10 shifts at Gedimino 12 and 5 at Pilies 4, one of those 5 `missed`: 10 : 4,
 857.14 and 342.86.
 
+**Each row of the role is divided on its own**, like its amount: by the role's shifts dated within
+that row's period, and with none, equally between that row's own points. A manager at point A from
+the 1st to the 15th and moved to point B from the 16th, with 6 shifts at A before and 6 at B after,
+charges the first row wholly to A and the second wholly to B — a point is never charged for a period
+the row did not reach it. Decided 2026-12-20.
+
 ## Rounding
 
 Decided 2026-12-13.

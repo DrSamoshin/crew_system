@@ -100,6 +100,15 @@ export const staffEn = {
   andMore: "and {count} more",
   removeShifts: "Remove them in the schedule or choose a later day",
   removeAbsences: "Remove them in the calendar or choose a later day",
+  // Delete
+  deleteTitle: "Delete {name}?",
+  delete: "Delete",
+  deleteMenu: "Delete…",
+  deleteText:
+    "They have never held a role, so nothing is lost: they are removed for good and an invitation they were sent stops working. The audit log keeps a record.",
+  noRoleYet: "No role yet",
+  noRoleYetDelete:
+    "No role yet. Give the first role — or delete the employee if they were created by mistake.",
   lastOwner:
     "The organisation would be left with nobody holding Owner with an account. Give Owner to another linked employee first.",
   roleOverlap:
@@ -240,6 +249,14 @@ export const staffRu: typeof staffEn = {
   andMore: "и ещё {count}",
   removeShifts: "Удалите их в расписании или выберите более поздний день",
   removeAbsences: "Удалите их в календаре или выберите более поздний день",
+  deleteTitle: "Удалить {name}?",
+  delete: "Удалить",
+  deleteMenu: "Удалить…",
+  deleteText:
+    "У сотрудника никогда не было роли, поэтому ничего не теряется: он удаляется навсегда, а отправленное ему приглашение перестаёт работать. Журнал действий сохраняет запись.",
+  noRoleYet: "Роли пока нет",
+  noRoleYetDelete:
+    "Роли пока нет. Назначьте первую роль — или удалите сотрудника, если он создан по ошибке.",
   lastOwner:
     "В организации не останется ни одного Owner с аккаунтом. Сначала назначьте Owner другому сотруднику с привязанным аккаунтом.",
   roleOverlap:

@@ -1264,6 +1264,68 @@ function Dismiss({
   );
 }
 
+/**
+ * Deleting an employee who has never held a role, confirmed: one created by mistake. Their
+ * invitations go with them and an open one stops working; a linked account loses this
+ * organisation. On success the person is taken back to the Employees list; a refusal is shown in
+ * the dialog. Behind the delete_employee flag. See docs/web/staff.md#an-employees-card.
+ */
+function Delete({
+  orgId,
+  card,
+  onClose,
+}: {
+  orgId: string;
+  card: Card;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const navigate = useNavigate();
+  const changed = useStaffChange(orgId);
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { error, response } = await client.DELETE(
+        "/v1/orgs/{org_id}/staff/{employee_id}",
+        { params: { path: { org_id: orgId, employee_id: card.id } } },
+      );
+      if (!response.ok) {
+        refused(response, error);
+      }
+    },
+    onSuccess: () => {
+      // The card is gone: leave it before the staff queries are read again.
+      void navigate(`/orgs/${orgId}/staff`);
+      void changed();
+    },
+  });
+  return (
+    <Modal
+      kind="confirm"
+      title={fill(t.staff.deleteTitle, { name: card.name })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t.staff.cancel}</Button>
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate()}
+          >
+            {t.staff.delete}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-body text-text-secondary">{t.staff.deleteText}</p>
+        {remove.isError && (
+          <Banner tone="error">{message(remove.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 /** Unlinking the user, confirmed: the employee, their roles, pay and history stay. */
 function Unlink({
   orgId,
@@ -1582,6 +1644,7 @@ function Name({
 type Open =
   | { kind: "give" }
   | { kind: "dismiss" }
+  | { kind: "delete" }
   | { kind: "change"; row: Row }
   | { kind: "end"; row: Row }
   | null;
@@ -1704,9 +1767,15 @@ function PastRow({
  * account, and every role row, current, to come and past, with giving, changing from a date,
  * ending and dismissing; links to the employee's calendar and calculation. Amounts show only with
  * payroll.view and change only with payroll.edit; on one's own card no role is given and no
- * invitation sent. The server checks every request. See docs/web/staff.md#an-employees-card.
+ * invitation sent. With `deleteEmployee` (the delete_employee flag) Delete stands in place of
+ * Dismiss for an employee who has never held a role. The server checks every request. See
+ * docs/web/staff.md#an-employees-card.
  */
-export function DesignEmployeeCard() {
+export function DesignEmployeeCard({
+  deleteEmployee = false,
+}: {
+  deleteEmployee?: boolean;
+}) {
   const t = useT();
   const { orgId = "", employeeId = "" } = useParams();
   const access = useAccess(orgId);
@@ -1762,6 +1831,9 @@ export function DesignEmployeeCard() {
   const past = c.roles.filter(
     (x) => x.ends_on !== undefined && x.ends_on < now,
   );
+  // Delete stands in place of Dismiss for an employee who has never held a role (delete_employee).
+  const neverHeld = c.roles.length === 0;
+  const deletable = deleteEmployee && edit && neverHeld;
   const dismissable = edit && !c.former && current.length + future.length > 0;
   const subtitle = current.map((x) =>
     x.level === "org"
@@ -1824,6 +1896,11 @@ export function DesignEmployeeCard() {
                 ))}
               </p>
             )}
+            {deleteEmployee && neverHeld && (
+              <p className="text-small text-text-muted max-md:hidden">
+                {t.staff.noRoleYet}
+              </p>
+            )}
           </div>
           <div className="flex gap-3 max-md:grid max-md:w-full max-md:grid-cols-2">
             {links}
@@ -1834,6 +1911,15 @@ export function DesignEmployeeCard() {
                 onClick={() => setOpen({ kind: "dismiss" })}
               >
                 {t.staff.dismissMenu}
+              </Button>
+            )}
+            {deletable && (
+              <Button
+                variant="danger-outline"
+                className="max-md:hidden"
+                onClick={() => setOpen({ kind: "delete" })}
+              >
+                {t.staff.deleteMenu}
               </Button>
             )}
           </div>
@@ -1858,7 +1944,7 @@ export function DesignEmployeeCard() {
           >
             {c.roles.length === 0 ? (
               <p className="text-body text-text-secondary">
-                {t.staff.noRolesYet}
+                {deletable ? t.staff.noRoleYetDelete : t.staff.noRolesYet}
               </p>
             ) : (
               <div className="flex flex-col gap-5">
@@ -1897,6 +1983,15 @@ export function DesignEmployeeCard() {
             {t.staff.dismissMenu}
           </button>
         )}
+        {deletable && (
+          <button
+            type="button"
+            className="order-3 rounded-card border border-status-danger-border bg-bg-canvas px-5 py-4 text-left text-body text-status-missed-text md:hidden"
+            onClick={() => setOpen({ kind: "delete" })}
+          >
+            {t.staff.deleteMenu}
+          </button>
+        )}
       </div>
       {open?.kind === "give" && (
         <GiveRole
@@ -1927,6 +2022,9 @@ export function DesignEmployeeCard() {
       )}
       {open?.kind === "dismiss" && (
         <Dismiss orgId={orgId} card={c} onClose={() => setOpen(null)} />
+      )}
+      {open?.kind === "delete" && (
+        <Delete orgId={orgId} card={c} onClose={() => setOpen(null)} />
       )}
     </section>
   );

@@ -66,6 +66,9 @@ type Server struct {
 	// scheduleDetails turns on the schedule's details (the schedule_details feature): changing a
 	// future shift's times, and the week's events, absence kinds and hourly rates.
 	scheduleDetails bool
+	// auditFilters turns on the audit log's filters (the audit_filters feature): the list of who
+	// acted.
+	auditFilters bool
 }
 
 var _ api.ServerInterface = (*Server)(nil)

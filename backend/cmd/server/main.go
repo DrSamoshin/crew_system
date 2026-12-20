@@ -81,6 +81,9 @@ func run() error {
 			// Appointing and removing administrators authenticates as the organisation endpoints do.
 			if flags.PlatformAdmin {
 				api.WithPlatformAdmin()
+				if flags.AuditFilters {
+					api.WithAuditFilters()
+				}
 			}
 			if flags.Settings {
 				api.WithSettings()

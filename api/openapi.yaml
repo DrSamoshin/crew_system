@@ -2607,6 +2607,45 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/platform/audit-actors:
+    get:
+      operationId: listAuditActors
+      summary: Who acted in the audit log, by name
+      description: >-
+        Needs platform.audit.view; no organisation role reads it. The users who
+        have at least one record in the log, within the organisation when one
+        is given, by name: the list the log's "who acted" filter chooses from.
+        A list of users, not a reading of the log's records, so it is not
+        recorded.
+      security:
+        - bearer: []
+      parameters:
+        - name: org_id
+          in: query
+          required: false
+          description: Only the users with records in this organisation
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The users, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditActor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/invitations/{code}:
     get:
       operationId: getEmployeeInvitation
@@ -3896,6 +3935,17 @@ components:
         email:
           type: string
           description: From the provider; absent when it gave none
+    AuditActor:
+      type: object
+      description: A user who has records in the audit log
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The user's display name
     NewAdministrator:
       type: object
       required: [user_id]

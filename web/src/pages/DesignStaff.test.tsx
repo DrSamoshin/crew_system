@@ -640,3 +640,141 @@ test("ending a role is confirmed with its last day", async () => {
     ),
   );
 });
+
+// An employee created by mistake: never held a role, an invitation sent.
+const tomas = {
+  id: "e5",
+  name: "Tomas",
+  account: "invited",
+  former: false,
+  roles: [],
+  givable_roles: [],
+};
+
+test.each([
+  { account: "invited" },
+  { account: "none" },
+  {
+    account: "linked",
+    user: { name: "Tomas J.", email: "tomas@example.com" },
+  },
+])(
+  "with delete_employee an employee who has never held a role ($account) shows Delete… in place of Dismiss",
+  async (account) => {
+    stub(["org.staff.view", "org.staff.edit"], {
+      card: { ...tomas, ...account },
+    });
+    renderAt("/orgs/o1/staff/e5", { deleteEmployee: true });
+
+    expect(
+      (await screen.findAllByRole("button", { name: "Delete…" })).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Dismiss…" })).toBeNull();
+    screen.getByText(
+      "No role yet. Give the first role — or delete the employee if they were created by mistake.",
+    );
+  },
+);
+
+test("an employee who has ever held a role shows Dismiss as before with delete_employee", async () => {
+  stub(["org.staff.view", "org.staff.edit"]);
+  renderAt("/orgs/o1/staff/e2", { deleteEmployee: true });
+
+  expect(
+    (await screen.findAllByRole("button", { name: "Dismiss…" })).length,
+  ).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Delete…" })).toBeNull();
+});
+
+test("Delete… needs staff.edit", async () => {
+  stub(["org.staff.view"], { card: tomas });
+  renderAt("/orgs/o1/staff/e5", { deleteEmployee: true });
+
+  await screen.findByRole("heading", { name: "Tomas" });
+  expect(screen.queryByRole("button", { name: "Delete…" })).toBeNull();
+});
+
+test("without delete_employee the card is unchanged", async () => {
+  stub(["org.staff.view", "org.staff.edit"], { card: tomas });
+  renderAt("/orgs/o1/staff/e5");
+
+  await screen.findByRole("heading", { name: "Tomas" });
+  expect(screen.queryByRole("button", { name: "Delete…" })).toBeNull();
+  screen.getByText(
+    "No roles yet. A role gives the employee their rights, points and pay.",
+  );
+});
+
+test("Delete is confirmed; Cancel changes nothing", async () => {
+  stub(["org.staff.view", "org.staff.edit"], { card: tomas });
+  const remove = stubSend("DELETE", { status: 204 });
+  renderAt("/orgs/o1/staff/e5", { deleteEmployee: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Delete…" })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Delete Tomas?" });
+  within(dialog).getByText(/invitation they were sent stops working/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+test("confirming deletes the employee and goes back to the Employees list", async () => {
+  const get = stub(["org.staff.view", "org.staff.edit"], { card: tomas });
+  const remove = stubSend("DELETE", { status: 204 });
+  const router = renderAt("/orgs/o1/staff/e5", { deleteEmployee: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Delete…" })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Delete Tomas?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+  await waitFor(() =>
+    expect(remove).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff/{employee_id}",
+      {
+        params: { path: { org_id: "o1", employee_id: "e5" } },
+      },
+    ),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/staff"),
+  );
+  // The list is read again; the server answers it without the deleted employee.
+  const table = await screen.findByRole("table");
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff",
+      expect.anything(),
+    ),
+  );
+  expect(within(table).queryByText("Tomas")).toBeNull();
+});
+
+test("a refusal is shown in the dialog", async () => {
+  stub(["org.staff.view", "org.staff.edit"], { card: tomas });
+  stubSend("DELETE", { status: 409, error: { code: "employee_held_role" } });
+  const router = renderAt("/orgs/o1/staff/e5", { deleteEmployee: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Delete…" })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Delete Tomas?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+  expect(
+    await within(dialog).findByText(
+      "This employee has held a role, so they are dismissed, not deleted.",
+    ),
+  ).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/orgs/o1/staff/e5");
+});

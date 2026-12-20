@@ -9,6 +9,7 @@ import {
   ABSENCES,
   CALENDAR,
   CURRENCY,
+  DELETE_EMPLOYEE,
   DESIGN,
   LANDING,
   LANGUAGES,
@@ -65,6 +66,7 @@ const router = createBrowserRouter(
     myVacationBalance: MY_VACATION_BALANCE,
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
     scheduleDetails: SCHEDULE_DETAILS,
+    deleteEmployee: DELETE_EMPLOYEE,
   }),
 );
 

@@ -750,9 +750,10 @@ test("confirming deletes the employee and goes back to the Employees list", asyn
   // The list is read again; the server answers it without the deleted employee.
   const table = await screen.findByRole("table");
   await waitFor(() =>
-    expect(
-      get.mock.calls.filter(([path]) => path === "/v1/orgs/{org_id}/staff"),
-    ).not.toHaveLength(0),
+    expect(get).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/staff",
+      expect.anything(),
+    ),
   );
   expect(within(table).queryByText("Tomas")).toBeNull();
 });

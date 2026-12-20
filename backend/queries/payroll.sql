@@ -3,7 +3,8 @@
 -- none).
 SELECT er.id, er.role_id, er.starts_on, er.ends_on,
        COALESCE(er.salary::text, '')::text AS salary,
-       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate
+       COALESCE(er.hourly_rate::text, '')::text AS hourly_rate,
+       COALESCE(er.shift_rate::text, '')::text AS shift_rate
 FROM employee_roles er
 JOIN employees e ON e.id = er.employee_id
 WHERE e.org_id = @org_id AND er.employee_id = @employee_id
@@ -20,8 +21,8 @@ WHERE employee_role_id = ANY(@row_ids::uuid[]) ORDER BY weekday;
 
 -- name: PayrollShifts :many
 -- The employee's assignments on shifts of the organisation's points dated in [@first, @last], with
--- their seconds worked: actual or planned times, zero when missed.
-SELECT s.date, s.point_id, a.role_id,
+-- their seconds worked: actual or planned times, zero when missed; and whether they were missed.
+SELECT s.date, s.point_id, a.role_id, (a.status = 'missed')::boolean AS missed,
        CASE WHEN a.status = 'missed' THEN 0
             ELSE EXTRACT(EPOCH FROM (COALESCE(a.actual_to, a.planned_to) - COALESCE(a.actual_from, a.planned_from)))
        END::bigint AS seconds

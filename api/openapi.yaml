@@ -3810,7 +3810,8 @@ components:
     SalaryPayLine:
       type: object
       description: >-
-        salary × days / of = amount, for one row of a salaried role. In a
+        salary × days / of = amount, for one row of a salaried role: days
+        of its schedule, or calendar days with the shifts_every_pay feature. In a
         point-level reader's part a divided line has divided true, amount and
         charges are only the share charged to the reader's points, and salary
         is left out
@@ -3852,13 +3853,15 @@ components:
           type: string
         hours:
           type: string
-          description: Hours worked, to two decimals
+          description: Hours worked by the hour, to two decimals
           example: "10.00"
         amount:
           $ref: "#/components/schemas/Money"
         parts:
           type: array
-          description: "hours × rate, by role and rate"
+          description: >-
+            hours × rate, by role and rate; with the shifts_every_pay feature
+            also shifts × rate per shift, by role and rate
           items:
             $ref: "#/components/schemas/ShiftsPayPart"
     ShiftsPayPart:
@@ -3875,6 +3878,12 @@ components:
         hours:
           type: string
           example: "6.00"
+        shifts:
+          type: integer
+          description: >-
+            With the shifts_every_pay feature, for a part at a rate per shift:
+            the shifts not missed, the rate being per shift and hours zero;
+            absent for a part by the hour
     AbsencePayLine:
       type: object
       description: >-

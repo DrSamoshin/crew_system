@@ -80,7 +80,7 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -152,7 +152,8 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month)
+	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month,
+		s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -239,8 +240,13 @@ func calculationOut(c payroll.Calculation, names payroll.Names, year int, month 
 			if err != nil {
 				return out, err
 			}
-			line.Parts = append(line.Parts, api.ShiftsPayPart{RoleId: rid, RoleName: names.Roles[p.RoleID],
-				Rate: fixed(p.Rate), Hours: p.Hours().StringFixed(2)})
+			part := api.ShiftsPayPart{RoleId: rid, RoleName: names.Roles[p.RoleID],
+				Rate: fixed(p.Rate), Hours: p.Hours().StringFixed(2)}
+			if p.PerShift {
+				n := p.Shifts
+				part.Shifts = &n
+			}
+			line.Parts = append(line.Parts, part)
 		}
 		out.Shifts = append(out.Shifts, line)
 	}
@@ -298,7 +304,7 @@ func (s *Server) ExportOrgPayroll(w http.ResponseWriter, r *http.Request, orgID 
 		fail(w, r, err)
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
 	if err != nil {
 		fail(w, r, err)
 		return

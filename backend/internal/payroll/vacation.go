@@ -87,6 +87,12 @@ func earned(year int, month time.Month, rows []Row, shifts []Shift, absences []A
 		if d.Year() != year || d.Month() != month {
 			continue
 		}
+		if rate, counted, ok := perShift(rows, s, d); ok {
+			if counted {
+				sum.Add(sum, rat(*rate))
+			}
+			continue
+		}
 		if rate := rateOn(rows, s.RoleID, d); rate != nil {
 			sum.Add(sum, new(big.Rat).Mul(rat(*rate), big.NewRat(s.Seconds, 3600)))
 		}

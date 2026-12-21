@@ -268,6 +268,61 @@ test("on a phone the week is a day at a time, today first", async () => {
   ).toBe("true");
 });
 
+test("on the desktop grid Assign shows on hover or focus, empty cell or not; on a phone with no shift it always shows", async () => {
+  stub({ rights: edit, details: true });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  // jsdom applies no CSS, so hover and focus are checked by the classes that drive them: the
+  // button's wrapper is transparent until its cell (the group) is hovered or holds the focus.
+  const table = await screen.findByRole("table");
+  const wrapper = (button: HTMLElement) => button.closest(".opacity-0");
+  const onHoverOrFocus = (button: HTMLElement) => {
+    const w = wrapper(button);
+    return (
+      w !== null &&
+      w.className.includes("group-hover:opacity-100") &&
+      w.className.includes("group-focus-within:opacity-100") &&
+      (button.closest("td")?.className ?? "").split(" ").includes("group")
+    );
+  };
+  // Every cell but an absence's has one, reachable by Tab: Anna's seven days, and Boris's but
+  // Wednesday and Thursday, when he is away.
+  const buttons = within(table).getAllByRole("button", { name: /^Assign / });
+  expect(
+    buttons.filter((b) => b.getAttribute("aria-label")?.includes("Anna")),
+  ).toHaveLength(7);
+  expect(
+    buttons.filter((b) => b.getAttribute("aria-label")?.includes("Boris")),
+  ).toHaveLength(5);
+  for (const button of buttons) {
+    expect(onHoverOrFocus(button)).toBe(true);
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.getAttribute("tabindex")).not.toBe("-1");
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  }
+  // An empty cell, a cell with a shift, and a cell with only an event (Anna's Tuesday meeting).
+  for (const name of [
+    "Assign Boris on Fri 18 Dec",
+    "Assign Anna on Mon 14 Dec",
+    "Assign Anna on Tue 15 Dec",
+  ]) {
+    expect(onHoverOrFocus(within(table).getByRole("button", { name }))).toBe(
+      true,
+    );
+  }
+
+  // The phone's day, today: Anna has no shift and Assign shows with no hover needed; Boris is
+  // absent and has none.
+  const phone = screen
+    .getAllByRole("button", { name: "Assign Anna on Thu 17 Dec" })
+    .filter((b) => !table.contains(b));
+  expect(phone).toHaveLength(1);
+  expect(wrapper(phone[0] as HTMLElement)).toBeNull();
+  expect(
+    screen.queryAllByRole("button", { name: "Assign Boris on Thu 17 Dec" }),
+  ).toHaveLength(0);
+});
+
 test("assigning is a modal with the point's hours; a refusal names what is in the way", async () => {
   stub({ rights: edit });
   const post = stubSend("POST", {

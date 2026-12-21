@@ -97,11 +97,6 @@ WHERE e.org_id = @org_id AND e.user_id IS NOT NULL AND r.is_owner AND er.starts_
 -- The points of a row starting after a dismissal day, removed with it.
 DELETE FROM employee_role_points WHERE employee_role_id = $1 RETURNING id, point_id;
 
--- name: DeleteEmployeeRoleSchedules :many
--- The schedule of a row starting after a dismissal day, removed with it; times as HH:MM.
-DELETE FROM employee_role_schedules WHERE employee_role_id = $1
-RETURNING id, weekday, to_char(starts_at, 'HH24:MI')::text AS starts_at, to_char(ends_at, 'HH24:MI')::text AS ends_at;
-
 -- name: DeleteEmployeeRole :exec
 -- A row starting after a dismissal day: dismissing removes it.
 DELETE FROM employee_roles WHERE id = $1;

@@ -723,6 +723,12 @@ function stubEveryPay() {
           roles: [{ id: "r6", name: "Runner", pay: { shift_rate: "45.00" } }],
           suggested_roles: [],
         },
+        {
+          id: "e6",
+          name: "Ola",
+          roles: [{ id: "r7", name: "Trainee", pay: {} }],
+          suggested_roles: [],
+        },
       ],
       assignments: [
         assignment({
@@ -745,6 +751,16 @@ function stubEveryPay() {
           planned_to: "2026-12-15T12:00:00Z",
           pay_form: "shift_rate",
           cost: "45.00",
+        }),
+        assignment({
+          id: "a7",
+          date: "2026-12-16",
+          employee_id: "e6",
+          role_id: "r7",
+          role_name: "Trainee",
+          planned_from: "2026-12-16T08:00:00Z",
+          planned_to: "2026-12-16T12:00:00Z",
+          pay_form: "none",
         }),
       ],
       absences: [],
@@ -793,6 +809,22 @@ test("with shifts_every_pay every role shows its pay, the suggested role is fill
     (within(runner).getByLabelText("Role") as HTMLInputElement).value,
   ).toBe("Runner · 45.00 per shift");
   within(runner).getByText("45.00 per shift");
+  fireEvent.click(within(runner).getByRole("button", { name: "Cancel" }));
+
+  // An unpaid role: its cell, its label and its preview say No pay.
+  expect((await screen.findAllByText("No pay")).length).toBeGreaterThan(0);
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Ola on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const trainee = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(trainee).getByLabelText("Role") as HTMLInputElement).value,
+  ).toBe("Trainee · no pay");
+  within(trainee).getByText("No pay");
 });
 
 test("without shifts_every_pay no role is suggested", async () => {

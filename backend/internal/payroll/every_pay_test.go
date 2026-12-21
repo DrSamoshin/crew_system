@@ -6,21 +6,18 @@ import (
 	"time"
 )
 
-// Payroll with the shifts_every_pay feature (#510): salaries by calendar days with no schedule,
-// shifts at a rate per shift, and no line for a shift under a salary or no pay.
+// Payroll as decided on 2026-12-20: salaries by calendar days, shifts at a rate per shift, and no
+// line for a shift under a salary or no pay.
 
 func nov(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, time.UTC) }
 
 // The example of pay.md: a 30-day month, November 2026.
-func exampleEveryPay() ([]Row, []Shift, []Absence) {
+func examplePayMD() ([]Row, []Shift, []Absence) {
 	since := nov(1).AddDate(-1, 0, 0)
 	rows := []Row{
-		{ID: "manager", RoleID: "manager", StartsOn: since, Salary: pay("1500"), Points: []string{"A", "B"},
-			EveryPay: true},
-		{ID: "barista", RoleID: "barista", StartsOn: since, HourlyRate: pay("8.00"), Points: []string{"A", "B"},
-			EveryPay: true},
-		{ID: "runner", RoleID: "runner", StartsOn: since, ShiftRate: pay("20.00"), Points: []string{"B"},
-			EveryPay: true},
+		{ID: "manager", RoleID: "manager", StartsOn: since, Salary: pay("1500"), Points: []string{"A", "B"}},
+		{ID: "barista", RoleID: "barista", StartsOn: since, HourlyRate: pay("8.00"), Points: []string{"A", "B"}},
+		{ID: "runner", RoleID: "runner", StartsOn: since, ShiftRate: pay("20.00"), Points: []string{"B"}},
 	}
 	var shifts []Shift
 	// Manager shifts: 12 at A and 6 at B, and one more at B missed — a salary takes nothing from that.
@@ -44,8 +41,8 @@ func exampleEveryPay() ([]Row, []Shift, []Absence) {
 	return rows, shifts, absences
 }
 
-func TestTheExampleOfPayMDWithShiftsEveryPay(t *testing.T) {
-	rows, shifts, absences := exampleEveryPay()
+func TestTheExampleOfPayMD(t *testing.T) {
+	rows, shifts, absences := examplePayMD()
 	m := Calculate(2026, time.November, rows, shifts, absences)
 	if len(m.Salaries) != 1 || m.Salaries[0].Days != 24 || m.Salaries[0].Of != 30 ||
 		!m.Salaries[0].Amount.Equal(money("1200")) {
@@ -67,7 +64,7 @@ func TestTheExampleOfPayMDWithShiftsEveryPay(t *testing.T) {
 	}
 	// The accountant: 1200 in an organisation role with no shifts; the organisation's is 2688.
 	accountant := Calculate(2026, time.November, []Row{{ID: "acc", RoleID: "acc", StartsOn: nov(1).AddDate(-1, 0, 0),
-		Salary: pay("1200"), EveryPay: true}}, nil, nil)
+		Salary: pay("1200")}}, nil, nil)
 	if org := m.Total.Add(accountant.Total); !org.Equal(money("2688")) {
 		t.Errorf("the organisation's = %s, want 2688", org)
 	}
@@ -83,15 +80,14 @@ func TestPartOfAMonthByCalendarDays(t *testing.T) {
 		absences []Absence
 		want     string
 	}{
-		"hired on the 16th": {[]Row{{ID: "r", RoleID: "m", StartsOn: nov(16), Salary: pay("1500"), EveryPay: true}},
+		"hired on the 16th": {[]Row{{ID: "r", RoleID: "m", StartsOn: nov(16), Salary: pay("1500")}},
 			nil, "750"},
 		"raised from the 16th": {[]Row{
-			{ID: "r1", RoleID: "m", StartsOn: nov(1).AddDate(0, -2, 0), EndsOn: ptrTime(nov(15)), Salary: pay("1500"),
-				EveryPay: true},
-			{ID: "r2", RoleID: "m", StartsOn: nov(16), Salary: pay("1800"), EveryPay: true},
+			{ID: "r1", RoleID: "m", StartsOn: nov(1).AddDate(0, -2, 0), EndsOn: ptrTime(nov(15)), Salary: pay("1500")},
+			{ID: "r2", RoleID: "m", StartsOn: nov(16), Salary: pay("1800")},
 		}, nil, "1650"},
 		"hired on the 16th, 3 days of sick leave": {
-			[]Row{{ID: "r", RoleID: "m", StartsOn: nov(16), Salary: pay("1500"), EveryPay: true}},
+			[]Row{{ID: "r", RoleID: "m", StartsOn: nov(16), Salary: pay("1500")}},
 			[]Absence{{ID: "s", StartsOn: nov(20), EndsOn: nov(22), Amount: pay("0")}}, "600"},
 	} {
 		m := Calculate(2026, time.November, c.rows, nil, c.absences)
@@ -106,7 +102,7 @@ func TestPartOfAMonthByCalendarDays(t *testing.T) {
 }
 
 func TestAShiftUnderNoPayAddsNoLineAndOneWithNoRowIsNamed(t *testing.T) {
-	rows := []Row{{ID: "r", RoleID: "access", StartsOn: nov(1), EveryPay: true}}
+	rows := []Row{{ID: "r", RoleID: "access", StartsOn: nov(1)}}
 	shifts := []Shift{
 		{Date: nov(2), PointID: "A", RoleID: "access", Seconds: hours(8)},
 		{Date: nov(3), PointID: "A", RoleID: "gone", Seconds: hours(8)},
@@ -120,24 +116,14 @@ func TestAShiftUnderNoPayAddsNoLineAndOneWithNoRowIsNamed(t *testing.T) {
 	}
 }
 
-func TestWithoutShiftsEveryPayASalaryFollowsItsSchedule(t *testing.T) {
-	// A Monday-only schedule in November 2026: 5 Mondays, hired on the 16th — 3 of them.
-	rows := []Row{{ID: "r", RoleID: "m", StartsOn: nov(16), Salary: pay("1500"), Weekdays: []time.Weekday{time.Monday}}}
-	m := Calculate(2026, time.November, rows, nil, nil)
-	if len(m.Salaries) != 1 || m.Salaries[0].Days != 3 || m.Salaries[0].Of != 5 || !m.Salaries[0].Amount.Equal(money("900")) {
-		t.Errorf("salaries = %+v, want 1500 × 3/5 = 900", m.Salaries)
-	}
-}
-
 func ptrTime(t time.Time) *time.Time { return &t }
 
 func TestShiftsAtARatePerShiftArePartsByPointAndRole(t *testing.T) {
 	// Runner by the hour at 20.00 until the 15th, then 20.00 a shift.
 	rows := []Row{
 		{ID: "r1", RoleID: "runner", StartsOn: nov(1), EndsOn: ptrTime(nov(15)), HourlyRate: pay("20.00"),
-			Points: []string{"A", "B"}, EveryPay: true},
-		{ID: "r2", RoleID: "runner", StartsOn: nov(16), ShiftRate: pay("20.00"), Points: []string{"A", "B"},
-			EveryPay: true},
+			Points: []string{"A", "B"}},
+		{ID: "r2", RoleID: "runner", StartsOn: nov(16), ShiftRate: pay("20.00"), Points: []string{"A", "B"}},
 	}
 	shifts := []Shift{
 		{Date: nov(10), PointID: "A", RoleID: "runner", Seconds: hours(2)},

@@ -15,10 +15,6 @@ ORDER BY er.starts_on, er.id;
 SELECT employee_role_id, point_id FROM employee_role_points
 WHERE employee_role_id = ANY(@row_ids::uuid[]) ORDER BY point_id;
 
--- name: PayrollRowWeekdays :many
-SELECT employee_role_id, weekday FROM employee_role_schedules
-WHERE employee_role_id = ANY(@row_ids::uuid[]) ORDER BY weekday;
-
 -- name: PayrollShifts :many
 -- The employee's assignments on shifts of the organisation's points dated in [@first, @last], with
 -- their seconds worked: actual or planned times, zero when missed; and whether they were missed.

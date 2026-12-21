@@ -58,9 +58,6 @@ type Draft struct {
 	StartsOn time.Time
 	EndsOn   time.Time
 	Clear    bool
-	// EveryPay is the shifts_every_pay feature, given only while its flag is on: the earnings a
-	// paid vacation's suggestion averages are those of payroll with it.
-	EveryPay bool
 }
 
 // Absence is an absence as written. Amount is nil for a sick leave waiting for one; Calculated is
@@ -259,7 +256,7 @@ func employee(ctx context.Context, q *db.Queries, s *access.Subject, employeeID 
 // suggest is a paid vacation's suggestion; except is the vacation's own id when it changes.
 func suggest(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID, d Draft,
 	except string) (*decimal.Decimal, error) {
-	sg, err := payroll.SuggestVacation(ctx, conn, s.OrgID, employeeID, d.StartsOn, d.EndsOn, except, d.EveryPay)
+	sg, err := payroll.SuggestVacation(ctx, conn, s.OrgID, employeeID, d.StartsOn, d.EndsOn, except)
 	if err != nil {
 		return nil, err
 	}

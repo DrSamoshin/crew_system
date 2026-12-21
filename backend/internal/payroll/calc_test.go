@@ -20,73 +20,6 @@ func hours(h int64) int64 { return h * 3600 }
 
 var weekdays = []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday}
 
-// February 2026: 20 weekdays and 4 Mondays, the month of pay.md's example.
-func TestTheExampleOfPayMD(t *testing.T) {
-	rows := []Row{
-		{ID: "manager", RoleID: "manager", StartsOn: feb(1).AddDate(-1, 0, 0), Salary: pay("1500"),
-			Points: []string{"A"}, Weekdays: weekdays},
-		{ID: "buyer", RoleID: "buyer", StartsOn: feb(1).AddDate(-1, 0, 0), Salary: pay("500"),
-			Points: []string{"A", "B"}, Weekdays: []time.Weekday{time.Monday}},
-		{ID: "barista", RoleID: "barista", StartsOn: feb(1).AddDate(-1, 0, 0), HourlyRate: pay("8.00"),
-			Points: []string{"A", "B"}},
-	}
-	shifts := []Shift{
-		{Date: feb(3), PointID: "A", RoleID: "barista", Seconds: hours(6)},
-		{Date: feb(5), PointID: "A", RoleID: "barista", Seconds: hours(4)},
-		{Date: feb(18), PointID: "B", RoleID: "barista", Seconds: hours(6)},
-	}
-	// Sick leave from Monday to Thursday of one week, 120.
-	absences := []Absence{{ID: "sick", StartsOn: feb(9), EndsOn: feb(12), Amount: pay("120")}}
-
-	m := Calculate(2026, time.February, rows, shifts, absences)
-	want := map[string]decimal.Decimal{"manager": money("1200"), "buyer": money("375")}
-	for _, l := range m.Salaries {
-		if !l.Amount.Equal(want[l.RowID]) {
-			t.Errorf("%s = %s, want %s", l.RowID, l.Amount, want[l.RowID])
-		}
-	}
-	if len(m.Salaries) != 2 || m.Salaries[0].Days != 16 || m.Salaries[0].Of != 20 || m.Salaries[1].Days != 3 ||
-		m.Salaries[1].Of != 4 {
-		t.Errorf("salaries = %+v, want 16/20 and 3/4", m.Salaries)
-	}
-	if len(m.Shifts) != 2 || !m.Shifts[0].Amount.Equal(money("80")) || !m.Shifts[1].Amount.Equal(money("48")) {
-		t.Errorf("shifts = %+v, want A 80.00 and B 48.00", m.Shifts)
-	}
-	if len(m.Absences) != 1 || !m.Absences[0].Amount.Equal(money("120")) {
-		t.Errorf("absences = %+v, want 120.00", m.Absences)
-	}
-	// Anna's payroll is 1823.
-	if !m.Total.Equal(money("1823")) || m.Total.StringFixed(2) != "1823.00" {
-		t.Errorf("total = %s, want 1823.00", m.Total)
-	}
-}
-
-// The table of pay.md#part-of-a-month, in February 2026: 20 weekdays, 10 before the 16th.
-func TestPartOfAMonth(t *testing.T) {
-	ends := feb(15)
-	for name, c := range map[string]struct {
-		rows     []Row
-		absences []Absence
-		want     string
-	}{
-		"hired on the 15th": {rows: []Row{{ID: "r", StartsOn: feb(15), Salary: pay("1500"), Weekdays: weekdays}},
-			want: "750"},
-		"raised from the 16th": {rows: []Row{
-			{ID: "r1", StartsOn: feb(1).AddDate(0, -1, 0), EndsOn: &ends, Salary: pay("1500"), Weekdays: weekdays},
-			{ID: "r2", StartsOn: feb(16), Salary: pay("1800"), Weekdays: weekdays},
-		}, want: "1650"},
-		"hired on the 15th, 2 days sick": {
-			rows:     []Row{{ID: "r", StartsOn: feb(15), Salary: pay("1500"), Weekdays: weekdays}},
-			absences: []Absence{{ID: "a", StartsOn: feb(16), EndsOn: feb(17), Amount: pay("0")}},
-			want:     "600",
-		},
-	} {
-		if got := Calculate(2026, time.February, c.rows, nil, c.absences).Total; !got.Equal(money(c.want)) {
-			t.Errorf("%s: %s, want %s", name, got, c.want)
-		}
-	}
-}
-
 func TestAnAbsenceIsSplitByDaysAcrossMonths(t *testing.T) {
 	// 25 November to 8 December: 6/14 in November, 8/14 in December, adding up to the amount.
 	a := Absence{ID: "v", StartsOn: time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC),
@@ -149,13 +82,12 @@ func TestRoundingIsHalfUpPerLineAndTheTotalIsTheirSum(t *testing.T) {
 	if !shares[0].Equal(money("333.34")) || !shares[1].Equal(money("333.33")) || !shares[2].Equal(money("333.33")) {
 		t.Errorf("shares = %v", shares)
 	}
-	// A salary is rounded from the exact quotient: 100 × 1/12 = 8.333… → 8.33. February 2026 has
-	// 12 Mondays, Tuesdays and Wednesdays; the row is valid on Monday the 2nd only.
+	// A salary is rounded from the exact quotient: 100 × 1/28 = 3.5714… → 3.57. February 2026 has
+	// 28 days; the row is valid on the 2nd only.
 	ends := feb(2)
-	rows := []Row{{ID: "s", StartsOn: feb(1), EndsOn: &ends, Salary: pay("100"),
-		Weekdays: []time.Weekday{time.Monday, time.Tuesday, time.Wednesday}}}
-	if m := Calculate(2026, time.February, rows, nil, nil); !m.Total.Equal(money("8.33")) {
-		t.Errorf("salary = %s, want 8.33", m.Total)
+	rows := []Row{{ID: "s", StartsOn: feb(2), EndsOn: &ends, Salary: pay("100")}}
+	if m := Calculate(2026, time.February, rows, nil, nil); !m.Total.Equal(money("3.57")) {
+		t.Errorf("salary = %s, want 3.57", m.Total)
 	}
 	// Twenty minutes at each of two points, at 1.00 an hour: 0.33 + 0.33 = 0.66, not the 0.67
 	// the exact sum would round to.

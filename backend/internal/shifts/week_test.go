@@ -3,6 +3,7 @@ package shifts
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func grantLead(t *testing.T, pool *pgxpool.Pool, rights ...string) {
 
 func week(t *testing.T, pool *pgxpool.Pool, user string, monday time.Time) (Week, error) {
 	t.Helper()
-	return GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, false, false)
+	return GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, false)
 }
 
 func TestAWeekShowsHoursShiftsRowsAndAssignments(t *testing.T) {
@@ -48,12 +49,13 @@ func TestAWeekShowsHoursShiftsRowsAndAssignments(t *testing.T) {
 		w.Days[0].Shift == nil || w.Days[2].Shift != nil {
 		t.Errorf("days = %+v", w.Days)
 	}
-	// Rows: hourly roles at P1 or org roles; Boris has no rate and the manager's Lead none either.
+	// Rows: every role valid at P1 or an org role, whatever its pay.
 	var names []string
 	for _, e := range w.Employees {
 		names = append(names, e.Name)
 	}
-	if len(names) != 3 || names[0] != "Anna" || names[1] != "Dan" || names[2] != "Vera" || len(w.Employees[1].Roles) != 2 {
+	if want := []string{"Anna", "Boris", "Dan", "Manager", "Vera"}; !slices.Equal(names, want) ||
+		len(w.Employees[2].Roles) != 2 {
 		t.Errorf("rows = %+v", w.Employees)
 	}
 	if len(w.Assignments) != 2 || w.Assignments[0].RoleName != "Barista" || w.Assignments[0].Worked() != 4*time.Hour ||

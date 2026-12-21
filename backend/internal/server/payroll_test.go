@@ -49,8 +49,9 @@ func TestPayrollAnswers404WhileOff(t *testing.T) {
 // February 2026, 28 days with A and B open every day. Vera, a barista at 10 an hour at A and B,
 // works 6 h at A and 2 h at B, and is on sick leave of 40 from 9 to 12 February; in January, her
 // averaging period, she earned 30 at A and 10 at B, so the leave goes 30 to A and 10 to B. Ivan,
-// an accountant of 1000 on weekdays in an organisation role, is on sick leave waiting for an
-// amount on 16 and 17 February: 1000 × 18/20 = 900, a shared cost, 450 to each point. Vera's paid
+// an accountant of 1000 in an organisation role, is on sick leave waiting for an amount on 16 and
+// 17 February: 1000 × 26/28 = 928.57 by calendar days, a shared cost, 464.29 to A and 464.28 to B
+// (the odd cent to the point created first). Vera's paid
 // vacation of 50, calculated at 45, goes 37.50 to A and 12.50 to B. Bo, a barista at B only, has
 // nothing in the month; Mia manages A with point.payroll.view; Ole is Ivan's user, with no right.
 func TestPayrollOverHTTP(t *testing.T) {
@@ -112,8 +113,6 @@ func TestPayrollOverHTTP(t *testing.T) {
 			(gen_random_uuid(), '` + veraRow + `', '` + payrollB + `', now()),
 			(gen_random_uuid(), '` + miaRow + `', '` + payrollA + `', now()),
 			(gen_random_uuid(), '` + boRow + `', '` + payrollB + `', now())`,
-		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-			SELECT gen_random_uuid(), '` + ivanRow + `', d, '09:00', '17:00', now() FROM generate_series(1, 5) d`,
 		`INSERT INTO absences (id, employee_id, kind, starts_on, ends_on, amount, created_by, created_at, updated_at) VALUES
 			(gen_random_uuid(), '` + payrollVera + `', 'sick_leave', '2026-02-09', '2026-02-12', 40, '` + adminUserID + `', now(), now()),
 			(gen_random_uuid(), '` + payrollIvan + `', 'sick_leave', '2026-02-16', '2026-02-17', NULL, '` + adminUserID + `', now(), now())`,
@@ -158,23 +157,23 @@ func TestPayrollOverHTTP(t *testing.T) {
 	if code := get(admin, "/payroll?month=2026-02", &org); code != http.StatusOK {
 		t.Fatalf("organisation's view: %d", code)
 	}
-	if org.Totals == nil || org.Totals.Payroll != "1070.00" || org.Totals.Labour != "170.00" ||
-		org.Totals.Shared != "900.00" {
-		t.Errorf("totals = %+v, want payroll 1070, labour 170, shared 900", org.Totals)
+	if org.Totals == nil || org.Totals.Payroll != "1098.57" || org.Totals.Labour != "170.00" ||
+		org.Totals.Shared != "928.57" {
+		t.Errorf("totals = %+v, want payroll 1098.57, labour 170, shared 928.57", org.Totals)
 	}
 	if len(org.Points) != 2 {
 		t.Fatalf("points = %+v", org.Points)
 	}
 	a, b := org.Points[0], org.Points[1]
 	if a.Name != "A" || a.Shifts != "60.00" || a.Absences != "67.50" || a.Labour != "127.50" ||
-		a.WorkingDays == nil || *a.WorkingDays != 28 || a.Share == nil || *a.Share != "450.00" ||
-		a.AfterDistribution == nil || *a.AfterDistribution != "577.50" {
+		a.WorkingDays == nil || *a.WorkingDays != 28 || a.Share == nil || *a.Share != "464.29" ||
+		a.AfterDistribution == nil || *a.AfterDistribution != "591.79" {
 		t.Errorf("point A = %+v", a)
 	}
-	if b.Name != "B" || b.Labour != "42.50" || b.AfterDistribution == nil || *b.AfterDistribution != "492.50" {
+	if b.Name != "B" || b.Labour != "42.50" || b.AfterDistribution == nil || *b.AfterDistribution != "506.78" {
 		t.Errorf("point B = %+v", b)
 	}
-	if len(org.Employees) != 4 || org.Employees[1].Name != "Ivan" || org.Employees[1].Salaries != "900.00" ||
+	if len(org.Employees) != 4 || org.Employees[1].Name != "Ivan" || org.Employees[1].Salaries != "928.57" ||
 		org.Employees[3].Name != "Vera" || org.Employees[3].Total != "170.00" {
 		t.Errorf("employees = %+v", org.Employees)
 	}
@@ -218,7 +217,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 	if code := get(admin, "/staff/"+payrollIvan+"/payroll?month=2026-02", &ivan); code != http.StatusOK {
 		t.Fatalf("Ivan's calculation: %d", code)
 	}
-	if len(ivan.Salaries) != 1 || ivan.Salaries[0].Days != 18 || ivan.Salaries[0].Of != 20 ||
+	if len(ivan.Salaries) != 1 || ivan.Salaries[0].Days != 26 || ivan.Salaries[0].Of != 28 ||
 		ivan.Salaries[0].Salary == nil || *ivan.Salaries[0].Salary != "1000.00" || len(ivan.Salaries[0].Charges) != 1 ||
 		ivan.Salaries[0].Charges[0].PointId != nil || len(ivan.Absences) != 1 || ivan.Absences[0].Waiting == nil ||
 		!*ivan.Absences[0].Waiting {
@@ -236,7 +235,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 		t.Errorf("another employee's calculation with no right: %d, want 404", code)
 	}
 	var own api.EmployeePayroll
-	if code := get(ole, "/me/payroll?month=2026-02", &own); code != http.StatusOK || own.Total != "900.00" {
+	if code := get(ole, "/me/payroll?month=2026-02", &own); code != http.StatusOK || own.Total != "928.57" {
 		t.Errorf("Ivan's own pay: %d %+v", code, own)
 	}
 
@@ -251,7 +250,7 @@ func TestPayrollOverHTTP(t *testing.T) {
 	h.ServeHTTP(rec, r)
 	want := "Name,Salaries,Shifts,Absences,Total\n" +
 		"Bo,0.00,0.00,0.00,0.00\n" +
-		"Ivan,900.00,0.00,0.00,900.00\n" +
+		"Ivan,928.57,0.00,0.00,928.57\n" +
 		"Mia,0.00,0.00,0.00,0.00\n" +
 		"Vera,0.00,80.00,90.00,170.00\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want ||
@@ -312,15 +311,15 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 	var ivanOwn api.EmployeePayroll
 	if code := get(ole, "/me/payroll?month=2026-02", &ivanOwn); code != http.StatusOK ||
-		ivanOwn.Total != "900.00" || ivanOwn.ChargedElsewhere != nil || len(ivanOwn.Salaries) != 1 ||
+		ivanOwn.Total != "928.57" || ivanOwn.ChargedElsewhere != nil || len(ivanOwn.Salaries) != 1 ||
 		ivanOwn.Salaries[0].Salary == nil {
 		t.Errorf("Ivan's own pay: %d %+v", code, ivanOwn)
 	}
 }
 
 // February and March 2026. Point A opens on 1 March, open every day; point B closed on 1 February;
-// point C is open but has no hours on any weekday. Ivan, an accountant of 1000 on weekdays in an
-// organisation role, is a shared cost in both months; Bo, a cook of 500 on weekdays at C, is C's
+// point C is open but has no hours on any weekday. Ivan, an accountant of 1000 in an organisation
+// role, is a shared cost in both months; Bo, a cook of 500 at C with no shifts, is C's
 // labour. In February no point has a working day, so Ivan's salary stays on the organisation,
 // undistributed, and C carries none of it; in March A works 31 days and carries all of it. Mia
 // manages A with point.payroll.view.
@@ -370,9 +369,6 @@ func TestPayrollUndistributedSharedCosts(t *testing.T) {
 		`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES
 			(gen_random_uuid(), '` + miaRow + `', '` + payrollA + `', now()),
 			(gen_random_uuid(), '` + boRow + `', '` + pointC + `', now())`,
-		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-			SELECT gen_random_uuid(), r, d, '09:00', '17:00', now()
-			FROM generate_series(1, 5) d, unnest(ARRAY['` + ivanRow + `', '` + boRow + `']::uuid[]) r`,
 	}
 	for _, q := range queries {
 		if _, err := pool.Exec(ctx, q); err != nil {

@@ -89,11 +89,11 @@ export const payrollEn = {
   recalculatedUntilClosed: "Recalculated until the month is closed",
   chargedTo: "Charged to {place}",
   unpaidShifts: {
-    one: "{count} shift pays nothing: their role has no hourly rate on their date.",
-    few: "{count} shifts pay nothing: their role has no hourly rate on their date.",
-    many: "{count} shifts pay nothing: their role has no hourly rate on their date.",
+    one: "{count} shift pays nothing: the employee held no such role on their date.",
+    few: "{count} shifts pay nothing: the employee held no such role on their date.",
+    many: "{count} shifts pay nothing: the employee held no such role on their date.",
     other:
-      "{count} shifts pay nothing: their role has no hourly rate on their date.",
+      "{count} shifts pay nothing: the employee held no such role on their date.",
   },
   howCalculated: "How it is calculated",
   nothing: "Nothing this month",
@@ -193,11 +193,11 @@ export const payrollRu: typeof payrollEn = {
   recalculatedUntilClosed: "Пересчитывается, пока месяц не закрыт",
   chargedTo: "Отнесено на {place}",
   unpaidShifts: {
-    one: "{count} смена не оплачивается: у её роли нет почасовой ставки на дату смены.",
-    few: "{count} смены не оплачиваются: у их ролей нет почасовой ставки на дату смены.",
-    many: "{count} смен не оплачиваются: у их ролей нет почасовой ставки на дату смены.",
+    one: "{count} смена не оплачивается: на дату смены у сотрудника нет её роли.",
+    few: "{count} смены не оплачиваются: на даты смен у сотрудника нет их ролей.",
+    many: "{count} смен не оплачиваются: на даты смен у сотрудника нет их ролей.",
     other:
-      "{count} смены не оплачиваются: у их ролей нет почасовой ставки на дату смены.",
+      "{count} смены не оплачиваются: на даты смен у сотрудника нет их ролей.",
   },
   howCalculated: "Как рассчитано",
   nothing: "В этом месяце ничего",

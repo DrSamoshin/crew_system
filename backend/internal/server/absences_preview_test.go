@@ -35,7 +35,7 @@ func TestAbsencePreviewAnswers404WhileOff(t *testing.T) {
 	}
 }
 
-// Anna holds a role with a salary of 3000 a month, every day, from 1 July 2025, and is scheduled at
+// Anna holds a role with a salary of 3000 a month from 1 July 2025, and is scheduled at
 // P1 on 8 July 2026, 08:00–12:00 UTC. A paid vacation from 6 to 15 July 2026 would be suggested
 // 36000 over 365 days × 10 days = 986.30, as createAbsence saves it.
 func TestAbsencePreviewOverHTTP(t *testing.T) {
@@ -73,8 +73,6 @@ func TestAbsencePreviewOverHTTP(t *testing.T) {
 		`INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
 			SELECT gen_random_uuid(), id, '` + role + `', '2025-01-01', now(), now() FROM employees
 			WHERE user_id = '` + previewMax + `'`,
-		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-			SELECT gen_random_uuid(), '` + row + `', d, '09:00', '17:00', now() FROM generate_series(1, 7) d`,
 		`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
 			VALUES ('` + point + `', '` + previewOrg + `', 'P1', 'UTC', '2025-01-01', now(), now())`,
 		`INSERT INTO shifts (id, point_id, date, starts_at, ends_at, created_at, updated_at)

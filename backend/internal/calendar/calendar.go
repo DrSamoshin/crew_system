@@ -21,21 +21,10 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/staff"
 )
 
-// SalaryDay is a day of a salaried role's weekly schedule: the role and its hours, HH:MM, an end at
-// or before the start running past midnight.
-type SalaryDay struct {
-	Date     time.Time
-	RoleID   pgtype.UUID
-	RoleName string
-	StartsAt string
-	EndsAt   string
-}
-
 // Shift is an assignment of the employee at any point of the organisation, with what happened.
-// Amount is nil unless the reader sees pay at the shift's point: the hourly rate times the hours,
-// zero when missed. With the shifts_every_pay feature, where pay is seen, PayForm is the form of pay
-// of the role row in force on the date and Amount hours times the hourly rate, the rate per shift
-// (zero when missed), or nil for a salary or no pay; PayForm is empty otherwise.
+// Where the reader sees pay at the shift's point, PayForm is the form of pay of the role row in force
+// on the date and Amount hours times the hourly rate, the rate per shift (zero when missed), or nil
+// for a salary or no pay; otherwise Amount is nil and PayForm empty.
 type Shift struct {
 	shifts.Recorded
 	Date      time.Time
@@ -101,7 +90,6 @@ type Month struct {
 	Name       string
 	Year       int
 	Month      time.Month
-	SalaryDays []SalaryDay
 	Shifts     []Shift
 	Absences   []Absence
 	Events     []Event
@@ -110,10 +98,9 @@ type Month struct {
 // Get reads an employee's calendar for a month. One's own is always seen with every amount.
 // Somebody else's needs staff.view in a scope the employee's roles reach; a shift's amount needs
 // payroll.view at its point, an absence's the organisation's payroll.view, as the absences
-// themselves do. Anything else is not found. everyPay is the shifts_every_pay feature: no salary
-// days, and every shift with its form of pay. See docs/operations/staff/calendar.md#who-sees-it.
+// themselves do. Anything else is not found. See docs/operations/staff/calendar.md#who-sees-it.
 func Get(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID, year int,
-	month time.Month, everyPay bool) (Month, error) {
+	month time.Month) (Month, error) {
 	q := db.New(conn)
 	e, err := q.CalendarEmployee(ctx, db.CalendarEmployeeParams{OrgID: s.OrgID, ID: employeeID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -123,7 +110,7 @@ func Get(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype
 		return Month{}, fmt.Errorf("calendar: find the employee: %w", err)
 	}
 	if s.EmployeeID.Valid && s.EmployeeID == employeeID {
-		m, err := read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true}, everyPay)
+		m, err := read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true})
 		if err != nil {
 			return Month{}, err
 		}
@@ -132,7 +119,7 @@ func Get(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype
 	if err := staff.CalendarReached(ctx, conn, s, employeeID); err != nil {
 		return Month{}, err
 	}
-	m, err := read(ctx, q, s.OrgID, e, year, month, pay{s: s}, everyPay)
+	m, err := read(ctx, q, s.OrgID, e, year, month, pay{s: s})
 	if err != nil {
 		return Month{}, err
 	}
@@ -140,10 +127,9 @@ func Get(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype
 }
 
 // Mine reads the user's own calendar in the organisation: every employee has it with no right, and
-// always with amounts. Not found when the user has no employee there. everyPay as in Get.
+// always with amounts. Not found when the user has no employee there.
 // See docs/web/calendar.md#my-calendar.
-func Mine(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
-	everyPay bool) (Month, error) {
+func Mine(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Month, error) {
 	if !s.EmployeeID.Valid {
 		return Month{}, access.ErrNotFound
 	}
@@ -155,7 +141,7 @@ func Mine(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	if err != nil {
 		return Month{}, fmt.Errorf("calendar: find the employee: %w", err)
 	}
-	return read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true}, everyPay)
+	return read(ctx, q, s.OrgID, e, year, month, pay{s: s, all: true})
 }
 
 // participants fills the events' participants for a reader holding org.events.edit.
@@ -203,18 +189,17 @@ func timeOrNil(t pgtype.Timestamptz) *time.Time {
 	return &v
 }
 
-// read assembles the month; with everyPay (the shifts_every_pay feature) there are no salary days, a
-// salary having no weekly schedule, and each shift carries its form of pay.
+// read assembles the month; each shift carries its form of pay where pay is seen. A salary has no
+// weekly schedule: its days are its shifts.
 // See docs/operations/staff/calendar.md#what-a-day-shows.
 func read(ctx context.Context, q *db.Queries, orgID pgtype.UUID, e db.CalendarEmployeeRow, year int,
-	month time.Month, amounts pay, everyPay bool) (Month, error) {
+	month time.Month, amounts pay) (Month, error) {
 	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 	last := first.AddDate(0, 1, -1)
 	from, to := pgtype.Date{Time: first, Valid: true}, pgtype.Date{Time: last, Valid: true}
 	out := Month{EmployeeID: e.ID, Name: e.DisplayName, Year: year, Month: month,
-		SalaryDays: []SalaryDay{}, Shifts: []Shift{}, Absences: []Absence{}, Events: []Event{}}
+		Shifts: []Shift{}, Absences: []Absence{}, Events: []Event{}}
 
-	absent := map[string]bool{} // the month's days of absence, by date
 	absenceRows, err := q.CalendarAbsences(ctx, db.CalendarAbsencesParams{EmployeeID: e.ID, First: from, Last: to})
 	if err != nil {
 		return Month{}, fmt.Errorf("calendar: read the absences: %w", err)
@@ -230,16 +215,6 @@ func read(ctx context.Context, q *db.Queries, orgID pgtype.UUID, e db.CalendarEm
 			}
 		}
 		out.Absences = append(out.Absences, a)
-		for d := r.StartsOn.Time; !d.After(r.EndsOn.Time); d = d.AddDate(0, 0, 1) {
-			absent[d.Format(time.DateOnly)] = true
-		}
-	}
-
-	// An absence replaces salary days; with shifts_every_pay there are none.
-	if !everyPay {
-		if err := salaryDays(ctx, q, &out, e.ID, first, last, absent); err != nil {
-			return Month{}, err
-		}
 	}
 
 	shiftRows, err := q.CalendarShifts(ctx, db.CalendarShiftsParams{EmployeeID: e.ID, OrgID: orgID, First: from,
@@ -253,16 +228,10 @@ func read(ctx context.Context, q *db.Queries, orgID pgtype.UUID, e db.CalendarEm
 			Record: shifts.Record{Missed: r.Status == shifts.StatusMissed, ActualFrom: timeOrNil(r.ActualFrom),
 				ActualTo: timeOrNil(r.ActualTo), Late: r.Late, LeftEarly: r.LeftEarly}},
 			Date: r.Date.Time, PointID: r.PointID, PointName: r.PointName, Timezone: r.Timezone, RoleName: r.RoleName}
-		if everyPay && amounts.at(r.PointID) {
+		if amounts.at(r.PointID) {
 			if sh.Amount, sh.PayForm, err = shifts.Worth(sh.Recorded, r.HourlyRate, r.ShiftRate, r.Salary); err != nil {
 				return Month{}, err
 			}
-		} else if !everyPay && amounts.at(r.PointID) {
-			c, err := shifts.Cost(sh.Worked(), r.HourlyRate)
-			if err != nil {
-				return Month{}, err
-			}
-			sh.Amount = &c
 		}
 		out.Shifts = append(out.Shifts, sh)
 	}
@@ -279,30 +248,4 @@ func read(ctx context.Context, q *db.Queries, orgID pgtype.UUID, e db.CalendarEm
 			Address: r.Address})
 	}
 	return out, nil
-}
-
-// salaryDays adds the month's salary days of the weekly schedules, none on a day of absence: the
-// calendar without the shifts_every_pay feature.
-func salaryDays(ctx context.Context, q *db.Queries, out *Month, employeeID pgtype.UUID, first, last time.Time,
-	absent map[string]bool) error {
-	salaryRows, err := q.CalendarSalaryDays(ctx, db.CalendarSalaryDaysParams{EmployeeID: employeeID,
-		First: pgtype.Date{Time: first, Valid: true}, Last: pgtype.Date{Time: last, Valid: true}})
-	if err != nil {
-		return fmt.Errorf("calendar: read the salary schedules: %w", err)
-	}
-	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
-		if absent[d.Format(time.DateOnly)] {
-			continue
-		}
-		// 1 Monday to 7 Sunday.
-		weekday := int16((int(d.Weekday())+6)%7 + 1)
-		for _, r := range salaryRows {
-			if r.Weekday != weekday || d.Before(r.StartsOn.Time) || (r.EndsOn.Valid && d.After(r.EndsOn.Time)) {
-				continue
-			}
-			out.SalaryDays = append(out.SalaryDays, SalaryDay{Date: d, RoleID: r.RoleID, RoleName: r.RoleName,
-				StartsAt: r.StartsAt, EndsAt: r.EndsAt})
-		}
-	}
-	return nil
 }

@@ -26,12 +26,6 @@ const params = {
   absences: [{ first: "2026-12-14", last: "2026-12-16" }],
   more: 2,
   shift: { point: "Mira", date: "2026-12-14", from: "08:00", to: "12:00" },
-  salary_hours: {
-    role: "Manager",
-    date: "2026-12-14",
-    from: "09:00",
-    to: "18:00",
-  },
   max: 500,
 };
 
@@ -62,8 +56,8 @@ test("a sentence writes its parameters in the language", () => {
   expect(sentence("en", "shift_overlap", params)).toBe(
     "They already work then: Mira, 14 Dec 2026, 08:00–12:00.",
   );
-  expect(sentence("ru", "salary_hours", params)).toBe(
-    "Время пересекается с часами оклада по роли Manager: 14 дек. 2026, 09:00–18:00.",
+  expect(sentence("ru", "shift_overlap", params)).toBe(
+    "В это время сотрудник уже работает: Mira, 14 дек. 2026, 08:00–12:00.",
   );
   expect(sentence("en", "audit_limit", { max: 500 })).toBe(
     "Ask for 1 to 500 records.",

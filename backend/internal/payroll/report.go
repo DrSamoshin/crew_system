@@ -46,8 +46,8 @@ const (
 )
 
 // ShiftsPart is the time worked at one point under one role at one rate: the formula of a shifts
-// line, hours × rate. With the shifts_every_pay feature a part PerShift is the shifts at a rate per
-// shift not missed instead, shifts × rate, with no seconds.
+// line, hours × rate. A part PerShift is the shifts at a rate per shift not missed instead,
+// shifts × rate, with no seconds.
 type ShiftsPart struct {
 	PointID, RoleID string
 	Rate            decimal.Decimal
@@ -118,9 +118,9 @@ func span(year int, month time.Month) Period {
 // absence's averaging period — a partial period too, before a full month has passed — and the
 // points of their roles valid on its first day, for when there are no earnings. See docs/operations/staff/absence.md#which-point-carries-it.
 func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, a Absence,
-	firstRoleDay time.Time, byCreation []string, everyPay bool) (AbsenceWeights, error) {
+	firstRoleDay time.Time, byCreation []string) (AbsenceWeights, error) {
 	var w AbsenceWeights
-	rows, _, _, err := read(ctx, q, orgID, employeeID, Period{First: a.StartsOn, Last: a.StartsOn}, everyPay)
+	rows, _, _, err := read(ctx, q, orgID, employeeID, Period{First: a.StartsOn, Last: a.StartsOn})
 	if err != nil {
 		return w, err
 	}
@@ -129,7 +129,7 @@ func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, 
 	if p.First.After(p.Last) {
 		return w, nil
 	}
-	rows, shifts, absences, err := read(ctx, q, orgID, employeeID, p, everyPay)
+	rows, shifts, absences, err := read(ctx, q, orgID, employeeID, p)
 	if err != nil {
 		return w, err
 	}
@@ -144,9 +144,9 @@ func weights(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, 
 // calculate is an employee's month charged to points; byCreation lists the organisation's points
 // first created first.
 func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee db.PayrollEmployeesRow,
-	year int, month time.Month, byCreation []string, everyPay bool) (Calculation, error) {
+	year int, month time.Month, byCreation []string) (Calculation, error) {
 	c := Calculation{EmployeeID: id(employee.ID), Name: employee.DisplayName}
-	rows, shifts, absences, err := read(ctx, q, orgID, employee.ID, span(year, month), everyPay)
+	rows, shifts, absences, err := read(ctx, q, orgID, employee.ID, span(year, month))
 	if err != nil {
 		return c, err
 	}
@@ -174,7 +174,7 @@ func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee d
 		}
 		for _, l := range c.Month.Absences {
 			a, _ := c.AbsenceOf(l.AbsenceID)
-			w, err := weights(ctx, q, orgID, employee.ID, a, firstRoleDay, byCreation, everyPay)
+			w, err := weights(ctx, q, orgID, employee.ID, a, firstRoleDay, byCreation)
 			if err != nil {
 				return c, err
 			}
@@ -186,9 +186,8 @@ func calculate(ctx context.Context, q *db.Queries, orgID pgtype.UUID, employee d
 	return c, nil
 }
 
-// shiftsParts are the shifts lines' formulas of the month: time by point, role and rate; with the
-// shifts_every_pay feature also shifts at a rate per shift not missed, counted by point, role and
-// rate. Sorted by point, role, by the hour before by the shift, and rate.
+// shiftsParts are the shifts lines' formulas of the month: time by point, role and rate, and
+// shifts at a rate per shift not missed, counted by point, role and rate. Sorted by point, role, by the hour before by the shift, and rate.
 func shiftsParts(year int, month time.Month, rows []Row, shifts []Shift) []ShiftsPart {
 	var out []ShiftsPart
 	type key struct {
@@ -380,8 +379,7 @@ func (f *EmployeeFigures) add(part Part, x decimal.Decimal) {
 // employee, and the warnings. With point.payroll.view only, the points where it is held: their
 // labour, and the employees part of whose pay is charged to them, that part only. Nobody else
 // finds it. See docs/web/payroll.md#the-organisations-view and docs/web/payroll.md#a-points-view.
-func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month, everyPay bool) (Report,
-	error) {
+func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Report, error) {
 	_, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
 	org := err == nil
 	all, listed, _ := s.PointsWith(access.PointPayrollView)
@@ -419,7 +417,7 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 	var out Report
 	totals := OrgTotals{}
 	for _, e := range employees {
-		c, err := calculate(ctx, q, s.OrgID, e, year, month, byCreation, everyPay)
+		c, err := calculate(ctx, q, s.OrgID, e, year, month, byCreation)
 		if err != nil {
 			return Report{}, err
 		}
@@ -500,7 +498,7 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 // to the points where it is held (PartAt), finding only an employee with pay charged to them in the
 // month. See docs/web/payroll.md#an-employees-calculation.
 func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID,
-	mine bool, year int, month time.Month, everyPay bool) (Calculation, Names, error) {
+	mine bool, year int, month time.Month) (Calculation, Names, error) {
 	if mine {
 		if !s.EmployeeID.Valid {
 			return Calculation{}, Names{}, access.ErrNotFound
@@ -530,7 +528,7 @@ func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, e
 	if err != nil {
 		return Calculation{}, Names{}, err
 	}
-	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, ids(points), everyPay)
+	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, ids(points))
 	if err != nil {
 		return Calculation{}, Names{}, err
 	}

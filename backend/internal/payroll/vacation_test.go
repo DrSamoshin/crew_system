@@ -39,7 +39,7 @@ func TestTheAveragingPeriodIsTwelveFullMonthsBeforeTheStart(t *testing.T) {
 // A salary of 3000 a month for a year, every day of the week, and a vacation of 10 days: the year
 // before July 2026 has 365 days, earnings 36000, so 36000 × 10 / 365 = 986.30.
 func TestASuggestionIsAverageDailyEarningsTimesTheVacationsDays(t *testing.T) {
-	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2020, 1, 1), Salary: pay("3000"), Weekdays: everyDay}}
+	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2020, 1, 1), Salary: pay("3000")}}
 	got := Suggest(day(2026, 7, 6), day(2026, 7, 15), day(2020, 1, 1), rows, nil, nil)
 	if !got.Full || got.Days != 365 || got.VacationDays != 10 || !got.Earnings.Equal(money("36000")) {
 		t.Fatalf("suggestion = %+v", got)
@@ -53,7 +53,7 @@ func TestASuggestionIsAverageDailyEarningsTimesTheVacationsDays(t *testing.T) {
 // leave of 5 days with 500 paid takes 5/30 of June's salary and 5 days of the 365.
 func TestAbsencesAreNotEarningsAndTheirDaysAreLeftOut(t *testing.T) {
 	rows := []Row{
-		{ID: "s", RoleID: "s", StartsOn: day(2020, 1, 1), Salary: pay("3000"), Weekdays: everyDay},
+		{ID: "s", RoleID: "s", StartsOn: day(2020, 1, 1), Salary: pay("3000")},
 		{ID: "h", RoleID: "h", StartsOn: day(2020, 1, 1), HourlyRate: pay("10")},
 	}
 	shifts := []Shift{{Date: day(2026, 3, 3), PointID: "A", RoleID: "h", Seconds: hours(10)}}
@@ -71,7 +71,7 @@ func TestAbsencesAreNotEarningsAndTheirDaysAreLeftOut(t *testing.T) {
 
 func TestANewEmployeeIsAveragedFromTheirFirstDay(t *testing.T) {
 	// Hired on 16 May at 3100 a month, every day: May pays 3100 × 16/31 = 1600 and June 3100.
-	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2026, 5, 16), Salary: pay("3100"), Weekdays: everyDay}}
+	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2026, 5, 16), Salary: pay("3100")}}
 	got := Suggest(day(2026, 7, 1), day(2026, 7, 2), day(2026, 5, 16), rows, nil, nil)
 	if !got.Full || got.Days != 46 || !got.Earnings.Equal(money("4700")) {
 		t.Fatalf("suggestion = %+v", got)
@@ -83,7 +83,7 @@ func TestANewEmployeeIsAveragedFromTheirFirstDay(t *testing.T) {
 }
 
 func TestNoFullMonthSuggestsZero(t *testing.T) {
-	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2026, 6, 10), Salary: pay("3000"), Weekdays: everyDay}}
+	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2026, 6, 10), Salary: pay("3000")}}
 	got := Suggest(day(2026, 7, 6), day(2026, 7, 10), day(2026, 6, 10), rows, nil, nil)
 	if got.Full || !got.Amount.IsZero() {
 		t.Errorf("suggestion = %+v, want zero with no full month", got)
@@ -103,18 +103,18 @@ func TestTheAmountFollowsTheSuggestionUnlessChangedByHand(t *testing.T) {
 	}
 }
 
-// Earnings are exact until the amount: 1000 a month on weekdays, hired on Tuesday 2 June 2026,
-// pays 1000 × 21/22 = 954.5454… in June, which is not rounded to 954.55 before dividing.
+// Earnings are exact until the amount: 1000 a month, hired on Wednesday 3 June 2026, pays
+// 1000 × 28/30 = 933.3333… in June, which is not rounded to 933.33 before dividing.
 func TestEarningsAreExactUntilTheAmount(t *testing.T) {
-	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2026, 6, 2), Salary: pay("1000"), Weekdays: weekdays}}
-	// 2 June – 31 July: 29 + 31 = 60 days; June 954.5454… and July 1000.
-	got := Suggest(day(2026, 8, 3), day(2026, 8, 8), day(2026, 6, 2), rows, nil, nil)
-	if !got.Full || got.Days != 60 || !got.Earnings.Equal(money("1954.55")) {
+	rows := []Row{{ID: "r", RoleID: "r", StartsOn: day(2026, 6, 3), Salary: pay("1000")}}
+	// 3 June – 31 July: 28 + 31 = 59 days; June 933.3333… and July 1000.
+	got := Suggest(day(2026, 8, 3), day(2026, 8, 5), day(2026, 6, 3), rows, nil, nil)
+	if !got.Full || got.Days != 59 || !got.Earnings.Equal(money("1933.33")) {
 		t.Fatalf("suggestion = %+v", got)
 	}
-	// Exact: 1954.5454… × 6 / 60 = 195.4545… → 195.45. From the rounded line it would be
-	// 1954.55 × 6 / 60 = 195.455 → 195.46.
-	if !got.Amount.Equal(money("195.45")) {
-		t.Errorf("amount = %s, want 195.45 from the exact earnings", got.Amount)
+	// Exact: 1933.3333… × 3 / 59 = 98.3050… → 98.31. From the rounded line it would be
+	// 1933.33 × 3 / 59 = 98.3049… → 98.30.
+	if !got.Amount.Equal(money("98.31")) {
+		t.Errorf("amount = %s, want 98.31 from the exact earnings", got.Amount)
 	}
 }

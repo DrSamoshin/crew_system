@@ -79,8 +79,6 @@ func fixture(t *testing.T) *pgxpool.Pool {
 		exec(`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now())`, row, p1)
 	}
-	exec(`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-		VALUES (gen_random_uuid(), $1, 1, '09:00', '13:00', now())`, managerRow)
 
 	// The readers, each with a role of their own.
 	reader := func(user, level string, point string, rights ...string) {
@@ -153,25 +151,14 @@ func subject(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
 
 func get(t *testing.T, pool *pgxpool.Pool, user string) (Month, error) {
 	t.Helper()
-	return Get(context.Background(), pool, subject(t, pool, user), uuid(t, anna), 2026, time.December, false)
+	return Get(context.Background(), pool, subject(t, pool, user), uuid(t, anna), 2026, time.December)
 }
 
-func TestADayShowsSalaryDaysShiftsAbsencesAndEvents(t *testing.T) {
+func TestADayShowsShiftsAbsencesAndEvents(t *testing.T) {
 	pool := fixture(t)
 	m, err := get(t, pool, uPay)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
-	}
-	// Mondays of December: 7, 14, 21, 28; the sick leave and the vacation replace 14 and 28.
-	var dates []int
-	for _, d := range m.SalaryDays {
-		dates = append(dates, d.Date.Day())
-		if d.RoleName != "Manager" || d.StartsAt != "09:00" || d.EndsAt != "13:00" {
-			t.Errorf("salary day = %+v", d)
-		}
-	}
-	if len(dates) != 2 || dates[0] != 7 || dates[1] != 21 {
-		t.Errorf("salary days on %v, want 7 and 21", dates)
 	}
 	// Shifts at any point with their amounts; the missed one beside the absence with zero.
 	if len(m.Shifts) != 3 || m.Shifts[0].PointName != "P2" || m.Shifts[0].Amount == nil ||
@@ -228,7 +215,7 @@ func TestSomebodyElsesCalendarNeedsStaffViewReachingThem(t *testing.T) {
 
 func TestMyCalendarNeedsNoRightAndHasAmounts(t *testing.T) {
 	pool := fixture(t)
-	m, err := Mine(context.Background(), pool, subject(t, pool, uAnna), 2026, time.December, false)
+	m, err := Mine(context.Background(), pool, subject(t, pool, uAnna), 2026, time.December)
 	if err != nil {
 		t.Fatalf("Mine: %v", err)
 	}
@@ -251,10 +238,10 @@ func TestAnEmployeeWithNoRoleIsReachedOnlyByTheOrganisation(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := Get(ctx, pool, subject(t, pool, uP1), uuid(t, fresh), 2026, time.December, false); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Get(ctx, pool, subject(t, pool, uP1), uuid(t, fresh), 2026, time.December); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("a point scope: %v, want %v", err, access.ErrNotFound)
 	}
-	if _, err := Get(ctx, pool, subject(t, pool, uStaff), uuid(t, fresh), 2026, time.December, false); err != nil {
+	if _, err := Get(ctx, pool, subject(t, pool, uStaff), uuid(t, fresh), 2026, time.December); err != nil {
 		t.Errorf("the organisation's scope: %v", err)
 	}
 }

@@ -114,7 +114,6 @@ func (s *Server) absenceDraft(w http.ResponseWriter, r *http.Request) (absences.
 	}
 	d := absences.Draft{Kind: string(body.Kind), StartsOn: body.StartsOn.Time, EndsOn: body.EndsOn.Time}
 	d.Clear = s.absenceClearsShifts && body.ClearAssignments != nil && *body.ClearAssignments
-	d.EveryPay = s.shiftsEveryPay
 	return d, true
 }
 
@@ -230,8 +229,7 @@ func (s *Server) GetAbsencePreview(w http.ResponseWriter, r *http.Request, orgID
 		return
 	}
 	p, err := absences.GetPreview(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
-		absences.Draft{Kind: string(params.Kind), StartsOn: params.StartsOn.Time, EndsOn: params.EndsOn.Time,
-			EveryPay: s.shiftsEveryPay})
+		absences.Draft{Kind: string(params.Kind), StartsOn: params.StartsOn.Time, EndsOn: params.EndsOn.Time})
 	if err != nil {
 		absenceFailed(w, r, err)
 		return

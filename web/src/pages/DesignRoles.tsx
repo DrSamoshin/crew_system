@@ -50,19 +50,14 @@ function featureName(t: Dictionary, feature: string): string {
 type Pay = "salary" | "hourly" | "shift" | "none";
 
 /** A role's default pay: a salary a month, a rate an hour, a rate a shift, or none. */
-function payOf(
-  r: Role,
-  money: Money,
-  t: Dictionary,
-  shiftsEveryPay: boolean,
-): string | undefined {
+function payOf(r: Role, money: Money, t: Dictionary): string | undefined {
   if (r.default_salary !== undefined) {
     return fill(t.roles.perMonth, { amount: money(r.default_salary) });
   }
   if (r.default_hourly_rate !== undefined) {
     return fill(t.roles.perHour, { amount: money(r.default_hourly_rate) });
   }
-  if (shiftsEveryPay && r.default_shift_rate !== undefined) {
+  if (r.default_shift_rate !== undefined) {
     return fill(t.roles.perShift, { amount: money(r.default_shift_rate) });
   }
   return undefined;
@@ -228,9 +223,9 @@ function RemoveRole({
 
 /**
  * The role editor, a drawer: name, level (chosen at creation, fixed after), default pay — Salary,
- * Hourly rate, Rate per shift (with shiftsEveryPay, the shifts_every_pay flag) or No pay, one of
- * them — and rights by feature for the level and below. A right the author does not hold is
- * disabled: a role is assembled only from rights its author holds.
+ * Hourly, Per shift or No pay, one of them — and rights by feature for the level and below. A
+ * right the author does not hold is disabled: a role is assembled only from rights its author
+ * holds.
  */
 function RoleEditor({
   orgId,
@@ -239,7 +234,6 @@ function RoleEditor({
   held,
   onClose,
   onRemoved,
-  shiftsEveryPay,
 }: {
   orgId: string;
   role?: Role;
@@ -247,7 +241,6 @@ function RoleEditor({
   held: Set<string>;
   onClose: () => void;
   onRemoved: (said: string) => void;
-  shiftsEveryPay: boolean;
 }) {
   const t = useT();
   const { language } = useLanguage();
@@ -261,7 +254,7 @@ function RoleEditor({
       ? "salary"
       : role?.default_hourly_rate !== undefined
         ? "hourly"
-        : shiftsEveryPay && role?.default_shift_rate !== undefined
+        : role?.default_shift_rate !== undefined
           ? "shift"
           : role === undefined
             ? "salary"
@@ -270,7 +263,7 @@ function RoleEditor({
   const [amount, setAmount] = useState(
     role?.default_salary ??
       role?.default_hourly_rate ??
-      (shiftsEveryPay ? role?.default_shift_rate : undefined) ??
+      role?.default_shift_rate ??
       "",
   );
   const [removing, setRemoving] = useState(false);
@@ -438,9 +431,7 @@ function RoleEditor({
               options={[
                 { value: "salary", label: t.roles.salary },
                 { value: "hourly", label: t.roles.hourlyShort },
-                ...(shiftsEveryPay
-                  ? [{ value: "shift" as const, label: t.roles.shiftShort }]
-                  : []),
+                { value: "shift", label: t.roles.shiftShort },
                 { value: "none", label: t.roles.noPay },
               ]}
               onChange={setPay}
@@ -530,15 +521,10 @@ function RoleEditor({
 /**
  * `/orgs/{org_id}/roles` from the mock-ups, a tab of Employees: name, level, holders now and
  * default pay; Owner first, its rights fixed; archived roles behind a toggle. roles.view to see,
- * roles.edit to change. With shiftsEveryPay (the shifts_every_pay flag) a rate per shift is a
- * default pay. See docs/web/organisation.md#roles.
+ * roles.edit to change. A default pay is a salary, an hourly rate, a rate per shift or none.
+ * See docs/web/organisation.md#roles.
  */
-export function DesignRoles({
-  shiftsEveryPay = false,
-}: {
-  /** The shifts_every_pay flag: a rate per shift as a default pay. */
-  shiftsEveryPay?: boolean;
-} = {}) {
+export function DesignRoles() {
   const t = useT();
   const { language } = useLanguage();
   const { orgId = "" } = useParams();
@@ -602,7 +588,7 @@ export function DesignRoles({
                 </TableCell>
                 <TableCell align="right">{r.employees}</TableCell>
                 <TableCell align="right">
-                  {payOf(r, money, t, shiftsEveryPay) ?? (
+                  {payOf(r, money, t) ?? (
                     <span className="text-text-muted">—</span>
                   )}
                 </TableCell>
@@ -626,9 +612,7 @@ export function DesignRoles({
                 </div>
                 <span className="text-small text-text-secondary">
                   {holders(r.employees, t, language)} ·{" "}
-                  {r.owner
-                    ? t.roles.rightsFixed
-                    : (payOf(r, money, t, shiftsEveryPay) ?? "—")}
+                  {r.owner ? t.roles.rightsFixed : (payOf(r, money, t) ?? "—")}
                 </span>
               </>
             );
@@ -696,7 +680,6 @@ export function DesignRoles({
               held={held}
               onClose={() => setEditing(null)}
               onRemoved={setRemoved}
-              shiftsEveryPay={shiftsEveryPay}
             />
           )
         ))}

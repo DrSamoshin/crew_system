@@ -15,8 +15,8 @@ const Shared = ""
 type Charge struct {
 	PointID string
 	Amount  decimal.Decimal
-	// Shifts are, for a salary divided by its shifts (the shifts_every_pay feature), the role's
-	// shifts at the point the share follows; zero otherwise.
+	// Shifts are, for a salary divided by its shifts, the role's shifts at the point the share
+	// follows; zero otherwise.
 	Shifts int
 }
 
@@ -59,12 +59,12 @@ func unique(ids []string) []string {
 func cents(x decimal.Decimal) int64 { return HalfUp(x).Shift(2).IntPart() }
 
 // ChargeSalary charges a row's salary line equally to the points the role is held at; an
-// organisation role, which has no points, makes it a shared cost. With the shifts_every_pay feature
-// a line with shifts (ByShifts) is divided between their points in proportion to their number
-// instead, keeping every cent; with none it is charged as above.
+// organisation role, which has no points, makes it a shared cost. A line with shifts (ByShifts) is
+// divided between their points in proportion to their number instead, keeping every cent; with none
+// it is charged as above.
 // See docs/operations/staff/pay.md#where-a-salary-is-charged.
 func ChargeSalary(line SalaryLine, row Row, byCreation []string) []Charge {
-	if row.EveryPay && len(line.ByShifts) > 0 {
+	if len(line.ByShifts) > 0 {
 		var ids []string
 		for p := range line.ByShifts {
 			ids = append(ids, p)
@@ -237,6 +237,16 @@ type WorkingPoint struct {
 	Hours    []Hours
 }
 
+// open says whether the day falls on one of the weekdays.
+func open(d time.Time, weekdays []time.Weekday) bool {
+	for _, w := range weekdays {
+		if d.Weekday() == w {
+			return true
+		}
+	}
+	return false
+}
+
 // WorkingDays are the days of the month inside the point's working period that its hours in force
 // cover. See docs/operations/economics/profit.md#shared-costs-are-distributed-by-working-days.
 func WorkingDays(p WorkingPoint, year int, month time.Month) int {
@@ -247,14 +257,14 @@ func WorkingDays(p WorkingPoint, year int, month time.Month) int {
 		if d.Before(date(p.OpensOn)) || (p.ClosesOn != nil && !d.Before(date(*p.ClosesOn))) {
 			continue
 		}
-		var open []time.Weekday
+		var weekdays []time.Weekday
 		for _, h := range hours {
 			if date(h.StartsOn).After(d) {
 				break
 			}
-			open = h.Open
+			weekdays = h.Open
 		}
-		if scheduled(d, open) {
+		if open(d, weekdays) {
 			n++
 		}
 	}

@@ -42,7 +42,7 @@ func TestAbsenceWritesAnswer404WhileOff(t *testing.T) {
 	}
 }
 
-// Anna holds a role with a salary of 3000 a month, every day, from 1 July 2025. A paid vacation
+// Anna holds a role with a salary of 3000 a month from 1 July 2025. A paid vacation
 // from 6 to 15 July 2026 is averaged over July 2025 – June 2026: 36000 over 365 days, × 10 days =
 // 986.30.
 func TestAbsencesAreRecordedChangedAndDeleted(t *testing.T) {
@@ -77,8 +77,6 @@ func TestAbsencesAreRecordedChangedAndDeleted(t *testing.T) {
 		`INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
 			SELECT gen_random_uuid(), id, '` + role + `', '2025-01-01', now(), now() FROM employees
 			WHERE user_id = '` + absenceWriteMax + `'`,
-		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-			SELECT gen_random_uuid(), '` + row + `', d, '09:00', '17:00', now() FROM generate_series(1, 7) d`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)

@@ -39,8 +39,6 @@ func TestEmployeeMonthReadsRowsShiftsAndAbsences(t *testing.T) {
 		`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES
 			(gen_random_uuid(), '` + salaried + `', '` + point + `', now()),
 			(gen_random_uuid(), '` + hourly + `', '` + point + `', now())`,
-		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-			SELECT gen_random_uuid(), '` + salaried + `', d, '09:00', '13:00', now() FROM generate_series(1, 5) d`,
 		`INSERT INTO shifts (id, point_id, date, starts_at, ends_at, created_at, updated_at) VALUES
 			('00000000-0000-0000-0000-000000005501', '` + point + `', '2026-02-03', '2026-02-03 14:00Z', '2026-02-03 20:00Z', now(), now()),
 			('00000000-0000-0000-0000-000000005502', '` + point + `', '2026-02-04', '2026-02-04 14:00Z', '2026-02-04 20:00Z', now(), now())`,
@@ -65,15 +63,15 @@ func TestEmployeeMonthReadsRowsShiftsAndAbsences(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EmployeeMonth: %v", err)
 	}
-	// 1500 × 16/20 = 1200; 4.5 h × 8 = 36; sick leave 120.
-	if len(m.Salaries) != 1 || !m.Salaries[0].Amount.Equal(money("1200")) || m.Salaries[0].RowID != salaried {
+	// 1500 × 24/28 = 1285.71; 4.5 h × 8 = 36; sick leave 120.
+	if len(m.Salaries) != 1 || !m.Salaries[0].Amount.Equal(money("1285.71")) || m.Salaries[0].RowID != salaried {
 		t.Errorf("salaries = %+v", m.Salaries)
 	}
 	if len(m.Shifts) != 1 || !m.Shifts[0].Amount.Equal(money("36")) || m.Shifts[0].PointID != point {
 		t.Errorf("shifts = %+v", m.Shifts)
 	}
-	if !m.Total.Equal(money("1356")) {
-		t.Errorf("total = %s, want 1356.00", m.Total)
+	if !m.Total.Equal(money("1441.71")) {
+		t.Errorf("total = %s, want 1441.71", m.Total)
 	}
 }
 
@@ -101,8 +99,6 @@ func TestSuggestVacationAveragesFromTheFirstDayWithARole(t *testing.T) {
 			('` + salaried + `', '` + employee + `', '` + manager + `', 3100, NULL, '2026-05-16', now(), now())`,
 		`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES
 			(gen_random_uuid(), '` + salaried + `', '` + point + `', now())`,
-		`INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-			SELECT gen_random_uuid(), '` + salaried + `', d, '09:00', '13:00', now() FROM generate_series(1, 7) d`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
@@ -119,7 +115,7 @@ func TestSuggestVacationAveragesFromTheFirstDayWithARole(t *testing.T) {
 		t.Fatalf("insert the vacation: %v", err)
 	}
 	got, err := SuggestVacation(ctx, pool, o, e, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), vacation, false)
+		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), vacation)
 	if err != nil {
 		t.Fatalf("SuggestVacation: %v", err)
 	}
@@ -129,7 +125,7 @@ func TestSuggestVacationAveragesFromTheFirstDayWithARole(t *testing.T) {
 	}
 	// Without leaving it out its two June days would count: 1600 + 3100 × 28/30 over 44 days.
 	other, err := SuggestVacation(ctx, pool, o, e, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
-		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), "", false)
+		time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC), "")
 	if err != nil {
 		t.Fatalf("SuggestVacation: %v", err)
 	}

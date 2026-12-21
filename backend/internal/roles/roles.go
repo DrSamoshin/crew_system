@@ -47,9 +47,8 @@ var (
 	ErrRight = errors.New("roles: a right is not in the catalogue or sits above the role's level")
 	// ErrPay is returned for a malformed amount.
 	ErrPay = errors.New("roles: a pay is an amount of up to 8 digits and 2 decimals")
-	// ErrPayBoth is returned for a default salary and a default hourly rate together while the
-	// pay_one_way feature is on, and for more than one of a salary, an hourly rate and a rate per
-	// shift while the shifts_every_pay feature is on: a role is paid one way.
+	// ErrPayBoth is returned for more than one of a salary, an hourly rate and a rate per shift: a
+	// role is paid one way.
 	ErrPayBoth = errors.New("roles: a role is paid one way, a salary, an hourly rate or a rate per shift, at most one")
 	// ErrNotHeld is returned when the author does not hold every right of the role: nobody
 	// grants more than they hold.
@@ -87,15 +86,11 @@ type Draft struct {
 	Rights            []string
 	DefaultSalary     string
 	DefaultHourlyRate string
-	// DefaultShiftRate is the rate per shift, taken only with EveryPay.
+	// DefaultShiftRate is the rate per shift.
 	DefaultShiftRate string
 	// OneWay refuses a salary and an hourly rate together: the pay_one_way feature, given only
 	// while its flag is on. See docs/operations/access/memberships.md#roles.
 	OneWay bool
-	// EveryPay takes a default rate per shift and refuses more than one of a salary, an hourly
-	// rate and a rate per shift: the shifts_every_pay feature, given only while its flag is on.
-	// Without it a rate per shift is not taken. See docs/operations/access/memberships.md#roles.
-	EveryPay bool
 }
 
 var amount = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
@@ -166,9 +161,6 @@ func check(d *Draft, level string) ([]access.Right, error) {
 	if d.Name == "" || utf8.RuneCountInString(d.Name) > maxName {
 		return nil, ErrName
 	}
-	if !d.EveryPay {
-		d.DefaultShiftRate = ""
-	}
 	for _, p := range []*string{&d.DefaultSalary, &d.DefaultHourlyRate, &d.DefaultShiftRate} {
 		if *p == "" {
 			continue
@@ -181,7 +173,8 @@ func check(d *Draft, level string) ([]access.Right, error) {
 	if d.OneWay && d.DefaultSalary != "" && d.DefaultHourlyRate != "" {
 		return nil, ErrPayBoth
 	}
-	if d.EveryPay && forms(d.DefaultSalary, d.DefaultHourlyRate, d.DefaultShiftRate) > 1 {
+	// A role carries one form of pay at most. See docs/operations/access/memberships.md#roles.
+	if forms(d.DefaultSalary, d.DefaultHourlyRate, d.DefaultShiftRate) > 1 {
 		return nil, ErrPayBoth
 	}
 	rights := make([]access.Right, 0, len(d.Rights))
@@ -292,10 +285,8 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, level s
 		}
 		change.Target("roles", id)
 		fields := audit.Fields{"level": level, "org_id": s.OrgID, "name": d.Name,
-			"default_salary": pay(d.DefaultSalary), "default_hourly_rate": pay(d.DefaultHourlyRate)}
-		if d.EveryPay {
-			fields["default_shift_rate"] = pay(d.DefaultShiftRate)
-		}
+			"default_salary": pay(d.DefaultSalary), "default_hourly_rate": pay(d.DefaultHourlyRate),
+			"default_shift_rate": pay(d.DefaultShiftRate)}
 		change.Created("roles", id, fields)
 		for _, r := range rights {
 			rowID, err := q.InsertRoleRight(ctx, db.InsertRoleRightParams{RoleID: id, Right: string(r)})
@@ -386,13 +377,9 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, roleID 
 		}
 		change.Target("roles", roleID)
 		before := audit.Fields{"name": role.Name, "default_salary": pay(role.DefaultSalary),
-			"default_hourly_rate": pay(role.DefaultHourlyRate)}
+			"default_hourly_rate": pay(role.DefaultHourlyRate), "default_shift_rate": pay(role.DefaultShiftRate)}
 		after := audit.Fields{"name": d.Name, "default_salary": pay(d.DefaultSalary),
-			"default_hourly_rate": pay(d.DefaultHourlyRate)}
-		if d.EveryPay || role.DefaultShiftRate != "" {
-			before["default_shift_rate"] = pay(role.DefaultShiftRate)
-			after["default_shift_rate"] = pay(d.DefaultShiftRate)
-		}
+			"default_hourly_rate": pay(d.DefaultHourlyRate), "default_shift_rate": pay(d.DefaultShiftRate)}
 		if err := change.Updated("roles", roleID, before, after); err != nil {
 			return err
 		}

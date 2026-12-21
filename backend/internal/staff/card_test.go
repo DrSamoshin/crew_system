@@ -121,13 +121,12 @@ func TestTheAccountShowsTheUserOrTheInvitation(t *testing.T) {
 
 func TestPayIsShownWithPayrollViewReachingTheRow(t *testing.T) {
 	pool, ids := giveFixture(t)
-	// Boris: Barista at P2 (no pay), Cook at P1 and P2 (12.50), Accountant (1500, Mondays).
+	// Boris: Barista at P2 (no pay), Cook at P1 and P2 (12.50), Accountant (1500).
 	if _, err := give(t, pool, uEdit, boris, Assignment{RoleID: ids["Cook"], StartsOn: past,
 		Points: []pgtype.UUID{uuid(t, p1), uuid(t, p2)}}); err != nil {
 		t.Fatalf("give Cook: %v", err)
 	}
-	if _, err := give(t, pool, uEdit, boris, Assignment{RoleID: ids["Accountant"], StartsOn: past,
-		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}}); err != nil {
+	if _, err := give(t, pool, uEdit, boris, Assignment{RoleID: ids["Accountant"], StartsOn: past}); err != nil {
 		t.Fatalf("give Accountant: %v", err)
 	}
 	row := func(c Card, name string) RoleRow {
@@ -149,8 +148,8 @@ func TestPayIsShownWithPayrollViewReachingTheRow(t *testing.T) {
 			t.Errorf("%s pay shown without payroll.view", name)
 		}
 	}
-	if acc := row(c, "Accountant"); !acc.Salaried || len(acc.Schedule) != 1 || acc.Schedule[0].StartsAt != "09:00" {
-		t.Errorf("Accountant = %+v, want salaried with Monday's hours", acc)
+	if acc := row(c, "Accountant"); !acc.Salaried {
+		t.Errorf("Accountant = %+v, want salaried", acc)
 	}
 
 	// point.payroll.view at P1 reaches the Cook row (at P1 and P2) and the org row, not the

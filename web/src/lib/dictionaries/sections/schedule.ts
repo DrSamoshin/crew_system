@@ -21,8 +21,7 @@ export const scheduleEn = {
   nextWeek: "Next week",
   thisWeek: "This week",
   nobodyTitle: "Nobody can work here this week",
-  nobodyHelp:
-    "Give a role with an hourly rate at this point on an employee’s card.",
+  nobodyHelp: "Give a role at this point on an employee’s card.",
   noShiftsWeek: "No shifts this week yet",
   noShiftsDay: "No shifts this day yet",
   noShiftsHelp:
@@ -51,8 +50,6 @@ export const scheduleEn = {
   overlapTitle: "They already work then",
   overlapText:
     "Overlaps their shift {hours} at {point} on {day}. Change the time or that shift",
-  salaryTitle: "It meets their salary hours",
-  salaryText: "Overlaps their salary hours {hours} as {role}. Change the time",
   absentTitle: "They are absent that day",
   absentText:
     "An absence blocks the day. Change the absence in their calendar or choose another day",
@@ -61,16 +58,15 @@ export const scheduleEn = {
   timeTitle: "The time is missing",
   timeText: "The point has no hours that weekday, so give a start and an end",
   roleTitle: "No role to work with that day",
-  roleText:
-    "They hold no role with an hourly rate at this point valid that day",
+  roleText: "They hold no role at this point valid that day",
   // Assigning
   assignTitle: "Assign a shift",
   cancel: "Cancel",
   save: "Save",
   role: "Role",
-  onlyRole: "Their only role with an hourly rate at this point",
+  onlyRole: "Their only role at this point",
   chooseRole: "Choose a role",
-  rolesHint: "Only their roles with an hourly rate at this point",
+  rolesHint: "Only their roles at this point",
   from: "From",
   to: "To",
   // The weekday a hint names, with its preposition: "on Monday", "во вторник".
@@ -160,8 +156,7 @@ export const scheduleRu: typeof scheduleEn = {
   nextWeek: "Следующая неделя",
   thisWeek: "Текущая неделя",
   nobodyTitle: "На этой неделе здесь некому работать",
-  nobodyHelp:
-    "Назначьте сотруднику роль с почасовой ставкой на этой точке в его карточке.",
+  nobodyHelp: "Назначьте сотруднику роль на этой точке в его карточке.",
   noShiftsWeek: "На этой неделе смен пока нет",
   noShiftsDay: "В этот день смен пока нет",
   noShiftsHelp:
@@ -188,9 +183,6 @@ export const scheduleRu: typeof scheduleEn = {
   overlapTitle: "В это время сотрудник уже работает",
   overlapText:
     "Пересекается с его сменой {hours} на точке {point}, {day}. Измените время или ту смену",
-  salaryTitle: "Пересекается с часами оклада",
-  salaryText:
-    "Пересекается с его часами оклада {hours} в роли {role}. Измените время",
   absentTitle: "В этот день сотрудник отсутствует",
   absentText:
     "День закрыт отсутствием. Измените отсутствие в календаре сотрудника или выберите другой день",
@@ -200,15 +192,14 @@ export const scheduleRu: typeof scheduleEn = {
   timeText:
     "В этот день недели у точки нет часов работы — укажите начало и конец",
   roleTitle: "В этот день нет роли для работы",
-  roleText:
-    "У сотрудника нет роли с почасовой ставкой на этой точке, действующей в этот день",
+  roleText: "У сотрудника нет роли на этой точке, действующей в этот день",
   assignTitle: "Назначить смену",
   cancel: "Отмена",
   save: "Сохранить",
   role: "Роль",
-  onlyRole: "Единственная роль сотрудника с почасовой ставкой на этой точке",
+  onlyRole: "Единственная роль сотрудника на этой точке",
   chooseRole: "Выберите роль",
-  rolesHint: "Только роли сотрудника с почасовой ставкой на этой точке",
+  rolesHint: "Только роли сотрудника на этой точке",
   from: "С",
   to: "До",
   weekdaysOn: {

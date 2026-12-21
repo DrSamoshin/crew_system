@@ -61,7 +61,7 @@ func (s *Server) AssignShift(w http.ResponseWriter, r *http.Request, orgID api.O
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	req := shifts.Request{EmployeeID: pgtype.UUID{Bytes: body.EmployeeId, Valid: true}, EveryPay: s.shiftsEveryPay}
+	req := shifts.Request{EmployeeID: pgtype.UUID{Bytes: body.EmployeeId, Valid: true}}
 	if body.RoleId != nil {
 		req.RoleID = pgtype.UUID{Bytes: *body.RoleId, Valid: true}
 	}
@@ -117,7 +117,7 @@ func (s *Server) ChangeShiftTimes(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	a, err := shifts.ChangeTimes(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: assignmentID, Valid: true}, body.From, body.To, s.shiftsEveryPay, s.orgs.Now())
+		pgtype.UUID{Bytes: assignmentID, Valid: true}, body.From, body.To, s.orgs.Now())
 	if err != nil {
 		shiftFailed(w, r, err)
 		return
@@ -196,7 +196,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		return
 	}
 	week, err := shifts.GetWeek(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		params.Week.Time, s.scheduleDetails, s.shiftsEveryPay)
+		params.Week.Time, s.scheduleDetails)
 	if err != nil {
 		shiftFailed(w, r, err)
 		return

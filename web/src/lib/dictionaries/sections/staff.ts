@@ -18,15 +18,6 @@ export const staffEn = {
     none: "No account",
     noneShort: "No account",
   },
-  weekdays: {
-    mon: "Mon",
-    tue: "Tue",
-    wed: "Wed",
-    thu: "Thu",
-    fri: "Fri",
-    sat: "Sat",
-    sun: "Sun",
-  },
   cancel: "Cancel",
   save: "Save",
   name: "Name",
@@ -67,12 +58,6 @@ export const staffEn = {
   salaryDays: "Days",
   salaryDaysNote:
     "A salary is paid for the month. Its days are its shifts in the schedule — two on, two off as easily as Monday to Friday; only an absence reduces it, by calendar days.",
-  salarySchedule: "Salary schedule",
-  salaryScheduleHint:
-    "The days a salary is paid for; absences on them reduce it. Shifts may not overlap these hours",
-  notScheduleDay: "Not a schedule day",
-  dayFrom: "{day} from",
-  dayTo: "{day} to",
   points: "Points",
   // Give a role
   chooseRole: "Choose a role.",
@@ -180,15 +165,6 @@ export const staffRu: typeof staffEn = {
     none: "Нет аккаунта",
     noneShort: "Нет аккаунта",
   },
-  weekdays: {
-    mon: "Пн",
-    tue: "Вт",
-    wed: "Ср",
-    thu: "Чт",
-    fri: "Пт",
-    sat: "Сб",
-    sun: "Вс",
-  },
   cancel: "Отмена",
   save: "Сохранить",
   name: "Имя",
@@ -227,12 +203,6 @@ export const staffRu: typeof staffEn = {
   salaryDays: "Дни",
   salaryDaysNote:
     "Оклад платится за месяц. Его дни — это его смены в расписании: два через два так же просто, как с понедельника по пятницу; уменьшает его только отсутствие, по календарным дням.",
-  salarySchedule: "График оклада",
-  salaryScheduleHint:
-    "Дни, за которые платится оклад; отсутствия в эти дни его уменьшают. Смены не могут пересекаться с этими часами",
-  notScheduleDay: "Не день графика",
-  dayFrom: "{day}, с",
-  dayTo: "{day}, до",
   points: "Точки",
   chooseRole: "Выберите роль.",
   giveARole: "Назначить роль",

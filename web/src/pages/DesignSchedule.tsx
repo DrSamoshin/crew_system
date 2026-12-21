@@ -293,7 +293,7 @@ function ShiftCard({
   const missed = a.status === "missed";
   const flagged = marks(a, timezone, t);
   const time = `${clock(a.planned_from, timezone)}–${clock(a.planned_to, timezone)}`;
-  // With the shifts_every_pay feature a salary or no pay has no cost: it says so instead.
+  // A salary or no pay has no cost: it says so instead.
   const worth =
     a.pay_form === "salary"
       ? t.schedule.inTheSalary
@@ -498,9 +498,8 @@ export function costPreview(
 }
 
 /**
- * A role with its rate when the week carries one: "Barista · €8.00 / h". With the shifts_every_pay
- * feature the week carries every role's pay: "Manager · salary", "Barista · €45.00 per shift",
- * "Owner · no pay".
+ * A role with its pay when the week carries it (payroll.view): "Barista · €8.00 / h",
+ * "Manager · salary", "Barista · €45.00 per shift", "Owner · no pay".
  */
 function roleLabel(
   role: WeekEmployee["roles"][number],
@@ -585,16 +584,6 @@ export function assignRefusal(
         }),
       };
     }
-    if (code === "salary_hours") {
-      const s = (params.salary_hours ?? {}) as Record<string, unknown>;
-      return {
-        title: t.schedule.salaryTitle,
-        text: fill(t.schedule.salaryText, {
-          hours: `${str(s.from)}–${str(s.to)}`,
-          role: str(s.role),
-        }),
-      };
-    }
     if (code === "employee_absent") {
       return { title: t.schedule.absentTitle, text: t.schedule.absentText };
     }
@@ -635,21 +624,14 @@ function onlyRole(employee: WeekEmployee | undefined) {
 }
 
 /**
- * The role filled in when assigning: the only one, or with the shifts_every_pay feature
- * (everyPay) the one the week suggests for the day — that of the employee's last assignment at the
- * point — or none to be chosen. See docs/operations/staff/timesheet.md#an-assignment-names-a-role.
+ * The role filled in when assigning: the only one, or the one the week suggests for the day — that
+ * of the employee's last assignment at the point — or none to be chosen.
+ * See docs/operations/staff/timesheet.md#an-assignment-names-a-role.
  */
-function roleFor(
-  employee: WeekEmployee | undefined,
-  date: string,
-  everyPay: boolean,
-): string {
+function roleFor(employee: WeekEmployee | undefined, date: string): string {
   const only = onlyRole(employee);
   if (only !== undefined) {
     return only.id;
-  }
-  if (!everyPay) {
-    return "";
   }
   const suggested = employee?.suggested_roles?.find((s) => s.date === date);
   return employee?.roles.some((r) => r.id === suggested?.role_id) === true
@@ -659,8 +641,7 @@ function roleFor(
 
 /**
  * What the shift would be worth by the role's pay, with payroll.view: hours × the hourly rate, the
- * rate per shift, "In the salary" or "No pay" (the shifts_every_pay feature carries every role's
- * pay); without it, by the hourly rate only. See docs/web/schedule.md#actions.
+ * rate per shift, "In the salary" or "No pay"; nothing without it. See docs/web/schedule.md#actions.
  */
 function worthPreview(
   role: WeekEmployee["roles"][number] | undefined,
@@ -694,8 +675,6 @@ function Assign({
   employee: given,
   day: givenDay,
   choose,
-  details = false,
-  everyPay = false,
   onClose,
 }: {
   orgId: string;
@@ -704,10 +683,6 @@ function Assign({
   timezone: string;
   employee?: WeekEmployee;
   day: WeekDay;
-  // With the schedule's details the roles carry their rates and the cost is previewed.
-  details?: boolean;
-  // The shifts_every_pay feature: every role with its form of pay, and the suggested role.
-  everyPay?: boolean;
   // The employees and days to choose from, when the dialog does not start from a cell.
   choose?: { employees: WeekEmployee[]; days: WeekDay[] };
   onClose: () => void;
@@ -728,7 +703,7 @@ function Assign({
       ? givenDay
       : (choose.days.find((d) => d.date === date) ?? givenDay);
   const only = onlyRole(employee);
-  const [roleId, setRoleId] = useState(roleFor(employee, day.date, everyPay));
+  const [roleId, setRoleId] = useState(roleFor(employee, day.date));
   const [from, setFrom] = useState(day.hours?.open ?? "");
   const [to, setTo] = useState(day.hours?.close ?? "");
   const assign = useMutation({
@@ -796,7 +771,6 @@ function Assign({
         roleFor(
           choose?.employees.find((e) => e.id === id),
           day.date,
-          everyPay,
         ),
       );
     });
@@ -807,7 +781,7 @@ function Assign({
       setFrom(next?.hours?.open ?? "");
       setTo(next?.hours?.close ?? "");
       // A role suggested for the new day is filled in; one chosen is kept otherwise.
-      const suggested = everyPay ? roleFor(employee, value, everyPay) : "";
+      const suggested = roleFor(employee, value);
       if (suggested !== "") {
         setRoleId(suggested);
       }
@@ -901,7 +875,7 @@ function Assign({
           <Input
             label={t.schedule.role}
             locked
-            value={details || everyPay ? roleLabel(only, money, t) : only.name}
+            value={roleLabel(only, money, t)}
             hint={t.schedule.onlyRole}
           />
         ) : (
@@ -922,7 +896,7 @@ function Assign({
               <option value="">{t.schedule.chooseRole}</option>
               {employee.roles.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {details || everyPay ? roleLabel(r, money, t) : r.name}
+                  {roleLabel(r, money, t)}
                 </option>
               ))}
             </select>
@@ -962,7 +936,7 @@ function Assign({
             })}
           </span>
         </div>
-        {(details || everyPay) && preview !== undefined && (
+        {preview !== undefined && (
           <p className="text-body text-text-primary tabular-nums">{preview}</p>
         )}
         {blocked !== null && (
@@ -1481,14 +1455,7 @@ type Open =
  * details (`details`, the schedule_details feature) a future shift's times change in one step and
  * a week with no shifts offers "+ Assign". See docs/web/schedule.md.
  */
-export function DesignSchedule({
-  details = false,
-  shiftsEveryPay = false,
-}: {
-  details?: boolean;
-  // The shifts_every_pay feature: every role at the point, its pay, and a suggested role.
-  shiftsEveryPay?: boolean;
-}) {
+export function DesignSchedule({ details = false }: { details?: boolean }) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
@@ -1699,8 +1666,6 @@ export function DesignSchedule({
           timezone={timezone}
           employee={open.employee}
           day={open.day}
-          details={details}
-          everyPay={shiftsEveryPay}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1714,8 +1679,6 @@ export function DesignSchedule({
             timezone={timezone}
             day={startDay}
             choose={{ employees: data.employees, days: data.days }}
-            details={details}
-            everyPay={shiftsEveryPay}
             onClose={() => setOpen(null)}
           />
         )}

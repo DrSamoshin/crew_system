@@ -80,7 +80,7 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -152,8 +152,7 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month,
-		s.shiftsEveryPay)
+	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -308,7 +307,7 @@ func (s *Server) ExportOrgPayroll(w http.ResponseWriter, r *http.Request, orgID 
 		fail(w, r, err)
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return

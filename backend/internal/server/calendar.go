@@ -38,7 +38,7 @@ func (s *Server) GetEmployeeCalendar(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	m, err := calendar.Get(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true}, year,
-		month, s.shiftsEveryPay)
+		month)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -53,7 +53,7 @@ func (s *Server) GetMyCalendar(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	m, err := calendar.Mine(r.Context(), s.orgs.Pool, subject, year, month, s.shiftsEveryPay)
+	m, err := calendar.Mine(r.Context(), s.orgs.Pool, subject, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -63,13 +63,8 @@ func (s *Server) GetMyCalendar(w http.ResponseWriter, r *http.Request, orgID api
 
 func calendarOut(m calendar.Month) api.EmployeeCalendar {
 	out := api.EmployeeCalendar{EmployeeId: m.EmployeeID.Bytes, Name: m.Name, Month: monthText(m.Year, m.Month),
-		SalaryDays: make([]api.CalendarSalaryDay, 0, len(m.SalaryDays)),
-		Shifts:     make([]api.CalendarShift, 0, len(m.Shifts)), Absences: make([]api.Absence, 0, len(m.Absences)),
+		Shifts: make([]api.CalendarShift, 0, len(m.Shifts)), Absences: make([]api.Absence, 0, len(m.Absences)),
 		Events: make([]api.CalendarEvent, 0, len(m.Events))}
-	for _, d := range m.SalaryDays {
-		out.SalaryDays = append(out.SalaryDays, api.CalendarSalaryDay{Date: openapi_types.Date{Time: d.Date},
-			RoleId: d.RoleID.Bytes, RoleName: d.RoleName, StartsAt: d.StartsAt, EndsAt: d.EndsAt})
-	}
 	for _, sh := range m.Shifts {
 		x := api.CalendarShift{Id: sh.ID.Bytes, Date: openapi_types.Date{Time: sh.Date},
 			PointId: sh.PointID.Bytes, PointName: sh.PointName, Timezone: sh.Timezone, RoleId: sh.RoleID.Bytes,

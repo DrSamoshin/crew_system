@@ -170,14 +170,13 @@ func TestTheShiftRunsFromTheEarliestStartToTheLatestEnd(t *testing.T) {
 	}
 }
 
-func TestTheRoleIsValidOnTheDayWithAnHourlyRateAtThePoint(t *testing.T) {
+func TestTheRoleIsValidOnTheDayAtThePoint(t *testing.T) {
 	pool := fixture(t)
 	for name, c := range map[string]struct {
 		point string
 		on    time.Time
 		r     Request
 	}{
-		"no hourly rate":       {p1, day(14), Request{EmployeeID: uuid(t, boris)}},
 		"not at the point":     {p2, day(14), Request{EmployeeID: uuid(t, anna)}},
 		"before the role":      {p1, day(1).AddDate(0, 0, -1), Request{EmployeeID: uuid(t, anna)}},
 		"several, none chosen": {p1, day(14), Request{EmployeeID: uuid(t, dan)}},
@@ -262,54 +261,16 @@ func TestAMissedAssignmentAndOneAroundMidnightCount(t *testing.T) {
 	}
 }
 
-// salaried gives Vera a salaried org role with schedule days (1 Monday to 7 Sunday).
-func salaried(t *testing.T, pool *pgxpool.Pool, days map[int][2]string) {
+// salaried gives Vera a salaried org role, Head: a salary has no hours of its own.
+func salaried(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	ctx := context.Background()
-	var row string
-	if err := pool.QueryRow(ctx, `WITH r AS (
+	if _, err := pool.Exec(context.Background(), `WITH r AS (
 			INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
 			VALUES (gen_random_uuid(), 'org', $1, 'Head', now(), now()) RETURNING id)
 		INSERT INTO employee_roles (id, employee_id, role_id, salary, starts_on, created_at, updated_at)
-		SELECT gen_random_uuid(), $2, r.id, 1500, '2026-01-01', now(), now() FROM r RETURNING id::text`,
-		orgID, vera).Scan(&row); err != nil {
+		SELECT gen_random_uuid(), $2, r.id, 1500, '2026-01-01', now(), now() FROM r`,
+		orgID, vera); err != nil {
 		t.Fatal(err)
-	}
-	for weekday, hours := range days {
-		if _, err := pool.Exec(ctx, `INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at,
-			ends_at, created_at) VALUES (gen_random_uuid(), $1, $2, $3::time, $4::time, now())`,
-			row, weekday, hours[0], hours[1]); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestNoAssignmentMeetsTheSalaryHours(t *testing.T) {
-	pool := fixture(t)
-	// Monday 14 December: salary hours 09:00–13:00 in the point's timezone.
-	salaried(t, pool, map[int][2]string{1: {"09:00", "13:00"}})
-	_, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, vera), From: "12:00", To: "20:00"})
-	if !errors.Is(err, ErrSalaryHours) || !strings.HasSuffix(err.Error(), "Head on 2026-12-14, 09:00–13:00") {
-		t.Errorf("error %v, want the salary hours named", err)
-	}
-	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, vera), From: "13:00", To: "20:00"}); err != nil {
-		t.Errorf("after the salary hours: %v", err)
-	}
-	// Tuesday has no salary hours.
-	if _, err := assign(t, pool, p1, day(15), Request{EmployeeID: uuid(t, vera), From: "10:00", To: "12:00"}); err != nil {
-		t.Errorf("a day with no salary hours: %v", err)
-	}
-}
-
-func TestTheDayBeforesSalaryHoursPastMidnightCount(t *testing.T) {
-	pool := fixture(t)
-	// Sunday 13 December 22:00 to Monday 02:00.
-	salaried(t, pool, map[int][2]string{7: {"22:00", "02:00"}})
-	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, vera), From: "01:00", To: "05:00"}); !errors.Is(err, ErrSalaryHours) {
-		t.Errorf("error %v, want %v", err, ErrSalaryHours)
-	}
-	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, vera), From: "02:00", To: "05:00"}); err != nil {
-		t.Errorf("after the night's hours: %v", err)
 	}
 }
 

@@ -14,9 +14,4 @@ func TestAnOverlapNamesWhatItMeetsAsParams(t *testing.T) {
 	if p := o.Params(); len(p) != 1 || p["shift"].(map[string]string)["point"] != "P1" {
 		t.Errorf("params %v, want the other shift", p)
 	}
-	salary := map[string]string{"role": "Barista", "date": "2026-12-14", "from": "09:00", "to": "17:00"}
-	o = &Overlap{err: ErrSalaryHours, With: salary}
-	if p := o.Params(); len(p) != 1 || p["salary_hours"].(map[string]string)["role"] != "Barista" {
-		t.Errorf("params %v, want the salary hours", p)
-	}
 }

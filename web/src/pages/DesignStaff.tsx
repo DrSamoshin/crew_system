@@ -43,7 +43,6 @@ type Card = components["schemas"]["EmployeeCard"];
 type Row = components["schemas"]["EmployeeRoleRow"];
 type Givable = components["schemas"]["GivableRole"];
 type Pay = components["schemas"]["EmployeeRolePay"];
-type ScheduleDay = components["schemas"]["ScheduleDay"];
 type MyAccess = components["schemas"]["MyAccess"];
 
 /** Today as `YYYY-MM-DD`. */
@@ -77,12 +76,6 @@ function accountBadge(
     case "none":
       return { tone: "neutral", label: a.none, short: a.noneShort };
   }
-}
-
-/** The weekdays from Monday, as the interface writes them. */
-function weekdays(t: Dictionary): string[] {
-  const w = t.staff.weekdays;
-  return [w.mon, w.tue, w.wed, w.thu, w.fri, w.sat, w.sun];
 }
 
 const select =
@@ -458,13 +451,6 @@ function payText(
   return t.staff.noPay;
 }
 
-function scheduleText(days: ScheduleDay[], t: Dictionary): string {
-  const names = weekdays(t);
-  return days
-    .map((d) => `${names[d.weekday - 1]} ${d.starts_at}–${d.ends_at}`)
-    .join(", ");
-}
-
 /** Pay as one choice — salary, hourly rate, rate per shift or none — and its amount as typed. */
 type PayKind = "salary" | "hourly" | "shift" | "none";
 interface PayInput {
@@ -500,7 +486,7 @@ function payBody(p: PayInput): Pay {
 }
 
 /**
- * Pay: Salary, Hourly, Per shift (with shiftsEveryPay, the shifts_every_pay flag) or No pay — the
+ * Pay: Salary, Hourly, Per shift or No pay — the
  * short labels on the control only — and the amount, labelled with the full term, per month, per
  * hour or per shift. See docs/web/languages.md#glossary.
  */
@@ -508,12 +494,10 @@ function PayChoice({
   value,
   onChange,
   hint,
-  shiftsEveryPay,
 }: {
   value: PayInput;
   onChange: (p: PayInput) => void;
   hint?: string;
-  shiftsEveryPay: boolean;
 }) {
   const t = useT();
   const id = useId();
@@ -534,9 +518,7 @@ function PayChoice({
           options={[
             { value: "salary", label: t.staff.salary },
             { value: "hourly", label: t.staff.hourlyShort },
-            ...(shiftsEveryPay
-              ? [{ value: "shift" as const, label: t.staff.shiftShort }]
-              : []),
+            { value: "shift", label: t.staff.shiftShort },
             { value: "none", label: t.staff.noPay },
           ]}
           onChange={(kind) => onChange({ ...value, kind })}
@@ -573,8 +555,8 @@ function PayChoice({
 }
 
 /**
- * With the shifts_every_pay flag a salary has no weekdays or hours: only the note that its days are
- * its shifts in the schedule. See docs/web/staff.md#an-employees-card.
+ * A salary has no weekdays or hours: only the note that its days are its shifts in the schedule.
+ * See docs/web/staff.md#an-employees-card.
  */
 function SalaryDaysNote() {
   const t = useT();
@@ -586,84 +568,6 @@ function SalaryDaysNote() {
       <span className="text-caption text-text-muted">
         {t.staff.salaryDaysNote}
       </span>
-    </div>
-  );
-}
-
-/** A salary's weekdays and hours: a toggle per weekday and its hours. */
-function SalarySchedule({
-  value,
-  onChange,
-}: {
-  value: ScheduleDay[];
-  onChange: (days: ScheduleDay[]) => void;
-}) {
-  const t = useT();
-  const time =
-    "h-9 w-24 rounded-control border border-border-control bg-bg-canvas px-2 text-center text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0.5">
-        <span className="text-body-strong text-text-primary">
-          {t.staff.salarySchedule}
-        </span>
-        <span className="text-caption text-text-muted">
-          {t.staff.salaryScheduleHint}
-        </span>
-      </div>
-      {weekdays(t).map((name, i) => {
-        const weekday = i + 1;
-        const d = value.find((x) => x.weekday === weekday);
-        const set = (next: ScheduleDay | undefined) =>
-          onChange(
-            [
-              ...value.filter((x) => x.weekday !== weekday),
-              ...(next === undefined ? [] : [next]),
-            ].sort((a, b) => a.weekday - b.weekday),
-          );
-        return (
-          <div key={name} className="flex h-9 items-center gap-3">
-            <span className="w-10 shrink-0 text-body text-text-primary">
-              {name}
-            </span>
-            <Toggle
-              checked={d !== undefined}
-              hideLabel
-              label={name}
-              onChange={(on) =>
-                set(
-                  on
-                    ? { weekday, starts_at: "09:00", ends_at: "18:00" }
-                    : undefined,
-                )
-              }
-            />
-            {d === undefined ? (
-              <span className="text-body text-text-muted">
-                {t.staff.notScheduleDay}
-              </span>
-            ) : (
-              <>
-                <input
-                  aria-label={fill(t.staff.dayFrom, { day: name })}
-                  className={time}
-                  type="time"
-                  value={d.starts_at}
-                  onChange={(e) => set({ ...d, starts_at: e.target.value })}
-                />
-                <span className="text-text-muted">–</span>
-                <input
-                  aria-label={fill(t.staff.dayTo, { day: name })}
-                  className={time}
-                  type="time"
-                  value={d.ends_at}
-                  onChange={(e) => set({ ...d, ends_at: e.target.value })}
-                />
-              </>
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 }
@@ -719,10 +623,9 @@ function PointChips({
 
 /**
  * Give a role: the role, its points, a start date — today by default and possibly in the past —
- * pay as one choice filled in from the role's defaults and changed only with payroll.edit, and for
- * a salary the weekdays and hours. With shiftsEveryPay (the shifts_every_pay flag) pay may be a
- * rate per shift, and a salary has no weekdays or hours, only a note. Amounts show only with
- * payroll.view. See docs/web/staff.md#an-employees-card.
+ * pay as one choice filled in from the role's defaults and changed only with payroll.edit — a
+ * salary, an hourly rate, a rate per shift or none. A salary has no weekdays or hours, only a note.
+ * Amounts show only with payroll.view. See docs/web/staff.md#an-employees-card.
  */
 function GiveRole({
   orgId,
@@ -730,14 +633,12 @@ function GiveRole({
   access,
   pointName,
   onClose,
-  shiftsEveryPay,
 }: {
   orgId: string;
   card: Card;
   access: MyAccess | undefined;
   pointName: (id: string) => string;
   onClose: () => void;
-  shiftsEveryPay: boolean;
 }) {
   const t = useT();
   const changed = useStaffChange(orgId);
@@ -750,18 +651,14 @@ function GiveRole({
   const [points, setPoints] = useState<string[]>([]);
   const [startsOn, setStartsOn] = useState(today());
   const [pay, setPay] = useState<PayInput>(payInput(role?.default_pay));
-  const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
   // Pay starts as the role's defaults, so it is edited only when they are known (payroll.view).
   const editPay =
     role?.default_pay !== undefined && payEditable(access, role.level, points);
   const salaried = editPay ? pay.kind === "salary" : role?.salaried === true;
-  // With shifts_every_pay a salary has no schedule.
-  const scheduled = salaried && !shiftsEveryPay;
   const incomplete =
     role === undefined ||
     (role.level === "point" && points.length === 0) ||
-    (editPay && pay.kind !== "none" && pay.amount.trim() === "") ||
-    (scheduled && schedule.length === 0);
+    (editPay && pay.kind !== "none" && pay.amount.trim() === "");
 
   const give = useMutation({
     mutationFn: async () => {
@@ -777,7 +674,6 @@ function GiveRole({
             starts_on: startsOn,
             ...(role.level === "point" && { points }),
             ...(editPay && { pay: payBody(pay) }),
-            ...(scheduled && { schedule }),
           },
         },
       );
@@ -836,7 +732,6 @@ function GiveRole({
                 setRoleId(e.target.value);
                 setPoints([]);
                 setPay(payInput(next?.default_pay));
-                setSchedule([]);
               }}
             >
               {card.givable_roles.map((g) => (
@@ -870,12 +765,7 @@ function GiveRole({
           />
         )}
         {editPay ? (
-          <PayChoice
-            value={pay}
-            onChange={setPay}
-            hint={t.staff.fromDefault}
-            shiftsEveryPay={shiftsEveryPay}
-          />
+          <PayChoice value={pay} onChange={setPay} hint={t.staff.fromDefault} />
         ) : (
           defaults !== undefined && (
             <div className="flex flex-col gap-0.5">
@@ -888,10 +778,7 @@ function GiveRole({
             </div>
           )
         )}
-        {scheduled && (
-          <SalarySchedule value={schedule} onChange={setSchedule} />
-        )}
-        {salaried && shiftsEveryPay && <SalaryDaysNote />}
+        {salaried && <SalaryDaysNote />}
         {give.isError && <Banner tone="error">{message(give.error)}</Banner>}
       </form>
     </Modal>
@@ -899,9 +786,8 @@ function GiveRole({
 }
 
 /**
- * Change from a date — points, pay or schedule: the current row ends the day before and a new one
- * opens. Only what changed is sent. With shiftsEveryPay (the shifts_every_pay flag) pay may be a
- * rate per shift and there is no schedule.
+ * Change from a date — points or pay: the current row ends the day before and a new one opens. Only
+ * what changed is sent; pay may change form freely.
  */
 function ChangeRole({
   orgId,
@@ -910,7 +796,6 @@ function ChangeRole({
   access,
   pointName,
   onClose,
-  shiftsEveryPay,
 }: {
   orgId: string;
   card: Card;
@@ -918,7 +803,6 @@ function ChangeRole({
   access: MyAccess | undefined;
   pointName: (id: string) => string;
   onClose: () => void;
-  shiftsEveryPay: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -930,7 +814,6 @@ function ChangeRole({
   );
   const [points, setPoints] = useState<string[]>(row.points);
   const [pay, setPay] = useState<PayInput>(payInput(row.pay));
-  const [schedule, setSchedule] = useState<ScheduleDay[]>(row.schedule);
   const options = [
     ...new Set([
       ...row.points,
@@ -941,22 +824,17 @@ function ChangeRole({
   const editPay =
     row.pay !== undefined &&
     payEditable(access, row.level, [...new Set([...row.points, ...points])]);
-  const salaried = editPay ? pay.kind === "salary" : row.salaried;
-  // With shifts_every_pay a salary has no schedule.
-  const scheduled = salaried && !shiftsEveryPay;
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(a) === JSON.stringify(b);
   const newPay = payBody(pay);
   const body = {
     ...(!same([...points].sort(), [...row.points].sort()) && { points }),
     ...(editPay && !same(newPay, row.pay) && { pay: newPay }),
-    ...(scheduled && !same(schedule, row.schedule) && { schedule }),
   };
   const incomplete =
     Object.keys(body).length === 0 ||
     (row.level === "point" && points.length === 0) ||
-    (editPay && pay.kind !== "none" && pay.amount.trim() === "") ||
-    (scheduled && schedule.length === 0);
+    (editPay && pay.kind !== "none" && pay.amount.trim() === "");
 
   const change = useMutation({
     mutationFn: async () => {
@@ -1035,16 +913,7 @@ function ChangeRole({
             pointName={pointName}
           />
         )}
-        {editPay && (
-          <PayChoice
-            value={pay}
-            onChange={setPay}
-            shiftsEveryPay={shiftsEveryPay}
-          />
-        )}
-        {scheduled && (
-          <SalarySchedule value={schedule} onChange={setSchedule} />
-        )}
+        {editPay && <PayChoice value={pay} onChange={setPay} />}
         {from !== "" && (
           <Banner tone="info" title={t.staff.whatHappens}>
             <p>
@@ -1767,11 +1636,6 @@ function RoleRow({
             : row.points.map(pointName).join(", ")}
         </span>
         <span className="text-caption text-text-muted">{meta}</span>
-        {row.schedule.length > 0 && (
-          <span className="text-caption text-text-muted">
-            {scheduleText(row.schedule, t)}
-          </span>
-        )}
       </div>
       {edit && (
         <div className="flex shrink-0 flex-wrap justify-end gap-x-6 gap-y-1">
@@ -1843,11 +1707,8 @@ function PastRow({
  */
 export function DesignEmployeeCard({
   deleteEmployee = false,
-  shiftsEveryPay = false,
 }: {
   deleteEmployee?: boolean;
-  /** The shifts_every_pay flag: a rate per shift, and a salary with no schedule. */
-  shiftsEveryPay?: boolean;
 }) {
   const t = useT();
   const { orgId = "", employeeId = "" } = useParams();
@@ -2073,7 +1934,6 @@ export function DesignEmployeeCard({
           access={access.data}
           pointName={pointName}
           onClose={() => setOpen(null)}
-          shiftsEveryPay={shiftsEveryPay}
         />
       )}
       {open?.kind === "change" && (
@@ -2084,7 +1944,6 @@ export function DesignEmployeeCard({
           access={access.data}
           pointName={pointName}
           onClose={() => setOpen(null)}
-          shiftsEveryPay={shiftsEveryPay}
         />
       )}
       {open?.kind === "end" && (

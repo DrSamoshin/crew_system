@@ -54,7 +54,6 @@ export interface Flags {
   absenceClearsShifts: boolean;
   scheduleDetails: boolean;
   deleteEmployee: boolean;
-  shiftsEveryPay: boolean;
 }
 
 /**
@@ -153,9 +152,7 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "roles",
-                  element: (
-                    <DesignRoles shiftsEveryPay={flags.shiftsEveryPay} />
-                  ),
+                  element: <DesignRoles />,
                 },
               ]
             : []),
@@ -168,10 +165,7 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "staff/:employeeId",
                   element: (
-                    <DesignEmployeeCard
-                      deleteEmployee={flags.deleteEmployee}
-                      shiftsEveryPay={flags.shiftsEveryPay}
-                    />
+                    <DesignEmployeeCard deleteEmployee={flags.deleteEmployee} />
                   ),
                 },
               ]
@@ -186,12 +180,7 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "points/:pointId/schedule",
-                  element: (
-                    <DesignSchedule
-                      details={flags.scheduleDetails}
-                      shiftsEveryPay={flags.shiftsEveryPay}
-                    />
-                  ),
+                  element: <DesignSchedule details={flags.scheduleDetails} />,
                 },
               ]
             : []),
@@ -203,18 +192,11 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "me/payroll",
-                  element: (
-                    <DesignMyPay shiftsEveryPay={flags.shiftsEveryPay} />
-                  ),
+                  element: <DesignMyPay />,
                 },
                 {
                   path: "staff/:employeeId/payroll",
-                  element: (
-                    <DesignEmployeePay
-                      parts={flags.payrollParts}
-                      shiftsEveryPay={flags.shiftsEveryPay}
-                    />
-                  ),
+                  element: <DesignEmployeePay parts={flags.payrollParts} />,
                 },
               ]
             : []),
@@ -223,10 +205,7 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "me/calendar",
                   element: (
-                    <DesignMyCalendar
-                      balance={flags.myVacationBalance}
-                      shiftsEveryPay={flags.shiftsEveryPay}
-                    />
+                    <DesignMyCalendar balance={flags.myVacationBalance} />
                   ),
                 },
                 {
@@ -235,7 +214,6 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignEmployeeCalendar
                       absences={flags.absences}
                       clears={flags.absenceClearsShifts}
-                      shiftsEveryPay={flags.shiftsEveryPay}
                     />
                   ),
                 },

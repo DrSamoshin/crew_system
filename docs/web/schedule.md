@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
 related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/schedule/_index.md]
-updated: 2026-12-20
+updated: 2026-12-21
 stable: false
 ---
 
@@ -50,6 +50,10 @@ only one — see [addresses](_index.md#addresses).
   it overlaps another assignment of the employee at any point, or when the role is not valid that day
   (decided 2026-12-20) — see
   [shifts](../operations/staff/shifts.md#shift_assignments)
+- **Where "+ Assign" shows.** On the desktop grid an empty cell shows "+ Assign" only while the
+  pointer is over it or it has keyboard focus, so a week stays readable and the grid works without a
+  mouse; a cell with only an event is empty. On a phone, with no hover, "+ Assign" always shows under
+  every employee with no shift on the chosen day. Decided 2026-12-21
 - **A week with no shifts** shows an empty state with "+ Assign": it opens the same assigning dialog
   with the employee and the day chosen in it, since there is no cell to start from. Decided
   2026-12-19

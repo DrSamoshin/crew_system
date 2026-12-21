@@ -723,13 +723,35 @@ interface Line {
   charges: PayCharge[];
   amount: string;
   note?: string;
+  // How a salary line was divided, with the shifts_every_pay feature: "by shifts 12 : 6" or
+  // "equally".
+  division?: string;
 }
 
+/**
+ * How a salary line was divided, with the shifts_every_pay feature: by the role's shifts at each
+ * point ("by shifts 12 : 6"), or equally between its points when it had none; nothing for a single
+ * charge. See docs/operations/staff/pay.md#where-a-salary-is-charged.
+ */
+function divisionOf(charges: PayCharge[], t: Dictionary): string | undefined {
+  if (charges.some((c) => c.shifts !== undefined)) {
+    return fill(t.payroll.byShifts, {
+      counts: charges.map((c) => String(c.shifts ?? 0)).join(" : "),
+    });
+  }
+  return charges.length > 1 ? t.payroll.equally : undefined;
+}
+
+/**
+ * The calculation's lines. With everyPay (the shifts_every_pay flag) a salary is by calendar days
+ * and says how it was divided, and shifts at a rate per shift read count × rate.
+ */
 function linesOf(
   data: EmployeePayroll,
   money: Money,
   t: Dictionary,
   locale: string,
+  everyPay = false,
 ): Line[] {
   return [
     ...data.salaries.map(
@@ -742,9 +764,17 @@ function linesOf(
                 days: String(l.days),
                 of: String(l.of),
               })
-            : `${l.salary === undefined ? "—" : money(l.salary)} × ${l.days}/${l.of}`,
+            : everyPay
+              ? fill(t.payroll.salaryCalendarDays, {
+                  salary: l.salary === undefined ? "—" : money(l.salary),
+                  days: String(l.days),
+                  of: String(l.of),
+                })
+              : `${l.salary === undefined ? "—" : money(l.salary)} × ${l.days}/${l.of}`,
         charges: l.charges,
         amount: l.amount,
+        ...(everyPay &&
+          l.divided !== true && { division: divisionOf(l.charges, t) }),
       }),
     ),
     ...data.shifts.map(
@@ -755,10 +785,15 @@ function linesOf(
         }),
         formula: l.parts
           .map((p) =>
-            fill(t.payroll.hoursTimesRate, {
-              hours: hoursOf(p.hours, locale),
-              rate: money(p.rate),
-            }),
+            everyPay && p.shifts !== undefined
+              ? fill(t.payroll.shiftsTimesRate, {
+                  count: String(p.shifts),
+                  rate: money(p.rate),
+                })
+              : fill(t.payroll.hoursTimesRate, {
+                  hours: hoursOf(p.hours, locale),
+                  rate: money(p.rate),
+                }),
           )
           .join(" + "),
         charges: [
@@ -821,17 +856,20 @@ function Calculation({
   month,
   part,
   title,
+  everyPay = false,
 }: {
   data: EmployeePayroll;
   month: string;
   part: boolean;
   title: string;
+  // The shifts_every_pay feature.
+  everyPay?: boolean;
 }) {
   const money = useMoney();
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
-  const lines = linesOf(data, money, t, locale);
+  const lines = linesOf(data, money, t, locale, everyPay);
   const places = part ? [] : byPlace(lines, t);
   const total = part ? t.payroll.yourPointsPart : t.payroll.totalOfLines;
   return (
@@ -917,6 +955,7 @@ function Calculation({
                           {l.formula}
                         </td>
                         <td className="px-4 py-3 text-text-secondary tabular-nums">
+                          {l.division !== undefined && `${l.division}, `}
                           {chargedText(l.charges, money, t)}
                         </td>
                         <td className="px-4 py-3 text-right text-body-strong tabular-nums">
@@ -960,7 +999,8 @@ function Calculation({
                     {l.formula}
                   </span>
                   <span className="text-caption text-text-muted">
-                    → {chargedText(l.charges, money, t)}
+                    → {l.division !== undefined && `${l.division}, `}
+                    {chargedText(l.charges, money, t)}
                   </span>
                   {l.note !== undefined && (
                     <span className="text-caption text-status-absence-text">
@@ -988,7 +1028,14 @@ function Calculation({
  * opened from the month's payroll or the card. With parts a point-level reader sees only their
  * points' part.
  */
-export function DesignEmployeePay({ parts }: { parts: boolean }) {
+export function DesignEmployeePay({
+  parts,
+  shiftsEveryPay = false,
+}: {
+  parts: boolean;
+  // The shifts_every_pay feature.
+  shiftsEveryPay?: boolean;
+}) {
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -1048,6 +1095,7 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
           data={data}
           month={month}
           part={part}
+          everyPay={shiftsEveryPay}
           title={
             part
               ? t.payroll.payChargedToYourPoints
@@ -1063,7 +1111,12 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
  * `/orgs/{org_id}/me/payroll?month=` from the mock-ups, in Mine: the user's own calculation, for
  * every employee with no right. Built for a phone first.
  */
-export function DesignMyPay() {
+export function DesignMyPay({
+  shiftsEveryPay = false,
+}: {
+  // The shifts_every_pay feature.
+  shiftsEveryPay?: boolean;
+} = {}) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -1093,6 +1146,7 @@ export function DesignMyPay() {
           data={pay.data}
           month={month}
           part={false}
+          everyPay={shiftsEveryPay}
           title={fill(t.payroll.yourPayFor, {
             month: monthName(month, locale),
           })}

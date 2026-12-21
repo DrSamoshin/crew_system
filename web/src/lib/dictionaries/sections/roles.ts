@@ -68,6 +68,9 @@ export const rolesEn = {
   salary: "Salary",
   hourlyRate: "Hourly rate",
   shiftRate: "Rate per shift",
+  // The pay choice's options (segmented control); every other text keeps the full terms.
+  hourlyShort: "Hourly",
+  shiftShort: "Per shift",
   noPay: "No pay",
   perMonthUnit: "per month",
   perHourUnit: "per hour",
@@ -155,6 +158,8 @@ export const rolesRu: typeof rolesEn = {
   salary: "Оклад",
   hourlyRate: "Почасовая ставка",
   shiftRate: "Ставка за смену",
+  hourlyShort: "Почасовая",
+  shiftShort: "За смену",
   noPay: "Без оплаты",
   perMonthUnit: "в месяц",
   perHourUnit: "в час",

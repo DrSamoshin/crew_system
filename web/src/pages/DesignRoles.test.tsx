@@ -13,6 +13,7 @@ vi.mock("../lib/session", () => ({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 const coffee = {
@@ -189,7 +190,7 @@ test("default pay is Salary, Hourly rate or No pay, never both", async () => {
       .getByRole("radio", { name: "Salary" })
       .getAttribute("aria-checked"),
   ).toBe("true");
-  fireEvent.click(within(pay).getByRole("radio", { name: "Hourly rate" }));
+  fireEvent.click(within(pay).getByRole("radio", { name: "Hourly" }));
   fireEvent.change(within(drawer).getByLabelText("Hourly rate"), {
     target: { value: "9.50" },
   });
@@ -333,7 +334,7 @@ test("with shifts_every_pay the default pay offers Rate per shift and saves it",
   );
   const drawer = await screen.findByRole("dialog", { name: "Point manager" });
   const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
-  fireEvent.click(within(pay).getByRole("radio", { name: "Rate per shift" }));
+  fireEvent.click(within(pay).getByRole("radio", { name: "Per shift" }));
   fireEvent.change(within(drawer).getByLabelText("Rate per shift"), {
     target: { value: "45" },
   });
@@ -359,9 +360,28 @@ test("without shifts_every_pay the default pay offers no Rate per shift", async 
   const drawer = await screen.findByRole("dialog", { name: "Point manager" });
   const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
   expect(within(pay).getAllByRole("radio")).toHaveLength(3);
+  expect(within(pay).queryByRole("radio", { name: "Per shift" })).toBeNull();
+});
+
+test("in Russian the pay choice shows the short labels; the amount keeps the full term", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(manager);
+  renderAt("/orgs/o1/roles", { shiftsEveryPay: true, languages: true });
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  const pay = within(drawer).getByRole("radiogroup", {
+    name: "Оплата по умолчанию",
+  });
   expect(
-    within(pay).queryByRole("radio", { name: "Rate per shift" }),
-  ).toBeNull();
+    within(pay)
+      .getAllByRole("radio")
+      .map((r) => r.textContent),
+  ).toEqual(["Оклад", "Почасовая", "За смену", "Без оплаты"]);
+  fireEvent.click(within(pay).getByRole("radio", { name: "За смену" }));
+  within(drawer).getByLabelText("Ставка за смену");
 });
 
 test("with shifts_every_pay a role's rate per shift is listed and opens chosen", async () => {
@@ -395,7 +415,7 @@ test("with shifts_every_pay a role's rate per shift is listed and opens chosen",
   const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
   expect(
     within(pay)
-      .getByRole("radio", { name: "Rate per shift" })
+      .getByRole("radio", { name: "Per shift" })
       .getAttribute("aria-checked"),
   ).toBe("true");
   expect(

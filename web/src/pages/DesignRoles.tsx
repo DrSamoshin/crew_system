@@ -437,9 +437,9 @@ function RoleEditor({
               value={pay}
               options={[
                 { value: "salary", label: t.roles.salary },
-                { value: "hourly", label: t.roles.hourlyRate },
+                { value: "hourly", label: t.roles.hourlyShort },
                 ...(shiftsEveryPay
-                  ? [{ value: "shift" as const, label: t.roles.shiftRate }]
+                  ? [{ value: "shift" as const, label: t.roles.shiftShort }]
                   : []),
                 { value: "none", label: t.roles.noPay },
               ]}

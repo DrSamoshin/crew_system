@@ -13,6 +13,7 @@ vi.mock("../lib/session", () => ({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 const coffee = {
@@ -283,7 +284,7 @@ test("giving a role shows pay as one choice and sends one way of pay with payrol
   const pay = within(dialog).getByRole("radiogroup", { name: "Pay" });
   expect(
     within(pay)
-      .getByRole("radio", { name: "Hourly rate" })
+      .getByRole("radio", { name: "Hourly" })
       .getAttribute("aria-checked"),
   ).toBe("true");
   expect(
@@ -402,10 +403,10 @@ test("changing from a date sends only what changed", async () => {
     within(pay)
       .getAllByRole("radio")
       .map((r) => r.textContent),
-  ).toEqual(["Salary", "Hourly rate", "No pay"]);
+  ).toEqual(["Salary", "Hourly", "No pay"]);
   expect(
     within(pay)
-      .getByRole("radio", { name: "Hourly rate" })
+      .getByRole("radio", { name: "Hourly" })
       .getAttribute("aria-checked"),
   ).toBe("true");
   fireEvent.change(within(dialog).getByLabelText("Hourly rate"), {
@@ -798,7 +799,7 @@ test("with shifts_every_pay giving a role offers four forms of pay and no weekda
     within(pay)
       .getAllByRole("radio")
       .map((r) => r.textContent),
-  ).toEqual(["Salary", "Hourly rate", "Rate per shift", "No pay"]);
+  ).toEqual(["Salary", "Hourly", "Per shift", "No pay"]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Centre" }));
   fireEvent.click(within(pay).getByRole("radio", { name: "Salary" }));
   fireEvent.change(within(dialog).getByLabelText("Salary"), {
@@ -817,6 +818,25 @@ test("with shifts_every_pay giving a role offers four forms of pay and no weekda
   expect(init.body).not.toHaveProperty("schedule");
 });
 
+test("in Russian giving a role shows the short labels on the pay choice; the amount keeps the full term", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(payrollEditor, { pay: true });
+  renderAt("/orgs/o1/staff/e2", { shiftsEveryPay: true, languages: true });
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Назначить роль/ }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Назначить роль" });
+  const pay = within(dialog).getByRole("radiogroup", { name: "Оплата" });
+  expect(
+    within(pay)
+      .getAllByRole("radio")
+      .map((r) => r.textContent),
+  ).toEqual(["Оклад", "Почасовая", "За смену", "Без оплаты"]);
+  fireEvent.click(within(pay).getByRole("radio", { name: "Почасовая" }));
+  within(dialog).getByLabelText("Почасовая ставка");
+});
+
 test("with shifts_every_pay a role is given at a rate per shift", async () => {
   stub(payrollEditor, { pay: true });
   const post = stubSend("POST");
@@ -825,9 +845,7 @@ test("with shifts_every_pay a role is given at a rate per shift", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Centre" }));
-  fireEvent.click(
-    within(dialog).getByRole("radio", { name: "Rate per shift" }),
-  );
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Per shift" }));
   fireEvent.change(within(dialog).getByLabelText("Rate per shift"), {
     target: { value: "45" },
   });
@@ -906,7 +924,7 @@ test("with shifts_every_pay a role's default rate per shift is filled in", async
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
   expect(
     within(dialog)
-      .getByRole("radio", { name: "Rate per shift" })
+      .getByRole("radio", { name: "Per shift" })
       .getAttribute("aria-checked"),
   ).toBe("true");
   expect(
@@ -920,7 +938,5 @@ test("without shifts_every_pay giving a role offers no rate per shift", async ()
 
   fireEvent.click(await screen.findByRole("button", { name: /Give a role/ }));
   const dialog = screen.getByRole("dialog", { name: "Give a role" });
-  expect(
-    within(dialog).queryByRole("radio", { name: "Rate per shift" }),
-  ).toBeNull();
+  expect(within(dialog).queryByRole("radio", { name: "Per shift" })).toBeNull();
 });

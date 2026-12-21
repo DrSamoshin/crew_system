@@ -500,8 +500,9 @@ function payBody(p: PayInput): Pay {
 }
 
 /**
- * Pay: Salary, Hourly rate, Rate per shift (with shiftsEveryPay, the shifts_every_pay flag) or No
- * pay, and the amount per month, per hour or per shift.
+ * Pay: Salary, Hourly, Per shift (with shiftsEveryPay, the shifts_every_pay flag) or No pay — the
+ * short labels on the control only — and the amount, labelled with the full term, per month, per
+ * hour or per shift. See docs/web/languages.md#glossary.
  */
 function PayChoice({
   value,
@@ -532,9 +533,9 @@ function PayChoice({
           value={value.kind}
           options={[
             { value: "salary", label: t.staff.salary },
-            { value: "hourly", label: t.staff.hourlyRate },
+            { value: "hourly", label: t.staff.hourlyShort },
             ...(shiftsEveryPay
-              ? [{ value: "shift" as const, label: t.staff.shiftRate }]
+              ? [{ value: "shift" as const, label: t.staff.shiftShort }]
               : []),
             { value: "none", label: t.staff.noPay },
           ]}

@@ -9,7 +9,8 @@ import (
 )
 
 // The tables of #83: vacation_norms, employees, employee_roles, employee_role_points,
-// employee_role_schedules, registration_invitations.
+// registration_invitations. employee_role_schedules, created with them, is dropped by #520 — see
+// drop_schedules_migration_test.go.
 
 const (
 	peopleOrgID   = "00000000-0000-0000-0000-000000000202"
@@ -101,14 +102,6 @@ func TestOrgPeopleTablesAsDocumented(t *testing.T) {
 			"id uuid NOT NULL",
 			"point_id uuid NOT NULL",
 		},
-		"employee_role_schedules": {
-			"created_at timestamp with time zone NOT NULL",
-			"employee_role_id uuid NOT NULL",
-			"ends_at time without time zone NOT NULL",
-			"id uuid NOT NULL",
-			"starts_at time without time zone NOT NULL",
-			"weekday smallint NOT NULL",
-		},
 		"registration_invitations": {
 			"code character varying(32) NOT NULL",
 			"created_at timestamp with time zone NOT NULL",
@@ -196,20 +189,12 @@ func TestEmployeeRolesChecks(t *testing.T) {
 		insert, peopleEmpID, peopleRoleID, 1000, nil, "2030-01-01", "2030-01-31")
 }
 
-func TestEmployeeRolePointsAndSchedulesUnique(t *testing.T) {
+func TestEmployeeRolePointsUnique(t *testing.T) {
 	pool := peoplePool(t)
 	const point = `INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
 		VALUES (gen_random_uuid(), $1, $2, now())`
 	assertAccepted(t, pool, true, "a point", point, peopleERID, peoplePointID)
 	assertAccepted(t, pool, false, "the same point twice", point, peopleERID, peoplePointID)
-
-	const day = `INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at,
-		ends_at, created_at) VALUES (gen_random_uuid(), $1, $2, '22:00', '06:00', now())`
-	assertAccepted(t, pool, true, "Monday, past midnight", day, peopleERID, 1)
-	assertAccepted(t, pool, true, "Sunday", day, peopleERID, 7)
-	assertAccepted(t, pool, false, "Monday twice", day, peopleERID, 1)
-	assertAccepted(t, pool, false, "weekday 0", day, peopleERID, 0)
-	assertAccepted(t, pool, false, "weekday 8", day, peopleERID, 8)
 }
 
 func TestRegistrationInvitationCodeUnique(t *testing.T) {

@@ -220,9 +220,7 @@ func endRow(ctx context.Context, q *db.Queries, change *audit.Change, h held, on
 }
 
 // deleteRow removes a row that starts after the dismissal day, with its points, and names each in
-// the change. A row given before shifts_every_pay may still have schedule rows in
-// employee_role_schedules; they go with it until the table is dropped (#520).
-// See docs/operations/access/memberships.md#employee_roles.
+// the change. See docs/operations/access/memberships.md#employee_roles.
 func deleteRow(ctx context.Context, q *db.Queries, change *audit.Change, h held, employeeID pgtype.UUID) error {
 	points, err := q.DeleteEmployeeRolePoints(ctx, h.ID)
 	if err != nil {
@@ -230,14 +228,6 @@ func deleteRow(ctx context.Context, q *db.Queries, change *audit.Change, h held,
 	}
 	for _, p := range points {
 		change.Deleted("employee_role_points", p.ID, audit.Fields{"employee_role_id": h.ID, "point_id": p.PointID})
-	}
-	days, err := q.DeleteEmployeeRoleSchedules(ctx, h.ID)
-	if err != nil {
-		return fmt.Errorf("staff: delete the schedule: %w", err)
-	}
-	for _, d := range days {
-		change.Deleted("employee_role_schedules", d.ID, audit.Fields{"employee_role_id": h.ID,
-			"weekday": d.Weekday, "starts_at": d.StartsAt, "ends_at": d.EndsAt})
 	}
 	if err := q.DeleteEmployeeRole(ctx, h.ID); err != nil {
 		return fmt.Errorf("staff: delete the role: %w", err)
@@ -423,7 +413,7 @@ func EndRole(ctx context.Context, conn audit.Beginner, s *access.Subject, employ
 
 // Dismiss ends every role of the employee still valid after the day on that day; once it passes
 // the employee is a former one, and their history stays. A row starting after the day is
-// deleted with its points and schedule in the same operation and record, so the dismissal
+// deleted with its points in the same operation and record, so the dismissal
 // always ends the employee's roles. The writer holds staff.edit and
 // every right of each role in its scope; an organisation keeps an employee holding Owner with a
 // user linked.

@@ -731,7 +731,7 @@ interface Line {
 /**
  * How a salary line was divided, with the shifts_every_pay feature: by the role's shifts at each
  * point ("by shifts 12 : 6"), or equally between its points when it had none; nothing for a single
- * charge. See docs/operations/staff/pay.md#where-a-salary-is-charged.
+ * charge with no shifts. See docs/operations/staff/pay.md#where-a-salary-is-charged.
  */
 function divisionOf(charges: PayCharge[], t: Dictionary): string | undefined {
   if (charges.some((c) => c.shifts !== undefined)) {
@@ -777,31 +777,63 @@ function linesOf(
           l.divided !== true && { division: divisionOf(l.charges, t) }),
       }),
     ),
-    ...data.shifts.map(
-      (l): Line => ({
-        key: `h${l.point_id}`,
-        label: fill(t.payroll.shiftsLine, {
-          roles: [...new Set(l.parts.map((p) => p.role_name))].join(", "),
-        }),
-        formula: l.parts
-          .map((p) =>
-            everyPay && p.shifts !== undefined
-              ? fill(t.payroll.shiftsTimesRate, {
-                  count: String(p.shifts),
-                  rate: money(p.rate),
-                })
-              : fill(t.payroll.hoursTimesRate, {
-                  hours: hoursOf(p.hours, locale),
-                  rate: money(p.rate),
+    // With shifts_every_pay the shifts at a rate per shift at a point are lines of their own,
+    // "Runner, shifts 2 × 20.00", whose amounts are exact; the hourly part keeps the rest.
+    ...data.shifts.flatMap((l): Line[] => {
+      const perShift = everyPay
+        ? l.parts.filter((p) => p.shifts !== undefined)
+        : [];
+      const hourly = l.parts.filter((p) => !perShift.includes(p));
+      const charged = (amount: string): PayCharge[] => [
+        { point_id: l.point_id, point_name: l.point_name, amount },
+      ];
+      const perShiftAmount = (p: (typeof l.parts)[number]) =>
+        ((Math.round(Number(p.rate) * 100) * (p.shifts ?? 0)) / 100).toFixed(2);
+      const rest = (
+        (Math.round(Number(l.amount) * 100) -
+          perShift.reduce(
+            (n, p) => n + Math.round(Number(perShiftAmount(p)) * 100),
+            0,
+          )) /
+        100
+      ).toFixed(2);
+      return [
+        ...(hourly.length > 0
+          ? [
+              {
+                key: `h${l.point_id}`,
+                label: fill(t.payroll.shiftsLine, {
+                  roles: [...new Set(hourly.map((p) => p.role_name))].join(
+                    ", ",
+                  ),
                 }),
-          )
-          .join(" + "),
-        charges: [
-          { point_id: l.point_id, point_name: l.point_name, amount: l.amount },
-        ],
-        amount: l.amount,
-      }),
-    ),
+                formula: hourly
+                  .map((p) =>
+                    fill(t.payroll.hoursTimesRate, {
+                      hours: hoursOf(p.hours, locale),
+                      rate: money(p.rate),
+                    }),
+                  )
+                  .join(" + "),
+                charges: charged(perShift.length > 0 ? rest : l.amount),
+                amount: perShift.length > 0 ? rest : l.amount,
+              },
+            ]
+          : []),
+        ...perShift.map(
+          (p, i): Line => ({
+            key: `p${l.point_id}-${p.role_id}-${i}`,
+            label: fill(t.payroll.shiftsLine, { roles: p.role_name }),
+            formula: fill(t.payroll.shiftsTimesRate, {
+              count: String(p.shifts),
+              rate: money(p.rate),
+            }),
+            charges: charged(perShiftAmount(p)),
+            amount: perShiftAmount(p),
+          }),
+        ),
+      ];
+    }),
     ...data.absences.map((l): Line => {
       const note = differs(l, money, t);
       return {

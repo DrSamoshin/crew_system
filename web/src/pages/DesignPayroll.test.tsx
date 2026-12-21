@@ -460,5 +460,48 @@ test("with shifts_every_pay a salary is by calendar days and says how it was div
     .getByRole("rowheader", { name: "Buyer, salary" })
     .closest("tr") as HTMLElement;
   within(buyer).getByText(/equally, A 150\.00 · B 150\.00/);
-  within(table).getByText("6.00 h × 8.00 + 2 × 20.00");
+  // Shifts at a rate per shift are a line of their own; the hourly line keeps the rest.
+  const runner = within(table)
+    .getByRole("rowheader", { name: "Runner, shifts" })
+    .closest("tr") as HTMLElement;
+  within(runner).getByText("2 × 20.00");
+  within(runner).getByText("40.00");
+  const barista = within(table)
+    .getByRole("rowheader", { name: "Barista, shifts" })
+    .closest("tr") as HTMLElement;
+  within(barista).getByText("6.00 h × 8.00");
+  within(barista).getByText("48.00");
+});
+
+test("with shifts_every_pay a point reader sees only the point's share, with no division", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/staff/{employee_id}/payroll": {
+        ...annaAtA,
+        salaries: [
+          {
+            role_id: "r1",
+            role_name: "Manager",
+            days: 24,
+            of: 30,
+            amount: "800.00",
+            charges: [
+              { point_id: "pA", point_name: "A", amount: "800.00", shifts: 12 },
+            ],
+            divided: true,
+          },
+        ],
+      },
+    },
+    ["org.staff.view", "point.payroll.view"],
+  );
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11", {
+    shiftsEveryPay: true,
+  });
+  const table = await screen.findByRole("table");
+  const manager = within(table)
+    .getByRole("rowheader", { name: "Manager, salary" })
+    .closest("tr") as HTMLElement;
+  expect(within(manager).queryByText(/by shifts/)).toBeNull();
+  within(manager).getByText("800.00");
 });

@@ -154,7 +154,9 @@ test("the month shows salary days, shifts, absences and events by their colours;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-17T12:00:00"));
   stub(["org.staff.view", "org.payroll.view"], { amounts: true });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
+    shiftsEveryPay: false,
+  });
 
   const grid = (
     await screen.findAllByRole("listitem", { name: "Thu 10 Dec" })
@@ -631,4 +633,49 @@ test("a shift at a point without shifts.edit names the point to ask, and the abs
     (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
+});
+
+test("with shifts_every_pay there are no salary days and each shift says what it is worth", async () => {
+  const base = month(true);
+  // Salary days sent anyway are not shown.
+  const worth = {
+    ...base,
+    shifts: [
+      { ...shift, amount: "35.00", pay_form: "hourly_rate" as const },
+      {
+        ...shift,
+        id: "s3",
+        date: "2026-12-11",
+        pay_form: "shift_rate" as const,
+        amount: "45.00",
+      },
+      { ...shift, id: "s4", date: "2026-12-16", pay_form: "salary" as const },
+      { ...shift, id: "s5", date: "2026-12-17", pay_form: "none" as const },
+    ],
+  };
+  stub(["org.staff.view", "org.payroll.view"], {
+    more: { "/v1/orgs/{org_id}/staff/{employee_id}/calendar": worth },
+  });
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
+    shiftsEveryPay: true,
+  });
+
+  const day = async (name: string) =>
+    (await screen.findAllByRole("listitem", { name }))[0] as HTMLElement;
+  within(await day("Thu 10 Dec")).getByText(/14:00–18:00 · 35\.00/);
+  within(await day("Fri 11 Dec")).getByText(/45\.00 per shift/);
+  within(await day("Wed 16 Dec")).getByText(/In the salary/);
+  within(await day("Thu 17 Dec")).getByText(/No pay/);
+  expect(within(await day("Mon 7 Dec")).queryByText("Manager")).toBeNull();
+});
+
+test("without shifts_every_pay the salary days stay", async () => {
+  stub(["org.staff.view", "org.payroll.view"], { amounts: true });
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
+    shiftsEveryPay: false,
+  });
+  const salary = (
+    await screen.findAllByRole("listitem", { name: "Mon 7 Dec" })
+  )[0] as HTMLElement;
+  within(salary).getByText("Manager");
 });

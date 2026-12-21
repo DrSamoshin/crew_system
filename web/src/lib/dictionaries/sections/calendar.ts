@@ -24,6 +24,9 @@ export const calendarEn = {
   lateAt: "Late {time}",
   leftAt: "Left {time}",
   salaryHours: "{from}–{to} · salary",
+  perShift: "{amount} per shift",
+  inTheSalary: "In the salary",
+  noPay: "No pay",
   waitsForAmount: "Waits for an amount",
   days: {
     one: "{count} day",
@@ -138,6 +141,9 @@ export const calendarRu: typeof calendarEn = {
   lateAt: "Опоздал: {time}",
   leftAt: "Ушёл раньше: {time}",
   salaryHours: "{from}–{to} · оклад",
+  perShift: "{amount} за смену",
+  inTheSalary: "Входит в оклад",
+  noPay: "Без оплаты",
   waitsForAmount: "Ждёт суммы",
   days: {
     one: "{count} день",

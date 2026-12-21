@@ -186,7 +186,12 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "points/:pointId/schedule",
-                  element: <DesignSchedule details={flags.scheduleDetails} />,
+                  element: (
+                    <DesignSchedule
+                      details={flags.scheduleDetails}
+                      shiftsEveryPay={flags.shiftsEveryPay}
+                    />
+                  ),
                 },
               ]
             : []),

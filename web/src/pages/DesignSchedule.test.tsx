@@ -683,3 +683,133 @@ test("without the schedule's details a card shows today's hours only", async () 
   within(centreCard).getByText("Today 08:00–20:00");
   expect(screen.queryByText(/people on shift/)).toBeNull();
 });
+
+// The week with shifts_every_pay: every role with its pay, and the suggested role.
+function stubEveryPay() {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [...edit, "org.payroll.view"].map((right) => ({
+        right,
+        via_platform_role: false,
+      })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/schedule/points": [centre, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": {
+      name: "Centre",
+      timezone: "UTC",
+      days,
+      employees: [
+        {
+          id: "e4",
+          name: "Tomas",
+          roles: [
+            { id: "r5", name: "Manager", pay: { salary: "1500.00" } },
+            {
+              id: "r1",
+              name: "Barista",
+              hourly_rate: "8.00",
+              pay: { hourly_rate: "8.00" },
+            },
+          ],
+          suggested_roles: [{ date: "2026-12-17", role_id: "r1" }],
+        },
+        {
+          id: "e5",
+          name: "Vera",
+          roles: [{ id: "r6", name: "Runner", pay: { shift_rate: "45.00" } }],
+          suggested_roles: [],
+        },
+      ],
+      assignments: [
+        assignment({
+          id: "a5",
+          date: "2026-12-14",
+          employee_id: "e4",
+          role_id: "r5",
+          role_name: "Manager",
+          planned_from: "2026-12-14T08:00:00Z",
+          planned_to: "2026-12-14T16:00:00Z",
+          pay_form: "salary",
+        }),
+        assignment({
+          id: "a6",
+          date: "2026-12-15",
+          employee_id: "e5",
+          role_id: "r6",
+          role_name: "Runner",
+          planned_from: "2026-12-15T08:00:00Z",
+          planned_to: "2026-12-15T12:00:00Z",
+          pay_form: "shift_rate",
+          cost: "45.00",
+        }),
+      ],
+      absences: [],
+    },
+  });
+}
+
+test("with shifts_every_pay every role shows its pay, the suggested role is filled in and the shift's worth previewed", async () => {
+  stubEveryPay();
+  renderAt("/orgs/o1/points/p1/schedule", {
+    scheduleDetails: true,
+    shiftsEveryPay: true,
+  });
+
+  // A salary's cell says so instead of an amount.
+  expect((await screen.findAllByText("In the salary")).length).toBeGreaterThan(
+    0,
+  );
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Tomas on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  const role = within(dialog).getByLabelText("Role") as HTMLSelectElement;
+  expect(role.value).toBe("r1");
+  expect([...role.options].map((o) => o.textContent)).toContain(
+    "Manager · salary",
+  );
+  within(dialog).getByText("12 h × 8.00 = 96.00");
+  fireEvent.change(role, { target: { value: "r5" } });
+  within(dialog).getByText("In the salary");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Vera on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const runner = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(runner).getByLabelText("Role") as HTMLInputElement).value,
+  ).toBe("Runner · 45.00 per shift");
+  within(runner).getByText("45.00 per shift");
+});
+
+test("without shifts_every_pay no role is suggested", async () => {
+  stubEveryPay();
+  renderAt("/orgs/o1/points/p1/schedule", {
+    scheduleDetails: true,
+    shiftsEveryPay: false,
+  });
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Tomas on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
+  ).toBe("");
+});

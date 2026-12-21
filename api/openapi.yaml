@@ -694,9 +694,8 @@ paths:
         Needs staff.view in a scope the employee's roles reach at any time
         (the organisation's for an employee who never held a role); one's own
         needs no right and has every amount. A shift's amount needs
-        payroll.view at its point, an absence's org.payroll.view. Salary days from the
-        schedule of each salaried role valid that day, replaced by an absence;
-        shifts at any point of the organisation with what happened (a missed
+        payroll.view at its point, an absence's org.payroll.view. Shifts at any
+        point of the organisation with what happened (a missed
         one on a day of absence beside it, with zero amount); absences; and
         the events the employee takes part in. Read from the rows that exist;
         nothing is stored.
@@ -1168,8 +1167,7 @@ paths:
         Reached with the same scope as the list: org.staff.view, or
         point.staff.view at a point the employee's roles reach at any time (an
         employee who has never held a role is reached by any point.staff.view).
-        Every role row — past, current and to come — with its points, schedule
-        and, with org.payroll.view or point.payroll.view at a point the row
+        Every role row — past, current and to come — with its points and, with org.payroll.view or point.payroll.view at a point the row
         reaches, its pay. The account: the linked user's name and email, or
         the valid invitation to whoever could have created it. The roles the reader may give, with
         where: staff.edit and every right of the role in the scope, never on
@@ -1293,9 +1291,8 @@ paths:
         past. A point role needs at least one point of the organisation, an org
         role none; an archived role is not given. Pay starts as the role's
         defaults; pay given that differs from them needs payroll.edit in the
-        scope. An employee's role is paid one way: a salary or an hourly rate,
-        never both. A role with a salary needs at least one schedule day, and a
-        schedule exists only with a salary. The same role twice in overlapping
+        scope. An employee's role is paid one way: a salary, an hourly rate or
+        a rate per shift, at most one. The same role twice in overlapping
         periods is refused.
       security:
         - bearer: []
@@ -1318,9 +1315,8 @@ paths:
         "400":
           description: >-
             The request could not be read; points missing for a point role,
-            given for an org role, or not of the organisation; a pay is
-            malformed; or the schedule is missing for a salary, given without
-            one, or malformed. Codes: `role_points`, `pay_amount`, `salary_schedule`
+            given for an org role, or not of the organisation; or a pay is
+            malformed. Codes: `role_points`, `pay_amount`
           content:
             application/json:
               schema:
@@ -1354,9 +1350,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The pay given has both a salary and an hourly rate, or, with the
-            shifts_every_pay feature, more than one of a salary, an hourly rate
-            and a rate per shift: an employee's role is paid one way. Codes: `pay_both_ways`
+            The pay given has more than one of a salary, an hourly rate and a
+            rate per shift: an employee's role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -1368,17 +1363,15 @@ paths:
       operationId: changeEmployeeRole
       summary: Changes a role from a day
       description: >-
-        A change of pay, schedule or points is a new row: the row ends the day
+        A change of pay or points is a new row: the row ends the day
         before and a new one opens from the day with what is given and the
         rest kept, until the old row's end; one audit record holds both. The
         day is after the row's first day and within its period. The writer
         holds staff.edit and every right of the role on the old and the new
         points, on an employee the scope reaches who is not their own; any
-        change of pay needs payroll.edit there. Points, pay and schedule keep
-        the rules of giving a role: pay is a salary or an hourly rate, never
-        both. With the shifts_every_pay feature pay is a salary, an hourly rate
-        or a rate per shift, at most one, and may change form freely; the
-        schedule is not used and the new row has none.
+        change of pay needs payroll.edit there. Points and pay keep the rules
+        of giving a role: pay is a salary, an hourly rate or a rate per shift,
+        at most one, and may change form freely.
       security:
         - bearer: []
       parameters:
@@ -1401,8 +1394,8 @@ paths:
         "400":
           description: >-
             The request could not be read, nothing is changed, the day is outside
-            the row's period or on its first day, or points, pay or schedule
-            break the rules of giving a role. Codes: `change_date`, `nothing_changed`, `role_points`, `pay_amount`, `salary_schedule`
+            the row's period or on its first day, or points or pay break the
+            rules of giving a role. Codes: `change_date`, `nothing_changed`, `role_points`, `pay_amount`
           content:
             application/json:
               schema:
@@ -1429,18 +1422,16 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            After the change a later assignment would lose its hourly rate or
-            its point, or meet the new salary hours — with the shifts_every_pay
-            feature, only lose its point; the error names them. Codes: `shifts_after_change`, `role_overlap`
+            After the change a later assignment would lose its point; the error
+            names them. Codes: `shifts_after_change`, `role_overlap`
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The pay given has both a salary and an hourly rate, or, with the
-            shifts_every_pay feature, more than one of a salary, an hourly rate
-            and a rate per shift: an employee's role is paid one way. Codes: `pay_both_ways`
+            The pay given has more than one of a salary, an hourly rate and a
+            rate per shift: an employee's role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -1614,17 +1605,14 @@ paths:
       description: >-
         Needs point.shifts.view at the point. The seven days from the Monday
         given, each with the point's hours in force that day (absent when they
-        mark it closed) and, once a shift exists, its span. The rows are the
-        employees holding, on any day of the week, a role with an hourly rate
-        at the point — a point role listing it, or an organisation role. Each
-        assignment with its time, role, status, marks and minutes worked. Each
-        assignment's cost and the day's total only with payroll.view at the
-        point (org.payroll.view or point.payroll.view there). With the
-        shifts_every_pay feature the rows are everybody holding, on any day
-        of the week, a role valid at the point or an organisation role,
-        whatever its pay; with payroll.view each role carries its pay and each
-        assignment its form of pay, a salary or no pay giving no cost and
-        adding nothing to the day's total; and each row carries the role to
+        mark it closed) and, once a shift exists, its span. The rows are
+        everybody holding, on any day of the week, a role valid at the point —
+        a point role listing it, or an organisation role — whatever its pay.
+        Each assignment with its time, role, status, marks and minutes worked.
+        Each assignment's cost and form of pay, each role's pay and the day's
+        total only with payroll.view at the point (org.payroll.view or
+        point.payroll.view there), a salary or no pay giving no cost and
+        adding nothing to the day's total; each row carries the role to
         suggest for each day.
       security:
         - bearer: []
@@ -1672,11 +1660,9 @@ paths:
         Needs point.shifts.edit at the point. The day's shift is created with
         its first assignment, and its time — earliest start to latest end — is
         recalculated in the same transaction. The role is the employee's row
-        valid on the day with an hourly rate at the point (an org role reaches
-        every point); with one such role it may be left out. With the
-        shifts_every_pay feature it is any such row, whatever its pay — a
-        salary, an hourly rate, a rate per shift or none — and salary hours
-        are not checked. The time defaults
+        valid on the day at the point (an org role reaches every point),
+        whatever its pay — a salary, an hourly rate, a rate per shift or none;
+        with one such role it may be left out. The time defaults
         to the point's hours in force that day for that weekday; an end at or
         before the start runs past midnight and belongs to the day it started.
         Refused on or after the point's closing date and on a day of the
@@ -1710,8 +1696,7 @@ paths:
           description: >-
             The request could not be read, a time is malformed or missing on a
             day with no hours in force for that weekday, or the employee holds no role valid on the
-            day with an hourly rate at the point — any pay with the
-            shifts_every_pay feature — (or several, and none is chosen). Codes: `shift_time`, `shift_role`
+            day at the point (or several, and none is chosen). Codes: `shift_time`, `shift_role`
           content:
             application/json:
               schema:
@@ -1730,8 +1715,7 @@ paths:
           description: >-
             The point is closed that day, the employee is absent that day, or
             the time meets another assignment of the employee at any point
-            (missed ones counted) or the hours of their salary schedule — not
-            checked with the shifts_every_pay feature; the error names which. Codes: `point_closed_that_day`, `shift_overlap`, `salary_hours`, `employee_absent`
+            (missed ones counted); the error names it. Codes: `point_closed_that_day`, `shift_overlap`, `employee_absent`
           content:
             application/json:
               schema:
@@ -1857,9 +1841,8 @@ paths:
         future, in one step and one audit record,
         never a cancel and a new assignment; the shift's time follows. The new
         times pass every check of a new assignment: the point open that day,
-        the employee not absent, the role still valid that day with an hourly
-        rate at the point, and no overlap with another assignment of the
-        employee at any point or the hours of their salary schedule. A refusal
+        the employee not absent, the role still valid that day at the point,
+        and no overlap with another assignment of the employee at any point. A refusal
         leaves the assignment and its shift as they were. An end at or before
         the start runs past midnight and belongs to the day it started.
       security:
@@ -1890,8 +1873,7 @@ paths:
           description: >-
             The request could not be read, a time is malformed or missing, or
             the employee no longer holds the assignment's role valid on the day
-            with an hourly rate at the point — any pay with the shifts_every_pay
-            feature. Codes: `invalid_request`,
+            at the point. Codes: `invalid_request`,
             `shift_time`, `shift_role`
           content:
             application/json:
@@ -1912,10 +1894,8 @@ paths:
             The assignment has started; the new start has already passed; the
             point is closed that day; the employee is absent that day; or the
             new time meets another assignment of the employee at any point
-            (missed ones counted) or the hours of their salary schedule — not
-            checked with the shifts_every_pay feature; the error names which. Codes: `shift_started`, `shift_start_past`,
-            `point_closed_that_day`, `shift_overlap`, `salary_hours`,
-            `employee_absent`
+            (missed ones counted); the error names it. Codes: `shift_started`, `shift_start_past`,
+            `point_closed_that_day`, `shift_overlap`, `employee_absent`
           content:
             application/json:
               schema:
@@ -2188,10 +2168,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            Both a default salary and a default hourly rate are given, or, with
-            the shifts_every_pay feature, more than one of a default salary, a
-            default hourly rate and a default rate per shift: a role is paid one
-            way. Codes: `pay_both_ways`
+            More than one of a default salary, a default hourly rate and a
+            default rate per shift is given: a role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -2289,10 +2267,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            Both a default salary and a default hourly rate are given, or, with
-            the shifts_every_pay feature, more than one of a default salary, a
-            default hourly rate and a default rate per shift: a role is paid one
-            way. Codes: `pay_both_ways`
+            More than one of a default salary, a default hourly rate and a
+            default rate per shift is given: a role is paid one way. Codes: `pay_both_ways`
           content:
             application/json:
               schema:
@@ -3424,8 +3400,7 @@ components:
             absence_clears_shifts feature is released.
     EmployeeCalendar:
       type: object
-      required:
-        [employee_id, name, month, salary_days, shifts, absences, events]
+      required: [employee_id, name, month, shifts, absences, events]
       properties:
         employee_id:
           type: string
@@ -3435,13 +3410,6 @@ components:
         month:
           type: string
           example: "2026-11"
-        salary_days:
-          type: array
-          description: >-
-            By date, then role; none on a day of absence, and none at all with
-            the shifts_every_pay feature, a salary having no weekly schedule
-          items:
-            $ref: "#/components/schemas/CalendarSalaryDay"
         shifts:
           type: array
           description: By date and planned start
@@ -3459,25 +3427,6 @@ components:
             timezone, by start
           items:
             $ref: "#/components/schemas/CalendarEvent"
-    CalendarSalaryDay:
-      type: object
-      required: [date, role_id, role_name, starts_at, ends_at]
-      properties:
-        date:
-          type: string
-          format: date
-        role_id:
-          type: string
-          format: uuid
-        role_name:
-          type: string
-        starts_at:
-          type: string
-          example: "09:00"
-        ends_at:
-          type: string
-          description: At or before the start runs past midnight
-          example: "17:00"
     CalendarShift:
       type: object
       required:
@@ -3543,16 +3492,14 @@ components:
             - $ref: "#/components/schemas/Money"
           description: >-
             Only where the reader sees pay at the shift's point: the hourly rate
-            times the hours, zero when missed; with the shifts_every_pay feature
-            also the rate per shift (zero when missed), and absent for a salary
-            or no pay
+            times the hours, or the rate per shift, zero when missed; absent for
+            a salary or no pay
         pay_form:
           type: string
           enum: [hourly_rate, shift_rate, salary, none]
           description: >-
-            With the shifts_every_pay feature, the form of pay of the employee's
-            role row in force on the date; only where the reader sees pay at the
-            shift's point, as the amount
+            The form of pay of the employee's role row in force on the date;
+            only where the reader sees pay at the shift's point, as the amount
     CalendarEvent:
       type: object
       required: [id, name, starts_at, ends_at]
@@ -3825,8 +3772,8 @@ components:
     SalaryPayLine:
       type: object
       description: >-
-        salary × days / of = amount, for one row of a salaried role: days
-        of its schedule, or calendar days with the shifts_every_pay feature. In a
+        salary × days / of = amount, for one row of a salaried role, in
+        calendar days. In a
         point-level reader's part a divided line has divided true, amount and
         charges are only the share charged to the reader's points, and salary
         is left out
@@ -3842,13 +3789,11 @@ components:
         days:
           type: integer
           description: >-
-            Schedule days the row is valid on, less absence days; calendar days
-            with the shifts_every_pay feature
+            Calendar days of the month the row is valid on, less absence days
         of:
           type: integer
           description: >-
-            Schedule days of the whole month by the row's schedule; calendar
-            days with the shifts_every_pay feature
+            Calendar days of the whole month
         amount:
           $ref: "#/components/schemas/Money"
         charges:
@@ -3879,8 +3824,7 @@ components:
         parts:
           type: array
           description: >-
-            hours × rate, by role and rate; with the shifts_every_pay feature
-            also shifts × rate per shift, by role and rate
+            hours × rate and shifts × rate per shift, by role and rate
           items:
             $ref: "#/components/schemas/ShiftsPayPart"
     ShiftsPayPart:
@@ -3900,8 +3844,7 @@ components:
         shifts:
           type: integer
           description: >-
-            With the shifts_every_pay feature, for a part at a rate per shift:
-            the shifts not missed, the rate being per shift and hours zero;
+            For a part at a rate per shift: the shifts not missed, the rate being per shift and hours zero;
             absent for a part by the hour
     AbsencePayLine:
       type: object
@@ -3962,8 +3905,7 @@ components:
         shifts:
           type: integer
           description: >-
-            With the shifts_every_pay feature, for a salary divided by its
-            shifts: the role's shifts at the point dated within the row's period
+            For a salary divided by its shifts: the role's shifts at the point dated within the row's period
             that month, missed ones left out, that the share follows. A salary
             line with no charge carrying shifts was divided equally between its
             points, or is a shared cost; absent for every other line
@@ -4421,8 +4363,7 @@ components:
           format: date-time
     EmployeeRoleRow:
       type: object
-      required:
-        [id, role_id, name, level, starts_on, points, salaried, schedule]
+      required: [id, role_id, name, level, starts_on, points, salaried]
       properties:
         id:
           type: string
@@ -4452,15 +4393,8 @@ components:
         salaried:
           type: boolean
           description: >-
-            The row has a salary, so it has a schedule — with the
-            shifts_every_pay feature a salary has none
-        schedule:
-          type: array
-          description: >-
-            The salary's weekdays and hours; empty without a salary, and for a
-            row given or changed with the shifts_every_pay feature
-          items:
-            $ref: "#/components/schemas/ScheduleDay"
+            The row has a salary, whose days are its shifts; given without
+            payroll.view too
         pay:
           description: >-
             The row's pay, a field absent being none; absent without
@@ -4483,8 +4417,8 @@ components:
         salaried:
           type: boolean
           description: >-
-            The role's default pay has a salary, so giving it needs weekdays and
-            hours — not with the shifts_every_pay feature
+            The role's default pay has a salary, whose days are its shifts;
+            given without payroll.view too
         points:
           type: array
           description: >-
@@ -4526,13 +4460,6 @@ components:
           description: The new pay, exactly as given; absent to keep the row's
           allOf:
             - $ref: "#/components/schemas/EmployeeRolePay"
-        schedule:
-          type: array
-          description: >-
-            The new schedule of a salary; absent to keep it (dropped with the
-            salary). Not used with the shifts_every_pay feature
-          items:
-            $ref: "#/components/schemas/ScheduleDay"
     RoleEnd:
       type: object
       required: [ends_on]
@@ -4741,15 +4668,13 @@ components:
         roles:
           type: array
           description: >-
-            The roles with an hourly rate reaching the point during the week —
-            whatever their pay with the shifts_every_pay feature
+            The roles reaching the point during the week, whatever their pay
           items:
             $ref: "#/components/schemas/WeekRole"
         suggested_roles:
           type: array
           description: >-
-            With the shifts_every_pay feature, the days of the week with a role
-            to fill in when the employee is assigned: that of their assignment
+            The days of the week with a role to fill in when the employee is assigned: that of their assignment
             at this point with the latest planned start on an earlier date whose
             role is valid that day and reaches the point. A day absent has none
           items:
@@ -4782,8 +4707,7 @@ components:
             at the point
         pay:
           description: >-
-            With the shifts_every_pay feature, the employee's pay of the role in
-            force, the latest of the week when it changes during it: a missing
+            The employee's pay of the role in force, the latest of the week when it changes during it: a missing
             amount is a form not paid, an empty object no pay; only for a reader
             with payroll.view at the point
           allOf:
@@ -4846,14 +4770,14 @@ components:
             - $ref: "#/components/schemas/Money"
           description: >-
             What the assignment is worth, only with payroll.view: hours times
-            the hourly rate, or with the shifts_every_pay feature the rate per
-            shift unless missed; absent for a salary or no pay
+            the hourly rate, or the rate per shift unless missed; absent for a
+            salary or no pay
         pay_form:
           type: string
           enum: [hourly_rate, shift_rate, salary, none]
           description: >-
-            With the shifts_every_pay feature and payroll.view, the form of pay
-            of the employee's role row in force on the date
+            With payroll.view, the form of pay of the employee's role row in
+            force on the date
     ShiftRecord:
       type: object
       properties:
@@ -4941,21 +4865,12 @@ components:
             format: uuid
         pay:
           $ref: "#/components/schemas/EmployeeRolePay"
-        schedule:
-          type: array
-          description: >-
-            The weekly days and hours of a salary; at least one day with a
-            salary, none without. Not used with the shifts_every_pay feature: a
-            salary has no schedule
-          items:
-            $ref: "#/components/schemas/ScheduleDay"
     EmployeeRolePay:
       type: object
       description: >-
         The employee's pay under the role. Absent, the role's defaults; given,
-        exactly these, a field left out being none. A salary or an hourly
-        rate, never both; with the shifts_every_pay feature a salary, an
-        hourly rate or a rate per shift, at most one. Pay that differs from the
+        exactly these, a field left out being none. A salary, an hourly rate
+        or a rate per shift, at most one. Pay that differs from the
         defaults needs payroll.edit
       properties:
         salary:
@@ -4966,26 +4881,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/Money"
           description: >-
-            Per shift, whatever its hours; taken only with the shifts_every_pay
-            feature
-    ScheduleDay:
-      type: object
-      required: [weekday, starts_at, ends_at]
-      properties:
-        weekday:
-          type: integer
-          minimum: 1
-          maximum: 7
-          description: 1 Monday to 7 Sunday
-        starts_at:
-          type: string
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-          example: "09:00"
-        ends_at:
-          type: string
-          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
-          description: Earlier than starts_at means past midnight
-          example: "18:00"
+            Per shift, whatever its hours
     EmployeeRole:
       type: object
       required: [id, role_id, name, level, starts_on, points]
@@ -5148,8 +5044,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/Money"
           description: >-
-            Per shift, whatever its hours; taken only with the shifts_every_pay
-            feature. At most one of a salary, an hourly rate and a rate per
+            Per shift, whatever its hours. At most one of a salary, an hourly rate and a rate per
             shift
     NewRole:
       allOf:
@@ -5333,8 +5228,8 @@ components:
         name, once point_close_names_employee is on) and `more` for the shifts
         in the way, `absences` (each
         with first and last) and `more` for the absences in the way,
-        `shift` (point, date, from, to) for shift_overlap, `salary_hours`
-        (role, date, from, to) for salary_hours, `max` for audit_limit.
+        `shift` (point, date, from, to) for shift_overlap, `max` for
+        audit_limit.
       enum:
         - invalid_request
         - sign_in_again
@@ -5363,7 +5258,6 @@ components:
         - employee_name
         - employee_held_role
         - role_points
-        - salary_schedule
         - change_date
         - end_date
         - nothing_changed
@@ -5387,7 +5281,6 @@ components:
         - shift_record
         - point_closed_that_day
         - shift_overlap
-        - salary_hours
         - shift_started
         - shift_not_yet
         - shift_start_past

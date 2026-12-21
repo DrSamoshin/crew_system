@@ -140,19 +140,13 @@ func (s *Server) GiveEmployeeRole(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	a := staff.Assignment{RoleID: pgtype.UUID{Bytes: body.RoleId, Valid: true}, StartsOn: body.StartsOn.Time,
-		OneWay: s.payOneWay, EveryPay: s.shiftsEveryPay}
+		OneWay: s.payOneWay}
 	if body.Points != nil {
 		for _, p := range *body.Points {
 			a.Points = append(a.Points, pgtype.UUID{Bytes: p, Valid: true})
 		}
 	}
 	a.Pay = payFromAPI(body.Pay)
-	if body.Schedule != nil {
-		for _, d := range *body.Schedule {
-			a.Schedule = append(a.Schedule, staff.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt,
-				EndsAt: d.EndsAt})
-		}
-	}
 	given, err := staff.GiveRole(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
 		a, s.orgs.Now())
 	if err != nil {
@@ -190,7 +184,7 @@ func (s *Server) ChangeEmployeeRole(w http.ResponseWriter, r *http.Request, orgI
 	if !readBody(w, r, &body) {
 		return
 	}
-	c := staff.Change{From: body.From.Time, OneWay: s.payOneWay, EveryPay: s.shiftsEveryPay}
+	c := staff.Change{From: body.From.Time, OneWay: s.payOneWay}
 	if body.Points != nil {
 		c.PointsGiven = true
 		for _, p := range *body.Points {
@@ -198,13 +192,6 @@ func (s *Server) ChangeEmployeeRole(w http.ResponseWriter, r *http.Request, orgI
 		}
 	}
 	c.Pay = payFromAPI(body.Pay)
-	if body.Schedule != nil {
-		c.ScheduleGiven = true
-		for _, d := range *body.Schedule {
-			c.Schedule = append(c.Schedule, staff.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt,
-				EndsAt: d.EndsAt})
-		}
-	}
 	changed, err := staff.ChangeRole(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
 		pgtype.UUID{Bytes: employeeRoleID, Valid: true}, c, s.orgs.Now())
 	if err != nil {
@@ -351,13 +338,9 @@ func (s *Server) GetEmployee(w http.ResponseWriter, r *http.Request, orgID api.O
 	for _, row := range card.Roles {
 		x := api.EmployeeRoleRow{Id: row.ID.Bytes, RoleId: row.RoleID.Bytes, Name: row.Name,
 			Level: api.EmployeeRoleRowLevel(row.Level), StartsOn: openapi_types.Date{Time: row.StartsOn},
-			Points: uuids(row.Points), Salaried: row.Salaried, Schedule: make([]api.ScheduleDay, 0, len(row.Schedule)),
-			Pay: payToAPI(row.Pay)}
+			Points: uuids(row.Points), Salaried: row.Salaried, Pay: payToAPI(row.Pay)}
 		if row.EndsOn != nil {
 			x.EndsOn = &openapi_types.Date{Time: *row.EndsOn}
-		}
-		for _, d := range row.Schedule {
-			x.Schedule = append(x.Schedule, api.ScheduleDay{Weekday: d.Weekday, StartsAt: d.StartsAt, EndsAt: d.EndsAt})
 		}
 		out.Roles = append(out.Roles, x)
 	}

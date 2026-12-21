@@ -23,7 +23,7 @@ const sentences: Sentences = {
   role_right: "A right is not in the list or sits above the role's level.",
   pay_amount: "An amount has up to 8 digits and 2 decimals.",
   pay_both_ways:
-    "A role is paid one way, a salary or an hourly rate, never both.",
+    "A role is paid one way: a salary, an hourly rate or a rate per shift, at most one.",
   role_rights_not_held: "A role can hold only rights you hold yourself.",
   role_name_taken: "A role of that level already has this name.",
   owner_rights: "Owner's rights do not change.",
@@ -46,12 +46,10 @@ const sentences: Sentences = {
     "This employee has held a role, so they are dismissed, not deleted.",
   role_points:
     "A point role is held at one or more points, an organisation role at none.",
-  salary_schedule:
-    "A salary needs at least one day in its schedule, one per weekday, and a schedule needs a salary.",
   change_date:
     "A change starts after the role's first day and within its period.",
   end_date: "A role ends on or after its first day.",
-  nothing_changed: "Nothing changed. Give new points, pay or a schedule.",
+  nothing_changed: "Nothing changed. Give new points or pay.",
   pay_right:
     "Pay different from the role's default needs the right to edit payroll.",
   role_archived: "An archived role is not given.",
@@ -85,17 +83,13 @@ const sentences: Sentences = {
   shift_time:
     "Give a start and an end as HH:MM; the point has no hours that day to take them from.",
   shift_role:
-    "The employee holds no role with an hourly rate at this point that day, or several and none is chosen.",
+    "The employee holds no role at this point that day, or several and none is chosen.",
   shift_record:
     "That record does not fit: a shift they did not come to has no times; late needs a later start, left early an earlier end, and the end comes after the start.",
   point_closed_that_day: "The point is closed that day.",
   shift_overlap: (p, say) => {
     const s = (p.shift ?? {}) as Record<string, unknown>;
     return `They already work then: ${say.text(s.point)}, ${say.date(s.date)}, ${say.text(s.from)}–${say.text(s.to)}.`;
-  },
-  salary_hours: (p, say) => {
-    const s = (p.salary_hours ?? {}) as Record<string, unknown>;
-    return `It meets their salary hours as ${say.text(s.role)}: ${say.date(s.date)}, ${say.text(s.from)}–${say.text(s.to)}.`;
   },
   shift_started: "Only a shift that has not started can be removed.",
   shift_not_yet: "What happened is recorded on the day of the shift or later.",

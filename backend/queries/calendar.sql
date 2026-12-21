@@ -2,18 +2,6 @@
 -- The employee of the organisation, by name.
 SELECT id, display_name FROM employees WHERE org_id = @org_id AND id = @id;
 
--- name: CalendarSalaryDays :many
--- The schedule days of the employee's salaried rows that meet [@first, @last], with the row's
--- period and its role; times as HH:MM.
-SELECT er.role_id, r.name AS role_name, er.starts_on, er.ends_on, ers.weekday,
-       to_char(ers.starts_at, 'HH24:MI')::text AS starts_at, to_char(ers.ends_at, 'HH24:MI')::text AS ends_at
-FROM employee_roles er
-JOIN roles r ON r.id = er.role_id
-JOIN employee_role_schedules ers ON ers.employee_role_id = er.id
-WHERE er.employee_id = @employee_id AND er.salary IS NOT NULL
-  AND er.starts_on <= @last AND (er.ends_on IS NULL OR er.ends_on >= @first)
-ORDER BY r.name, er.role_id, er.starts_on, ers.weekday;
-
 -- name: CalendarShifts :many
 -- The employee's assignments at any point of the organisation on shifts dated in [@first, @last],
 -- with the point, the role and the pay — hourly rate, rate per shift, salary — of the employee's row

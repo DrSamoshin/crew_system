@@ -119,7 +119,7 @@ func TestStaffOverHTTP(t *testing.T) {
 	var card api.EmployeeCard
 	if err := json.NewDecoder(rec.Body).Decode(&card); err != nil || rec.Code != http.StatusOK ||
 		card.Name != "Anna K." || len(card.Roles) != 1 || card.Roles[0].Name != "Clerk" ||
-		card.Roles[0].Salaried || len(card.Roles[0].Schedule) != 0 ||
+		card.Roles[0].Salaried ||
 		!slices.ContainsFunc(card.GivableRoles, func(g api.GivableRole) bool { return g.Name == "Clerk" }) {
 		t.Errorf("card: %d %+v %v", rec.Code, card, err)
 	}

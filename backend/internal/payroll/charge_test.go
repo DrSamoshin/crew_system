@@ -24,25 +24,12 @@ func wantTotals(t *testing.T, got map[string]decimal.Decimal, want map[string]st
 	}
 }
 
-// The table of docs/operations/staff/pay.md#an-example, February 2026: 20 weekdays and 4 Mondays.
+// The table of docs/operations/staff/pay.md#an-example, November 2026: 30 days.
 func TestTheExampleTableOfPayMD(t *testing.T) {
 	byCreation := []string{"A", "B", "C"}
-	start := feb(1).AddDate(-1, 0, 0)
-	anna := []Row{
-		{ID: "manager", RoleID: "manager", StartsOn: start, Salary: pay("1500"),
-			Points: []string{"A"}, Weekdays: weekdays},
-		{ID: "buyer", RoleID: "buyer", StartsOn: start, Salary: pay("500"),
-			Points: []string{"A", "B"}, Weekdays: []time.Weekday{time.Monday}},
-		{ID: "barista", RoleID: "barista", StartsOn: start, HourlyRate: pay("8.00"),
-			Points: []string{"A", "B"}},
-	}
-	shifts := []Shift{
-		{Date: feb(3), PointID: "A", RoleID: "barista", Seconds: hours(6)},
-		{Date: feb(5), PointID: "A", RoleID: "barista", Seconds: hours(4)},
-		{Date: feb(18), PointID: "B", RoleID: "barista", Seconds: hours(6)},
-	}
-	absences := []Absence{{ID: "sick", StartsOn: feb(9), EndsOn: feb(12), Amount: pay("120")}}
-	month := Calculate(2026, time.February, anna, shifts, absences)
+	start := nov(1).AddDate(-1, 0, 0)
+	anna, shifts, absences := examplePayMD()
+	month := Calculate(2026, time.November, anna, shifts, absences)
 
 	// Over the averaging period three quarters of her earnings were at A.
 	weights := map[string]AbsenceWeights{"sick": {
@@ -50,38 +37,36 @@ func TestTheExampleTableOfPayMD(t *testing.T) {
 	}}
 	charges := ChargeMonth(month, anna, weights, byCreation)
 	labour := Totals(charges)
-	wantTotals(t, labour, map[string]string{"A": "1557.50", "B": "265.50"})
+	wantTotals(t, labour, map[string]string{"A": "970.00", "B": "518.00"})
 	var sum decimal.Decimal
 	for _, c := range charges {
 		sum = sum.Add(c.Amount)
 	}
-	if !sum.Equal(month.Total) || !sum.Equal(money("1823")) {
-		t.Errorf("charges add up to %s, want Anna's 1823", sum)
+	if !sum.Equal(month.Total) || !sum.Equal(money("1488")) {
+		t.Errorf("charges add up to %s, want Anna's 1488", sum)
 	}
 	// Each line of the table.
-	lines := map[string][]Charge{}
-	for _, l := range month.Salaries {
-		lines[l.RowID] = ChargeSalary(l, anna[map[string]int{"manager": 0, "buyer": 1}[l.RowID]], byCreation)
+	if len(month.Salaries) != 1 {
+		t.Fatalf("salaries = %+v", month.Salaries)
 	}
-	wantTotals(t, Totals(lines["manager"]), map[string]string{"A": "1200.00"})
-	wantTotals(t, Totals(lines["buyer"]), map[string]string{"A": "187.50", "B": "187.50"})
+	wantTotals(t, Totals(ChargeSalary(month.Salaries[0], anna[0], byCreation)),
+		map[string]string{"A": "800.00", "B": "400.00"})
 	var shiftCharges []Charge
 	for _, l := range month.Shifts {
 		shiftCharges = append(shiftCharges, ChargeShifts(l))
 	}
-	wantTotals(t, Totals(shiftCharges), map[string]string{"A": "80.00", "B": "48.00"})
+	wantTotals(t, Totals(shiftCharges), map[string]string{"A": "80.00", "B": "88.00"})
 	wantTotals(t, Totals(ChargeAbsence(month.Absences[0], weights["sick"].Earned, nil, byCreation)),
 		map[string]string{"A": "90.00", "B": "30.00"})
 
-	// The accountant: 1200 in an organisation role, a shared cost.
-	accountant := []Row{{ID: "accountant", RoleID: "accountant", StartsOn: start, Salary: pay("1200"),
-		Weekdays: weekdays}}
-	shared := Totals(ChargeMonth(Calculate(2026, time.February, accountant, nil, nil), accountant, nil,
+	// The accountant: 1200 in an organisation role with no shifts, a shared cost.
+	accountant := []Row{{ID: "accountant", RoleID: "accountant", StartsOn: start, Salary: pay("1200")}}
+	shared := Totals(ChargeMonth(Calculate(2026, time.November, accountant, nil, nil), accountant, nil,
 		byCreation))
 	wantTotals(t, shared, map[string]string{Shared: "1200.00"})
-	// The organisation's payroll is 3023, whichever point each part was charged to.
-	if org := sum.Add(shared[Shared]); !org.Equal(money("3023")) {
-		t.Errorf("the organisation's payroll = %s, want 3023", org)
+	// The organisation's payroll is 2688, whichever point each part was charged to.
+	if org := sum.Add(shared[Shared]); !org.Equal(money("2688")) {
+		t.Errorf("the organisation's payroll = %s, want 2688", org)
 	}
 
 	// Three points working the whole month carry 400 each.
@@ -90,7 +75,7 @@ func TestTheExampleTableOfPayMD(t *testing.T) {
 		points = append(points, WorkingPoint{ID: p, OpensOn: start,
 			Hours: []Hours{{StartsOn: start, Open: everyDay}}})
 	}
-	wantTotals(t, Totals(Distribute(shared[Shared], points, 2026, time.February)),
+	wantTotals(t, Totals(Distribute(shared[Shared], points, 2026, time.November)),
 		map[string]string{"A": "400.00", "B": "400.00", "C": "400.00"})
 }
 

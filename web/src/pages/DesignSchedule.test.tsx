@@ -684,7 +684,7 @@ test("without the schedule's details a card shows today's hours only", async () 
   expect(screen.queryByText(/people on shift/)).toBeNull();
 });
 
-// The week with shifts_every_pay: every role with its pay, and the suggested role.
+// A week with every role's pay, and the suggested role.
 function stubEveryPay() {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
@@ -768,12 +768,9 @@ function stubEveryPay() {
   });
 }
 
-test("with shifts_every_pay every role shows its pay, the suggested role is filled in and the shift's worth previewed", async () => {
+test("every role shows its pay, the suggested role is filled in and the shift's worth previewed", async () => {
   stubEveryPay();
-  renderAt("/orgs/o1/points/p1/schedule", {
-    scheduleDetails: true,
-    shiftsEveryPay: true,
-  });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleDetails: true });
 
   // A salary's cell says so instead of an amount.
   expect((await screen.findAllByText("In the salary")).length).toBeGreaterThan(
@@ -825,23 +822,4 @@ test("with shifts_every_pay every role shows its pay, the suggested role is fill
     (within(trainee).getByLabelText("Role") as HTMLInputElement).value,
   ).toBe("Trainee · no pay");
   within(trainee).getByText("No pay");
-});
-
-test("without shifts_every_pay no role is suggested", async () => {
-  stubEveryPay();
-  renderAt("/orgs/o1/points/p1/schedule", {
-    scheduleDetails: true,
-    shiftsEveryPay: false,
-  });
-  fireEvent.click(
-    (
-      await screen.findAllByRole("button", {
-        name: "Assign Tomas on Thu 17 Dec",
-      })
-    )[0] as HTMLElement,
-  );
-  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  expect(
-    (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
-  ).toBe("");
 });

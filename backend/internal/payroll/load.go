@@ -33,13 +33,11 @@ func amount(s string) (*decimal.Decimal, error) {
 
 // EmployeeMonth reads an employee's rows, shifts and absences for a month of the organisation and
 // calculates their payroll. Rights are checked by the caller: amounts need payroll.view.
-// It calculates without the shifts_every_pay feature; a caller once the feature is released needs
-// it passed on, as read takes it.
 func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.UUID, year int,
 	month time.Month) (Month, error) {
 	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 	rows, shifts, absences, err := read(ctx, db.New(conn), orgID, employeeID,
-		Period{First: first, Last: first.AddDate(0, 1, -1)}, false)
+		Period{First: first, Last: first.AddDate(0, 1, -1)})
 	if err != nil {
 		return Month{}, err
 	}
@@ -50,10 +48,10 @@ func EmployeeMonth(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.U
 // and suggests its amount. Called when the vacation is written and when its dates change; the
 // result is stored rounded, never recalculated later. except is the vacation's own id when its
 // dates change, so that its old dates count neither as absence nor against a salary; empty for a
-// new one. everyPay is the shifts_every_pay feature, as on Row.
+// new one.
 // See docs/operations/staff/absence.md#the-amount-of-paid-vacation.
 func SuggestVacation(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype.UUID, starts,
-	ends time.Time, except string, everyPay bool) (Suggestion, error) {
+	ends time.Time, except string) (Suggestion, error) {
 	q := db.New(conn)
 	// An employee belongs to one organisation, so their roles' periods are the organisation's.
 	periods, err := q.EmployeeRolePeriods(ctx, employeeID)
@@ -69,7 +67,7 @@ func SuggestVacation(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype
 	if !ok {
 		return Suggest(starts, ends, firstRoleDay, nil, nil, nil), nil
 	}
-	rows, shifts, all, err := read(ctx, q, orgID, employeeID, p, everyPay)
+	rows, shifts, all, err := read(ctx, q, orgID, employeeID, p)
 	if err != nil {
 		return Suggestion{}, err
 	}
@@ -82,9 +80,8 @@ func SuggestVacation(ctx context.Context, conn db.DBTX, orgID, employeeID pgtype
 	return Suggest(starts, ends, firstRoleDay, rows, shifts, absences), nil
 }
 
-// read reads the employee's rows, shifts and absences in the organisation touching the period;
-// everyPay, the shifts_every_pay feature, is set on each row.
-func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p Period, everyPay bool) ([]Row,
+// read reads the employee's rows, shifts and absences in the organisation touching the period.
+func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p Period) ([]Row,
 	[]Shift, []Absence, error) {
 	span := struct{ first, last pgtype.Date }{pgtype.Date{Time: date(p.First), Valid: true},
 		pgtype.Date{Time: date(p.Last), Valid: true}}
@@ -98,7 +95,7 @@ func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p P
 	rows := make([]Row, 0, len(rowRows))
 	index := map[pgtype.UUID]int{}
 	for i, r := range rowRows {
-		row := Row{ID: id(r.ID), RoleID: id(r.RoleID), StartsOn: r.StartsOn.Time, EveryPay: everyPay}
+		row := Row{ID: id(r.ID), RoleID: id(r.RoleID), StartsOn: r.StartsOn.Time}
 		if r.EndsOn.Valid {
 			e := r.EndsOn.Time
 			row.EndsOn = &e
@@ -122,15 +119,6 @@ func read(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, p P
 	}
 	for _, p := range points {
 		rows[index[p.EmployeeRoleID]].Points = append(rows[index[p.EmployeeRoleID]].Points, id(p.PointID))
-	}
-	weekdays, err := q.PayrollRowWeekdays(ctx, ids)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("payroll: read the schedules: %w", err)
-	}
-	for _, w := range weekdays {
-		// 1 Monday to 7 Sunday; time.Weekday counts from Sunday.
-		rows[index[w.EmployeeRoleID]].Weekdays = append(rows[index[w.EmployeeRoleID]].Weekdays,
-			time.Weekday(w.Weekday%7))
 	}
 
 	shiftRows, err := q.PayrollShifts(ctx, db.PayrollShiftsParams{OrgID: orgID, EmployeeID: employeeID,

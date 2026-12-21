@@ -14,9 +14,10 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Row is one employee_roles row with what the calculation needs: its period, pay and, for a
-// salary, the weekdays of its schedule. Salary, HourlyRate and ShiftRate are nil when the row has
-// none; EndsOn is nil while it runs on.
+// Row is one employee_roles row with what the calculation needs: its period and pay. Salary,
+// HourlyRate and ShiftRate are nil when the row has none, one form at most; EndsOn is nil while it
+// runs on. A salary is counted by calendar days, a shift at a rate per shift adds the rate unless
+// missed, and a shift under a salary or no pay adds no line. See docs/operations/staff/pay.md.
 type Row struct {
 	ID         string
 	RoleID     string
@@ -25,14 +26,8 @@ type Row struct {
 	Salary     *decimal.Decimal
 	HourlyRate *decimal.Decimal
 	ShiftRate  *decimal.Decimal
-	// EveryPay is the shifts_every_pay feature, given only while its flag is on: a salary is
-	// counted by calendar days with no schedule, a shift at a rate per shift adds the rate unless
-	// missed, and a shift under a salary or no pay adds no line. See docs/operations/staff/pay.md.
-	EveryPay bool
 	// Points of a point role; empty for an org role.
 	Points []string
-	// Weekdays of the salary's schedule.
-	Weekdays []time.Weekday
 }
 
 // Shift is one assignment of the employee: the shift's date and point, the role worked under and
@@ -61,18 +56,17 @@ type Absence struct {
 // SalaryLine is a row's salary for the month.
 type SalaryLine struct {
 	RowID, RoleID string
-	// Days are the schedule days the row is valid on, less absence days; Of is the schedule days
-	// of the whole month. With the shifts_every_pay feature both are calendar days.
+	// Days are the calendar days the row is valid on, less absence days; Of is the calendar days
+	// of the whole month.
 	Days, Of int
 	Amount   decimal.Decimal
-	// ByShifts are, with the shifts_every_pay feature, the role's shifts at each point dated within
-	// the row's period in the month, missed ones left out: what the salary is charged by. Empty
-	// without the feature or with no such shift.
+	// ByShifts are the role's shifts at each point dated within the row's period in the month,
+	// missed ones left out: what the salary is charged by. Empty with no such shift.
 	ByShifts map[string]int
 }
 
 // ShiftsLine is the month's shifts at one point: Seconds of those by the hour, Shifts the number at
-// a rate per shift not missed (with the shifts_every_pay feature), and what they pay together.
+// a rate per shift not missed, and what they pay together.
 type ShiftsLine struct {
 	PointID string
 	Seconds int64
@@ -99,8 +93,7 @@ type Month struct {
 	Shifts   []ShiftsLine
 	Absences []AbsenceLine
 	Total    decimal.Decimal
-	// Unpaid are shifts whose role has no row with an hourly rate on their date — with the
-	// shifts_every_pay feature, no row at all. Writing a shift checks the row, so they are data out
+	// Unpaid are shifts whose role has no row on their date. Writing a shift checks the row, so they are data out
 	// of line with the rules; they are named, not dropped silently, and pay nothing until the row
 	// is put right.
 	Unpaid []Shift
@@ -181,26 +174,13 @@ func absent(d time.Time, absences []Absence) bool {
 	return false
 }
 
-func scheduled(d time.Time, weekdays []time.Weekday) bool {
-	for _, w := range weekdays {
-		if d.Weekday() == w {
-			return true
-		}
-	}
-	return false
-}
-
-// salary is a row's salary for the month: salary × (schedule days inside the row's period −
-// absence days on them) / schedule days of the whole month by that row's schedule. With the
-// shifts_every_pay feature (r.EveryPay) calendar days take the place of schedule days.
+// salary is a row's salary for the month: salary × (calendar days inside the row's period −
+// absence days) / calendar days of the whole month.
 // See docs/operations/staff/pay.md#part-of-a-month.
 func salary(r Row, year int, month time.Month, absences []Absence) (SalaryLine, bool) {
 	line := SalaryLine{RowID: r.ID, RoleID: r.RoleID}
 	inside := 0
 	for _, d := range days(year, month) {
-		if !r.EveryPay && !scheduled(d, r.Weekdays) {
-			continue
-		}
 		line.Of++
 		if within(d, r.StartsOn, r.EndsOn) {
 			inside++
@@ -209,16 +189,15 @@ func salary(r Row, year int, month time.Month, absences []Absence) (SalaryLine, 
 			}
 		}
 	}
-	// A row valid on none of its schedule days this month — or with no schedule, which writing a
-	// salary refuses — has no line.
-	if inside == 0 || line.Of == 0 {
+	// A row valid on no day this month has no line.
+	if inside == 0 {
 		return line, false
 	}
 	line.Amount = divHalfUp(r.Salary.Mul(decimal.NewFromInt(int64(line.Days))), int64(line.Of))
 	return line, true
 }
 
-// countSalaryShifts sets each salary line's ByShifts, with the shifts_every_pay feature: the shifts
+// countSalaryShifts sets each salary line's ByShifts: the shifts
 // of the month under the line's row — of its role, dated within its period — at each point, missed
 // ones left out. See docs/operations/staff/pay.md#where-a-salary-is-charged.
 func countSalaryShifts(lines []SalaryLine, year int, month time.Month, rows []Row, shifts []Shift) {
@@ -232,7 +211,7 @@ func countSalaryShifts(lines []SalaryLine, year int, month time.Month, rows []Ro
 			continue
 		}
 		r := rowOn(rows, s.RoleID, d)
-		if r == nil || !r.EveryPay || r.Salary == nil {
+		if r == nil || r.Salary == nil {
 			continue
 		}
 		i, ok := index[r.ID]
@@ -257,13 +236,12 @@ func rowOn(rows []Row, roleID string, d time.Time) *Row {
 	return nil
 }
 
-// perShift is what a shift pays at a rate per shift, with the shifts_every_pay feature: the rate
-// unless missed; ok is false when the shift is not paid by the shift — by the hour, under a salary
+// perShift is what a shift pays at a rate per shift: the rate unless missed; ok is false when the shift is not paid by the shift — by the hour, under a salary
 // or no pay, or with no row, which the caller tells apart.
 // See docs/operations/staff/pay.md#an-employees-payroll-for-a-month.
 func perShift(rows []Row, s Shift, d time.Time) (rate *decimal.Decimal, counted, ok bool) {
 	r := rowOn(rows, s.RoleID, d)
-	if r == nil || !r.EveryPay || r.HourlyRate != nil {
+	if r == nil || r.HourlyRate != nil {
 		return nil, false, false
 	}
 	if r.ShiftRate == nil {

@@ -53,15 +53,6 @@ function month(amounts: boolean, participants = false) {
     employee_id: "e2",
     name: "Anna",
     month: "2026-12",
-    salary_days: [
-      {
-        date: "2026-12-07",
-        role_id: "r1",
-        role_name: "Manager",
-        starts_at: "09:00",
-        ends_at: "13:00",
-      },
-    ],
     shifts: [
       { ...shift, ...(amounts && { amount: "35.00" }) },
       {
@@ -150,13 +141,11 @@ const absencesEdit = [
   "org.absences.edit",
 ];
 
-test("the month shows salary days, shifts, absences and events by their colours; today is marked", async () => {
+test("the month shows shifts, absences and events by their colours; today is marked", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-17T12:00:00"));
   stub(["org.staff.view", "org.payroll.view"], { amounts: true });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
-    shiftsEveryPay: false,
-  });
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   const grid = (
     await screen.findAllByRole("listitem", { name: "Thu 10 Dec" })
@@ -183,10 +172,6 @@ test("the month shows salary days, shifts, absences and events by their colours;
   expect(
     within(sick).getByText("Sick leave").parentElement?.className,
   ).toContain("bg-status-absence-bg");
-  const salary = screen.getAllByRole("listitem", {
-    name: "Mon 7 Dec",
-  })[0] as HTMLElement;
-  within(salary).getByText("Manager");
   const event = screen.getAllByRole("listitem", {
     name: "Mon 21 Dec",
   })[0] as HTMLElement;
@@ -635,9 +620,8 @@ test("a shift at a point without shifts.edit names the point to ask, and the abs
   ).toBe(true);
 });
 
-test("with shifts_every_pay there are no salary days and each shift says what it is worth", async () => {
+test("each shift says what it is worth", async () => {
   const base = month(true);
-  // Salary days sent anyway are not shown.
   const worth = {
     ...base,
     shifts: [
@@ -656,9 +640,7 @@ test("with shifts_every_pay there are no salary days and each shift says what it
   stub(["org.staff.view", "org.payroll.view"], {
     more: { "/v1/orgs/{org_id}/staff/{employee_id}/calendar": worth },
   });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
-    shiftsEveryPay: true,
-  });
+  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
   const day = async (name: string) =>
     (await screen.findAllByRole("listitem", { name }))[0] as HTMLElement;
@@ -666,16 +648,4 @@ test("with shifts_every_pay there are no salary days and each shift says what it
   within(await day("Fri 11 Dec")).getByText(/45\.00 per shift/);
   within(await day("Wed 16 Dec")).getByText(/In the salary/);
   within(await day("Thu 17 Dec")).getByText(/No pay/);
-  expect(within(await day("Mon 7 Dec")).queryByText("Manager")).toBeNull();
-});
-
-test("without shifts_every_pay the salary days stay", async () => {
-  stub(["org.staff.view", "org.payroll.view"], { amounts: true });
-  renderAt("/orgs/o1/staff/e2/calendar?month=2026-12", {
-    shiftsEveryPay: false,
-  });
-  const salary = (
-    await screen.findAllByRole("listitem", { name: "Mon 7 Dec" })
-  )[0] as HTMLElement;
-  within(salary).getByText("Manager");
 });

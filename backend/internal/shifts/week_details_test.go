@@ -11,7 +11,7 @@ import (
 
 func weekDetails(t *testing.T, pool *pgxpool.Pool, user string, monday time.Time) Week {
 	t.Helper()
-	w, err := GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, true, false)
+	w, err := GetWeek(context.Background(), pool, subject(t, pool, user), uuid(t, p1), monday, true)
 	if err != nil {
 		t.Fatalf("week: %v", err)
 	}
@@ -52,9 +52,9 @@ func event(t *testing.T, pool *pgxpool.Pool, name string, from, to time.Time, em
 func TestTheWeekCarriesTheRowEmployeesEventsOnThePointsClock(t *testing.T) {
 	pool := fixture(t)
 	grantLead(t, pool, "point.shifts.view")
-	// Boris is not a row: he has no hourly rate.
+	// Other is not a row: they hold no role.
 	event(t, pool, "Tasting", time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC),
-		anna, boris)
+		anna, other)
 	// Monday 00:30 in Vilnius is Sunday 22:30 UTC: in the week. The next Monday 00:30 is not.
 	event(t, pool, "Night training", time.Date(2026, 12, 13, 22, 30, 0, 0, time.UTC),
 		time.Date(2026, 12, 13, 23, 30, 0, 0, time.UTC), vera)
@@ -147,14 +147,7 @@ func TestRolesCarryTheirRateOnlyWithPayrollView(t *testing.T) {
 	if r := rate(w, dan, baker); r == nil || !r.Equal(money("13")) {
 		t.Errorf("Dan as baker = %v, want 13.00", r)
 	}
-	if len(w.Employees) != 3 || len(w.Employees[0].Roles) != 1 {
+	if len(w.Employees) != 5 || len(w.Employees[0].Roles) != 1 {
 		t.Errorf("rows = %+v; Anna's two rows are one role", w.Employees)
-	}
-	plain, err := week(t, pool, uManager, day(14))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rate(plain, anna, barista) != nil {
-		t.Error("a rate without the details")
 	}
 }

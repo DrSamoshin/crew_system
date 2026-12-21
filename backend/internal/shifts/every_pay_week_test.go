@@ -10,15 +10,15 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// The week with the shifts_every_pay feature (#509): every role at the point, its pay, what each
-// assignment is worth, and the role to suggest.
+// The week (#509): every role at the point, its pay, what each assignment is worth, and the role
+// to suggest.
 
-func TestWithShiftsEveryPayTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
+func TestTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	grantLead(t, pool, "point.shifts.view", "point.payroll.view")
 	// Vera's salaried Head, an org role, ends on Thursday 17 December.
-	salaried(t, pool, map[int][2]string{})
+	salaried(t, pool)
 	if _, err := pool.Exec(ctx, `UPDATE employee_roles SET ends_on = '2026-12-17' WHERE salary IS NOT NULL`); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,6 @@ func TestWithShiftsEveryPayTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
 	}
 	add := func(on time.Time, r Request) Assignment {
 		t.Helper()
-		r.EveryPay = true
 		a, err := assign(t, pool, p1, on, r)
 		if err != nil {
 			t.Fatalf("assign %+v on %s: %v", r, on.Format(time.DateOnly), err)
@@ -58,7 +57,7 @@ func TestWithShiftsEveryPayTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w, err := GetWeek(ctx, pool, subject(t, pool, uManager), uuid(t, p1), day(14), true, true)
+	w, err := GetWeek(ctx, pool, subject(t, pool, uManager), uuid(t, p1), day(14), true)
 	if err != nil {
 		t.Fatalf("week: %v", err)
 	}
@@ -147,14 +146,13 @@ func TestWithShiftsEveryPayTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
 	}
 }
 
-func TestWithShiftsEveryPayNoPayWithoutPayrollView(t *testing.T) {
+func TestTheWeekShowsNoPayWithoutPayrollView(t *testing.T) {
 	pool := fixture(t)
 	grantLead(t, pool, "point.shifts.view")
-	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00",
-		EveryPay: true}); err != nil {
+	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00"}); err != nil {
 		t.Fatal(err)
 	}
-	w, err := GetWeek(context.Background(), pool, subject(t, pool, uManager), uuid(t, p1), day(14), true, true)
+	w, err := GetWeek(context.Background(), pool, subject(t, pool, uManager), uuid(t, p1), day(14), true)
 	if err != nil {
 		t.Fatalf("week: %v", err)
 	}
@@ -173,39 +171,6 @@ func TestWithShiftsEveryPayNoPayWithoutPayrollView(t *testing.T) {
 	for _, d := range w.Days {
 		if d.Total != nil {
 			t.Errorf("%s has a total without payroll.view", d.Date.Format(time.DateOnly))
-		}
-	}
-}
-
-func TestWithoutShiftsEveryPayTheWeekIsAsBefore(t *testing.T) {
-	pool := fixture(t)
-	grantLead(t, pool, "point.shifts.view", "point.payroll.view")
-	if _, err := assign(t, pool, p1, day(14), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00"}); err != nil {
-		t.Fatal(err)
-	}
-	w, err := GetWeek(context.Background(), pool, subject(t, pool, uManager), uuid(t, p1), day(14), true, false)
-	if err != nil {
-		t.Fatalf("week: %v", err)
-	}
-	if len(w.Employees) != 3 {
-		t.Errorf("rows = %+v, want the three with an hourly rate", w.Employees)
-	}
-	if r := w.Employees[0].Roles; len(r) != 1 || r[0].HourlyRate == nil || !r[0].HourlyRate.Equal(decimal.RequireFromString("12.5")) {
-		t.Errorf("Anna's roles = %+v, want Barista at 12.50", r)
-	}
-	if len(w.Assignments) != 1 || w.Assignments[0].PayForm != "" || w.Assignments[0].Cost == nil ||
-		!w.Assignments[0].Cost.Equal(decimal.RequireFromString("50")) ||
-		w.Days[0].Total == nil || !w.Days[0].Total.Equal(decimal.RequireFromString("50")) {
-		t.Errorf("assignments = %+v, Monday's total %v; want 50.00 with no form of pay", w.Assignments, w.Days[0].Total)
-	}
-	for _, e := range w.Employees {
-		if e.Suggested != nil {
-			t.Errorf("%s has suggestions without the feature", e.Name)
-		}
-		for _, r := range e.Roles {
-			if r.Pay != nil {
-				t.Errorf("%s's %s has pay without the feature", e.Name, r.Name)
-			}
 		}
 	}
 }

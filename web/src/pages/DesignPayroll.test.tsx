@@ -289,16 +289,14 @@ test("a point-level reader sees only their points' labour and parts", async () =
 
 test("an employee's calculation for an organisation reader: every line, where it goes, and the total", async () => {
   stub({ "/v1/orgs/{org_id}/staff/{employee_id}/payroll": anna });
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02", {
-    shiftsEveryPay: false,
-  });
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-02");
 
   expect(await screen.findByRole("heading", { name: "Anna" })).toBeTruthy();
   const table = screen.getByRole("table");
   const salary = within(table)
     .getByRole("rowheader", { name: "Manager, salary" })
     .closest("tr") as HTMLElement;
-  within(salary).getByText("1500.00 × 16/20");
+  within(salary).getByText("1500.00 × 16/20 days");
   within(salary).getByText("A");
   within(salary).getByText("1200.00");
   const sick = within(table)
@@ -390,7 +388,7 @@ test("in Russian My pay follows the glossary and the language's plurals", async 
   screen.getByText(/^5 смен не оплачиваются/);
 });
 
-// pay.md's example with shifts_every_pay: the manager's salary by calendar days, divided by shifts,
+// pay.md's example: the manager's salary by calendar days, divided by shifts,
 // and a runner's shifts at a rate per shift.
 const annaEveryPay = {
   ...anna,
@@ -443,11 +441,9 @@ const annaEveryPay = {
   total: "1588.00",
 };
 
-test("with shifts_every_pay a salary is by calendar days and says how it was divided; shifts per shift are count × rate", async () => {
+test("a salary is by calendar days and says how it was divided; shifts per shift are count × rate", async () => {
   stub({ "/v1/orgs/{org_id}/staff/{employee_id}/payroll": annaEveryPay });
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11", {
-    shiftsEveryPay: true,
-  });
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11");
 
   expect(await screen.findByRole("heading", { name: "Anna" })).toBeTruthy();
   const table = screen.getByRole("table");
@@ -473,7 +469,7 @@ test("with shifts_every_pay a salary is by calendar days and says how it was div
   within(barista).getByText("48.00");
 });
 
-test("with shifts_every_pay a point reader sees only the point's share, with no division", async () => {
+test("a point reader sees only the point's share, with no division", async () => {
   stub(
     {
       "/v1/orgs/{org_id}/staff/{employee_id}/payroll": {
@@ -495,9 +491,7 @@ test("with shifts_every_pay a point reader sees only the point's share, with no 
     },
     ["org.staff.view", "point.payroll.view"],
   );
-  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11", {
-    shiftsEveryPay: true,
-  });
+  renderAt("/orgs/o1/staff/e2/payroll?month=2026-11");
   const table = await screen.findByRole("table");
   const manager = within(table)
     .getByRole("rowheader", { name: "Manager, salary" })

@@ -172,7 +172,7 @@ test("the editor of a point role offers point features; a right the editor does 
   );
 });
 
-test("default pay is Salary, Hourly rate or No pay, never both", async () => {
+test("default pay is one of Salary, Hourly, Per shift or No pay", async () => {
   stub(manager);
   const put = stubSend("PUT", pointManager);
   renderAt("/orgs/o1/roles");
@@ -324,10 +324,10 @@ test("Owner's rights do not change", async () => {
   expect(within(drawer).queryByRole("button", { name: /role$/ })).toBeNull();
 });
 
-test("with shifts_every_pay the default pay offers Rate per shift and saves it", async () => {
+test("the default pay offers Per shift and saves it", async () => {
   stub(manager);
   const put = stubSend("PUT", pointManager);
-  renderAt("/orgs/o1/roles", { shiftsEveryPay: true });
+  renderAt("/orgs/o1/roles");
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Point manager"),
@@ -350,23 +350,10 @@ test("with shifts_every_pay the default pay offers Rate per shift and saves it",
   expect(init.body).not.toHaveProperty("default_hourly_rate");
 });
 
-test("without shifts_every_pay the default pay offers no Rate per shift", async () => {
-  stub(manager);
-  renderAt("/orgs/o1/roles", { shiftsEveryPay: false });
-
-  fireEvent.click(
-    within(await screen.findByRole("table")).getByText("Point manager"),
-  );
-  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
-  const pay = within(drawer).getByRole("radiogroup", { name: "Default pay" });
-  expect(within(pay).getAllByRole("radio")).toHaveLength(3);
-  expect(within(pay).queryByRole("radio", { name: "Per shift" })).toBeNull();
-});
-
 test("in Russian the pay choice shows the short labels; the amount keeps the full term", async () => {
   window.localStorage.setItem("crew.language", "ru");
   stub(manager);
-  renderAt("/orgs/o1/roles", { shiftsEveryPay: true, languages: true });
+  renderAt("/orgs/o1/roles", { languages: true });
 
   fireEvent.click(
     within(await screen.findByRole("table")).getByText("Point manager"),
@@ -384,7 +371,7 @@ test("in Russian the pay choice shows the short labels; the amount keeps the ful
   within(drawer).getByLabelText("Ставка за смену");
 });
 
-test("with shifts_every_pay a role's rate per shift is listed and opens chosen", async () => {
+test("a role's rate per shift is listed and opens chosen", async () => {
   const runner = {
     id: "r4",
     name: "Runner",
@@ -406,7 +393,7 @@ test("with shifts_every_pay a role's rate per shift is listed and opens chosen",
     "/v1/orgs/{org_id}/roles": [owner, runner],
     "/v1/orgs/{org_id}/rights": catalogue,
   });
-  renderAt("/orgs/o1/roles", { shiftsEveryPay: true });
+  renderAt("/orgs/o1/roles");
 
   const table = await screen.findByRole("table");
   within(table).getByText(/45\.00 per shift/);

@@ -3,9 +3,9 @@
 SELECT id, name, timezone, opens_on, closes_on FROM points WHERE org_id = @org_id AND id = @id;
 
 -- name: EmployeeRolesOnDay :many
--- The employee's roles valid on @day, each with its hourly rate as text (empty for none) and
--- whether it reaches @point_id: an org role reaches every point, a point role its listed points.
-SELECT er.role_id, r.name, r.level, COALESCE(er.hourly_rate::text, '')::text AS hourly_rate,
+-- The employee's roles valid on @day, each with whether it reaches @point_id: an org role reaches
+-- every point, a point role its listed points.
+SELECT er.role_id, r.name, r.level,
        (r.level = 'org' OR EXISTS (
          SELECT 1 FROM employee_role_points erp WHERE erp.employee_role_id = er.id AND erp.point_id = @point_id
        ))::boolean AS at_point
@@ -86,18 +86,6 @@ WHERE a.employee_id = @employee_id AND a.planned_from < @planned_to AND a.planne
 ORDER BY a.planned_from, a.id
 LIMIT 1;
 
--- name: SalaryHoursAround :many
--- The schedule days of the employee's salaried rows valid on @day or on @day_before, with the
--- row's period and the role's name; times as HH:MM.
-SELECT r.name, er.starts_on, er.ends_on, ers.weekday,
-       to_char(ers.starts_at, 'HH24:MI')::text AS starts_at, to_char(ers.ends_at, 'HH24:MI')::text AS ends_at
-FROM employee_roles er
-JOIN roles r ON r.id = er.role_id
-JOIN employee_role_schedules ers ON ers.employee_role_id = er.id
-WHERE er.employee_id = @employee_id AND er.salary IS NOT NULL
-  AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day_before)
-ORDER BY er.starts_on, ers.weekday;
-
 -- name: AssignmentForRecord :one
 -- An assignment at the point with what happened and its shift's date, locked until the transaction
 -- ends.
@@ -145,7 +133,7 @@ ORDER BY s.date, a.planned_from, a.id;
 -- name: WeekRoleRows :many
 -- The organisation's employees' role rows valid on a day of [@first, @last] that reach @point_id —
 -- a point role listing it, or an org role — whatever their pay, with their periods and pay as text
--- (empty for none). The rows of the grid with the shifts_every_pay feature.
+-- (empty for none). The rows of the grid.
 SELECT e.id AS employee_id, e.display_name, r.id AS role_id, r.name AS role_name, er.starts_on, er.ends_on,
        COALESCE(er.salary::text, '')::text AS salary,
        COALESCE(er.hourly_rate::text, '')::text AS hourly_rate,
@@ -168,23 +156,6 @@ FROM shift_assignments a
 JOIN shifts s ON s.id = a.shift_id
 WHERE s.point_id = @point_id AND s.date < @first
 ORDER BY a.employee_id, a.role_id, a.planned_from DESC;
-
--- name: WeekEmployees :many
--- The organisation's employees holding, on a day of [@first, @last], a role with an hourly rate at
--- @point_id: a point role listing it, or an org role. One row per employee and role, with the
--- hourly rate of the latest of those rows as text.
-SELECT e.id, e.display_name, r.id AS role_id, r.name AS role_name,
-       (array_agg(er.hourly_rate::text ORDER BY er.starts_on DESC))[1]::text AS hourly_rate
-FROM employees e
-JOIN employee_roles er ON er.employee_id = e.id
-JOIN roles r ON r.id = er.role_id
-WHERE e.org_id = @org_id AND er.hourly_rate IS NOT NULL
-  AND er.starts_on <= @last AND (er.ends_on IS NULL OR er.ends_on >= @first)
-  AND (r.level = 'org' OR EXISTS (
-    SELECT 1 FROM employee_role_points erp WHERE erp.employee_role_id = er.id AND erp.point_id = @point_id
-  ))
-GROUP BY e.id, e.display_name, r.id, r.name
-ORDER BY e.display_name, e.id, r.name, r.id;
 
 -- name: AssignmentsInTheWay :many
 -- The organisation's assignments dated from @first (to @last when given), narrowed to an employee,

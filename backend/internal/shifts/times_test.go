@@ -15,7 +15,7 @@ import (
 func changeTimes(t *testing.T, pool *pgxpool.Pool, point string, a Assignment, from, to string,
 	at time.Time) (Assignment, error) {
 	t.Helper()
-	return ChangeTimes(context.Background(), pool, subject(t, pool, uManager), uuid(t, point), a.ID, from, to, false, at)
+	return ChangeTimes(context.Background(), pool, subject(t, pool, uManager), uuid(t, point), a.ID, from, to, at)
 }
 
 // plan reads an assignment's planned times as stored.
@@ -157,14 +157,6 @@ func TestNewTimesPassEveryCheckOfANewAssignment(t *testing.T) {
 	}
 	unchanged("time")
 
-	// The salary hours, placed in the point's timezone.
-	salaried(t, pool, map[int][2]string{1: {"16:00", "18:00"}})
-	_, err = changeTimes(t, pool, p2, a, "13:00", "17:00", now)
-	if !errors.Is(err, ErrSalaryHours) || !strings.HasSuffix(err.Error(), "Head on 2026-12-14, 16:00–18:00") {
-		t.Errorf("salary hours: error %v, want them named", err)
-	}
-	unchanged("salary hours")
-
 	// An absence on the day.
 	if _, err := pool.Exec(ctx, `INSERT INTO absences (id, employee_id, kind, starts_on, ends_on, created_by,
 		created_at, updated_at) VALUES (gen_random_uuid(), $1, 'sick_leave', '2026-12-14', '2026-12-14', $2, now(), now())`,
@@ -212,7 +204,7 @@ func TestTimesChangeOnlyAtItsPointWithTheRight(t *testing.T) {
 	if _, err := changeTimes(t, pool, p2, a, "10:00", "12:00", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("at another point: error %v, want %v", err, access.ErrNotFound)
 	}
-	_, err = ChangeTimes(context.Background(), pool, subject(t, pool, uOther), uuid(t, p1), a.ID, "10:00", "12:00", false, now)
+	_, err = ChangeTimes(context.Background(), pool, subject(t, pool, uOther), uuid(t, p1), a.ID, "10:00", "12:00", now)
 	if !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("with no right: error %v, want %v", err, access.ErrNotFound)
 	}

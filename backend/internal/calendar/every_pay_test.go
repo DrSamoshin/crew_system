@@ -9,7 +9,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// The calendar with the shifts_every_pay feature (#512): no salary days, and every shift with its
+// The calendar (#512): no salary days, a salary having no weekly schedule, and every shift with its
 // form of pay and, where pay is seen, what it is worth.
 
 const runner = "00000000-0000-0000-0000-00000000cf03"
@@ -46,15 +46,12 @@ func everyPayShifts(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func TestWithShiftsEveryPayEveryShiftCarriesWhatItIsWorth(t *testing.T) {
+func TestEveryShiftCarriesWhatItIsWorth(t *testing.T) {
 	pool := fixture(t)
 	everyPayShifts(t, pool)
-	m, err := Get(context.Background(), pool, subject(t, pool, uPay), uuid(t, anna), 2026, time.December, true)
+	m, err := Get(context.Background(), pool, subject(t, pool, uPay), uuid(t, anna), 2026, time.December)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if len(m.SalaryDays) != 0 {
-		t.Errorf("salary days = %+v, want none", m.SalaryDays)
 	}
 	want := map[string]struct {
 		form   string
@@ -79,7 +76,7 @@ func TestWithShiftsEveryPayEveryShiftCarriesWhatItIsWorth(t *testing.T) {
 		}
 	}
 	// Without pay seen, neither the form of pay nor an amount: both are pay.
-	m, err = Get(context.Background(), pool, subject(t, pool, uStaff), uuid(t, anna), 2026, time.December, true)
+	m, err = Get(context.Background(), pool, subject(t, pool, uStaff), uuid(t, anna), 2026, time.December)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +86,7 @@ func TestWithShiftsEveryPayEveryShiftCarriesWhatItIsWorth(t *testing.T) {
 		}
 	}
 	// payroll.view at P1 alone: P1's shifts with what they are worth, P2's without.
-	m, err = Get(context.Background(), pool, subject(t, pool, uP1), uuid(t, anna), 2026, time.December, true)
+	m, err = Get(context.Background(), pool, subject(t, pool, uP1), uuid(t, anna), 2026, time.December)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,23 +94,6 @@ func TestWithShiftsEveryPayEveryShiftCarriesWhatItIsWorth(t *testing.T) {
 		atP1 := sh.PointName == "P1"
 		if atP1 != (sh.PayForm != "") {
 			t.Errorf("%s at %s: form of pay %q", sh.Date.Format(time.DateOnly), sh.PointName, sh.PayForm)
-		}
-	}
-}
-
-func TestWithoutShiftsEveryPayTheCalendarIsAsBefore(t *testing.T) {
-	pool := fixture(t)
-	m, err := Get(context.Background(), pool, subject(t, pool, uPay), uuid(t, anna), 2026, time.December, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(m.SalaryDays) == 0 {
-		t.Error("no salary days without the feature")
-	}
-	for _, sh := range m.Shifts {
-		if sh.PayForm != "" || sh.Amount == nil {
-			t.Errorf("%s: %q %v, want an hourly amount and no form of pay", sh.Date.Format(time.DateOnly), sh.PayForm,
-				sh.Amount)
 		}
 	}
 }

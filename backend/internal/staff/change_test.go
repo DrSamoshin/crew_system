@@ -308,8 +308,7 @@ func TestAChangeOfPayIsPaidOneWay(t *testing.T) {
 	grantAdmin(t, pool, "point.payroll.edit")
 	ctx := context.Background()
 	old, _, _ := rowOf(t, pool, anna, date(2026, 1, 1))
-	both := Change{From: date(2026, 12, 1), Pay: &Pay{Salary: "1000", HourlyRate: "14"},
-		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}, ScheduleGiven: true, OneWay: true}
+	both := Change{From: date(2026, 12, 1), Pay: &Pay{Salary: "1000", HourlyRate: "14"}, OneWay: true}
 	if _, err := ChangeRole(ctx, pool, subject(t, pool, uEdit), uuid(t, anna), old, both, now); !errors.Is(err, ErrPayBoth) {
 		t.Errorf("changing to both: error %v, want %v", err, ErrPayBoth)
 	}

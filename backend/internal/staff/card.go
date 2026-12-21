@@ -14,12 +14,12 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
-// RoleRow is a row of an employee's roles on the card: its period, points, schedule and, when the
-// reader may see amounts, its pay.
+// RoleRow is a row of an employee's roles on the card: its period, points and, when the reader
+// may see amounts, its pay.
 type RoleRow struct {
 	Role
+	// Salaried says the row has a salary, whose days are its shifts; known without payroll.view.
 	Salaried bool
-	Schedule []ScheduleDay
 	// Pay is nil without payroll.view in the row's scope.
 	Pay *Pay
 }
@@ -33,9 +33,10 @@ type User struct {
 // GivableRole is a role the reader may give the employee: an org role on the organisation, a
 // point role at the points listed.
 type GivableRole struct {
-	ID       pgtype.UUID
-	Name     string
-	Level    string
+	ID    pgtype.UUID
+	Name  string
+	Level string
+	// Salaried says the role's default pay has a salary; known without payroll.view.
 	Salaried bool
 	Points   []pgtype.UUID
 	// DefaultPay is nil without payroll.view where the role may be given.
@@ -154,7 +155,7 @@ func roleRows(ctx context.Context, q *db.Queries, employeeID pgtype.UUID) ([]Rol
 	out := make([]RoleRow, 0, len(rows))
 	for _, r := range rows {
 		row := RoleRow{Role: Role{ID: r.ID, RoleID: r.RoleID, Name: r.Name, Level: r.Level,
-			StartsOn: r.StartsOn.Time}, Salaried: r.Salary != "", Schedule: []ScheduleDay{},
+			StartsOn: r.StartsOn.Time}, Salaried: r.Salary != "",
 			Pay: &Pay{Salary: r.Salary, HourlyRate: r.HourlyRate, ShiftRate: r.ShiftRate}}
 		if r.EndsOn.Valid {
 			ends := r.EndsOn.Time
@@ -165,14 +166,6 @@ func roleRows(ctx context.Context, q *db.Queries, employeeID pgtype.UUID) ([]Rol
 		}
 		if row.Points == nil {
 			row.Points = []pgtype.UUID{}
-		}
-		days, err := q.EmployeeRoleScheduleDays(ctx, r.ID)
-		if err != nil {
-			return nil, fmt.Errorf("staff: read the schedule: %w", err)
-		}
-		for _, d := range days {
-			row.Schedule = append(row.Schedule, ScheduleDay{Weekday: int(d.Weekday), StartsAt: d.StartsAt,
-				EndsAt: d.EndsAt})
 		}
 		out = append(out, row)
 	}

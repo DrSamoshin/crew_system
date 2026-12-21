@@ -121,9 +121,6 @@ func run() error {
 			if flags.PayOneWay {
 				api.WithPayOneWay()
 			}
-			if flags.ShiftsEveryPay {
-				api.WithShiftsEveryPay()
-			}
 			if flags.Landing {
 				api.WithLanding()
 			}

@@ -109,11 +109,10 @@ func TestARoleIsGivenFromAPastDayAtItsPoints(t *testing.T) {
 
 func TestAPointRoleNeedsPointsOfTheOrganisationAndAnOrgRoleNone(t *testing.T) {
 	pool, ids := giveFixture(t)
-	salary := []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "18:00"}}
 	for name, a := range map[string]Assignment{
 		"no point":          {RoleID: ids["Cook"], StartsOn: past},
 		"another org's":     {RoleID: ids["Cook"], StartsOn: past, Points: []pgtype.UUID{uuid(t, "00000000-0000-0000-0000-00000000bd09")}},
-		"org role at point": {RoleID: ids["Accountant"], StartsOn: past, Points: []pgtype.UUID{uuid(t, p1)}, Schedule: salary},
+		"org role at point": {RoleID: ids["Accountant"], StartsOn: past, Points: []pgtype.UUID{uuid(t, p1)}},
 	} {
 		if _, err := give(t, pool, uEdit, eve, a); !errors.Is(err, ErrPoints) {
 			t.Errorf("%s: error %v, want %v", name, err, ErrPoints)
@@ -192,15 +191,14 @@ func TestDifferentPayNeedsPayrollEdit(t *testing.T) {
 
 func TestDifferentPayOnAnOrgRoleNeedsOrgPayrollEdit(t *testing.T) {
 	pool, ids := giveFixture(t)
-	salary := []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "18:00"}}
 	grantAdmin(t, pool, "point.payroll.edit")
 	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past,
-		Pay: &Pay{Salary: "2000"}, Schedule: salary}); !errors.Is(err, ErrPayRight) {
+		Pay: &Pay{Salary: "2000"}}); !errors.Is(err, ErrPayRight) {
 		t.Errorf("with point.payroll.edit only: error %v, want %v", err, ErrPayRight)
 	}
 	grantAdmin(t, pool, "org.payroll.edit")
 	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past,
-		Pay: &Pay{Salary: "2000"}, Schedule: salary}); err != nil {
+		Pay: &Pay{Salary: "2000"}}); err != nil {
 		t.Errorf("with org.payroll.edit: %v", err)
 	}
 }
@@ -259,33 +257,6 @@ func TestARightOnlyAPlatformRoleGivesIsRecordedSo(t *testing.T) {
 	}
 }
 
-func TestASalaryHasAScheduleAndOnlyASalary(t *testing.T) {
-	pool, ids := giveFixture(t)
-	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past}); !errors.Is(err, ErrSchedule) {
-		t.Errorf("a salary without a schedule: error %v, want %v", err, ErrSchedule)
-	}
-	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past,
-		Points:   []pgtype.UUID{uuid(t, p1)},
-		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "18:00"}}}); !errors.Is(err, ErrSchedule) {
-		t.Errorf("a schedule without a salary: error %v, want %v", err, ErrSchedule)
-	}
-	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past,
-		Schedule: []ScheduleDay{{Weekday: 8, StartsAt: "09:00", EndsAt: "18:00"}}}); !errors.Is(err, ErrSchedule) {
-		t.Errorf("a weekday 8: error %v, want %v", err, ErrSchedule)
-	}
-	r, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Accountant"], StartsOn: past,
-		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "18:00"},
-			{Weekday: 5, StartsAt: "22:00", EndsAt: "06:00"}}})
-	if err != nil {
-		t.Fatalf("a salary with its schedule: %v", err)
-	}
-	var days int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM employee_role_schedules
-		WHERE employee_role_id = $1`, r.ID).Scan(&days); err != nil || days != 2 {
-		t.Errorf("schedule days %d, %v; want 2", days, err)
-	}
-}
-
 func TestTheSameRoleTwiceInOverlappingPeriodsIsRefused(t *testing.T) {
 	pool, _ := giveFixture(t)
 	// Anna holds Barista from 2026-01-01 with no end.
@@ -306,7 +277,7 @@ func TestAnEmployeesRoleIsPaidOneWay(t *testing.T) {
 	at := []pgtype.UUID{uuid(t, p1)}
 	both := &Pay{Salary: "1000", HourlyRate: "15"}
 	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: at, Pay: both,
-		Schedule: []ScheduleDay{{Weekday: 1, StartsAt: "09:00", EndsAt: "17:00"}}, OneWay: true}); !errors.Is(err, ErrPayBoth) {
+		OneWay: true}); !errors.Is(err, ErrPayBoth) {
 		t.Errorf("giving with both: error %v, want %v", err, ErrPayBoth)
 	}
 	if _, err := give(t, pool, uEdit, eve, Assignment{RoleID: ids["Cook"], StartsOn: past, Points: at,

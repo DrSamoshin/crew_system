@@ -52,7 +52,7 @@ func TestAWeekShowsTheAbsencesOfItsRows(t *testing.T) {
 	pool := fixture(t)
 	grantLead(t, pool, "point.shifts.view")
 	away(t, pool, anna, 10, 15)
-	away(t, pool, boris, 14, 14) // no hourly rate: not a row
+	away(t, pool, other, 14, 14) // no role: not a row
 	away(t, pool, vera, 21, 22)  // after the week
 	w, err := week(t, pool, uManager, day(14))
 	if err != nil {

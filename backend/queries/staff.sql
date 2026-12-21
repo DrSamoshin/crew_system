@@ -59,12 +59,6 @@ INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
 VALUES (gen_random_uuid(), @employee_role_id, @point_id, @now)
 RETURNING id;
 
--- name: InsertEmployeeRoleSchedule :one
--- A weekday of a salary's schedule; times are HH:MM.
-INSERT INTO employee_role_schedules (id, employee_role_id, weekday, starts_at, ends_at, created_at)
-VALUES (gen_random_uuid(), @employee_role_id, @weekday, (@starts_at::text)::time, (@ends_at::text)::time, @now)
-RETURNING id;
-
 -- name: EmployeeRolesForUpdate :many
 -- The roles an employee of the organisation was ever given, or one of them, locked until the
 -- transaction ends, with the role's name, level and whether it is Owner. Pay is text, empty for none.
@@ -82,11 +76,6 @@ FOR UPDATE OF er;
 
 -- name: EmployeeRolePointIDs :many
 SELECT point_id FROM employee_role_points WHERE employee_role_id = $1 ORDER BY point_id;
-
--- name: EmployeeRoleScheduleDays :many
--- A salary's schedule, times as HH:MM.
-SELECT weekday, to_char(starts_at, 'HH24:MI')::text AS starts_at, to_char(ends_at, 'HH24:MI')::text AS ends_at
-FROM employee_role_schedules WHERE employee_role_id = $1 ORDER BY weekday;
 
 -- name: SetEmployeeRoleEnd :exec
 UPDATE employee_roles SET ends_on = @ends_on, updated_at = @now WHERE id = @id;

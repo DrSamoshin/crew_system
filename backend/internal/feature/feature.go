@@ -141,8 +141,8 @@ const DeleteEmployee = true
 // of pay at most. A rate per shift pays the full rate for each assignment that is not missed,
 // charged to the shift's point; a salary is reduced only by absences, by calendar days, and charged
 // to the points of its shifts. The weekly schedule of a salary and the rule that a shift may not
-// overlap salary hours go. Story #504. Declared false 2026-12-20 (#505).
-const ShiftsEveryPay = false
+// overlap salary hours go. Story #504. Declared false 2026-12-20 (#505); released 2026-12-21 (#518).
+const ShiftsEveryPay = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

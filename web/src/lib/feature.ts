@@ -132,5 +132,5 @@ export const DELETE_EMPLOYEE = true;
 // point; a salary is reduced only by absences, by calendar days, and charged to the points of its
 // shifts. The weekly schedule of a salary and the rule that a shift may not overlap salary hours
 // go. Story #504.
-// Declared false 2026-12-20 (#505).
-export const SHIFTS_EVERY_PAY = false;
+// Declared false 2026-12-20 (#505); released 2026-12-21 (#518).
+export const SHIFTS_EVERY_PAY = true;

@@ -1874,15 +1874,12 @@ function WeekGrid({
                           onOpen={openShift(a)}
                         />
                       ))}
-                      {/* An empty cell offers Assign; a filled one on hover or focus. */}
+                      {/* Assign shows only while the pointer is over the cell or its button has
+                          keyboard focus, empty cell or not, so a week stays readable; hidden, it
+                          stays in the tab order. A cell with only an event is empty. See
+                          docs/web/schedule.md#actions. */}
                       {edit && absence === undefined && (
-                        <div
-                          className={
-                            assignments.length > 0
-                              ? "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-                              : undefined
-                          }
-                        >
+                        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                           <AssignButton
                             label={fill(t.schedule.assignLabel, {
                               name: e.name,

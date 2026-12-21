@@ -203,11 +203,18 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "me/payroll",
-                  element: <DesignMyPay />,
+                  element: (
+                    <DesignMyPay shiftsEveryPay={flags.shiftsEveryPay} />
+                  ),
                 },
                 {
                   path: "staff/:employeeId/payroll",
-                  element: <DesignEmployeePay parts={flags.payrollParts} />,
+                  element: (
+                    <DesignEmployeePay
+                      parts={flags.payrollParts}
+                      shiftsEveryPay={flags.shiftsEveryPay}
+                    />
+                  ),
                 },
               ]
             : []),

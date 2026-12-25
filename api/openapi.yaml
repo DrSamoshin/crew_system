@@ -1609,11 +1609,9 @@ paths:
         everybody holding, on any day of the week, a role valid at the point —
         a point role listing it, or an organisation role — whatever its pay.
         Each assignment with its time, role, status, marks and minutes worked.
-        Each assignment's cost and form of pay, each role's pay and the day's
-        total only with payroll.view at the point (org.payroll.view or
-        point.payroll.view there), a salary or no pay giving no cost and
-        adding nothing to the day's total; each row carries the role to
-        suggest for each day.
+        Each role's pay only with payroll.view at the point (org.payroll.view
+        or point.payroll.view there); each row carries the role to suggest for
+        each day.
       security:
         - bearer: []
       parameters:
@@ -4640,8 +4638,6 @@ components:
           $ref: "#/components/schemas/DayHours"
         shift:
           $ref: "#/components/schemas/WeekShift"
-        total:
-          $ref: "#/components/schemas/Money"
     WeekShift:
       type: object
       description: The day's shift, from its earliest start to its latest end; absent while there is none
@@ -4765,19 +4761,6 @@ components:
         minutes:
           type: integer
           description: Time worked, from the actual or planned times; zero when missed
-        cost:
-          allOf:
-            - $ref: "#/components/schemas/Money"
-          description: >-
-            What the assignment is worth, only with payroll.view: hours times
-            the hourly rate, or the rate per shift unless missed; absent for a
-            salary or no pay
-        pay_form:
-          type: string
-          enum: [hourly_rate, shift_rate, salary, none]
-          description: >-
-            With payroll.view, the form of pay of the employee's role row in
-            force on the date
     ShiftRecord:
       type: object
       properties:

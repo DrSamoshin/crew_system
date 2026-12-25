@@ -26,13 +26,12 @@ type WeekShift struct {
 	EndsAt   time.Time
 }
 
-// WeekDay is a day of the week: the point's hours in force (nil when they mark it closed), the
-// shift once one exists, and the day's total when amounts are shown.
+// WeekDay is a day of the week: the point's hours in force (nil when they mark it closed) and the
+// shift once one exists.
 type WeekDay struct {
 	Date  time.Time
 	Hours *points.Day
 	Shift *WeekShift
-	Total *decimal.Decimal
 }
 
 // WeekRole is a role an employee may work under at the point, with the employee's hourly rate of it
@@ -68,7 +67,7 @@ type WeekEmployee struct {
 	Suggested []WeekSuggestion
 }
 
-// The forms of pay an assignment is worth by.
+// The forms of pay an assignment is worth by (see Worth).
 const (
 	PayHourlyRate = "hourly_rate"
 	PayShiftRate  = "shift_rate"
@@ -76,16 +75,12 @@ const (
 	PayNone       = "none"
 )
 
-// WeekAssignment is an assignment in the grid, with what happened and, when amounts are shown,
-// its cost.
+// WeekAssignment is an assignment in the grid, with what happened. The schedule shows no cost of
+// shifts — see docs/web/schedule.md#actions.
 type WeekAssignment struct {
 	Recorded
 	Date     time.Time
 	RoleName string
-	Cost     *decimal.Decimal
-	// PayForm is the form of pay of the role row in force on the date, when amounts are shown: an
-	// hourly rate or a rate per shift give a cost, a salary or no pay none. Empty otherwise.
-	PayForm string
 }
 
 // WeekAbsence is an absence of an employee in the grid that meets the week: its days, the first and
@@ -138,16 +133,15 @@ func Cost(worked time.Duration, rate string) (decimal.Decimal, error) {
 // employees who can work at the point — everybody holding a role valid at the point or an
 // organisation role on a day of the week, whatever its pay — every assignment with what happened,
 // and the days of those employees' absences that meet the week, which fill their cells. It needs
-// point.shifts.view at the point; costs and the day's totals only with payroll.view there.
+// point.shifts.view at the point. The week carries no cost of shifts and no day's total.
 //
 // With details (the schedule_details feature) the week also carries each row employee's events
 // that meet it on the point's clock, and each absence's kind for a reader with org.absences.view.
 //
-// With payroll.view each role carries its pay in force and its hourly rate, and each assignment its
-// form of pay and what it is worth — hours times the hourly rate, the rate per shift unless missed,
-// nothing for a salary or no pay, which add nothing to the day's total. Each row also carries, for each day, the role to suggest: that of the
-// employee's assignment at the point with the latest planned start on an earlier date whose role is
-// valid that day and reaches the point; none without one.
+// With payroll.view each role carries its pay in force and its hourly rate. Each row also carries,
+// for each day, the role to suggest: that of the employee's assignment at the point with the latest
+// planned start on an earlier date whose role is valid that day and reaches the point; none without
+// one.
 // See docs/web/schedule.md#a-week-as-a-grid and
 // docs/operations/staff/timesheet.md#an-assignment-names-a-role.
 func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, monday time.Time,
@@ -187,10 +181,6 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 		d := monday.AddDate(0, 0, i)
 		week.Days[i].Date = d
 		index[d.Format(time.DateOnly)] = i
-		if amounts {
-			zero := decimal.Zero
-			week.Days[i].Total = &zero
-		}
 		row, ok := points.InForce(hours, d)
 		if !ok {
 			continue
@@ -266,16 +256,6 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 			Record: Record{Missed: r.Status == StatusMissed, ActualFrom: timeOrNil(r.ActualFrom),
 				ActualTo: timeOrNil(r.ActualTo), Late: r.Late, LeftEarly: r.LeftEarly}},
 			Date: r.Date.Time, RoleName: r.RoleName}
-		if amounts {
-			if a.Cost, a.PayForm, err = worth(a, r); err != nil {
-				return Week{}, err
-			}
-			if a.Cost != nil {
-				day := &week.Days[index[r.Date.Time.Format(time.DateOnly)]]
-				total := day.Total.Add(*a.Cost)
-				day.Total = &total
-			}
-		}
 		week.Assignments = append(week.Assignments, a)
 	}
 	if err := suggest(ctx, q, &week, pointID, monday, first, periods); err != nil {
@@ -325,11 +305,6 @@ func everyRole(ctx context.Context, q *db.Queries, week *Week, orgID, pointID pg
 		periods[k] = append(periods[k], r)
 	}
 	return periods, nil
-}
-
-// worth is what a week's assignment is worth; see Worth.
-func worth(a WeekAssignment, r db.WeekAssignmentsRow) (*decimal.Decimal, string, error) {
-	return Worth(a.Recorded, r.HourlyRate, r.ShiftRate, r.Salary)
 }
 
 // Worth is what an assignment is worth by the pay of its role row in force on its date, each amount

@@ -66,53 +66,45 @@ func TestAWeekShowsHoursShiftsRowsAndAssignments(t *testing.T) {
 	if sh := w.Days[0].Shift; sh == nil || !sh.StartsAt.Equal(*vilnius(14, 8, 0)) || !sh.EndsAt.Equal(*vilnius(14, 12, 0)) {
 		t.Errorf("Monday's shift = %+v", w.Days[0].Shift)
 	}
-	// No amounts without payroll.view.
-	if w.Assignments[0].Cost != nil || w.Days[0].Total != nil {
-		t.Errorf("amounts shown without payroll.view")
+	// No pay without payroll.view.
+	for _, e := range w.Employees {
+		for _, r := range e.Roles {
+			if r.Pay != nil || r.HourlyRate != nil {
+				t.Errorf("%s's %s carries pay without payroll.view", e.Name, r.Name)
+			}
+		}
 	}
 }
 
-func TestCostsAndTotalsNeedPayrollViewAtThePoint(t *testing.T) {
+func TestTheRolesPayNeedsPayrollViewAtThePoint(t *testing.T) {
 	pool := fixture(t)
 	grantLead(t, pool, "point.shifts.view", "point.payroll.view")
-	a, err := assign(t, pool, p1, day(11), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := assign(t, pool, p1, day(11), Request{EmployeeID: uuid(t, vera), From: "08:00", To: "09:30"}); err != nil {
+	if _, err := assign(t, pool, p1, day(11), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00"}); err != nil {
 		t.Fatal(err)
 	}
 	w, err := week(t, pool, uManager, day(7))
 	if err != nil {
 		t.Fatalf("week: %v", err)
 	}
-	money := decimal.RequireFromString
-	// Both start at 08:00, so they are found by employee.
-	of := func(w Week, employee string) WeekAssignment {
-		t.Helper()
-		for _, a := range w.Assignments {
-			if a.EmployeeID == uuid(t, employee) {
-				return a
-			}
+	// Anna's Barista at 12.50 an hour and Vera's at 10.00, through point.payroll.view.
+	if r := rateOf(t, w, anna); r == nil || !r.Equal(decimal.RequireFromString("12.50")) {
+		t.Errorf("Anna's rate = %v, want 12.50", r)
+	}
+	if r := rateOf(t, w, vera); r == nil || !r.Equal(decimal.RequireFromString("10")) {
+		t.Errorf("Vera's rate = %v, want 10.00", r)
+	}
+}
+
+// rateOf is the hourly rate of the employee's first role in the week.
+func rateOf(t *testing.T, w Week, employee string) *decimal.Decimal {
+	t.Helper()
+	for _, e := range w.Employees {
+		if e.ID == uuid(t, employee) && len(e.Roles) > 0 {
+			return e.Roles[0].HourlyRate
 		}
-		t.Fatalf("no assignment of %s", employee)
-		return WeekAssignment{}
 	}
-	// 4 h × 12.50 = 50.00 and 1.5 h × 10.00 = 15.00 on Friday.
-	if c := of(w, anna).Cost; c == nil || !c.Equal(money("50")) || !of(w, vera).Cost.Equal(money("15")) ||
-		!w.Days[4].Total.Equal(money("65")) || !w.Days[0].Total.IsZero() {
-		t.Errorf("costs %v %v, Friday %v", of(w, anna).Cost, of(w, vera).Cost, w.Days[4].Total)
-	}
-	// A missed assignment costs nothing.
-	if _, err := record(t, pool, a.ID, Record{Missed: true}); err != nil {
-		t.Fatal(err)
-	}
-	if w, err = week(t, pool, uManager, day(7)); err != nil {
-		t.Fatal(err)
-	}
-	if missed := of(w, anna); missed.Worked() != 0 || !missed.Cost.IsZero() || !w.Days[4].Total.Equal(money("15")) {
-		t.Errorf("missed: %v, Friday %v", missed.Cost, w.Days[4].Total)
-	}
+	t.Fatalf("no row of %s", employee)
+	return nil
 }
 
 func TestAWeekStartsOnMondayAndNeedsShiftsView(t *testing.T) {
@@ -126,7 +118,7 @@ func TestAWeekStartsOnMondayAndNeedsShiftsView(t *testing.T) {
 	}
 }
 
-func TestMarksAreShownAndOrgPayrollViewShowsAmounts(t *testing.T) {
+func TestMarksAreShownAndOrgPayrollViewShowsPay(t *testing.T) {
 	pool := fixture(t)
 	grantLead(t, pool, "point.shifts.view")
 	a, err := assign(t, pool, p1, day(11), Request{EmployeeID: uuid(t, anna), From: "08:00", To: "12:00"})
@@ -154,8 +146,8 @@ func TestMarksAreShownAndOrgPayrollViewShowsAmounts(t *testing.T) {
 	if !got.Late || !got.LeftEarly || got.ActualFrom == nil || got.Worked() != 2*time.Hour {
 		t.Errorf("marks = %+v", got)
 	}
-	// 2 h × 12.50 = 25.00, shown through the organisation's payroll.view.
-	if got.Cost == nil || !got.Cost.Equal(decimal.RequireFromString("25")) {
-		t.Errorf("cost = %v", got.Cost)
+	// Anna's rate, shown through the organisation's payroll.view.
+	if r := rateOf(t, w, anna); r == nil || !r.Equal(decimal.RequireFromString("12.50")) {
+		t.Errorf("Anna's rate = %v, want 12.50", r)
 	}
 }

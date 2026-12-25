@@ -235,7 +235,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		out.Events = &events
 	}
 	for _, d := range week.Days {
-		day := api.WeekDay{Date: openapi_types.Date{Time: d.Date}, Total: money(d.Total)}
+		day := api.WeekDay{Date: openapi_types.Date{Time: d.Date}}
 		if d.Hours != nil {
 			day.Hours = &api.DayHours{Open: d.Hours.Open, Close: d.Hours.Close}
 		}
@@ -269,11 +269,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 			Date: openapi_types.Date{Time: a.Date}, EmployeeId: a.EmployeeID.Bytes, RoleId: a.RoleID.Bytes,
 			RoleName: a.RoleName, PlannedFrom: a.PlannedFrom, PlannedTo: a.PlannedTo, ActualFrom: a.ActualFrom,
 			ActualTo: a.ActualTo, Status: api.WeekAssignmentStatus(a.Status), Late: a.Late, LeftEarly: a.LeftEarly,
-			Minutes: int(a.Worked() / time.Minute), Cost: money(a.Cost)}
-		if a.PayForm != "" {
-			form := api.WeekAssignmentPayForm(a.PayForm)
-			x.PayForm = &form
-		}
+			Minutes: int(a.Worked() / time.Minute)}
 		out.Assignments = append(out.Assignments, x)
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -48,6 +48,9 @@ var (
 	ErrPointClosed = errors.New("costs: the point is closed on that day")
 )
 
+// periods are how often a recurring cost repeats, in months, as the database keeps them.
+var periods = map[int]int16{1: 1, 3: 3, 6: 6, 12: 12}
+
 var amountFormat = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
 
 // Cost is a cost as entered. PointID is not valid for a shared cost; PeriodMonths is 0 and EndsOn
@@ -256,9 +259,7 @@ func check(d *Draft) (decimal.Decimal, error) {
 			return decimal.Zero, ErrKind
 		}
 	case Recurring:
-		switch d.PeriodMonths {
-		case 1, 3, 6, 12:
-		default:
+		if _, ok := periods[d.PeriodMonths]; !ok {
 			return decimal.Zero, ErrPeriod
 		}
 		if d.EndsOn != nil && d.EndsOn.Before(d.StartsOn) {
@@ -343,7 +344,8 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 		if err := numeric.Scan(amount.StringFixed(2)); err != nil {
 			return fmt.Errorf("costs: the amount: %w", err)
 		}
-		period := pgtype.Int2{Int16: int16(d.PeriodMonths), Valid: d.PeriodMonths != 0}
+		months, ok := periods[d.PeriodMonths]
+		period := pgtype.Int2{Int16: months, Valid: ok}
 		id, err := q.InsertCost(ctx, db.InsertCostParams{OrgID: s.OrgID, PointID: d.PointID,
 			CategoryID: d.CategoryID, Name: d.Name, Kind: d.Kind, PeriodMonths: period, Amount: numeric,
 			StartsOn: pgtype.Date{Time: d.StartsOn, Valid: true}, EndsOn: dateValue(d.EndsOn), Now: ts(now)})

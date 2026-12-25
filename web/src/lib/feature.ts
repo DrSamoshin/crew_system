@@ -151,5 +151,5 @@ export const SCHEDULE_PINNED_DAYS = true;
 // schedule_all_points: the menu's Schedule opens the week of every point where the person holds
 // shifts in one list of employees, replacing the screen with a card for each point; each shift
 // names its point and stays on its point's clock, and assigning chooses the point first. Story #557.
-// Declared false 2026-12-25 (#558).
-export const SCHEDULE_ALL_POINTS = false;
+// Declared false 2026-12-25 (#558); released 2026-12-25 (#563).
+export const SCHEDULE_ALL_POINTS = true;

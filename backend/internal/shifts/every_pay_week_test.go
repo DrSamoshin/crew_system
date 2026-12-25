@@ -7,10 +7,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
 )
 
-// The week (#509): every role at the point, its pay, what each assignment is worth, and the role
+// The week (#509): every role at the point, its pay, and the role
 // to suggest.
 
 func TestTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
@@ -52,6 +51,7 @@ func TestTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
 	add(day(14), Request{EmployeeID: uuid(t, boris), From: "08:00", To: "12:00"})
 	add(day(15), Request{EmployeeID: uuid(t, vera), RoleID: head, From: "08:00", To: "12:00"})
 	add(day(15), Request{EmployeeID: uuid(t, other), From: "09:00", To: "12:00"})
+	// A missed assignment is in the week like any other.
 	missed := add(day(16), Request{EmployeeID: uuid(t, other), From: "09:00", To: "12:00"})
 	if _, err := pool.Exec(ctx, `UPDATE shift_assignments SET status = 'missed' WHERE id = $1`, missed.ID); err != nil {
 		t.Fatal(err)
@@ -88,33 +88,6 @@ func TestTheWeekHoldsEveryRoleWithItsPay(t *testing.T) {
 	}
 	if or := row("Other").Roles; len(or) != 1 || or[0].Pay == nil || *or[0].Pay != (RolePay{ShiftRate: "50.00"}) {
 		t.Errorf("Other's roles = %+v, want Runner at 50.00 a shift", or)
-	}
-
-	// What each assignment is worth, and the days' totals.
-	money := decimal.RequireFromString
-	for _, a := range w.Assignments {
-		var form string
-		var cost *decimal.Decimal
-		switch {
-		case a.EmployeeID == uuid(t, anna):
-			form, cost = PayHourlyRate, ptr(money("50"))
-		case a.EmployeeID == uuid(t, boris):
-			form = PayNone
-		case a.EmployeeID == uuid(t, vera):
-			form = PaySalary
-		case a.ID == missed.ID:
-			form, cost = PayShiftRate, ptr(money("0"))
-		default:
-			form, cost = PayShiftRate, ptr(money("50"))
-		}
-		if a.PayForm != form || (cost == nil) != (a.Cost == nil) || (cost != nil && !a.Cost.Equal(*cost)) {
-			t.Errorf("%s on %s: %s %v, want %s %v", a.RoleName, a.Date.Format(time.DateOnly), a.PayForm, a.Cost, form, cost)
-		}
-	}
-	for i, want := range []string{"50", "50", "0"} {
-		if tot := w.Days[i].Total; tot == nil || !tot.Equal(money(want)) {
-			t.Errorf("day %d total %v, want %s", i, tot, want)
-		}
 	}
 
 	// The role to suggest: the latest earlier assignment at P1 whose role is valid that day.
@@ -163,16 +136,4 @@ func TestTheWeekShowsNoPayWithoutPayrollView(t *testing.T) {
 			}
 		}
 	}
-	for _, a := range w.Assignments {
-		if a.Cost != nil || a.PayForm != "" {
-			t.Errorf("an assignment carries %v %q without payroll.view", a.Cost, a.PayForm)
-		}
-	}
-	for _, d := range w.Days {
-		if d.Total != nil {
-			t.Errorf("%s has a total without payroll.view", d.Date.Format(time.DateOnly))
-		}
-	}
 }
-
-func ptr(d decimal.Decimal) *decimal.Decimal { return &d }

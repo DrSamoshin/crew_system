@@ -32,8 +32,12 @@ func TestAcceptRegistrationInvitationCreatesTheOrganisation(t *testing.T) {
 		AND name = 'Owner' AND level = 'org'`, orgID).Scan(&roleID); err != nil {
 		t.Fatalf("Owner role: %v", err)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM role_rights WHERE role_id = $1`, roleID); n != len(access.OwnerRights()) || n != 20 {
-		t.Errorf("Owner rights = %d, want every org.* and point.* right (20)", n)
+	if n := count(t, pool, `SELECT count(*) FROM role_rights WHERE role_id = $1`, roleID); n != len(access.OwnerRights()) || n != 24 {
+		t.Errorf("Owner rights = %d, want every org.* and point.* right (24)", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM role_rights WHERE role_id = $1 AND "right" IN
+		('org.costs.view', 'org.costs.edit', 'point.costs.view', 'point.costs.edit')`, roleID); n != 4 {
+		t.Errorf("Owner costs rights = %d, want 4", n)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM employees e JOIN employee_roles er ON er.employee_id = e.id
 		WHERE e.org_id = $1 AND e.user_id = $2 AND e.created_by IS NULL AND er.role_id = $3
@@ -79,7 +83,7 @@ func TestAcceptRegistrationInvitationCreatesTheOrganisation(t *testing.T) {
 	for k := range p.After {
 		tables[strings.SplitN(k, "/", 2)[0]]++
 	}
-	want := map[string]int{"organisations": 1, "roles": 1, "role_rights": 20, "employees": 1,
+	want := map[string]int{"organisations": 1, "roles": 1, "role_rights": 24, "employees": 1,
 		"employee_roles": 1, "vacation_norms": 1, "registration_invitations": 1}
 	for table, n := range want {
 		if tables[table] != n {

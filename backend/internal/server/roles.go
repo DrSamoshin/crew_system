@@ -29,6 +29,14 @@ func (s *Server) WithPayOneWay() *Server {
 	return s
 }
 
+// WithCosts turns on the costs feature in the roles endpoints: the rights catalogue offers its
+// rights and a role can be given them. It is given only while the costs flag is on.
+// See docs/operations/economics/costs.md#rights.
+func (s *Server) WithCosts() *Server {
+	s.costs = true
+	return s
+}
+
 // rolesSubject returns the subject for the roles endpoints: 404 while the feature is off.
 func (s *Server) rolesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.roles {
@@ -110,6 +118,7 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	d := draft(api.RoleChange{Name: body.Name, Rights: body.Rights, DefaultSalary: body.DefaultSalary,
 		DefaultHourlyRate: body.DefaultHourlyRate, DefaultShiftRate: body.DefaultShiftRate})
 	d.OneWay = s.payOneWay
+	d.Costs = s.costs
 	created, err := roles.Create(r.Context(), s.orgs.Pool, subject, string(body.Level), d, s.orgs.Now())
 	if err != nil {
 		roleFailed(w, r, err)
@@ -131,6 +140,7 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	d := draft(body)
 	d.OneWay = s.payOneWay
+	d.Costs = s.costs
 	updated, err := roles.Update(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -176,6 +186,9 @@ func (s *Server) ListRightsCatalogue(w http.ResponseWriter, r *http.Request, org
 		level, ok := levelNames[f.Level]
 		if !ok {
 			continue // platform rights are not given by an organisation's roles
+		}
+		if f.Name == access.FeatureCosts && !s.costs {
+			continue // not offered while the costs flag is off
 		}
 		rights := make([]string, 0, len(f.Rights))
 		for _, right := range f.Rights {

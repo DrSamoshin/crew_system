@@ -23,12 +23,14 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		"org.absences.edit", "org.absences.view", "org.events.edit", "org.events.view",
+		"org.absences.edit", "org.absences.view", "org.costs.edit", "org.costs.view",
+		"org.events.edit", "org.events.view",
 		"org.payroll.edit", "org.payroll.view", "org.points.edit", "org.points.view",
 		"org.roles.edit", "org.roles.view", "org.settings.edit", "org.settings.view",
 		"org.staff.edit", "org.staff.view",
 		"platform.admins.edit", "platform.admins.view", "platform.audit.view",
 		"platform.orgs.edit", "platform.orgs.view",
+		"point.costs.edit", "point.costs.view",
 		"point.payroll.edit", "point.payroll.view", "point.shifts.edit", "point.shifts.view",
 		"point.staff.edit", "point.staff.view",
 	}
@@ -40,6 +42,30 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 	}
 	if l, _ := LevelOf(PointShiftsEdit); l != Point {
 		t.Errorf("level of %s = %v, want Point", PointShiftsEdit, l)
+	}
+}
+
+func TestCostsRightsAtTheirLevels(t *testing.T) {
+	for r, want := range map[Right]Level{OrgCostsView: Org, OrgCostsEdit: Org, PointCostsView: Point,
+		PointCostsEdit: Point} {
+		if l, ok := LevelOf(r); !ok || l != want {
+			t.Errorf("level of %s = %v %v, want %v", r, l, ok, want)
+		}
+		if FeatureOf(r) != FeatureCosts {
+			t.Errorf("feature of %s = %q, want %q", r, FeatureOf(r), FeatureCosts)
+		}
+		if !slices.Contains(OwnerRights(), r) {
+			t.Errorf("Owner does not hold %s", r)
+		}
+	}
+	if s := (rightSet{PointCostsEdit: true}); !s.has(PointCostsView) {
+		t.Error("point.costs.edit does not grant point.costs.view")
+	}
+	if s := (rightSet{OrgCostsView: true}); s.has(OrgCostsEdit) {
+		t.Error("org.costs.view grants org.costs.edit")
+	}
+	if FeatureOf("costs") != "" {
+		t.Error("a string that is not a right has a feature")
 	}
 }
 

@@ -91,6 +91,10 @@ type Draft struct {
 	// OneWay refuses a salary and an hourly rate together: the pay_one_way feature, given only
 	// while its flag is on. See docs/operations/access/memberships.md#roles.
 	OneWay bool
+	// Costs offers the rights of the costs feature: given only while the costs flag is on. With it
+	// off a role is not given a costs right it does not already hold.
+	// See docs/operations/economics/costs.md#rights.
+	Costs bool
 }
 
 var amount = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
@@ -190,6 +194,21 @@ func check(d *Draft, level string) ([]access.Right, error) {
 	return slices.Compact(rights), nil
 }
 
+// offered refuses a costs right while the costs flag is off, unless the role already holds it: with
+// the flag off a role is not given a costs right, while a role that holds one (Owner of an
+// organisation registered with the catalogue's rights) keeps it unchanged.
+func offered(d *Draft, rights []access.Right, stored map[access.Right]pgtype.UUID) error {
+	if d.Costs {
+		return nil
+	}
+	for _, r := range rights {
+		if _, ok := stored[r]; !ok && access.FeatureOf(r) == access.FeatureCosts {
+			return ErrRight
+		}
+	}
+	return nil
+}
+
 // forms counts the forms of pay given.
 func forms(amounts ...string) int {
 	n := 0
@@ -256,6 +275,9 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, level s
 	}
 	rights, err := check(&d, level)
 	if err != nil {
+		return Role{}, err
+	}
+	if err := offered(&d, rights, nil); err != nil {
 		return Role{}, err
 	}
 	if err := held(s, rights); err != nil {
@@ -347,6 +369,9 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, roleID 
 		current := map[access.Right]pgtype.UUID{}
 		for _, r := range rows {
 			current[access.Right(r.Right)] = r.ID
+		}
+		if err := offered(&d, rights, current); err != nil {
+			return err
 		}
 		if role.IsOwner {
 			// Owner's rights are fixed: nothing is assembled, so only the rights it holds now, unchanged,

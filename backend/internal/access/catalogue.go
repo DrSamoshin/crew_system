@@ -52,13 +52,22 @@ const (
 	OrgEventsEdit    Right = "org.events.edit"
 	OrgPayrollView   Right = "org.payroll.view"
 	OrgPayrollEdit   Right = "org.payroll.edit"
+	OrgCostsView     Right = "org.costs.view"
+	OrgCostsEdit     Right = "org.costs.edit"
 	PointStaffView   Right = "point.staff.view"
 	PointStaffEdit   Right = "point.staff.edit"
 	PointShiftsView  Right = "point.shifts.view"
 	PointShiftsEdit  Right = "point.shifts.edit"
 	PointPayrollView Right = "point.payroll.view"
 	PointPayrollEdit Right = "point.payroll.edit"
+	PointCostsView   Right = "point.costs.view"
+	PointCostsEdit   Right = "point.costs.edit"
 )
+
+// FeatureCosts is the costs feature of the catalogue: costs, equipment and what a month cost, in
+// the scope. Its rights are offered only while the costs flag is on.
+// See docs/operations/access/rights-and-roles.md#features-of-the-first-release.
+const FeatureCosts = "costs"
 
 // catalogue is every right and the level it acts on.
 var catalogue = map[Right]Level{
@@ -81,12 +90,16 @@ var catalogue = map[Right]Level{
 	OrgEventsEdit:      Org,
 	OrgPayrollView:     Org,
 	OrgPayrollEdit:     Org,
+	OrgCostsView:       Org,
+	OrgCostsEdit:       Org,
 	PointStaffView:     Point,
 	PointStaffEdit:     Point,
 	PointShiftsView:    Point,
 	PointShiftsEdit:    Point,
 	PointPayrollView:   Point,
 	PointPayrollEdit:   Point,
+	PointCostsView:     Point,
+	PointCostsEdit:     Point,
 }
 
 // Catalogue returns every right of the catalogue.
@@ -102,6 +115,16 @@ func Catalogue() []Right {
 func LevelOf(r Right) (Level, bool) {
 	l, ok := catalogue[r]
 	return l, ok
+}
+
+// FeatureOf returns the feature a right belongs to: the middle part of
+// `<level>.<feature>.<view|edit>`.
+func FeatureOf(r Right) string {
+	parts := strings.Split(string(r), ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	return parts[1]
 }
 
 // implied returns the rights that also grant r: `edit` includes `view`, the only dependency
@@ -161,9 +184,7 @@ func Features() []Feature {
 	}
 	groups := map[key][]Right{}
 	for r, level := range catalogue {
-		// Every right of the catalogue is `<level>.<feature>.<view|edit>`.
-		parts := strings.Split(string(r), ".")
-		k := key{level, parts[1]}
+		k := key{level, FeatureOf(r)}
 		groups[k] = append(groups[k], r)
 	}
 	out := make([]Feature, 0, len(groups))

@@ -34,7 +34,8 @@ After its useful life an item stays on the list and costs nothing more but its m
 
 From the date of the move the new point carries the write-off for the months left and the costs that
 name the item. Past months stay with the point they were charged to. A month divided by a move is
-divided by calendar days.
+divided by calendar days; a cent left by the division goes as in
+[rounding](../staff/pay.md#rounding), and a tie between a point and the shared place to the point.
 
 ## Out of use
 

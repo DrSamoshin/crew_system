@@ -45,7 +45,8 @@ Flat, unique on `(org_id, LOWER(name))`. A report line reading "costs 2400" answ
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
 - `CHECK (kind = 'recurring' OR (ends_on IS NULL AND period_months IS NULL))`
-- `CHECK (kind = 'one_off' OR period_months IN (1, 3, 6, 12))`
+- `CHECK (kind = 'one_off' OR (period_months IS NOT NULL AND period_months IN (1, 3, 6, 12)))` — a
+  recurring cost always has a period, and `NULL IN (...)` alone would let it through
 - `CHECK (ends_on IS NULL OR ends_on >= starts_on)`
 - `CHECK (point_id IS NULL OR equipment_id IS NULL)`
 - **A change of a `recurring` amount from a date is a new row**, the old one closed the day before.

@@ -67,3 +67,34 @@ INSERT INTO costs (id, org_id, point_id, category_id, name, kind, period_months,
 VALUES (gen_random_uuid(), @org_id, sqlc.narg(point_id), @category_id, @name, @kind,
         sqlc.narg(period_months), @amount::numeric, @starts_on, sqlc.narg(ends_on), @now, @now)
 RETURNING id;
+
+-- name: LockCost :one
+-- The cost of the organisation, locked until the transaction ends, with its category's name and
+-- whether the category is offered.
+SELECT c.id, c.point_id, c.category_id, cc.name AS category_name, cc.is_active AS category_active,
+       c.name, c.kind, c.period_months, c.amount::text AS amount, c.starts_on, c.ends_on
+FROM costs c
+JOIN cost_categories cc ON cc.id = c.category_id
+WHERE c.org_id = @org_id AND c.id = @id
+FOR UPDATE OF c;
+
+-- name: GetCost :one
+-- The cost of the organisation, with its category's name.
+SELECT c.id, c.point_id, c.category_id, cc.name AS category_name, cc.is_active AS category_active,
+       c.name, c.kind, c.period_months, c.amount::text AS amount, c.starts_on, c.ends_on
+FROM costs c
+JOIN cost_categories cc ON cc.id = c.category_id
+WHERE c.org_id = @org_id AND c.id = @id;
+
+-- name: EndCost :exec
+UPDATE costs SET ends_on = sqlc.narg(ends_on), updated_at = @now WHERE id = @id;
+
+-- name: CorrectCost :exec
+UPDATE costs
+SET point_id = sqlc.narg(point_id), category_id = @category_id, name = @name, kind = @kind,
+    period_months = sqlc.narg(period_months), amount = @amount::numeric, starts_on = @starts_on,
+    ends_on = sqlc.narg(ends_on), updated_at = @now
+WHERE id = @id;
+
+-- name: DeleteCost :exec
+DELETE FROM costs WHERE id = $1;

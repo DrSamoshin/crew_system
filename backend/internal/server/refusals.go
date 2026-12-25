@@ -124,6 +124,9 @@ var refusals = []refusal{
 	{costs.ErrCategoryUnknown, http.StatusConflict, api.ErrorCodeCostCategoryUnknown},
 	{costs.ErrCategoryHidden, http.StatusConflict, api.ErrorCodeCostCategoryHidden},
 	{costs.ErrPointClosed, http.StatusConflict, api.ErrorCodePointClosedThatDay},
+	{costs.ErrNotRecurring, http.StatusConflict, api.ErrorCodeCostNotRecurring},
+	{costs.ErrChangeDate, http.StatusConflict, api.ErrorCodeCostChangeDate},
+	{costs.ErrEndDate, http.StatusConflict, api.ErrorCodeCostEndDate},
 }
 
 // refused answers err when it is one of the refusals and reports whether it was.

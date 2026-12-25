@@ -271,16 +271,6 @@ func check(d *Draft) (decimal.Decimal, error) {
 	return amount, nil
 }
 
-// canAdd answers whether the subject may add a cost: of a point with costs.edit there, which
-// org.costs.edit gives at every point; a shared cost with org.costs.edit only.
-func canAdd(s *access.Subject, pointID pgtype.UUID) (access.Grant, error) {
-	g, err := s.Can(access.OrgCostsEdit, access.OrgResource{ID: s.OrgID})
-	if err == nil || !pointID.Valid || !errors.Is(err, access.ErrNotFound) {
-		return g, err
-	}
-	return s.Can(access.PointCostsEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
-}
-
 func request(d Draft) map[string]any {
 	req := map[string]any{"point_id": d.PointID, "category_id": d.CategoryID, "name": d.Name,
 		"kind": d.Kind, "amount": d.Amount, "starts_on": d.StartsOn.Format(time.DateOnly)}
@@ -305,7 +295,7 @@ func dateValue(t *time.Time) pgtype.Date {
 // closing date. It needs costs.edit on the cost's point, or org.costs.edit for a shared cost, and is
 // recorded. See docs/operations/economics/costs.md.
 func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft, now time.Time) (Cost, error) {
-	g, err := canAdd(s, d.PointID)
+	g, err := canEdit(s, d.PointID)
 	if err != nil {
 		return Cost{}, err
 	}

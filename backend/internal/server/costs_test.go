@@ -53,6 +53,18 @@ func TestCostCategoriesAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/costs?month=2026-11", nil),
 		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/costs", strings.NewReader(`{"name":"Rent",
 			"category_id":"00000000-0000-0000-0000-000000000001","kind":"one_off","amount":"1","starts_on":"2026-11-01"}`)),
+		httptest.NewRequest(http.MethodDelete, "/v1/orgs/"+costsOrgID+"/costs/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/costs/00000000-0000-0000-0000-000000000001/months", nil),
+		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/costs/00000000-0000-0000-0000-000000000001/end",
+			strings.NewReader(`{"on":"2026-11-30"}`)),
+		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/costs/00000000-0000-0000-0000-000000000001/change",
+			strings.NewReader(`{"from":"2026-11-30","amount":"1"}`)),
+		httptest.NewRequest(http.MethodPut, "/v1/orgs/"+costsOrgID+"/costs/00000000-0000-0000-0000-000000000001",
+			strings.NewReader(`{"name":"Rent","category_id":"00000000-0000-0000-0000-000000000001","kind":"one_off",
+			"amount":"1","starts_on":"2026-11-01"}`)),
+		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/costs/00000000-0000-0000-0000-000000000001/correction-months",
+			strings.NewReader(`{"name":"Rent","category_id":"00000000-0000-0000-0000-000000000001","kind":"one_off",
+			"amount":"1","starts_on":"2026-11-01"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -183,6 +195,36 @@ func TestCostsOverHTTP(t *testing.T) {
 		month.Month != "2026-11" || month.Total != "100.00" || len(month.Costs) != 1 ||
 		month.Costs[0].InMonth != "100.00" || month.Costs[0].Cost.Id != created.Id {
 		t.Errorf("month: %d %+v %v", rec.Code, month, err)
+	}
+	base := "/costs/" + created.Id.String()
+	rec = do(http.MethodPost, base+"/change", `{"from":"2026-07-01","amount":"2400"}`)
+	var changed api.Cost
+	if err := json.NewDecoder(rec.Body).Decode(&changed); err != nil || rec.Code != http.StatusCreated ||
+		changed.Amount != "2400.00" || changed.StartsOn.Format(time.DateOnly) != "2026-07-01" {
+		t.Errorf("change: %d %+v %v", rec.Code, changed, err)
+	}
+	if rec := do(http.MethodPost, base+"/end", `{"on":"2025-01-01"}`); rec.Code != http.StatusConflict ||
+		code(rec) != string(api.ErrorCodeCostEndDate) {
+		t.Errorf("end before the first day: %d, want 409 %s", rec.Code, api.ErrorCodeCostEndDate)
+	}
+	if rec := do(http.MethodPost, base+"/end", `{}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("end with no date: %d, want 400", rec.Code)
+	}
+	rec = do(http.MethodGet, "/costs/"+changed.Id.String()+"/months", "")
+	var months api.CostMonths
+	if err := json.NewDecoder(rec.Body).Decode(&months); err != nil || rec.Code != http.StatusOK ||
+		len(months.Months) != 1 || months.Months[0].From != "2026-07" || months.Months[0].To != nil {
+		t.Errorf("deletion months: %d %+v %v", rec.Code, months, err)
+	}
+	rec = do(http.MethodPost, base+"/correction-months", `{"name":"Insurance","category_id":"`+category.Id.String()+
+		`","kind":"one_off","amount":"1200","starts_on":"2026-09-15"}`)
+	if err := json.NewDecoder(rec.Body).Decode(&months); err != nil || rec.Code != http.StatusOK ||
+		len(months.Months) != 2 || months.Months[0].From != "2026-01" || *months.Months[0].To != "2026-06" ||
+		months.Months[1].From != "2026-09" {
+		t.Errorf("correction months: %d %+v %v", rec.Code, months, err)
+	}
+	if rec := do(http.MethodDelete, "/costs/"+changed.Id.String(), ""); rec.Code != http.StatusNoContent {
+		t.Errorf("delete: %d, want 204", rec.Code)
 	}
 	if rec := do(http.MethodGet, "/costs?month=2026-13", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("a malformed month: %d, want 400", rec.Code)

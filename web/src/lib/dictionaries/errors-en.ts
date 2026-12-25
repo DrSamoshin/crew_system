@@ -155,6 +155,11 @@ const sentences: Sentences = {
     "That category is not one of the organisation's. Reload the page and try again.",
   cost_category_hidden:
     "That category is hidden. Choose another one or show it again.",
+  cost_not_recurring:
+    "Only a recurring cost is changed from a date or ended. Correct a one-off cost instead.",
+  cost_change_date:
+    "A change starts after the cost's first day and not after its last day.",
+  cost_end_date: "A cost cannot end before its first day.",
 };
 
 const words: ListWords = {

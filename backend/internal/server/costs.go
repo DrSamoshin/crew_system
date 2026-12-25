@@ -167,12 +167,26 @@ func (s *Server) CreateCost(w http.ResponseWriter, r *http.Request, orgID api.Or
 	if subject == nil {
 		return
 	}
+	d, ok := readCost(w, r)
+	if !ok {
+		return
+	}
+	created, err := costs.CreateCost(r.Context(), s.orgs.Pool, subject, d, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, costToAPI(created))
+}
+
+// readCost reads a cost's fields from the request body. No validator enforces the contract's required
+// fields: a missing date or category is refused here.
+func readCost(w http.ResponseWriter, r *http.Request) (costs.Draft, bool) {
 	var body api.NewCost
-	// No validator enforces the contract's required fields: a missing date or category is refused here.
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
 		body.StartsOn.IsZero() || body.CategoryId == (openapi_types.UUID{}) {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
+		return costs.Draft{}, false
 	}
 	d := costs.Draft{CategoryID: pgtype.UUID{Bytes: body.CategoryId, Valid: true}, Name: body.Name,
 		Kind: string(body.Kind), Amount: body.Amount, StartsOn: body.StartsOn.Time}
@@ -186,10 +200,124 @@ func (s *Server) CreateCost(w http.ResponseWriter, r *http.Request, orgID api.Or
 		end := body.EndsOn.Time
 		d.EndsOn = &end
 	}
-	created, err := costs.CreateCost(r.Context(), s.orgs.Pool, subject, d, s.orgs.Now())
+	return d, true
+}
+
+func costID(id api.CostId) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
+
+func monthRuns(runs []costs.Range) api.CostMonths {
+	out := api.CostMonths{Months: make([]api.MonthRun, 0, len(runs))}
+	for _, r := range runs {
+		run := api.MonthRun{From: r.From.Format("2006-01")}
+		if r.To != nil {
+			to := r.To.Format("2006-01")
+			run.To = &to
+		}
+		out.Months = append(out.Months, run)
+	}
+	return out
+}
+
+// CorrectCost corrects a mistake in a cost.
+func (s *Server) CorrectCost(w http.ResponseWriter, r *http.Request, orgID api.OrgId, id api.CostId) {
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	d, ok := readCost(w, r)
+	if !ok {
+		return
+	}
+	corrected, err := costs.CorrectCost(r.Context(), s.orgs.Pool, subject, costID(id), d, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, costToAPI(created))
+	writeJSON(w, http.StatusOK, costToAPI(corrected))
+}
+
+// DeleteCost deletes a cost entered by mistake.
+func (s *Server) DeleteCost(w http.ResponseWriter, r *http.Request, orgID api.OrgId, id api.CostId) {
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if err := costs.DeleteCost(r.Context(), s.orgs.Pool, subject, costID(id)); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PreviewCostDeletion says which months deleting a cost recalculates.
+func (s *Server) PreviewCostDeletion(w http.ResponseWriter, r *http.Request, orgID api.OrgId, id api.CostId) {
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	runs, err := costs.DeleteMonths(r.Context(), s.orgs.Pool, subject, costID(id))
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, monthRuns(runs))
+}
+
+// PreviewCostCorrection says which months correcting a cost recalculates.
+func (s *Server) PreviewCostCorrection(w http.ResponseWriter, r *http.Request, orgID api.OrgId, id api.CostId) {
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	d, ok := readCost(w, r)
+	if !ok {
+		return
+	}
+	runs, err := costs.CorrectMonths(r.Context(), s.orgs.Pool, subject, costID(id), d)
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, monthRuns(runs))
+}
+
+// ChangeCost changes a recurring cost's amount from a date.
+func (s *Server) ChangeCost(w http.ResponseWriter, r *http.Request, orgID api.OrgId, id api.CostId) {
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.CostChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.From.IsZero() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	changed, err := costs.ChangeCost(r.Context(), s.orgs.Pool, subject, costID(id), body.From.Time, body.Amount,
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, costToAPI(changed))
+}
+
+// EndCost ends a recurring cost on a date.
+func (s *Server) EndCost(w http.ResponseWriter, r *http.Request, orgID api.OrgId, id api.CostId) {
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.CostEnd
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.On.IsZero() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	ended, err := costs.EndCost(r.Context(), s.orgs.Pool, subject, costID(id), body.On.Time, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, costToAPI(ended))
 }

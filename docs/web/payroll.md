@@ -3,8 +3,8 @@ title: Payroll
 type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
-related: [_index.md, staff.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md]
-updated: 2026-12-20
+related: [_index.md, staff.md, schedule.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md]
+updated: 2026-12-25
 stable: false
 ---
 

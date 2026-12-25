@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
 related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md]
-updated: 2026-12-19
+updated: 2026-12-25
 stable: false
 ---
 
@@ -31,7 +31,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 5 | Settings | [organisation](organisation.md#settings) |
 | 6 | Roles | [organisation](organisation.md#roles) |
 | 7 | Employees | [staff](staff.md) |
-| 8 | A point's schedule | [schedule](schedule.md) |
+| 8 | The schedule of all points and of one | [schedule](schedule.md) |
 | 9 | An employee's calendar | [calendar](calendar.md) |
 | 10 | Payroll | [payroll](payroll.md) |
 | 11 | My calendar and my pay | [calendar](calendar.md#my-calendar), [payroll](payroll.md#an-employees-calculation) |
@@ -48,7 +48,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | Section | Screens | Shown with |
 |---|---|---|
 | **Mine** | My calendar, my pay | Always, to an employee |
-| **Schedule** | A point's schedule, with a choice of point | `shifts` at any point |
+| **Schedule** | The schedule of all points, with a choice of one | `shifts` at any point |
 | **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
 | **Economics** | Tabs: Payroll — the month's payroll. Profit, costs and the month close join as tabs when built | `payroll` |
 | **Points** | List and cards | `points` |
@@ -73,9 +73,9 @@ two tabs can show two organisations.
 **A point is chosen inside a screen, not globally.** The schedule and payroll show the point chosen
 there; whoever has one point sees it at once, with no choice.
 
-**A screen chosen before its point has an address without one**: `/orgs/{org_id}/schedule` opens the
-schedule with the choice of a point, and goes straight to the point when there is only one. The menu
-links there, so it needs no list of points. Decided 2026-12-14
+**The schedule without a point is the schedule of all points**: `/orgs/{org_id}/schedule`, and it goes
+straight to the point when there is only one — see [schedule](schedule.md#all-points). The menu links
+there, so it needs no list of points. Decided 2026-12-14, all points 2026-12-25
 
 ## Devices
 

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
 related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md]
-updated: 2026-12-21
+updated: 2026-12-25
 stable: false
 ---
 
@@ -94,6 +94,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Platform | Платформа |
 | Organisation | Организация |
 | Point | Точка |
+| All points | Все точки |
 | Employee | Сотрудник |
 | Role | Роль |
 | Shift | Смена |

@@ -16,7 +16,7 @@ PNG exports of every screen, phone and desktop, one folder per section of the Sk
 
 - [sign-in](sign-in/_index.md) — Sign-in, choosing an organisation, invitations, registration, the contact form, terms
 - [points](points/_index.md) — The list, a new point, the point card, hours from a date, closing
-- [schedule](schedule/_index.md) — Choosing a point, the week, assigning a shift, a shift's record and changes
+- [schedule](schedule/_index.md) — All points and one point, the week, assigning a shift, a shift's record and changes
 - [employees](employees/_index.md) — The list, a new employee, the card, the account, giving and changing roles, dismissing, deleting
 - [roles](roles/_index.md) — The Roles tab, the role editor, a new organisation role
 - [calendar](calendar/_index.md) — An employee's calendar, absences and events

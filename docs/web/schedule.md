@@ -1,27 +1,27 @@
 ---
-title: A Point's Schedule
+title: Schedule
 type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
-related: [_index.md, staff.md, calendar.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/schedule/_index.md]
-updated: 2026-12-21
+related: [_index.md, staff.md, calendar.md, payroll.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/schedule/_index.md]
+updated: 2026-12-25
 stable: false
 ---
 
-# A Point's Schedule
+# Schedule
 
-Screen 8 of the [web](_index.md): `/orgs/{org_id}/points/{point_id}/schedule`. `shifts.view` to see,
-`shifts.edit` to change; amounts need `payroll.view`. Decided 2026-12-13.
+Screen 8 of the [web](_index.md): `/orgs/{org_id}/schedule` for all points and
+`/orgs/{org_id}/points/{point_id}/schedule` for one. `shifts.view` to see,
+`shifts.edit` to change; pay needs `payroll.view`. Decided 2026-12-13.
 
-**The point** is chosen among those where the person holds `shifts`; with one point there is no
-choice. The menu opens `/orgs/{org_id}/schedule`, which asks for the point or goes straight to the
-only one — see [addresses](_index.md#addresses).
+**The menu opens all points.** `/orgs/{org_id}/schedule` shows the week of every point where the
+person holds `shifts`, [in one list of employees](#all-points). The choice at the top of the screen
+offers "All points" first and then each point, which opens at its own address; with one point there
+is no "All points" and the menu goes straight to it — see [addresses](_index.md#addresses). Decided
+2026-12-25, replacing the screen with a card for each point
 
 - **Every point where the person holds `shifts` is offered**, whether the right comes from a role at
-  the point or from an organisation role — no `points.view` needed. Each card shows the point's
-  name, today's hours and how many people are on shift today; a point not yet open shows its opening
-  date instead ("Opens 5 Jan 2027 · no shifts yet"). The timezone is not shown, as in the list of
-  points. Decided 2026-12-15, the card 2026-12-19
+  the point or from an organisation role — no `points.view` needed. Decided 2026-12-15
 - **Times are on the point's clock**: the week, its days, the hours, the spans and every assignment
   are in the point's [timezone](../operations/points/points.md), never the browser's, so a manager in
   another zone sees what the staff see. Decided 2026-12-15
@@ -39,6 +39,31 @@ only one — see [addresses](_index.md#addresses).
   reader with `absences.view`, and "Absent" for anybody else: whoever arranges shifts need not learn
   of a sick leave (2026-12-19); an event that day is marked. The week the server answers carries each employee's events
   of the week, so the grid needs no other request. Decided 2026-12-19
+- **The days stay in view while the employees scroll.** On the desktop the list of employees scrolls
+  inside the grid; the row with the days, their hours and spans stays pinned above it, with the
+  title, the point and the week. On a phone the strip of days stays pinned at the top and the rest
+  scrolls under it. Decided 2026-12-25
+
+## All points
+
+The same week, with the shifts of all the offered points together. What is not named here works as on
+one point. Decided 2026-12-25
+
+- **One row for an employee**: everybody holding a valid role at any of these points or an
+  organisation role, once, however many points they work at
+- **A shift names its point**: time, role and point. Only the shifts of the offered points are shown —
+  a shift at a point where the reader holds no `shifts` is not, though it still refuses one that
+  overlaps it
+- **Each shift is on its own point's clock**, and falls on the day it has there
+- **The days carry no hours and no span, and none is shaded as closed**: every point has its own
+- **Assign chooses the point first.** The dialog has a point before the role: only points where the
+  person holds `shifts.edit` and that a role of the employee valid that day reaches. The only one is
+  filled in; with several, the point of the employee's last assignment before that day among them, or
+  none to be chosen. The time comes from the hours of the chosen point and the role from the rule for
+  one point; both follow when the point is changed. "+ Assign" does not show where no point is left
+  to offer
+- **A shift is changed and recorded** only with `shifts.edit` at its point
+- **On a phone** the chosen day holds the same list, each shift with its point
 
 ## Actions
 
@@ -50,10 +75,11 @@ only one — see [addresses](_index.md#addresses).
   it overlaps another assignment of the employee at any point, or when the role is not valid that day
   (decided 2026-12-20) — see
   [shifts](../operations/staff/shifts.md#shift_assignments)
-- **Where "+ Assign" shows.** On the desktop grid an empty cell shows "+ Assign" only while the
-  pointer is over it or it has keyboard focus, so a week stays readable and the grid works without a
-  mouse; a cell with only an event is empty. On a phone, with no hover, "+ Assign" always shows under
-  every employee with no shift on the chosen day. Decided 2026-12-21
+- **Where "+ Assign" shows.** On the desktop grid a cell shows "+ Assign" only while the pointer is
+  over it or it has keyboard focus, so a week stays readable and the grid works without a mouse. On
+  a phone, with no hover, it always shows under every employee of the chosen day. Both hold for a
+  day that already has a shift, below it: an employee may have two shifts a day that do not overlap.
+  A day of absence has none. Decided 2026-12-21, a day with a shift 2026-12-25
 - **A week with no shifts** shows an empty state with "+ Assign": it opens the same assigning dialog
   with the employee and the day chosen in it, since there is no cell to start from. Decided
   2026-12-19
@@ -68,12 +94,15 @@ only one — see [addresses](_index.md#addresses).
   - Marked assignments are visible in the grid
 - **No copying and no recurring shifts** for now: every assignment is arranged on its own; either is
   added when it is needed
-- **Amounts** — each assignment's cost and the day's total — only with `payroll.view`. With it the
-  week also carries the pay of each employee's roles in force: it is shown under the name, and
-  assigning previews what the shift is worth by the chosen role — "8 h × €8.00 = €64.00" by the
-  hour, "€45.00 per shift", "In the salary" for a salary, "No pay" for a role without pay. A salary
-  and no pay add nothing to the day's total. Without the right the week carries no pay. Decided
-  2026-12-19; every form of pay 2026-12-20
+- **The schedule shows no cost of shifts** — neither an amount on a shift nor a day's total, on the
+  desktop grid and on a phone, whatever the reader's rights: the schedule is about who works when.
+  What shifts cost is in the [payroll](payroll.md). Decided 2026-12-25, replacing the amounts of
+  2026-12-19
+- **Pay when arranging a shift** — only with `payroll.view`. With it the week carries the pay of each
+  employee's roles in force: it is shown under the name, and the dialogs that assign, change or
+  record a shift preview what it is worth by its role — "8 h × €8.00 = €64.00" by the hour,
+  "€45.00 per shift", "In the salary" for a salary, "No pay" for a role without pay. Without the
+  right the week carries no pay. Decided 2026-12-19; every form of pay 2026-12-20
 - **Past weeks can be edited**, since there is no month close; every change is in the
   [audit log](../operations/access/audit.md)
 
@@ -82,9 +111,11 @@ only one — see [addresses](_index.md#addresses).
 How they look — read with [design](design.md). Behaviour stays as described above.
 
 - [schedule a future shift change or remove phone](design/screens/schedule/schedule-a-future-shift-change-or-remove-phone.png)
+- [schedule all points day phone](design/screens/schedule/schedule-all-points-day-phone.png)
+- [schedule all points week desktop](design/screens/schedule/schedule-all-points-week-desktop.png)
+- [schedule assign a shift all points desktop](design/screens/schedule/schedule-assign-a-shift-all-points-desktop.png)
 - [schedule assign a shift desktop](design/screens/schedule/schedule-assign-a-shift-desktop.png)
 - [schedule assign a shift refused phone](design/screens/schedule/schedule-assign-a-shift-refused-phone.png)
-- [schedule choose a point desktop](design/screens/schedule/schedule-choose-a-point-desktop.png)
 - [schedule point day phone](design/screens/schedule/schedule-point-day-phone.png)
 - [schedule point week desktop](design/screens/schedule/schedule-point-week-desktop.png)
 - [schedule record what happened desktop](design/screens/schedule/schedule-record-what-happened-desktop.png)

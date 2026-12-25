@@ -84,3 +84,26 @@ SELECT id, kind, starts_on, ends_on
 FROM costs
 WHERE org_id = @org_id AND equipment_id = @equipment_id AND id = @id
 FOR UPDATE;
+
+-- name: EquipmentAtPointFrom :many
+-- The items in use on the day before @day that stand at the point on @day or after: a place there
+-- open or ending on or after the day, and not out of use before the day. By name.
+SELECT DISTINCT e.id, e.name
+FROM equipment e
+JOIN equipment_points ep ON ep.equipment_id = e.id
+WHERE e.org_id = @org_id AND ep.point_id = @point_id
+  AND (ep.ends_on IS NULL OR ep.ends_on >= @day)
+  AND (e.out_of_use_on IS NULL OR e.out_of_use_on >= @day)
+ORDER BY e.name, e.id;
+
+-- name: EquipmentCostsFrom :many
+-- The recurring costs naming an item out of use whose last place is the point that run on the day or
+-- after it: with no end, or ending on or after it. An item in use takes its costs with it when it
+-- moves; one out of use leaves them on its last place.
+SELECT c.id, c.name
+FROM costs c
+JOIN equipment e ON e.id = c.equipment_id AND e.out_of_use_on IS NOT NULL
+JOIN equipment_points ep ON ep.equipment_id = c.equipment_id AND ep.ends_on IS NULL
+WHERE c.org_id = @org_id AND ep.point_id = @point_id AND c.kind = 'recurring'
+  AND (c.ends_on IS NULL OR c.ends_on >= @day)
+ORDER BY c.starts_on, LOWER(c.name), c.id;

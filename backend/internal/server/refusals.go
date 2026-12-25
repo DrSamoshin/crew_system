@@ -95,6 +95,7 @@ var refusals = []refusal{
 	{points.ErrClosed, http.StatusConflict, api.ErrorCodePointAlreadyClosed},
 	{points.ErrScheduled, http.StatusConflict, api.ErrorCodeShiftsAfterClosing},
 	{points.ErrCostsRunOn, http.StatusConflict, api.ErrorCodeCostsAfterClosing},
+	{points.ErrEquipmentStands, http.StatusConflict, api.ErrorCodeEquipmentAfterClosing},
 
 	{events.ErrName, http.StatusBadRequest, api.ErrorCodeEventName},
 	{events.ErrTimes, http.StatusBadRequest, api.ErrorCodeEventTimes},

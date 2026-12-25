@@ -74,11 +74,13 @@ var periods = map[int]int16{1: 1, 3: 3, 6: 6, 12: 12}
 
 var amountFormat = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
 
-// Cost is a cost as entered. PointID is not valid for a shared cost; PeriodMonths is 0 and EndsOn
-// nil for a one-off cost, EndsOn nil too while a recurring cost continues.
+// Cost is a cost as entered. PointID is not valid and PointName empty for a shared cost;
+// PeriodMonths is 0 and EndsOn nil for a one-off cost, EndsOn nil too while a recurring cost
+// continues.
 type Cost struct {
 	ID           pgtype.UUID
 	PointID      pgtype.UUID
+	PointName    string
 	CategoryID   pgtype.UUID
 	CategoryName string
 	Name         string
@@ -234,8 +236,9 @@ func MonthCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 		if err != nil {
 			return Month{}, fmt.Errorf("costs: read the amount %q: %w", row.Amount, err)
 		}
-		c := Cost{ID: row.ID, PointID: row.PointID, CategoryID: row.CategoryID, CategoryName: row.CategoryName,
-			Name: row.Name, Kind: row.Kind, PeriodMonths: int(row.PeriodMonths.Int16), Amount: amount,
+		c := Cost{ID: row.ID, PointID: row.PointID, PointName: row.PointName.String, CategoryID: row.CategoryID,
+			CategoryName: row.CategoryName,
+			Name:         row.Name, Kind: row.Kind, PeriodMonths: int(row.PeriodMonths.Int16), Amount: amount,
 			StartsOn: day(row.StartsOn.Time), EndsOn: date(row.EndsOn)}
 		m := MonthCost{Cost: c, InMonth: InMonth(c, year, month)}
 		out.Costs = append(out.Costs, m)
@@ -330,7 +333,8 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 	var created Cost
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
-		if err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn); err != nil {
+		pointName, err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn)
+		if err != nil {
 			return err
 		}
 		category, err := q.CategoryForCost(ctx, db.CategoryForCostParams{OrgID: s.OrgID, ID: d.CategoryID})
@@ -360,8 +364,9 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 			"category_id": d.CategoryID, "name": d.Name, "kind": d.Kind, "period_months": period,
 			"amount": amount.StringFixed(2), "starts_on": d.StartsOn.Format(time.DateOnly),
 			"ends_on": dateValue(d.EndsOn)})
-		created = Cost{ID: id, PointID: d.PointID, CategoryID: d.CategoryID, CategoryName: category.Name,
-			Name: d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
+		created = Cost{ID: id, PointID: d.PointID, PointName: pointName, CategoryID: d.CategoryID,
+			CategoryName: category.Name,
+			Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
 			EndsOn: d.EndsOn}
 		return nil
 	})

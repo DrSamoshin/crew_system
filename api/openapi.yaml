@@ -4936,6 +4936,11 @@ components:
           type: string
           format: uuid
           description: Absent for a shared cost
+        point_name:
+          type: string
+          description: >-
+            The point's name, whatever the reader's right to points; absent for
+            a shared cost
         kind:
           type: string
           enum: [one_off, recurring]

@@ -163,7 +163,7 @@ export function DesignCosts() {
       return data ?? refused(response, error);
     },
   });
-  // The points' names: the costs carry only their ids.
+  // The points offered in the filter; a cost carries its point's name itself.
   const points = useQuery({
     queryKey: ["orgs", orgId, "points"],
     queryFn: async () => {
@@ -185,12 +185,20 @@ export function DesignCosts() {
       .filter((p) => p.rights.includes("point.costs.view"))
       .map((p) => p.point_id),
   );
-  const offered = (points.data ?? []).filter(
-    (p) => everyPoint || reached.has(p.id),
+  // The points in the reader's reach, and those the month's costs name: a reader without
+  // points.view sees only some points in the list of points.
+  const offered = new Map(
+    (points.data ?? [])
+      .filter((p) => everyPoint || reached.has(p.id))
+      .map((p) => [p.id, p.name]),
   );
-  const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
+  for (const m of costs.data?.costs ?? []) {
+    if (m.cost.point_id !== undefined && !offered.has(m.cost.point_id)) {
+      offered.set(m.cost.point_id, m.cost.point_name ?? "");
+    }
+  }
   const pointOf = (c: Cost) =>
-    c.point_id === undefined ? t.costs.shared : (names.get(c.point_id) ?? "");
+    c.point_id === undefined ? t.costs.shared : (c.point_name ?? "");
 
   const filters = (
     <div className="grid grid-cols-2 gap-3 md:flex">
@@ -204,11 +212,13 @@ export function DesignCosts() {
         <option value="">
           {everything ? t.costs.allPointsAndShared : t.costs.allPoints}
         </option>
-        {offered.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
+        {[...offered]
+          .sort(([, a], [, b]) => a.localeCompare(b, locale))
+          .map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
         {everything && <option value={SHARED}>{t.costs.shared}</option>}
       </Select>
       <Select
@@ -247,6 +257,9 @@ export function DesignCosts() {
       />
     );
   } else {
+    // A phone card names the point or Shared when more than one of them is shown.
+    const places = new Set(data.costs.map((m) => m.cost.point_id ?? SHARED));
+    const named = point === "" && places.size > 1;
     body = (
       <>
         <div className="max-md:hidden">
@@ -321,7 +334,11 @@ export function DesignCosts() {
                   </span>
                 </span>
                 <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
-                  <span>{m.cost.category_name}</span>
+                  <span>
+                    {named
+                      ? `${m.cost.category_name} · ${pointOf(m.cost)}`
+                      : m.cost.category_name}
+                  </span>
                   <span>{shortWhen(m, t, locale, money)}</span>
                 </span>
               </li>

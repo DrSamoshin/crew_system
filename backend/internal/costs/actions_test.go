@@ -85,7 +85,8 @@ func TestChangeFromADate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("change: %v", err)
 	}
-	if c.ID == lease || c.Amount.StringFixed(2) != "1200.00" || !c.StartsOn.Equal(d("2026-06-01")) || c.EndsOn != nil {
+	if c.ID == lease || c.Amount.StringFixed(2) != "1200.00" || !c.StartsOn.Equal(d("2026-06-01")) || c.EndsOn != nil ||
+		c.PointName != "B" {
 		t.Errorf("new row = %+v", c)
 	}
 	for _, m := range []struct {
@@ -93,9 +94,13 @@ func TestChangeFromADate(t *testing.T) {
 		want  string
 	}{{time.May, "1000.00"}, {time.June, "1200.00"}} {
 		got, err := MonthCosts(ctx, pool, s, 2026, m.month, Filter{PointID: uuid(t, pointB)})
-		if err != nil || got.Total.StringFixed(2) != m.want || len(got.Costs) != 1 {
-			t.Errorf("%s: %+v %v, want %s", m.month, got, err, m.want)
+		if err != nil || got.Total.StringFixed(2) != m.want || len(got.Costs) != 1 || got.Costs[0].PointName != "B" {
+			t.Errorf("%s: %+v %v, want %s at B", m.month, got, err, m.want)
 		}
+	}
+	shared, err := MonthCosts(ctx, pool, s, 2026, time.March, Filter{Shared: true})
+	if err != nil || len(shared.Costs) != 1 || shared.Costs[0].PointName != "" {
+		t.Errorf("a shared cost has no point's name: %+v %v", shared, err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM costs WHERE id = $1 AND ends_on = '2026-05-31'`, lease); n != 1 {
 		t.Error("the old row was not closed the day before")
@@ -300,7 +305,8 @@ func TestCorrectAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("correct: %v", err)
 	}
-	if c.Amount.StringFixed(2) != "900.00" || !c.StartsOn.Equal(d("2026-03-01")) || c.EndsOn == nil {
+	if c.Amount.StringFixed(2) != "900.00" || !c.StartsOn.Equal(d("2026-03-01")) || c.EndsOn == nil ||
+		c.PointName != "B" {
 		t.Errorf("corrected = %+v", c)
 	}
 	if got, _ := MonthCosts(ctx, pool, s, 2026, time.January, Filter{PointID: uuid(t, pointB)}); len(got.Costs) != 0 {

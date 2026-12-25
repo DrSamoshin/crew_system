@@ -141,7 +141,7 @@ func TestAddingACost(t *testing.T) {
 		t.Fatalf("a recurring cost before the point opens: %v", err)
 	}
 	if c.Name != "Lease" || c.CategoryName != "Rent" || c.Amount.StringFixed(2) != "1200.00" || c.EndsOn != nil ||
-		c.PointID != a || c.PeriodMonths != 1 {
+		c.PointID != a || c.PointName != "A" || c.PeriodMonths != 1 {
 		t.Errorf("created = %+v", c)
 	}
 	if _, err := CreateCost(ctx, pool, s, Draft{CategoryID: rent, Name: "Bookkeeper", Kind: OneOff,

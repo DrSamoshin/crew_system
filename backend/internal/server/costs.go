@@ -113,6 +113,8 @@ func costToAPI(c costs.Cost) api.Cost {
 	if c.PointID.Valid {
 		id := openapi_types.UUID(c.PointID.Bytes)
 		out.PointId = &id
+		name := c.PointName
+		out.PointName = &name
 	}
 	if c.PeriodMonths != 0 {
 		period := c.PeriodMonths

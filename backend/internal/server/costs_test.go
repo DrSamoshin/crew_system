@@ -175,7 +175,7 @@ func TestCostsOverHTTP(t *testing.T) {
 		`","kind":"recurring","period_months":12,"amount":"1200","starts_on":"2026-01-01"}`)
 	var created api.Cost
 	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil || rec.Code != http.StatusCreated ||
-		created.Amount != "1200.00" || created.PointId != nil || created.PeriodMonths == nil ||
+		created.Amount != "1200.00" || created.PointId != nil || created.PointName != nil || created.PeriodMonths == nil ||
 		*created.PeriodMonths != 12 || created.CategoryName != "Insurance" || created.EndsOn != nil {
 		t.Fatalf("create: %d %+v %v", rec.Code, created, err)
 	}

@@ -33,6 +33,7 @@ const november = {
         category_id: "k1",
         category_name: "Rent",
         point_id: "pA",
+        point_name: "Gedimino 12",
         kind: "recurring",
         period_months: 1,
         amount: "1200.00",
@@ -47,6 +48,7 @@ const november = {
         category_id: "k2",
         category_name: "Repairs",
         point_id: "pA",
+        point_name: "Gedimino 12",
         kind: "one_off",
         amount: "300.00",
         starts_on: "2026-11-12",
@@ -60,6 +62,7 @@ const november = {
         category_id: "k3",
         category_name: "Insurance",
         point_id: "pB",
+        point_name: "Pilies 4",
         kind: "recurring",
         period_months: 12,
         amount: "1200.00",
@@ -142,7 +145,10 @@ test("the costs of a month: name with category, point or Shared, when, amount, t
     .closest("tr") as HTMLElement;
   within(total).getByText("2000.00");
 
-  // A phone shows cards: the month's part, the category and how often a cost repeats.
+  // A phone shows cards: the month's part, the category and how often a cost repeats; with more
+  // than one point or Shared shown, the point or Shared too.
+  screen.getByText("Insurance · Pilies 4");
+  screen.getByText("Accounting · Shared");
   screen.getByText("4 costs in November");
   screen.getByText("Yearly 1200.00");
   screen.getByText("12 Nov");
@@ -181,9 +187,60 @@ test("filters by point, Shared among them, and by category; the address keeps th
   );
 });
 
+test("filtered to one point a phone card names no point", async () => {
+  stub({
+    "/v1/orgs/{org_id}/costs": {
+      ...november,
+      costs: november.costs.filter((m) => m.cost.point_id === "pA"),
+      total: "1500.00",
+    },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11&point=pA", { costs: true });
+
+  await screen.findByText("2 costs in November");
+  expect(screen.queryByText("Rent · Gedimino 12")).toBeNull();
+});
+
+test("a point's name comes with its cost, with or without points.view", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [{ right: "org.costs.view", via_platform_role: false }],
+      points: [],
+    },
+    "/v1/orgs/{org_id}/cost-categories": categories,
+    // Without points.view the list of points holds only the reader's own.
+    "/v1/orgs/{org_id}/points": [points[1]],
+    "/v1/orgs/{org_id}/costs": november,
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const table = await screen.findByRole("table");
+  const rent = within(table)
+    .getAllByText("Rent")[0]
+    ?.closest("tr") as HTMLElement;
+  within(rent).getByText("Gedimino 12");
+  const point = screen.getByRole("combobox", { name: "Point" });
+  await waitFor(() =>
+    expect(
+      within(point)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["All points and shared", "Gedimino 12", "Pilies 4", "Shared"]),
+  );
+});
+
 test("a reader of one point is offered that point only, with no shared costs", async () => {
+  // The server answers only the costs of the reader's point.
+  const own = {
+    ...november,
+    costs: november.costs.filter((m) => m.cost.point_id === "pB"),
+    total: "100.00",
+  };
   stub(
-    { "/v1/orgs/{org_id}/costs": november },
+    { "/v1/orgs/{org_id}/costs": own },
     [],
     [{ point_id: "pB", rights: ["point.costs.view"] }],
   );

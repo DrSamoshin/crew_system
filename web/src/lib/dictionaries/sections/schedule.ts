@@ -29,7 +29,6 @@ export const scheduleEn = {
   closedDayNote:
     "A closed day can still be assigned — hours only suggest a time.",
   employee: "Employee",
-  dayTotal: "Day total",
   day: "Day",
   today: "Today",
   hours: "Hours {hours}",
@@ -169,7 +168,6 @@ export const scheduleRu: typeof scheduleEn = {
   closedDayNote:
     "На закрытый день тоже можно назначить смену — часы работы лишь подсказывают время.",
   employee: "Сотрудник",
-  dayTotal: "Итого за день",
   day: "День",
   today: "Сегодня",
   hours: "Часы {hours}",

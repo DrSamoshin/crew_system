@@ -53,7 +53,6 @@ export interface Flags {
   myVacationBalance: boolean;
   absenceClearsShifts: boolean;
   scheduleDetails: boolean;
-  scheduleNoCost: boolean;
   schedulePinnedDays: boolean;
   deleteEmployee: boolean;
 }
@@ -185,7 +184,6 @@ export function routes(flags: Flags): RouteObject[] {
                   element: (
                     <DesignSchedule
                       details={flags.scheduleDetails}
-                      noCost={flags.scheduleNoCost}
                       pinned={flags.schedulePinnedDays}
                     />
                   ),

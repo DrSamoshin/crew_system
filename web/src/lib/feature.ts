@@ -138,7 +138,8 @@ export const SHIFTS_EVERY_PAY = true;
 // schedule_no_cost: the schedule shows no cost of shifts — no amount or form of pay on a shift and
 // no day's total, on the desktop grid and on a phone, whatever the reader's rights; with
 // payroll.view the pay under an employee's name stays, and the dialogs that assign, change or
-// record a shift preview what it is worth. Web only. Story #550. Declared true 2026-12-25 (#552).
+// record a shift preview what it is worth. Web only. Story #550. Declared true 2026-12-25 (#552);
+// the code it replaced removed 2026-12-25 (#553).
 export const SCHEDULE_NO_COST = true;
 
 // schedule_pinned_days: the days of the schedule stay in view while the employees scroll — on the

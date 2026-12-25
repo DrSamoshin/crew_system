@@ -997,6 +997,14 @@ test("the names and today stand out quietly: the names' column and today's tint,
         planned_from: "2026-12-17T11:00:00Z",
         planned_to: "2026-12-17T19:00:00Z",
       }),
+      assignment({
+        id: "a5",
+        date: "2026-12-17",
+        employee_id: "e2",
+        status: "missed",
+        planned_from: "2026-12-17T07:00:00Z",
+        planned_to: "2026-12-17T10:00:00Z",
+      }),
     ],
   });
   renderAt("/orgs/o1/points/p1/schedule");
@@ -1025,6 +1033,10 @@ test("the names and today stand out quietly: the names' column and today's tint,
   // Today's shift is on bg/canvas; another day's keeps its colour.
   const shift = within(cells[3] as HTMLElement).getByText("11:00–19:00");
   expect(shift.parentElement?.className).toContain("bg-bg-canvas");
+  // A missed shift on today keeps its colour.
+  const missed = within(cells[3] as HTMLElement).getByText("07:00–10:00");
+  expect(missed.parentElement?.className).toContain("bg-status-missed-bg");
+  expect(missed.parentElement?.className).not.toContain("bg-bg-canvas");
   const friday = within(cells[4] as HTMLElement).getByText("07:00–15:00");
   expect(friday.parentElement?.className).toContain("bg-accent-subtle");
 });
@@ -1234,10 +1246,15 @@ test("with all points the menu's schedule is the week of every point in one list
   expect(sunday.className).not.toContain("bg-status-closed-bg");
   screen.getByText(
     "The points where you hold shifts. Choose one at the top to see its hours.",
-  ); // The names and today stand out as on one point.
+  );
+  // The names and today stand out as on one point.
   const anna = within(table).getAllByRole("rowheader")[0] as HTMLElement;
+  expect(anna.className.split(" ")).toContain("sticky");
   expect(anna.className).toContain("bg-bg-subtle");
   expect(anna.className).toContain("left-0");
+  expect(anna.className).toContain(
+    "inset_-2px_0_0_var(--color-border-control)",
+  );
   const thursday = within(table).getByRole("columnheader", {
     name: /Thu 17 · Today/,
   });

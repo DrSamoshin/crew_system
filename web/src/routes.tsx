@@ -180,6 +180,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignAllPoints
                       details={flags.scheduleDetails}
                       pinned={flags.schedulePinnedDays}
+                      oneRole={flags.scheduleOneRole}
                     />
                   ),
                 },
@@ -189,6 +190,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignSchedule
                       details={flags.scheduleDetails}
                       pinned={flags.schedulePinnedDays}
+                      oneRole={flags.scheduleOneRole}
                     />
                   ),
                 },

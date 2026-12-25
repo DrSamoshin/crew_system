@@ -1073,7 +1073,7 @@ function orgWeek(options: { offers?: boolean; empty?: boolean } = {}) {
           point_id: "p2",
           roles: [
             { id: "r1", name: "Barista" } as never,
-            { id: "r2", name: "Baker" } as never,
+            { id: "r2", name: "Baker", dates: ["2026-12-17"] } as never,
           ],
         },
       ],
@@ -1390,4 +1390,159 @@ test("assigning from all points fills in the only point offered", async () => {
   expect(
     (within(dialog).getByLabelText("Role") as HTMLInputElement).value,
   ).toBe("Baker");
+});
+
+// The schedule filtered by one role (schedule_one_role). See docs/web/schedule.md#one-role.
+
+test("with one role chosen only those holding it stay, a shift under another role paler", async () => {
+  stub({ rights: edit });
+  const router = renderAt("/orgs/o1/points/p1/schedule", {
+    scheduleOneRole: true,
+  });
+
+  const table = await screen.findByRole("table");
+  const choice = screen.getByRole("combobox", {
+    name: "Role",
+  }) as HTMLSelectElement;
+  expect([...choice.options].map((o) => o.textContent)).toEqual([
+    "All roles",
+    "Baker",
+    "Barista",
+  ]);
+  expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
+
+  fireEvent.change(choice, { target: { value: "r2" } });
+  await waitFor(() => expect(router.state.location.search).toBe("?role=r2"));
+  // Only Boris holds Baker; his Barista shift stays, paler.
+  const rows = within(table).getAllByRole("rowheader");
+  expect(rows).toHaveLength(1);
+  within(rows[0] as HTMLElement).getByText("Boris");
+  const missed = within(table).getAllByText("Did not come")[0] as HTMLElement;
+  expect(
+    missed.closest("button,div[class*='rounded-control']")?.className,
+  ).toContain("opacity-50");
+  screen.getByText(
+    "Only employees with this role. Their shifts under another role are paler",
+  );
+
+  // The choice stays when the week changes.
+  fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?week=2026-12-21&role=r2"),
+  );
+});
+
+test("a role nobody holds this week says so and offers all roles", async () => {
+  stub({ rights: edit });
+  const router = renderAt("/orgs/o1/points/p1/schedule?role=r9", {
+    scheduleOneRole: true,
+  });
+
+  expect(
+    await screen.findByText("Nobody holds this role here this week"),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "All roles" })[0] as HTMLElement,
+  );
+  await waitFor(() => expect(router.state.location.search).toBe(""));
+  await screen.findByRole("table");
+});
+
+test("assigning with one role chosen fills it in where the employee holds it that day", async () => {
+  const w = week({ details: true });
+  w.employees[1] = {
+    id: "e3",
+    name: "Boris",
+    roles: [
+      { id: "r1", name: "Barista", dates: days.map((d) => d.date) },
+      { id: "r2", name: "Baker", dates: ["2026-12-18"] },
+    ],
+  } as never;
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: edit.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/schedule/points": [centre, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": w,
+  });
+  renderAt("/orgs/o1/points/p1/schedule?role=r2", { scheduleOneRole: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Boris on Fri 18 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
+  ).toBe("r2");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  // On a day Boris does not hold Baker, the role is filled in as usual: none of two.
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Boris on Sat 19 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const other = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(other).getByLabelText("Role") as HTMLSelectElement).value,
+  ).toBe("");
+});
+
+test("without schedule_one_role there is no choice of role", async () => {
+  stub({ rights: edit });
+  renderAt("/orgs/o1/points/p1/schedule?role=r2");
+
+  const table = await screen.findByRole("table");
+  expect(screen.queryByRole("combobox", { name: "Role" })).toBeNull();
+  expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
+});
+
+test("in the schedule of all points one role keeps only those holding it at some point", async () => {
+  stubAll({ rights: edit });
+  const router = renderAt("/orgs/o1/schedule?role=r1", {
+    scheduleOneRole: true,
+  });
+
+  const table = await screen.findByRole("table");
+  const rows = within(table).getAllByRole("rowheader");
+  expect(rows).toHaveLength(1);
+  within(rows[0] as HTMLElement).getByText("Anna");
+  // The choice stays when a point is chosen.
+  fireEvent.change(screen.getByRole("combobox", { name: "Point" }), {
+    target: { value: "p2" },
+  });
+  await waitFor(() =>
+    expect(
+      `${router.state.location.pathname}${router.state.location.search}`,
+    ).toBe("/orgs/o1/points/p2/schedule?role=r1"),
+  );
+});
+
+test("assigning from all points with one role chosen fills it in where the employee holds it", async () => {
+  stubAll({ rights: edit, offers: true });
+  renderAt("/orgs/o1/schedule?role=r2", { scheduleOneRole: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Anna on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  expect(
+    (within(dialog).getByLabelText("Point") as HTMLSelectElement).value,
+  ).toBe("p2");
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
+  ).toBe("r2");
 });

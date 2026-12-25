@@ -21,6 +21,7 @@ const colours: Record<string, string> = {
   "accent-border": "#bfdbfe",
   "accent-text": "#1d4ed8",
   "accent-disabled": "#93c5fd",
+  "accent-today": "#f5f9ff",
   "status-positive-bg": "#dcfce7",
   "status-positive-text": "#15803d",
   "status-positive-surface": "#f0fdf4",

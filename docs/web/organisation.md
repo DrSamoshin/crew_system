@@ -35,7 +35,8 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
     Petraitė · 07:30–15:00". **A closed point does not
     reopen**; a coffee shop working again is a new point
   - **Closing is also refused** while recurring costs run past the closing date or equipment stands
-    there; each is named with a link to it — see
+    there; each is named with a link: a cost opens the Costs tab filtered by the point, in the month of
+    the closing date, since a cost has no page of its own — see
     [costs](../operations/economics/costs.md#closing-a-point). Decided 2026-12-25
   - **Costs and equipment** — links to those of the point, with `costs.view` there — see
     [costs](costs.md#from-a-points-card). Added 2026-12-25

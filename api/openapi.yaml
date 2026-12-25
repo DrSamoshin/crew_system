@@ -461,6 +461,282 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/costs/{cost_id}:
+    put:
+      operationId: correctCost
+      summary: Corrects a mistake in a cost
+      description: >-
+        Needs costs.edit in the cost's reach, and in the reach it moves to. The
+        row itself takes the given fields, so every month it reached before
+        and after is recalculated — previewCostCorrection answers which. The
+        fields are checked as on adding; a hidden category is kept only when
+        it is the cost's own. A point's date on or after its closing date is
+        refused. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCost"
+      responses:
+        "200":
+          description: The cost as corrected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cost"
+        "400":
+          description: >-
+            As on adding. Codes: `cost_name`, `cost_amount`, `cost_kind`,
+            `cost_period`, `cost_dates`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such cost in the organisation, no costs.edit in its
+            reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The category is not one of the organisation's, or it is hidden and
+            not the cost's own; the point is closed on the cost's date. Codes:
+            `cost_category_unknown`, `cost_category_hidden`,
+            `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteCost
+      summary: Deletes a cost entered by mistake
+      description: >-
+        Needs costs.edit in the cost's reach. Every month the cost reached is
+        recalculated — previewCostDeletion answers which. It is recorded in
+        the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such cost in the organisation, no costs.edit in its
+            reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/costs/{cost_id}/months:
+    get:
+      operationId: previewCostDeletion
+      summary: Says which months deleting a cost recalculates
+      description: >-
+        Needs costs.edit in the cost's reach. Every month the cost reaches: the
+        month of a one-off cost's date; from the month a recurring cost starts
+        to the month it ends, or on while it continues. Nothing is changed.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostId"
+      responses:
+        "200":
+          description: The months
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostMonths"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such cost in the organisation, no costs.edit in its
+            reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/costs/{cost_id}/correction-months:
+    post:
+      operationId: previewCostCorrection
+      summary: Says which months correcting a cost recalculates
+      description: >-
+        Needs costs.edit in the cost's reach. Every month the cost reaches now
+        and every month it would reach as corrected, joined into runs. The
+        fields are checked as on correcting, without the categories and the
+        point. Nothing is changed.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCost"
+      responses:
+        "200":
+          description: The months
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostMonths"
+        "400":
+          description: >-
+            As on adding. Codes: `cost_name`, `cost_amount`, `cost_kind`,
+            `cost_period`, `cost_dates`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such cost in the organisation, no costs.edit in its
+            reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/costs/{cost_id}/change:
+    post:
+      operationId: changeCost
+      summary: Changes a recurring cost's amount from a date
+      description: >-
+        Needs costs.edit in the cost's reach. The cost's row is closed the day
+        before the date and a new row takes the new amount from the date to
+        the old row's end, so the months before the date are left alone. The
+        date is after the cost's first day and not after its last. A point's
+        date on or after its closing date is refused. It is recorded in the
+        audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CostChange"
+      responses:
+        "201":
+          description: The new row
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cost"
+        "400":
+          description: >-
+            The amount is not up to 10 digits and 2 decimals, or the body cannot
+            be read. Codes: `cost_amount`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such cost in the organisation, no costs.edit in its
+            reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The cost is one-off; the date is not after its first day or is after
+            its last; the point is closed on the date. Codes:
+            `cost_not_recurring`, `cost_change_date`, `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/costs/{cost_id}/end:
+    post:
+      operationId: endCost
+      summary: Ends a recurring cost on a date
+      description: >-
+        Needs costs.edit in the cost's reach. The date becomes the cost's last
+        day; it is not before its first day. A point's date on or after its
+        closing date is refused. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CostEnd"
+      responses:
+        "200":
+          description: The cost as ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cost"
+        "400":
+          description: The body cannot be read. Code `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such cost in the organisation, no costs.edit in its
+            reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The cost is one-off; the date is before its first day; the point is
+            closed on the date. Codes: `cost_not_recurring`, `cost_end_date`,
+            `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-categories:
     get:
       operationId: listCostCategories
@@ -3682,6 +3958,13 @@ components:
       schema:
         type: string
         format: uuid
+    CostId:
+      name: cost_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     CostCategoryId:
       name: category_id
       in: path
@@ -4655,6 +4938,44 @@ components:
           type: string
           format: date
           description: Recurring only; absent while it continues
+    CostChange:
+      type: object
+      required: ["from", amount]
+      properties:
+        "from":
+          type: string
+          format: date
+          description: The first day of the new amount
+        amount:
+          $ref: "#/components/schemas/CostAmount"
+    CostEnd:
+      type: object
+      required: ["on"]
+      properties:
+        "on":
+          type: string
+          format: date
+          description: The cost's last day
+    CostMonths:
+      type: object
+      required: [months]
+      properties:
+        months:
+          type: array
+          description: Runs of months, in order
+          items:
+            $ref: "#/components/schemas/MonthRun"
+    MonthRun:
+      type: object
+      required: ["from"]
+      properties:
+        "from":
+          type: string
+          example: "2026-01"
+        to:
+          type: string
+          example: "2026-11"
+          description: Absent while the cost continues
     MonthCost:
       type: object
       required: [cost, in_month]
@@ -5990,6 +6311,9 @@ components:
         - cost_dates
         - cost_category_unknown
         - cost_category_hidden
+        - cost_not_recurring
+        - cost_change_date
+        - cost_end_date
     SignInCallbackForm:
       type: object
       required: [code, state]

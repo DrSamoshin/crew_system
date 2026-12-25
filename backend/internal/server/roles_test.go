@@ -148,6 +148,11 @@ func TestRightsCatalogueAndRemovingOverHTTP(t *testing.T) {
 		features[0].Level != api.RightsFeatureLevelOrg {
 		t.Errorf("features = %+v, want 7 organisation features, then 3 point features", features)
 	}
+	for _, f := range features {
+		if f.Feature == "costs" {
+			t.Errorf("costs is offered while its flag is off: %+v", f)
+		}
+	}
 
 	rec = do(http.MethodPost, "/roles", `{"name":"Barista","level":"point","rights":["point.shifts.view"]}`)
 	var created api.Role
@@ -275,5 +280,42 @@ func TestARatePerShift(t *testing.T) {
 		if rec := do(c.method, c.target, c.body); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s %s: %d %s, want 422", c.method, c.target, rec.Code, rec.Body)
 		}
+	}
+}
+
+func TestCostsOfferedWithTheFlag(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + rolesOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithCosts(), web)
+	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+rolesOrgID+"/rights", nil)
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	var features []api.RightsFeature
+	if err := json.NewDecoder(rec.Body).Decode(&features); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("catalogue: %d %v", rec.Code, err)
+	}
+	got := map[api.RightsFeatureLevel][]string{}
+	for _, f := range features {
+		if f.Feature == "costs" {
+			got[f.Level] = f.Rights
+		}
+	}
+	if strings.Join(got[api.RightsFeatureLevelOrg], ",") != "org.costs.view,org.costs.edit" ||
+		strings.Join(got[api.RightsFeatureLevelPoint], ",") != "point.costs.view,point.costs.edit" {
+		t.Errorf("costs offered = %v, want view and edit at the organisation and at a point", got)
 	}
 }

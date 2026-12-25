@@ -40,6 +40,7 @@ import {
   rightsAt,
   scheduleAddress,
   shiftRecord,
+  useOrgWeek,
   useSchedulePoints,
   useWeek,
 } from "./Schedule";
@@ -57,6 +58,9 @@ type WeekEmployee = components["schemas"]["WeekEmployee"];
 type WeekAssignment = components["schemas"]["WeekAssignment"];
 type WeekAbsence = components["schemas"]["WeekAbsence"];
 type WeekEvent = components["schemas"]["WeekEvent"];
+type OrgWeek = components["schemas"]["OrgWeek"];
+type OrgWeekAssignment = components["schemas"]["OrgWeekAssignment"];
+type OrgWeekEmployee = components["schemas"]["OrgWeekEmployee"];
 
 /**
  * A `YYYY-MM-DD` day in the interface's locale. Russian as docs/web/languages.md#formats writes
@@ -282,11 +286,14 @@ function ShiftCard({
   a,
   employee,
   timezone,
+  point,
   onOpen,
 }: {
   a: WeekAssignment;
   employee: string;
   timezone: string;
+  // In the schedule of all points a shift names its point.
+  point?: string;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -302,6 +309,9 @@ function ShiftCard({
         {time}
       </span>
       <span className="text-caption text-text-secondary">{a.role_name}</span>
+      {point !== undefined && (
+        <span className="text-caption text-text-muted">{point}</span>
+      )}
       {flagged.length > 0 && (
         <span
           className={`text-caption ${
@@ -400,9 +410,9 @@ function dayOf(moment: string | number, timezone: string): string {
   return todayIn(timezone, new Date(moment));
 }
 
-/** The employee's events that meet the day on the point's clock. */
+/** The employee's events that meet the day on the clock of `timezone`. */
 function eventsOf(
-  data: PointWeek,
+  data: { events?: WeekEvent[] },
   employeeId: string,
   day: string,
   timezone: string,
@@ -573,7 +583,11 @@ function roleLabel(
 }
 
 /** What a cell holds: the employee's absence, their assignments that day, and Assign. */
-function cellOf(data: PointWeek, employeeId: string, day: string) {
+function cellOf<A extends { employee_id: string; date: string }>(
+  data: { absences: WeekAbsence[]; assignments: A[] },
+  employeeId: string,
+  day: string,
+) {
   const absence = data.absences.find(
     (a) =>
       a.employee_id === employeeId && a.starts_on <= day && day <= a.ends_on,
@@ -656,10 +670,16 @@ export function assignRefusal(
 
 function useScheduleChange(orgId: string, pointId: string) {
   const queryClient = useQueryClient();
+  // The point's week, and the week of all points, which holds its shifts too.
   return () =>
-    queryClient.invalidateQueries({
-      queryKey: ["orgs", orgId, "points", pointId, "schedule"],
-    });
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "points", pointId, "schedule"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "schedule", "all"],
+      }),
+    ]);
 }
 
 /** The only role an employee may be put on a shift with, when there is one. */
@@ -1511,6 +1531,74 @@ function FutureShift({
 // ---------------------------------------------------------------------------------------------
 // The week
 
+/**
+ * The choice of a point and of the week, at the top of the schedule. With `allPoints` "All points"
+ * (value "") comes first; with one point to choose from there is no choice of a point.
+ */
+function Switcher({
+  points,
+  value,
+  allPoints = false,
+  onPoint,
+  week,
+  thisWeek,
+  goTo,
+}: {
+  points: SchedulePoint[];
+  value: string;
+  allPoints?: boolean;
+  onPoint: (pointId: string) => void;
+  week: string;
+  thisWeek: string;
+  goTo: (monday: string) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  return (
+    <div className="flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
+      {points.length > 1 && (
+        <select
+          aria-label={t.schedule.point}
+          className={`${select} md:w-48`}
+          value={value}
+          onChange={(e) => onPoint(e.target.value)}
+        >
+          {allPoints && <option value="">{t.schedule.allPoints}</option>}
+          {points.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2">
+        <button
+          type="button"
+          aria-label={t.schedule.previousWeek}
+          className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
+          onClick={() => goTo(addDays(week, -7))}
+        >
+          <Icon icon={ChevronLeft} />
+        </button>
+        <span className="text-body text-text-primary tabular-nums">
+          {weekLabel(week, locale)}
+        </span>
+        <button
+          type="button"
+          aria-label={t.schedule.nextWeek}
+          className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
+          onClick={() => goTo(addDays(week, 7))}
+        >
+          <Icon icon={ChevronRight} />
+        </button>
+      </div>
+      {week !== thisWeek && (
+        <Button onClick={() => goTo(thisWeek)}>{t.schedule.thisWeek}</Button>
+      )}
+    </div>
+  );
+}
+
 type Open =
   | { kind: "assign"; employee: WeekEmployee; day: WeekDay }
   // From a week with no shifts: the employee and the day are chosen in the dialog.
@@ -1526,21 +1614,24 @@ type Open =
  * shows an amount and no day a total; with payroll.view the pay shows under the names and the
  * dialogs preview what a shift is worth. With the schedule's details (`details`, the
  * schedule_details feature) a future shift's times change in one step and a week with no shifts
- * offers "+ Assign". With `pinned` (the schedule_pinned_days feature) the days stay in view while the employees
- * scroll. See docs/web/schedule.md.
+ * offers "+ Assign". With `pinned` (the schedule_pinned_days feature) the days stay in view while
+ * the employees scroll; with `allPoints` (schedule_all_points) the choice of a point offers "All
+ * points" first. See docs/web/schedule.md.
  */
 export function DesignSchedule({
   details = false,
   pinned = false,
+  allPoints = false,
 }: {
   details?: boolean;
   pinned?: boolean;
+  // With schedule_all_points the choice of a point offers "All points" first.
+  allPoints?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
   const t = useT();
-  const locale = useLocale();
   const access = useAccess(orgId);
   const points = useSchedulePoints(orgId);
   const point = points.data?.find((p) => p.id === pointId);
@@ -1596,50 +1687,19 @@ export function DesignSchedule({
   }
 
   const switcher = (
-    <div className="flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
-      {choice.length > 1 && (
-        <select
-          aria-label={t.schedule.point}
-          className={`${select} md:w-48`}
-          value={pointId}
-          onChange={(e) =>
-            void navigate(
-              `${scheduleAddress(orgId, e.target.value)}${week === thisWeek ? "" : `?week=${week}`}`,
-            )
-          }
-        >
-          {choice.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      )}
-      <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2">
-        <button
-          type="button"
-          aria-label={t.schedule.previousWeek}
-          className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
-          onClick={() => goTo(addDays(week, -7))}
-        >
-          <Icon icon={ChevronLeft} />
-        </button>
-        <span className="text-body text-text-primary tabular-nums">
-          {weekLabel(week, locale)}
-        </span>
-        <button
-          type="button"
-          aria-label={t.schedule.nextWeek}
-          className="rounded-control p-1 text-text-secondary hover:bg-bg-muted"
-          onClick={() => goTo(addDays(week, 7))}
-        >
-          <Icon icon={ChevronRight} />
-        </button>
-      </div>
-      {week !== thisWeek && (
-        <Button onClick={() => goTo(thisWeek)}>{t.schedule.thisWeek}</Button>
-      )}
-    </div>
+    <Switcher
+      points={choice}
+      value={pointId}
+      allPoints={allPoints}
+      onPoint={(id) =>
+        void navigate(
+          `${id === "" ? `/orgs/${orgId}/schedule` : scheduleAddress(orgId, id)}${week === thisWeek ? "" : `?week=${week}`}`,
+        )
+      }
+      week={week}
+      thisWeek={thisWeek}
+      goTo={goTo}
+    />
   );
 
   let body: ReactNode;
@@ -2176,6 +2236,526 @@ function DayView({
                   onClick={() => onAssign(e, d)}
                 />
               )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The week of all points
+
+type OpenShift = { kind: "shift" | "record"; assignment: OrgWeekAssignment };
+
+/** The seven days of the week from its Monday. */
+function daysOf(monday: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
+
+/** An employee's roles at every point, once each, as their row shows them. */
+function rolesOf(e: OrgWeekEmployee) {
+  const seen = new Set<string>();
+  return e.points
+    .flatMap((p) => p.roles)
+    .filter((r) => {
+      const fresh = !seen.has(r.id);
+      seen.add(r.id);
+      return fresh;
+    });
+}
+
+/**
+ * `/orgs/{org_id}/schedule` with schedule_all_points: the week of every point where the person
+ * holds shifts in one list of employees, a grid on a desktop and a day at a time on a phone. Each
+ * shift names its point and is on its point's clock, on the day it has there; events and today are
+ * on the browser's clock; the days carry no hours and no span. With one point the point's own
+ * schedule opens. A shift opens to be changed or recorded only with shifts.edit at its point, with
+ * its point's endpoints. See docs/web/schedule.md#all-points.
+ */
+export function DesignAllPoints({
+  details = false,
+  pinned = false,
+}: {
+  details?: boolean;
+  pinned?: boolean;
+}) {
+  const { orgId = "" } = useParams();
+  const navigate = useNavigate();
+  const [search, setSearch] = useSearchParams();
+  const t = useT();
+  const access = useAccess(orgId);
+  const points = useSchedulePoints(orgId);
+  const timezone = browserTimezone();
+  const today = todayIn(timezone);
+  const thisWeek = mondayOf(today);
+  const asked = search.get("week");
+  const week =
+    asked !== null && /^\d{4}-\d{2}-\d{2}$/.test(asked)
+      ? mondayOf(asked)
+      : thisWeek;
+  const many = (points.data?.length ?? 0) > 1;
+  const grid = useOrgWeek(orgId, week, timezone, many);
+  const money = useMoney();
+  const [open, setOpen] = useState<OpenShift | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+
+  const header = (switcher?: ReactNode) => (
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-h1 text-text-primary">{t.menu.schedule}</h1>
+        <p className="text-small text-text-secondary">
+          {t.schedule.subtitleAll}
+        </p>
+      </div>
+      {switcher}
+    </div>
+  );
+  if (points.isError) {
+    return (
+      <section>
+        {header()}
+        <ErrorPanel
+          title={t.schedule.pointsLoadFailed}
+          onRetry={() => void points.refetch()}
+        />
+      </section>
+    );
+  }
+  if (points.data === undefined) {
+    return <SkeletonRows rows={3} />;
+  }
+  const only = points.data.length === 1 ? points.data[0] : undefined;
+  if (only !== undefined) {
+    return (
+      <Navigate
+        replace
+        to={`${scheduleAddress(orgId, only.id)}${week === thisWeek ? "" : `?week=${week}`}`}
+      />
+    );
+  }
+  if (points.data.length === 0) {
+    return (
+      <section>
+        {header()}
+        <EmptyState
+          title={t.schedule.noScheduleTitle}
+          help={t.schedule.noScheduleHelp}
+        />
+      </section>
+    );
+  }
+
+  const goTo = (monday: string) => {
+    setOpen(null);
+    setChosen(null);
+    setSearch(monday === thisWeek ? {} : { week: monday });
+  };
+  const switcher = (
+    <Switcher
+      points={points.data}
+      value=""
+      allPoints
+      onPoint={(id) =>
+        void navigate(
+          `${scheduleAddress(orgId, id)}${week === thisWeek ? "" : `?week=${week}`}`,
+        )
+      }
+      week={week}
+      thisWeek={thisWeek}
+      goTo={goTo}
+    />
+  );
+  const data = grid.data;
+  const pointOf = (id: string) => data?.points.find((p) => p.id === id);
+  // A shift opens only with shifts.edit at its point: not started yet, it is changed or removed;
+  // from its start what happened is recorded.
+  const openShift = (a: OrgWeekAssignment) => {
+    if (
+      access.data === undefined ||
+      !holds(rightsAt(access.data, a.point_id), "shifts", true)
+    ) {
+      return undefined;
+    }
+    return () =>
+      setOpen({
+        kind: Date.parse(a.planned_from) > Date.now() ? "shift" : "record",
+        assignment: a,
+      });
+  };
+  const phoneDay =
+    chosen ?? (today >= week && today <= addDays(week, 6) ? today : week);
+
+  let body: ReactNode;
+  if (grid.isError) {
+    body = (
+      <ErrorPanel
+        title={t.schedule.weekLoadFailed}
+        onRetry={() => void grid.refetch()}
+      />
+    );
+  } else if (data === undefined) {
+    body = <SkeletonRows rows={5} />;
+  } else if (data.employees.length === 0) {
+    body = (
+      <EmptyState title={t.schedule.nobodyTitle} help={t.schedule.nobodyHelp} />
+    );
+  } else {
+    body = (
+      <>
+        <div className="max-md:hidden">
+          <AllWeekGrid
+            data={data}
+            week={week}
+            today={today}
+            timezone={timezone}
+            money={money}
+            details={details}
+            pinned={pinned}
+            openShift={openShift}
+          />
+          <p className="mt-3 text-caption text-text-muted">
+            {t.schedule.allPointsNote}
+          </p>
+        </div>
+        <div className="md:hidden">
+          <AllDayView
+            data={data}
+            week={week}
+            day={phoneDay}
+            today={today}
+            timezone={timezone}
+            details={details}
+            pinned={pinned}
+            openShift={openShift}
+            onChoose={setChosen}
+          />
+        </div>
+      </>
+    );
+  }
+
+  const a = open?.assignment;
+  const point = a === undefined ? undefined : pointOf(a.point_id);
+  const employee =
+    a === undefined
+      ? undefined
+      : data?.employees.find((e) => e.id === a.employee_id);
+  const role =
+    a === undefined
+      ? undefined
+      : employee?.points
+          .find((p) => p.point_id === a.point_id)
+          ?.roles.find((r) => r.id === a.role_id);
+  return (
+    <section>
+      {header(switcher)}
+      {body}
+      {open?.kind === "shift" && a !== undefined && point !== undefined && (
+        <FutureShift
+          orgId={orgId}
+          pointId={point.id}
+          pointName={point.name}
+          timezone={point.timezone}
+          employee={employee?.name ?? ""}
+          assignment={a}
+          change={details}
+          rate={details ? role?.hourly_rate : undefined}
+          onRecord={
+            a.date <= todayIn(point.timezone)
+              ? () => setOpen({ kind: "record", assignment: a })
+              : undefined
+          }
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === "record" && a !== undefined && point !== undefined && (
+        <RecordShift
+          orgId={orgId}
+          pointId={point.id}
+          pointName={point.name}
+          timezone={point.timezone}
+          employee={employee?.name ?? ""}
+          assignment={a}
+          role={role}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * The week of all points as a grid: the seven days with no hours, no span and no shading, today on
+ * the browser's clock; a row for each employee with their roles; each shift with its point, on its
+ * point's clock and on the day it has there; events on the browser's clock.
+ */
+function AllWeekGrid({
+  data,
+  week,
+  today,
+  timezone,
+  money,
+  details,
+  pinned,
+  openShift,
+}: {
+  data: OrgWeek;
+  week: string;
+  today: string;
+  timezone: string;
+  money: Money;
+  details: boolean;
+  pinned: boolean;
+  openShift: (a: OrgWeekAssignment) => (() => void) | undefined;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const days = daysOf(week);
+  const { setElement, height } = useWindowHeight(pinned);
+  const pointOf = (id: string) => data.points.find((p) => p.id === id);
+  // With the details an absence is one block across its days of the week, as on one point.
+  const span = (employeeId: string, i: number): number => {
+    const day = days[i] ?? "";
+    const { absence } = cellOf(data, employeeId, day);
+    if (!details || absence === undefined) {
+      return 1;
+    }
+    const previous = days[i - 1];
+    if (previous !== undefined && previous >= absence.starts_on) {
+      return 0;
+    }
+    return days.filter((d) => d >= day && d <= absence.ends_on).length;
+  };
+  return (
+    <div
+      ref={setElement}
+      style={height === undefined ? undefined : { maxHeight: height }}
+      className={`overflow-x-auto rounded-card border border-border-default ${pinned ? gridScroll : ""}`}
+    >
+      <table className="w-full min-w-[960px] table-fixed border-collapse text-small">
+        <thead className="bg-bg-subtle">
+          <tr>
+            <th
+              scope="col"
+              className={`w-44 border-b border-border-default px-4 py-3 text-left align-top text-caption font-semibold text-text-muted ${
+                pinned ? pinnedCorner : ""
+              }`}
+            >
+              {t.schedule.employee}
+            </th>
+            {days.map((d) => {
+              const isToday = d === today;
+              return (
+                <th
+                  key={d}
+                  scope="col"
+                  aria-current={isToday ? "date" : undefined}
+                  className={`border-b border-l border-border-default px-3 py-3 text-left align-top font-normal ${
+                    pinned ? `${pinnedHead} z-20 bg-bg-subtle` : ""
+                  }`}
+                >
+                  <span
+                    className={`block text-body ${isToday ? "text-accent-text" : "text-text-primary"}`}
+                  >
+                    {date(d, { weekday: "short", day: "numeric" }, locale)}
+                    {isToday && ` · ${t.schedule.today}`}
+                  </span>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {data.employees.map((e) => (
+            <tr key={e.id} className="border-b border-border-default">
+              <th
+                scope="row"
+                className={`px-4 py-2 text-left align-top font-normal ${
+                  pinned ? pinnedName : ""
+                }`}
+              >
+                <span className="block text-body text-text-primary">
+                  {e.name}
+                </span>
+                <span className="block text-caption text-text-muted">
+                  {rolesOf(e)
+                    .map((r) =>
+                      details ? roleLabel(r, money, t, true) : r.name,
+                    )
+                    .join(" · ")}
+                </span>
+              </th>
+              {days.map((d, i) => {
+                const { absence } = cellOf(data, e.id, d);
+                const cols = span(e.id, i);
+                if (cols === 0) {
+                  return null;
+                }
+                const covered = days.slice(i, i + cols);
+                const assignments = data.assignments.filter(
+                  (a) => a.employee_id === e.id && covered.includes(a.date),
+                );
+                // Events, as on one point, come with the schedule's details.
+                const events = details
+                  ? [
+                      ...new Set(
+                        covered.flatMap((x) =>
+                          eventsOf(data, e.id, x, timezone),
+                        ),
+                      ),
+                    ]
+                  : [];
+                return (
+                  <td
+                    key={d}
+                    colSpan={cols > 1 ? cols : undefined}
+                    className="border-l border-border-default p-1.5 align-top"
+                  >
+                    <div className="flex flex-col gap-1">
+                      {events.map((ev, n) => (
+                        <EventMark
+                          key={`${ev.starts_at}/${n}`}
+                          event={ev}
+                          day={
+                            covered.includes(dayOf(ev.starts_at, timezone))
+                              ? dayOf(ev.starts_at, timezone)
+                              : d
+                          }
+                          timezone={timezone}
+                        />
+                      ))}
+                      {absence !== undefined && (
+                        <AbsenceBox absence={absence} details={details} />
+                      )}
+                      {assignments.map((a) => {
+                        const point = pointOf(a.point_id);
+                        return (
+                          <ShiftCard
+                            key={a.id}
+                            a={a}
+                            employee={e.name}
+                            timezone={point?.timezone ?? timezone}
+                            point={point?.name ?? ""}
+                            onOpen={openShift(a)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The week of all points on a phone: the chosen day, each shift with its point. */
+function AllDayView({
+  data,
+  week,
+  day,
+  today,
+  timezone,
+  details,
+  pinned,
+  openShift,
+  onChoose,
+}: {
+  data: OrgWeek;
+  week: string;
+  day: string;
+  today: string;
+  timezone: string;
+  details: boolean;
+  pinned: boolean;
+  openShift: (a: OrgWeekAssignment) => (() => void) | undefined;
+  onChoose: (day: string) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const days = daysOf(week);
+  const d = days.includes(day) ? day : week;
+  const pointOf = (id: string) => data.points.find((p) => p.id === id);
+  return (
+    <div className="flex flex-col gap-4">
+      <div
+        role="tablist"
+        aria-label={t.schedule.day}
+        className={`grid grid-cols-7 gap-1 ${pinned ? pinnedStrip : ""}`}
+      >
+        {days.map((x) => {
+          const on = x === d;
+          return (
+            <button
+              key={x}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-label={dayLabel(x, locale)}
+              onClick={() => onChoose(x)}
+              className={`flex flex-col items-center rounded-small-card py-1.5 ${
+                on
+                  ? "bg-accent-default text-bg-canvas"
+                  : x === today
+                    ? "text-accent-text"
+                    : "text-text-secondary"
+              }`}
+            >
+              <span className="text-caption">
+                {date(x, { weekday: "short" }, locale)}
+              </span>
+              <span className="text-h3">
+                {date(x, { day: "numeric" }, locale)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3">
+        <span className="text-body-strong text-text-primary">
+          {dayLabel(d, locale)}
+          {d === today && ` · ${t.schedule.today}`}
+        </span>
+        <span className="text-caption text-text-secondary">
+          {t.schedule.subtitleAll}
+        </span>
+      </div>
+      <ul className="flex flex-col gap-4">
+        {data.employees.map((e) => {
+          const { absence, assignments } = cellOf(data, e.id, d);
+          return (
+            <li key={e.id} className="flex flex-col gap-2">
+              <span className="text-body text-text-primary">{e.name}</span>
+              {details &&
+                eventsOf(data, e.id, d, timezone).map((ev, i) => (
+                  <EventMark
+                    key={`${ev.starts_at}/${i}`}
+                    event={ev}
+                    day={d}
+                    timezone={timezone}
+                  />
+                ))}
+              {absence !== undefined && (
+                <AbsenceBox absence={absence} details={details} />
+              )}
+              {assignments.map((a) => {
+                const point = pointOf(a.point_id);
+                return (
+                  <ShiftCard
+                    key={a.id}
+                    a={a}
+                    employee={e.name}
+                    timezone={point?.timezone ?? timezone}
+                    point={point?.name ?? ""}
+                    onOpen={openShift(a)}
+                  />
+                );
+              })}
             </li>
           );
         })}

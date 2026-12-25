@@ -7,6 +7,7 @@ import { refused } from "./Staff";
 type MyAccess = components["schemas"]["MyAccess"];
 type SchedulePoint = components["schemas"]["SchedulePoint"];
 type PointWeek = components["schemas"]["PointWeek"];
+type OrgWeek = components["schemas"]["OrgWeek"];
 type WeekAssignment = components["schemas"]["WeekAssignment"];
 type ShiftRecord = components["schemas"]["ShiftRecord"];
 // A right is `<level>.<feature>.<view|edit>`; `edit` lists its `view` too. See
@@ -159,6 +160,30 @@ export function useWeek(
             query: { week },
           },
         },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+}
+
+/**
+ * The week of every point where the person holds shifts, in one list of employees (the
+ * schedule_all_points feature); its events are chosen on the reader's clock, `timezone`. See
+ * docs/web/schedule.md#all-points.
+ */
+export function useOrgWeek(
+  orgId: string,
+  week: string,
+  timezone: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ["orgs", orgId, "schedule", "all", week, timezone],
+    enabled,
+    queryFn: async (): Promise<OrgWeek> => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/schedule",
+        { params: { path: { org_id: orgId }, query: { week, timezone } } },
       );
       return data ?? refused(response, error);
     },

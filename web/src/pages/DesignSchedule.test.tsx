@@ -1018,3 +1018,207 @@ test("without the days pinned the grid and the strip scroll with the page, as be
     screen.getByRole("tablist", { name: "Day" }).className.split(" "),
   ).not.toContain("sticky");
 });
+
+// The schedule of all points (schedule_all_points). See docs/web/schedule.md#all-points.
+
+function orgWeek() {
+  return {
+    points: [
+      { id: "p1", name: "Centre", timezone: "UTC", days },
+      { id: "p2", name: "Station", timezone: "Asia/Tokyo", days },
+    ],
+    employees: [
+      {
+        id: "e2",
+        name: "Anna",
+        points: [
+          {
+            point_id: "p1",
+            roles: [{ id: "r1", name: "Barista", hourly_rate: "8.00" }],
+          },
+          {
+            point_id: "p2",
+            roles: [{ id: "r1", name: "Barista", hourly_rate: "8.00" }],
+          },
+        ],
+        days: [],
+      },
+      { id: "e3", name: "Boris", points: [], days: [] },
+    ],
+    assignments: [
+      assignment({
+        id: "a1",
+        point_id: "p1",
+        date: "2026-12-14",
+        employee_id: "e2",
+        planned_from: "2026-12-14T07:30:00Z",
+        planned_to: "2026-12-14T15:00:00Z",
+      }),
+      // 09:00–13:00 in Tokyo, on the Tuesday it has there.
+      assignment({
+        id: "a2",
+        point_id: "p2",
+        date: "2026-12-15",
+        employee_id: "e2",
+        planned_from: "2026-12-15T00:00:00Z",
+        planned_to: "2026-12-15T04:00:00Z",
+      }),
+    ],
+    absences: [
+      { employee_id: "e3", starts_on: "2026-12-16", ends_on: "2026-12-17" },
+    ],
+    // Tuesday on the browser's clock; already Wednesday at Station's.
+    events: [
+      {
+        employee_id: "e2",
+        name: "Tasting",
+        starts_at: "2026-12-15T16:00:00Z",
+        ends_at: "2026-12-15T17:00:00Z",
+      },
+    ],
+  };
+}
+
+function stubAll(
+  options: {
+    rights?: string[];
+    pointRights?: { point_id: string; rights: string[] }[];
+    points?: unknown[];
+  } = {},
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: (options.rights ?? ["org.shifts.view"]).map((right) => ({
+        right,
+        via_platform_role: false,
+      })),
+      points: options.pointRights ?? [],
+    },
+    "/v1/orgs/{org_id}/schedule/points": options.points ?? [centre, station],
+    "/v1/orgs/{org_id}/schedule": orgWeek(),
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": week(),
+  });
+}
+
+test("with all points the menu's schedule is the week of every point in one list", async () => {
+  stubAll();
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  const table = await screen.findByRole("table");
+  expect(
+    (screen.getByRole("combobox", { name: "Point" }) as HTMLSelectElement)
+      .value,
+  ).toBe("");
+  expect(
+    [
+      ...(screen.getByRole("combobox", { name: "Point" }) as HTMLSelectElement)
+        .options,
+    ].map((o) => o.textContent),
+  ).toEqual(["All points", "Centre", "Station"]);
+  screen.getAllByText("Times on each point’s clock");
+  // One row for Anna, though she works at both points; each shift names its point, on its clock.
+  expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
+  const tuesday = within(table)
+    .getAllByRole("cell")
+    .filter((c) => within(c).queryByText("Station") !== null);
+  expect(tuesday).toHaveLength(1);
+  within(tuesday[0] as HTMLElement).getByText("09:00–13:00");
+  within(table).getByText("Centre");
+  // The days carry no hours and no span, and none is shaded as closed.
+  expect(within(table).queryByText(/^Hours /)).toBeNull();
+  expect(within(table).queryByText("No shift")).toBeNull();
+  const sunday = screen.getByRole("columnheader", { name: /Sun 20/ });
+  expect(sunday.className).not.toContain("bg-status-closed-bg");
+  screen.getByText(
+    "The points where you hold shifts. Choose one at the top to see its hours.",
+  );
+});
+
+test("with all points a shift opens only with shifts.edit at its point", async () => {
+  stubAll({
+    rights: ["org.shifts.view"],
+    pointRights: [{ point_id: "p1", rights: ["point.shifts.edit"] }],
+  });
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  await screen.findByRole("table");
+  expect(
+    screen.getAllByRole("button", {
+      name: "Anna on Mon 14 Dec, Barista 07:30–15:00",
+    }).length,
+  ).toBeGreaterThan(0);
+  expect(
+    screen.queryByRole("button", {
+      name: "Anna on Tue 15 Dec, Barista 09:00–13:00",
+    }),
+  ).toBeNull();
+});
+
+test("with all points and one point the point's schedule opens", async () => {
+  stubAll({ points: [station] });
+  const router = renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p2/schedule"),
+  );
+});
+
+test("a point's schedule offers all points first in its choice", async () => {
+  stubAll();
+  const router = renderAt("/orgs/o1/points/p1/schedule", {
+    scheduleAllPoints: true,
+  });
+
+  const choice = (await screen.findByRole("combobox", {
+    name: "Point",
+  })) as HTMLSelectElement;
+  expect([...choice.options].map((o) => o.textContent)).toEqual([
+    "All points",
+    "Centre",
+    "Station",
+  ]);
+  fireEvent.change(choice, { target: { value: "" } });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/schedule"),
+  );
+});
+
+test("on a phone the chosen day of all points holds each shift with its point", async () => {
+  stubAll();
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  const days = await screen.findByRole("tablist", { name: "Day" });
+  fireEvent.click(within(days).getByRole("tab", { name: "Tue 15 Dec" }));
+  const list = days.parentElement as HTMLElement;
+  within(list).getByText("09:00–13:00");
+  expect(within(list).getAllByText("Station").length).toBeGreaterThan(0);
+});
+
+test("with all points events and today are on the browser's clock; the days stay pinned", async () => {
+  stubAll();
+  renderAt("/orgs/o1/schedule", {
+    scheduleAllPoints: true,
+    schedulePinnedDays: true,
+  });
+
+  const table = await screen.findByRole("table");
+  const thursday = within(table).getByRole("columnheader", {
+    name: /Thu 17 · Today/,
+  });
+  expect(thursday.getAttribute("aria-current")).toBe("date");
+  // The event is in Anna's Tuesday cell, the day it has on the browser's clock.
+  const anna = within(table).getByRole("rowheader", { name: /Anna/ })
+    .parentElement as HTMLElement;
+  const cells = within(anna).getAllByRole("cell");
+  within(cells[1] as HTMLElement).getByText(/Tasting/);
+  expect(within(cells[2] as HTMLElement).queryByText(/Tasting/)).toBeNull();
+  for (const head of within(table).getAllByRole("columnheader")) {
+    expect(head.className.split(" ")).toContain("sticky");
+  }
+  expect(
+    screen.getByRole("tablist", { name: "Day" }).className.split(" "),
+  ).toContain("sticky");
+});

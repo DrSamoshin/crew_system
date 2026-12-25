@@ -74,23 +74,48 @@ func canEdit(s *access.Subject, pointID pgtype.UUID) (access.Grant, error) {
 	return s.Can(access.PointCostsEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
 }
 
-// openOn refuses a date on or after the closing date of the cost's point; a shared cost has none.
-// The point is held until the transaction ends, so it is not closed meanwhile.
-func openOn(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID, on time.Time) error {
+// closingDate finds the point of the organisation a cost is entered on and answers its closing date,
+// nil while it is not closed. The point is held until the transaction ends, so it is not closed
+// meanwhile.
+func closingDate(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID) (*time.Time, error) {
+	closesOn, err := q.PointForCost(ctx, db.PointForCostParams{OrgID: orgID, ID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, access.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("costs: find the point: %w", err)
+	}
+	return date(closesOn), nil
+}
+
+// endsBy refuses a recurring cost of a closed point that has no end, or ends on or after the
+// closing date, naming the point's last day: nothing sets the end by itself. See
+// docs/operations/economics/costs.md#closing-a-point.
+func endsBy(closesOn *time.Time, kind string, endsOn *time.Time) error {
+	if closesOn == nil || kind != Recurring {
+		return nil
+	}
+	if endsOn == nil || !day(*endsOn).Before(*closesOn) {
+		return &EndByError{LastDay: closesOn.AddDate(0, 0, -1)}
+	}
+	return nil
+}
+
+// fitsPoint refuses a cost of a point dated on or after its closing date, and a recurring one that
+// runs past the point's last day; a shared cost has no point.
+func fitsPoint(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID, kind string, startsOn time.Time,
+	endsOn *time.Time) error {
 	if !pointID.Valid {
 		return nil
 	}
-	closesOn, err := q.PointForCost(ctx, db.PointForCostParams{OrgID: orgID, ID: pointID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return access.ErrNotFound
-	}
+	closesOn, err := closingDate(ctx, q, orgID, pointID)
 	if err != nil {
-		return fmt.Errorf("costs: find the point: %w", err)
+		return err
 	}
-	if closesOn.Valid && !day(on).Before(day(closesOn.Time)) {
+	if closesOn != nil && !day(startsOn).Before(*closesOn) {
 		return ErrPointClosed
 	}
-	return nil
+	return endsBy(closesOn, kind, endsOn)
 }
 
 // fields are a cost's columns as the audit log records them.
@@ -111,7 +136,8 @@ func numeric(a decimal.Decimal) (pgtype.Numeric, error) {
 
 // ChangeCost changes a recurring cost from a date: the row is closed the day before and a new row
 // takes the new amount from the date to the old row's end, so the months before the date are left
-// alone. It needs costs.edit in the cost's reach and is recorded. Returns the new row. See
+// alone. For a closed point's cost the new row ends by the point's last day. It needs costs.edit in
+// the cost's reach and is recorded. Returns the new row. See
 // docs/operations/economics/costs.md#one-concept-two-kinds.
 func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, from time.Time,
 	amount string, now time.Time) (Cost, error) {
@@ -133,7 +159,8 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 			if !from.After(old.StartsOn) || (old.EndsOn != nil && from.After(*old.EndsOn)) {
 				return ErrChangeDate
 			}
-			if err := openOn(ctx, q, s.OrgID, old.PointID, from); err != nil {
+			// The new row runs from the date to the old row's end.
+			if err := fitsPoint(ctx, q, s.OrgID, old.PointID, Recurring, from, old.EndsOn); err != nil {
 				return err
 			}
 			dayBefore := from.AddDate(0, 0, -1)
@@ -170,8 +197,9 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 	return changed, nil
 }
 
-// EndCost ends a recurring cost on a date, its last day; the date is not before its first day. It
-// needs costs.edit in the cost's reach and is recorded.
+// EndCost ends a recurring cost on a date, its last day; the date is not before its first day, and
+// for a closed point's cost not after the point's last day. It needs costs.edit in the cost's reach
+// and is recorded.
 func EndCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, on time.Time,
 	now time.Time) (Cost, error) {
 	on = day(on)
@@ -184,8 +212,16 @@ func EndCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 			if on.Before(old.StartsOn) {
 				return ErrEndDate
 			}
-			if err := openOn(ctx, q, s.OrgID, old.PointID, on); err != nil {
-				return err
+			// A closed point's cost ends by its last day: a later date names that day. Not fitsPoint: the
+			// cost's first day was checked when it was entered, and the end alone is new here.
+			if old.PointID.Valid {
+				closesOn, err := closingDate(ctx, q, s.OrgID, old.PointID)
+				if err != nil {
+					return err
+				}
+				if err := endsBy(closesOn, Recurring, &on); err != nil {
+					return err
+				}
 			}
 			if err := q.EndCost(ctx, db.EndCostParams{ID: id, EndsOn: dateValue(&on), Now: ts(now)}); err != nil {
 				return fmt.Errorf("costs: end: %w", err)
@@ -207,7 +243,8 @@ func EndCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 // CorrectCost corrects a mistake in a cost: the row itself takes the draft, and every month it
 // reached before and after is recalculated. It needs costs.edit in the cost's reach before and
 // after. The category is one of the organisation's; a hidden one is kept only when it is the cost's
-// own. A point's date on or after its closing date is refused. It is recorded.
+// own. A point's date on or after its closing date is refused, and a recurring cost of a closed point
+// ends by its last day. It is recorded.
 func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, d Draft,
 	now time.Time) (Cost, error) {
 	amount, err := check(&d)
@@ -224,7 +261,7 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 					return err
 				}
 			}
-			if err := openOn(ctx, q, s.OrgID, d.PointID, d.StartsOn); err != nil {
+			if err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn); err != nil {
 				return err
 			}
 			category, err := q.CategoryForCost(ctx, db.CategoryForCostParams{OrgID: s.OrgID, ID: d.CategoryID})

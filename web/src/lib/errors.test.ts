@@ -31,6 +31,7 @@ const params = {
     { id: "c1", name: "Lease" },
     { id: "c2", name: "Cleaning" },
   ],
+  last_day: "2026-11-30",
 };
 
 test("every code has a sentence in English and in Russian, never empty", () => {
@@ -71,6 +72,12 @@ test("a sentence writes its parameters in the language", () => {
   );
   expect(sentence("en", "costs_after_closing", {})).toBe(
     "Recurring costs of the point run past its last day: —. End them before the closing date first.",
+  );
+  expect(sentence("en", "cost_must_end_by", params)).toBe(
+    "The point is closed: a recurring cost of it must end by its last day, 30 Nov 2026.",
+  );
+  expect(sentence("ru", "cost_must_end_by", params)).toBe(
+    "Точка закрыта: её регулярный расход должен закончиться не позже её последнего дня, 30 нояб. 2026.",
   );
 });
 

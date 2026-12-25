@@ -79,6 +79,18 @@ test("a sentence writes its parameters in the language", () => {
   expect(sentence("ru", "cost_must_end_by", params)).toBe(
     "Точка закрыта: её регулярный расход должен закончиться не позже её последнего дня, 30 нояб. 2026.",
   );
+  const equipment = {
+    equipment: [
+      { id: "i1", name: "Grinder" },
+      { id: "i2", name: "Oven" },
+    ],
+  };
+  expect(sentence("en", "equipment_after_closing", equipment)).toBe(
+    "Equipment stands at the point past its last day: Grinder; Oven. Move it to another point or to shared, or take it out of use, first.",
+  );
+  expect(sentence("ru", "equipment_after_closing", equipment)).toBe(
+    "На точке стоит оборудование после её последнего дня: Grinder; Oven. Сначала переместите его на другую точку или в общее, или выведите из использования.",
+  );
 });
 
 test("a code the web does not know is Something went wrong in the language", () => {

@@ -1978,8 +1978,13 @@ paths:
             point_close_names_employee feature is on; or, once the costs
             feature is on, recurring costs of the point run on the closing date
             or after, each named with its id and name (`costs`) — nothing is
-            ended by itself. Codes: `point_already_closed`, `shifts_after_closing`,
-            `costs_after_closing`
+            ended by itself; once the equipment feature is on, the recurring
+            costs naming an item whose last place is the point count among
+            them, and items in use standing at the point on the closing date or
+            after refuse it, each named with its id and name (`equipment`) —
+            nothing is moved by itself. Codes: `point_already_closed`,
+            `shifts_after_closing`, `costs_after_closing`,
+            `equipment_after_closing`
           content:
             application/json:
               schema:
@@ -6721,7 +6726,8 @@ components:
         with first and last) and `more` for the absences in the way,
         `shift` (point, date, from, to) for shift_overlap, `max` for
         audit_limit, `costs` (each with id and name) for
-        costs_after_closing, `last_day` (YYYY-MM-DD, the day before the
+        costs_after_closing, `equipment` (each with id and name) for
+        equipment_after_closing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date and
         equipment_out_of_use_date.
@@ -6836,6 +6842,7 @@ components:
         - equipment_out_of_use
         - equipment_out_of_use_date
         - equipment_has_costs
+        - equipment_after_closing
     SignInCallbackForm:
       type: object
       required: [code, state]

@@ -180,6 +180,12 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. End them before the closing date first.`,
+  equipment_after_closing: (p, say) =>
+    `Equipment stands at the point past its last day: ${say.listed(
+      (Array.isArray(p.equipment) ? p.equipment : [])
+        .map((i) => say.text((i as Record<string, unknown>).name))
+        .join("; "),
+    )}. Move it to another point or to shared, or take it out of use, first.`,
 };
 
 const words: ListWords = {

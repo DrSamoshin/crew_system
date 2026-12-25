@@ -166,13 +166,13 @@ func TestClosingAPoint(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	s := load(t, pool, editor)
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-13"), now, false, false); !errors.Is(err, ErrPast) {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-13"), now, false, false, false); !errors.Is(err, ErrPast) {
 		t.Errorf("from yesterday: error %v, want %v", err, ErrPast)
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, harbour), day("2027-03-01"), now, false, false); !errors.Is(err, ErrNotAfterOpening) {
+	if _, err := Close(ctx, pool, s, uuid(t, harbour), day("2027-03-01"), now, false, false, false); !errors.Is(err, ErrNotAfterOpening) {
 		t.Errorf("on its opening date: error %v, want %v", err, ErrNotAfterOpening)
 	}
-	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now, false, false); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now, false, false, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.points.edit: error %v, want %v", err, access.ErrNotFound)
 	}
 	// A shift on or after the closing date is in the way, and named.
@@ -193,13 +193,13 @@ func TestClosingAPoint(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false)
 	if !errors.Is(err, ErrScheduled) || !strings.Contains(err.Error(), "on 2026-12-20") ||
 		strings.Contains(err.Error(), "Vera") {
 		t.Errorf("a shift on the closing date: error %v, want it named without the employee", err)
 	}
 	// With point_close_names_employee the employee is named too.
-	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, true, false)
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, true, false, false)
 	var named interface{ Params() map[string]any }
 	if !errors.Is(err, ErrScheduled) || !strings.Contains(err.Error(), "on 2026-12-20, 10:00–14:00, Vera") ||
 		!errors.As(err, &named) {
@@ -213,7 +213,7 @@ func TestClosingAPoint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now, false, false)
+	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now, false, false, false)
 	if err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestClosingAPoint(t *testing.T) {
 		t.Errorf("point = %+v, want closed since today", p)
 	}
 	// A closed point does not reopen.
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2027-01-01"), now, false, false); !errors.Is(err, ErrClosed) {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2027-01-01"), now, false, false, false); !errors.Is(err, ErrClosed) {
 		t.Errorf("closing again: error %v, want %v", err, ErrClosed)
 	}
 }
@@ -251,14 +251,14 @@ func TestRecurringCostsThatRunOnRefuseClosing(t *testing.T) {
 	cost("Repair", "one_off", nil, nil)
 
 	// Without the costs feature closing behaves as before: the costs do not count.
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false); err != nil {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false); err != nil {
 		t.Fatalf("closing without the feature: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE points SET closes_on = NULL WHERE id = $1`, mira); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false)
 	var named interface{ Params() map[string]any }
 	if !errors.Is(err, ErrCostsRunOn) || !errors.As(err, &named) {
 		t.Fatalf("recurring costs running on: error %v, want %v", err, ErrCostsRunOn)
@@ -286,7 +286,123 @@ func TestRecurringCostsThatRunOnRefuseClosing(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE costs SET ends_on = '2026-12-19' WHERE id IN ($1, $2)`, lease, cleaning); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true); err != nil {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false); err != nil {
 		t.Errorf("closing with the costs ended: %v", err)
+	}
+}
+
+func TestEquipmentThatStandsRefusesClosing(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, editor)
+	item := func(name, out string) string {
+		t.Helper()
+		var id string
+		var o any
+		if out != "" {
+			o = out
+		}
+		if err := pool.QueryRow(ctx, `INSERT INTO equipment (id, org_id, name, bought_on, price, useful_life_months,
+			out_of_use_on, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, '2026-01-01', 1200, 12, $3, now(),
+			now()) RETURNING id::text`, orgID, name, o).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	place := func(item string, point any, starts string, ends any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO equipment_points (id, equipment_id, point_id, starts_on, ends_on,
+			created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now())`, item, point, starts, ends); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grinder := item("Grinder", "")
+	place(grinder, mira, "2026-01-01", nil)
+	oven := item("Oven", "")
+	place(oven, nil, "2026-01-01", "2026-12-24")
+	place(oven, mira, "2026-12-25", nil) // moves in after the closing date
+	broken := item("Broken kettle", "2026-12-10")
+	place(broken, mira, "2026-01-01", nil)
+	gone := item("Laptop", "")
+	place(gone, mira, "2026-01-01", "2026-12-19")
+	place(gone, nil, "2026-12-20", nil)
+	var category, service string
+	if err := pool.QueryRow(ctx, `INSERT INTO cost_categories (id, org_id, name, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Service', now(), now()) RETURNING id::text`, orgID).Scan(&category); err != nil {
+		t.Fatal(err)
+	}
+	// The grinder in use takes its contract with it when it moves: it does not count.
+	if _, err := pool.Exec(ctx, `INSERT INTO costs (id, org_id, equipment_id, category_id, name, kind, period_months,
+		amount, starts_on, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 'Grinder contract',
+		'recurring', 1, 10, '2026-01-01', now(), now())`, orgID, grinder, category); err != nil {
+		t.Fatal(err)
+	}
+	// The kettle is out of use, its last place is the point, and its contract runs on.
+	if err := pool.QueryRow(ctx, `INSERT INTO costs (id, org_id, equipment_id, category_id, name, kind, period_months,
+		amount, starts_on, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 'Kettle contract',
+		'recurring', 1, 10, '2026-01-01', now(), now()) RETURNING id::text`, orgID, broken, category).Scan(&service); err != nil {
+		t.Fatal(err)
+	}
+	reopen := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE points SET closes_on = NULL WHERE id = $1`, mira); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Without the equipment feature closing behaves as with costs alone.
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false); err != nil {
+		t.Fatalf("closing without the feature: %v", err)
+	}
+	reopen()
+
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true)
+	var costs *CostsError
+	if !errors.As(err, &costs) || len(costs.Costs) != 1 || costs.Costs[0].ID != service {
+		t.Fatalf("a cost naming an item whose last place is the point: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE costs SET ends_on = '2026-12-19' WHERE id = $1`, service); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true)
+	var named *EquipmentError
+	if !errors.Is(err, ErrEquipmentStands) || !errors.As(err, &named) {
+		t.Fatalf("equipment standing there: error %v, want %v", err, ErrEquipmentStands)
+	}
+	got := map[string]string{}
+	for _, i := range named.Equipment {
+		got[i.ID] = i.Name
+	}
+	if len(got) != 2 || got[grinder] != "Grinder" || got[oven] != "Oven" {
+		t.Errorf("equipment named = %+v, want Grinder and Oven", named.Equipment)
+	}
+	if p, ok := named.Params()["equipment"].([]NamedItem); !ok || len(p) != 2 {
+		t.Errorf("params = %v", named.Params())
+	}
+	var closesOn *time.Time
+	if err := pool.QueryRow(ctx, `SELECT closes_on FROM points WHERE id = $1`, mira).Scan(&closesOn); err != nil ||
+		closesOn != nil {
+		t.Errorf("the point was closed: %v %v", closesOn, err)
+	}
+	var places int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM equipment_points`).Scan(&places); err != nil || places != 6 {
+		t.Errorf("the refusal moved an item: %d places %v", places, err)
+	}
+
+	// Once the items are moved away or taken out of use the point closes: the grinder moves to shared
+	// from the closing date, and the oven's move in is corrected away.
+	if _, err := pool.Exec(ctx, `UPDATE equipment_points SET ends_on = '2026-12-19' WHERE equipment_id = $1`, grinder); err != nil {
+		t.Fatal(err)
+	}
+	place(grinder, nil, "2026-12-20", nil)
+	if _, err := pool.Exec(ctx, `DELETE FROM equipment_points WHERE equipment_id = $1 AND point_id = $2`, oven, mira); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE equipment_points SET ends_on = NULL WHERE equipment_id = $1`, oven); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true); err != nil {
+		t.Errorf("closing with the equipment gone: %v", err)
 	}
 }

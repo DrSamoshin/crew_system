@@ -83,7 +83,7 @@ func TestAcceptRegistrationInvitationCreatesTheOrganisation(t *testing.T) {
 	for k := range p.After {
 		tables[strings.SplitN(k, "/", 2)[0]]++
 	}
-	want := map[string]int{"organisations": 1, "roles": 1, "role_rights": 20, "employees": 1,
+	want := map[string]int{"organisations": 1, "roles": 1, "role_rights": 24, "employees": 1,
 		"employee_roles": 1, "vacation_norms": 1, "registration_invitations": 1}
 	for table, n := range want {
 		if tables[table] != n {

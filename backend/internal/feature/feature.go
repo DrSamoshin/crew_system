@@ -147,8 +147,8 @@ const ShiftsEveryPay = true
 // ScheduleAllPoints is the schedule_all_points flag: the menu's Schedule opens the week of every
 // point where the person holds shifts in one list of employees, replacing the screen with a card for
 // each point; each shift names its point and stays on its point's clock, and assigning chooses the
-// point first. Story #557. Declared false 2026-12-25 (#558).
-const ScheduleAllPoints = false
+// point first. Story #557. Declared false 2026-12-25 (#558); released 2026-12-25 (#563).
+const ScheduleAllPoints = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

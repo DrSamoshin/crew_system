@@ -152,8 +152,8 @@ func TestShiftsEveryPayIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestScheduleAllPointsIsOffInProduction(t *testing.T) {
-	if Production().ScheduleAllPoints {
-		t.Fatal("Production().ScheduleAllPoints = true, want false until the schedule_all_points release task #563")
+func TestScheduleAllPointsIsOnInProduction(t *testing.T) {
+	if !Production().ScheduleAllPoints {
+		t.Fatal("Production().ScheduleAllPoints = false, want true since the schedule_all_points release task #563")
 	}
 }

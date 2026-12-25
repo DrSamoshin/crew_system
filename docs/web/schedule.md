@@ -55,6 +55,9 @@ one point. Decided 2026-12-25
   a shift at a point where the reader holds no `shifts` is not, though it still refuses one that
   overlaps it
 - **Each shift is on its own point's clock**, and falls on the day it has there
+- **Events and "Today" are on the reader's own clock**, the browser's: an event belongs to no point, and
+  the organisation has no timezone. An event falls on the day it has on that clock. On one point
+  both stay on the point's clock. The subtitle stays "Times on each point's clock"
 - **The days carry no hours and no span, and none is shaded as closed**: every point has its own
 - **Assign chooses the point first.** The dialog has a point before the role: only points where the
   person holds `shifts.edit` and that a role of the employee valid that day reaches. The only one is

@@ -4,7 +4,7 @@ type: todo
 tags: [crew_system, operations, todo]
 sources: []
 related: [_index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md]
-updated: 2026-12-17
+updated: 2026-12-25
 stable: false
 ---
 
@@ -15,6 +15,25 @@ stable: false
 The spine is complete. What is left sits outside it. Order of work is in
 [_index.md](_index.md#order-of-work).
 
+
+## Ideas for the next feature
+
+Raised by the owner on 2026-12-25 and under discussion. Nothing here is built now: the current scope is
+[first-feature](../first-feature.md).
+
+- **A point's one-off and recurring costs** — for the economics of the point. Already described: one
+  record, one-off, monthly, or monthly with an end — see [costs](economics/costs.md). Open: whether
+  a cost can recur other than monthly (a quarter, a year)
+- **A list of equipment, tied to points** — a price and a useful life that are written off into the
+  point's costs, and maintenance as one-off and recurring costs of the item. **Contradicts** the
+  decision to have no asset register — see [costs](economics/costs.md#depreciation-without-an-asset-register)
+  and [scope](overview/scope.md#out-of-scope); to be decided again. Open: what happens to the rest of
+  the price when an item moves to another point, breaks or is sold
+- **Stock at every point and movement between points** — a kitchen ships an ingredient or a product
+  that becomes an ingredient or a product at another point. Already described — see
+  [stock](stock/_index.md), [transfers](transfers/_index.md) and [products](catalog/product.md).
+  Needs the catalogue first. Open: whether it can be built before selling, since a shipment is an
+  order
 
 ## Gaps inside what is already written
 

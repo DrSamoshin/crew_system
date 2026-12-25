@@ -12,6 +12,7 @@ import {
   CURRENCY,
   DELETE_EMPLOYEE,
   DESIGN,
+  EQUIPMENT,
   LANDING,
   LANGUAGES,
   ME,
@@ -72,6 +73,7 @@ const router = createBrowserRouter(
     schedulePinnedDays: SCHEDULE_PINNED_DAYS,
     scheduleOneRole: SCHEDULE_ONE_ROLE,
     costs: COSTS,
+    equipment: EQUIPMENT,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

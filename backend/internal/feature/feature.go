@@ -160,6 +160,11 @@ const ScheduleOneRole = true
 // with their categories. Story #573. Declared false 2026-12-25 (#574).
 const Costs = false
 
+// Equipment is the equipment flag: the equipment an organisation bought, where each item stands (a
+// point or shared) and since when, and what it costs a month as its price is written off. Story
+// #586. Declared false 2026-12-25 (#587).
+const Equipment = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -190,6 +195,7 @@ type Flags struct {
 	ScheduleAllPoints       bool
 	ScheduleOneRole         bool
 	Costs                   bool
+	Equipment               bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -223,5 +229,6 @@ func Production() Flags {
 		ScheduleAllPoints:       ScheduleAllPoints,
 		ScheduleOneRole:         ScheduleOneRole,
 		Costs:                   Costs,
+		Equipment:               Equipment,
 	}
 }

@@ -162,6 +162,7 @@ function ShiftCard({
   employee,
   timezone,
   point,
+  today = false,
   faded = false,
   onOpen,
 }: {
@@ -170,6 +171,8 @@ function ShiftCard({
   timezone: string;
   // In the schedule of all points a shift names its point.
   point?: string;
+  // On today's tinted column a shift is on bg/canvas, so it does not melt into the tint.
+  today?: boolean;
   // With one role chosen, a shift under another role is paler, not hidden.
   faded?: boolean;
   onOpen?: () => void;
@@ -204,7 +207,9 @@ function ShiftCard({
   const box = `flex w-full flex-col items-start rounded-control border px-2 py-1.5 text-left ${faded ? "opacity-50" : ""} ${
     missed
       ? "border-status-danger-border bg-status-missed-bg"
-      : "border-accent-border bg-accent-subtle"
+      : today
+        ? "border-accent-border bg-bg-canvas"
+        : "border-accent-border bg-accent-subtle"
   }`;
   if (onOpen === undefined) {
     return <div className={box}>{content}</div>;
@@ -1854,9 +1859,13 @@ const gridScroll = "min-h-80 overflow-y-auto";
 const pinnedHead =
   "sticky top-0 shadow-[inset_1px_-1px_0_var(--color-border-default)]";
 const pinnedCorner =
-  "sticky top-0 left-0 z-30 bg-bg-subtle shadow-[inset_-1px_-1px_0_var(--color-border-default)]";
-const pinnedName =
-  "sticky left-0 z-10 bg-bg-canvas shadow-[inset_-1px_0_0_var(--color-border-default)]";
+  "sticky top-0 left-0 z-30 bg-bg-subtle shadow-[inset_-2px_0_0_var(--color-border-control),inset_0_-1px_0_var(--color-border-default)]";
+// The column of employees stands out quietly and stays in place when the grid scrolls sideways,
+// pinned or not: bg/subtle with a 2 px border/control line on its right (docs/web/schedule.md).
+const nameCorner =
+  "sticky left-0 z-30 bg-bg-subtle shadow-[inset_-2px_0_0_var(--color-border-control)]";
+const nameColumn =
+  "sticky left-0 z-10 bg-bg-subtle shadow-[inset_-2px_0_0_var(--color-border-control)]";
 // On a phone the strip of days sticks to the top of the window and the day scrolls under it.
 const pinnedStrip = "sticky top-0 z-10 -mx-5 bg-bg-canvas px-5 py-2";
 // The room kept under the grid for its note and the page's bottom padding.
@@ -1950,7 +1959,7 @@ function WeekGrid({
             <th
               scope="col"
               className={`w-44 border-b border-border-default px-4 py-3 text-left align-top text-caption font-semibold text-text-muted ${
-                pinned ? pinnedCorner : ""
+                pinned ? pinnedCorner : nameCorner
               }`}
             >
               {t.schedule.employee}
@@ -1963,11 +1972,14 @@ function WeekGrid({
                   scope="col"
                   aria-current={isToday ? "date" : undefined}
                   className={`border-b border-l border-border-default px-3 py-3 text-left align-top font-normal ${
-                    d.hours === undefined
-                      ? "bg-status-closed-bg"
-                      : pinned
-                        ? "bg-bg-subtle"
-                        : ""
+                    // Today is tinted in the row of days, a closed today too.
+                    isToday
+                      ? "bg-accent-subtle"
+                      : d.hours === undefined
+                        ? "bg-status-closed-bg"
+                        : pinned
+                          ? "bg-bg-subtle"
+                          : ""
                   } ${pinned ? `${pinnedHead} z-20` : ""}`}
                 >
                   <span
@@ -1992,9 +2004,7 @@ function WeekGrid({
             <tr key={e.id} className="border-b border-border-default">
               <th
                 scope="row"
-                className={`px-4 py-2 text-left align-top font-normal ${
-                  pinned ? pinnedName : ""
-                }`}
+                className={`px-4 py-2 text-left align-top font-normal ${nameColumn}`}
               >
                 <span className="block text-body text-text-primary">
                   {e.name}
@@ -2033,9 +2043,13 @@ function WeekGrid({
                     key={d.date}
                     colSpan={cols > 1 ? cols : undefined}
                     className={`group border-l border-border-default p-1.5 align-top ${
-                      d.hours === undefined && cols === 1
-                        ? "bg-status-closed-bg"
-                        : ""
+                      cols !== 1
+                        ? ""
+                        : d.hours === undefined
+                          ? "bg-status-closed-bg"
+                          : d.date === today
+                            ? "bg-accent-today"
+                            : ""
                     }`}
                   >
                     <div className="flex flex-col gap-1">
@@ -2060,6 +2074,7 @@ function WeekGrid({
                           a={a}
                           employee={e.name}
                           timezone={timezone}
+                          today={a.date === today}
                           faded={dim !== "" && a.role_id !== dim}
                           onOpen={openShift(a)}
                         />
@@ -2150,7 +2165,7 @@ function DayView({
                 on
                   ? "bg-accent-default text-bg-canvas"
                   : x.hours === undefined
-                    ? "bg-status-closed-bg text-text-secondary"
+                    ? `bg-status-closed-bg ${isToday ? "text-accent-text" : "text-text-secondary"}`
                     : isToday
                       ? "text-accent-text"
                       : "text-text-secondary"
@@ -2626,7 +2641,7 @@ function AllWeekGrid({
             <th
               scope="col"
               className={`w-44 border-b border-border-default px-4 py-3 text-left align-top text-caption font-semibold text-text-muted ${
-                pinned ? pinnedCorner : ""
+                pinned ? pinnedCorner : nameCorner
               }`}
             >
               {t.schedule.employee}
@@ -2639,8 +2654,8 @@ function AllWeekGrid({
                   scope="col"
                   aria-current={isToday ? "date" : undefined}
                   className={`border-b border-l border-border-default px-3 py-3 text-left align-top font-normal ${
-                    pinned ? `${pinnedHead} z-20 bg-bg-subtle` : ""
-                  }`}
+                    isToday ? "bg-accent-subtle" : pinned ? "bg-bg-subtle" : ""
+                  } ${pinned ? `${pinnedHead} z-20` : ""}`}
                 >
                   <span
                     className={`block text-body ${isToday ? "text-accent-text" : "text-text-primary"}`}
@@ -2658,9 +2673,7 @@ function AllWeekGrid({
             <tr key={e.id} className="border-b border-border-default">
               <th
                 scope="row"
-                className={`px-4 py-2 text-left align-top font-normal ${
-                  pinned ? pinnedName : ""
-                }`}
+                className={`px-4 py-2 text-left align-top font-normal ${nameColumn}`}
               >
                 <span className="block text-body text-text-primary">
                   {e.name}
@@ -2697,7 +2710,9 @@ function AllWeekGrid({
                   <td
                     key={d}
                     colSpan={cols > 1 ? cols : undefined}
-                    className="group border-l border-border-default p-1.5 align-top"
+                    className={`group border-l border-border-default p-1.5 align-top ${
+                      cols === 1 && d === today ? "bg-accent-today" : ""
+                    }`}
                   >
                     <div className="flex flex-col gap-1">
                       {events.map((ev, n) => (
@@ -2724,6 +2739,7 @@ function AllWeekGrid({
                             employee={e.name}
                             timezone={point?.timezone ?? timezone}
                             point={point?.name ?? ""}
+                            today={a.date === today}
                             faded={dim !== "" && a.role_id !== dim}
                             onOpen={openShift(a)}
                           />

@@ -961,12 +961,97 @@ test("without the days pinned the grid and the strip scroll with the page, as be
   const grid = table.parentElement as HTMLElement;
   expect(grid.className).not.toContain("overflow-y-auto");
   expect(grid.style.maxHeight).toBe("");
-  for (const head of within(table).getAllByRole("columnheader")) {
+  // The days scroll with the page; only the column of employees stays in place sideways.
+  for (const head of within(table).getAllByRole("columnheader").slice(1)) {
     expect(head.className.split(" ")).not.toContain("sticky");
   }
   expect(
     screen.getByRole("tablist", { name: "Day" }).className.split(" "),
   ).not.toContain("sticky");
+});
+
+function stubWeek(over: Record<string, unknown>) {
+  vi.mocked(token).mockResolvedValue("t1");
+  const base = week();
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [{ right: "org.shifts.view", via_platform_role: false }],
+      points: [],
+    },
+    "/v1/orgs/{org_id}/schedule/points": [centre, station],
+    "/v1/orgs/{org_id}/points/{point_id}/schedule": { ...base, ...over },
+  });
+}
+
+test("the names and today stand out quietly: the names' column and today's tint, its shifts on the canvas", async () => {
+  const base = week();
+  stubWeek({
+    assignments: [
+      ...base.assignments,
+      assignment({
+        id: "a4",
+        date: "2026-12-17",
+        employee_id: "e2",
+        planned_from: "2026-12-17T11:00:00Z",
+        planned_to: "2026-12-17T19:00:00Z",
+      }),
+    ],
+  });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  const table = await screen.findByRole("table");
+  // The column of employees: bg/subtle, a 2 px border/control line, in place sideways.
+  const corner = within(table).getByRole("columnheader", { name: "Employee" });
+  const anna = within(table).getByRole("rowheader", { name: /Anna/ });
+  for (const cell of [corner, anna]) {
+    expect(cell.className.split(" ")).toContain("sticky");
+    expect(cell.className).toContain("left-0");
+    expect(cell.className).toContain("bg-bg-subtle");
+    expect(cell.className).toContain(
+      "inset_-2px_0_0_var(--color-border-control)",
+    );
+  }
+  // Today: accent/subtle in the row of days, accent/today below it.
+  const thursday = within(table).getByRole("columnheader", {
+    name: /Thu 17 · Today/,
+  });
+  expect(thursday.className).toContain("bg-accent-subtle");
+  const row = anna.closest("tr") as HTMLElement;
+  const cells = within(row).getAllByRole("cell");
+  expect(cells[3]?.className).toContain("bg-accent-today");
+  expect(cells[2]?.className).not.toContain("bg-accent-today");
+  // Today's shift is on bg/canvas; another day's keeps its colour.
+  const shift = within(cells[3] as HTMLElement).getByText("11:00–19:00");
+  expect(shift.parentElement?.className).toContain("bg-bg-canvas");
+  const friday = within(cells[4] as HTMLElement).getByText("07:00–15:00");
+  expect(friday.parentElement?.className).toContain("bg-accent-subtle");
+});
+
+test("today on a closed day stays shaded below; only its cell in the row of days is tinted", async () => {
+  stubWeek({
+    days: days.map((d) => (d.date === "2026-12-17" ? { date: d.date } : d)),
+  });
+  renderAt("/orgs/o1/points/p1/schedule");
+
+  const table = await screen.findByRole("table");
+  const thursday = within(table).getByRole("columnheader", {
+    name: /Thu 17 · Today/,
+  });
+  expect(thursday.className).toContain("bg-accent-subtle");
+  expect(thursday.className).not.toContain("bg-status-closed-bg");
+  const anna = within(table).getByRole("rowheader", { name: /Anna/ });
+  const cell = within(anna.closest("tr") as HTMLElement).getAllByRole(
+    "cell",
+  )[3];
+  expect(cell?.className).toContain("bg-status-closed-bg");
+  expect(cell?.className).not.toContain("bg-accent-today");
+  // On a phone today's name and number stay in the accent colour while another day is chosen.
+  const strip = screen.getByRole("tablist", { name: "Day" });
+  fireEvent.click(within(strip).getAllByRole("tab")[0] as HTMLElement);
+  const today = within(strip).getAllByRole("tab")[3] as HTMLElement;
+  expect(today.className).toContain("text-accent-text");
 });
 
 // The schedule of all points (schedule_all_points). See docs/web/schedule.md#all-points.
@@ -1149,7 +1234,18 @@ test("with all points the menu's schedule is the week of every point in one list
   expect(sunday.className).not.toContain("bg-status-closed-bg");
   screen.getByText(
     "The points where you hold shifts. Choose one at the top to see its hours.",
-  );
+  ); // The names and today stand out as on one point.
+  const anna = within(table).getAllByRole("rowheader")[0] as HTMLElement;
+  expect(anna.className).toContain("bg-bg-subtle");
+  expect(anna.className).toContain("left-0");
+  const thursday = within(table).getByRole("columnheader", {
+    name: /Thu 17 · Today/,
+  });
+  expect(thursday.className).toContain("bg-accent-subtle");
+  expect(
+    within(anna.closest("tr") as HTMLElement).getAllByRole("cell")[3]
+      ?.className,
+  ).toContain("bg-accent-today");
 });
 
 test("with all points a shift opens only with shifts.edit at its point", async () => {

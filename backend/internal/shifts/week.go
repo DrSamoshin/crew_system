@@ -300,20 +300,28 @@ func everyRole(ctx context.Context, q *db.Queries, week *Week, orgID, pointID pg
 		role := &(*roles)[len(*roles)-1]
 		// Rows come by start, so the last one read is the latest of the week.
 		if rates {
-			role.Pay = &RolePay{Salary: r.Salary, HourlyRate: r.HourlyRate, ShiftRate: r.ShiftRate}
-			role.HourlyRate = nil
-			if r.HourlyRate != "" {
-				v, err := decimal.NewFromString(r.HourlyRate)
-				if err != nil {
-					return nil, fmt.Errorf("shifts: the rate %q: %w", r.HourlyRate, err)
-				}
-				role.HourlyRate = &v
+			if err := setPay(role, r); err != nil {
+				return nil, err
 			}
 		}
 		k := heldRole{r.EmployeeID, r.RoleID}
 		periods[k] = append(periods[k], r)
 	}
 	return periods, nil
+}
+
+// setPay gives a role the pay of one of its rows: its forms of pay and its hourly rate.
+func setPay(role *WeekRole, r db.WeekRoleRowsRow) error {
+	role.Pay = &RolePay{Salary: r.Salary, HourlyRate: r.HourlyRate, ShiftRate: r.ShiftRate}
+	role.HourlyRate = nil
+	if r.HourlyRate != "" {
+		v, err := decimal.NewFromString(r.HourlyRate)
+		if err != nil {
+			return fmt.Errorf("shifts: the rate %q: %w", r.HourlyRate, err)
+		}
+		role.HourlyRate = &v
+	}
+	return nil
 }
 
 // Worth is what an assignment is worth by the pay of its role row in force on its date, each amount

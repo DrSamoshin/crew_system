@@ -11,8 +11,8 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/migrations"
 )
 
-// The tables of #575: cost_categories and costs (without equipment_id), and the costs rights of
-// Administrator and every Owner.
+// The tables of #575: cost_categories and costs, and the costs rights of Administrator and every
+// Owner. costs.equipment_id comes with the equipment tables (#588).
 
 const (
 	costsCategoryID = "00000000-0000-0000-0000-000000000301"
@@ -40,6 +40,7 @@ func TestCostsTablesAsDocumented(t *testing.T) {
 			"category_id uuid NOT NULL",
 			"created_at timestamp with time zone NOT NULL",
 			"ends_on date NULL",
+			"equipment_id uuid NULL",
 			"id uuid NOT NULL",
 			"kind character varying(10) NOT NULL",
 			"name character varying(100) NOT NULL",

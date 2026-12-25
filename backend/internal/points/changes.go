@@ -42,6 +42,9 @@ var (
 	// ErrCostsRunOn is returned for a closing date with recurring costs of the point running on it or
 	// after; they are named (CostsError).
 	ErrCostsRunOn = errors.New("points: recurring costs of the point run past its last day; end them first")
+	// ErrEquipmentStands is returned for a closing date with items in use standing at the point on it
+	// or after; they are named (EquipmentError).
+	ErrEquipmentStands = errors.New("points: equipment stands at the point past its last day; move it or take it out of use first")
 	// ErrScheduled is returned for a closing date with shifts on or after it; they are named.
 	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
@@ -328,10 +331,12 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // is recorded. Shifts on or after the closing date refuse it, named; with namesEmployee (the
 // point_close_names_employee feature) each also by its employee's name. With costs (the costs
 // feature) recurring costs of the point running on the closing date or after refuse it too, each
-// named; nothing is ended by itself. See docs/operations/points/points.md#rules and
-// docs/operations/economics/costs.md#closing-a-point.
+// named; nothing is ended by itself. With equipment (the equipment feature) the recurring costs naming
+// an item whose last place is the point count among them, and items in use standing at the point on
+// the closing date or after refuse it too, each named; nothing is moved by itself. See
+// docs/operations/points/points.md#rules and docs/operations/economics/costs.md#closing-a-point.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
-	now time.Time, namesEmployee, costs bool) (Point, error) {
+	now time.Time, namesEmployee, costs, equipment bool) (Point, error) {
 	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return Point{}, err
@@ -379,10 +384,37 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 			if err != nil {
 				return fmt.Errorf("points: read the costs from the closing date: %w", err)
 			}
-			if len(rows) > 0 {
-				e := &CostsError{}
-				for _, r := range rows {
+			e := &CostsError{}
+			for _, r := range rows {
+				e.Costs = append(e.Costs, NamedCost{ID: uuidString(r.ID), Name: r.Name})
+			}
+			// Equipment is released after costs, so equipment comes with costs on.
+			if equipment {
+				// The costs naming an item out of use whose last place is the point stay charged there.
+				named, err := q.EquipmentCostsFrom(ctx, db.EquipmentCostsFromParams{OrgID: s.OrgID, PointID: pointID,
+					Day: closes})
+				if err != nil {
+					return fmt.Errorf("points: read the equipment's costs from the closing date: %w", err)
+				}
+				for _, r := range named {
 					e.Costs = append(e.Costs, NamedCost{ID: uuidString(r.ID), Name: r.Name})
+				}
+			}
+			if len(e.Costs) > 0 {
+				return e
+			}
+		}
+		if equipment {
+			// No item in use stands at the point on the closing date or after: the ones that do are named.
+			items, err := q.EquipmentAtPointFrom(ctx, db.EquipmentAtPointFromParams{OrgID: s.OrgID, PointID: pointID,
+				Day: closes})
+			if err != nil {
+				return fmt.Errorf("points: read the equipment from the closing date: %w", err)
+			}
+			if len(items) > 0 {
+				e := &EquipmentError{}
+				for _, r := range items {
+					e.Equipment = append(e.Equipment, NamedItem{ID: uuidString(r.ID), Name: r.Name})
 				}
 				return e
 			}
@@ -429,6 +461,32 @@ func (e *CostsError) Unwrap() error { return ErrCostsRunOn }
 
 // Params are the error's parameters for the answer with a code: the costs in the way.
 func (e *CostsError) Params() map[string]any { return map[string]any{"costs": e.Costs} }
+
+// NamedItem is an item of equipment in the way of closing a point: its id and name.
+type NamedItem struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// EquipmentError refuses closing a point while items in use stand there past its last day, naming
+// every one: they are moved to another point or to shared, or taken out of use, first. errors.Is sees
+// ErrEquipmentStands. See docs/operations/economics/costs.md#closing-a-point.
+type EquipmentError struct {
+	Equipment []NamedItem
+}
+
+func (e *EquipmentError) Error() string {
+	names := make([]string, 0, len(e.Equipment))
+	for _, i := range e.Equipment {
+		names = append(names, i.Name)
+	}
+	return fmt.Sprintf("%s: %s", ErrEquipmentStands, strings.Join(names, "; "))
+}
+
+func (e *EquipmentError) Unwrap() error { return ErrEquipmentStands }
+
+// Params are the error's parameters for the answer with a code: the items in the way.
+func (e *EquipmentError) Params() map[string]any { return map[string]any{"equipment": e.Equipment} }
 
 func uuidString(id pgtype.UUID) string {
 	b := id.Bytes

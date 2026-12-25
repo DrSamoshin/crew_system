@@ -181,6 +181,12 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Сначала завершите их до даты закрытия.`,
+  equipment_after_closing: (p, say) =>
+    `На точке стоит оборудование после её последнего дня: ${say.listed(
+      (Array.isArray(p.equipment) ? p.equipment : [])
+        .map((i) => say.text((i as Record<string, unknown>).name))
+        .join("; "),
+    )}. Сначала переместите его на другую точку или в общее, или выведите из использования.`,
 };
 
 const words: ListWords = {

@@ -170,6 +170,11 @@ const Equipment = false
 // organisation's totals, also by category. Story #600. Declared false 2026-12-25 (#601).
 const MonthReport = false
 
+// CostPointsOffered is the cost_points_offered flag: whoever enters costs is offered every point
+// they may enter them for, with its closing date, with or without points.view. Story #656.
+// Declared false 2026-12-25 (#657).
+const CostPointsOffered = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -202,6 +207,7 @@ type Flags struct {
 	Costs                   bool
 	Equipment               bool
 	MonthReport             bool
+	CostPointsOffered       bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -237,5 +243,6 @@ func Production() Flags {
 		Costs:                   Costs,
 		Equipment:               Equipment,
 		MonthReport:             MonthReport,
+		CostPointsOffered:       CostPointsOffered,
 	}
 }

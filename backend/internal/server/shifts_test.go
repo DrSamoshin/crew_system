@@ -35,6 +35,7 @@ func TestShiftsAnswer404WhileOff(t *testing.T) {
 			strings.NewReader(`{"from":"10:00","to":"12:00"}`)),
 		httptest.NewRequest(http.MethodGet, point+"/schedule?week=2026-12-14", nil),
 		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule?week=2026-12-14&timezone=UTC", nil),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -203,5 +204,39 @@ func TestShiftsOverHTTP(t *testing.T) {
 		list[1].OpensOn == nil || list[1].OpensOn.String() != "2027-02-01" || list[1].OnShiftToday == nil ||
 		*list[1].OnShiftToday != 0 {
 		t.Errorf("schedule points with the details: %d %+v", rec.Code, list)
+	}
+
+	// The week of all points answers 404 while schedule_all_points is off.
+	orgWeek := func(handler http.Handler, query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule"+query, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := orgWeek(details, "?week=2026-12-14&timezone=Europe/Vilnius"); rec.Code != http.StatusNotFound {
+		t.Errorf("the week of all points while off: %d, want 404", rec.Code)
+	}
+	allPoints := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().WithCalendar().
+		WithScheduleAllPoints(), web)
+	rec = orgWeek(allPoints, "?week=2026-12-14&timezone=Europe/Vilnius")
+	var all api.OrgWeek
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"cost"`) ||
+		strings.Contains(rec.Body.String(), `"total"`) || json.NewDecoder(rec.Body).Decode(&all) != nil ||
+		len(all.Points) != 2 || all.Points[0].Name != "P1" || len(all.Points[0].Days) != 7 ||
+		all.Points[0].Days[0].Hours == nil || len(all.Employees) != 1 || all.Employees[0].Name != "Vera" ||
+		len(all.Assignments) == 0 || all.Assignments[0].PointId.String() != shiftsPointID || all.Events == nil {
+		t.Errorf("the week of all points: %d %+v", rec.Code, all)
+	}
+	for _, tz := range []string{"Mars/Olympus", ""} {
+		if rec := orgWeek(allPoints, "?week=2026-12-14&timezone="+tz); rec.Code != http.StatusBadRequest ||
+			!strings.Contains(rec.Body.String(), `"timezone"`) {
+			t.Errorf("timezone %q: %d %s, want 400 timezone", tz, rec.Code, rec.Body)
+		}
+	}
+	if rec := orgWeek(allPoints, "?week=2026-12-15&timezone=Europe/Vilnius"); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), `"week_monday"`) {
+		t.Errorf("a Tuesday: %d %s, want 400 week_monday", rec.Code, rec.Body)
 	}
 }

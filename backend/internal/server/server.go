@@ -66,6 +66,8 @@ type Server struct {
 	// scheduleDetails turns on the schedule's details (the schedule_details feature): changing a
 	// future shift's times, and the week's events, absence kinds and hourly rates.
 	scheduleDetails bool
+	// scheduleAllPoints turns on the week of all points (the schedule_all_points feature).
+	scheduleAllPoints bool
 	// auditFilters turns on the audit log's filters (the audit_filters feature): the lists of who
 	// acted and of the actions.
 	auditFilters bool

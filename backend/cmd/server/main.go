@@ -117,6 +117,9 @@ func run() error {
 				if flags.ScheduleDetails {
 					api.WithScheduleDetails()
 				}
+				if flags.ScheduleAllPoints {
+					api.WithScheduleAllPoints()
+				}
 			}
 			if flags.PayOneWay {
 				api.WithPayOneWay()

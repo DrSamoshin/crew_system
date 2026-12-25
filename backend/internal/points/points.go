@@ -262,6 +262,19 @@ func point(r row, hours []db.PointHoursOfRow, now time.Time) (Point, error) {
 	return p, nil
 }
 
+// Location is the IANA timezone named, e.g. Europe/Vilnius; ErrTimezone for any other name.
+func Location(name string) (*time.Location, error) {
+	// LoadLocation takes "" and "Local" too; neither names a place.
+	if name == "" || name == "Local" {
+		return nil, ErrTimezone
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, ErrTimezone
+	}
+	return loc, nil
+}
+
 // InForce picks the hours in force on a day from one point's rows, the latest first: the row with
 // the latest starts_on not after it. See docs/operations/points/points.md#point_hours.
 func InForce(rows []db.PointHoursOfRow, day time.Time) (db.PointHoursOfRow, bool) {
@@ -281,12 +294,8 @@ func check(d *Draft) error {
 	}
 	d.Address = strings.TrimSpace(d.Address)
 	d.Timezone = strings.TrimSpace(d.Timezone)
-	// LoadLocation takes "" and "Local" too; neither names a place.
-	if d.Timezone == "" || d.Timezone == "Local" {
-		return ErrTimezone
-	}
-	if _, err := time.LoadLocation(d.Timezone); err != nil {
-		return ErrTimezone
+	if _, err := Location(d.Timezone); err != nil {
+		return err
 	}
 	if d.Hours == nil {
 		d.Hours = Hours{}

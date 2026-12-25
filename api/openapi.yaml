@@ -339,6 +339,172 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/cost-categories:
+    get:
+      operationId: listCostCategories
+      summary: Lists the organisation's cost categories
+      description: >-
+        Needs costs.view anywhere in the organisation: org.costs.view, or
+        point.costs.view at any point. A flat list of the organisation's
+        categories, each with its name as it was entered, whether it is hidden
+        and how many costs it has; shown ones first, hidden ones last, each by
+        name. A new organisation has none.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CostCategory"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createCostCategory
+      summary: Creates a cost category
+      description: >-
+        Needs org.costs.edit. The category is shown, with no costs. A name is
+        not repeated in the organisation, whatever its case. It is recorded in
+        the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCostCategory"
+      responses:
+        "201":
+          description: The category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostCategory"
+        "400":
+          description: A name of 1 to 100 characters is missing. Code `cost_category_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another category of the organisation has the name, in any letter
+            case. Code `cost_category_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/cost-categories/{category_id}:
+    put:
+      operationId: updateCostCategory
+      summary: Renames, hides or shows again a cost category
+      description: >-
+        Needs org.costs.edit. The category takes the given name and whether it
+        is hidden: a hidden one is no longer offered for a cost and stays on
+        the costs that have it. A new name shows in past months too. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostCategoryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CostCategoryChange"
+      responses:
+        "200":
+          description: The category as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostCategory"
+        "400":
+          description: A name of 1 to 100 characters is missing. Code `cost_category_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another category of the organisation has the name, in any letter
+            case. Code `cost_category_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteCostCategory
+      summary: Deletes a cost category with no costs
+      description: >-
+        Needs org.costs.edit. A category that a cost has is refused and stays
+        as it is; it can be hidden instead. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/CostCategoryId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A cost has the category. Code `cost_category_has_costs`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points:
     get:
       operationId: listPoints
@@ -3394,6 +3560,13 @@ components:
       schema:
         type: string
         format: uuid
+    CostCategoryId:
+      name: category_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     Month:
       name: month
       in: query
@@ -4289,6 +4462,41 @@ components:
           items:
             type: string
             format: uuid
+    NewCostCategory:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+    CostCategoryChange:
+      type: object
+      required: [name, hidden]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        hidden:
+          type: boolean
+          description: A hidden category is not offered for a cost and stays on its costs
+    CostCategory:
+      type: object
+      required: [id, name, hidden, costs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hidden:
+          type: boolean
+        costs:
+          type: integer
+          description: How many costs have the category
     VacationBalance:
       type: object
       required: [on, accrued, used, balance]
@@ -5556,6 +5764,9 @@ components:
         - invitation_deactivated
         - invitation_linked
         - invitation_other_employee
+        - cost_category_name
+        - cost_category_name_taken
+        - cost_category_has_costs
     SignInCallbackForm:
       type: object
       required: [code, state]

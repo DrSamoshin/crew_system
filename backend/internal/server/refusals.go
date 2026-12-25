@@ -7,6 +7,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/costs"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
@@ -111,6 +112,10 @@ var refusals = []refusal{
 	{platform.ErrNoChange, http.StatusConflict, api.ErrorCodeOrganisationAlreadySo},
 	{platform.ErrNotRevocable, http.StatusConflict, api.ErrorCodeInvitationNotRevocable},
 	{platform.ErrAuditLimit, http.StatusBadRequest, api.ErrorCodeAuditLimit},
+
+	{costs.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeCostCategoryName},
+	{costs.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeCostCategoryNameTaken},
+	{costs.ErrCategoryHasCosts, http.StatusConflict, api.ErrorCodeCostCategoryHasCosts},
 }
 
 // refused answers err when it is one of the refusals and reports whether it was.

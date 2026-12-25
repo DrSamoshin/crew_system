@@ -46,7 +46,8 @@ type Server struct {
 	payrollParts bool
 	// payOneWay turns on the pay_one_way feature in the roles and employees endpoints.
 	payOneWay bool
-	// costs turns on the costs feature in the roles endpoints: its rights are offered and given.
+	// costs turns on the costs feature: the cost categories endpoints, and in the roles endpoints
+	// its rights are offered and given.
 	costs bool
 	// landing turns on the landing feature in the user's access: whether they are an owner.
 	landing bool

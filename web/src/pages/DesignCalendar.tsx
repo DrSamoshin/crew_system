@@ -17,6 +17,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
@@ -228,44 +229,38 @@ function entriesOn(
   return [
     ...data.absences
       .filter((a) => a.starts_on <= date && date <= a.ends_on)
-      .map(
-        (a): Entry => ({
-          key: a.id,
-          tone: "absence",
-          title: t.kinds[a.kind],
-          detail: a.waiting === true ? t.calendar.waitsForAmount : "",
-          ...(a.amount !== undefined &&
-            a.waiting !== true && { amount: money(a.amount) }),
-          ...(onAbsence !== undefined && { open: () => onAbsence(a) }),
-        }),
-      ),
+      .map((a): Entry => ({
+        key: a.id,
+        tone: "absence",
+        title: t.kinds[a.kind],
+        detail: a.waiting === true ? t.calendar.waitsForAmount : "",
+        ...(a.amount !== undefined &&
+          a.waiting !== true && { amount: money(a.amount) }),
+        ...(onAbsence !== undefined && { open: () => onAbsence(a) }),
+      })),
     ...data.shifts
       .filter((s) => s.date === date)
-      .map(
-        (s): Entry => ({
-          key: s.id,
-          tone: s.status === "missed" ? "missed" : "shift",
-          title: `${s.role_name} · ${s.point_name}`,
-          detail: [
-            `${clock(s.planned_from, s.timezone)}–${clock(s.planned_to, s.timezone)}`,
-            ...shiftMarks(t, s),
-          ].join(" · "),
-          amount: shiftWorth(t, s, money),
-        }),
-      ),
+      .map((s): Entry => ({
+        key: s.id,
+        tone: s.status === "missed" ? "missed" : "shift",
+        title: `${s.role_name} · ${s.point_name}`,
+        detail: [
+          `${clock(s.planned_from, s.timezone)}–${clock(s.planned_to, s.timezone)}`,
+          ...shiftMarks(t, s),
+        ].join(" · "),
+        amount: shiftWorth(t, s, money),
+      })),
     ...data.events
       .filter((e) => eventOn(e, date))
-      .map(
-        (e): Entry => ({
-          key: e.id,
-          tone: "event",
-          title: e.name,
-          detail: `${localTime(locale, e.starts_at)}–${localTime(locale, e.ends_at)}`,
-          // The server sends the participants only to whoever may change the event.
-          ...(onEvent !== undefined &&
-            e.participants !== undefined && { open: () => onEvent(e) }),
-        }),
-      ),
+      .map((e): Entry => ({
+        key: e.id,
+        tone: "event",
+        title: e.name,
+        detail: `${localTime(locale, e.starts_at)}–${localTime(locale, e.ends_at)}`,
+        // The server sends the participants only to whoever may change the event.
+        ...(onEvent !== undefined &&
+          e.participants !== undefined && { open: () => onEvent(e) }),
+      })),
   ];
 }
 
@@ -1220,9 +1215,9 @@ function Participants({
         </div>
         <div className="flex items-center justify-between gap-3">
           {(points.data ?? []).length > 0 ? (
-            <select
+            <Select
               aria-label={t.calendar.point}
-              className="h-9 rounded-control border border-border-control bg-bg-canvas px-2 text-body text-text-primary"
+              compact
               value={pointId}
               onChange={(e) => setPointId(e.target.value)}
             >
@@ -1232,7 +1227,7 @@ function Participants({
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
             <span />
           )}

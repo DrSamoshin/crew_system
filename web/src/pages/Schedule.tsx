@@ -32,7 +32,7 @@ export function holds(
 
 /**
  * The points whose schedule the person may see: every point where they hold `shifts`, through a
- * role at the point or an organisation role, with its name, hours and timezone — no points.view
+ * role at the point or an organisation role, with its name and timezone — no points.view
  * needed. See docs/web/schedule.md#a-points-schedule.
  */
 export function useSchedulePoints(orgId: string) {
@@ -167,8 +167,7 @@ export function useWeek(
 }
 
 /**
- * The week of every point where the person holds shifts, in one list of employees (the
- * schedule_all_points feature); its events are chosen on the reader's clock, `timezone`. See
+ * The week of every point where the person holds shifts, in one list of employees; its events are chosen on the reader's clock, `timezone`. See
  * docs/web/schedule.md#all-points.
  */
 export function useOrgWeek(

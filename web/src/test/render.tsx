@@ -35,7 +35,6 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       absenceClearsShifts: true,
       scheduleDetails: true,
       schedulePinnedDays: false,
-      scheduleAllPoints: false,
       deleteEmployee: true,
       ...flags,
     }),

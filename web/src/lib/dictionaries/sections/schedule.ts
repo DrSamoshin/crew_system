@@ -8,10 +8,6 @@ export const scheduleEn = {
   noScheduleTitle: "No schedule to show",
   noScheduleHelp:
     "You hold shifts at no point. A role with shifts at a point opens its schedule.",
-  pointsNote:
-    "Points where you hold shifts. With one point the schedule opens straight away",
-  todayHours: "Today {hours}",
-  closedToday: "Closed today",
   // The week
   subtitle: "Times on the point’s clock · {timezone}",
   // The schedule of all points (schedule_all_points)
@@ -142,14 +138,6 @@ export const scheduleEn = {
   durationBoth: "{hours} h {minutes} min",
   eventAt: "{name} {time}",
   eventsLabel: "Events",
-  // The cards for choosing a point (schedule_details)
-  peopleOnShift: {
-    one: "{count} person on shift",
-    few: "{count} people on shift",
-    many: "{count} people on shift",
-    other: "{count} people on shift",
-  },
-  opensNoShifts: "Opens {date} · no shifts yet",
 };
 
 export const scheduleRu: typeof scheduleEn = {
@@ -158,10 +146,6 @@ export const scheduleRu: typeof scheduleEn = {
   noScheduleTitle: "Нет расписания",
   noScheduleHelp:
     "У вас нет смен ни на одной точке. Расписание точки открывает роль со сменами на ней.",
-  pointsNote:
-    "Точки, где у вас есть смены. Если точка одна, расписание открывается сразу",
-  todayHours: "Сегодня {hours}",
-  closedToday: "Сегодня закрыта",
   subtitle: "Время по часовому поясу точки · {timezone}",
   allPoints: "Все точки",
   subtitleAll: "Время по часовому поясу каждой точки",
@@ -280,11 +264,4 @@ export const scheduleRu: typeof scheduleEn = {
   durationBoth: "{hours} ч {minutes} мин",
   eventAt: "{name} {time}",
   eventsLabel: "События",
-  peopleOnShift: {
-    one: "{count} человек на смене",
-    few: "{count} человека на смене",
-    many: "{count} человек на смене",
-    other: "{count} человека на смене",
-  },
-  opensNoShifts: "Откроется {date} · смен пока нет",
 };

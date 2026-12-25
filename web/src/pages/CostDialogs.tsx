@@ -10,6 +10,7 @@ import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
+import { formatDate } from "../lib/format";
 import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { message, refused } from "./Staff";
@@ -18,8 +19,9 @@ import { message, refused } from "./Staff";
 // one-off or recurring, name, category, point or Shared, amount, the date, and for a recurring one how
 // often it repeats and an optional end — saying what a month will cost; and the cost a row opens, with
 // Change from a date and End on a date for a recurring one, Correct and Delete for both. Correct and
-// Delete say which months they recalculate, as the server answers. Refusals are shown by their codes.
-// See docs/web/costs.md#costs and docs/operations/economics/costs.md.
+// Delete say which months they recalculate, as the server answers. A recurring cost of a closed point
+// ends by the point's last day: the dialogs ask for that end and name the day. Refusals are shown by
+// their codes. See docs/web/costs.md#costs and docs/operations/economics/costs.md.
 
 type Cost = components["schemas"]["Cost"];
 type MonthCost = components["schemas"]["MonthCost"];
@@ -66,6 +68,47 @@ function dayAfter(d: string): string {
   const next = new Date(`${d}T00:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().slice(0, 10);
+}
+
+/** The day before a `YYYY-MM-DD` day. */
+function dayBefore(d: string): string {
+  const prev = new Date(`${d}T00:00:00Z`);
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  return prev.toISOString().slice(0, 10);
+}
+
+/**
+ * The last day of a closed point, the day before its closing date: a recurring cost of it ends by
+ * then (docs/operations/economics/costs.md#closing-a-point). Undefined for a point not closed.
+ */
+function lastDayOf(place: Place | undefined): string | undefined {
+  return place?.closesOn === undefined ? undefined : dayBefore(place.closesOn);
+}
+
+/** The earlier of two `YYYY-MM-DD` days, either of which may be missing. */
+function earlier(a?: string, b?: string): string | undefined {
+  if (a === undefined) {
+    return b;
+  }
+  return b === undefined || a < b ? a : b;
+}
+
+/** `18 Dec 2026`, `18 дек. 2026`. */
+function dayText(d: string, locale: string): string {
+  return formatDate(new Date(`${d}T00:00:00Z`), locale, "UTC");
+}
+
+/** What a dialog says of a closed point's recurring cost: it ends by the point's last day. */
+function endsByText(
+  place: Place,
+  last: string,
+  t: Dictionary,
+  locale: string,
+): string {
+  return fill(t.costs.endsBy, {
+    point: place.name,
+    day: dayText(last, locale),
+  });
 }
 
 /** An amount in cents, as an integer. */
@@ -250,13 +293,23 @@ function CostForm({
       ? typed
       : { ...typed, place: "" };
   const set = (next: Partial<Draft>) => setDraft({ ...draft, ...next });
+  const chosen = places.find((p) => p.id === draft.place);
   const placeName =
-    draft.place === SHARED
-      ? t.costs.shared
-      : (places.find((p) => p.id === draft.place)?.name ?? "");
-  const body = bodyOf(draft);
-  const monthText = monthNote(draft, placeName, t, locale, money);
+    draft.place === SHARED ? t.costs.shared : (chosen?.name ?? "");
   const recurring = draft.kind === "recurring";
+  // A recurring cost of a closed point needs an end by the point's last day.
+  const last = recurring ? lastDayOf(chosen) : undefined;
+  const endTooLate =
+    last !== undefined && draft.endsOn !== "" && draft.endsOn > last;
+  const body =
+    last !== undefined && (draft.endsOn === "" || endTooLate)
+      ? undefined
+      : bodyOf(draft);
+  const endsBy =
+    last !== undefined && chosen !== undefined
+      ? endsByText(chosen, last, t, locale)
+      : undefined;
+  const monthText = monthNote(draft, placeName, t, locale, money);
   return (
     <Modal
       title={title}
@@ -378,8 +431,12 @@ function CostForm({
             <Input
               label={t.costs.ends}
               type="date"
+              required={last !== undefined}
               value={draft.endsOn}
               min={draft.startsOn || undefined}
+              max={last}
+              hint={endTooLate ? undefined : endsBy}
+              error={endTooLate ? endsBy : undefined}
               onChange={(e) => set({ endsOn: e.target.value })}
             />
           </div>
@@ -574,20 +631,31 @@ function CorrectCost({
 function ChangeCost({
   orgId,
   cost,
+  places,
   onDone,
   onClose,
 }: {
   orgId: string;
   cost: Cost;
+  places: readonly Place[];
   onDone: () => void;
   onClose: () => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const changed = useChanged(orgId);
+  // A closed point's cost changes on a day before it closes, and the new amount ends by its last day.
+  const point = places.find((p) => p.id === cost.point_id);
+  const last = lastDayOf(point);
+  const endsBy =
+    point !== undefined && last !== undefined
+      ? endsByText(point, last, t, locale)
+      : undefined;
   const formId = useId();
   const [from, setFrom] = useState("");
   const [amount, setAmount] = useState(cost.amount);
   const valid = amountOf(amount);
+  const tooLate = last !== undefined && from !== "" && from > last;
   const change = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.POST(
@@ -616,7 +684,9 @@ function ChangeCost({
             variant="primary"
             type="submit"
             form={formId}
-            disabled={change.isPending || from === "" || valid === undefined}
+            disabled={
+              change.isPending || from === "" || valid === undefined || tooLate
+            }
           >
             {t.costs.change}
           </Button>
@@ -638,7 +708,8 @@ function ChangeCost({
             required
             value={from}
             min={dayAfter(cost.starts_on)}
-            max={cost.ends_on}
+            max={earlier(cost.ends_on, last)}
+            error={tooLate ? endsBy : undefined}
             onChange={(e) => {
               setFrom(e.target.value);
               change.reset();
@@ -657,6 +728,9 @@ function ChangeCost({
           />
         </div>
         <p className="text-small text-text-secondary">{t.costs.changeNote}</p>
+        {endsBy !== undefined && !tooLate && (
+          <p className="text-small text-text-secondary">{endsBy}</p>
+        )}
         {change.isError && (
           <Banner tone="error">{message(change.error)}</Banner>
         )}
@@ -669,18 +743,29 @@ function ChangeCost({
 function EndCost({
   orgId,
   cost,
+  places,
   onDone,
   onClose,
 }: {
   orgId: string;
   cost: Cost;
+  places: readonly Place[];
   onDone: () => void;
   onClose: () => void;
 }) {
   const t = useT();
+  const locale = useLocale();
   const changed = useChanged(orgId);
   const formId = useId();
   const [on, setOn] = useState(cost.ends_on ?? "");
+  // A closed point's cost ends by its last day.
+  const point = places.find((p) => p.id === cost.point_id);
+  const last = lastDayOf(point);
+  const tooLate = last !== undefined && on !== "" && on > last;
+  const endsBy =
+    point !== undefined && last !== undefined
+      ? endsByText(point, last, t, locale)
+      : undefined;
   const end = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.POST(
@@ -709,7 +794,7 @@ function EndCost({
             variant="primary"
             type="submit"
             form={formId}
-            disabled={end.isPending || on === ""}
+            disabled={end.isPending || on === "" || tooLate}
           >
             {t.costs.end}
           </Button>
@@ -730,6 +815,9 @@ function EndCost({
           required
           value={on}
           min={cost.starts_on}
+          max={last}
+          hint={tooLate ? undefined : endsBy}
+          error={tooLate ? endsBy : undefined}
           onChange={(e) => {
             setOn(e.target.value);
             end.reset();
@@ -908,10 +996,22 @@ export function CostWindow({
         </dl>
       </Modal>
       {action === "change" && (
-        <ChangeCost orgId={orgId} cost={cost} onDone={onClose} onClose={back} />
+        <ChangeCost
+          orgId={orgId}
+          cost={cost}
+          places={places}
+          onDone={onClose}
+          onClose={back}
+        />
       )}
       {action === "end" && (
-        <EndCost orgId={orgId} cost={cost} onDone={onClose} onClose={back} />
+        <EndCost
+          orgId={orgId}
+          cost={cost}
+          places={places}
+          onDone={onClose}
+          onClose={back}
+        />
       )}
       {action === "delete" && (
         <DeleteCost orgId={orgId} cost={cost} onDone={onClose} onClose={back} />

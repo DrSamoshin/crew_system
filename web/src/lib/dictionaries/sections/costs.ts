@@ -114,6 +114,8 @@ export const costsEn = {
   deleteCostText: "Deleting recalculates {months}. Nothing else changes.",
   run: "{from} – {to}",
   onward: "{from} on",
+  // A recurring cost of a closed point (task #640)
+  endsBy: "{point} is closed: the cost ends by its last day, {day}.",
 };
 
 export const costsRu: typeof costsEn = {
@@ -221,4 +223,6 @@ export const costsRu: typeof costsEn = {
   deleteCostText: "Удаление пересчитает: {months}. Больше ничего не изменится.",
   run: "{from} – {to}",
   onward: "{from} и далее",
+  endsBy:
+    "Точка {point} закрыта: расход заканчивается не позже её последнего дня, {day}.",
 };

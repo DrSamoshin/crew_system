@@ -160,6 +160,12 @@ const sentences: Sentences = {
   cost_change_date:
     "A change starts after the cost's first day and not after its last day.",
   cost_end_date: "A cost cannot end before its first day.",
+  costs_after_closing: (p, say) =>
+    `Recurring costs of the point run past its last day: ${say.listed(
+      (Array.isArray(p.costs) ? p.costs : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. End them before the closing date first.`,
 };
 
 const words: ListWords = {

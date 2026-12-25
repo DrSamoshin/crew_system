@@ -27,6 +27,10 @@ const params = {
   more: 2,
   shift: { point: "Mira", date: "2026-12-14", from: "08:00", to: "12:00" },
   max: 500,
+  costs: [
+    { id: "c1", name: "Lease" },
+    { id: "c2", name: "Cleaning" },
+  ],
 };
 
 test("every code has a sentence in English and in Russian, never empty", () => {
@@ -61,6 +65,12 @@ test("a sentence writes its parameters in the language", () => {
   );
   expect(sentence("en", "audit_limit", { max: 500 })).toBe(
     "Ask for 1 to 500 records.",
+  );
+  expect(sentence("en", "costs_after_closing", params)).toBe(
+    "Recurring costs of the point run past its last day: Lease; Cleaning. End them before the closing date first.",
+  );
+  expect(sentence("en", "costs_after_closing", {})).toBe(
+    "Recurring costs of the point run past its last day: —. End them before the closing date first.",
   );
 });
 

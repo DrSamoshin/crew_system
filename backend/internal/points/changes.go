@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +39,9 @@ var (
 	ErrHoursExist = errors.New("points: hours from today already exist")
 	// ErrClosed is returned for closing a point that is already closed: it does not reopen.
 	ErrClosed = errors.New("points: the point is already closed; it does not reopen")
+	// ErrCostsRunOn is returned for a closing date with recurring costs of the point running on it or
+	// after; they are named (CostsError).
+	ErrCostsRunOn = errors.New("points: recurring costs of the point run past its last day; end them first")
 	// ErrScheduled is returned for a closing date with shifts on or after it; they are named.
 	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
@@ -322,10 +326,12 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // Close closes a point from a day: today (the point's own) or later, and after it opens. A closed
 // point does not reopen; a coffee shop working again is a new point. It needs org.points.edit and
 // is recorded. Shifts on or after the closing date refuse it, named; with namesEmployee (the
-// point_close_names_employee feature) each also by its employee's name. See
-// docs/operations/points/points.md#rules.
+// point_close_names_employee feature) each also by its employee's name. With costs (the costs
+// feature) recurring costs of the point running on the closing date or after refuse it too, each
+// named; nothing is ended by itself. See docs/operations/points/points.md#rules and
+// docs/operations/economics/costs.md#closing-a-point.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
-	now time.Time, namesEmployee bool) (Point, error) {
+	now time.Time, namesEmployee, costs bool) (Point, error) {
 	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return Point{}, err
@@ -366,6 +372,21 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 		if err := refuse(ErrScheduled, inTheWay); err != nil {
 			return err
 		}
+		if costs {
+			// No recurring cost of the point runs past its last day: the ones that do are named.
+			rows, err := q.RecurringCostsFrom(ctx, db.RecurringCostsFromParams{OrgID: s.OrgID, PointID: pointID,
+				Day: closes})
+			if err != nil {
+				return fmt.Errorf("points: read the costs from the closing date: %w", err)
+			}
+			if len(rows) > 0 {
+				e := &CostsError{}
+				for _, r := range rows {
+					e.Costs = append(e.Costs, NamedCost{ID: uuidString(r.ID), Name: r.Name})
+				}
+				return e
+			}
+		}
 		if err := q.ClosePoint(ctx, db.ClosePointParams{ID: pointID, ClosesOn: closes, Now: ts(now)}); err != nil {
 			return fmt.Errorf("points: close: %w", err)
 		}
@@ -382,4 +403,34 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 		return Point{}, err
 	}
 	return closed, nil
+}
+
+// NamedCost is a recurring cost in the way of closing a point: its id and name.
+type NamedCost struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// CostsError refuses closing a point while recurring costs of it run past its last day, naming every
+// one. errors.Is sees ErrCostsRunOn.
+type CostsError struct {
+	Costs []NamedCost
+}
+
+func (e *CostsError) Error() string {
+	names := make([]string, 0, len(e.Costs))
+	for _, c := range e.Costs {
+		names = append(names, c.Name)
+	}
+	return fmt.Sprintf("%s: %s", ErrCostsRunOn, strings.Join(names, "; "))
+}
+
+func (e *CostsError) Unwrap() error { return ErrCostsRunOn }
+
+// Params are the error's parameters for the answer with a code: the costs in the way.
+func (e *CostsError) Params() map[string]any { return map[string]any{"costs": e.Costs} }
+
+func uuidString(id pgtype.UUID) string {
+	b := id.Bytes
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }

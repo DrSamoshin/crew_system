@@ -236,7 +236,7 @@ func (s *Server) ClosePoint(w http.ResponseWriter, r *http.Request, orgID api.Or
 		return
 	}
 	closed, err := points.Close(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		body.ClosesOn.Time, s.orgs.Now(), s.pointCloseNamesEmployee)
+		body.ClosesOn.Time, s.orgs.Now(), s.pointCloseNamesEmployee, s.costs)
 	if err != nil {
 		pointFailed(w, r, err)
 		return

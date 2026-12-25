@@ -98,3 +98,11 @@ WHERE id = @id;
 
 -- name: DeleteCost :exec
 DELETE FROM costs WHERE id = $1;
+
+-- name: RecurringCostsFrom :many
+-- The point's recurring costs that run on the day or after it: with no end, or ending on or after
+-- it.
+SELECT id, name FROM costs
+WHERE org_id = @org_id AND point_id = @point_id AND kind = 'recurring'
+  AND (ends_on IS NULL OR ends_on >= @day)
+ORDER BY starts_on, LOWER(name), id;

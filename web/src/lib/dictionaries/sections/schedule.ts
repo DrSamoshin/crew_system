@@ -31,6 +31,8 @@ export const scheduleEn = {
   noShiftsDay: "No shifts this day yet",
   noShiftsHelp:
     "Assign people who can work at {name}. Times come from the point’s hours.",
+  noShiftsAll:
+    "Assign people who can work at your points. Times come from each point’s hours.",
   closedDayNote:
     "A closed day can still be assigned — hours only suggest a time.",
   employee: "Employee",
@@ -120,6 +122,9 @@ export const scheduleEn = {
     "Choose a start that is still to come, or record what happened",
   // Assigning from a week with no shifts
   chooseEmployee: "Choose an employee",
+  // Assigning from the schedule of all points (schedule_all_points)
+  pointsHint:
+    "Points their roles reach — the one they last worked at is filled in",
   // Rates, events and absence kinds in the week (schedule_details)
   rateShort: "{role} · {amount}/h",
   roleRate: "{role} · {amount} / h",
@@ -174,6 +179,8 @@ export const scheduleRu: typeof scheduleEn = {
   noShiftsDay: "В этот день смен пока нет",
   noShiftsHelp:
     "Назначьте смены тем, кто может работать на точке {name}. Время берётся из часов работы точки.",
+  noShiftsAll:
+    "Назначьте смены тем, кто может работать на ваших точках. Время берётся из часов работы каждой точки.",
   closedDayNote:
     "На закрытый день тоже можно назначить смену — часы работы лишь подсказывают время.",
   employee: "Сотрудник",
@@ -256,6 +263,8 @@ export const scheduleRu: typeof scheduleEn = {
   startPastText:
     "Выберите начало, которое ещё впереди, или отметьте, что произошло",
   chooseEmployee: "Выберите сотрудника",
+  pointsHint:
+    "Точки, где действуют роли сотрудника, — заполнена точка его последней смены",
   rateShort: "{role} · {amount}/ч",
   roleRate: "{role} · {amount} / ч",
   roleSalary: "{role} · оклад",

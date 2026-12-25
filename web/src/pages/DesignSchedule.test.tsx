@@ -1021,8 +1021,8 @@ test("without the days pinned the grid and the strip scroll with the page, as be
 
 // The schedule of all points (schedule_all_points). See docs/web/schedule.md#all-points.
 
-function orgWeek() {
-  return {
+function orgWeek(options: { offers?: boolean; empty?: boolean } = {}) {
+  const week = {
     points: [
       { id: "p1", name: "Centre", timezone: "UTC", days },
       { id: "p2", name: "Station", timezone: "Asia/Tokyo", days },
@@ -1077,6 +1077,69 @@ function orgWeek() {
       },
     ],
   };
+  if (options.offers === true) {
+    // Station opens later on Thursday.
+    week.points[1] = {
+      ...week.points[1],
+      days: days.map((d) =>
+        d.date === "2026-12-17"
+          ? { ...d, hours: { open: "10:00", close: "18:00" } }
+          : d,
+      ),
+    } as never;
+    // Boris may be assigned on Friday at Centre only, as its Baker.
+    week.employees[1] = {
+      id: "e3",
+      name: "Boris",
+      points: [
+        { point_id: "p1", roles: [{ id: "r2", name: "Baker" } as never] },
+      ],
+      days: [
+        {
+          date: "2026-12-18",
+          point_id: "p1",
+          points: [{ point_id: "p1", role_id: "r2" }],
+        } as never,
+      ],
+    };
+    // Anna may be assigned on Thursday at both points, Station filled in, where she holds two roles
+    // and the reader no pay; at Centre her Barista is filled in, with its pay.
+    week.employees[0] = {
+      id: "e2",
+      name: "Anna",
+      points: [
+        {
+          point_id: "p1",
+          roles: [
+            {
+              id: "r1",
+              name: "Barista",
+              hourly_rate: "8.00",
+              pay: { hourly_rate: "8.00" },
+            } as never,
+          ],
+        },
+        {
+          point_id: "p2",
+          roles: [
+            { id: "r1", name: "Barista" } as never,
+            { id: "r2", name: "Baker" } as never,
+          ],
+        },
+      ],
+      days: [
+        {
+          date: "2026-12-17",
+          point_id: "p2",
+          points: [{ point_id: "p2" }, { point_id: "p1", role_id: "r1" }],
+        } as never,
+      ],
+    };
+  }
+  if (options.empty === true) {
+    week.assignments = [];
+  }
+  return week;
 }
 
 function stubAll(
@@ -1084,6 +1147,8 @@ function stubAll(
     rights?: string[];
     pointRights?: { point_id: string; rights: string[] }[];
     points?: unknown[];
+    offers?: boolean;
+    empty?: boolean;
   } = {},
 ) {
   vi.mocked(token).mockResolvedValue("t1");
@@ -1098,7 +1163,7 @@ function stubAll(
       points: options.pointRights ?? [],
     },
     "/v1/orgs/{org_id}/schedule/points": options.points ?? [centre, station],
-    "/v1/orgs/{org_id}/schedule": orgWeek(),
+    "/v1/orgs/{org_id}/schedule": orgWeek(options),
     "/v1/orgs/{org_id}/points/{point_id}/schedule": week(),
   });
 }
@@ -1221,4 +1286,161 @@ test("with all points events and today are on the browser's clock; the days stay
   expect(
     screen.getByRole("tablist", { name: "Day" }).className.split(" "),
   ).toContain("sticky");
+});
+
+// Assigning from the schedule of all points (#562).
+
+test("assigning from all points chooses the point first; the role and the time follow it", async () => {
+  stubAll({ rights: edit, offers: true });
+  const post = stubSend("POST", { status: 201 });
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  await screen.findByRole("table");
+  // Only where a point is left to offer.
+  expect(
+    screen.queryAllByRole("button", { name: "Assign Boris on Thu 17 Dec" }),
+  ).toHaveLength(0);
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Anna on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  const point = within(dialog).getByLabelText("Point") as HTMLSelectElement;
+  expect(point.value).toBe("p2");
+  expect([...point.options].map((o) => o.textContent)).toEqual([
+    "Choose a point",
+    "Station",
+    "Centre",
+  ]);
+  const role = within(dialog).getByLabelText("Role") as HTMLSelectElement;
+  expect(role.value).toBe("");
+  // No pay at Station: the roles read plain and nothing is previewed.
+  expect([...role.options].map((o) => o.textContent)).toContain("Baker");
+  expect(within(dialog).queryByText(/ × /)).toBeNull();
+  expect(
+    (within(dialog).getByLabelText("From") as HTMLInputElement).value,
+  ).toBe("10:00");
+
+  // Centre: its hours, its only role with its pay, and the worth previewed.
+  fireEvent.change(point, { target: { value: "p1" } });
+  expect(
+    (within(dialog).getByLabelText("From") as HTMLInputElement).value,
+  ).toBe("08:00");
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLInputElement).value,
+  ).toBe("Barista · 8.00 / h");
+  within(dialog).getByText("12 h × 8.00 = 96.00");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Assign" }));
+
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const [path, options] = post.mock.calls[0] as unknown as [
+    string,
+    {
+      params: { path: { point_id: string; date: string } };
+      body: { employee_id: string; role_id?: string; from: string };
+    },
+  ];
+  expect(path).toBe(
+    "/v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments",
+  );
+  expect(options.params.path).toMatchObject({
+    point_id: "p1",
+    date: "2026-12-17",
+  });
+  expect(options.body).toMatchObject({
+    employee_id: "e2",
+    role_id: "r1",
+    from: "08:00",
+  });
+});
+
+test("a refusal from all points names what is in the way, a point the reader does not see included", async () => {
+  stubAll({ rights: edit, offers: true });
+  stubSend("POST", {
+    status: 409,
+    error: {
+      code: "shift_overlap",
+      params: {
+        shift: {
+          from: "09:00",
+          to: "12:00",
+          point: "Airport",
+          date: "2026-12-17",
+        },
+      },
+    },
+  });
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Anna on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  fireEvent.change(within(dialog).getByLabelText("Point"), {
+    target: { value: "p1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Assign" }));
+  expect(await within(dialog).findByText(/Airport/)).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole("button", {
+        name: "Assign",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+test("a week of all points with no shifts assigns from its empty state, among those with a point to offer", async () => {
+  stubAll({ rights: edit, offers: true, empty: true });
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  await screen.findByRole("table");
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Assign" })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  const employee = within(dialog).getByLabelText(
+    "Employee",
+  ) as HTMLSelectElement;
+  expect([...employee.options].map((o) => o.textContent)).toEqual([
+    "Choose an employee",
+    "Anna",
+    "Boris",
+  ]);
+  fireEvent.change(employee, { target: { value: "e2" } });
+  expect(
+    (within(dialog).getByLabelText("Day") as HTMLSelectElement).value,
+  ).toBe("2026-12-17");
+  expect(
+    (within(dialog).getByLabelText("Point") as HTMLSelectElement).value,
+  ).toBe("p2");
+});
+
+test("assigning from all points fills in the only point offered", async () => {
+  stubAll({ rights: edit, offers: true });
+  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Boris on Fri 18 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  const point = within(dialog).getByLabelText("Point") as HTMLSelectElement;
+  expect(point.value).toBe("p1");
+  expect([...point.options].map((o) => o.textContent)).toEqual(["Centre"]);
+  expect(
+    (within(dialog).getByLabelText("Role") as HTMLInputElement).value,
+  ).toBe("Baker");
 });

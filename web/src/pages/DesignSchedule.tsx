@@ -61,6 +61,7 @@ type WeekEvent = components["schemas"]["WeekEvent"];
 type OrgWeek = components["schemas"]["OrgWeek"];
 type OrgWeekAssignment = components["schemas"]["OrgWeekAssignment"];
 type OrgWeekEmployee = components["schemas"]["OrgWeekEmployee"];
+type OrgWeekPoint = components["schemas"]["OrgWeekPoint"];
 
 /**
  * A `YYYY-MM-DD` day in the interface's locale. Russian as docs/web/languages.md#formats writes
@@ -2247,7 +2248,11 @@ function DayView({
 // ---------------------------------------------------------------------------------------------
 // The week of all points
 
-type OpenShift = { kind: "shift" | "record"; assignment: OrgWeekAssignment };
+type OpenShift =
+  | { kind: "shift" | "record"; assignment: OrgWeekAssignment }
+  | { kind: "assign"; employee: OrgWeekEmployee; date: string }
+  // From a week with no shifts: the employee and the day are chosen in the dialog.
+  | { kind: "choose"; date: string };
 
 /** The seven days of the week from its Monday. */
 function daysOf(monday: string): string[] {
@@ -2402,9 +2407,32 @@ export function DesignAllPoints({
       <EmptyState title={t.schedule.nobodyTitle} help={t.schedule.nobodyHelp} />
     );
   } else {
+    // "+ Assign" shows only where a point is left to offer; a week with no shifts offers its own.
+    const anyOffer = data.employees.some((e) => e.days.length > 0);
+    const assignFrom = (day: string) =>
+      details && anyOffer && data.assignments.length === 0 ? (
+        <Button
+          variant="primary"
+          onClick={() => setOpen({ kind: "choose", date: day })}
+        >
+          <Icon icon={Plus} />
+          {t.schedule.assign}
+        </Button>
+      ) : undefined;
+    const onAssign = (employee: OrgWeekEmployee, date: string) =>
+      setOpen({ kind: "assign", employee, date });
     body = (
       <>
         <div className="max-md:hidden">
+          {data.assignments.length === 0 && (
+            <div className="mb-4">
+              <EmptyState
+                title={t.schedule.noShiftsWeek}
+                help={t.schedule.noShiftsAll}
+                action={assignFrom(phoneDay)}
+              />
+            </div>
+          )}
           <AllWeekGrid
             data={data}
             week={week}
@@ -2414,6 +2442,7 @@ export function DesignAllPoints({
             details={details}
             pinned={pinned}
             openShift={openShift}
+            onAssign={onAssign}
           />
           <p className="mt-3 text-caption text-text-muted">
             {t.schedule.allPointsNote}
@@ -2429,6 +2458,8 @@ export function DesignAllPoints({
             details={details}
             pinned={pinned}
             openShift={openShift}
+            onAssign={onAssign}
+            emptyAction={assignFrom(phoneDay)}
             onChoose={setChosen}
           />
         </div>
@@ -2436,7 +2467,10 @@ export function DesignAllPoints({
     );
   }
 
-  const a = open?.assignment;
+  const a =
+    open?.kind === "shift" || open?.kind === "record"
+      ? open.assignment
+      : undefined;
   const point = a === undefined ? undefined : pointOf(a.point_id);
   const employee =
     a === undefined
@@ -2482,6 +2516,28 @@ export function DesignAllPoints({
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === "assign" && data !== undefined && (
+        <AssignAll
+          key={`${open.employee.id}/${open.date}`}
+          orgId={orgId}
+          data={data}
+          week={week}
+          employee={open.employee}
+          date={open.date}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === "choose" && data !== undefined && (
+        <AssignAll
+          key={`choose/${open.date}`}
+          orgId={orgId}
+          data={data}
+          week={week}
+          date={open.date}
+          choose
+          onClose={() => setOpen(null)}
+        />
+      )}
     </section>
   );
 }
@@ -2500,6 +2556,7 @@ function AllWeekGrid({
   details,
   pinned,
   openShift,
+  onAssign,
 }: {
   data: OrgWeek;
   week: string;
@@ -2509,6 +2566,7 @@ function AllWeekGrid({
   details: boolean;
   pinned: boolean;
   openShift: (a: OrgWeekAssignment) => (() => void) | undefined;
+  onAssign: (employee: OrgWeekEmployee, date: string) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -2611,7 +2669,7 @@ function AllWeekGrid({
                   <td
                     key={d}
                     colSpan={cols > 1 ? cols : undefined}
-                    className="border-l border-border-default p-1.5 align-top"
+                    className="group border-l border-border-default p-1.5 align-top"
                   >
                     <div className="flex flex-col gap-1">
                       {events.map((ev, n) => (
@@ -2642,6 +2700,19 @@ function AllWeekGrid({
                           />
                         );
                       })}
+                      {/* As on one point, on hover or keyboard focus — only where a point is left
+                          to offer. */}
+                      {e.days.some((x) => x.date === d) && (
+                        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                          <AssignButton
+                            label={fill(t.schedule.assignLabel, {
+                              name: e.name,
+                              day: dayLabel(d, locale),
+                            })}
+                            onClick={() => onAssign(e, d)}
+                          />
+                        </div>
+                      )}
                     </div>
                   </td>
                 );
@@ -2664,6 +2735,8 @@ function AllDayView({
   details,
   pinned,
   openShift,
+  onAssign,
+  emptyAction,
   onChoose,
 }: {
   data: OrgWeek;
@@ -2674,6 +2747,8 @@ function AllDayView({
   details: boolean;
   pinned: boolean;
   openShift: (a: OrgWeekAssignment) => (() => void) | undefined;
+  onAssign: (employee: OrgWeekEmployee, date: string) => void;
+  emptyAction?: ReactNode;
   onChoose: (day: string) => void;
 }) {
   const t = useT();
@@ -2725,6 +2800,13 @@ function AllDayView({
           {t.schedule.subtitleAll}
         </span>
       </div>
+      {!data.assignments.some((a) => a.date === d) && (
+        <EmptyState
+          title={t.schedule.noShiftsDay}
+          help={t.schedule.noShiftsAll}
+          action={emptyAction}
+        />
+      )}
       <ul className="flex flex-col gap-4">
         {data.employees.map((e) => {
           const { absence, assignments } = cellOf(data, e.id, d);
@@ -2756,10 +2838,391 @@ function AllDayView({
                   />
                 );
               })}
+              {e.days.some((x) => x.date === d) && (
+                <AssignButton
+                  wide
+                  label={fill(t.schedule.assignLabel, {
+                    name: e.name,
+                    day: dayLabel(d, locale),
+                  })}
+                  onClick={() => onAssign(e, d)}
+                />
+              )}
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+/**
+ * Assigning from the week of all points: the point comes before the role, offering only the row's
+ * points for that day as the week carries them; the only one is filled in, with several the point
+ * to fill in, or none to be chosen. The time comes from the chosen point's hours that day and the
+ * role from the rule for one point; both follow when the point is changed. From a week with no
+ * shifts (`choose`) the employee and the day are chosen too, among those with a point to offer. A
+ * refusal names what is in the way as on one point. See docs/web/schedule.md#all-points.
+ */
+function AssignAll({
+  orgId,
+  data,
+  week,
+  employee: given,
+  date: givenDate,
+  choose = false,
+  onClose,
+}: {
+  orgId: string;
+  data: OrgWeek;
+  week: string;
+  employee?: OrgWeekEmployee;
+  date: string;
+  choose?: boolean;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const money = useMoney();
+  const formId = useId();
+  const choosable = data.employees.filter((e) => e.days.length > 0);
+  const [employeeId, setEmployeeId] = useState(given?.id ?? "");
+  const [date, setDate] = useState(givenDate);
+  const employee = choose ? choosable.find((e) => e.id === employeeId) : given;
+  const offersOn = (e: OrgWeekEmployee | undefined, d: string) =>
+    e?.days.find((x) => x.date === d);
+  const pointOf = (id: string): OrgWeekPoint | undefined =>
+    data.points.find((p) => p.id === id);
+  const rolesAt = (e: OrgWeekEmployee | undefined, pointId: string) =>
+    e?.points.find((p) => p.point_id === pointId)?.roles ?? [];
+  const hoursAt = (pointId: string, d: string) =>
+    pointOf(pointId)?.days.find((x) => x.date === d)?.hours;
+  // What a point fills in: its role to fill in, the only role there, or none; its hours that day.
+  const filled = (
+    e: OrgWeekEmployee | undefined,
+    d: string,
+    pointId: string,
+  ) => {
+    const offer = offersOn(e, d)?.points.find((o) => o.point_id === pointId);
+    const roles = rolesAt(e, pointId);
+    const hours = hoursAt(pointId, d);
+    return {
+      roleId:
+        offer?.role_id ?? (roles.length === 1 ? (roles[0]?.id ?? "") : ""),
+      from: hours?.open ?? "",
+      to: hours?.close ?? "",
+    };
+  };
+  // The point filled in: the only one offered, the point to fill in, or none.
+  const pointFor = (e: OrgWeekEmployee | undefined, d: string) => {
+    const day = offersOn(e, d);
+    if (day === undefined) {
+      return "";
+    }
+    return day.points.length === 1
+      ? (day.points[0]?.point_id ?? "")
+      : (day.point_id ?? "");
+  };
+  const start = pointFor(employee, date);
+  const first = filled(employee, date, start);
+  const [pointId, setPointId] = useState(start);
+  const [roleId, setRoleId] = useState(first.roleId);
+  const [from, setFrom] = useState(first.from);
+  const [to, setTo] = useState(first.to);
+  const point = pointOf(pointId);
+  const changed = useScheduleChange(orgId, pointId);
+  const offers = offersOn(employee, date)?.points ?? [];
+  const roles = rolesAt(employee, pointId);
+  const assign = useMutation({
+    mutationFn: async () => {
+      if (employee === undefined || pointId === "") {
+        throw new Error("no employee or point chosen");
+      }
+      const {
+        data: made,
+        error,
+        response,
+      } = await client.POST(
+        "/v1/orgs/{org_id}/points/{point_id}/shifts/{date}/assignments",
+        {
+          params: { path: { org_id: orgId, point_id: pointId, date } },
+          body: {
+            employee_id: employee.id,
+            ...(roleId !== "" && { role_id: roleId }),
+            from,
+            to,
+          },
+        },
+      );
+      if (made !== undefined) {
+        return made;
+      }
+      // A conflict, or a role or time the day does not allow, is what is in the way — an overlap
+      // with a shift at a point the reader does not see included.
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? error.code
+          : undefined;
+      if (
+        response.status === 409 ||
+        code === "shift_role" ||
+        code === "shift_time"
+      ) {
+        throw new Refused(assignRefusal(error, t, locale));
+      }
+      return refused(response, error);
+    },
+    onSuccess: async () => {
+      await changed();
+      onClose();
+    },
+  });
+  const blocked =
+    assign.error instanceof Refused ? assign.error.inTheWay : null;
+  const edited = (f: () => void) => {
+    f();
+    // A new point, role or time is asked again.
+    assign.reset();
+  };
+  // Another point, employee or day fills in its own role and time.
+  const fillFrom = (e: OrgWeekEmployee | undefined, d: string, p: string) => {
+    const f = filled(e, d, p);
+    setPointId(p);
+    setRoleId(f.roleId);
+    setFrom(f.from);
+    setTo(f.to);
+  };
+  const choosePoint = (p: string) => edited(() => fillFrom(employee, date, p));
+  const chooseEmployee = (id: string) =>
+    edited(() => {
+      const e = choosable.find((x) => x.id === id);
+      // A day with no point to offer them moves to their first one.
+      const d =
+        e === undefined || offersOn(e, date) !== undefined
+          ? date
+          : (e.days[0]?.date ?? date);
+      setEmployeeId(id);
+      setDate(d);
+      fillFrom(e, d, pointFor(e, d));
+    });
+  const chooseDay = (d: string) =>
+    edited(() => {
+      setDate(d);
+      fillFrom(employee, d, pointFor(employee, d));
+    });
+  const timeError = blocked !== null ? " " : undefined;
+  const preview = worthPreview(
+    roles.find((r) => r.id === roleId),
+    from,
+    to,
+    money,
+    t,
+    locale,
+  );
+  const days = daysOf(week);
+  const hours = point === undefined ? undefined : hoursAt(point.id, date);
+  return (
+    <Modal
+      title={t.schedule.assignTitle}
+      context={
+        !choose && employee !== undefined
+          ? `${employee.name} · ${dayLabel(date, locale)}`
+          : undefined
+      }
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t.schedule.cancel}</Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            disabled={
+              assign.isPending ||
+              blocked !== null ||
+              employee === undefined ||
+              pointId === "" ||
+              roleId === "" ||
+              from === "" ||
+              to === ""
+            }
+          >
+            {t.schedule.assign}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          assign.mutate();
+        }}
+      >
+        {choose && (
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor={`${formId}-employee`}
+                className="text-body-strong text-text-primary"
+              >
+                {t.schedule.employee}
+              </label>
+              <select
+                id={`${formId}-employee`}
+                className={select}
+                required
+                value={employeeId}
+                onChange={(e) => chooseEmployee(e.target.value)}
+              >
+                <option value="">{t.schedule.chooseEmployee}</option>
+                {choosable.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor={`${formId}-day`}
+                className="text-body-strong text-text-primary"
+              >
+                {t.schedule.day}
+              </label>
+              <select
+                id={`${formId}-day`}
+                className={select}
+                required
+                value={date}
+                onChange={(e) => chooseDay(e.target.value)}
+              >
+                {days
+                  .filter(
+                    (d) => employee === undefined || offersOn(employee, d),
+                  )
+                  .map((d) => (
+                    <option key={d} value={d}>
+                      {dayLabel(d, locale)}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+        )}
+        {employee !== undefined && offers.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor={`${formId}-point`}
+              className="text-body-strong text-text-primary"
+            >
+              {t.schedule.point}
+            </label>
+            <select
+              id={`${formId}-point`}
+              className={select}
+              required
+              value={pointId}
+              onChange={(e) => choosePoint(e.target.value)}
+            >
+              {offers.length > 1 && (
+                <option value="">{t.schedule.choosePoint}</option>
+              )}
+              {offers.map((o) => (
+                <option key={o.point_id} value={o.point_id}>
+                  {pointOf(o.point_id)?.name ?? ""}
+                </option>
+              ))}
+            </select>
+            <span className="text-caption text-text-muted">
+              {t.schedule.pointsHint}
+            </span>
+          </div>
+        )}
+        {employee !== undefined && point !== undefined && (
+          <>
+            {roles.length === 1 && roles[0] !== undefined ? (
+              <Input
+                label={t.schedule.role}
+                locked
+                value={roleLabel(roles[0], money, t)}
+                hint={t.schedule.onlyRole}
+              />
+            ) : (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor={`${formId}-role`}
+                  className="text-body-strong text-text-primary"
+                >
+                  {t.schedule.role}
+                </label>
+                <select
+                  id={`${formId}-role`}
+                  className={select}
+                  required
+                  value={roleId}
+                  onChange={(e) => edited(() => setRoleId(e.target.value))}
+                >
+                  <option value="">{t.schedule.chooseRole}</option>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {roleLabel(r, money, t)}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-caption text-text-muted">
+                  {t.schedule.rolesHint}
+                </span>
+              </div>
+            )}
+            <div className="flex flex-col gap-1">
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  label={t.schedule.from}
+                  type="time"
+                  required
+                  value={from}
+                  error={timeError}
+                  onChange={(e) => edited(() => setFrom(e.target.value))}
+                />
+                <Input
+                  label={t.schedule.to}
+                  type="time"
+                  required
+                  value={to}
+                  error={timeError}
+                  onChange={(e) => edited(() => setTo(e.target.value))}
+                />
+              </div>
+              <span className="text-caption text-text-muted">
+                {fill(t.schedule.hintMidnight, {
+                  hint: fill(
+                    hours === undefined
+                      ? t.schedule.hintClosed
+                      : t.schedule.hintHours,
+                    { weekday: t.schedule.weekdaysOn[weekdayOf(date)] },
+                  ),
+                  timezone: point.timezone,
+                })}
+              </span>
+            </div>
+            {preview !== undefined && (
+              <p className="text-body text-text-primary tabular-nums">
+                {preview}
+              </p>
+            )}
+          </>
+        )}
+        {blocked !== null && (
+          <Banner tone="error" title={blocked.title}>
+            {blocked.text !== undefined && <p>{blocked.text}</p>}
+          </Banner>
+        )}
+        {assign.isError && blocked === null && (
+          <Banner tone="error">{message(assign.error)}</Banner>
+        )}
+      </form>
+    </Modal>
   );
 }

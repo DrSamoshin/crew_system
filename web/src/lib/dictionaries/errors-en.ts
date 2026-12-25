@@ -162,6 +162,10 @@ const sentences: Sentences = {
   cost_end_date: "A cost cannot end before its first day.",
   cost_must_end_by: (p, say) =>
     `The point is closed: a recurring cost of it must end by its last day, ${say.date(p.last_day)}.`,
+  equipment_name: "An item needs a name of 1 to 100 characters.",
+  equipment_price: "A price has up to 10 digits and 2 decimals.",
+  equipment_useful_life:
+    "A useful life is a whole number of months, at least 1.",
   costs_after_closing: (p, say) =>
     `Recurring costs of the point run past its last day: ${say.listed(
       (Array.isArray(p.costs) ? p.costs : [])

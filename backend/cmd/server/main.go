@@ -94,6 +94,9 @@ func run() error {
 			if flags.Costs {
 				api.WithCosts()
 			}
+			if flags.Equipment {
+				api.WithEquipment()
+			}
 			if flags.Staff {
 				api.WithStaff()
 				if flags.DeleteEmployee {

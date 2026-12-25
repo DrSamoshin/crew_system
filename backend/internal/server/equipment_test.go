@@ -1,0 +1,75 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+)
+
+func TestEquipmentAnswers404WhileOff(t *testing.T) {
+	// Someone who would read and add equipment, so only the flag answers 404.
+	pool, signer, bearer := costsFixture(t)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts(), web)
+	base := "/v1/orgs/" + costsOrgID + "/equipment"
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, base, nil),
+		httptest.NewRequest(http.MethodPost, base, strings.NewReader(
+			`{"name":"Grinder","bought_on":"2026-11-01","price":"2400","useful_life_months":24}`)),
+		httptest.NewRequest(http.MethodGet, base+"/00000000-0000-0000-0000-000000000001", nil),
+	} {
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", r.Method, r.URL, rec.Code)
+		}
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM equipment`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("an item was written while the feature is off: %d %v", n, err)
+	}
+}
+
+func TestEquipmentOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithEquipment(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/equipment"+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(http.MethodPost, "", `{"name":"Laptop","bought_on":"2026-11-01","price":"1200","useful_life_months":12}`)
+	var created api.EquipmentItem
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil || rec.Code != http.StatusCreated ||
+		created.Price != "1200.00" || created.MonthWriteOff != "100.00" || created.PointId != nil ||
+		created.PointName != nil || created.UsefulLifeMonths != 12 {
+		t.Fatalf("create: %d %+v %v", rec.Code, created, err)
+	}
+	var e struct{ Code string }
+	if rec := do(http.MethodPost, "", `{"name":"X","bought_on":"2026-11-01","price":"1","useful_life_months":0}`); rec.Code != http.StatusBadRequest ||
+		json.NewDecoder(rec.Body).Decode(&e) != nil || e.Code != string(api.ErrorCodeEquipmentUsefulLife) {
+		t.Errorf("no useful life: %d %s, want 400 %s", rec.Code, e.Code, api.ErrorCodeEquipmentUsefulLife)
+	}
+	if rec := do(http.MethodPost, "", `{"name":"X","price":"1","useful_life_months":1}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("no date bought: %d, want 400", rec.Code)
+	}
+	rec = do(http.MethodGet, "", "")
+	var list []api.EquipmentItem
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK || len(list) != 1 ||
+		list[0].Name != "Laptop" {
+		t.Errorf("list: %d %+v %v", rec.Code, list, err)
+	}
+	rec = do(http.MethodGet, "/"+created.Id.String(), "")
+	var card api.EquipmentCard
+	if err := json.NewDecoder(rec.Body).Decode(&card); err != nil || rec.Code != http.StatusOK ||
+		card.Item.Name != "Laptop" || len(card.Places) != 1 || card.Places[0].PointId != nil ||
+		len(card.Costs) != 0 || card.Until.Format("2006-01-02") != "2027-10-31" {
+		t.Errorf("card: %d %+v %v", rec.Code, card, err)
+	}
+}

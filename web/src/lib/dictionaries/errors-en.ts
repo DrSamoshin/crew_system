@@ -139,6 +139,12 @@ const sentences: Sentences = {
   invitation_linked: "This employee is already linked to an account.",
   invitation_other_employee:
     "This account is already another employee of the organisation. Sign in with another account or ask the manager.",
+
+  cost_category_name: "A category needs a name of 1 to 100 characters.",
+  cost_category_name_taken:
+    "The organisation already has a category with this name.",
+  cost_category_has_costs:
+    "A cost has this category, so it cannot be deleted. Hide it instead.",
 };
 
 const words: ListWords = {

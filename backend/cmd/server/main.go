@@ -90,9 +90,9 @@ func run() error {
 			}
 			if flags.Roles {
 				api.WithRoles()
-				if flags.Costs {
-					api.WithCosts()
-				}
+			}
+			if flags.Costs {
+				api.WithCosts()
 			}
 			if flags.Staff {
 				api.WithStaff()

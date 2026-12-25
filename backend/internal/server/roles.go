@@ -29,9 +29,10 @@ func (s *Server) WithPayOneWay() *Server {
 	return s
 }
 
-// WithCosts turns on the costs feature in the roles endpoints: the rights catalogue offers its
-// rights and a role can be given them. It is given only while the costs flag is on.
-// See docs/operations/economics/costs.md#rights.
+// WithCosts turns on the costs feature: the cost categories endpoints, which answer 404 without it,
+// and in the roles endpoints the rights catalogue offers its rights and a role can be given them. It
+// is given only while the costs flag is on, and needs the organisation endpoints (WithOrgs), which
+// authenticate the request. See docs/operations/economics/costs.md#rights.
 func (s *Server) WithCosts() *Server {
 	s.costs = true
 	return s

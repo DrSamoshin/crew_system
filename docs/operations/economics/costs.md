@@ -128,6 +128,10 @@ One feature, `costs`, for costs and equipment together, on the organisation and 
 **The labour line needs `payroll.view`** in the same reach. Without it the line is absent, and the
 totals say that they are without labour.
 
+**Whoever enters costs is offered every point they may enter them for**, with its closing date, with
+or without `points.view`: the right to costs brings the names and closing dates of the points in its
+reach, and nothing else about them. Decided 2026-12-25.
+
 ## Tax is an ordinary cost
 
 Its rate, its base and its regime differ by country and by the form a business takes, and Crew

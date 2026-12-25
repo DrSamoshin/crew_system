@@ -12,6 +12,12 @@ export const scheduleEn = {
   subtitle: "Times on the point’s clock · {timezone}",
   // The schedule of all points (schedule_all_points)
   allPoints: "All points",
+  // The choice of one role (schedule_one_role)
+  allRoles: "All roles",
+  oneRoleNote:
+    "Only employees with this role. Their shifts under another role are paler",
+  nobodyRoleTitle: "Nobody holds this role here this week",
+  nobodyRoleHelp: "Choose all roles to see everybody.",
   subtitleAll: "Times on each point’s clock",
   allPointsNote:
     "The points where you hold shifts. Choose one at the top to see its hours.",
@@ -148,6 +154,11 @@ export const scheduleRu: typeof scheduleEn = {
     "У вас нет смен ни на одной точке. Расписание точки открывает роль со сменами на ней.",
   subtitle: "Время по часовому поясу точки · {timezone}",
   allPoints: "Все точки",
+  allRoles: "Все роли",
+  oneRoleNote:
+    "Только сотрудники с этой ролью. Их смены в другой роли — бледнее",
+  nobodyRoleTitle: "На этой неделе здесь никто не занимает эту роль",
+  nobodyRoleHelp: "Выберите «Все роли», чтобы увидеть всех.",
   subtitleAll: "Время по часовому поясу каждой точки",
   allPointsNote:
     "Точки, где у вас есть смены. Выберите точку вверху, чтобы увидеть её часы работы.",

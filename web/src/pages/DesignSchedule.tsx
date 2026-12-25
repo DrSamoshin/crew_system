@@ -162,6 +162,7 @@ function ShiftCard({
   employee,
   timezone,
   point,
+  faded = false,
   onOpen,
 }: {
   a: WeekAssignment;
@@ -169,6 +170,8 @@ function ShiftCard({
   timezone: string;
   // In the schedule of all points a shift names its point.
   point?: string;
+  // With one role chosen, a shift under another role is paler, not hidden.
+  faded?: boolean;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -198,7 +201,7 @@ function ShiftCard({
       )}
     </>
   );
-  const box = `flex w-full flex-col items-start rounded-control border px-2 py-1.5 text-left ${
+  const box = `flex w-full flex-col items-start rounded-control border px-2 py-1.5 text-left ${faded ? "opacity-50" : ""} ${
     missed
       ? "border-status-danger-border bg-status-missed-bg"
       : "border-accent-border bg-accent-subtle"
@@ -567,7 +570,20 @@ function onlyRole(employee: WeekEmployee | undefined) {
  * of the employee's last assignment at the point — or none to be chosen.
  * See docs/operations/staff/timesheet.md#an-assignment-names-a-role.
  */
-function roleFor(employee: WeekEmployee | undefined, date: string): string {
+function roleFor(
+  employee: WeekEmployee | undefined,
+  date: string,
+  prefer = "",
+): string {
+  // The role chosen in the schedule (schedule_one_role), when the employee holds it that day.
+  if (
+    prefer !== "" &&
+    employee?.roles.some(
+      (r) => r.id === prefer && (r.dates ?? []).includes(date),
+    ) === true
+  ) {
+    return prefer;
+  }
   const only = onlyRole(employee);
   if (only !== undefined) {
     return only.id;
@@ -614,6 +630,7 @@ function Assign({
   employee: given,
   day: givenDay,
   choose,
+  prefer = "",
   onClose,
 }: {
   orgId: string;
@@ -624,6 +641,8 @@ function Assign({
   day: WeekDay;
   // The employees and days to choose from, when the dialog does not start from a cell.
   choose?: { employees: WeekEmployee[]; days: WeekDay[] };
+  // The role chosen in the schedule, filled in where the employee holds it that day.
+  prefer?: string;
   onClose: () => void;
 }) {
   const t = useT();
@@ -642,7 +661,7 @@ function Assign({
       ? givenDay
       : (choose.days.find((d) => d.date === date) ?? givenDay);
   const only = onlyRole(employee);
-  const [roleId, setRoleId] = useState(roleFor(employee, day.date));
+  const [roleId, setRoleId] = useState(roleFor(employee, day.date, prefer));
   const [from, setFrom] = useState(day.hours?.open ?? "");
   const [to, setTo] = useState(day.hours?.close ?? "");
   const assign = useMutation({
@@ -710,6 +729,7 @@ function Assign({
         roleFor(
           choose?.employees.find((e) => e.id === id),
           day.date,
+          prefer,
         ),
       );
     });
@@ -720,7 +740,7 @@ function Assign({
       setFrom(next?.hours?.open ?? "");
       setTo(next?.hours?.close ?? "");
       // A role suggested for the new day is filled in; one chosen is kept otherwise.
-      const suggested = roleFor(employee, value);
+      const suggested = roleFor(employee, value, prefer);
       if (suggested !== "") {
         setRoleId(suggested);
       }
@@ -1403,6 +1423,28 @@ function FutureShift({
 // ---------------------------------------------------------------------------------------------
 // The week
 
+/** The roles of a week's rows, once each, by name: what the choice of one role offers. */
+function rolesToChoose(lists: { id: string; name: string }[][]) {
+  const seen = new Map<string, string>();
+  for (const r of lists.flat()) {
+    if (!seen.has(r.id)) {
+      seen.set(r.id, r.name);
+    }
+  }
+  return [...seen]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The query of a schedule's address: its week unless this one, and its role when one is chosen. */
+function scheduleQuery(week: string, thisWeek: string, role: string): string {
+  const q = new URLSearchParams({
+    ...(week !== thisWeek && { week }),
+    ...(role !== "" && { role }),
+  }).toString();
+  return q === "" ? "" : `?${q}`;
+}
+
 /**
  * The choice of a point and of the week, at the top of the schedule. "All points" (value "") comes
  * first; with one point to choose from there is no choice of a point.
@@ -1414,6 +1456,9 @@ function Switcher({
   week,
   thisWeek,
   goTo,
+  roles,
+  role = "",
+  onRole,
 }: {
   points: SchedulePoint[];
   value: string;
@@ -1421,15 +1466,37 @@ function Switcher({
   week: string;
   thisWeek: string;
   goTo: (monday: string) => void;
+  // With schedule_one_role: the roles to choose from, "All roles" ("") first.
+  roles?: { id: string; name: string }[];
+  role?: string;
+  onRole?: (roleId: string) => void;
 }) {
   const t = useT();
   const locale = useLocale();
   return (
-    <div className="flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
+    // On a phone the point, the role and the week stand in one row, as the mock-ups show.
+    <div
+      className={`flex flex-wrap items-center gap-3 max-md:grid ${roles === undefined ? "max-md:grid-cols-2" : "max-md:grid-cols-3"}`}
+    >
+      {roles !== undefined && (
+        <Select
+          aria-label={t.schedule.role}
+          className="md:w-48 max-md:order-2"
+          value={role}
+          onChange={(e) => onRole?.(e.target.value)}
+        >
+          <option value="">{t.schedule.allRoles}</option>
+          {roles.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </Select>
+      )}
       {points.length > 1 && (
         <Select
           aria-label={t.schedule.point}
-          className="md:w-48"
+          className="md:w-48 max-md:order-1"
           value={value}
           onChange={(e) => onPoint(e.target.value)}
         >
@@ -1441,7 +1508,7 @@ function Switcher({
           ))}
         </Select>
       )}
-      <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2">
+      <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2 max-md:order-3">
         <button
           type="button"
           aria-label={t.schedule.previousWeek}
@@ -1491,9 +1558,12 @@ type Open =
 export function DesignSchedule({
   details = false,
   pinned = false,
+  oneRole = false,
 }: {
   details?: boolean;
   pinned?: boolean;
+  // With schedule_one_role a choice of role stands beside the choice of point.
+  oneRole?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
@@ -1511,6 +1581,7 @@ export function DesignSchedule({
       ? mondayOf(asked)
       : thisWeek;
   const grid = useWeek(orgId, pointId, week, points.data !== undefined);
+  const role = oneRole ? (search.get("role") ?? "") : "";
   const money = useMoney();
   const [open, setOpen] = useState<Open>(null);
   // The phone shows one day: today in this week, else the week's Monday.
@@ -1523,9 +1594,23 @@ export function DesignSchedule({
   const goTo = (monday: string) => {
     setOpen(null);
     setChosen(null);
-    setSearch(monday === thisWeek ? {} : { week: monday });
+    setSearch(new URLSearchParams(scheduleQuery(monday, thisWeek, role)));
   };
-  const data = grid.data;
+  const setRole = (id: string) => {
+    setOpen(null);
+    setSearch(new URLSearchParams(scheduleQuery(week, thisWeek, id)));
+  };
+  const week0 = grid.data;
+  // With one role chosen only the employees holding it stay, with all their shifts.
+  const data =
+    week0 === undefined || role === ""
+      ? week0
+      : {
+          ...week0,
+          employees: week0.employees.filter((e) =>
+            e.roles.some((r) => r.id === role),
+          ),
+        };
   const name = data?.name ?? point?.name ?? "";
   const phoneDay =
     chosen ?? (today >= week && today <= addDays(week, 6) ? today : week);
@@ -1559,12 +1644,19 @@ export function DesignSchedule({
       value={pointId}
       onPoint={(id) =>
         void navigate(
-          `${id === "" ? `/orgs/${orgId}/schedule` : scheduleAddress(orgId, id)}${week === thisWeek ? "" : `?week=${week}`}`,
+          `${id === "" ? `/orgs/${orgId}/schedule` : scheduleAddress(orgId, id)}${scheduleQuery(week, thisWeek, role)}`,
         )
       }
       week={week}
       thisWeek={thisWeek}
       goTo={goTo}
+      roles={
+        oneRole
+          ? rolesToChoose((week0?.employees ?? []).map((e) => e.roles))
+          : undefined
+      }
+      role={role}
+      onRole={setRole}
     />
   );
 
@@ -1578,6 +1670,16 @@ export function DesignSchedule({
     );
   } else if (data === undefined) {
     body = <SkeletonRows rows={5} />;
+  } else if (data.employees.length === 0 && role !== "") {
+    body = (
+      <EmptyState
+        title={t.schedule.nobodyRoleTitle}
+        help={t.schedule.nobodyRoleHelp}
+        action={
+          <Button onClick={() => setRole("")}>{t.schedule.allRoles}</Button>
+        }
+      />
+    );
   } else if (data.employees.length === 0) {
     body = (
       <EmptyState title={t.schedule.nobodyTitle} help={t.schedule.nobodyHelp} />
@@ -1614,6 +1716,7 @@ export function DesignSchedule({
             edit={edit}
             details={details}
             pinned={pinned}
+            dim={role}
             openShift={openShift}
             onAssign={(employee, day) =>
               setOpen({ kind: "assign", employee, day })
@@ -1622,6 +1725,11 @@ export function DesignSchedule({
           <p className="mt-3 text-caption text-text-muted">
             {t.schedule.closedDayNote}
           </p>
+          {role !== "" && (
+            <p className="mt-1 text-caption text-text-muted">
+              {t.schedule.oneRoleNote}
+            </p>
+          )}
         </div>
         <div className="md:hidden">
           <DayView
@@ -1632,6 +1740,7 @@ export function DesignSchedule({
             edit={edit}
             details={details}
             pinned={pinned}
+            dim={role}
             name={name}
             emptyAction={assignFrom(phoneDay)}
             openShift={openShift}
@@ -1673,6 +1782,7 @@ export function DesignSchedule({
           timezone={timezone}
           employee={open.employee}
           day={open.day}
+          prefer={role}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1686,6 +1796,7 @@ export function DesignSchedule({
             timezone={timezone}
             day={startDay}
             choose={{ employees: data.employees, days: data.days }}
+            prefer={role}
             onClose={() => setOpen(null)}
           />
         )}
@@ -1791,6 +1902,7 @@ function WeekGrid({
   edit,
   details = false,
   pinned = false,
+  dim = "",
   openShift,
   onAssign,
 }: {
@@ -1799,6 +1911,8 @@ function WeekGrid({
   timezone: string;
   money: Money;
   edit: boolean;
+  // With one role chosen: its id; a shift under another role is paler.
+  dim?: string;
   // With the schedule's details: rates under the names, events marked, an absence one block.
   details?: boolean;
   // With schedule_pinned_days: the employees scroll inside the grid under the pinned days.
@@ -1946,6 +2060,7 @@ function WeekGrid({
                           a={a}
                           employee={e.name}
                           timezone={timezone}
+                          faded={dim !== "" && a.role_id !== dim}
                           onOpen={openShift(a)}
                         />
                       ))}
@@ -1986,6 +2101,7 @@ function DayView({
   emptyAction,
   details = false,
   pinned = false,
+  dim = "",
   openShift,
   onChoose,
   onAssign,
@@ -1999,6 +2115,7 @@ function DayView({
   details?: boolean;
   // With schedule_pinned_days: the strip of days stays pinned at the top.
   pinned?: boolean;
+  dim?: string;
   emptyAction?: ReactNode;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onChoose: (day: string) => void;
@@ -2089,6 +2206,7 @@ function DayView({
                   a={a}
                   employee={e.name}
                   timezone={timezone}
+                  faded={dim !== "" && a.role_id !== dim}
                   onOpen={openShift(a)}
                 />
               ))}
@@ -2147,9 +2265,12 @@ function rolesOf(e: OrgWeekEmployee) {
 export function DesignAllPoints({
   details = false,
   pinned = false,
+  oneRole = false,
 }: {
   details?: boolean;
   pinned?: boolean;
+  // With schedule_one_role a choice of role stands beside the choice of point.
+  oneRole?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const navigate = useNavigate();
@@ -2167,6 +2288,7 @@ export function DesignAllPoints({
       : thisWeek;
   const many = (points.data?.length ?? 0) > 1;
   const grid = useOrgWeek(orgId, week, timezone, many);
+  const role = oneRole ? (search.get("role") ?? "") : "";
   const money = useMoney();
   const [open, setOpen] = useState<OpenShift | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -2201,7 +2323,7 @@ export function DesignAllPoints({
     return (
       <Navigate
         replace
-        to={`${scheduleAddress(orgId, only.id)}${week === thisWeek ? "" : `?week=${week}`}`}
+        to={`${scheduleAddress(orgId, only.id)}${scheduleQuery(week, thisWeek, role)}`}
       />
     );
   }
@@ -2220,23 +2342,48 @@ export function DesignAllPoints({
   const goTo = (monday: string) => {
     setOpen(null);
     setChosen(null);
-    setSearch(monday === thisWeek ? {} : { week: monday });
+    setSearch(new URLSearchParams(scheduleQuery(monday, thisWeek, role)));
   };
+  const setRole = (id: string) => {
+    setOpen(null);
+    setSearch(new URLSearchParams(scheduleQuery(week, thisWeek, id)));
+  };
+  const week0 = grid.data;
   const switcher = (
     <Switcher
       points={points.data}
       value=""
       onPoint={(id) =>
         void navigate(
-          `${scheduleAddress(orgId, id)}${week === thisWeek ? "" : `?week=${week}`}`,
+          `${scheduleAddress(orgId, id)}${scheduleQuery(week, thisWeek, role)}`,
         )
       }
       week={week}
       thisWeek={thisWeek}
       goTo={goTo}
+      roles={
+        oneRole
+          ? rolesToChoose(
+              (week0?.employees ?? []).flatMap((e) =>
+                e.points.map((p) => p.roles),
+              ),
+            )
+          : undefined
+      }
+      role={role}
+      onRole={setRole}
     />
   );
-  const data = grid.data;
+  // With one role chosen only the employees holding it at some point stay, with all their shifts.
+  const data =
+    week0 === undefined || role === ""
+      ? week0
+      : {
+          ...week0,
+          employees: week0.employees.filter((e) =>
+            e.points.some((p) => p.roles.some((r) => r.id === role)),
+          ),
+        };
   const pointOf = (id: string) => data?.points.find((p) => p.id === id);
   // A shift opens only with shifts.edit at its point: not started yet, it is changed or removed;
   // from its start what happened is recorded.
@@ -2266,6 +2413,16 @@ export function DesignAllPoints({
     );
   } else if (data === undefined) {
     body = <SkeletonRows rows={5} />;
+  } else if (data.employees.length === 0 && role !== "") {
+    body = (
+      <EmptyState
+        title={t.schedule.nobodyRoleTitle}
+        help={t.schedule.nobodyRoleHelp}
+        action={
+          <Button onClick={() => setRole("")}>{t.schedule.allRoles}</Button>
+        }
+      />
+    );
   } else if (data.employees.length === 0) {
     body = (
       <EmptyState title={t.schedule.nobodyTitle} help={t.schedule.nobodyHelp} />
@@ -2305,11 +2462,12 @@ export function DesignAllPoints({
             money={money}
             details={details}
             pinned={pinned}
+            dim={role}
             openShift={openShift}
             onAssign={onAssign}
           />
           <p className="mt-3 text-caption text-text-muted">
-            {t.schedule.allPointsNote}
+            {role === "" ? t.schedule.allPointsNote : t.schedule.oneRoleNote}
           </p>
         </div>
         <div className="md:hidden">
@@ -2321,6 +2479,7 @@ export function DesignAllPoints({
             timezone={timezone}
             details={details}
             pinned={pinned}
+            dim={role}
             openShift={openShift}
             onAssign={onAssign}
             emptyAction={assignFrom(phoneDay)}
@@ -2340,7 +2499,7 @@ export function DesignAllPoints({
     a === undefined
       ? undefined
       : data?.employees.find((e) => e.id === a.employee_id);
-  const role =
+  const shiftRole =
     a === undefined
       ? undefined
       : employee?.points
@@ -2359,7 +2518,7 @@ export function DesignAllPoints({
           employee={employee?.name ?? ""}
           assignment={a}
           change={details}
-          rate={details ? role?.hourly_rate : undefined}
+          rate={details ? shiftRole?.hourly_rate : undefined}
           onRecord={
             a.date <= todayIn(point.timezone)
               ? () => setOpen({ kind: "record", assignment: a })
@@ -2376,7 +2535,7 @@ export function DesignAllPoints({
           timezone={point.timezone}
           employee={employee?.name ?? ""}
           assignment={a}
-          role={role}
+          role={shiftRole}
           onClose={() => setOpen(null)}
         />
       )}
@@ -2388,6 +2547,7 @@ export function DesignAllPoints({
           week={week}
           employee={open.employee}
           date={open.date}
+          prefer={role}
           onClose={() => setOpen(null)}
         />
       )}
@@ -2399,6 +2559,7 @@ export function DesignAllPoints({
           week={week}
           date={open.date}
           choose
+          prefer={role}
           onClose={() => setOpen(null)}
         />
       )}
@@ -2419,6 +2580,7 @@ function AllWeekGrid({
   money,
   details,
   pinned,
+  dim = "",
   openShift,
   onAssign,
 }: {
@@ -2429,6 +2591,8 @@ function AllWeekGrid({
   money: Money;
   details: boolean;
   pinned: boolean;
+  // With one role chosen: its id; a shift under another role is paler.
+  dim?: string;
   openShift: (a: OrgWeekAssignment) => (() => void) | undefined;
   onAssign: (employee: OrgWeekEmployee, date: string) => void;
 }) {
@@ -2560,6 +2724,7 @@ function AllWeekGrid({
                             employee={e.name}
                             timezone={point?.timezone ?? timezone}
                             point={point?.name ?? ""}
+                            faded={dim !== "" && a.role_id !== dim}
                             onOpen={openShift(a)}
                           />
                         );
@@ -2598,6 +2763,7 @@ function AllDayView({
   timezone,
   details,
   pinned,
+  dim = "",
   openShift,
   onAssign,
   emptyAction,
@@ -2610,6 +2776,8 @@ function AllDayView({
   timezone: string;
   details: boolean;
   pinned: boolean;
+  // With one role chosen: its id; a shift under another role is paler.
+  dim?: string;
   openShift: (a: OrgWeekAssignment) => (() => void) | undefined;
   onAssign: (employee: OrgWeekEmployee, date: string) => void;
   emptyAction?: ReactNode;
@@ -2698,6 +2866,7 @@ function AllDayView({
                     employee={e.name}
                     timezone={point?.timezone ?? timezone}
                     point={point?.name ?? ""}
+                    faded={dim !== "" && a.role_id !== dim}
                     onOpen={openShift(a)}
                   />
                 );
@@ -2735,11 +2904,14 @@ function AssignAll({
   employee: given,
   date: givenDate,
   choose = false,
+  prefer = "",
   onClose,
 }: {
   orgId: string;
   data: OrgWeek;
   week: string;
+  // The role chosen in the schedule, filled in where the employee holds it at the point that day.
+  prefer?: string;
   employee?: OrgWeekEmployee;
   date: string;
   choose?: boolean;
@@ -2770,9 +2942,14 @@ function AssignAll({
     const offer = offersOn(e, d)?.points.find((o) => o.point_id === pointId);
     const roles = rolesAt(e, pointId);
     const hours = hoursAt(pointId, d);
+    // The role chosen in the schedule, when the employee holds it at the point that day.
+    const held = roles.some(
+      (r) => r.id === prefer && (r.dates ?? []).includes(d),
+    );
     return {
-      roleId:
-        offer?.role_id ?? (roles.length === 1 ? (roles[0]?.id ?? "") : ""),
+      roleId: held
+        ? prefer
+        : (offer?.role_id ?? (roles.length === 1 ? (roles[0]?.id ?? "") : "")),
       from: hours?.open ?? "",
       to: hours?.close ?? "",
     };

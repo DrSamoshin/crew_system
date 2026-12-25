@@ -169,3 +169,8 @@ export const COSTS = false;
 // since when, and what it costs a month as its price is written off. Story #586. Declared false
 // 2026-12-25 (#587).
 export const EQUIPMENT = false;
+
+// month_report: the month report — for any month, each point's labour, costs and equipment
+// write-off, its share of the shared costs and what it cost, and the organisation's totals, also by
+// category. Story #600. Declared false 2026-12-25 (#601).
+export const MONTH_REPORT = false;

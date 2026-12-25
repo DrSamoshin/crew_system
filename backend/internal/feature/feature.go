@@ -165,6 +165,11 @@ const Costs = false
 // #586. Declared false 2026-12-25 (#587).
 const Equipment = false
 
+// MonthReport is the month_report flag: the month report — for any month, each point's labour,
+// costs and equipment write-off, its share of the shared costs and what it cost, and the
+// organisation's totals, also by category. Story #600. Declared false 2026-12-25 (#601).
+const MonthReport = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -196,6 +201,7 @@ type Flags struct {
 	ScheduleOneRole         bool
 	Costs                   bool
 	Equipment               bool
+	MonthReport             bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -230,5 +236,6 @@ func Production() Flags {
 		ScheduleOneRole:         ScheduleOneRole,
 		Costs:                   Costs,
 		Equipment:               Equipment,
+		MonthReport:             MonthReport,
 	}
 }

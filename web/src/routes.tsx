@@ -57,6 +57,7 @@ export interface Flags {
   scheduleOneRole: boolean;
   costs: boolean;
   equipment: boolean;
+  monthReport: boolean;
   deleteEmployee: boolean;
 }
 

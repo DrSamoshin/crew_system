@@ -69,6 +69,28 @@ test("Economics has the Payroll tab at the API's address", () => {
   ]);
 });
 
+test("with costs, Economics shows with payroll or costs, each tab with its own right", () => {
+  const economics = (rights: string[], costs = true) =>
+    menu("o1", access(rights), false, costs).find((s) => s.key === "economics");
+  const both = economics(["org.payroll.view", "point.costs.view"]);
+  expect(both?.to).toBe("/orgs/o1/payroll");
+  expect(both?.tabs).toEqual([
+    { label: "Payroll", to: "/orgs/o1/payroll" },
+    { label: "Costs", to: "/orgs/o1/costs" },
+  ]);
+  const costsOnly = economics(["org.costs.edit"]);
+  expect(costsOnly?.to).toBe("/orgs/o1/costs");
+  expect(costsOnly?.tabs.map((t) => t.label)).toEqual(["Costs"]);
+  // Without the feature costs give no section and no tab.
+  expect(economics(["org.costs.view"], false)).toBeUndefined();
+  expect(
+    economics(["org.payroll.view", "org.costs.view"], false)?.tabs.map(
+      (t) => t.label,
+    ),
+  ).toEqual(["Payroll"]);
+  expect(sectionOf("o1", "/orgs/o1/costs")).toBe("economics");
+});
+
 test("a page belongs to its section by its address", () => {
   expect(sectionOf("o1", "/orgs/o1/me/payroll")).toBe("mine");
   expect(sectionOf("o1", "/orgs/o1/points/p1/schedule")).toBe("schedule");

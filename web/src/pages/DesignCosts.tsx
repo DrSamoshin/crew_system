@@ -1,0 +1,348 @@
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { useParams, useSearchParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { SectionHeader } from "../components/DesignFrame";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Select } from "../components/ui/Select";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
+import { formatDate } from "../lib/format";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
+import { type Money, useMoney } from "../lib/money";
+import { useAccess } from "../lib/queries";
+import { MonthSwitcher } from "./DesignCalendar";
+import { thisMonth } from "./Pay";
+import { refused } from "./Staff";
+
+// The Costs tab of Economics, built from the mock-ups (the costs feature): the costs that reach a
+// month, filtered by point (Shared among them) and category, with their total. The figures are the
+// server's; the screen lays them out. Adding a cost, a cost's actions and the categories window come
+// with their own tasks. See docs/web/costs.md#costs and docs/web/design.md.
+
+type MonthCost = components["schemas"]["MonthCost"];
+type Cost = components["schemas"]["Cost"];
+
+/** The point filter's value for the organisation's own costs, as the API takes it. */
+export const SHARED = "shared";
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * The month, point and category asked for in the address. The month is this month when absent and
+ * is left out of the address then; a filter left empty is all of them.
+ */
+function useFilters() {
+  const [search, setSearch] = useSearchParams();
+  const asked = search.get("month");
+  const month = asked !== null && MONTH.test(asked) ? asked : thisMonth();
+  const point = search.get("point") ?? "";
+  const category = search.get("category") ?? "";
+  const set = (next: { month?: string; point?: string; category?: string }) => {
+    const values = { month, point, category, ...next };
+    const params: Record<string, string> = {};
+    if (values.month !== thisMonth()) {
+      params.month = values.month;
+    }
+    if (values.point !== "") {
+      params.point = values.point;
+    }
+    if (values.category !== "") {
+      params.category = values.category;
+    }
+    setSearch(params);
+  };
+  return { month, point, category, set };
+}
+
+/** `November`, `ноябрь`: the month named on its own, as the language writes it. */
+function monthName(month: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T00:00:00Z`));
+}
+
+function day(d: string, locale: string): string {
+  return formatDate(new Date(`${d}T00:00:00Z`), locale, "UTC");
+}
+
+/** `12 Nov`. */
+function shortDay(d: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${d}T00:00:00Z`));
+}
+
+/** How often a recurring cost repeats: `Monthly`. */
+function periodOf(c: Cost, t: Dictionary): string {
+  const p = c.period_months as keyof Dictionary["costs"]["period"] | undefined;
+  return p !== undefined && Object.hasOwn(t.costs.period, p)
+    ? t.costs.period[p]
+    : "";
+}
+
+/** When a cost falls: its date, or how often it repeats and since when — `Monthly since 1 Mar 2025`. */
+export function whenOf(c: Cost, t: Dictionary, locale: string): string {
+  if (c.kind === "one_off") {
+    return day(c.starts_on, locale);
+  }
+  const period = periodOf(c, t);
+  return c.ends_on === undefined
+    ? fill(t.costs.since, { period, date: day(c.starts_on, locale) })
+    : fill(t.costs.fromTo, {
+        period,
+        from: day(c.starts_on, locale),
+        to: day(c.ends_on, locale),
+      });
+}
+
+/** A phone card's note on when: `12 Nov`, `Monthly`, or `Yearly €1,200.00` when billed otherwise. */
+function shortWhen(m: MonthCost, t: Dictionary, locale: string, money: Money) {
+  const c = m.cost;
+  if (c.kind === "one_off") {
+    return shortDay(c.starts_on, locale);
+  }
+  const period = periodOf(c, t);
+  return Number(c.amount) === Number(m.in_month)
+    ? period
+    : `${period} ${money(c.amount)}`;
+}
+
+/**
+ * `/orgs/{org_id}/costs?month=&point=&category=` from the mock-ups. With org.costs.view every cost,
+ * shared ones included; with point.costs.view only, the costs of those points. See
+ * docs/web/costs.md#costs.
+ */
+export function DesignCosts() {
+  const { orgId = "" } = useParams();
+  const { month, point, category, set } = useFilters();
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const access = useAccess(orgId);
+
+  const costs = useQuery({
+    queryKey: ["orgs", orgId, "costs", month, point, category],
+    queryFn: async () => {
+      const query: { month: string; point?: string; category?: string } = {
+        month,
+      };
+      if (point !== "") {
+        query.point = point;
+      }
+      if (category !== "") {
+        query.category = category;
+      }
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/costs",
+        { params: { path: { org_id: orgId }, query } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const categories = useQuery({
+    queryKey: ["orgs", orgId, "cost-categories"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/cost-categories",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  // The points' names: the costs carry only their ids.
+  const points = useQuery({
+    queryKey: ["orgs", orgId, "points"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/points",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+
+  // Where the reader reads costs: org.costs.view everything, shared costs included; point.costs.view
+  // in an organisation role every point; at a point that point only.
+  const rights = access.data?.rights.map((r) => r.right) ?? [];
+  const everything = rights.includes("org.costs.view");
+  const everyPoint = everything || rights.includes("point.costs.view");
+  const reached = new Set(
+    (access.data?.points ?? [])
+      .filter((p) => p.rights.includes("point.costs.view"))
+      .map((p) => p.point_id),
+  );
+  const offered = (points.data ?? []).filter(
+    (p) => everyPoint || reached.has(p.id),
+  );
+  const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
+  const pointOf = (c: Cost) =>
+    c.point_id === undefined ? t.costs.shared : (names.get(c.point_id) ?? "");
+
+  const filters = (
+    <div className="grid grid-cols-2 gap-3 md:flex">
+      <Select
+        compact
+        aria-label={t.costs.point}
+        className="md:w-56"
+        value={point}
+        onChange={(e) => set({ point: e.target.value })}
+      >
+        <option value="">
+          {everything ? t.costs.allPointsAndShared : t.costs.allPoints}
+        </option>
+        {offered.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+        {everything && <option value={SHARED}>{t.costs.shared}</option>}
+      </Select>
+      <Select
+        compact
+        aria-label={t.costs.category}
+        className="md:w-56"
+        value={category}
+        onChange={(e) => set({ category: e.target.value })}
+      >
+        <option value="">{t.costs.allCategories}</option>
+        {(categories.data ?? []).map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
+
+  const data = costs.data;
+  let body: ReactNode;
+  if (costs.isError) {
+    body = (
+      <ErrorPanel
+        title={t.costs.loadFailed}
+        onRetry={() => void costs.refetch()}
+      />
+    );
+  } else if (data === undefined) {
+    body = <SkeletonRows rows={6} />;
+  } else if (data.costs.length === 0) {
+    body = (
+      <EmptyState
+        title={fill(t.costs.none, { month: monthName(month, locale) })}
+        help={t.costs.noneHelp}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.costs.cost },
+              { label: t.costs.for },
+              { label: t.costs.when },
+              { label: t.costs.amount, align: "right" },
+              {
+                label: fill(t.costs.inMonth, {
+                  month: monthName(month, locale),
+                }),
+                align: "right",
+              },
+            ]}
+          >
+            {data.costs.map((m) => (
+              <TableRow key={m.cost.id}>
+                <TableCell>
+                  <RowTitle
+                    title={m.cost.name}
+                    secondary={m.cost.category_name}
+                  />
+                </TableCell>
+                <TableCell>{pointOf(m.cost)}</TableCell>
+                <TableCell>{whenOf(m.cost, t, locale)}</TableCell>
+                <TableCell align="right">{money(m.cost.amount)}</TableCell>
+                <TableCell align="right">
+                  <span className="font-semibold">{money(m.in_month)}</span>
+                </TableCell>
+              </TableRow>
+            ))}
+            <tr className="h-13 bg-bg-subtle">
+              <th
+                scope="row"
+                colSpan={4}
+                className="px-4 text-left text-body-strong"
+              >
+                {t.costs.total}
+              </th>
+              <td className="px-4 text-right font-semibold tabular-nums">
+                {money(data.total)}
+              </td>
+            </tr>
+          </Table>
+        </div>
+        <div className="flex flex-col gap-3 md:hidden">
+          <p className="flex items-baseline justify-between gap-3 text-small text-text-secondary">
+            <span>
+              {fill(
+                pluralText(language, data.costs.length, t.costs.costCount),
+                { month: monthName(month, locale) },
+              )}
+            </span>
+            <span className="text-body-strong text-text-primary tabular-nums">
+              {money(data.total)}
+            </span>
+          </p>
+          <ul className="flex flex-col gap-3">
+            {data.costs.map((m) => (
+              <li
+                key={m.cost.id}
+                className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="text-body-strong text-text-primary">
+                    {m.cost.name}
+                  </span>
+                  <span className="text-body-strong text-text-primary tabular-nums">
+                    {money(m.in_month)}
+                  </span>
+                </span>
+                <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                  <span>{m.cost.category_name}</span>
+                  <span>{shortWhen(m, t, locale, money)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </>
+    );
+  }
+
+  const switcher = (
+    <MonthSwitcher month={month} setMonth={(m) => set({ month: m })} />
+  );
+  return (
+    <section>
+      <SectionHeader action={<div className="max-md:hidden">{switcher}</div>} />
+      <div className="flex flex-col gap-4">
+        <div className="md:hidden">{switcher}</div>
+        {filters}
+        {body}
+      </div>
+    </section>
+  );
+}

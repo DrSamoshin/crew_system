@@ -68,6 +68,8 @@ type Server struct {
 	scheduleDetails bool
 	// scheduleAllPoints turns on the week of all points (the schedule_all_points feature).
 	scheduleAllPoints bool
+	// scheduleOneRole turns on the days each role of a week is held (the schedule_one_role feature).
+	scheduleOneRole bool
 	// auditFilters turns on the audit log's filters (the audit_filters feature): the lists of who
 	// acted and of the actions.
 	auditFilters bool

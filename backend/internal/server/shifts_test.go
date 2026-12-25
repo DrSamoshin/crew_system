@@ -176,6 +176,22 @@ func TestShiftsOverHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"events":[]`) {
 		t.Errorf("week with the details: %d %s", rec.Code, rec.Body)
 	}
+	// The days each role is held come only with schedule_one_role.
+	if strings.Contains(rec.Body.String(), `"dates"`) {
+		t.Errorf("week while schedule_one_role is off: %s", rec.Body)
+	}
+	oneRole := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().WithScheduleOneRole(), web)
+	r = httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/points/"+shiftsPointID+"/schedule?week=2026-12-14", nil)
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	rec = httptest.NewRecorder()
+	oneRole.ServeHTTP(rec, r)
+	var held api.PointWeek
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&held) != nil || len(held.Employees) != 1 ||
+		len(held.Employees[0].Roles) != 1 || held.Employees[0].Roles[0].Dates == nil ||
+		len(*held.Employees[0].Roles[0].Dates) != 7 || (*held.Employees[0].Roles[0].Dates)[0].String() != "2026-12-14" {
+		t.Errorf("week with schedule_one_role: %d %+v", rec.Code, held)
+	}
 	// The points where the user holds shifts, with name and timezone, nothing else.
 	r = httptest.NewRequest(http.MethodGet, "/v1/orgs/"+shiftsOrgID+"/schedule/points", nil)
 	r.Header.Set("Authorization", "Bearer "+bearer)
@@ -222,6 +238,7 @@ func TestShiftsOverHTTP(t *testing.T) {
 	rec = orgWeek(allPoints, "?week=2026-12-14&timezone=Europe/Vilnius")
 	var all api.OrgWeek
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"cost"`) ||
+		strings.Contains(rec.Body.String(), `"dates"`) ||
 		strings.Contains(rec.Body.String(), `"total"`) || json.NewDecoder(rec.Body).Decode(&all) != nil ||
 		len(all.Points) != 2 || all.Points[0].Name != "P1" || len(all.Points[0].Days) != 7 ||
 		all.Points[0].Days[0].Hours == nil || len(all.Employees) != 1 || all.Employees[0].Name != "Vera" ||
@@ -233,6 +250,17 @@ func TestShiftsOverHTTP(t *testing.T) {
 			!strings.Contains(rec.Body.String(), `"timezone"`) {
 			t.Errorf("timezone %q: %d %s, want 400 timezone", tz, rec.Code, rec.Body)
 		}
+	}
+	// With schedule_one_role each row's roles at each point carry the days they are held.
+	allOneRole := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC) }}).WithShifts().
+		WithScheduleAllPoints().WithScheduleOneRole(), web)
+	rec = orgWeek(allOneRole, "?week=2026-12-14&timezone=Europe/Vilnius")
+	var allHeld api.OrgWeek
+	if rec.Code != http.StatusOK || json.NewDecoder(rec.Body).Decode(&allHeld) != nil || len(allHeld.Employees) != 1 ||
+		len(allHeld.Employees[0].Points) == 0 || allHeld.Employees[0].Points[0].Roles[0].Dates == nil ||
+		len(*allHeld.Employees[0].Points[0].Roles[0].Dates) != 7 {
+		t.Errorf("the week of all points with schedule_one_role: %d %+v", rec.Code, allHeld)
 	}
 	if rec := orgWeek(allPoints, "?week=2026-12-15&timezone=Europe/Vilnius"); rec.Code != http.StatusBadRequest ||
 		!strings.Contains(rec.Body.String(), `"week_monday"`) {

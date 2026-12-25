@@ -120,6 +120,9 @@ func run() error {
 				if flags.ScheduleAllPoints {
 					api.WithScheduleAllPoints()
 				}
+				if flags.ScheduleOneRole {
+					api.WithScheduleOneRole()
+				}
 			}
 			if flags.PayOneWay {
 				api.WithPayOneWay()

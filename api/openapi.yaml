@@ -4954,6 +4954,15 @@ components:
             with payroll.view at the point
           allOf:
             - $ref: "#/components/schemas/EmployeeRolePay"
+        dates:
+          type: array
+          description: >-
+            The dates of the week on which the role is valid and reaches the
+            point. Absent while the schedule's choice of one role
+            (schedule_one_role) is not released
+          items:
+            type: string
+            format: date
     WeekAssignment:
       type: object
       required:

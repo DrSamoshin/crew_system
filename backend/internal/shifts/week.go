@@ -43,6 +43,8 @@ type WeekRole struct {
 	// Pay is the employee's pay of the role in force, the latest of the week, each amount as text and
 	// empty for none: for a reader with payroll.view; nil otherwise.
 	Pay *RolePay
+	// Dates are the days of the week on which the role is valid and reaches the point.
+	Dates []time.Time
 }
 
 // RolePay is a role row's pay, an amount as text, empty for none: one form at most.
@@ -198,6 +200,12 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 	if err != nil {
 		return Week{}, err
 	}
+	for i := range week.Employees {
+		e := &week.Employees[i]
+		for j := range e.Roles {
+			e.Roles[j].Dates = validDays(periods[heldRole{e.ID, e.Roles[j].ID}], monday)
+		}
+	}
 
 	off, err := q.WeekAbsences(ctx, db.WeekAbsencesParams{OrgID: s.OrgID, First: first, Last: last})
 	if err != nil {
@@ -351,6 +359,17 @@ func Worth(a Recorded, hourly, shift, salary string) (*decimal.Decimal, string, 
 	default:
 		return nil, PayNone, nil
 	}
+}
+
+// validDays are the days of the week from monday on which one of a role's rows is valid.
+func validDays(rows []db.WeekRoleRowsRow, monday time.Time) []time.Time {
+	out := []time.Time{}
+	for d := range 7 {
+		if day := monday.AddDate(0, 0, d); validOn(rows, day) {
+			out = append(out, day)
+		}
+	}
+	return out
 }
 
 // validOn says whether one of a role's rows is valid on the day.

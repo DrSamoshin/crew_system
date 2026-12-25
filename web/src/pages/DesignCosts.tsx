@@ -24,13 +24,15 @@ import { useAccess } from "../lib/queries";
 import { MonthSwitcher } from "./DesignCalendar";
 import { thisMonth } from "./Pay";
 import { CategoriesWindow } from "./CostCategories";
+import { AddCost, CostWindow, type Place } from "./CostDialogs";
 import { refused } from "./Staff";
 
 // The Costs tab of Economics, built from the mock-ups (the costs feature): the costs that reach a
 // month, filtered by point (Shared among them) and category, with their total. The figures are the
 // server's; the screen lays them out. With org.costs.edit a button opens the categories window
-// (CostCategories), and a tab with no category says to create one. Adding a cost and a cost's
-// actions come with their own task. See docs/web/costs.md#costs and docs/web/design.md.
+// (CostCategories), and a tab with no category says to create one. With costs.edit Add cost opens
+// its dialog and a row opens the cost with its actions (CostDialogs). See docs/web/costs.md#costs and
+// docs/web/design.md.
 
 type MonthCost = components["schemas"]["MonthCost"];
 type Cost = components["schemas"]["Cost"];
@@ -203,6 +205,37 @@ export function DesignCosts() {
       offered.set(m.cost.point_id, m.cost.point_name ?? "");
     }
   }
+  // Where the reader edits costs: org.costs.edit everywhere, shared costs included; point.costs.edit
+  // in an organisation role every point; at a point that point only (docs/operations/economics/
+  // costs.md#rights).
+  const editsEveryPoint = manages || rights.includes("point.costs.edit");
+  const editedAt = new Set(
+    (access.data?.points ?? [])
+      .filter((p) => p.rights.includes("point.costs.edit"))
+      .map((p) => p.point_id),
+  );
+  const edits = (c: Cost) =>
+    c.point_id === undefined
+      ? manages
+      : editsEveryPoint || editedAt.has(c.point_id);
+  const places: Place[] = (points.data ?? [])
+    .filter((p) => editsEveryPoint || editedAt.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      ...(p.closes_on !== undefined && { closesOn: p.closes_on }),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
+  const [adding, setAdding] = useState(false);
+  const [opened, setOpened] = useState<MonthCost | null>(null);
+  // A cost is added while there is a category to give it, where the reader edits costs.
+  const canAdd =
+    (places.length > 0 || manages) &&
+    (categories.data ?? []).some((c) => !c.hidden);
+  const inMonthLabel = fill(t.costs.inMonth, {
+    month: monthName(month, locale),
+  });
+
   const pointOf = (c: Cost) =>
     c.point_id === undefined ? t.costs.shared : (c.point_name ?? "");
 
@@ -306,21 +339,17 @@ export function DesignCosts() {
       <>
         <div className="max-md:hidden">
           <Table
+            opensRows
             columns={[
               { label: t.costs.cost },
               { label: t.costs.for },
               { label: t.costs.when },
               { label: t.costs.amount, align: "right" },
-              {
-                label: fill(t.costs.inMonth, {
-                  month: monthName(month, locale),
-                }),
-                align: "right",
-              },
+              { label: inMonthLabel, align: "right" },
             ]}
           >
             {data.costs.map((m) => (
-              <TableRow key={m.cost.id}>
+              <TableRow key={m.cost.id} onOpen={() => setOpened(m)}>
                 <TableCell>
                   <RowTitle
                     title={m.cost.name}
@@ -346,6 +375,7 @@ export function DesignCosts() {
               <td className="px-4 text-right font-semibold tabular-nums">
                 {money(data.total)}
               </td>
+              <td />
             </tr>
           </Table>
         </div>
@@ -363,26 +393,29 @@ export function DesignCosts() {
           </p>
           <ul className="flex flex-col gap-3">
             {data.costs.map((m) => (
-              <li
-                key={m.cost.id}
-                className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
-              >
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-body-strong text-text-primary">
-                    {m.cost.name}
+              <li key={m.cost.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpened(m)}
+                  className="flex w-full flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4 text-left hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-accent-default"
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="text-body-strong text-text-primary">
+                      {m.cost.name}
+                    </span>
+                    <span className="text-body-strong text-text-primary tabular-nums">
+                      {money(m.in_month)}
+                    </span>
                   </span>
-                  <span className="text-body-strong text-text-primary tabular-nums">
-                    {money(m.in_month)}
+                  <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                    <span>
+                      {named
+                        ? `${m.cost.category_name} · ${pointOf(m.cost)}`
+                        : m.cost.category_name}
+                    </span>
+                    <span>{shortWhen(m, t, locale, money)}</span>
                   </span>
-                </span>
-                <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
-                  <span>
-                    {named
-                      ? `${m.cost.category_name} · ${pointOf(m.cost)}`
-                      : m.cost.category_name}
-                  </span>
-                  <span>{shortWhen(m, t, locale, money)}</span>
-                </span>
+                </button>
               </li>
             ))}
           </ul>
@@ -395,13 +428,59 @@ export function DesignCosts() {
     <MonthSwitcher month={month} setMonth={(m) => set({ month: m })} />
   );
   return (
-    <section>
-      <SectionHeader action={<div className="max-md:hidden">{switcher}</div>} />
+    <section className={canAdd ? "max-md:pb-20" : undefined}>
+      <SectionHeader
+        action={
+          <div className="flex items-center gap-3 max-md:hidden">
+            {switcher}
+            {canAdd && (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                {t.costs.addCost}
+              </Button>
+            )}
+          </div>
+        }
+      />
       <div className="flex flex-col gap-4">
         <div className="md:hidden">{switcher}</div>
         {filters}
         {body}
       </div>
+      {canAdd && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+          <Button
+            variant="primary"
+            large
+            className="w-full"
+            onClick={() => setAdding(true)}
+          >
+            {t.costs.addCost}
+          </Button>
+        </div>
+      )}
+      {adding && (
+        <AddCost
+          orgId={orgId}
+          places={places}
+          sharedOffered={manages}
+          categories={categories.data ?? []}
+          filtered={point}
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {opened !== null && (
+        <CostWindow
+          orgId={orgId}
+          row={opened}
+          when={whenOf(opened.cost, t, locale)}
+          inMonth={inMonthLabel}
+          edits={edits(opened.cost)}
+          places={places}
+          sharedOffered={manages}
+          categories={categories.data ?? []}
+          onClose={() => setOpened(null)}
+        />
+      )}
       {managing && (
         <CategoriesWindow
           orgId={orgId}

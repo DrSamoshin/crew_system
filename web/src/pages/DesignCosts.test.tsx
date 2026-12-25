@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { monthly } from "./CostDialogs";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -450,4 +451,425 @@ test("with no category a reader without org.costs.edit is told to ask for one", 
 
   await screen.findByText("There are no categories of costs yet");
   expect(screen.queryByRole("button", { name: "Open categories" })).toBeNull();
+});
+
+// Adding a cost and a cost's actions (task #582).
+
+/** Answers a method by path: a body with a status; a path with no answer fails as a 404. */
+function answer(
+  method: "POST" | "PUT" | "DELETE",
+  answers: Record<string, { status: number; body?: unknown }>,
+) {
+  return vi.spyOn(client, method).mockImplementation((async (path: string) => {
+    const a = answers[path] ?? { status: 404, body: { code: "not_found" } };
+    return a.status < 300
+      ? {
+          data: a.body,
+          error: undefined,
+          response: new Response(null, { status: a.status }),
+        }
+      : {
+          data: undefined,
+          error: a.body,
+          response: new Response(null, { status: a.status }),
+        };
+  }) as never);
+}
+
+const editor = ["org.costs.edit", "org.costs.view"];
+
+test("monthly spreads an amount over its period, rounded half-up to cents", () => {
+  expect(monthly("1200.00", 12)).toBe("100.00");
+  expect(monthly("960", 12)).toBe("80.00");
+  expect(monthly("1000", 3)).toBe("333.33");
+  expect(monthly("0.05", 6)).toBe("0.01");
+  expect(monthly("0.03", 12)).toBe("0.00");
+  expect(monthly("950.5", 1)).toBe("950.50");
+});
+
+test("Add cost: recurring by default, says what a month will cost, and sends the cost", async () => {
+  stub({ "/v1/orgs/{org_id}/costs": november }, editor);
+  const post = answer("POST", {
+    "/v1/orgs/{org_id}/costs": { status: 201, body: november.costs[0]?.cost },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  within(dialog).getByRole("radio", { name: "Recurring", checked: true });
+  // Hidden categories are not offered; For offers the points and Shared.
+  expect(
+    within(within(dialog).getByLabelText("Category"))
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Choose a category", "Rent", "Repairs"]);
+  const place = within(dialog).getByLabelText("For");
+  expect(
+    within(place)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Choose a point", "Gedimino 12", "Pilies 4", "Shared"]);
+  const submit = within(dialog).getByRole("button", { name: "Add cost" });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Property insurance" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Category"), {
+    target: { value: "k2" },
+  });
+  fireEvent.change(place, { target: { value: "pB" } });
+  fireEvent.change(within(dialog).getByLabelText("Amount"), {
+    target: { value: "960" },
+  });
+  within(dialog).getByText("As it is billed, for the whole period");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Year" }));
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2027-01-01" },
+  });
+  within(dialog).getByText("80.00 a month at Pilies 4 from January 2027");
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Property insurance",
+        category_id: "k2",
+        point_id: "pB",
+        kind: "recurring",
+        amount: "960",
+        starts_on: "2027-01-01",
+        period_months: 12,
+      },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Add a cost" })).toBeNull(),
+  );
+});
+
+test("Add cost: a one-off shared cost with its date, and a refusal shown by its code", async () => {
+  stub({ "/v1/orgs/{org_id}/costs": november }, editor);
+  const post = answer("POST", {
+    "/v1/orgs/{org_id}/costs": {
+      status: 409,
+      body: { code: "cost_category_hidden" },
+    },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11&point=shared", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  // For starts at what the list is filtered to.
+  expect(
+    (within(dialog).getByLabelText("For") as HTMLSelectElement).value,
+  ).toBe("shared");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "One-off" }));
+  expect(within(dialog).queryByLabelText("Starts")).toBeNull();
+  expect(within(dialog).queryByRole("radio", { name: "Year" })).toBeNull();
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Audit" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Category"), {
+    target: { value: "k1" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Amount"), {
+    target: { value: "300,5" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Date"), {
+    target: { value: "2026-11-12" },
+  });
+  within(dialog).getByText("300.50 in November 2026 in shared costs");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add cost" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Audit",
+        category_id: "k1",
+        kind: "one_off",
+        amount: "300.50",
+        starts_on: "2026-11-12",
+      },
+    }),
+  );
+  await within(dialog).findByText(
+    "That category is hidden. Choose another one or show it again.",
+  );
+});
+
+test("a closed point is not offered for a date on or after it closes", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/points": [
+        { id: "pA", name: "Gedimino 12", hours: [] },
+        { id: "pB", name: "Pilies 4", hours: [], closes_on: "2026-12-01" },
+      ],
+    },
+    editor,
+  );
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  const options = () =>
+    within(within(dialog).getByLabelText("For"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2026-11-30" },
+  });
+  expect(options()).toContain("Pilies 4");
+  fireEvent.change(within(dialog).getByLabelText("For"), {
+    target: { value: "pB" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2026-12-01" },
+  });
+  expect(options()).not.toContain("Pilies 4");
+  // A point chosen before is not left chosen.
+  expect(
+    (within(dialog).getByLabelText("For") as HTMLSelectElement).value,
+  ).toBe("");
+});
+
+test("without costs.edit there is no Add cost, and a row opens the cost without actions", async () => {
+  stub({ "/v1/orgs/{org_id}/costs": november });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const table = await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: "Add cost" })).toBeNull();
+  fireEvent.click(
+    within(table).getByText("Property insurance").closest("tr") as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Property insurance" });
+  within(dialog).getByText("Yearly, 1 Apr 2026 – 31 Mar 2027");
+  within(dialog).getByText("In November");
+  within(dialog).getByText("100.00");
+  expect(within(dialog).queryByRole("button", { name: "Correct" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+test("a point's editor has the actions on that point's costs only", async () => {
+  stub(
+    { "/v1/orgs/{org_id}/costs": november },
+    [],
+    [{ point_id: "pA", rights: ["point.costs.view", "point.costs.edit"] }],
+  );
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const table = await screen.findByRole("table");
+  fireEvent.click(
+    within(table).getByText("Painting the walls").closest("tr") as HTMLElement,
+  );
+  let dialog = screen.getByRole("dialog", { name: "Painting the walls" });
+  // A one-off cost is corrected or deleted, not changed or ended.
+  within(dialog).getByRole("button", { name: "Correct" });
+  within(dialog).getByRole("button", { name: "Delete" });
+  expect(
+    within(dialog).queryByRole("button", { name: "Change from a date" }),
+  ).toBeNull();
+  expect(
+    within(dialog).queryByRole("button", { name: "End on a date" }),
+  ).toBeNull();
+  fireEvent.click(
+    within(dialog).getAllByRole("button", { name: "Close" })[0] as HTMLElement,
+  );
+  fireEvent.click(
+    within(table).getByText("Property insurance").closest("tr") as HTMLElement,
+  );
+  dialog = screen.getByRole("dialog", { name: "Property insurance" });
+  expect(within(dialog).queryByRole("button", { name: "Correct" })).toBeNull();
+});
+
+test("a recurring cost is changed from a date and ended on a date", async () => {
+  stub({ "/v1/orgs/{org_id}/costs": november }, editor);
+  const post = answer("POST", {
+    "/v1/orgs/{org_id}/costs/{cost_id}/change": {
+      status: 201,
+      body: november.costs[0]?.cost,
+    },
+    "/v1/orgs/{org_id}/costs/{cost_id}/end": {
+      status: 409,
+      body: { code: "cost_end_date" },
+    },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const table = await screen.findByRole("table");
+  const open = () => {
+    fireEvent.click(
+      within(table).getAllByText("Rent")[0]?.closest("tr") as HTMLElement,
+    );
+    return screen.getByRole("dialog", { name: "Rent" });
+  };
+  fireEvent.click(
+    within(open()).getByRole("button", { name: "Change from a date" }),
+  );
+  const change = screen.getByRole("dialog", {
+    name: "Change Rent from a date",
+  });
+  within(change).getByText("The months before the date stay as they are.");
+  fireEvent.change(within(change).getByLabelText("From"), {
+    target: { value: "2026-12-01" },
+  });
+  fireEvent.change(within(change).getByLabelText("New amount"), {
+    target: { value: "1300" },
+  });
+  fireEvent.click(within(change).getByRole("button", { name: "Change" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/costs/{cost_id}/change",
+      {
+        params: { path: { org_id: "o1", cost_id: "c1" } },
+        body: { from: "2026-12-01", amount: "1300" },
+      },
+    ),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Rent" })).toBeNull(),
+  );
+
+  fireEvent.click(
+    within(open()).getByRole("button", { name: "End on a date" }),
+  );
+  const end = screen.getByRole("dialog", { name: "End Rent" });
+  fireEvent.change(within(end).getByLabelText("Last day"), {
+    target: { value: "2024-01-31" },
+  });
+  fireEvent.click(within(end).getByRole("button", { name: "End" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs/{cost_id}/end", {
+      params: { path: { org_id: "o1", cost_id: "c1" } },
+      body: { on: "2024-01-31" },
+    }),
+  );
+  await within(end).findByText("A cost cannot end before its first day.");
+});
+
+test("Correct and Delete say which months they recalculate", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/costs/{cost_id}/months": {
+        months: [{ from: "2026-04", to: "2027-03" }],
+      },
+    },
+    editor,
+  );
+  const post = answer("POST", {
+    "/v1/orgs/{org_id}/costs/{cost_id}/correction-months": {
+      status: 200,
+      body: { months: [{ from: "2026-04" }] },
+    },
+  });
+  const put = answer("PUT", {
+    "/v1/orgs/{org_id}/costs/{cost_id}": {
+      status: 200,
+      body: november.costs[2]?.cost,
+    },
+  });
+  const del = answer("DELETE", {
+    "/v1/orgs/{org_id}/costs/{cost_id}": { status: 204 },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const table = await screen.findByRole("table");
+  const open = () => {
+    fireEvent.click(
+      within(table)
+        .getByText("Property insurance")
+        .closest("tr") as HTMLElement,
+    );
+    return screen.getByRole("dialog", { name: "Property insurance" });
+  };
+  fireEvent.click(within(open()).getByRole("button", { name: "Correct" }));
+  const correct = screen.getByRole("dialog", {
+    name: "Correct Property insurance",
+  });
+  // The form holds the cost as entered, its hidden category kept.
+  expect(
+    (within(correct).getByLabelText("Name") as HTMLInputElement).value,
+  ).toBe("Property insurance");
+  expect(
+    (within(correct).getByLabelText("Category") as HTMLSelectElement).value,
+  ).toBe("k3");
+  expect(
+    (within(correct).getByLabelText("Ends") as HTMLInputElement).value,
+  ).toBe("2027-03-31");
+  fireEvent.change(within(correct).getByLabelText("Ends"), {
+    target: { value: "" },
+  });
+  await within(correct).findByText("Correcting recalculates April 2026 on.");
+  expect(post).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/costs/{cost_id}/correction-months",
+    {
+      params: { path: { org_id: "o1", cost_id: "c3" } },
+      body: {
+        name: "Property insurance",
+        category_id: "k3",
+        point_id: "pB",
+        kind: "recurring",
+        amount: "1200.00",
+        starts_on: "2026-04-01",
+        period_months: 12,
+      },
+    },
+  );
+  fireEvent.click(within(correct).getByRole("button", { name: "Correct" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs/{cost_id}", {
+      params: { path: { org_id: "o1", cost_id: "c3" } },
+      body: {
+        name: "Property insurance",
+        category_id: "k3",
+        point_id: "pB",
+        kind: "recurring",
+        amount: "1200.00",
+        starts_on: "2026-04-01",
+        period_months: 12,
+      },
+    }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Property insurance" }),
+    ).toBeNull(),
+  );
+
+  fireEvent.click(within(open()).getByRole("button", { name: "Delete" }));
+  const remove = screen.getByRole("dialog", {
+    name: "Delete Property insurance?",
+  });
+  await within(remove).findByText(
+    "Deleting recalculates April 2026 – March 2027. Nothing else changes.",
+  );
+  expect(del).not.toHaveBeenCalled();
+  fireEvent.click(within(remove).getByRole("button", { name: "Delete" }));
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs/{cost_id}", {
+      params: { path: { org_id: "o1", cost_id: "c3" } },
+    }),
+  );
+});
+
+test("the dialog's texts are in Russian with the glossary's terms", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub({ "/v1/orgs/{org_id}/costs": november }, editor);
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", {
+    name: "Добавить расход",
+  });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Новый расход" });
+  within(dialog).getByRole("radio", { name: "Разовый" });
+  within(dialog).getByRole("radio", { name: "Постоянный" });
+  for (const p of ["Месяц", "Квартал", "Полгода", "Год"]) {
+    within(dialog).getByRole("radio", { name: p });
+  }
 });

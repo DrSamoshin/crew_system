@@ -109,12 +109,15 @@ export interface MenuSection {
  * The sections of the menu built from the mock-ups, in the order of docs/web/_index.md#the-frame:
  * Mine, Schedule, Employees, Economics, Points, then Settings and Platform apart at the bottom, each
  * only with its right. There is no Organisation section. A section only groups pages: their
- * addresses stay as the API's.
+ * addresses stay as the API's. With costs (the costs feature) Economics shows with payroll or
+ * costs, each tab with its own right, and opens on Payroll, or on Costs without payroll, until the
+ * month report exists (docs/web/costs.md).
  */
 export function menu(
   orgId: string,
   access: MyAccess,
   platform: boolean,
+  costs = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -145,13 +148,20 @@ export function menu(
       tabs: employees,
     });
   }
+  const economics: Tab[] = [];
   if (held.has("payroll")) {
-    const payroll = `${org}/payroll`;
+    economics.push({ label: "Payroll", to: `${org}/payroll` });
+  }
+  if (costs && held.has("costs")) {
+    economics.push({ label: "Costs", to: `${org}/costs` });
+  }
+  const firstEconomics = economics[0];
+  if (firstEconomics !== undefined) {
     add({
       key: "economics",
       label: "Economics",
-      to: payroll,
-      tabs: [{ label: "Payroll", to: payroll }],
+      to: firstEconomics.to,
+      tabs: economics,
     });
   }
   if (held.has("points")) {
@@ -196,6 +206,7 @@ export function sectionOf(
     case "roles":
       return "employees";
     case "payroll":
+    case "costs":
       return "economics";
     case "points":
       return path[2] === "schedule" ? "schedule" : "points";
@@ -215,12 +226,13 @@ export function landingIn(
   orgId: string,
   access: MyAccess,
   platform: boolean,
+  costs = false,
 ): string | undefined {
   if (access.owner === true) {
     return `/orgs/${orgId}/points`;
   }
   // Platform administration is not a section of the organisation.
-  const list = menu(orgId, access, platform).filter(
+  const list = menu(orgId, access, platform, costs).filter(
     (s) => s.key !== "platform",
   );
   return (list.find((s) => s.key !== "mine") ?? list[0])?.to;

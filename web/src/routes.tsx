@@ -27,6 +27,7 @@ import {
   DesignPayroll,
 } from "./pages/DesignPayroll";
 import { DesignAllPoints, DesignSchedule } from "./pages/DesignSchedule";
+import { DesignCosts } from "./pages/DesignCosts";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 
@@ -123,11 +124,11 @@ export function routes(flags: Flags): RouteObject[] {
       },
       {
         path: "/orgs/:orgId",
-        element: <DesignOrgFrame me={flags.me} />,
+        element: <DesignOrgFrame me={flags.me} costs={flags.costs} />,
         children: [
           {
             index: true,
-            element: <OrgLanding landing={flags.landing} />,
+            element: <OrgLanding landing={flags.landing} costs={flags.costs} />,
           },
           ...(flags.points
             ? [
@@ -213,6 +214,14 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "staff/:employeeId/payroll",
                   element: <DesignEmployeePay parts={flags.payrollParts} />,
+                },
+              ]
+            : []),
+          ...(flags.costs
+            ? [
+                {
+                  path: "costs",
+                  element: <DesignCosts />,
                 },
               ]
             : []),

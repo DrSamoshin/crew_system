@@ -39,14 +39,15 @@ type stored struct {
 	categoryActive bool
 }
 
-func storedCost(id, pointID, categoryID pgtype.UUID, categoryName string, categoryActive bool, name, kind string,
-	period pgtype.Int2, amount string, startsOn, endsOn pgtype.Date) (stored, error) {
+func storedCost(id, pointID pgtype.UUID, pointName pgtype.Text, categoryID pgtype.UUID, categoryName string,
+	categoryActive bool, name, kind string, period pgtype.Int2, amount string, startsOn, endsOn pgtype.Date) (stored, error) {
 	a, err := decimal.NewFromString(amount)
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: read the amount %q: %w", amount, err)
 	}
-	return stored{Cost: Cost{ID: id, PointID: pointID, CategoryID: categoryID, CategoryName: categoryName,
-		Name: name, Kind: kind, PeriodMonths: int(period.Int16), Amount: a, StartsOn: day(startsOn.Time),
+	return stored{Cost: Cost{ID: id, PointID: pointID, PointName: pointName.String, CategoryID: categoryID,
+		CategoryName: categoryName,
+		Name:         name, Kind: kind, PeriodMonths: int(period.Int16), Amount: a, StartsOn: day(startsOn.Time),
 		EndsOn: date(endsOn)}, categoryActive: categoryActive}, nil
 }
 
@@ -60,7 +61,7 @@ func lockCost(ctx context.Context, q *db.Queries, s *access.Subject, id pgtype.U
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: find the cost: %w", err)
 	}
-	return storedCost(r.ID, r.PointID, r.CategoryID, r.CategoryName, r.CategoryActive, r.Name, r.Kind,
+	return storedCost(r.ID, r.PointID, r.PointName, r.CategoryID, r.CategoryName, r.CategoryActive, r.Name, r.Kind,
 		r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
 }
 
@@ -75,17 +76,17 @@ func canEdit(s *access.Subject, pointID pgtype.UUID) (access.Grant, error) {
 }
 
 // closingDate finds the point of the organisation a cost is entered on and answers its closing date,
-// nil while it is not closed. The point is held until the transaction ends, so it is not closed
-// meanwhile.
-func closingDate(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID) (*time.Time, error) {
-	closesOn, err := q.PointForCost(ctx, db.PointForCostParams{OrgID: orgID, ID: pointID})
+// nil while it is not closed, and its name. The point is held until the transaction ends, so it is
+// not closed meanwhile.
+func closingDate(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID) (*time.Time, string, error) {
+	p, err := q.PointForCost(ctx, db.PointForCostParams{OrgID: orgID, ID: pointID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, access.ErrNotFound
+		return nil, "", access.ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("costs: find the point: %w", err)
+		return nil, "", fmt.Errorf("costs: find the point: %w", err)
 	}
-	return date(closesOn), nil
+	return date(p.ClosesOn), p.Name, nil
 }
 
 // endsBy refuses a recurring cost of a closed point that has no end, or ends on or after the
@@ -102,20 +103,20 @@ func endsBy(closesOn *time.Time, kind string, endsOn *time.Time) error {
 }
 
 // fitsPoint refuses a cost of a point dated on or after its closing date, and a recurring one that
-// runs past the point's last day; a shared cost has no point.
+// runs past the point's last day, and answers the point's name; a shared cost has no point.
 func fitsPoint(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID, kind string, startsOn time.Time,
-	endsOn *time.Time) error {
+	endsOn *time.Time) (string, error) {
 	if !pointID.Valid {
-		return nil
+		return "", nil
 	}
-	closesOn, err := closingDate(ctx, q, orgID, pointID)
+	closesOn, name, err := closingDate(ctx, q, orgID, pointID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if closesOn != nil && !day(startsOn).Before(*closesOn) {
-		return ErrPointClosed
+		return "", ErrPointClosed
 	}
-	return endsBy(closesOn, kind, endsOn)
+	return name, endsBy(closesOn, kind, endsOn)
 }
 
 // fields are a cost's columns as the audit log records them.
@@ -160,7 +161,7 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 				return ErrChangeDate
 			}
 			// The new row runs from the date to the old row's end.
-			if err := fitsPoint(ctx, q, s.OrgID, old.PointID, Recurring, from, old.EndsOn); err != nil {
+			if _, err := fitsPoint(ctx, q, s.OrgID, old.PointID, Recurring, from, old.EndsOn); err != nil {
 				return err
 			}
 			dayBefore := from.AddDate(0, 0, -1)
@@ -215,7 +216,7 @@ func EndCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 			// A closed point's cost ends by its last day: a later date names that day. Not fitsPoint: the
 			// cost's first day was checked when it was entered, and the end alone is new here.
 			if old.PointID.Valid {
-				closesOn, err := closingDate(ctx, q, s.OrgID, old.PointID)
+				closesOn, _, err := closingDate(ctx, q, s.OrgID, old.PointID)
 				if err != nil {
 					return err
 				}
@@ -261,7 +262,8 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 					return err
 				}
 			}
-			if err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn); err != nil {
+			pointName, err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn)
+			if err != nil {
 				return err
 			}
 			category, err := q.CategoryForCost(ctx, db.CategoryForCostParams{OrgID: s.OrgID, ID: d.CategoryID})
@@ -285,8 +287,9 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 				Now: ts(now)}); err != nil {
 				return fmt.Errorf("costs: correct: %w", err)
 			}
-			corrected = Cost{ID: id, PointID: d.PointID, CategoryID: d.CategoryID, CategoryName: category.Name,
-				Name: d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
+			corrected = Cost{ID: id, PointID: d.PointID, PointName: pointName, CategoryID: d.CategoryID,
+				CategoryName: category.Name,
+				Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
 				EndsOn: d.EndsOn}
 			return change.Updated("costs", id, fields(old.Cost), fields(corrected))
 		})
@@ -418,7 +421,7 @@ func readForEdit(ctx context.Context, conn db.DBTX, s *access.Subject, id pgtype
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: find the cost: %w", err)
 	}
-	old, err := storedCost(r.ID, r.PointID, r.CategoryID, r.CategoryName, r.CategoryActive, r.Name, r.Kind,
+	old, err := storedCost(r.ID, r.PointID, r.PointName, r.CategoryID, r.CategoryName, r.CategoryActive, r.Name, r.Kind,
 		r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
 	if err != nil {
 		return stored{}, err

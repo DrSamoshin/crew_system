@@ -24,7 +24,14 @@ export function SignedIn({ children }: { children: ReactNode }) {
 }
 
 /** `/orgs/{org_id}`: entering an organisation lands in its first section. */
-export function OrgLanding({ landing: byRole = false }: { landing?: boolean }) {
+export function OrgLanding({
+  landing: byRole = false,
+  costs = false,
+}: {
+  landing?: boolean;
+  // The costs feature: Economics shows with costs too.
+  costs?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const mine = useMyOrganisations();
   const access = useAccess(orgId);
@@ -36,7 +43,7 @@ export function OrgLanding({ landing: byRole = false }: { landing?: boolean }) {
   }
   // The landing feature: an owner in Points, anybody else in their first section.
   const to = byRole
-    ? landingIn(orgId, access.data, mine.data.platform)
+    ? landingIn(orgId, access.data, mine.data.platform, costs)
     : landing(sections(orgId, access.data, mine.data.platform))?.to;
   if (to === undefined) {
     return <p>There is nothing here you may see.</p>;

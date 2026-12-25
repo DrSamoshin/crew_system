@@ -1,5 +1,6 @@
 import type { Dictionary } from "./en";
 import { calendarRu } from "./sections/calendar";
+import { costsRu } from "./sections/costs";
 import { payrollRu } from "./sections/payroll";
 import { scheduleRu } from "./sections/schedule";
 import { pointsRu } from "./sections/points";
@@ -142,6 +143,7 @@ export const ru: Dictionary = {
     platform: "Платформа",
     roles: "Роли",
     payroll: "Зарплата",
+    costs: "Расходы",
   },
   frame: {
     menu: "Меню",
@@ -334,4 +336,5 @@ export const ru: Dictionary = {
   schedule: scheduleRu,
   calendar: calendarRu,
   payroll: payrollRu,
+  costs: costsRu,
 };

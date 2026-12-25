@@ -1,4 +1,5 @@
 import { calendarEn } from "./sections/calendar";
+import { costsEn } from "./sections/costs";
 import { payrollEn } from "./sections/payroll";
 import { scheduleEn } from "./sections/schedule";
 import { pointsEn } from "./sections/points";
@@ -151,6 +152,7 @@ export const en = {
     platform: "Platform",
     roles: "Roles",
     payroll: "Payroll",
+    costs: "Costs",
   },
   frame: {
     menu: "Menu",
@@ -344,6 +346,7 @@ export const en = {
   schedule: scheduleEn,
   calendar: calendarEn,
   payroll: payrollEn,
+  costs: costsEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

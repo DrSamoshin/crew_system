@@ -52,9 +52,18 @@ export function SectionHeader({
   subtitle?: ReactNode;
 }) {
   const section = useSection();
+  const { search } = useLocation();
   if (section === undefined) {
     return null;
   }
+  // The month chosen in Economics is kept between its tabs (docs/web/costs.md), once it has more
+  // than Payroll: with the costs feature.
+  const month =
+    section.key === "economics" && section.tabs.length > 1
+      ? new URLSearchParams(search).get("month")
+      : null;
+  const tabTo = (to: string) =>
+    month === null ? to : `${to}?${new URLSearchParams({ month }).toString()}`;
   return (
     <div className="mb-6 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
@@ -76,7 +85,7 @@ export function SectionHeader({
           {section.tabs.map((tab) => (
             <NavLink
               key={tab.to}
-              to={tab.to}
+              to={tabTo(tab.to)}
               className={({ isActive }) =>
                 `-mb-px border-b-2 pb-2 text-body ${
                   isActive
@@ -363,7 +372,14 @@ function spoken(list: MenuSection[], t: Dictionary): MenuSection[] {
 }
 
 /** The frame inside an organisation, from the mock-ups. See docs/web/_index.md#the-frame. */
-export function DesignOrgFrame({ me = false }: { me?: boolean }) {
+export function DesignOrgFrame({
+  me = false,
+  costs = false,
+}: {
+  me?: boolean;
+  // The costs feature: Economics shows with costs too, with its Costs tab.
+  costs?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const { pathname } = useLocation();
   const session = useSession();
@@ -383,7 +399,10 @@ export function DesignOrgFrame({ me = false }: { me?: boolean }) {
   const list =
     access.data === undefined
       ? []
-      : spoken(menu(orgId, access.data, mine.data?.platform ?? false), t);
+      : spoken(
+          menu(orgId, access.data, mine.data?.platform ?? false, costs),
+          t,
+        );
   const activeKey = sectionOf(orgId, pathname);
   const section = list.find((s) => s.key === activeKey);
   const asPlatform =

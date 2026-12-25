@@ -164,9 +164,9 @@ func TestScheduleOneRoleIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestCostsIsOffInProduction(t *testing.T) {
-	if Production().Costs {
-		t.Fatal("Production().Costs = true, want false until the costs release task #585")
+func TestCostsIsOnInProduction(t *testing.T) {
+	if !Production().Costs {
+		t.Fatal("Production().Costs = false, want true since the costs release task #585")
 	}
 }
 

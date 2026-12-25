@@ -190,18 +190,6 @@ function stubSend(
 
 const edit = ["org.shifts.view", "org.shifts.edit"];
 
-test("without a point the screen offers the points as cards with today's hours", async () => {
-  stub();
-  renderAt("/orgs/o1/schedule");
-
-  const centreCard = await screen.findByRole("link", { name: /Centre/ });
-  expect(centreCard.getAttribute("href")).toBe("/orgs/o1/points/p1/schedule");
-  within(centreCard).getByText("Today 08:00–20:00");
-  within(screen.getByRole("link", { name: /Station/ })).getByText(
-    "Closed today",
-  );
-});
-
 test("with one point the schedule opens straight away", async () => {
   stub({ points: [station] });
   const router = renderAt("/orgs/o1/schedule");
@@ -692,44 +680,6 @@ test("without rates in the week the roles read plain and nothing is previewed", 
   expect(within(dialog).queryByText(/ h × /)).toBeNull();
 });
 
-test("with the schedule's details a card shows today's people on shift, or a point's opening date", async () => {
-  stub({
-    points: [
-      { ...centre, on_shift_today: 4 },
-      { ...station, on_shift_today: 1 },
-      {
-        id: "p3",
-        name: "Harbour",
-        timezone: "UTC",
-        hours: {},
-        on_shift_today: 0,
-        opens_on: "2027-01-05",
-      },
-    ],
-  });
-  renderAt("/orgs/o1/schedule");
-
-  const centreCard = await screen.findByRole("link", { name: /Centre/ });
-  within(centreCard).getByText("Today 08:00–20:00 · 4 people on shift");
-  within(screen.getByRole("link", { name: /Station/ })).getByText(
-    "Closed today · 1 person on shift",
-  );
-  within(screen.getByRole("link", { name: /Harbour/ })).getByText(
-    "Opens 5 Jan 2027 · no shifts yet",
-  );
-  // No timezone on the cards.
-  expect(screen.queryByText(/UTC/)).toBeNull();
-});
-
-test("without the schedule's details a card shows today's hours only", async () => {
-  stub({ points: [{ ...centre, on_shift_today: 4 }, station] });
-  renderAt("/orgs/o1/schedule", { scheduleDetails: false });
-
-  const centreCard = await screen.findByRole("link", { name: /Centre/ });
-  within(centreCard).getByText("Today 08:00–20:00");
-  expect(screen.queryByText(/people on shift/)).toBeNull();
-});
-
 // A week with every role's pay, and the suggested role.
 function stubEveryPay() {
   vi.mocked(token).mockResolvedValue("t1");
@@ -1170,7 +1120,7 @@ function stubAll(
 
 test("with all points the menu's schedule is the week of every point in one list", async () => {
   stubAll();
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   const table = await screen.findByRole("table");
   expect(
@@ -1207,7 +1157,7 @@ test("with all points a shift opens only with shifts.edit at its point", async (
     rights: ["org.shifts.view"],
     pointRights: [{ point_id: "p1", rights: ["point.shifts.edit"] }],
   });
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   await screen.findByRole("table");
   expect(
@@ -1224,7 +1174,7 @@ test("with all points a shift opens only with shifts.edit at its point", async (
 
 test("with all points and one point the point's schedule opens", async () => {
   stubAll({ points: [station] });
-  const router = renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  const router = renderAt("/orgs/o1/schedule");
 
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/p2/schedule"),
@@ -1233,9 +1183,7 @@ test("with all points and one point the point's schedule opens", async () => {
 
 test("a point's schedule offers all points first in its choice", async () => {
   stubAll();
-  const router = renderAt("/orgs/o1/points/p1/schedule", {
-    scheduleAllPoints: true,
-  });
+  const router = renderAt("/orgs/o1/points/p1/schedule");
 
   const choice = (await screen.findByRole("combobox", {
     name: "Point",
@@ -1253,7 +1201,7 @@ test("a point's schedule offers all points first in its choice", async () => {
 
 test("on a phone the chosen day of all points holds each shift with its point", async () => {
   stubAll();
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   const days = await screen.findByRole("tablist", { name: "Day" });
   fireEvent.click(within(days).getByRole("tab", { name: "Tue 15 Dec" }));
@@ -1265,7 +1213,6 @@ test("on a phone the chosen day of all points holds each shift with its point", 
 test("with all points events and today are on the browser's clock; the days stay pinned", async () => {
   stubAll();
   renderAt("/orgs/o1/schedule", {
-    scheduleAllPoints: true,
     schedulePinnedDays: true,
   });
 
@@ -1293,7 +1240,7 @@ test("with all points events and today are on the browser's clock; the days stay
 test("assigning from all points chooses the point first; the role and the time follow it", async () => {
   stubAll({ rights: edit, offers: true });
   const post = stubSend("POST", { status: 201 });
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   await screen.findByRole("table");
   // Only where a point is left to offer.
@@ -1373,7 +1320,7 @@ test("a refusal from all points names what is in the way, a point the reader doe
       },
     },
   });
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   fireEvent.click(
     (
@@ -1399,7 +1346,7 @@ test("a refusal from all points names what is in the way, a point the reader doe
 
 test("a week of all points with no shifts assigns from its empty state, among those with a point to offer", async () => {
   stubAll({ rights: edit, offers: true, empty: true });
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   await screen.findByRole("table");
   fireEvent.click(
@@ -1427,7 +1374,7 @@ test("a week of all points with no shifts assigns from its empty state, among th
 
 test("assigning from all points fills in the only point offered", async () => {
   stubAll({ rights: edit, offers: true });
-  renderAt("/orgs/o1/schedule", { scheduleAllPoints: true });
+  renderAt("/orgs/o1/schedule");
 
   fireEvent.click(
     (

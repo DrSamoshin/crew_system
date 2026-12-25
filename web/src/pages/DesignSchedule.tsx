@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import {
-  Link,
   Navigate,
   useNavigate,
   useParams,
@@ -18,16 +17,9 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { type Dictionary, en } from "../lib/dictionaries/en";
-import { ENGLISH, formatDate } from "../lib/format";
+import { ENGLISH } from "../lib/format";
 import { browserTimezone, todayIn, type Weekday, weekdays } from "../lib/hours";
-import {
-  fill,
-  type Language,
-  pluralText,
-  useLanguage,
-  useLocale,
-  useT,
-} from "../lib/language";
+import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { client } from "../lib/client";
@@ -125,122 +117,6 @@ function shiftText(day: WeekDay, timezone: string, t: Dictionary): string {
 
 const select =
   "h-10 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
-
-// ---------------------------------------------------------------------------------------------
-// Choosing a point
-
-/**
- * `/orgs/{org_id}/schedule` from the mock-ups: the points where the person holds shifts as cards,
- * each with today's hours; with one point the schedule opens straight away. With the schedule's
- * details (`details`) a card also shows how many people are on shift today, and a point not yet
- * open its opening date instead. See docs/web/schedule.md.
- */
-export function DesignChooseSchedule({
-  details = false,
-}: {
-  details?: boolean;
-}) {
-  const { orgId = "" } = useParams();
-  const points = useSchedulePoints(orgId);
-  const t = useT();
-  const locale = useLocale();
-  const { language } = useLanguage();
-  const header = (
-    <div className="mb-6 flex flex-col gap-0.5">
-      <h1 className="text-h1 text-text-primary">{t.menu.schedule}</h1>
-      <p className="text-small text-text-secondary">{t.schedule.choosePoint}</p>
-    </div>
-  );
-  if (points.isError) {
-    return (
-      <section>
-        {header}
-        <ErrorPanel
-          title={t.schedule.pointsLoadFailed}
-          onRetry={() => void points.refetch()}
-        />
-      </section>
-    );
-  }
-  if (points.data === undefined) {
-    return <SkeletonRows rows={3} />;
-  }
-  const only = points.data.length === 1 ? points.data[0] : undefined;
-  if (only !== undefined) {
-    return <Navigate replace to={scheduleAddress(orgId, only.id)} />;
-  }
-  if (points.data.length === 0) {
-    return (
-      <section>
-        {header}
-        <EmptyState
-          title={t.schedule.noScheduleTitle}
-          help={t.schedule.noScheduleHelp}
-        />
-      </section>
-    );
-  }
-  return (
-    <section>
-      {header}
-      <ul className="grid gap-4 md:grid-cols-2">
-        {points.data.map((p) => (
-          <li key={p.id}>
-            <Link
-              to={scheduleAddress(orgId, p.id)}
-              className="flex items-center justify-between gap-3 rounded-card border border-border-default bg-bg-canvas px-5 py-4 hover:bg-bg-subtle"
-            >
-              <span className="flex flex-col gap-1">
-                <span className="text-h3 text-text-primary">{p.name}</span>
-                <span className="text-small text-text-secondary">
-                  {details
-                    ? cardLine(p, t, language, locale)
-                    : todayHours(p, t)}
-                </span>
-              </span>
-              <span className="text-text-muted">
-                <Icon icon={ChevronRight} />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 text-caption text-text-muted">
-        {t.schedule.pointsNote}
-      </p>
-    </section>
-  );
-}
-
-/**
- * A card's line with the schedule's details: today's hours and the people on shift today, or for
- * a point not yet open its opening date — `Opens 5 Jan 2027 · no shifts yet`.
- */
-function cardLine(
-  p: SchedulePoint,
-  t: Dictionary,
-  language: Language,
-  locale: string,
-): string {
-  // The server sends the opening date only for a point not yet open.
-  if (p.opens_on !== undefined) {
-    return fill(t.schedule.opensNoShifts, {
-      date: formatDate(new Date(`${p.opens_on}T00:00:00Z`), locale, "UTC"),
-    });
-  }
-  const hours = todayHours(p, t);
-  return p.on_shift_today === undefined
-    ? hours
-    : `${hours} · ${pluralText(language, p.on_shift_today, t.schedule.peopleOnShift)}`;
-}
-
-/** Today's hours on the point's own clock: `Today 07:30–19:00`, or closed. */
-function todayHours(p: SchedulePoint, t: Dictionary): string {
-  const h = p.hours[weekdayOf(todayIn(p.timezone))];
-  return h === undefined
-    ? t.schedule.closedToday
-    : fill(t.schedule.todayHours, { hours: `${h.open}–${h.close}` });
-}
 
 // ---------------------------------------------------------------------------------------------
 // Shifts and cells
@@ -1533,13 +1409,12 @@ function FutureShift({
 // The week
 
 /**
- * The choice of a point and of the week, at the top of the schedule. With `allPoints` "All points"
- * (value "") comes first; with one point to choose from there is no choice of a point.
+ * The choice of a point and of the week, at the top of the schedule. "All points" (value "") comes
+ * first; with one point to choose from there is no choice of a point.
  */
 function Switcher({
   points,
   value,
-  allPoints = false,
   onPoint,
   week,
   thisWeek,
@@ -1547,7 +1422,6 @@ function Switcher({
 }: {
   points: SchedulePoint[];
   value: string;
-  allPoints?: boolean;
   onPoint: (pointId: string) => void;
   week: string;
   thisWeek: string;
@@ -1564,7 +1438,7 @@ function Switcher({
           value={value}
           onChange={(e) => onPoint(e.target.value)}
         >
-          {allPoints && <option value="">{t.schedule.allPoints}</option>}
+          <option value="">{t.schedule.allPoints}</option>
           {points.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -1616,18 +1490,15 @@ type Open =
  * dialogs preview what a shift is worth. With the schedule's details (`details`, the
  * schedule_details feature) a future shift's times change in one step and a week with no shifts
  * offers "+ Assign". With `pinned` (the schedule_pinned_days feature) the days stay in view while
- * the employees scroll; with `allPoints` (schedule_all_points) the choice of a point offers "All
- * points" first. See docs/web/schedule.md.
+ * the employees scroll. The choice of a point offers "All points" first. See
+ * docs/web/schedule.md.
  */
 export function DesignSchedule({
   details = false,
   pinned = false,
-  allPoints = false,
 }: {
   details?: boolean;
   pinned?: boolean;
-  // With schedule_all_points the choice of a point offers "All points" first.
-  allPoints?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
@@ -1691,7 +1562,6 @@ export function DesignSchedule({
     <Switcher
       points={choice}
       value={pointId}
-      allPoints={allPoints}
       onPoint={(id) =>
         void navigate(
           `${id === "" ? `/orgs/${orgId}/schedule` : scheduleAddress(orgId, id)}${week === thisWeek ? "" : `?week=${week}`}`,
@@ -2272,7 +2142,7 @@ function rolesOf(e: OrgWeekEmployee) {
 }
 
 /**
- * `/orgs/{org_id}/schedule` with schedule_all_points: the week of every point where the person
+ * `/orgs/{org_id}/schedule`: the week of every point where the person
  * holds shifts in one list of employees, a grid on a desktop and a day at a time on a phone. Each
  * shift names its point and is on its point's clock, on the day it has there; events and today are
  * on the browser's clock; the days carry no hours and no span. With one point the point's own
@@ -2361,7 +2231,6 @@ export function DesignAllPoints({
     <Switcher
       points={points.data}
       value=""
-      allPoints
       onPoint={(id) =>
         void navigate(
           `${scheduleAddress(orgId, id)}${week === thisWeek ? "" : `?week=${week}`}`,

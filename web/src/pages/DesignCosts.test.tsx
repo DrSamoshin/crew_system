@@ -538,7 +538,7 @@ test("Add cost: recurring by default, says what a month will cost, and sends the
         category_id: "k2",
         point_id: "pB",
         kind: "recurring",
-        amount: "960",
+        amount: "960.00",
         starts_on: "2027-01-01",
         period_months: 12,
       },
@@ -726,7 +726,7 @@ test("a recurring cost is changed from a date and ended on a date", async () => 
       "/v1/orgs/{org_id}/costs/{cost_id}/change",
       {
         params: { path: { org_id: "o1", cost_id: "c1" } },
-        body: { from: "2026-12-01", amount: "1300" },
+        body: { from: "2026-12-01", amount: "1300.00" },
       },
     ),
   );
@@ -739,13 +739,13 @@ test("a recurring cost is changed from a date and ended on a date", async () => 
   );
   const end = screen.getByRole("dialog", { name: "End Rent" });
   fireEvent.change(within(end).getByLabelText("Last day"), {
-    target: { value: "2024-01-31" },
+    target: { value: "2026-11-30" },
   });
   fireEvent.click(within(end).getByRole("button", { name: "End" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs/{cost_id}/end", {
       params: { path: { org_id: "o1", cost_id: "c1" } },
-      body: { on: "2024-01-31" },
+      body: { on: "2026-11-30" },
     }),
   );
   await within(end).findByText("A cost cannot end before its first day.");

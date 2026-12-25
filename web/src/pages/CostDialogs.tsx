@@ -51,10 +51,14 @@ type Draft = {
 
 const AMOUNT = /^[0-9]{1,10}(\.[0-9]{1,2})?$/;
 
-/** An amount as typed, with a comma or a point; undefined when it is not one. */
+/** An amount as typed, with a comma or a point, with two decimals; undefined when it is not one. */
 function amountOf(typed: string): string | undefined {
   const a = typed.trim().replace(",", ".");
-  return AMOUNT.test(a) ? a : undefined;
+  if (!AMOUNT.test(a)) {
+    return undefined;
+  }
+  const [whole = "0", part = ""] = a.split(".");
+  return `${whole}.${part.padEnd(2, "0")}`;
 }
 
 /** The day after a `YYYY-MM-DD` day. */

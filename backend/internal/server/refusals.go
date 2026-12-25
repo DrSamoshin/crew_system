@@ -8,6 +8,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
@@ -129,6 +130,11 @@ var refusals = []refusal{
 	{costs.ErrNotRecurring, http.StatusConflict, api.ErrorCodeCostNotRecurring},
 	{costs.ErrChangeDate, http.StatusConflict, api.ErrorCodeCostChangeDate},
 	{costs.ErrEndDate, http.StatusConflict, api.ErrorCodeCostEndDate},
+
+	{equipment.ErrName, http.StatusBadRequest, api.ErrorCodeEquipmentName},
+	{equipment.ErrPrice, http.StatusBadRequest, api.ErrorCodeEquipmentPrice},
+	{equipment.ErrUsefulLife, http.StatusBadRequest, api.ErrorCodeEquipmentUsefulLife},
+	{equipment.ErrPointClosed, http.StatusConflict, api.ErrorCodePointClosedThatDay},
 }
 
 // refused answers err when it is one of the refusals and reports whether it was.

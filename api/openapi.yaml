@@ -746,6 +746,138 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/equipment:
+    get:
+      operationId: listEquipment
+      summary: Lists the organisation's equipment
+      description: >-
+        Needs costs.view: org.costs.view reads every item, shared ones
+        included; point.costs.view reads the items standing at the points the
+        role reaches. Each item with where it stands now, its date bought,
+        price and useful life, a month's write-off (the price divided by the
+        useful life, rounded to cents) and what is left of the price at the
+        end of the last full month. Items out of use come only when asked. By
+        name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: out_of_use
+          in: query
+          required: false
+          description: Also the items taken out of use
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: The equipment
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EquipmentItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createEquipment
+      summary: Adds an item of equipment
+      description: >-
+        Needs costs.edit at the item's point — org.costs.edit gives it at
+        every point — or org.costs.edit for a shared item. Name, point or
+        shared, date bought, price and useful life in months; its first place
+        runs from the date bought. A point's item may be bought before the
+        point opens; on or after its closing date it is refused. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewEquipment"
+      responses:
+        "201":
+          description: The item as added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentItem"
+        "400":
+          description: >-
+            The name is empty or longer than 100 characters, the price is not
+            up to 10 digits and 2 decimals, the useful life is not a number of
+            months above zero, or the body cannot be read. Codes:
+            `equipment_name`, `equipment_price`, `equipment_useful_life`,
+            `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation or point in it, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The point is closed on the date bought. Code `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/equipment/{equipment_id}:
+    get:
+      operationId: getEquipment
+      summary: An item's card
+      description: >-
+        Needs costs.view where the item stands, as the list. The item with
+        its write-off — price, a month's part, what is written off up to the
+        end of the last full month, what is left, and the last day of the
+        month the write-off ends in — the costs that name it, and where it
+        stands and stood, the latest first.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      responses:
+        "200":
+          description: The item's card
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item in the organisation, no costs.view where
+            it stands, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-categories:
     get:
       operationId: listCostCategories
@@ -3978,6 +4110,13 @@ components:
       schema:
         type: string
         format: uuid
+    EquipmentId:
+      name: equipment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     CostCategoryId:
       name: category_id
       in: path
@@ -4880,6 +5019,100 @@ components:
           items:
             type: string
             format: uuid
+    NewEquipment:
+      type: object
+      required: [name, bought_on, price, useful_life_months]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed; the length counts after trimming
+        point_id:
+          type: string
+          format: uuid
+          description: Absent for a shared item
+        bought_on:
+          type: string
+          format: date
+          description: The write-off starts here, and so does the first place
+        price:
+          $ref: "#/components/schemas/CostAmount"
+        useful_life_months:
+          type: integer
+          minimum: 1
+          maximum: 32767
+    EquipmentItem:
+      type: object
+      required:
+        [id, name, bought_on, price, useful_life_months, month_write_off, left]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        point_id:
+          type: string
+          format: uuid
+          description: Where it stands now; absent for a shared item
+        point_name:
+          type: string
+          description: The point's name; absent for a shared item
+        bought_on:
+          type: string
+          format: date
+        price:
+          type: string
+        useful_life_months:
+          type: integer
+        month_write_off:
+          type: string
+          description: The price divided by the useful life, rounded to cents
+        left:
+          type: string
+          description: What is left of the price at the end of the last full month
+    EquipmentPlace:
+      type: object
+      required: [starts_on]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: Absent for shared
+        point_name:
+          type: string
+          description: Absent for shared
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: Absent for the current place
+    EquipmentCard:
+      type: object
+      required: [item, written_off, until, costs, places]
+      properties:
+        item:
+          $ref: "#/components/schemas/EquipmentItem"
+        written_off:
+          type: string
+          description: What is written off up to the end of the last full month
+        until:
+          type: string
+          format: date
+          description: The last day of the month the write-off ends in
+        costs:
+          type: array
+          description: The costs that name the item
+          items:
+            $ref: "#/components/schemas/Cost"
+        places:
+          type: array
+          description: Where it stands and stood, the latest first
+          items:
+            $ref: "#/components/schemas/EquipmentPlace"
     CostAmount:
       type: string
       pattern: "^[0-9]{1,10}(\\.[0-9]{1,2})?$"
@@ -6336,6 +6569,9 @@ components:
         - cost_end_date
         - costs_after_closing
         - cost_must_end_by
+        - equipment_name
+        - equipment_price
+        - equipment_useful_life
     SignInCallbackForm:
       type: object
       required: [code, state]

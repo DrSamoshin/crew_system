@@ -141,6 +141,7 @@ var refusals = []refusal{
 	{equipment.ErrOutOfUse, http.StatusConflict, api.ErrorCodeEquipmentOutOfUse},
 	{equipment.ErrOutOfUseDate, http.StatusConflict, api.ErrorCodeEquipmentOutOfUseDate},
 	{equipment.ErrHasCosts, http.StatusConflict, api.ErrorCodeEquipmentHasCosts},
+	{equipment.ErrDates, http.StatusConflict, api.ErrorCodeEquipmentDates},
 }
 
 // refused answers err when it is one of the refusals and reports whether it was.

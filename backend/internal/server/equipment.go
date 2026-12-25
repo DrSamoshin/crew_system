@@ -224,3 +224,79 @@ func (s *Server) TakeEquipmentOutOfUse(w http.ResponseWriter, r *http.Request, o
 	}
 	writeJSON(w, http.StatusOK, equipmentToAPI(taken))
 }
+
+// correctionBody reads what an item is corrected to; a missing date, no places, or a sale price
+// without a date out of use is refused with false.
+func correctionBody(w http.ResponseWriter, r *http.Request) (equipment.Correction, bool) {
+	var body api.EquipmentCorrection
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.BoughtOn.IsZero() || len(body.Places) == 0 || (body.SalePrice != nil && body.OutOfUseOn == nil) {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return equipment.Correction{}, false
+	}
+	c := equipment.Correction{Name: body.Name, BoughtOn: body.BoughtOn.Time, Price: body.Price,
+		UsefulLifeMonths: body.UsefulLifeMonths, Places: make([]equipment.PlaceDraft, 0, len(body.Places))}
+	if body.OutOfUseOn != nil {
+		if body.OutOfUseOn.IsZero() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return equipment.Correction{}, false
+		}
+		out := body.OutOfUseOn.Time
+		c.OutOfUseOn = &out
+	}
+	if body.SalePrice != nil {
+		c.SalePrice = *body.SalePrice
+	}
+	for _, p := range body.Places {
+		if p.StartsOn.IsZero() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return equipment.Correction{}, false
+		}
+		place := equipment.PlaceDraft{StartsOn: p.StartsOn.Time}
+		if p.PointId != nil {
+			place.PointID = pgtype.UUID{Bytes: *p.PointId, Valid: true}
+		}
+		c.Places = append(c.Places, place)
+	}
+	return c, true
+}
+
+// CorrectEquipment corrects a mistake in an item.
+func (s *Server) CorrectEquipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	equipmentID api.EquipmentId) {
+	subject := s.equipmentSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	c, ok := correctionBody(w, r)
+	if !ok {
+		return
+	}
+	corrected, err := equipment.Correct(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: equipmentID, Valid: true},
+		c, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, equipmentToAPI(corrected))
+}
+
+// PreviewEquipmentCorrection answers which months correcting an item recalculates.
+func (s *Server) PreviewEquipmentCorrection(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	equipmentID api.EquipmentId) {
+	subject := s.equipmentSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	c, ok := correctionBody(w, r)
+	if !ok {
+		return
+	}
+	months, err := equipment.CorrectMonths(r.Context(), s.orgs.Pool, subject,
+		pgtype.UUID{Bytes: equipmentID, Valid: true}, c, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, monthRuns(months))
+}

@@ -26,7 +26,11 @@ import {
   DesignMyPay,
   DesignPayroll,
 } from "./pages/DesignPayroll";
-import { DesignChooseSchedule, DesignSchedule } from "./pages/DesignSchedule";
+import {
+  DesignAllPoints,
+  DesignChooseSchedule,
+  DesignSchedule,
+} from "./pages/DesignSchedule";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 
@@ -176,7 +180,12 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "schedule",
-                  element: (
+                  element: flags.scheduleAllPoints ? (
+                    <DesignAllPoints
+                      details={flags.scheduleDetails}
+                      pinned={flags.schedulePinnedDays}
+                    />
+                  ) : (
                     <DesignChooseSchedule details={flags.scheduleDetails} />
                   ),
                 },
@@ -186,6 +195,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignSchedule
                       details={flags.scheduleDetails}
                       pinned={flags.schedulePinnedDays}
+                      allPoints={flags.scheduleAllPoints}
                     />
                   ),
                 },

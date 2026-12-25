@@ -14,6 +14,11 @@ export const scheduleEn = {
   closedToday: "Closed today",
   // The week
   subtitle: "Times on the point’s clock · {timezone}",
+  // The schedule of all points (schedule_all_points)
+  allPoints: "All points",
+  subtitleAll: "Times on each point’s clock",
+  allPointsNote:
+    "The points where you hold shifts. Choose one at the top to see its hours.",
   scheduleLoadFailed: "The schedule could not be loaded",
   weekLoadFailed: "The week could not be loaded",
   point: "Point",
@@ -153,6 +158,10 @@ export const scheduleRu: typeof scheduleEn = {
   todayHours: "Сегодня {hours}",
   closedToday: "Сегодня закрыта",
   subtitle: "Время по часовому поясу точки · {timezone}",
+  allPoints: "Все точки",
+  subtitleAll: "Время по часовому поясу каждой точки",
+  allPointsNote:
+    "Точки, где у вас есть смены. Выберите точку вверху, чтобы увидеть её часы работы.",
   scheduleLoadFailed: "Не удалось загрузить расписание",
   weekLoadFailed: "Не удалось загрузить неделю",
   point: "Точка",

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
 
@@ -291,4 +292,162 @@ test("the texts are in Russian with the glossary's terms", async () => {
   within(table).getAllByText("Ежемесячно с 1 мар. 2025");
   within(table).getByText("Общий");
   screen.getByText("4 расхода за ноябрь");
+});
+
+const managed = [
+  { id: "k1", name: "Rent", hidden: false, costs: 3 },
+  { id: "k2", name: "Taxes", hidden: false, costs: 0 },
+  { id: "k3", name: "Opening of Užupio 3", hidden: true, costs: 6 },
+];
+
+function send(method: "POST" | "PUT" | "DELETE") {
+  return vi.spyOn(client, method).mockImplementation((async () => ({
+    data: method === "DELETE" ? undefined : managed[0],
+    error: undefined,
+    response: new Response(null, { status: method === "DELETE" ? 204 : 200 }),
+  })) as never);
+}
+
+test("with org.costs.edit Categories opens the window: counts, Rename, Hide or Delete, hidden ones last with Show again", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/cost-categories": managed,
+    },
+    ["org.costs.edit", "org.costs.view"],
+  );
+  const post = send("POST");
+  const put = send("PUT");
+  const del = send("DELETE");
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Categories" })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Categories of costs" });
+  const shown = within(dialog).getByRole("list", {
+    name: "Categories of costs",
+  });
+  const rent = within(shown).getByText("Rent").closest("li") as HTMLElement;
+  within(rent).getAllByText("3 costs");
+  within(rent).getByRole("button", { name: "Rename" });
+  expect(within(rent).queryByRole("button", { name: "Delete" })).toBeNull();
+  const taxes = within(shown).getByText("Taxes").closest("li") as HTMLElement;
+  within(taxes).getAllByText("No costs");
+  const hidden = within(dialog).getByRole("list", { name: "Hidden" });
+  within(hidden).getByText("Opening of Užupio 3");
+  within(hidden).getByRole("button", { name: "Show again" });
+  within(dialog).getByText("A hidden category stays on its costs");
+
+  fireEvent.change(within(dialog).getByLabelText("New category"), {
+    target: { value: "Cleaning" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/cost-categories", {
+      params: { path: { org_id: "o1" } },
+      body: { name: "Cleaning" },
+    }),
+  );
+  fireEvent.click(within(rent).getByRole("button", { name: "Hide" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/cost-categories/{category_id}",
+      {
+        params: { path: { org_id: "o1", category_id: "k1" } },
+        body: { name: "Rent", hidden: true },
+      },
+    ),
+  );
+  const remove = within(taxes).getByRole("button", { name: "Delete" });
+  await waitFor(() =>
+    expect((remove as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(remove);
+  // Deleting is confirmed.
+  const confirm = screen.getByRole("dialog", { name: "Delete Taxes?" });
+  within(confirm).getByText(
+    "The category has no costs, so nothing else changes.",
+  );
+  expect(del).not.toHaveBeenCalled();
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/cost-categories/{category_id}",
+      { params: { path: { org_id: "o1", category_id: "k2" } } },
+    ),
+  );
+  const rename = within(rent).getByRole("button", { name: "Rename" });
+  await waitFor(() =>
+    expect((rename as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(rename);
+  fireEvent.change(within(dialog).getByLabelText("New name for Rent"), {
+    target: { value: "Lease" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/cost-categories/{category_id}",
+      {
+        params: { path: { org_id: "o1", category_id: "k1" } },
+        body: { name: "Lease", hidden: false },
+      },
+    ),
+  );
+  const again = within(hidden).getByRole("button", { name: "Show again" });
+  await waitFor(() =>
+    expect((again as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(again);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/cost-categories/{category_id}",
+      {
+        params: { path: { org_id: "o1", category_id: "k3" } },
+        body: { name: "Opening of Užupio 3", hidden: false },
+      },
+    ),
+  );
+  // On a phone the actions sit under the dots.
+  fireEvent.click(
+    within(rent).getByRole("button", { name: "Actions for Rent" }),
+  );
+  expect(within(rent).getAllByRole("button", { name: "Hide" })).toHaveLength(2);
+});
+
+test("without org.costs.edit there is no Categories button", async () => {
+  stub({ "/v1/orgs/{org_id}/costs": november });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: "Categories" })).toBeNull();
+});
+
+test("with no category the tab says to create one first and opens the window; without org.costs.edit to ask", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": { ...november, costs: [], total: "0.00" },
+      "/v1/orgs/{org_id}/cost-categories": [],
+    },
+    ["org.costs.edit", "org.costs.view"],
+  );
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  await screen.findByText("Create a category first");
+  fireEvent.click(screen.getByRole("button", { name: "Open categories" }));
+  screen.getByRole("dialog", { name: "Categories of costs" });
+});
+
+test("with no category a reader without org.costs.edit is told to ask for one", async () => {
+  stub({
+    "/v1/orgs/{org_id}/costs": { ...november, costs: [], total: "0.00" },
+    "/v1/orgs/{org_id}/cost-categories": [],
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  await screen.findByText("There are no categories of costs yet");
+  expect(screen.queryByRole("button", { name: "Open categories" })).toBeNull();
 });

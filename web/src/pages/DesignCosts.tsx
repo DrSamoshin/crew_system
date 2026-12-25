@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
+import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -22,12 +23,14 @@ import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { MonthSwitcher } from "./DesignCalendar";
 import { thisMonth } from "./Pay";
+import { CategoriesWindow } from "./CostCategories";
 import { refused } from "./Staff";
 
 // The Costs tab of Economics, built from the mock-ups (the costs feature): the costs that reach a
 // month, filtered by point (Shared among them) and category, with their total. The figures are the
-// server's; the screen lays them out. Adding a cost, a cost's actions and the categories window come
-// with their own tasks. See docs/web/costs.md#costs and docs/web/design.md.
+// server's; the screen lays them out. With org.costs.edit a button opens the categories window
+// (CostCategories), and a tab with no category says to create one. Adding a cost and a cost's
+// actions come with their own task. See docs/web/costs.md#costs and docs/web/design.md.
 
 type MonthCost = components["schemas"]["MonthCost"];
 type Cost = components["schemas"]["Cost"];
@@ -179,6 +182,9 @@ export function DesignCosts() {
   // in an organisation role every point; at a point that point only.
   const rights = access.data?.rights.map((r) => r.right) ?? [];
   const everything = rights.includes("org.costs.view");
+  // The categories are managed with org.costs.edit (docs/web/costs.md#costs).
+  const manages = rights.includes("org.costs.edit");
+  const [managing, setManaging] = useState(false);
   const everyPoint = everything || rights.includes("point.costs.view");
   const reached = new Set(
     (access.data?.points ?? [])
@@ -200,6 +206,23 @@ export function DesignCosts() {
   const pointOf = (c: Cost) =>
     c.point_id === undefined ? t.costs.shared : (c.point_name ?? "");
 
+  const categoriesButton = manages && (
+    <>
+      <Button
+        className="max-md:hidden md:ml-auto"
+        onClick={() => setManaging(true)}
+      >
+        {t.costs.categories}
+      </Button>
+      <button
+        type="button"
+        className="col-span-2 justify-self-end text-small text-accent-text md:hidden"
+        onClick={() => setManaging(true)}
+      >
+        {t.costs.categories}
+      </button>
+    </>
+  );
   const filters = (
     <div className="grid grid-cols-2 gap-3 md:flex">
       <Select
@@ -235,6 +258,7 @@ export function DesignCosts() {
           </option>
         ))}
       </Select>
+      {categoriesButton}
     </div>
   );
 
@@ -249,6 +273,24 @@ export function DesignCosts() {
     );
   } else if (data === undefined) {
     body = <SkeletonRows rows={6} />;
+  } else if (categories.data?.length === 0) {
+    // While there is no category a cost cannot be added: create one first, or ask for one.
+    body = manages ? (
+      <EmptyState
+        title={t.costs.noCategory}
+        help={t.costs.noCategoryHelp}
+        action={
+          <Button variant="primary" onClick={() => setManaging(true)}>
+            {t.costs.openCategories}
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        title={t.costs.askForCategory}
+        help={t.costs.askForCategoryHelp}
+      />
+    );
   } else if (data.costs.length === 0) {
     body = (
       <EmptyState
@@ -360,6 +402,13 @@ export function DesignCosts() {
         {filters}
         {body}
       </div>
+      {managing && (
+        <CategoriesWindow
+          orgId={orgId}
+          categories={categories.data ?? []}
+          onClose={() => setManaging(false)}
+        />
+      )}
     </section>
   );
 }

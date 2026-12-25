@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   Link,
   Navigate,
@@ -1552,14 +1552,17 @@ type Open =
  * details (`details`, the schedule_details feature) a future shift's times change in one step and
  * a week with no shifts offers "+ Assign". With `noCost` (the schedule_no_cost feature) no shift
  * shows an amount and no day a total, and the record dialog previews what the shift is worth.
- * See docs/web/schedule.md.
+ * With `pinned` (the schedule_pinned_days feature) the days stay in view while the employees
+ * scroll. See docs/web/schedule.md.
  */
 export function DesignSchedule({
   details = false,
   noCost = false,
+  pinned = false,
 }: {
   details?: boolean;
   noCost?: boolean;
+  pinned?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
@@ -1713,6 +1716,7 @@ export function DesignSchedule({
             edit={edit}
             details={details}
             noCost={noCost}
+            pinned={pinned}
             openShift={openShift}
             onAssign={(employee, day) =>
               setOpen({ kind: "assign", employee, day })
@@ -1732,6 +1736,7 @@ export function DesignSchedule({
             edit={edit}
             details={details}
             noCost={noCost}
+            pinned={pinned}
             name={name}
             emptyAction={assignFrom(phoneDay)}
             openShift={openShift}
@@ -1836,6 +1841,57 @@ export function DesignSchedule({
   );
 }
 
+// The days pinned while the employees scroll (schedule_pinned_days), see
+// docs/web/schedule.md#a-week-as-a-grid. On the desktop the grid reaches from where it starts to
+// the bottom of the window, less the note under it, so whatever stands above it — the title, the
+// point and the week, a banner, an empty state — stays in view and the employees scroll inside it;
+// the row of days sticks to its top and the employee column to its left. A collapsed border does
+// not move with a sticky cell, so the pinned cells draw their own lines.
+const gridScroll = "min-h-80 overflow-y-auto";
+// Written out whole, so that Tailwind finds the classes.
+const pinnedHead =
+  "sticky top-0 shadow-[inset_1px_-1px_0_var(--color-border-default)]";
+const pinnedCorner =
+  "sticky top-0 left-0 z-30 bg-bg-subtle shadow-[inset_-1px_-1px_0_var(--color-border-default)]";
+const pinnedName =
+  "sticky left-0 z-10 bg-bg-canvas shadow-[inset_-1px_0_0_var(--color-border-default)]";
+// On a phone the strip of days sticks to the top of the window and the day scrolls under it.
+const pinnedStrip = "sticky top-0 z-10 -mx-5 bg-bg-canvas px-5 py-2";
+// The room kept under the grid for its note and the page's bottom padding.
+const belowGrid = 64;
+
+/**
+ * The height that brings a pinned grid to the bottom of the window from where it starts, kept as
+ * the window or the content above the grid changes; none while it is not pinned.
+ */
+function useWindowHeight(on: boolean) {
+  // A callback ref: the grid's element is state, so nothing reads a ref while rendering.
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!on || element === null) {
+      return;
+    }
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      setHeight(Math.max(0, Math.floor(window.innerHeight - top - belowGrid)));
+    };
+    const first = window.requestAnimationFrame(measure);
+    window.addEventListener("resize", measure);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(measure);
+    observer?.observe(document.body);
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [on, element]);
+  return { setElement, height: on ? height : undefined };
+}
+
 function WeekGrid({
   data,
   today,
@@ -1844,6 +1900,7 @@ function WeekGrid({
   edit,
   details = false,
   noCost = false,
+  pinned = false,
   openShift,
   onAssign,
 }: {
@@ -1856,12 +1913,15 @@ function WeekGrid({
   details?: boolean;
   // With schedule_no_cost: no amount on a shift and no day's total.
   noCost?: boolean;
+  // With schedule_pinned_days: the employees scroll inside the grid under the pinned days.
+  pinned?: boolean;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onAssign: (employee: WeekEmployee, day: WeekDay) => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const totals = !noCost && data.days.some((d) => d.total !== undefined);
+  const { setElement, height } = useWindowHeight(pinned);
   // With the details an absence is one block across its days of the week: the cell of its first
   // day spans them, and the cells it covers are not drawn.
   const span = (employeeId: string, i: number): number => {
@@ -1878,13 +1938,19 @@ function WeekGrid({
       .length;
   };
   return (
-    <div className="overflow-x-auto rounded-card border border-border-default">
+    <div
+      ref={setElement}
+      style={height === undefined ? undefined : { maxHeight: height }}
+      className={`overflow-x-auto rounded-card border border-border-default ${pinned ? gridScroll : ""}`}
+    >
       <table className="w-full min-w-[960px] table-fixed border-collapse text-small">
         <thead className="bg-bg-subtle">
           <tr>
             <th
               scope="col"
-              className="w-44 border-b border-border-default px-4 py-3 text-left align-top text-caption font-semibold text-text-muted"
+              className={`w-44 border-b border-border-default px-4 py-3 text-left align-top text-caption font-semibold text-text-muted ${
+                pinned ? pinnedCorner : ""
+              }`}
             >
               {t.schedule.employee}
             </th>
@@ -1896,8 +1962,12 @@ function WeekGrid({
                   scope="col"
                   aria-current={isToday ? "date" : undefined}
                   className={`border-b border-l border-border-default px-3 py-3 text-left align-top font-normal ${
-                    d.hours === undefined ? "bg-status-closed-bg" : ""
-                  }`}
+                    d.hours === undefined
+                      ? "bg-status-closed-bg"
+                      : pinned
+                        ? "bg-bg-subtle"
+                        : ""
+                  } ${pinned ? `${pinnedHead} z-20` : ""}`}
                 >
                   <span
                     className={`block text-body ${isToday ? "text-accent-text" : "text-text-primary"}`}
@@ -1921,7 +1991,9 @@ function WeekGrid({
             <tr key={e.id} className="border-b border-border-default">
               <th
                 scope="row"
-                className="px-4 py-2 text-left align-top font-normal"
+                className={`px-4 py-2 text-left align-top font-normal ${
+                  pinned ? pinnedName : ""
+                }`}
               >
                 <span className="block text-body text-text-primary">
                   {e.name}
@@ -2050,6 +2122,7 @@ function DayView({
   emptyAction,
   details = false,
   noCost = false,
+  pinned = false,
   openShift,
   onChoose,
   onAssign,
@@ -2063,6 +2136,8 @@ function DayView({
   name: string;
   details?: boolean;
   noCost?: boolean;
+  // With schedule_pinned_days: the strip of days stays pinned at the top.
+  pinned?: boolean;
   emptyAction?: ReactNode;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onChoose: (day: string) => void;
@@ -2080,7 +2155,7 @@ function DayView({
       <div
         role="tablist"
         aria-label={t.schedule.day}
-        className="grid grid-cols-7 gap-1"
+        className={`grid grid-cols-7 gap-1 ${pinned ? pinnedStrip : ""}`}
       >
         {data.days.map((x) => {
           const on = x.date === d.date;

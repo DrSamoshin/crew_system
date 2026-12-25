@@ -140,3 +140,9 @@ export const SHIFTS_EVERY_PAY = true;
 // payroll.view the pay under an employee's name stays, and the dialogs that assign, change or
 // record a shift preview what it is worth. Web only. Story #550. Declared true 2026-12-25 (#552).
 export const SCHEDULE_NO_COST = true;
+
+// schedule_pinned_days: the days of the schedule stay in view while the employees scroll — on the
+// desktop the list of employees scrolls inside the grid under a pinned row of days, with the title,
+// the point and the week above it; on a phone the strip of days stays pinned at the top. Web only.
+// Story #551. Declared true 2026-12-25 (#555).
+export const SCHEDULE_PINNED_DAYS = true;

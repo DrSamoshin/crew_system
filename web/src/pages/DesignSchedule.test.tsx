@@ -1000,3 +1000,52 @@ test("a recorded shift's worth goes by the rules of pay", () => {
     recordPreview({ id: "r", name: "R" }, false, "08:00", "16:00", bare),
   ).toBeUndefined();
 });
+
+// The days pinned while the employees scroll (schedule_pinned_days). See
+// docs/web/schedule.md#a-week-as-a-grid.
+
+test("with the days pinned the employees scroll inside the grid under the row of days", async () => {
+  stub({ rights: edit });
+  renderAt("/orgs/o1/points/p1/schedule", { schedulePinnedDays: true });
+
+  const table = await screen.findByRole("table");
+  // The grid scrolls on its own, so the title, the point and the week stay above it.
+  const grid = table.parentElement as HTMLElement;
+  expect(grid.className).toContain("overflow-y-auto");
+  // As tall as the window from where the grid starts.
+  await waitFor(() => expect(grid.style.maxHeight).not.toBe(""));
+  for (const head of within(table).getAllByRole("columnheader")) {
+    expect(head.className.split(" ")).toContain("sticky");
+    expect(head.className).toContain("top-0");
+  }
+  // The employee column stays readable when the week scrolls sideways.
+  const anna = within(table).getByRole("rowheader", { name: /Anna/ });
+  expect(anna.className).toContain("left-0");
+  // A closed day keeps its shade.
+  expect(
+    within(table).getByRole("columnheader", { name: /Sun 20/ }).className,
+  ).toContain("bg-status-closed-bg");
+  // Assign still shows on hover or focus inside the scrolling list.
+  const assign = within(table).getAllByRole("button", { name: /^Assign / });
+  expect(assign.length).toBeGreaterThan(0);
+  // On a phone the strip of days stays pinned at the top.
+  const strip = screen.getByRole("tablist", { name: "Day" });
+  expect(strip.className.split(" ")).toContain("sticky");
+  expect(strip.className).toContain("top-0");
+});
+
+test("without the days pinned the grid and the strip scroll with the page, as before", async () => {
+  stub({ rights: edit });
+  renderAt("/orgs/o1/points/p1/schedule", { schedulePinnedDays: false });
+
+  const table = await screen.findByRole("table");
+  const grid = table.parentElement as HTMLElement;
+  expect(grid.className).not.toContain("overflow-y-auto");
+  expect(grid.style.maxHeight).toBe("");
+  for (const head of within(table).getAllByRole("columnheader")) {
+    expect(head.className.split(" ")).not.toContain("sticky");
+  }
+  expect(
+    screen.getByRole("tablist", { name: "Day" }).className.split(" "),
+  ).not.toContain("sticky");
+});

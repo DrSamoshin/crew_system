@@ -423,6 +423,13 @@ test("with costs.view at the point the card links to its costs; without the feat
   expect(link.getAttribute("href")).toBe("/orgs/o1/costs?point=p1");
 });
 
+test("with org.costs.view the card links to the point's costs", async () => {
+  stub([...view, "org.costs.view"]);
+  renderAt("/orgs/o1/points/p1", { costs: true });
+
+  await screen.findByRole("link", { name: "Costs of the point" });
+});
+
 test("without the costs feature the card has no link to costs", async () => {
   stub([...view, "org.costs.view"]);
   renderAt("/orgs/o1/points/p1");

@@ -210,6 +210,24 @@ test("the editor offers costs on the organisation and at a point, as the other f
   expect(
     within(drawer).queryByRole("radiogroup", { name: "Organisation Costs" }),
   ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  // An organisation role gets costs on the organisation and at every point.
+  fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+  const created = await screen.findByRole("dialog", { name: "New role" });
+  fireEvent.click(
+    within(
+      within(created).getByRole("radiogroup", { name: "Level" }),
+    ).getByRole("radio", { name: "Organisation" }),
+  );
+  for (const group of ["Organisation Costs", "Point Costs"]) {
+    const costsGroup = within(created).getByRole("radiogroup", {
+      name: group,
+    });
+    for (const name of ["None", "View", "Edit"]) {
+      within(costsGroup).getByRole("radio", { name });
+    }
+  }
 });
 
 test("default pay is one of Salary, Hourly, Per shift or No pay", async () => {

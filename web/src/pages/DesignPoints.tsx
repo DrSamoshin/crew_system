@@ -18,6 +18,7 @@ import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
 import { useAccess } from "../lib/queries";
+import { rightsOf } from "./EmployeeCard";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { explain } from "../lib/errors";
 import { formatDate } from "../lib/format";
@@ -954,7 +955,7 @@ function ClosePoint({
             {blocked.costs.length > 0 && (
               <ul className="list-disc pl-5">
                 {blocked.costs.map((c, i) => (
-                  <li key={c.id === "" ? i : c.id}>
+                  <li key={i}>
                     {costsAt === undefined ? (
                       c.name
                     ) : (
@@ -1015,14 +1016,10 @@ export function DesignPointCard({
   const access = useAccess(orgId);
   // costs.view at the point: on the organisation, a point right in an organisation role, or a point
   // role's right there. See docs/web/costs.md#from-a-points-card.
+  const held = rightsOf(access.data);
   const costsView =
     costs &&
-    ((access.data?.rights ?? []).some(
-      (r) => r.right === "org.costs.view" || r.right === "point.costs.view",
-    ) ||
-      (access.data?.points ?? []).some(
-        (p) => p.point_id === pointId && p.rights.includes("point.costs.view"),
-      ));
+    (held.org.has("org.costs.view") || held.at("point.costs.view", pointId));
   const costsAt = (month?: string) =>
     `/orgs/${orgId}/costs?${new URLSearchParams({
       ...(month === undefined ? {} : { month }),

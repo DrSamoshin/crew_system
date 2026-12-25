@@ -164,3 +164,8 @@ export const SCHEDULE_ONE_ROLE = true;
 // costs: an organisation's one-off and recurring costs, of a point or shared, with their
 // categories. Story #573. Declared false 2026-12-25 (#574).
 export const COSTS = false;
+
+// equipment: the equipment an organisation bought, where each item stands (a point or shared) and
+// since when, and what it costs a month as its price is written off. Story #586. Declared false
+// 2026-12-25 (#587).
+export const EQUIPMENT = false;

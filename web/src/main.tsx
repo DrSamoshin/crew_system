@@ -23,6 +23,7 @@ import {
   POINT_CLOSE_NAMES_EMPLOYEE,
   POINTS,
   ROLES,
+  SCHEDULE_ALL_POINTS,
   SCHEDULE_DETAILS,
   SCHEDULE_PINNED_DAYS,
   SETTINGS,
@@ -68,6 +69,7 @@ const router = createBrowserRouter(
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
     scheduleDetails: SCHEDULE_DETAILS,
     schedulePinnedDays: SCHEDULE_PINNED_DAYS,
+    scheduleAllPoints: SCHEDULE_ALL_POINTS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -147,3 +147,9 @@ export const SCHEDULE_NO_COST = true;
 // the point and the week above it; on a phone the strip of days stays pinned at the top. Web only.
 // Story #551. Declared true 2026-12-25 (#555).
 export const SCHEDULE_PINNED_DAYS = true;
+
+// schedule_all_points: the menu's Schedule opens the week of every point where the person holds
+// shifts in one list of employees, replacing the screen with a card for each point; each shift
+// names its point and stays on its point's clock, and assigning chooses the point first. Story #557.
+// Declared false 2026-12-25 (#558).
+export const SCHEDULE_ALL_POINTS = false;

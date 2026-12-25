@@ -144,6 +144,12 @@ const DeleteEmployee = true
 // overlap salary hours go. Story #504. Declared false 2026-12-20 (#505); released 2026-12-21 (#518).
 const ShiftsEveryPay = true
 
+// ScheduleAllPoints is the schedule_all_points flag: the menu's Schedule opens the week of every
+// point where the person holds shifts in one list of employees, replacing the screen with a card for
+// each point; each shift names its point and stays on its point's clock, and assigning chooses the
+// point first. Story #557. Declared false 2026-12-25 (#558).
+const ScheduleAllPoints = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -171,6 +177,7 @@ type Flags struct {
 	AuditFilters            bool
 	DeleteEmployee          bool
 	ShiftsEveryPay          bool
+	ScheduleAllPoints       bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -201,5 +208,6 @@ func Production() Flags {
 		AuditFilters:            AuditFilters,
 		DeleteEmployee:          DeleteEmployee,
 		ShiftsEveryPay:          ShiftsEveryPay,
+		ScheduleAllPoints:       ScheduleAllPoints,
 	}
 }

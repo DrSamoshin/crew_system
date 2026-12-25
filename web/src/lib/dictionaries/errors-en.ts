@@ -174,6 +174,8 @@ const sentences: Sentences = {
     `The item stands where it is since ${say.date(p.date)}: it goes out of use on that day or later.`,
   equipment_has_costs:
     "Costs name this item, so it cannot be deleted. Take it out of use instead.",
+  equipment_dates: (p, say) =>
+    `The item's dates go in order: bought, then the moves, then out of use, and its costs not before it was bought. This date meets ${say.date(p.date)}. Choose another date.`,
   costs_after_closing: (p, say) =>
     `Recurring costs of the point run past its last day: ${say.listed(
       (Array.isArray(p.costs) ? p.costs : [])

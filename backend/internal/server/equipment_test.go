@@ -27,6 +27,10 @@ func TestEquipmentAnswers404WhileOff(t *testing.T) {
 			strings.NewReader(`{"on":"2026-11-01"}`)),
 		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/out-of-use",
 			strings.NewReader(`{"on":"2026-11-01"}`)),
+		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001", strings.NewReader(
+			`{"name":"Grinder","bought_on":"2026-11-01","price":"2400","useful_life_months":24,"places":[{"starts_on":"2026-11-01"}]}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/correction-months",
+			strings.NewReader(`{"name":"Grinder","bought_on":"2026-11-01","price":"2400","useful_life_months":24,"places":[{"starts_on":"2026-11-01"}]}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -146,5 +150,61 @@ func TestEquipmentActionsOverHTTP(t *testing.T) {
 	}
 	if rec := do(http.MethodDelete, "/"+spare.Id.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("delete again: %d, want 404", rec.Code)
+	}
+}
+
+func TestCorrectingEquipmentOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithEquipment(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/equipment"+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(http.MethodPost, "", `{"name":"Laptop","bought_on":"2026-11-01","price":"1200","useful_life_months":12}`)
+	var item api.EquipmentItem
+	if err := json.NewDecoder(rec.Body).Decode(&item); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("add: %d %v", rec.Code, err)
+	}
+	base := "/" + item.Id.String()
+
+	body := `{"name":"Laptop Pro","bought_on":"2026-10-01","price":"2400","useful_life_months":24,` +
+		`"places":[{"starts_on":"2026-10-01"}]}`
+	rec = do(http.MethodPost, base+"/correction-months", body)
+	var months api.CostMonths
+	if err := json.NewDecoder(rec.Body).Decode(&months); err != nil || rec.Code != http.StatusOK ||
+		len(months.Months) != 1 || months.Months[0].From != "2026-10" || months.Months[0].To == nil ||
+		*months.Months[0].To != "2028-09" {
+		t.Errorf("the months: %d %+v %v", rec.Code, months, err)
+	}
+	rec = do(http.MethodPut, base, body)
+	var corrected api.EquipmentItem
+	if err := json.NewDecoder(rec.Body).Decode(&corrected); err != nil || rec.Code != http.StatusOK ||
+		corrected.Name != "Laptop Pro" || corrected.Price != "2400.00" || corrected.MonthWriteOff != "100.00" ||
+		corrected.PointId != nil {
+		t.Errorf("correct: %d %+v %v", rec.Code, corrected, err)
+	}
+
+	for _, bad := range []string{
+		`{"name":"X","bought_on":"2026-10-01","price":"1","useful_life_months":1,"places":[]}`,
+		`{"name":"X","price":"1","useful_life_months":1,"places":[{"starts_on":"2026-10-01"}]}`,
+		`{"name":"X","bought_on":"2026-10-01","price":"1","useful_life_months":1,"sale_price":"1",` +
+			`"places":[{"starts_on":"2026-10-01"}]}`,
+	} {
+		if rec := do(http.MethodPut, base, bad); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", bad, rec.Code)
+		}
+	}
+	var e struct {
+		Code   string
+		Params map[string]any
+	}
+	if rec := do(http.MethodPut, base, `{"name":"X","bought_on":"2026-10-01","price":"1","useful_life_months":1,`+
+		`"places":[{"starts_on":"2026-10-02"}]}`); rec.Code != http.StatusConflict ||
+		json.NewDecoder(rec.Body).Decode(&e) != nil || e.Code != string(api.ErrorCodeEquipmentDates) ||
+		e.Params["date"] != "2026-10-01" {
+		t.Errorf("the first place not on the date bought: %d %+v", rec.Code, e)
 	}
 }

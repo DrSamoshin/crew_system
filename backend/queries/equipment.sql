@@ -70,7 +70,9 @@ WHERE id = @id;
 SELECT count(*) FROM costs WHERE equipment_id = @equipment_id;
 
 -- name: EquipmentPlaceIDs :many
-SELECT id, point_id, starts_on, ends_on FROM equipment_points WHERE equipment_id = @equipment_id;
+-- Where an item stood and stands, the earliest first.
+SELECT id, point_id, starts_on, ends_on FROM equipment_points WHERE equipment_id = @equipment_id
+ORDER BY starts_on;
 
 -- name: DeleteEquipmentPoints :exec
 DELETE FROM equipment_points WHERE equipment_id = @equipment_id;
@@ -84,3 +86,28 @@ SELECT id, kind, starts_on, ends_on
 FROM costs
 WHERE org_id = @org_id AND equipment_id = @equipment_id AND id = @id
 FOR UPDATE;
+
+-- name: CorrectEquipment :exec
+UPDATE equipment
+SET name = @name, bought_on = @bought_on, price = @price::numeric, useful_life_months = @useful_life_months,
+    out_of_use_on = sqlc.narg(out_of_use_on), sale_price = sqlc.narg(sale_price)::numeric, updated_at = @now
+WHERE id = @id;
+
+-- name: CorrectEquipmentPoint :exec
+-- A place corrected in place: the item never stood where it was recorded.
+UPDATE equipment_points
+SET point_id = sqlc.narg(point_id), starts_on = @starts_on, ends_on = sqlc.narg(ends_on)
+WHERE id = @id;
+
+-- name: InsertEquipmentPlace :one
+-- A place with its last day, null for the current place.
+INSERT INTO equipment_points (id, equipment_id, point_id, starts_on, ends_on, created_at)
+VALUES (gen_random_uuid(), @equipment_id, sqlc.narg(point_id), @starts_on, sqlc.narg(ends_on), @now)
+RETURNING id;
+
+-- name: DeleteEquipmentPoint :exec
+DELETE FROM equipment_points WHERE id = @id;
+
+-- name: EquipmentFirstCost :one
+-- The first day of the earliest cost that names an item.
+SELECT starts_on FROM costs WHERE equipment_id = @equipment_id ORDER BY starts_on LIMIT 1;

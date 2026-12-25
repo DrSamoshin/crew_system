@@ -878,6 +878,75 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+    put:
+      operationId: correctEquipment
+      summary: Corrects a mistake in an item
+      description: >-
+        Needs costs.edit where the item stands now and at every place it
+        stood or is corrected to stand — org.costs.edit gives it at every
+        point, and is the right for shared. Name, date bought, price, useful
+        life, where it stood and since when, the date it went out of use and
+        the sale price are corrected in place: a correction says the item
+        never stood or cost what was recorded, so every month it reached
+        before and after is recalculated — previewEquipmentCorrection answers
+        which. An item out of use is put back in use without a date. The
+        places are given in order and leave no gap: the first starts on the
+        date bought, each runs to the day before the next, and the last stays
+        open. The dates stay in order — bought, then the moves, then out of
+        use, and the costs that name the item not before the date bought — and
+        a date that breaks it is refused with the one it meets. Nothing stands
+        at a point after its last day: a place at a closed point ends before
+        its closing date, and the last place, which stays open, by the day the
+        item went out of use. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentCorrection"
+      responses:
+        "200":
+          description: The item as corrected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentItem"
+        "400":
+          description: >-
+            As on adding; no places, a sale price without a date out of use,
+            or the body cannot be read. Codes: `equipment_name`,
+            `equipment_price`, `equipment_useful_life`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item or point in the organisation, no
+            costs.edit at a place concerned, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A date breaks the order of the item's dates, the one it meets
+            named as `date`; two places in a row are the same; a place at a
+            closed point does not end before its closing date. Codes: `equipment_dates`,
+            `equipment_same_place`, `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
     delete:
       operationId: deleteEquipment
       summary: Deletes an item entered by mistake
@@ -907,6 +976,63 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: A cost names the item. Code `equipment_has_costs`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/equipment/{equipment_id}/correction-months:
+    post:
+      operationId: previewEquipmentCorrection
+      summary: Says which months correcting an item recalculates
+      description: >-
+        Needs costs.edit as correcting the item. Every month the item's
+        write-off reaches now and as corrected — from the month it was bought
+        to the month the write-off ends in — and, when where it stood is
+        corrected, every month the costs that name it reach, joined into
+        runs. The body is checked as on correcting, without the points and
+        the costs. Nothing is changed.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentCorrection"
+      responses:
+        "200":
+          description: The months
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CostMonths"
+        "400":
+          description: >-
+            As on correcting. Codes: `equipment_name`, `equipment_price`,
+            `equipment_useful_life`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item in the organisation, no costs.edit at a
+            place concerned, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            As on correcting, without the points and the costs. Codes:
+            `equipment_dates`, `equipment_same_place`
           content:
             application/json:
               schema:
@@ -5327,6 +5453,52 @@ components:
           description: Where it stands and stood, the latest first
           items:
             $ref: "#/components/schemas/EquipmentPlace"
+    EquipmentCorrection:
+      type: object
+      required: [name, bought_on, price, useful_life_months, places]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed; the length counts after trimming
+        bought_on:
+          type: string
+          format: date
+          description: The write-off starts here, and so does the first place
+        price:
+          $ref: "#/components/schemas/CostAmount"
+        useful_life_months:
+          type: integer
+          minimum: 1
+          maximum: 32767
+        out_of_use_on:
+          type: string
+          format: date
+          description: The day the item went out of use; absent for an item in use, so one taken out of use by mistake is put back in use
+        sale_price:
+          $ref: "#/components/schemas/CostAmount"
+        places:
+          type: array
+          minItems: 1
+          description: >-
+            Where the item stood and stands, the earliest first: the first
+            starts on the date bought, each runs to the day before the next,
+            and the last stays open
+          items:
+            $ref: "#/components/schemas/EquipmentCorrectedPlace"
+    EquipmentCorrectedPlace:
+      type: object
+      required: [starts_on]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: Absent for shared
+        starts_on:
+          type: string
+          format: date
+          description: The first day at the place
     EquipmentMove:
       type: object
       required: ["from"]
@@ -6723,8 +6895,8 @@ components:
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
-        date the request meets) for equipment_move_date and
-        equipment_out_of_use_date.
+        date the request meets) for equipment_move_date,
+        equipment_out_of_use_date and equipment_dates.
       enum:
         - invalid_request
         - sign_in_again
@@ -6836,6 +7008,7 @@ components:
         - equipment_out_of_use
         - equipment_out_of_use_date
         - equipment_has_costs
+        - equipment_dates
     SignInCallbackForm:
       type: object
       required: [code, state]

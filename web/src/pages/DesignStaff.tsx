@@ -13,6 +13,7 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -77,9 +78,6 @@ function accountBadge(
       return { tone: "neutral", label: a.none, short: a.noneShort };
   }
 }
-
-const select =
-  "h-10 w-44 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none max-md:w-full";
 
 function NoRight() {
   const t = useT();
@@ -385,9 +383,9 @@ export function DesignStaff() {
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
-        <select
+        <Select
           aria-label={t.staff.point}
-          className={select}
+          className="w-44 max-md:w-full"
           value={filter.pointId}
           onChange={(e) => setFilter({ ...filter, pointId: e.target.value })}
         >
@@ -397,10 +395,10 @@ export function DesignStaff() {
               {p.name}
             </option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label={t.staff.role}
-          className={select}
+          className="w-44 max-md:w-full"
           value={filter.roleId}
           onChange={(e) => setFilter({ ...filter, roleId: e.target.value })}
         >
@@ -410,7 +408,7 @@ export function DesignStaff() {
               {name}
             </option>
           ))}
-        </select>
+        </Select>
         <div className="md:ml-6 max-md:col-span-2">
           <Toggle
             checked={filter.former}
@@ -721,9 +719,9 @@ function GiveRole({
             >
               {t.staff.role}
             </label>
-            <select
+            <Select
               id={`${formId}-role`}
-              className={`${select} md:w-full`}
+              className="w-full"
               value={roleId}
               onChange={(e) => {
                 const next = card.givable_roles.find(
@@ -742,7 +740,7 @@ function GiveRole({
                     : t.staff.levelPoint}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="text-caption text-text-muted">
               {t.staff.notOffered}
             </span>

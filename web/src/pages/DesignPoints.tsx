@@ -12,6 +12,7 @@ import { Card } from "../components/ui/Card";
 import { Drawer, Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
@@ -195,10 +196,9 @@ function TimezoneSelect({
       <label htmlFor={id} className="text-body-strong text-text-primary">
         {t.points.timezone}
       </label>
-      <select
+      <Select
         id={id}
         aria-describedby={`${id}-note`}
-        className="h-10 w-full rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -207,7 +207,7 @@ function TimezoneSelect({
             {tz}
           </option>
         ))}
-      </select>
+      </Select>
       <p id={`${id}-note`} className="text-caption text-text-muted">
         {hint}
       </p>

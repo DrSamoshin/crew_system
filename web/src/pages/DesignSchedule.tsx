@@ -15,6 +15,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { type Dictionary, en } from "../lib/dictionaries/en";
 import { ENGLISH } from "../lib/format";
@@ -114,9 +115,6 @@ function shiftText(day: WeekDay, timezone: string, t: Dictionary): string {
         hours: `${clock(day.shift.starts_at, timezone)}–${clock(day.shift.ends_at, timezone)}`,
       });
 }
-
-const select =
-  "h-10 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
 
 // ---------------------------------------------------------------------------------------------
 // Shifts and cells
@@ -774,20 +772,19 @@ function Assign({
               >
                 {t.schedule.employee}
               </label>
-              <select
+              <Select
                 id={`${formId}-employee`}
-                className={select}
                 required
                 value={employeeId}
                 onChange={(e) => chooseEmployee(e.target.value)}
+                placeholder={t.schedule.chooseEmployee}
               >
-                <option value="">{t.schedule.chooseEmployee}</option>
                 {choose.employees.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="flex flex-col gap-1">
               <label
@@ -796,9 +793,8 @@ function Assign({
               >
                 {t.schedule.day}
               </label>
-              <select
+              <Select
                 id={`${formId}-day`}
-                className={select}
                 required
                 value={date}
                 onChange={(e) => chooseDay(e.target.value)}
@@ -808,7 +804,7 @@ function Assign({
                     {dayLabel(d.date, locale)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         )}
@@ -827,20 +823,19 @@ function Assign({
             >
               {t.schedule.role}
             </label>
-            <select
+            <Select
               id={`${formId}-role`}
-              className={select}
               required
               value={roleId}
               onChange={(e) => edited(() => setRoleId(e.target.value))}
+              placeholder={t.schedule.chooseRole}
             >
-              <option value="">{t.schedule.chooseRole}</option>
               {employee.roles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {roleLabel(r, money, t)}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="text-caption text-text-muted">
               {t.schedule.rolesHint}
             </span>
@@ -1432,9 +1427,9 @@ function Switcher({
   return (
     <div className="flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
       {points.length > 1 && (
-        <select
+        <Select
           aria-label={t.schedule.point}
-          className={`${select} md:w-48`}
+          className="md:w-48"
           value={value}
           onChange={(e) => onPoint(e.target.value)}
         >
@@ -1444,7 +1439,7 @@ function Switcher({
               {p.name}
             </option>
           ))}
-        </select>
+        </Select>
       )}
       <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2">
         <button
@@ -2938,20 +2933,19 @@ function AssignAll({
               >
                 {t.schedule.employee}
               </label>
-              <select
+              <Select
                 id={`${formId}-employee`}
-                className={select}
                 required
                 value={employeeId}
                 onChange={(e) => chooseEmployee(e.target.value)}
+                placeholder={t.schedule.chooseEmployee}
               >
-                <option value="">{t.schedule.chooseEmployee}</option>
                 {choosable.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="flex flex-col gap-1">
               <label
@@ -2960,9 +2954,8 @@ function AssignAll({
               >
                 {t.schedule.day}
               </label>
-              <select
+              <Select
                 id={`${formId}-day`}
-                className={select}
                 required
                 value={date}
                 onChange={(e) => chooseDay(e.target.value)}
@@ -2976,7 +2969,7 @@ function AssignAll({
                       {dayLabel(d, locale)}
                     </option>
                   ))}
-              </select>
+              </Select>
             </div>
           </div>
         )}
@@ -2988,22 +2981,21 @@ function AssignAll({
             >
               {t.schedule.point}
             </label>
-            <select
+            <Select
               id={`${formId}-point`}
-              className={select}
               required
               value={pointId}
               onChange={(e) => choosePoint(e.target.value)}
+              placeholder={
+                offers.length > 1 ? t.schedule.choosePoint : undefined
+              }
             >
-              {offers.length > 1 && (
-                <option value="">{t.schedule.choosePoint}</option>
-              )}
               {offers.map((o) => (
                 <option key={o.point_id} value={o.point_id}>
                   {pointOf(o.point_id)?.name ?? ""}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="text-caption text-text-muted">
               {t.schedule.pointsHint}
             </span>
@@ -3026,20 +3018,19 @@ function AssignAll({
                 >
                   {t.schedule.role}
                 </label>
-                <select
+                <Select
                   id={`${formId}-role`}
-                  className={select}
                   required
                   value={roleId}
                   onChange={(e) => edited(() => setRoleId(e.target.value))}
+                  placeholder={t.schedule.chooseRole}
                 >
-                  <option value="">{t.schedule.chooseRole}</option>
                   {roles.map((r) => (
                     <option key={r.id} value={r.id}>
                       {roleLabel(r, money, t)}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <span className="text-caption text-text-muted">
                   {t.schedule.rolesHint}
                 </span>

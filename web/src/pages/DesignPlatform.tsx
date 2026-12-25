@@ -36,6 +36,7 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -1696,9 +1697,9 @@ export function PlatformAuditLog() {
           commitTarget();
         }}
       >
-        <select
+        <Select
           aria-label={t.platform.organisation}
-          className={filterInput}
+          compact
           value={applied.org_id}
           onChange={(e) => choose("org_id", e.target.value)}
         >
@@ -1708,15 +1709,15 @@ export function PlatformAuditLog() {
               {o.name}
             </option>
           ))}
-        </select>
+        </Select>
         <WhoActed
           actors={actors.data ?? []}
           value={applied.user_id}
           onChoose={(id) => choose("user_id", id)}
         />
-        <select
+        <Select
           aria-label={t.platform.action}
-          className={filterInput}
+          compact
           value={applied.action}
           onChange={(e) => choose("action", e.target.value)}
         >
@@ -1731,7 +1732,7 @@ export function PlatformAuditLog() {
               {a}
             </option>
           ))}
-        </select>
+        </Select>
         <input
           aria-label={t.platform.targetId}
           placeholder={t.platform.targetId}

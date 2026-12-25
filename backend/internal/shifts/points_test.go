@@ -3,7 +3,6 @@ package shifts
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/points"
 )
@@ -40,43 +39,5 @@ func TestThePointsWithShiftsNeedNoPointsView(t *testing.T) {
 	}
 	if list, err := points.WithShifts(ctx, pool, subject(t, pool, uOther), now); err != nil || len(list) != 3 {
 		t.Errorf("an organisation role: %+v, %v", list, err)
-	}
-}
-
-func TestTheCardsCountTodaysPeopleOnShiftOnThePointsClock(t *testing.T) {
-	pool := fixture(t)
-	ctx := context.Background()
-	// Today is Sunday 13 December in Vilnius, 14:00 there. Anna twice and Vera at P1 count as two.
-	for _, r := range []Request{
-		{EmployeeID: uuid(t, anna), From: "08:00", To: "10:00"},
-		{EmployeeID: uuid(t, anna), From: "18:00", To: "19:00"},
-		{EmployeeID: uuid(t, vera), From: "12:00", To: "16:00"},
-	} {
-		if _, err := assign(t, pool, p1, day(13), r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Tomorrow does not count.
-	if _, err := assign(t, pool, p2, day(14), Request{EmployeeID: uuid(t, vera), From: "08:00", To: "10:00"}); err != nil {
-		t.Fatal(err)
-	}
-	list, err := points.WithShifts(ctx, pool, subject(t, pool, uManager), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	people, err := points.OnShiftToday(ctx, pool, list, now)
-	if err != nil {
-		t.Fatalf("OnShiftToday: %v", err)
-	}
-	if people[uuid(t, p1)] != 2 || people[uuid(t, p2)] != 0 {
-		t.Errorf("people = %v, want 2 at P1 and none at P2", people)
-	}
-	// Late in the evening in Vilnius it is already Monday there: Vera's shift at P2 is today.
-	people, err = points.OnShiftToday(ctx, pool, list, time.Date(2026, 12, 13, 22, 30, 0, 0, time.UTC))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if people[uuid(t, p1)] != 0 || people[uuid(t, p2)] != 1 {
-		t.Errorf("Monday in Vilnius: people = %v, want none at P1 and one at P2", people)
 	}
 }

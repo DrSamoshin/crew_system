@@ -3,8 +3,8 @@ title: Access
 type: topic-index
 tags: [crew_system, operations, access]
 sources: []
-related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md, ../overview/scope.md, audit.md]
-updated: 2026-12-13
+related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md, ../overview/scope.md, audit.md, claude.md]
+updated: 2026-12-25
 stable: false
 ---
 
@@ -20,6 +20,7 @@ an organisation and at a point.
   where a role is bound, device roles, and how a check runs in code
 - [visibility.md](visibility.md) — which feature each money figure belongs to, and why price and
   cost are apart
+- [claude.md](claude.md) — Claude reads the system for a user, under their rights; not built yet
 
 ## Tables
 
@@ -28,4 +29,6 @@ an organisation and at a point.
 - [roles, role_rights, assignments, invitations](memberships.md) — roles that are also positions,
   employees' roles with pay, points and schedules, invitations, registering an organisation
 - [audit_records](audit.md) — every change, append-only, read only by the platform Administrator
+- [connections, connection_organisations, authorisation_codes](claude.md#tables) — an outside application
+  a user let in
 - [sessions, devices, connection_codes](sessions.md) — what a browser and a tablet hold

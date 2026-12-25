@@ -123,6 +123,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Late / Left early / Did not come | Опоздал / Ушёл раньше / Не вышел |
 | Linked / Invitation sent / No account | Аккаунт привязан / Приглашение отправлено / Нет аккаунта |
 | None / View / Edit (rights) | Нет / Просмотр / Изменение |
+| Connect / Disconnect (Claude) | Подключить / Отключить |
 | Sign in / Sign out | Войти / Выйти |
 | Invite / Invitation | Пригласить / Приглашение |
 | Give a role | Назначить роль |

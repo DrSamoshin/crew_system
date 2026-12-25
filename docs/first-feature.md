@@ -3,7 +3,7 @@ title: First Feature
 type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
-related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md]
+related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md, operations/access/claude.md, web/claude.md]
 updated: 2026-12-25
 stable: false
 ---
@@ -42,6 +42,9 @@ Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `sh
   of goods
 - **Profit.** It needs revenue and the cost of goods. The month report shows what a month cost and not
   what it earned; acquiring, a share of takings, waits with it
+- **Claude.** Described on 2026-12-25, to be built after costs, equipment and the month report: a user
+  asks Claude about their organisation — see [claude](operations/access/claude.md) and its
+  [screens](web/claude.md). No tasks and no questions until it moves into the scope
 - **Devices.** A tablet at a counter has nothing to do until selling exists
 
 ## Without a month close

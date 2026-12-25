@@ -3,19 +3,25 @@ title: Settings and menus — mock-ups
 type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
-related: [../_index.md, ../../../_index.md, ../../../organisation.md]
-updated: 2026-12-20
+related: [../_index.md, ../../../_index.md, ../../../claude.md, ../../../organisation.md]
+updated: 2026-12-25
 stable: false
 ---
 
 # Settings and menus — mock-ups
 
-Settings, the vacation norm, the phone menu, the user menu and language. Exports of the Sketch file; how to read them is in [design](../../../design.md).
+Settings, the vacation norm, the phone menu, the user menu and language, connecting Claude. Exports of the Sketch file; how to read them is in [design](../../../design.md).
 
 ## Contents
 
 | Mock-up | Behaviour described in |
 |---|---|
+| [claude consent desktop](claude-consent-desktop.png) | [claude](../../../claude.md) |
+| [claude consent phone](claude-consent-phone.png) | [claude](../../../claude.md) |
+| [claude my connections desktop](claude-my-connections-desktop.png) | [claude](../../../claude.md) |
+| [claude my connections phone](claude-my-connections-phone.png) | [claude](../../../claude.md) |
+| [claude on an employee card desktop](claude-on-an-employee-card-desktop.png) | [claude](../../../claude.md) |
+| [claude on an employee card phone](claude-on-an-employee-card-phone.png) | [claude](../../../claude.md) |
 | [menu organisation phone](menu-organisation-phone.png) | [_index](../../../_index.md#the-frame) |
 | [menu user menu with language desktop](menu-user-menu-with-language-desktop.png) | [_index](../../../_index.md#the-frame) |
 | [settings change vacation norm desktop](settings-change-vacation-norm-desktop.png) | [organisation](../../../organisation.md#settings) |

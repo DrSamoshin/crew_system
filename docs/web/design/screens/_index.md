@@ -22,6 +22,6 @@ PNG exports of every screen, phone and desktop, one folder per section of the Sk
 - [calendar](calendar/_index.md) — An employee's calendar, absences and events
 - [economics](economics/_index.md) — Payroll, an employee's calculation for a manager, the month report, costs, equipment
 - [mine](mine/_index.md) — My calendar and my pay
-- [settings](settings/_index.md) — Settings, the vacation norm, the phone menu, the user menu and language
+- [settings](settings/_index.md) — Settings, the vacation norm, the phone menu, the user menu and language, connecting Claude
 - [platform](platform/_index.md) — Organisations, registration invitations, requests, administrators, audit log, the phone menu
 - [states](states/_index.md) — Empty, loading and error states — the patterns for every screen

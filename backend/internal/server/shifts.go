@@ -25,9 +25,8 @@ func (s *Server) WithShifts() *Server {
 }
 
 // WithScheduleDetails turns on the schedule_details feature in the shifts endpoints: changing a
-// future shift's times, the week carrying the events, the absences' kinds and the hourly rates, and
-// the schedule's points carrying today's people on shift and a future opening date.
-// Without it changing times answers 404, and the week and the points are as before. It needs the
+// future shift's times, and the week carrying the events, the absences' kinds and the hourly rates.
+// Without it changing times answers 404, and the week is as before. It needs the
 // shifts endpoints (WithShifts). See docs/operations/staff/shifts.md#shift_assignments and
 // docs/web/schedule.md.
 func (s *Server) WithScheduleDetails() *Server {
@@ -171,26 +170,9 @@ func (s *Server) ListSchedulePoints(w http.ResponseWriter, r *http.Request, orgI
 		fail(w, r, err)
 		return
 	}
-	// With the schedule's details (the schedule_details feature) each card also shows how many
-	// people are on shift today, and a point not yet open its opening date.
-	var people map[pgtype.UUID]int
-	if s.scheduleDetails {
-		if people, err = points.OnShiftToday(r.Context(), s.orgs.Pool, list, s.orgs.Now()); err != nil {
-			fail(w, r, err)
-			return
-		}
-	}
 	out := make([]api.SchedulePoint, 0, len(list))
 	for _, p := range list {
-		x := api.SchedulePoint{Id: p.ID.Bytes, Name: p.Name, Timezone: p.Timezone, Hours: hoursToAPI(p.Hours)}
-		if s.scheduleDetails {
-			n := people[p.ID]
-			x.OnShiftToday = &n
-			if p.Status == points.StatusOpens {
-				x.OpensOn = &openapi_types.Date{Time: p.OpensOn}
-			}
-		}
-		out = append(out, x)
+		out = append(out, api.SchedulePoint{Id: p.ID.Bytes, Name: p.Name, Timezone: p.Timezone})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

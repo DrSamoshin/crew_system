@@ -1641,8 +1641,8 @@ paths:
       description: >-
         Every point where the user holds shifts — through a role at the point,
         an organisation role or a platform role — with no points.view needed:
-        each with its name, timezone and the hours in force on its own today,
-        nothing else of it. Closed points are included. By name.
+        each with its id, name and timezone, nothing else of it. Closed points
+        are included. By name.
       security:
         - bearer: []
       parameters:
@@ -4827,7 +4827,7 @@ components:
     SchedulePoint:
       type: object
       description: A point whose schedule the user may see, and nothing else of it
-      required: [id, name, timezone, hours]
+      required: [id, name, timezone]
       properties:
         id:
           type: string
@@ -4836,21 +4836,6 @@ components:
           type: string
         timezone:
           type: string
-        hours:
-          $ref: "#/components/schemas/WeekHours"
-        on_shift_today:
-          type: integer
-          minimum: 0
-          description: >-
-            How many employees have an assignment at the point on its today, on
-            its clock. Absent while the schedule's details are not released
-        opens_on:
-          type: string
-          format: date
-          description: >-
-            The opening date of a point not yet open, which its card shows
-            instead of the people on shift; absent once it is open and while the
-            schedule's details are not released
     WeekAbsence:
       type: object
       description: >-

@@ -131,6 +131,7 @@ var refusals = []refusal{
 	{costs.ErrNotRecurring, http.StatusConflict, api.ErrorCodeCostNotRecurring},
 	{costs.ErrChangeDate, http.StatusConflict, api.ErrorCodeCostChangeDate},
 	{costs.ErrEndDate, http.StatusConflict, api.ErrorCodeCostEndDate},
+	{costs.ErrBeforeBought, http.StatusConflict, api.ErrorCodeCostBeforeBought},
 
 	{equipment.ErrName, http.StatusBadRequest, api.ErrorCodeEquipmentName},
 	{equipment.ErrPrice, http.StatusBadRequest, api.ErrorCodeEquipmentPrice},

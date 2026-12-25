@@ -162,6 +162,8 @@ const sentences: Sentences = {
   cost_end_date: "A cost cannot end before its first day.",
   cost_must_end_by: (p, say) =>
     `The point is closed: a recurring cost of it must end by its last day, ${say.date(p.last_day)}.`,
+  cost_before_bought: (p, say) =>
+    `A cost of an item starts on or after the day it was bought, ${say.date(p.date)}.`,
   equipment_name: "An item needs a name of 1 to 100 characters.",
   equipment_price: "A price has up to 10 digits and 2 decimals.",
   equipment_useful_life:

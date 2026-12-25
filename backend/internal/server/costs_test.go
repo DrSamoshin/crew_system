@@ -234,3 +234,38 @@ func TestCostsOverHTTP(t *testing.T) {
 		t.Errorf("a point that is neither an id nor shared: %d, want 400 %s", rec.Code, api.ErrorCodeInvalidRequest)
 	}
 }
+
+func TestACostNamingAnItemWhileEquipmentIsOff(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts(), web)
+	var category string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO cost_categories (id, org_id, name, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Service', now(), now()) RETURNING id::text`, costsOrgID).Scan(&category); err != nil {
+		t.Fatal(err)
+	}
+	post := func(body string) int {
+		r := httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/costs", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	item := `"equipment_id":"00000000-0000-0000-0000-000000000009",`
+	if code := post(`{"name":"Service",` + item + `"category_id":"` + category +
+		`","kind":"one_off","amount":"1","starts_on":"2026-11-01"}`); code != http.StatusNotFound {
+		t.Errorf("an item while equipment is off: %d, want 404", code)
+	}
+	if code := post(`{"name":"Service",` + item + `"point_id":"00000000-0000-0000-0000-000000000008","category_id":"` +
+		category + `","kind":"one_off","amount":"1","starts_on":"2026-11-01"}`); code != http.StatusBadRequest {
+		t.Errorf("both a point and an item: %d, want 400", code)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM costs`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("a cost was written: %d %v", n, err)
+	}
+	// Without an item nothing changes.
+	if code := post(`{"name":"Fine","category_id":"` + category +
+		`","kind":"one_off","amount":"1","starts_on":"2026-11-01"}`); code != http.StatusCreated {
+		t.Errorf("a shared cost: %d, want 201", code)
+	}
+}

@@ -351,7 +351,7 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 		}
 		bought := pgtype.Date{Time: d.BoughtOn, Valid: true}
 		id, err := q.InsertEquipment(ctx, db.InsertEquipmentParams{OrgID: s.OrgID, Name: d.Name, BoughtOn: bought,
-			Price: n, UsefulLifeMonths: int16(d.UsefulLifeMonths), Now: ts(now)})
+			Price: n, UsefulLifeMonths: int16(d.UsefulLifeMonths), Now: ts(now)}) //nolint:gosec // checked to fit above
 		if err != nil {
 			return fmt.Errorf("equipment: add: %w", err)
 		}

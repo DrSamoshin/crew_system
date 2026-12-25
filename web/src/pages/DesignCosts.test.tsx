@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
@@ -871,5 +877,248 @@ test("the dialog's texts are in Russian with the glossary's terms", async () => 
   within(dialog).getByRole("radio", { name: "Постоянный" });
   for (const p of ["Месяц", "Квартал", "Полгода", "Год"]) {
     within(dialog).getByRole("radio", { name: p });
+  }
+});
+
+const closingPoints = [
+  { id: "pA", name: "Gedimino 12", hours: [] },
+  { id: "pB", name: "Pilies 4", hours: [], closes_on: "2026-12-01" },
+];
+
+test("Add cost: a recurring cost of a closed point needs an end by its last day", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/points": closingPoints,
+    },
+    editor,
+  );
+  const post = answer("POST", {
+    "/v1/orgs/{org_id}/costs": { status: 201, body: november.costs[2]?.cost },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Cleaning" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Category"), {
+    target: { value: "k1" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Amount"), {
+    target: { value: "100" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2026-11-01" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("For"), {
+    target: { value: "pB" },
+  });
+  const submit = within(dialog).getByRole("button", { name: "Add cost" });
+  const ends = within(dialog).getByLabelText("Ends") as HTMLInputElement;
+  const text =
+    "Pilies 4 is closed: the cost ends by its last day, 30 Nov 2026.";
+  within(dialog).getByText(text);
+  expect(ends.required).toBe(true);
+  expect(ends.max).toBe("2026-11-30");
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(ends, { target: { value: "2026-12-15" } });
+  expect(ends.getAttribute("aria-invalid")).toBe("true");
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(ends, { target: { value: "2026-11-30" } });
+  expect((submit as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Cleaning",
+        category_id: "k1",
+        point_id: "pB",
+        kind: "recurring",
+        amount: "100.00",
+        starts_on: "2026-11-01",
+        period_months: 1,
+        ends_on: "2026-11-30",
+      },
+    }),
+  );
+});
+
+test("Add cost: a one-off cost or an open point needs no end", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/points": closingPoints,
+    },
+    editor,
+  );
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  fireEvent.change(within(dialog).getByLabelText("For"), {
+    target: { value: "pA" },
+  });
+  expect(
+    (within(dialog).getByLabelText("Ends") as HTMLInputElement).required,
+  ).toBe(false);
+  expect(within(dialog).queryByText(/is closed/)).toBeNull();
+  fireEvent.change(within(dialog).getByLabelText("For"), {
+    target: { value: "pB" },
+  });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "One-off" }));
+  expect(within(dialog).queryByText(/is closed/)).toBeNull();
+});
+
+test("Change from a date and End on a date of a closed point's cost name its last day", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/points": closingPoints,
+    },
+    editor,
+  );
+  answer("POST", {});
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const table = await screen.findByRole("table");
+  const open = () => {
+    fireEvent.click(
+      within(table)
+        .getByText("Property insurance")
+        .closest("tr") as HTMLElement,
+    );
+    return screen.getByRole("dialog", { name: "Property insurance" });
+  };
+  const text =
+    "Pilies 4 is closed: the cost ends by its last day, 30 Nov 2026.";
+  fireEvent.click(
+    within(open()).getByRole("button", { name: "Change from a date" }),
+  );
+  const change = screen.getByRole("dialog", {
+    name: "Change Property insurance from a date",
+  });
+  within(change).getByText(text);
+  const from = within(change).getByLabelText("From") as HTMLInputElement;
+  expect(from.max).toBe("2026-11-30");
+  fireEvent.change(within(change).getByLabelText("New amount"), {
+    target: { value: "1300" },
+  });
+  fireEvent.change(from, { target: { value: "2026-12-01" } });
+  expect(from.getAttribute("aria-invalid")).toBe("true");
+  within(change).getByText(text);
+  expect(
+    (
+      within(change).getByRole("button", {
+        name: "Change",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.change(from, { target: { value: "2026-11-01" } });
+  expect(
+    (
+      within(change).getByRole("button", {
+        name: "Change",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+  fireEvent.click(within(change).getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(
+    within(
+      screen.getByRole("dialog", { name: "Property insurance" }),
+    ).getByRole("button", { name: "Correct" }),
+  );
+  const correct = screen.getByRole("dialog", {
+    name: "Correct Property insurance",
+  });
+  const ends = within(correct).getByLabelText("Ends") as HTMLInputElement;
+  expect(ends.required).toBe(true);
+  expect(ends.max).toBe("2026-11-30");
+  within(correct).getByText(text);
+  expect(
+    (
+      within(correct).getByRole("button", {
+        name: "Correct",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.change(ends, { target: { value: "2026-11-30" } });
+  expect(
+    (
+      within(correct).getByRole("button", {
+        name: "Correct",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+  fireEvent.click(within(correct).getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(
+    within(
+      screen.getByRole("dialog", { name: "Property insurance" }),
+    ).getByRole("button", { name: "End on a date" }),
+  );
+  const end = screen.getByRole("dialog", { name: "End Property insurance" });
+  const last = within(end).getByLabelText("Last day") as HTMLInputElement;
+  expect(last.max).toBe("2026-11-30");
+  fireEvent.change(last, { target: { value: "2026-12-15" } });
+  within(end).getByText(text);
+  expect(last.getAttribute("aria-invalid")).toBe("true");
+  expect(
+    (within(end).getByRole("button", { name: "End" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.change(last, { target: { value: "2026-11-30" } });
+  expect(
+    (within(end).getByRole("button", { name: "End" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+});
+
+test("the server's cost_must_end_by is shown with its day, in English and Russian", async () => {
+  for (const [language, name, button, label, sentence] of [
+    [
+      "en",
+      "End Rent",
+      "End on a date",
+      "Last day",
+      "The point is closed: a recurring cost of it must end by its last day, 30 Nov 2026.",
+    ],
+    [
+      "ru",
+      "Завершить Rent",
+      "Завершить с даты",
+      "Последний день",
+      /последнего дня, 30 /,
+    ],
+  ] as const) {
+    window.localStorage.setItem("crew.language", language);
+    stub({ "/v1/orgs/{org_id}/costs": november }, editor);
+    answer("POST", {
+      "/v1/orgs/{org_id}/costs/{cost_id}/end": {
+        status: 409,
+        body: { code: "cost_must_end_by", params: { last_day: "2026-11-30" } },
+      },
+    });
+    renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+    const table = await screen.findByRole("table");
+    fireEvent.click(
+      within(table).getAllByText("Rent")[0]?.closest("tr") as HTMLElement,
+    );
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const end = screen.getByRole("dialog", { name });
+    fireEvent.change(within(end).getByLabelText(label), {
+      target: { value: "2026-12-15" },
+    });
+    fireEvent.submit(
+      within(end).getByLabelText(label).closest("form") as HTMLElement,
+    );
+    await within(end).findByText(sentence);
+    cleanup();
+    vi.restoreAllMocks();
   }
 });

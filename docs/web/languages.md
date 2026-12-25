@@ -95,6 +95,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Organisation | Организация |
 | Point | Точка |
 | All points | Все точки |
+| All roles | Все роли |
 | Employee | Сотрудник |
 | Role | Роль |
 | Shift | Смена |

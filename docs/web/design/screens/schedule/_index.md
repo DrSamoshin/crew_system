@@ -18,6 +18,8 @@ All points and one point, the week, assigning a shift, a shift's record and chan
 |---|---|
 | [schedule a future shift change or remove phone](schedule-a-future-shift-change-or-remove-phone.png) | [schedule](../../../schedule.md) |
 | [schedule all points day phone](schedule-all-points-day-phone.png) | [schedule](../../../schedule.md) |
+| [schedule all points one role desktop](schedule-all-points-one-role-desktop.png) | [schedule](../../../schedule.md) |
+| [schedule all points one role phone](schedule-all-points-one-role-phone.png) | [schedule](../../../schedule.md) |
 | [schedule all points week desktop](schedule-all-points-week-desktop.png) | [schedule](../../../schedule.md) |
 | [schedule assign a shift all points desktop](schedule-assign-a-shift-all-points-desktop.png) | [schedule](../../../schedule.md) |
 | [schedule assign a shift desktop](schedule-assign-a-shift-desktop.png) | [schedule](../../../schedule.md) |

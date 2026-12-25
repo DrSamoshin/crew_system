@@ -68,6 +68,21 @@ one point. Decided 2026-12-25
 - **A shift is changed and recorded** only with `shifts.edit` at its point
 - **On a phone** the chosen day holds the same list, each shift with its point
 
+## One role
+
+A choice of role stands beside the choice of point, "All roles" first — in the schedule of all points
+and of one, on a phone too. Decided 2026-12-25
+
+- **It offers the roles the employees of the week shown hold there**, one at a time
+- **Only the employees who hold the chosen role stay**, with all their shifts: a shift under another
+  role is shown paler, not hidden, so nobody looks free on a day they work. Absences and events stay
+  as they are
+- **Assigning fills in the chosen role** when the employee holds it at the point on that day; otherwise
+  the role is filled in as usual
+- **The choice stays** when the week or the point is changed, and is in the address (`?role=`), so a
+  link opens the same view. When nobody holds the role in the new week or at the new point, the
+  schedule says so and offers "All roles"
+
 ## Actions
 
 - **Assign**: tapping a cell fills in the time from the point's hours for that day and the role: the
@@ -115,6 +130,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [schedule a future shift change or remove phone](design/screens/schedule/schedule-a-future-shift-change-or-remove-phone.png)
 - [schedule all points day phone](design/screens/schedule/schedule-all-points-day-phone.png)
+- [schedule all points one role desktop](design/screens/schedule/schedule-all-points-one-role-desktop.png)
+- [schedule all points one role phone](design/screens/schedule/schedule-all-points-one-role-phone.png)
 - [schedule all points week desktop](design/screens/schedule/schedule-all-points-week-desktop.png)
 - [schedule assign a shift all points desktop](design/screens/schedule/schedule-assign-a-shift-all-points-desktop.png)
 - [schedule assign a shift desktop](design/screens/schedule/schedule-assign-a-shift-desktop.png)

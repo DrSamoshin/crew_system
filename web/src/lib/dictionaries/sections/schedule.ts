@@ -123,7 +123,6 @@ export const scheduleEn = {
   // Assigning from a week with no shifts
   chooseEmployee: "Choose an employee",
   // Assigning from the schedule of all points (schedule_all_points)
-  choosePoint2: "Choose a point",
   pointsHint:
     "Points their roles reach — the one they last worked at is filled in",
   // Rates, events and absence kinds in the week (schedule_details)
@@ -264,7 +263,6 @@ export const scheduleRu: typeof scheduleEn = {
   startPastText:
     "Выберите начало, которое ещё впереди, или отметьте, что произошло",
   chooseEmployee: "Выберите сотрудника",
-  choosePoint2: "Выберите точку",
   pointsHint:
     "Точки, где действуют роли сотрудника, — заполнена точка его последней смены",
   rateShort: "{role} · {amount}/ч",

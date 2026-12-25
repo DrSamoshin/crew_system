@@ -2529,6 +2529,7 @@ export function DesignAllPoints({
       )}
       {open?.kind === "choose" && data !== undefined && (
         <AssignAll
+          key={`choose/${open.date}`}
           orgId={orgId}
           data={data}
           week={week}
@@ -3126,7 +3127,7 @@ function AssignAll({
               onChange={(e) => choosePoint(e.target.value)}
             >
               {offers.length > 1 && (
-                <option value="">{t.schedule.choosePoint2}</option>
+                <option value="">{t.schedule.choosePoint}</option>
               )}
               {offers.map((o) => (
                 <option key={o.point_id} value={o.point_id}>
@@ -3141,35 +3142,40 @@ function AssignAll({
         )}
         {employee !== undefined && point !== undefined && (
           <>
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor={`${formId}-role`}
-                className="text-body-strong text-text-primary"
-              >
-                {t.schedule.role}
-              </label>
-              <select
-                id={`${formId}-role`}
-                className={select}
-                required
-                value={roleId}
-                onChange={(e) => edited(() => setRoleId(e.target.value))}
-              >
-                {roles.length > 1 && (
+            {roles.length === 1 && roles[0] !== undefined ? (
+              <Input
+                label={t.schedule.role}
+                locked
+                value={roleLabel(roles[0], money, t)}
+                hint={t.schedule.onlyRole}
+              />
+            ) : (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor={`${formId}-role`}
+                  className="text-body-strong text-text-primary"
+                >
+                  {t.schedule.role}
+                </label>
+                <select
+                  id={`${formId}-role`}
+                  className={select}
+                  required
+                  value={roleId}
+                  onChange={(e) => edited(() => setRoleId(e.target.value))}
+                >
                   <option value="">{t.schedule.chooseRole}</option>
-                )}
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {roleLabel(r, money, t)}
-                  </option>
-                ))}
-              </select>
-              <span className="text-caption text-text-muted">
-                {roles.length === 1
-                  ? t.schedule.onlyRole
-                  : t.schedule.rolesHint}
-              </span>
-            </div>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {roleLabel(r, money, t)}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-caption text-text-muted">
+                  {t.schedule.rolesHint}
+                </span>
+              </div>
+            )}
             <div className="flex flex-col gap-1">
               <div className="grid grid-cols-2 gap-4">
                 <Input

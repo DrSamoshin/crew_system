@@ -181,16 +181,8 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 		d := monday.AddDate(0, 0, i)
 		week.Days[i].Date = d
 		index[d.Format(time.DateOnly)] = i
-		row, ok := points.InForce(hours, d)
-		if !ok {
-			continue
-		}
-		var h points.Hours
-		if err := json.Unmarshal(row.Hours, &h); err != nil {
-			return Week{}, fmt.Errorf("shifts: the point's hours: %w", err)
-		}
-		if day, ok := h[points.Weekdays[i]]; ok {
-			week.Days[i].Hours = &day
+		if week.Days[i].Hours, err = hoursOn(hours, monday, i); err != nil {
+			return Week{}, err
 		}
 	}
 
@@ -262,6 +254,23 @@ func GetWeek(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtyp
 		return Week{}, err
 	}
 	return week, nil
+}
+
+// hoursOn is a point's hours in force on the i-th day of the week from monday, as its rows of hours
+// give them; nil when they mark the day closed or none is in force.
+func hoursOn(hours []db.PointHoursOfRow, monday time.Time, i int) (*points.Day, error) {
+	row, ok := points.InForce(hours, monday.AddDate(0, 0, i))
+	if !ok {
+		return nil, nil
+	}
+	var h points.Hours
+	if err := json.Unmarshal(row.Hours, &h); err != nil {
+		return nil, fmt.Errorf("shifts: the point's hours: %w", err)
+	}
+	if day, ok := h[points.Weekdays[i]]; ok {
+		return &day, nil
+	}
+	return nil, nil
 }
 
 // heldRole is an employee's role.

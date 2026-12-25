@@ -36,6 +36,14 @@ func (s *Server) WithScheduleDetails() *Server {
 	return s
 }
 
+// WithScheduleAllPoints turns on the schedule_all_points feature in the shifts endpoints: the week
+// of every point where the user holds shifts, in one list of employees. Without it that read answers
+// 404. It needs the shifts endpoints (WithShifts). See docs/web/schedule.md#all-points.
+func (s *Server) WithScheduleAllPoints() *Server {
+	s.scheduleAllPoints = true
+	return s
+}
+
 // shiftsSubject returns the subject for the shifts endpoints: 404 while the feature is off.
 func (s *Server) shiftsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.shifts {
@@ -184,6 +192,72 @@ func (s *Server) ListSchedulePoints(w http.ResponseWriter, r *http.Request, orgI
 			}
 		}
 		out = append(out, x)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetOrgWeek reads the week of every point where the user holds shifts, in one list of employees:
+// 404 while the schedule_all_points feature is off.
+func (s *Server) GetOrgWeek(w http.ResponseWriter, r *http.Request, orgID api.OrgId, params api.GetOrgWeekParams) {
+	if !s.scheduleAllPoints {
+		notFound(w, r)
+		return
+	}
+	subject := s.shiftsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	week, err := shifts.GetOrgWeek(r.Context(), s.orgs.Pool, subject, params.Week.Time, params.Timezone, s.orgs.Now())
+	if err != nil {
+		shiftFailed(w, r, err)
+		return
+	}
+	out := api.OrgWeek{Points: make([]api.OrgWeekPoint, 0, len(week.Points)),
+		Employees:   make([]api.OrgWeekEmployee, 0, len(week.Employees)),
+		Assignments: make([]api.OrgWeekAssignment, 0, len(week.Assignments)),
+		Absences:    make([]api.WeekAbsence, 0, len(week.Absences))}
+	for _, p := range week.Points {
+		x := api.OrgWeekPoint{Id: p.ID.Bytes, Name: p.Name, Timezone: p.Timezone, Days: make([]api.OrgWeekPointDay, 0, 7)}
+		for _, d := range p.Days {
+			day := api.OrgWeekPointDay{Date: openapi_types.Date{Time: d.Date}}
+			if d.Hours != nil {
+				day.Hours = &api.DayHours{Open: d.Hours.Open, Close: d.Hours.Close}
+			}
+			x.Days = append(x.Days, day)
+		}
+		out.Points = append(out.Points, x)
+	}
+	for _, e := range week.Employees {
+		out.Employees = append(out.Employees, api.OrgWeekEmployee{Id: e.ID.Bytes, Name: e.Name})
+	}
+	for _, a := range week.Assignments {
+		out.Assignments = append(out.Assignments, api.OrgWeekAssignment{Id: a.ID.Bytes, PointId: a.PointID.Bytes,
+			Date: openapi_types.Date{Time: a.Date}, EmployeeId: a.EmployeeID.Bytes, RoleId: a.RoleID.Bytes,
+			RoleName: a.RoleName, PlannedFrom: a.PlannedFrom, PlannedTo: a.PlannedTo, ActualFrom: a.ActualFrom,
+			ActualTo: a.ActualTo, Status: api.OrgWeekAssignmentStatus(a.Status), Late: a.Late, LeftEarly: a.LeftEarly,
+			Minutes: int(a.Worked() / time.Minute)})
+	}
+	// Absences are shown only while the absences feature is on.
+	for _, a := range week.Absences {
+		if !s.absences {
+			break
+		}
+		x := api.WeekAbsence{EmployeeId: a.EmployeeID.Bytes,
+			StartsOn: openapi_types.Date{Time: a.StartsOn}, EndsOn: openapi_types.Date{Time: a.EndsOn}}
+		if a.Kind != "" {
+			kind := api.WeekAbsenceKind(a.Kind)
+			x.Kind = &kind
+		}
+		out.Absences = append(out.Absences, x)
+	}
+	// Events come only while the calendar feature, whose events they are, is on.
+	if s.calendar {
+		events := make([]api.WeekEvent, 0, len(week.Events))
+		for _, e := range week.Events {
+			events = append(events, api.WeekEvent{EmployeeId: e.EmployeeID.Bytes, Name: e.Name, StartsAt: e.StartsAt,
+				EndsAt: e.EndsAt})
+		}
+		out.Events = &events
 	}
 	writeJSON(w, http.StatusOK, out)
 }

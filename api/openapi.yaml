@@ -1566,6 +1566,70 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/schedule:
+    get:
+      operationId: getOrgWeek
+      summary: The week of every point whose schedule the user may see, in one list of employees
+      description: >-
+        The schedule of all points (the schedule_all_points feature). The
+        points are those listSchedulePoints offers — every point where the
+        user holds shifts — each with its name, timezone and, for each day of
+        the week, its hours in force (absent when they mark it closed). The
+        rows are everybody holding, on any day of the week, a valid role at any
+        of these points or an organisation role, once each, by name, whatever
+        the role's pay. The assignments are those of these points only, each
+        with its point, its date (the business day on its point's clock), time,
+        role, status, marks and minutes worked; no cost of shifts and no day's
+        total. The absences of the rows that meet the week, with their kind
+        only for a reader with org.absences.view; and the events of the rows
+        that meet the week on the clock of the timezone given, the reader's.
+        Answers 404 with no point where the user holds shifts.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: week
+          in: query
+          required: true
+          description: The Monday the week starts on
+          schema:
+            type: string
+            format: date
+        - name: timezone
+          in: query
+          required: true
+          description: >-
+            The reader's IANA timezone, e.g. Europe/Vilnius, on whose clock the
+            week's events are chosen
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The week
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgWeek"
+        "400":
+          description: >-
+            The week does not start on a Monday, or the timezone is not an IANA
+            one. Codes: `week_monday`, `timezone`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no point where the user holds
+            shifts, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/schedule/points:
     get:
       operationId: listSchedulePoints
@@ -4563,6 +4627,136 @@ components:
             schedule's details are not released
           items:
             $ref: "#/components/schemas/WeekEvent"
+    OrgWeek:
+      type: object
+      description: The week of every point whose schedule the user may see (schedule_all_points)
+      required: [points, employees, assignments, absences]
+      properties:
+        points:
+          type: array
+          description: The points where the user holds shifts, by name
+          items:
+            $ref: "#/components/schemas/OrgWeekPoint"
+        employees:
+          type: array
+          description: >-
+            The rows of the grid, once each, by name: everybody holding a valid
+            role at any of the points or an organisation role on a day of the week
+          items:
+            $ref: "#/components/schemas/OrgWeekEmployee"
+        assignments:
+          type: array
+          description: The assignments of the points, by date, planned start and point
+          items:
+            $ref: "#/components/schemas/OrgWeekAssignment"
+        absences:
+          type: array
+          description: >-
+            The absences of the grid's employees that meet the week; each fills
+            the employee's cells on its days
+          items:
+            $ref: "#/components/schemas/WeekAbsence"
+        events:
+          type: array
+          description: >-
+            The events of the grid's employees that meet the week on the clock of
+            the timezone given, one per employee taking part, by start. Absent
+            while the calendar is not released
+          items:
+            $ref: "#/components/schemas/WeekEvent"
+    OrgWeekPoint:
+      type: object
+      required: [id, name, timezone, days]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timezone:
+          type: string
+          description: The point's, on whose clock its shifts are
+        days:
+          type: array
+          description: Monday to Sunday
+          items:
+            $ref: "#/components/schemas/OrgWeekPointDay"
+    OrgWeekPointDay:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+        hours:
+          $ref: "#/components/schemas/DayHours"
+    OrgWeekEmployee:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    OrgWeekAssignment:
+      type: object
+      required:
+        [
+          id,
+          point_id,
+          date,
+          employee_id,
+          role_id,
+          role_name,
+          planned_from,
+          planned_to,
+          status,
+          late,
+          left_early,
+          minutes,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+          description: The business day on the point's clock
+        employee_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+        planned_from:
+          type: string
+          format: date-time
+        planned_to:
+          type: string
+          format: date-time
+        actual_from:
+          type: string
+          format: date-time
+        actual_to:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [scheduled, missed]
+        late:
+          type: boolean
+        left_early:
+          type: boolean
+        minutes:
+          type: integer
+          description: Time worked, from the actual or planned times; zero when missed
     SchedulePoint:
       type: object
       description: A point whose schedule the user may see, and nothing else of it

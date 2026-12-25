@@ -158,7 +158,15 @@ func TestEndOnADate(t *testing.T) {
 	if _, err := EndCost(ctx, pool, s, c.ID, d("2026-12-01"), now); !errors.Is(err, ErrMustEndBy) {
 		t.Errorf("ending on the closing date: error %v, want %v", err, ErrMustEndBy)
 	}
-	if _, err := ChangeCost(ctx, pool, s, c.ID, d("2026-12-05"), "1", now); !errors.Is(err, ErrPointClosed) {
+	// A change dated after the closing date of a cost entered before the closing, with no end.
+	var open pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO costs (id, org_id, point_id, category_id, name, kind, period_months,
+		amount, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'Lease D', 'recurring', 1, 100, '2026-01-01', now(), now())
+		RETURNING id`, orgID, uuid(t, closedP), rent).Scan(&open); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ChangeCost(ctx, pool, s, open, d("2026-12-05"), "1", now); !errors.Is(err, ErrPointClosed) {
 		t.Errorf("changing after the closing date: error %v, want %v", err, ErrPointClosed)
 	}
 	if _, err := EndCost(ctx, pool, s, c.ID, d("2026-11-30"), now); err != nil {

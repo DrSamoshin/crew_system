@@ -209,7 +209,11 @@ func GetOrgWeek(ctx context.Context, conn db.DBTX, s *access.Subject, monday tim
 		e := &week.Employees[i]
 		e.Points = []OrgWeekRoles{}
 		for _, p := range week.Points {
-			if roles := held[p.ID].roles[e.ID]; len(roles) > 0 {
+			pr := held[p.ID]
+			if roles := pr.roles[e.ID]; len(roles) > 0 {
+				for j := range roles {
+					roles[j].Dates = validDays(pr.periods[heldRole{e.ID, roles[j].ID}], monday)
+				}
 				e.Points = append(e.Points, OrgWeekRoles{PointID: p.ID, Roles: roles})
 			}
 		}

@@ -42,6 +42,14 @@ func (s *Server) WithScheduleAllPoints() *Server {
 	return s
 }
 
+// WithScheduleOneRole turns on the schedule_one_role feature in the shifts endpoints: each role of a
+// week's row carries the days of the week it is held at the point. Without it the weeks are as
+// before. It needs the shifts endpoints (WithShifts). See docs/web/schedule.md#one-role.
+func (s *Server) WithScheduleOneRole() *Server {
+	s.scheduleOneRole = true
+	return s
+}
+
 // shiftsSubject returns the subject for the shifts endpoints: 404 while the feature is off.
 func (s *Server) shiftsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.shifts {
@@ -214,7 +222,7 @@ func (s *Server) GetOrgWeek(w http.ResponseWriter, r *http.Request, orgID api.Or
 		for _, p := range e.Points {
 			roles := make([]api.WeekRole, 0, len(p.Roles))
 			for _, role := range p.Roles {
-				roles = append(roles, weekRoleToAPI(role))
+				roles = append(roles, weekRoleToAPI(role, s.scheduleOneRole))
 			}
 			x.Points = append(x.Points, api.OrgWeekEmployeePoint{PointId: p.PointID.Bytes, Roles: roles})
 		}
@@ -321,7 +329,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 	for _, e := range week.Employees {
 		x := api.WeekEmployee{Id: e.ID.Bytes, Name: e.Name, Roles: make([]api.WeekRole, 0, len(e.Roles))}
 		for _, role := range e.Roles {
-			x.Roles = append(x.Roles, weekRoleToAPI(role))
+			x.Roles = append(x.Roles, weekRoleToAPI(role, s.scheduleOneRole))
 		}
 		if e.Suggested != nil {
 			suggested := make([]api.WeekSuggestedRole, 0, len(e.Suggested))
@@ -345,9 +353,16 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 }
 
 // weekRoleToAPI answers a role of a week's row, with its hourly rate and pay when the week carries
-// them.
-func weekRoleToAPI(role shifts.WeekRole) api.WeekRole {
+// them, and with the schedule's choice of one role (`dates`) the days it is held.
+func weekRoleToAPI(role shifts.WeekRole, dates bool) api.WeekRole {
 	wr := api.WeekRole{Id: role.ID.Bytes, Name: role.Name}
+	if dates {
+		days := make([]openapi_types.Date, 0, len(role.Dates))
+		for _, d := range role.Dates {
+			days = append(days, openapi_types.Date{Time: d})
+		}
+		wr.Dates = &days
+	}
 	if role.HourlyRate != nil {
 		v := role.HourlyRate.StringFixed(2)
 		wr.HourlyRate = &v

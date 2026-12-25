@@ -151,3 +151,69 @@ func TestMarksAreShownAndOrgPayrollViewShowsPay(t *testing.T) {
 		t.Errorf("Anna's rate = %v, want 12.50", r)
 	}
 }
+
+func TestEachRoleCarriesTheDaysItIsHeldAtThePoint(t *testing.T) {
+	pool := fixture(t)
+	grantLead(t, pool, "point.shifts.view")
+	// Dan's Baker starts on Wednesday of the week.
+	if _, err := pool.Exec(context.Background(), `UPDATE employee_roles SET starts_on = '2026-12-16'
+		WHERE employee_id = $1 AND role_id = $2`, dan, baker); err != nil {
+		t.Fatal(err)
+	}
+	days := func(roles []WeekRole, role string) []string {
+		t.Helper()
+		for _, r := range roles {
+			if r.ID == uuid(t, role) {
+				out := []string{}
+				for _, d := range r.Dates {
+					out = append(out, d.Format(time.DateOnly))
+				}
+				return out
+			}
+		}
+		t.Fatalf("no role %s", role)
+		return nil
+	}
+	w, err := week(t, pool, uManager, day(14))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range w.Employees {
+		if e.ID != uuid(t, dan) {
+			continue
+		}
+		found = true
+		if got := days(e.Roles, baker); !slices.Equal(got, []string{"2026-12-16", "2026-12-17", "2026-12-18",
+			"2026-12-19", "2026-12-20"}) {
+			t.Errorf("Baker on %v, want from Wednesday", got)
+		}
+		if got := days(e.Roles, barista); len(got) != 7 {
+			t.Errorf("Barista on %v, want every day", got)
+		}
+	}
+	if !found {
+		t.Fatal("no row of Dan in the point's week")
+	}
+	// The week of all points says the same for each point.
+	all, err := GetOrgWeek(context.Background(), pool, subject(t, pool, uManager), day(14), "Europe/Vilnius", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found = false
+	for _, e := range all.Employees {
+		if e.ID != uuid(t, dan) {
+			continue
+		}
+		found = true
+		if len(e.Points) != 1 || e.Points[0].PointID != uuid(t, p1) {
+			t.Fatalf("Dan's points = %+v", e.Points)
+		}
+		if got := days(e.Points[0].Roles, baker); len(got) != 5 || got[0] != "2026-12-16" {
+			t.Errorf("Baker at P1 on %v, want from Wednesday", got)
+		}
+	}
+	if !found {
+		t.Fatal("no row of Dan in the week of all points")
+	}
+}

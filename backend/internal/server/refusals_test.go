@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
+	"github.com/DrSamoshin/crew_system/backend/internal/costs"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 	"github.com/DrSamoshin/crew_system/backend/internal/inway"
@@ -154,6 +155,12 @@ func TestARefusalNamesWhatIsInTheWay(t *testing.T) {
 	if body["code"] != "employee_absent" || len(absences) != 1 ||
 		absences[0].(map[string]any)["first"] != "2026-12-14" || absences[0].(map[string]any)["last"] != "2026-12-16" {
 		t.Errorf("%v, want employee_absent with the absence's days", body)
+	}
+
+	rec, body = answered(t, &costs.EndByError{LastDay: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)})
+	params, _ = body["params"].(map[string]any)
+	if rec.Code != http.StatusConflict || body["code"] != "cost_must_end_by" || params["last_day"] != "2026-11-30" {
+		t.Errorf("%d %v, want 409 cost_must_end_by with the point's last day", rec.Code, body)
 	}
 }
 

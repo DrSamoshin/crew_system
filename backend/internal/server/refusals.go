@@ -125,6 +125,7 @@ var refusals = []refusal{
 	{costs.ErrCategoryUnknown, http.StatusConflict, api.ErrorCodeCostCategoryUnknown},
 	{costs.ErrCategoryHidden, http.StatusConflict, api.ErrorCodeCostCategoryHidden},
 	{costs.ErrPointClosed, http.StatusConflict, api.ErrorCodePointClosedThatDay},
+	{costs.ErrMustEndBy, http.StatusConflict, api.ErrorCodeCostMustEndBy},
 	{costs.ErrNotRecurring, http.StatusConflict, api.ErrorCodeCostNotRecurring},
 	{costs.ErrChangeDate, http.StatusConflict, api.ErrorCodeCostChangeDate},
 	{costs.ErrEndDate, http.StatusConflict, api.ErrorCodeCostEndDate},

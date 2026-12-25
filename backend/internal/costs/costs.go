@@ -46,7 +46,28 @@ var (
 	ErrCategoryHidden = errors.New("costs: the category is hidden")
 	// ErrPointClosed is returned for a cost of a point dated on or after its closing date.
 	ErrPointClosed = errors.New("costs: the point is closed on that day")
+	// ErrMustEndBy is returned for a recurring cost of a closed point with no end or one after the
+	// point's last day; EndByError carries the day.
+	ErrMustEndBy = errors.New("costs: a recurring cost of a closed point ends by the point's last day")
 )
+
+// EndByError refuses a recurring cost of a closed point that runs past the point's last day, the
+// day before its closing date, and names that day. errors.Is sees ErrMustEndBy. See
+// docs/operations/economics/costs.md#closing-a-point.
+type EndByError struct {
+	LastDay time.Time
+}
+
+func (e *EndByError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrMustEndBy, e.LastDay.Format(time.DateOnly))
+}
+
+func (e *EndByError) Unwrap() error { return ErrMustEndBy }
+
+// Params are the error's parameters for the answer with a code: the point's last day.
+func (e *EndByError) Params() map[string]any {
+	return map[string]any{"last_day": e.LastDay.Format(time.DateOnly)}
+}
 
 // periods are how often a recurring cost repeats, in months, as the database keeps them.
 var periods = map[int]int16{1: 1, 3: 3, 6: 6, 12: 12}
@@ -292,8 +313,9 @@ func dateValue(t *time.Time) pgtype.Date {
 
 // CreateCost adds a one-off or recurring cost, of a point or shared, in a shown category of the
 // organisation. A point's cost may be dated before the point opens, and is refused on or after its
-// closing date. It needs costs.edit on the cost's point, or org.costs.edit for a shared cost, and is
-// recorded. See docs/operations/economics/costs.md.
+// closing date; a recurring cost of a closed point ends by its last day. It needs costs.edit on the
+// cost's point, or org.costs.edit for a shared cost, and is recorded. See
+// docs/operations/economics/costs.md.
 func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft, now time.Time) (Cost, error) {
 	g, err := canEdit(s, d.PointID)
 	if err != nil {
@@ -308,17 +330,8 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 	var created Cost
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
-		if d.PointID.Valid {
-			closesOn, err := q.PointForCost(ctx, db.PointForCostParams{OrgID: s.OrgID, ID: d.PointID})
-			if errors.Is(err, pgx.ErrNoRows) {
-				return access.ErrNotFound
-			}
-			if err != nil {
-				return fmt.Errorf("costs: find the point: %w", err)
-			}
-			if closesOn.Valid && !d.StartsOn.Before(day(closesOn.Time)) {
-				return ErrPointClosed
-			}
+		if err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn); err != nil {
+			return err
 		}
 		category, err := q.CategoryForCost(ctx, db.CategoryForCostParams{OrgID: s.OrgID, ID: d.CategoryID})
 		if errors.Is(err, pgx.ErrNoRows) {

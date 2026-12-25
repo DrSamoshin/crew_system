@@ -149,20 +149,125 @@ func TestEndOnADate(t *testing.T) {
 	if _, err := EndCost(ctx, pool, s, fine, d("2026-12-31"), now); !errors.Is(err, ErrNotRecurring) {
 		t.Errorf("a one-off cost: error %v, want %v", err, ErrNotRecurring)
 	}
-	// A closed point refuses a date on or after its closing date.
+	// A closed point refuses a date on or after its closing date; its cost ends by its last day.
 	c, err := CreateCost(ctx, pool, s, Draft{PointID: uuid(t, closedP), CategoryID: rent, Name: "Lease C",
-		Kind: Recurring, PeriodMonths: 1, Amount: "100", StartsOn: d("2026-01-01")}, now)
+		Kind: Recurring, PeriodMonths: 1, Amount: "100", StartsOn: d("2026-01-01"), EndsOn: dp("2026-11-30")}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EndCost(ctx, pool, s, c.ID, d("2026-12-01"), now); !errors.Is(err, ErrPointClosed) {
-		t.Errorf("ending on the closing date: error %v, want %v", err, ErrPointClosed)
+	if _, err := EndCost(ctx, pool, s, c.ID, d("2026-12-01"), now); !errors.Is(err, ErrMustEndBy) {
+		t.Errorf("ending on the closing date: error %v, want %v", err, ErrMustEndBy)
 	}
 	if _, err := ChangeCost(ctx, pool, s, c.ID, d("2026-12-05"), "1", now); !errors.Is(err, ErrPointClosed) {
 		t.Errorf("changing after the closing date: error %v, want %v", err, ErrPointClosed)
 	}
 	if _, err := EndCost(ctx, pool, s, c.ID, d("2026-11-30"), now); err != nil {
 		t.Errorf("ending on the last day: %v", err)
+	}
+}
+
+// lastDay answers the day an EndByError names, empty for any other error.
+func lastDay(err error) string {
+	var e *EndByError
+	if !errors.As(err, &e) {
+		return ""
+	}
+	return e.Params()["last_day"].(string)
+}
+
+func TestARecurringCostOfAClosedPointEndsByItsLastDay(t *testing.T) {
+	pool, rent, _ := costsFixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	c := uuid(t, closedP) // closes on 2026-12-01: its last day is 2026-11-30
+	draft := func(ends *time.Time) Draft {
+		return Draft{PointID: c, CategoryID: rent, Name: "Lease", Kind: Recurring, PeriodMonths: 1, Amount: "100",
+			StartsOn: d("2026-01-01"), EndsOn: ends}
+	}
+
+	// Adding: no end, or an end on or after the closing date, names the last day.
+	for _, x := range []struct {
+		what string
+		ends *time.Time
+	}{{"no end", nil}, {"on the closing date", dp("2026-12-01")}, {"after it", dp("2027-03-31")}} {
+		_, err := CreateCost(ctx, pool, s, draft(x.ends), now)
+		if !errors.Is(err, ErrMustEndBy) || lastDay(err) != "2026-11-30" {
+			t.Errorf("adding with %s: error %v, want %v naming 2026-11-30", x.what, err, ErrMustEndBy)
+		}
+	}
+	lease, err := CreateCost(ctx, pool, s, draft(dp("2026-11-30")), now)
+	if err != nil {
+		t.Fatalf("adding with an end on the last day: %v", err)
+	}
+	early, err := CreateCost(ctx, pool, s, draft(dp("2026-06-30")), now)
+	if err != nil {
+		t.Fatalf("adding with an end before the last day: %v", err)
+	}
+	// A one-off cost before the closing date, and a cost of a working point, are unchanged.
+	if _, err := CreateCost(ctx, pool, s, Draft{PointID: c, CategoryID: rent, Name: "Repair", Kind: OneOff,
+		Amount: "1", StartsOn: d("2026-11-30")}, now); err != nil {
+		t.Errorf("a one-off cost of a closed point: %v", err)
+	}
+	if _, err := CreateCost(ctx, pool, s, Draft{PointID: uuid(t, pointB), CategoryID: rent, Name: "Lease B",
+		Kind: Recurring, PeriodMonths: 1, Amount: "1", StartsOn: d("2026-01-01")}, now); err != nil {
+		t.Errorf("a recurring cost of a working point with no end: %v", err)
+	}
+
+	// Correcting to no end, or to an end after the last day, is refused; nothing is set by itself.
+	for _, ends := range []*time.Time{nil, dp("2026-12-01"), dp("2026-12-15")} {
+		if _, err := CorrectCost(ctx, pool, s, lease.ID, draft(ends), now); !errors.Is(err, ErrMustEndBy) ||
+			lastDay(err) != "2026-11-30" {
+			t.Errorf("correcting to end %v: error %v, want %v", ends, err, ErrMustEndBy)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM costs WHERE id = $1 AND ends_on = '2026-11-30'`, lease.ID); n != 1 {
+		t.Error("a refused correction changed the cost")
+	}
+	if _, err := CorrectCost(ctx, pool, s, lease.ID, draft(dp("2026-10-31")), now); err != nil {
+		t.Errorf("correcting to an end before the last day: %v", err)
+	}
+
+	// Changing from a date: the new row runs to the old row's end, which is by the last day here.
+	if _, err := ChangeCost(ctx, pool, s, early.ID, d("2026-04-01"), "120", now); err != nil {
+		t.Errorf("changing a cost that ends by the last day: %v", err)
+	}
+
+	// Ending after the last day names it; on the last day it ends.
+	if _, err := EndCost(ctx, pool, s, early.ID, d("2026-12-01"), now); !errors.Is(err, ErrMustEndBy) ||
+		lastDay(err) != "2026-11-30" {
+		t.Errorf("ending after the last day: error %v, want %v", err, ErrMustEndBy)
+	}
+
+	// A cost entered before the point closed, with no end, is refused a change whose new row would run
+	// past the last day, and is ended on it.
+	var forgotten pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO costs (id, org_id, point_id, category_id, name, kind, period_months,
+		amount, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'Cleaning', 'recurring', 1, 50, '2026-01-01', now(), now())
+		RETURNING id`, orgID, c, rent).Scan(&forgotten); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ChangeCost(ctx, pool, s, forgotten, d("2026-05-01"), "60", now); !errors.Is(err, ErrMustEndBy) ||
+		lastDay(err) != "2026-11-30" {
+		t.Errorf("changing a cost with no end: error %v, want %v", err, ErrMustEndBy)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM costs WHERE point_id = $1 AND name = 'Cleaning'`, c); n != 1 {
+		t.Error("a refused change added or closed a row")
+	}
+	if _, err := EndCost(ctx, pool, s, forgotten, d("2026-11-30"), now); err != nil {
+		t.Errorf("ending on the last day: %v", err)
+	}
+	// So is one entered with an end after the last day.
+	var late pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO costs (id, org_id, point_id, category_id, name, kind, period_months,
+		amount, starts_on, ends_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'Security', 'recurring', 1, 70, '2026-01-01', '2027-03-31', now(), now())
+		RETURNING id`, orgID, c, rent).Scan(&late); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ChangeCost(ctx, pool, s, late, d("2026-05-01"), "80", now); !errors.Is(err, ErrMustEndBy) ||
+		lastDay(err) != "2026-11-30" {
+		t.Errorf("changing a cost that ends after the last day: error %v, want %v", err, ErrMustEndBy)
 	}
 }
 

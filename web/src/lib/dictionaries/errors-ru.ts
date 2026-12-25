@@ -158,6 +158,8 @@ const sentences: Sentences = {
   cost_change_date:
     "Изменение начинается после первого дня расхода и не позже последнего.",
   cost_end_date: "Расход не может закончиться раньше своего первого дня.",
+  cost_must_end_by: (p, say) =>
+    `Точка закрыта: её регулярный расход должен закончиться не позже её последнего дня, ${say.date(p.last_day)}.`,
   costs_after_closing: (p, say) =>
     `Регулярные расходы точки продолжаются после её последнего дня: ${say.listed(
       (Array.isArray(p.costs) ? p.costs : [])

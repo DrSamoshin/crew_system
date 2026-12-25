@@ -160,6 +160,8 @@ const sentences: Sentences = {
   cost_change_date:
     "A change starts after the cost's first day and not after its last day.",
   cost_end_date: "A cost cannot end before its first day.",
+  cost_must_end_by: (p, say) =>
+    `The point is closed: a recurring cost of it must end by its last day, ${say.date(p.last_day)}.`,
   costs_after_closing: (p, say) =>
     `Recurring costs of the point run past its last day: ${say.listed(
       (Array.isArray(p.costs) ? p.costs : [])

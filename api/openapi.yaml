@@ -409,7 +409,9 @@ paths:
         repeats (1, 3, 6 or 12 months), a first day and an optional last day.
         The category is one of the organisation's and not hidden. A point's
         cost may be dated before the point opens; on or after its closing date
-        it is refused. It is recorded in the audit log.
+        it is refused, and a recurring cost of a closed point ends by the
+        point's last day — nothing sets the end by itself. It is recorded in
+        the audit log.
       security:
         - bearer: []
       parameters:
@@ -453,8 +455,10 @@ paths:
         "409":
           description: >-
             The category is not one of the organisation's, or it is hidden; the
-            point is closed on the cost's date. Codes: `cost_category_unknown`,
-            `cost_category_hidden`, `point_closed_that_day`
+            point is closed on the cost's date; a recurring cost of a closed
+            point has no end or ends after the point's last day. Codes:
+            `cost_category_unknown`, `cost_category_hidden`,
+            `point_closed_that_day`, `cost_must_end_by`
           content:
             application/json:
               schema:
@@ -471,7 +475,8 @@ paths:
         and after is recalculated — previewCostCorrection answers which. The
         fields are checked as on adding; a hidden category is kept only when
         it is the cost's own. A point's date on or after its closing date is
-        refused. It is recorded in the audit log.
+        refused, and a recurring cost of a closed point ends by the point's
+        last day. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -511,9 +516,10 @@ paths:
         "409":
           description: >-
             The category is not one of the organisation's, or it is hidden and
-            not the cost's own; the point is closed on the cost's date. Codes:
-            `cost_category_unknown`, `cost_category_hidden`,
-            `point_closed_that_day`
+            not the cost's own; the point is closed on the cost's date; a
+            recurring cost of a closed point has no end or ends after the
+            point's last day. Codes: `cost_category_unknown`,
+            `cost_category_hidden`, `point_closed_that_day`, `cost_must_end_by`
           content:
             application/json:
               schema:
@@ -635,8 +641,9 @@ paths:
         before the date and a new row takes the new amount from the date to
         the old row's end, so the months before the date are left alone. The
         date is after the cost's first day and not after its last. A point's
-        date on or after its closing date is refused. It is recorded in the
-        audit log.
+        date on or after its closing date is refused, and the new row of a
+        closed point's cost ends by the point's last day. It is recorded in
+        the audit log.
       security:
         - bearer: []
       parameters:
@@ -676,8 +683,10 @@ paths:
         "409":
           description: >-
             The cost is one-off; the date is not after its first day or is after
-            its last; the point is closed on the date. Codes:
-            `cost_not_recurring`, `cost_change_date`, `point_closed_that_day`
+            its last; the point is closed on the date; the new row of a closed
+            point's cost would run past the point's last day. Codes:
+            `cost_not_recurring`, `cost_change_date`, `point_closed_that_day`,
+            `cost_must_end_by`
           content:
             application/json:
               schema:
@@ -690,8 +699,8 @@ paths:
       summary: Ends a recurring cost on a date
       description: >-
         Needs costs.edit in the cost's reach. The date becomes the cost's last
-        day; it is not before its first day. A point's date on or after its
-        closing date is refused. It is recorded in the audit log.
+        day; it is not before its first day, and for a closed point's cost
+        not after the point's last day. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -728,9 +737,9 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The cost is one-off; the date is before its first day; the point is
-            closed on the date. Codes: `cost_not_recurring`, `cost_end_date`,
-            `point_closed_that_day`
+            The cost is one-off; the date is before its first day; the date is
+            after the last day of the cost's closed point. Codes:
+            `cost_not_recurring`, `cost_end_date`, `cost_must_end_by`
           content:
             application/json:
               schema:
@@ -6217,7 +6226,8 @@ components:
         with first and last) and `more` for the absences in the way,
         `shift` (point, date, from, to) for shift_overlap, `max` for
         audit_limit, `costs` (each with id and name) for
-        costs_after_closing.
+        costs_after_closing, `last_day` (YYYY-MM-DD, the day before the
+        point's closing date) for cost_must_end_by.
       enum:
         - invalid_request
         - sign_in_again
@@ -6320,6 +6330,7 @@ components:
         - cost_change_date
         - cost_end_date
         - costs_after_closing
+        - cost_must_end_by
     SignInCallbackForm:
       type: object
       required: [code, state]

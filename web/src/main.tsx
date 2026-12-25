@@ -17,6 +17,7 @@ import {
   LANGUAGES,
   ME,
   ME_EMAIL,
+  MONTH_REPORT,
   MY_VACATION_BALANCE,
   ORGS,
   PAYROLL,
@@ -74,6 +75,7 @@ const router = createBrowserRouter(
     scheduleOneRole: SCHEDULE_ONE_ROLE,
     costs: COSTS,
     equipment: EQUIPMENT,
+    monthReport: MONTH_REPORT,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

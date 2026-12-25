@@ -59,6 +59,7 @@ export interface Flags {
   costs: boolean;
   equipment: boolean;
   monthReport: boolean;
+  costPointsOffered: boolean;
   deleteEmployee: boolean;
 }
 

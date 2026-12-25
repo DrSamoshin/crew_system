@@ -174,3 +174,7 @@ export const EQUIPMENT = false;
 // write-off, its share of the shared costs and what it cost, and the organisation's totals, also by
 // category. Story #600. Declared false 2026-12-25 (#601).
 export const MONTH_REPORT = false;
+
+// cost_points_offered: whoever enters costs is offered every point they may enter them for, with its
+// closing date, with or without points.view. Story #656. Declared false 2026-12-25 (#657).
+export const COST_POINTS_OFFERED = false;

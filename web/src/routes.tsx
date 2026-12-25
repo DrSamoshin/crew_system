@@ -141,6 +141,7 @@ export function routes(flags: Flags): RouteObject[] {
                   element: (
                     <DesignPointCard
                       namesEmployee={flags.pointCloseNamesEmployee}
+                      costs={flags.costs}
                     />
                   ),
                 },

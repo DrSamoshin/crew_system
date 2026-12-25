@@ -79,6 +79,10 @@ export const pointsEn = {
   shiftsInTheWayUncounted: "Shifts are on or after {date}",
   andMore: "and {count} more",
   removeShifts: "Remove them in the schedule or choose a later day",
+  // The costs feature: recurring costs in the way of closing, and the card's link to the costs.
+  costsInTheWay: "Recurring costs of the point run past its last day",
+  endCosts: "End them by the point's last day first",
+  costsOfThePoint: "Costs of the point",
   alreadyClosed:
     "This point is already closed. A closed point does not reopen.",
   cardLoadFailed: "The point could not be loaded",
@@ -170,6 +174,10 @@ export const pointsRu: typeof pointsEn = {
   shiftsInTheWayUncounted: "На {date} и позже назначены смены",
   andMore: "и ещё {count}",
   removeShifts: "Удалите их в расписании или выберите более поздний день",
+  costsInTheWay:
+    "Постоянные расходы точки продолжаются после её последнего дня",
+  endCosts: "Сначала завершите их не позже последнего дня точки",
+  costsOfThePoint: "Расходы точки",
   alreadyClosed: "Эта точка уже закрыта. Закрытая точка не открывается снова.",
   cardLoadFailed: "Не удалось загрузить точку",
   noSuchPoint: "Такой точки нет",

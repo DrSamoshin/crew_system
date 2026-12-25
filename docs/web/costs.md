@@ -80,7 +80,7 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 ## From a point's card
 
 The [card of a point](organisation.md#points) links to its costs and its equipment, with `costs.view`
-there.
+there: "Costs of the point" and "Equipment of the point" under its name. Decided 2026-12-25.
 
 ## Mock-ups
 

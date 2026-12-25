@@ -153,8 +153,8 @@ const ScheduleAllPoints = true
 // ScheduleOneRole is the schedule_one_role flag: a choice of role beside the choice of point, "All
 // roles" first, in the schedule of all points and of one; with a role chosen only the employees
 // holding it stay, with all their shifts, and assigning fills in the chosen role. Story #615.
-// Declared false 2026-12-25 (#617).
-const ScheduleOneRole = false
+// Declared false 2026-12-25 (#617); released 2026-12-25 (#620).
+const ScheduleOneRole = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

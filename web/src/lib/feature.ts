@@ -158,5 +158,5 @@ export const SCHEDULE_ALL_POINTS = true;
 // schedule_one_role: a choice of role beside the choice of point, "All roles" first, in the
 // schedule of all points and of one; with a role chosen only the employees holding it stay, with
 // all their shifts, and assigning fills in the chosen role. Story #615. Declared false 2026-12-25
-// (#617).
-export const SCHEDULE_ONE_ROLE = false;
+// (#617); released 2026-12-25 (#620).
+export const SCHEDULE_ONE_ROLE = true;

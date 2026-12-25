@@ -158,8 +158,8 @@ func TestScheduleAllPointsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestScheduleOneRoleIsOffInProduction(t *testing.T) {
-	if Production().ScheduleOneRole {
-		t.Fatal("Production().ScheduleOneRole = true, want false until the schedule_one_role release task #620")
+func TestScheduleOneRoleIsOnInProduction(t *testing.T) {
+	if !Production().ScheduleOneRole {
+		t.Fatal("Production().ScheduleOneRole = false, want true since the schedule_one_role release task #620")
 	}
 }

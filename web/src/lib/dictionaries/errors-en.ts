@@ -166,6 +166,14 @@ const sentences: Sentences = {
   equipment_price: "A price has up to 10 digits and 2 decimals.",
   equipment_useful_life:
     "A useful life is a whole number of months, at least 1.",
+  equipment_move_date: (p, say) =>
+    `The item's dates go in order: bought, then the moves, then out of use. This move meets ${say.date(p.date)}. Choose another date.`,
+  equipment_same_place: "The item already stands there.",
+  equipment_out_of_use: "The item is already out of use.",
+  equipment_out_of_use_date: (p, say) =>
+    `The item stands where it is since ${say.date(p.date)}: it goes out of use on that day or later.`,
+  equipment_has_costs:
+    "Costs name this item, so it cannot be deleted. Take it out of use instead.",
   costs_after_closing: (p, say) =>
     `Recurring costs of the point run past its last day: ${say.listed(
       (Array.isArray(p.costs) ? p.costs : [])

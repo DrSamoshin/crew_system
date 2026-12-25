@@ -45,3 +45,42 @@ RETURNING id;
 INSERT INTO equipment_points (id, equipment_id, point_id, starts_on, created_at)
 VALUES (gen_random_uuid(), @equipment_id, sqlc.narg(point_id), @starts_on, @now)
 RETURNING id;
+
+-- name: LockEquipment :one
+-- An item of the organisation, held until the transaction ends, with its current place (the open
+-- row of its places) and that point's name.
+SELECT e.id, e.name, e.bought_on, e.price, e.useful_life_months, e.out_of_use_on, e.sale_price,
+       ep.id AS place_id, ep.point_id, ep.starts_on AS place_starts_on, p.name AS point_name
+FROM equipment e
+JOIN equipment_points ep ON ep.equipment_id = e.id AND ep.ends_on IS NULL
+LEFT JOIN points p ON p.id = ep.point_id
+WHERE e.org_id = @org_id AND e.id = @id
+FOR UPDATE OF e;
+
+-- name: EndEquipmentPoint :exec
+UPDATE equipment_points SET ends_on = @ends_on WHERE id = @id;
+
+-- name: TakeEquipmentOutOfUse :exec
+UPDATE equipment
+SET out_of_use_on = @out_of_use_on, sale_price = sqlc.narg(sale_price)::numeric, updated_at = @now
+WHERE id = @id;
+
+-- name: EquipmentCostCount :one
+-- How many costs name an item.
+SELECT count(*) FROM costs WHERE equipment_id = @equipment_id;
+
+-- name: EquipmentPlaceIDs :many
+SELECT id, point_id, starts_on, ends_on FROM equipment_points WHERE equipment_id = @equipment_id;
+
+-- name: DeleteEquipmentPoints :exec
+DELETE FROM equipment_points WHERE equipment_id = @equipment_id;
+
+-- name: DeleteEquipment :exec
+DELETE FROM equipment WHERE id = @id;
+
+-- name: LockEquipmentCost :one
+-- A cost of the organisation that names the item, held until the transaction ends.
+SELECT id, kind, starts_on, ends_on
+FROM costs
+WHERE org_id = @org_id AND equipment_id = @equipment_id AND id = @id
+FOR UPDATE;

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import {
   Link,
   Navigate,
@@ -1865,19 +1865,18 @@ const belowGrid = 64;
  * the window or the content above the grid changes; none while it is not pinned.
  */
 function useWindowHeight(on: boolean) {
-  const ref = useRef<HTMLDivElement>(null);
+  // A callback ref: the grid's element is state, so nothing reads a ref while rendering.
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState<number | undefined>(undefined);
   useEffect(() => {
-    const el = ref.current;
-    if (!on || el === null) {
-      setHeight(undefined);
+    if (!on || element === null) {
       return;
     }
     const measure = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY;
+      const top = element.getBoundingClientRect().top + window.scrollY;
       setHeight(Math.max(0, Math.floor(window.innerHeight - top - belowGrid)));
     };
-    measure();
+    const first = window.requestAnimationFrame(measure);
     window.addEventListener("resize", measure);
     const observer =
       typeof ResizeObserver === "undefined"
@@ -1885,11 +1884,12 @@ function useWindowHeight(on: boolean) {
         : new ResizeObserver(measure);
     observer?.observe(document.body);
     return () => {
+      window.cancelAnimationFrame(first);
       window.removeEventListener("resize", measure);
       observer?.disconnect();
     };
-  }, [on]);
-  return { ref, height };
+  }, [on, element]);
+  return { setElement, height: on ? height : undefined };
 }
 
 function WeekGrid({
@@ -1921,7 +1921,7 @@ function WeekGrid({
   const t = useT();
   const locale = useLocale();
   const totals = !noCost && data.days.some((d) => d.total !== undefined);
-  const scroll = useWindowHeight(pinned);
+  const { setElement, height } = useWindowHeight(pinned);
   // With the details an absence is one block across its days of the week: the cell of its first
   // day spans them, and the cells it covers are not drawn.
   const span = (employeeId: string, i: number): number => {
@@ -1939,10 +1939,8 @@ function WeekGrid({
   };
   return (
     <div
-      ref={scroll.ref}
-      style={
-        scroll.height === undefined ? undefined : { maxHeight: scroll.height }
-      }
+      ref={setElement}
+      style={height === undefined ? undefined : { maxHeight: height }}
       className={`overflow-x-auto rounded-card border border-border-default ${pinned ? gridScroll : ""}`}
     >
       <table className="w-full min-w-[960px] table-fixed border-collapse text-small">

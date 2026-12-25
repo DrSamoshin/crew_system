@@ -1013,7 +1013,7 @@ test("with the days pinned the employees scroll inside the grid under the row of
   const grid = table.parentElement as HTMLElement;
   expect(grid.className).toContain("overflow-y-auto");
   // As tall as the window from where the grid starts.
-  expect(grid.style.maxHeight).not.toBe("");
+  await waitFor(() => expect(grid.style.maxHeight).not.toBe(""));
   for (const head of within(table).getAllByRole("columnheader")) {
     expect(head.className.split(" ")).toContain("sticky");
     expect(head.className).toContain("top-0");

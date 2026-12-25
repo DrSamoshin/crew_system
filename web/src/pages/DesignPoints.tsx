@@ -17,6 +17,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import { useAccess } from "../lib/queries";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { explain } from "../lib/errors";
 import { formatDate } from "../lib/format";
@@ -766,6 +767,7 @@ type Shift = {
  */
 type InTheWay =
   | { kind: "shifts"; shifts: Shift[]; more: number }
+  | { kind: "costs"; costs: { id: string; name: string }[] }
   | { kind: "closed" }
   | { kind: "text"; text: string };
 
@@ -775,9 +777,31 @@ class Refused extends Error {
   }
 }
 
-/** Reads a refusal's body: the code's shifts, or the text while the server answers with text. */
-function inTheWay(error: unknown): InTheWay {
+/**
+ * Reads a refusal's body: the code's shifts, with costs (the costs feature) the recurring costs that
+ * run on, or the text while the server answers with text.
+ */
+function inTheWay(error: unknown, costs: boolean): InTheWay {
   if (typeof error === "object" && error !== null) {
+    if (costs && "code" in error && error.code === "costs_after_closing") {
+      const params = (
+        "params" in error && error.params ? error.params : {}
+      ) as { costs?: unknown };
+      const list = Array.isArray(params.costs) ? params.costs : [];
+      return {
+        kind: "costs",
+        costs: list.map((c) => {
+          const cost = (typeof c === "object" && c !== null ? c : {}) as {
+            id?: unknown;
+            name?: unknown;
+          };
+          return {
+            id: typeof cost.id === "string" ? cost.id : "",
+            name: typeof cost.name === "string" ? cost.name : "",
+          };
+        }),
+      };
+    }
     if ("code" in error && error.code === "shifts_after_closing") {
       const params = (
         "params" in error && error.params ? error.params : {}
@@ -806,12 +830,18 @@ function ClosePoint({
   orgId,
   point,
   namesEmployee,
+  costs,
+  costsAt,
   onClose,
 }: {
   orgId: string;
   point: Point;
   // The point_close_names_employee feature: each shift's line names its employee.
   namesEmployee: boolean;
+  // The costs feature: recurring costs that run on are named one by one.
+  costs: boolean;
+  // Where the costs are read, with costs.view at the point: each one links there.
+  costsAt: ((month: string) => string) | undefined;
   onClose: () => void;
 }) {
   const t = useT();
@@ -837,7 +867,7 @@ function ClosePoint({
         return data;
       }
       if (response.status === 409) {
-        throw new Refused(inTheWay(error));
+        throw new Refused(inTheWay(error, costs));
       }
       return refused(response, error);
     },
@@ -919,6 +949,27 @@ function ClosePoint({
             <p className="text-caption">{t.points.removeShifts}</p>
           </Banner>
         )}
+        {blocked?.kind === "costs" && (
+          <Banner tone="error" title={t.points.costsInTheWay}>
+            {blocked.costs.length > 0 && (
+              <ul className="list-disc pl-5">
+                {blocked.costs.map((c, i) => (
+                  <li key={c.id === "" ? i : c.id}>
+                    {costsAt === undefined ? (
+                      c.name
+                    ) : (
+                      // The costs of the point in the month of the closing date, which they reach.
+                      <Link to={costsAt(on.slice(0, 7))} className="underline">
+                        {c.name}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-caption">{t.points.endCosts}</p>
+          </Banner>
+        )}
         {blocked?.kind === "closed" && (
           <Banner tone="error">{t.points.alreadyClosed}</Banner>
         )}
@@ -949,15 +1000,34 @@ function formatShiftDay(d: string, locale: string): string {
  */
 export function DesignPointCard({
   namesEmployee = false,
+  costs = false,
 }: {
   // The point_close_names_employee feature.
   namesEmployee?: boolean;
+  // The costs feature: the card links to the point's costs, and a refused closing names them.
+  costs?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
   const { orgId = "", pointId = "" } = useParams();
   const points = usePoints(orgId);
   const { view, edit } = useRights(orgId);
+  const access = useAccess(orgId);
+  // costs.view at the point: on the organisation, a point right in an organisation role, or a point
+  // role's right there. See docs/web/costs.md#from-a-points-card.
+  const costsView =
+    costs &&
+    ((access.data?.rights ?? []).some(
+      (r) => r.right === "org.costs.view" || r.right === "point.costs.view",
+    ) ||
+      (access.data?.points ?? []).some(
+        (p) => p.point_id === pointId && p.rights.includes("point.costs.view"),
+      ));
+  const costsAt = (month?: string) =>
+    `/orgs/${orgId}/costs?${new URLSearchParams({
+      ...(month === undefined ? {} : { month }),
+      point: pointId,
+    }).toString()}`;
   const [closing, setClosing] = useState(false);
   if (!view) {
     return <NoRight />;
@@ -1010,6 +1080,14 @@ export function DesignPointCard({
         <p className="text-small text-text-muted">
           {[since, point.timezone].filter(Boolean).join(" · ")}
         </p>
+        {costsView && (
+          <Link
+            to={costsAt()}
+            className="self-start text-small text-accent-text"
+          >
+            {t.points.costsOfThePoint}
+          </Link>
+        )}
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">
@@ -1044,6 +1122,8 @@ export function DesignPointCard({
           orgId={orgId}
           point={point}
           namesEmployee={namesEmployee}
+          costs={costs}
+          costsAt={costsView ? costsAt : undefined}
           onClose={() => setClosing(false)}
         />
       )}

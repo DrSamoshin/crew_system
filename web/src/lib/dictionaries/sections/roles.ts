@@ -15,11 +15,13 @@ export const rolesEn = {
     events: "Events",
     payroll: "Payroll",
     shifts: "Shifts",
+    costs: "Costs",
   },
   pointFeatures: {
     staff: "Employees and their roles at the point",
     shifts: "The point’s schedule",
     payroll: "Pay and labour of the point",
+    costs: "Costs and equipment of the point",
   },
   grants: {
     none: "None",
@@ -106,11 +108,13 @@ export const rolesRu: typeof rolesEn = {
     events: "События",
     payroll: "Зарплата",
     shifts: "Смены",
+    costs: "Расходы",
   },
   pointFeatures: {
     staff: "Сотрудники и их роли на точке",
     shifts: "Расписание точки",
     payroll: "Зарплата и оплата труда точки",
+    costs: "Расходы и оборудование точки",
   },
   grants: {
     none: "Нет",

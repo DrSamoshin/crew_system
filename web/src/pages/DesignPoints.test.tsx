@@ -356,6 +356,81 @@ test("a refused closing with another code shows its sentence in the red block", 
   ).toBe(true);
 });
 
+const costsRefusal = {
+  code: "costs_after_closing",
+  params: {
+    costs: [
+      { id: "c1", name: "Lease" },
+      { id: "c2", name: "Cleaning" },
+    ],
+  },
+};
+
+test("with costs a refused closing names each recurring cost that runs on, linked to the point's costs", async () => {
+  stub([...edit, "org.costs.view"]);
+  stubPost(409, costsRefusal);
+  renderAt("/orgs/o1/points/p1", { costs: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.change(within(dialog).getByLabelText("Closes on"), {
+    target: { value: "2099-12-31" },
+  });
+  const close = within(dialog).getByRole("button", { name: "Close point" });
+  fireEvent.click(close);
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText("Recurring costs of the point run past its last day");
+  for (const name of ["Lease", "Cleaning"]) {
+    expect(within(block).getByRole("link", { name }).getAttribute("href")).toBe(
+      "/orgs/o1/costs?month=2099-12&point=p1",
+    );
+  }
+  within(block).getByText("End them by the point's last day first");
+  expect((close as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("without costs.view the costs in the way are named without links", async () => {
+  stub(edit);
+  stubPost(409, costsRefusal);
+  renderAt("/orgs/o1/points/p1", { costs: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText("Lease");
+  expect(within(block).queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Costs of the point" })).toBeNull();
+});
+
+test("with costs.view at the point the card links to its costs; without the feature it does not", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: view.map((right) => ({ right, via_platform_role: false })),
+      points: [{ point_id: "p1", rights: ["point.costs.view"] }],
+    },
+    "/v1/orgs/{org_id}/points": [gedimino, uzupio, old],
+    "/v1/orgs/{org_id}/points/{point_id}/hours": [],
+  });
+  renderAt("/orgs/o1/points/p1", { costs: true });
+
+  const link = await screen.findByRole("link", { name: "Costs of the point" });
+  expect(link.getAttribute("href")).toBe("/orgs/o1/costs?point=p1");
+});
+
+test("without the costs feature the card has no link to costs", async () => {
+  stub([...view, "org.costs.view"]);
+  renderAt("/orgs/o1/points/p1");
+
+  await screen.findByText("Gedimino 12", { selector: "h1" });
+  expect(screen.queryByRole("link", { name: "Costs of the point" })).toBeNull();
+});
+
 test("without points.edit the card changes nothing", async () => {
   stub(view);
   renderAt("/orgs/o1/points/p1");

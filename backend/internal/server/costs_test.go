@@ -200,7 +200,7 @@ func TestCostsOverHTTP(t *testing.T) {
 	rec = do(http.MethodPost, base+"/change", `{"from":"2026-07-01","amount":"2400"}`)
 	var changed api.Cost
 	if err := json.NewDecoder(rec.Body).Decode(&changed); err != nil || rec.Code != http.StatusCreated ||
-		changed.Amount != "2400.00" || changed.StartsOn.Time.Format(time.DateOnly) != "2026-07-01" {
+		changed.Amount != "2400.00" || changed.StartsOn.Format(time.DateOnly) != "2026-07-01" {
 		t.Errorf("change: %d %+v %v", rec.Code, changed, err)
 	}
 	if rec := do(http.MethodPost, base+"/end", `{"on":"2025-01-01"}`); rec.Code != http.StatusConflict ||

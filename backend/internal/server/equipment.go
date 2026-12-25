@@ -121,3 +121,106 @@ func (s *Server) GetEquipment(w http.ResponseWriter, r *http.Request, orgID api.
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// DeleteEquipment deletes an item entered by mistake while no cost names it.
+func (s *Server) DeleteEquipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	equipmentID api.EquipmentId) {
+	subject := s.equipmentSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if err := equipment.Delete(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: equipmentID, Valid: true},
+		s.orgs.Now()); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// MoveEquipment moves an item to another point or to shared from a date.
+func (s *Server) MoveEquipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	equipmentID api.EquipmentId) {
+	subject := s.equipmentSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	// No validator enforces the contract's required fields: a missing date is refused here.
+	var body api.EquipmentMove
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.From.IsZero() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	var to pgtype.UUID
+	if body.PointId != nil {
+		to = pgtype.UUID{Bytes: *body.PointId, Valid: true}
+	}
+	moved, err := equipment.Move(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: equipmentID, Valid: true}, to,
+		body.From.Time, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, equipmentToAPI(moved))
+}
+
+// outOfUseBody reads how an item is taken out of use; a missing date is refused with false.
+func outOfUseBody(w http.ResponseWriter, r *http.Request) (equipment.OutOfUse, bool) {
+	var body api.EquipmentOutOfUse
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.On.IsZero() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return equipment.OutOfUse{}, false
+	}
+	o := equipment.OutOfUse{On: body.On.Time}
+	if body.SalePrice != nil {
+		o.SalePrice = *body.SalePrice
+	}
+	if body.EndCosts != nil {
+		for _, id := range *body.EndCosts {
+			o.EndCosts = append(o.EndCosts, pgtype.UUID{Bytes: id, Valid: true})
+		}
+	}
+	return o, true
+}
+
+// PreviewEquipmentOutOfUse answers what taking an item out of use writes off in that month.
+func (s *Server) PreviewEquipmentOutOfUse(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	equipmentID api.EquipmentId) {
+	subject := s.equipmentSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	o, ok := outOfUseBody(w, r)
+	if !ok {
+		return
+	}
+	p, err := equipment.PreviewOutOfUse(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: equipmentID, Valid: true},
+		o, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.EquipmentOutOfUsePreview{Month: p.Month.Format("2006-01"),
+		WriteOff: p.WriteOff.StringFixed(2)})
+}
+
+// TakeEquipmentOutOfUse takes an item out of use on a date and ends the recurring costs it names.
+func (s *Server) TakeEquipmentOutOfUse(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	equipmentID api.EquipmentId) {
+	subject := s.equipmentSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	o, ok := outOfUseBody(w, r)
+	if !ok {
+		return
+	}
+	taken, err := equipment.TakeOutOfUse(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: equipmentID, Valid: true},
+		o, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, equipmentToAPI(taken))
+}

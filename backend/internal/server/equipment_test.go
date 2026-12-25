@@ -20,6 +20,13 @@ func TestEquipmentAnswers404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodPost, base, strings.NewReader(
 			`{"name":"Grinder","bought_on":"2026-11-01","price":"2400","useful_life_months":24}`)),
 		httptest.NewRequest(http.MethodGet, base+"/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodDelete, base+"/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/move",
+			strings.NewReader(`{"from":"2026-11-01"}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/out-of-use-preview",
+			strings.NewReader(`{"on":"2026-11-01"}`)),
+		httptest.NewRequest(http.MethodPost, base+"/00000000-0000-0000-0000-000000000001/out-of-use",
+			strings.NewReader(`{"on":"2026-11-01"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -71,5 +78,73 @@ func TestEquipmentOverHTTP(t *testing.T) {
 		card.Item.Name != "Laptop" || len(card.Places) != 1 || card.Places[0].PointId != nil ||
 		len(card.Costs) != 0 || card.Until.Format("2006-01-02") != "2027-10-31" {
 		t.Errorf("card: %d %+v %v", rec.Code, card, err)
+	}
+}
+
+func TestEquipmentActionsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithEquipment(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/equipment"+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	add := func(name string) api.EquipmentItem {
+		t.Helper()
+		rec := do(http.MethodPost, "", `{"name":"`+name+`","bought_on":"2026-11-01","price":"1200","useful_life_months":12}`)
+		var item api.EquipmentItem
+		if err := json.NewDecoder(rec.Body).Decode(&item); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("add %s: %d %v", name, rec.Code, err)
+		}
+		return item
+	}
+	laptop := add("Laptop")
+	base := "/" + laptop.Id.String()
+
+	rec := do(http.MethodPost, base+"/out-of-use-preview", `{"on":"2026-11-15","sale_price":"200"}`)
+	var preview api.EquipmentOutOfUsePreview
+	if err := json.NewDecoder(rec.Body).Decode(&preview); err != nil || rec.Code != http.StatusOK ||
+		preview.Month != "2026-11" || preview.WriteOff != "1000.00" {
+		t.Errorf("preview: %d %+v %v", rec.Code, preview, err)
+	}
+	if rec := do(http.MethodPost, base+"/out-of-use", `{"sale_price":"200"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("no date: %d, want 400", rec.Code)
+	}
+	rec = do(http.MethodPost, base+"/out-of-use", `{"on":"2026-11-15","sale_price":"200","end_costs":[]}`)
+	var taken api.EquipmentItem
+	if err := json.NewDecoder(rec.Body).Decode(&taken); err != nil || rec.Code != http.StatusOK ||
+		taken.Left != "0.00" {
+		t.Errorf("out of use: %d %+v %v", rec.Code, taken, err)
+	}
+	var e struct {
+		Code   string
+		Params map[string]any
+	}
+	if rec := do(http.MethodPost, base+"/out-of-use", `{"on":"2026-11-20"}`); rec.Code != http.StatusConflict ||
+		json.NewDecoder(rec.Body).Decode(&e) != nil || e.Code != string(api.ErrorCodeEquipmentOutOfUse) {
+		t.Errorf("again: %d %s, want 409 %s", rec.Code, e.Code, api.ErrorCodeEquipmentOutOfUse)
+	}
+	e.Params = nil
+	if rec := do(http.MethodPost, base+"/move", `{"point_id":"00000000-0000-0000-0000-000000000001","from":"2026-11-20"}`); rec.Code != http.StatusConflict ||
+		json.NewDecoder(rec.Body).Decode(&e) != nil || e.Code != string(api.ErrorCodeEquipmentMoveDate) ||
+		e.Params["date"] != "2026-11-15" {
+		t.Errorf("a move after out of use: %d %+v", rec.Code, e)
+	}
+	if rec := do(http.MethodPost, base+"/move", `{"from":"2026-11-10"}`); rec.Code != http.StatusConflict ||
+		json.NewDecoder(rec.Body).Decode(&e) != nil || e.Code != string(api.ErrorCodeEquipmentSamePlace) {
+		t.Errorf("a move to where it stands: %d %s", rec.Code, e.Code)
+	}
+	if rec := do(http.MethodPost, base+"/move", `{"point_id":"00000000-0000-0000-0000-000000000001","from":"2026-11-10"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("a move to an unknown point: %d, want 404", rec.Code)
+	}
+
+	spare := add("Spare")
+	if rec := do(http.MethodDelete, "/"+spare.Id.String(), ""); rec.Code != http.StatusNoContent {
+		t.Errorf("delete: %d, want 204", rec.Code)
+	}
+	if rec := do(http.MethodDelete, "/"+spare.Id.String(), ""); rec.Code != http.StatusNotFound {
+		t.Errorf("delete again: %d, want 404", rec.Code)
 	}
 }

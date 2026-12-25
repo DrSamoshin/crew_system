@@ -878,6 +878,220 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteEquipment
+      summary: Deletes an item entered by mistake
+      description: >-
+        Needs costs.edit where the item stands now — org.costs.edit gives it
+        at every point — or org.costs.edit for a shared item. Allowed while no
+        cost names the item; an item with costs is taken out of use instead.
+        The item and its places are deleted, and every month it reached is
+        recalculated. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item in the organisation, no costs.edit where
+            it stands, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A cost names the item. Code `equipment_has_costs`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/equipment/{equipment_id}/move:
+    post:
+      operationId: moveEquipment
+      summary: Moves an item to another point or to shared from a date
+      description: >-
+        Needs costs.edit where the item stands now and at the new place —
+        org.costs.edit gives it at every point, and is the right for shared.
+        The current place is closed the day before the date and the new one
+        opens on it, so the months before stay where they were charged; the
+        write-off for the months left and the costs that name the item follow
+        it. The date is after the first day of the current place, and not
+        after the day the item went out of use. A point is refused on or
+        after its closing date. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentMove"
+      responses:
+        "200":
+          description: The item where it stands now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentItem"
+        "400":
+          description: The body cannot be read. Code `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item or point in the organisation, no
+            costs.edit where the item stands or at the new place, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The date is not after the current place's first day, named as
+            `date`, or is after the day the item went out of use, named as
+            `date`; the item already stands there; the point is closed on the
+            date. Codes: `equipment_move_date`, `equipment_same_place`,
+            `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/equipment/{equipment_id}/out-of-use-preview:
+    post:
+      operationId: previewEquipmentOutOfUse
+      summary: Says what taking an item out of use writes off in that month
+      description: >-
+        Needs costs.edit where the item stands now, as taking it out of use.
+        The month of the date and what the item writes off in it: the rest of
+        the price less the sale price, at once; negative when the sale is
+        above the rest. The body is checked as on taking out of use, without
+        the costs it names. Nothing is changed.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentOutOfUse"
+      responses:
+        "200":
+          description: What will be written off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentOutOfUsePreview"
+        "400":
+          description: >-
+            The sale price is not up to 10 digits and 2 decimals, or the body
+            cannot be read. Codes: `equipment_price`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item in the organisation, no costs.edit where
+            it stands, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            As on taking out of use. Codes: `equipment_out_of_use`,
+            `equipment_out_of_use_date`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/equipment/{equipment_id}/out-of-use:
+    post:
+      operationId: takeEquipmentOutOfUse
+      summary: Takes an item out of use on a date
+      description: >-
+        Needs costs.edit where the item stands now. The item is out of use
+        from the date, with the sale price when it was sold; the rest of the
+        price less the sale price is written off at once in that month, where
+        it stands, and nothing after. The last place stays open: the costs
+        that name the item stay charged there. The recurring costs of the item
+        the request names end on the same date; one that already ends by then
+        is left as it is, and the others keep running. The date is not before
+        the first day of the current place. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EquipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentOutOfUse"
+      responses:
+        "200":
+          description: The item as taken out of use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentItem"
+        "400":
+          description: >-
+            The sale price is not up to 10 digits and 2 decimals, or the body
+            cannot be read. Codes: `equipment_price`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such item in the organisation, no costs.edit where
+            it stands, a cost named that does not name the item, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The item is already out of use; the date is before the current
+            place's first day, named as `date`; a cost named is one-off; a
+            cost named starts after the date. Codes: `equipment_out_of_use`,
+            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-categories:
     get:
       operationId: listCostCategories
@@ -5113,6 +5327,49 @@ components:
           description: Where it stands and stood, the latest first
           items:
             $ref: "#/components/schemas/EquipmentPlace"
+    EquipmentMove:
+      type: object
+      required: ["from"]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: The new point; absent to make the item shared
+        "from":
+          type: string
+          format: date
+          description: The first day at the new place
+    EquipmentOutOfUse:
+      type: object
+      required: ["on"]
+      properties:
+        "on":
+          type: string
+          format: date
+          description: The day the item goes out of use
+        sale_price:
+          $ref: "#/components/schemas/CostAmount"
+        end_costs:
+          type: array
+          description: >-
+            The item's recurring costs to end on the same date; the others
+            keep running
+          items:
+            type: string
+            format: uuid
+    EquipmentOutOfUsePreview:
+      type: object
+      required: [month, write_off]
+      properties:
+        month:
+          type: string
+          example: "2026-11"
+          description: The month of the date
+        write_off:
+          type: string
+          description: >-
+            What the item writes off in that month: the rest of the price less
+            the sale price; negative when the sale is above the rest
     CostAmount:
       type: string
       pattern: "^[0-9]{1,10}(\\.[0-9]{1,2})?$"
@@ -6465,7 +6722,9 @@ components:
         `shift` (point, date, from, to) for shift_overlap, `max` for
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `last_day` (YYYY-MM-DD, the day before the
-        point's closing date) for cost_must_end_by.
+        point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
+        date the request meets) for equipment_move_date and
+        equipment_out_of_use_date.
       enum:
         - invalid_request
         - sign_in_again
@@ -6572,6 +6831,11 @@ components:
         - equipment_name
         - equipment_price
         - equipment_useful_life
+        - equipment_move_date
+        - equipment_same_place
+        - equipment_out_of_use
+        - equipment_out_of_use_date
+        - equipment_has_costs
     SignInCallbackForm:
       type: object
       required: [code, state]

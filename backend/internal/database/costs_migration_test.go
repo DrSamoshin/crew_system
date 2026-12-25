@@ -106,11 +106,12 @@ func TestCostChecks(t *testing.T) {
 	ok(false, "a one-off cost with a period", nil, "one_off", 1, "2026-01-01", nil)
 	ok(false, "a one-off cost with an end", nil, "one_off", nil, "2026-01-01", "2026-01-31")
 	ok(false, "a recurring cost of two months", nil, "recurring", 2, "2026-01-01", nil)
+	ok(false, "a recurring cost with no period", nil, "recurring", nil, "2026-01-01", nil)
 	ok(false, "a recurring cost ending before it starts", nil, "recurring", 1, "2026-02-01", "2026-01-31")
 }
 
 // Owner roles written before the migration get the costs rights, as does Administrator; no other
-// role does. Down removes those rights and both tables, and Up again succeeds.
+// role does, and a right a role already holds is not written twice. Down removes those rights and both tables, and Up again succeeds.
 func TestCostsUpGivesRightsAndRollsBack(t *testing.T) {
 	pool := newPool(t)
 	ctx := context.Background()
@@ -139,6 +140,10 @@ func TestCostsUpGivesRightsAndRollsBack(t *testing.T) {
 			[]any{costsOwnerID}},
 		{`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'org.payroll.view')`,
 			[]any{costsRoleID}},
+		// An Owner registered after the costs rights joined the catalogue (#576) already
+		// holds one.
+		{`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'org.costs.view')`,
+			[]any{costsOwner2ID}},
 	} {
 		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 			t.Fatalf("before the migration: %s: %v", stmt.sql, err)

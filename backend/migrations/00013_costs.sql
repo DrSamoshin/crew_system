@@ -38,10 +38,13 @@ CREATE TABLE costs (
     created_at    TIMESTAMPTZ NOT NULL,
     updated_at    TIMESTAMPTZ NOT NULL,
     CHECK (kind = 'recurring' OR (ends_on IS NULL AND period_months IS NULL)),
-    CHECK (kind = 'one_off' OR period_months IN (1, 3, 6, 12)),
+    -- A recurring cost always has a period.
+    CHECK (kind = 'one_off' OR (period_months IS NOT NULL AND period_months IN (1, 3, 6, 12))),
     CHECK (ends_on IS NULL OR ends_on >= starts_on)
 );
 
+-- A role that already holds a right keeps its row: an organisation registered after the costs
+-- rights joined the catalogue (#576) has an Owner holding them.
 INSERT INTO role_rights (id, role_id, "right")
 SELECT gen_random_uuid(), r.id, c."right"
 FROM roles r
@@ -49,7 +52,10 @@ CROSS JOIN (VALUES
     ('org.costs.view'), ('org.costs.edit'),
     ('point.costs.view'), ('point.costs.edit')
 ) AS c ("right")
-WHERE (r.level = 'platform' AND r.name = 'Administrator') OR r.is_owner;
+WHERE ((r.level = 'platform' AND r.name = 'Administrator') OR r.is_owner)
+  AND NOT EXISTS (
+      SELECT 1 FROM role_rights rr WHERE rr.role_id = r.id AND rr."right" = c."right"
+  );
 
 -- +goose Down
 -- The costs rights are removed from every role, not only from Administrator and Owner: without

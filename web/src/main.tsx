@@ -24,6 +24,7 @@ import {
   POINTS,
   ROLES,
   SCHEDULE_DETAILS,
+  SCHEDULE_NO_COST,
   SETTINGS,
   SHIFTS,
   SIGN_IN,
@@ -66,6 +67,7 @@ const router = createBrowserRouter(
     myVacationBalance: MY_VACATION_BALANCE,
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
     scheduleDetails: SCHEDULE_DETAILS,
+    scheduleNoCost: SCHEDULE_NO_COST,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { assignRefusal, costPreview } from "./DesignSchedule";
+import { assignRefusal, costPreview, recordPreview } from "./DesignSchedule";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -666,22 +666,25 @@ test("the cost preview rounds to cents and runs past midnight", () => {
   expect(costPreview("08:00", "09:00", undefined, bare)).toBeUndefined();
 });
 
-test("changing a future shift previews the new times' cost at the rate", async () => {
-  stub({ rights: edit, details: true });
-  renderAt("/orgs/o1/points/p1/schedule");
+test.each([false, true])(
+  "changing a future shift previews the new times' cost at the rate (no cost of shifts: %s)",
+  async (scheduleNoCost) => {
+    stub({ rights: edit, details: true });
+    renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost });
 
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
-    }),
-  );
-  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
-  within(dialog).getByText("8 h × 8.00 = 64.00");
-  fireEvent.change(within(dialog).getByLabelText("To"), {
-    target: { value: "11:00" },
-  });
-  within(dialog).getByText("4 h × 8.00 = 32.00");
-});
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+      }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+    within(dialog).getByText("8 h × 8.00 = 64.00");
+    fireEvent.change(within(dialog).getByLabelText("To"), {
+      target: { value: "11:00" },
+    });
+    within(dialog).getByText("4 h × 8.00 = 32.00");
+  },
+);
 
 test("without rates in the week the roles read plain and nothing is previewed", async () => {
   stub({ rights: edit });
@@ -877,4 +880,123 @@ test("every role shows its pay, the suggested role is filled in and the shift's 
     (within(trainee).getByLabelText("Role") as HTMLInputElement).value,
   ).toBe("Trainee · no pay");
   within(trainee).getByText("No pay");
+});
+
+// The schedule shows no cost of shifts (schedule_no_cost). See docs/web/schedule.md#actions.
+
+test("with no cost of shifts neither a shift nor a day shows an amount, on the grid or a phone", async () => {
+  stub({ pay: true });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+
+  const table = await screen.findByRole("table");
+  within(table).getByText("Did not come");
+  expect(within(table).queryByText("Day total")).toBeNull();
+  // Neither the shift's cost nor the day's total, on the grid or in the phone's day.
+  expect(screen.queryAllByText("60.00")).toHaveLength(0);
+});
+
+test("with no cost of shifts no card shows a form of pay; the pay under the name stays", async () => {
+  stubEveryPay();
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+
+  const table = await screen.findByRole("table");
+  within(table).getByText("Manager · salary · Barista · 8.00/h");
+  expect(screen.queryAllByText("In the salary")).toHaveLength(0);
+  expect(screen.queryAllByText("No pay")).toHaveLength(0);
+  expect(screen.queryAllByText("45.00")).toHaveLength(0);
+
+  // The assigning dialog still previews what the shift is worth.
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Assign Tomas on Thu 17 Dec",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
+  within(dialog).getByText("12 h × 8.00 = 96.00");
+});
+
+test("with no cost of shifts recording previews the worth from the times recorded", async () => {
+  stub({ rights: [...edit, "org.payroll.view"], details: true });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Anna on Mon 14 Dec, Barista 07:30–15:00",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Mon 14 Dec" });
+  within(dialog).getByText("7 h 30 min × 8.00 = 60.00");
+  fireEvent.click(
+    within(dialog).getByRole("radio", { name: "Came late or left early" }),
+  );
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Late/ }));
+  fireEvent.change(within(dialog).getByLabelText("Came at"), {
+    target: { value: "07:55" },
+  });
+  within(dialog).getByText("7 h 5 min × 8.00 = 56.67");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Did not come" }));
+  within(dialog).getByText("No pay");
+});
+
+test("recording a shift previews no worth without pay in the week", async () => {
+  stub({ rights: edit });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Anna on Mon 14 Dec, Barista 07:30–15:00",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Mon 14 Dec" });
+  expect(within(dialog).queryByText(/ × /)).toBeNull();
+});
+
+test("without the flag recording previews nothing, as before", async () => {
+  stub({ rights: [...edit, "org.payroll.view"], details: true });
+  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: false });
+
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", {
+        name: "Anna on Mon 14 Dec, Barista 07:30–15:00",
+      })
+    )[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Mon 14 Dec" });
+  expect(within(dialog).queryByText(/ × /)).toBeNull();
+});
+
+test("a recorded shift's worth goes by the rules of pay", () => {
+  const bare = (a: string | undefined) => a ?? "";
+  const role = (pay: {
+    salary?: string;
+    hourly_rate?: string;
+    shift_rate?: string;
+  }) => ({ id: "r", name: "R", pay });
+  expect(
+    recordPreview(role({ hourly_rate: "8.00" }), false, "08:00", "16:00", bare),
+  ).toBe("8 h × 8.00 = 64.00");
+  expect(
+    recordPreview(role({ hourly_rate: "6.00" }), false, "08:00", "08:45", bare),
+  ).toBe("45 min × 6.00 = 4.50");
+  expect(
+    recordPreview(role({ shift_rate: "45.00" }), false, "08:00", "12:00", bare),
+  ).toBe("45.00 per shift");
+  expect(
+    recordPreview(role({ shift_rate: "45.00" }), true, "08:00", "12:00", bare),
+  ).toBe("No pay");
+  // A missed shift does not reduce a salary.
+  expect(
+    recordPreview(role({ salary: "1500.00" }), true, "08:00", "16:00", bare),
+  ).toBe("In the salary");
+  expect(recordPreview(role({}), false, "08:00", "16:00", bare)).toBe("No pay");
+  expect(
+    recordPreview({ id: "r", name: "R" }, false, "08:00", "16:00", bare),
+  ).toBeUndefined();
 });

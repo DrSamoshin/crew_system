@@ -274,18 +274,24 @@ function marks(a: WeekAssignment, timezone: string, t: Dictionary): string[] {
   return out;
 }
 
-/** An assignment as a card: its planned time, role, what happened and its cost. */
+/**
+ * An assignment as a card: its planned time, role, what happened and its cost. With `noCost` (the
+ * schedule_no_cost feature) a card shows no amount and no form of pay, whatever the reader's
+ * rights. See docs/web/schedule.md#actions.
+ */
 function ShiftCard({
   a,
   employee,
   timezone,
   money,
+  noCost = false,
   onOpen,
 }: {
   a: WeekAssignment;
   employee: string;
   timezone: string;
   money: Money;
+  noCost?: boolean;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -294,8 +300,9 @@ function ShiftCard({
   const flagged = marks(a, timezone, t);
   const time = `${clock(a.planned_from, timezone)}–${clock(a.planned_to, timezone)}`;
   // A salary or no pay has no cost: it says so instead.
-  const worth =
-    a.pay_form === "salary"
+  const worth = noCost
+    ? undefined
+    : a.pay_form === "salary"
       ? t.schedule.inTheSalary
       : a.pay_form === "none"
         ? t.schedule.noPay
@@ -495,6 +502,68 @@ export function costPreview(
     rate: money(rate),
     cost: money((cents / 100).toFixed(2)),
   });
+}
+
+/** A duration as hours and minutes: "7 h 35 min", "8 h", "45 min". */
+function duration(minutes: number, t: Dictionary): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (rest === 0) {
+    return fill(t.schedule.durationHours, { hours: String(hours) });
+  }
+  if (hours === 0) {
+    return fill(t.schedule.durationMinutes, { minutes: String(rest) });
+  }
+  return fill(t.schedule.durationBoth, {
+    hours: String(hours),
+    minutes: String(rest),
+  });
+}
+
+/**
+ * What a recorded shift is worth by its role's pay, with payroll.view (the schedule_no_cost
+ * feature): the times recorded × the hourly rate — "7 h 35 min × €8.00 = €60.67" — the rate per
+ * shift, "In the salary" or "No pay". A missed shift goes by the rules of pay: a salary is not
+ * reduced by it, anything else pays nothing. Nothing without pay in the week.
+ * See docs/web/schedule.md#actions and docs/operations/staff/pay.md.
+ */
+export function recordPreview(
+  role: WeekEmployee["roles"][number] | undefined,
+  missed: boolean,
+  from: string,
+  to: string,
+  money: Money,
+  t: Dictionary = en,
+): string | undefined {
+  const pay = role?.pay;
+  const rate =
+    pay?.hourly_rate ?? (pay === undefined ? role?.hourly_rate : undefined);
+  if (pay === undefined && rate === undefined) {
+    return undefined;
+  }
+  if (pay?.salary !== undefined) {
+    return t.schedule.inTheSalary;
+  }
+  if (missed) {
+    return t.schedule.noPay;
+  }
+  if (rate !== undefined) {
+    const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (!hhmm.test(from) || !hhmm.test(to)) {
+      return undefined;
+    }
+    const minutes = minutesBetween(from, to);
+    const cents = Math.round((Math.round(Number(rate) * 100) * minutes) / 60);
+    return fill(t.schedule.workedPreview, {
+      duration: duration(minutes, t),
+      rate: money(rate),
+      cost: money((cents / 100).toFixed(2)),
+    });
+  }
+  if (pay?.shift_rate !== undefined) {
+    return fill(t.schedule.perShift, { amount: money(pay.shift_rate) });
+  }
+  return t.schedule.noPay;
 }
 
 /**
@@ -1027,6 +1096,7 @@ function RecordShift({
   timezone,
   employee,
   assignment: a,
+  role,
   onClose,
 }: {
   orgId: string;
@@ -1035,10 +1105,14 @@ function RecordShift({
   timezone: string;
   employee: string;
   assignment: WeekAssignment;
+  // The shift's role with its pay, when the week carries it and the schedule shows no cost
+  // (schedule_no_cost): what the shift is worth is previewed from the times being recorded.
+  role?: WeekEmployee["roles"][number];
   onClose: () => void;
 }) {
   const t = useT();
   const locale = useLocale();
+  const money = useMoney();
   const changed = useScheduleChange(orgId, pointId);
   const formId = useId();
   const plannedFrom = clock(a.planned_from, timezone);
@@ -1084,6 +1158,24 @@ function RecordShift({
   });
   const radio = `${formId}-happened`;
   const incomplete = happened === "late" && !late && !leftEarly;
+  const worked =
+    happened === "planned"
+      ? { from: plannedFrom, to: plannedTo }
+      : happened === "late"
+        ? { from: late ? from : plannedFrom, to: leftEarly ? to : plannedTo }
+        : { from, to };
+  // An incomplete answer (late or left early with neither ticked) previews nothing.
+  const preview =
+    role === undefined || incomplete
+      ? undefined
+      : recordPreview(
+          role,
+          happened === "missed",
+          worked.from,
+          worked.to,
+          money,
+          t,
+        );
   return (
     <Modal
       title={`${employee} · ${dayLabel(a.date, locale)}`}
@@ -1204,6 +1296,11 @@ function RecordShift({
             </div>
           </Choice>
         </fieldset>
+        {preview !== undefined && (
+          <p className="rounded-small-card border border-border-default bg-bg-subtle px-4 py-3 text-body text-text-primary tabular-nums">
+            {preview}
+          </p>
+        )}
         <p className="text-caption text-text-muted">{t.schedule.startedNote}</p>
         {record.isError && (
           <Banner tone="error">{message(record.error)}</Banner>
@@ -1453,9 +1550,17 @@ type Open =
  * assigned; an absence fills its cells and blocks them; today is in the accent colour. Amounts and
  * the day's total come only with payroll.view, which the server decides. With the schedule's
  * details (`details`, the schedule_details feature) a future shift's times change in one step and
- * a week with no shifts offers "+ Assign". See docs/web/schedule.md.
+ * a week with no shifts offers "+ Assign". With `noCost` (the schedule_no_cost feature) no shift
+ * shows an amount and no day a total, and the record dialog previews what the shift is worth.
+ * See docs/web/schedule.md.
  */
-export function DesignSchedule({ details = false }: { details?: boolean }) {
+export function DesignSchedule({
+  details = false,
+  noCost = false,
+}: {
+  details?: boolean;
+  noCost?: boolean;
+}) {
   const { orgId = "", pointId = "" } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
@@ -1607,6 +1712,7 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
             money={money}
             edit={edit}
             details={details}
+            noCost={noCost}
             openShift={openShift}
             onAssign={(employee, day) =>
               setOpen({ kind: "assign", employee, day })
@@ -1625,6 +1731,7 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
             money={money}
             edit={edit}
             details={details}
+            noCost={noCost}
             name={name}
             emptyAction={assignFrom(phoneDay)}
             openShift={openShift}
@@ -1715,6 +1822,13 @@ export function DesignSchedule({ details = false }: { details?: boolean }) {
           timezone={timezone}
           employee={employeeName(open.assignment.employee_id)}
           assignment={open.assignment}
+          role={
+            noCost
+              ? data?.employees
+                  .find((e) => e.id === open.assignment.employee_id)
+                  ?.roles.find((r) => r.id === open.assignment.role_id)
+              : undefined
+          }
           onClose={() => setOpen(null)}
         />
       )}
@@ -1729,6 +1843,7 @@ function WeekGrid({
   money,
   edit,
   details = false,
+  noCost = false,
   openShift,
   onAssign,
 }: {
@@ -1739,12 +1854,14 @@ function WeekGrid({
   edit: boolean;
   // With the schedule's details: rates under the names, events marked, an absence one block.
   details?: boolean;
+  // With schedule_no_cost: no amount on a shift and no day's total.
+  noCost?: boolean;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onAssign: (employee: WeekEmployee, day: WeekDay) => void;
 }) {
   const t = useT();
   const locale = useLocale();
-  const totals = data.days.some((d) => d.total !== undefined);
+  const totals = !noCost && data.days.some((d) => d.total !== undefined);
   // With the details an absence is one block across its days of the week: the cell of its first
   // day spans them, and the cells it covers are not drawn.
   const span = (employeeId: string, i: number): number => {
@@ -1871,6 +1988,7 @@ function WeekGrid({
                           employee={e.name}
                           timezone={timezone}
                           money={money}
+                          noCost={noCost}
                           onOpen={openShift(a)}
                         />
                       ))}
@@ -1931,6 +2049,7 @@ function DayView({
   name,
   emptyAction,
   details = false,
+  noCost = false,
   openShift,
   onChoose,
   onAssign,
@@ -1943,6 +2062,7 @@ function DayView({
   edit: boolean;
   name: string;
   details?: boolean;
+  noCost?: boolean;
   emptyAction?: ReactNode;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
   onChoose: (day: string) => void;
@@ -1999,7 +2119,7 @@ function DayView({
             {dayLabel(d.date, locale)}
             {d.date === today && ` · ${t.schedule.today}`}
           </span>
-          {d.total !== undefined && (
+          {!noCost && d.total !== undefined && (
             <span className="text-body-strong text-text-primary tabular-nums">
               {money(d.total)}
             </span>
@@ -2041,6 +2161,7 @@ function DayView({
                   employee={e.name}
                   timezone={timezone}
                   money={money}
+                  noCost={noCost}
                   onOpen={openShift(a)}
                 />
               ))}

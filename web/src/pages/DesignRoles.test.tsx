@@ -172,6 +172,64 @@ test("the editor of a point role offers point features; a right the editor does 
   );
 });
 
+test("the editor offers costs on the organisation and at a point, as the other features", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: manager.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [owner, pointManager, barista, cleaner],
+    "/v1/orgs/{org_id}/rights": [
+      ...catalogue,
+      {
+        feature: "costs",
+        level: "org",
+        rights: ["org.costs.view", "org.costs.edit"],
+      },
+      {
+        feature: "costs",
+        level: "point",
+        rights: ["point.costs.view", "point.costs.edit"],
+      },
+    ],
+  });
+  renderAt("/orgs/o1/roles");
+
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Point manager"),
+  );
+  const drawer = await screen.findByRole("dialog", { name: "Point manager" });
+  const costs = within(drawer).getByRole("radiogroup", { name: "Point Costs" });
+  for (const name of ["None", "View", "Edit"]) {
+    within(costs).getByRole("radio", { name });
+  }
+  within(drawer).getByText("Costs and equipment of the point");
+  expect(
+    within(drawer).queryByRole("radiogroup", { name: "Organisation Costs" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  // An organisation role gets costs on the organisation and at every point.
+  fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+  const created = await screen.findByRole("dialog", { name: "New role" });
+  fireEvent.click(
+    within(
+      within(created).getByRole("radiogroup", { name: "Level" }),
+    ).getByRole("radio", { name: "Organisation" }),
+  );
+  for (const group of ["Organisation Costs", "Point Costs"]) {
+    const costsGroup = within(created).getByRole("radiogroup", {
+      name: group,
+    });
+    for (const name of ["None", "View", "Edit"]) {
+      within(costsGroup).getByRole("radio", { name });
+    }
+  }
+});
+
 test("default pay is one of Salary, Hourly, Per shift or No pay", async () => {
   stub(manager);
   const put = stubSend("PUT", pointManager);

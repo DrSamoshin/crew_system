@@ -43,6 +43,16 @@ is no "All points" and the menu goes straight to it — see [addresses](_index.m
   inside the grid; the row with the days, their hours and spans stays pinned above it, with the
   title, the point and the week. On a phone the strip of days stays pinned at the top and the rest
   scrolls under it. Decided 2026-12-25
+- **The names and today stand out quietly**, on the grid of one point and of all points. Decided 2026-12-25:
+  - **The column of employees** has the `bg/subtle` background and a 2 px `border/control` line on its
+    right, and stays in place when the grid is scrolled sideways, as the days do when it is scrolled
+    down
+  - **Today** is tinted from top to bottom: `accent/subtle` in the row of days, `accent/today` below it;
+    its shifts are on `bg/canvas`, so they do not melt into the tint. Absences, missed shifts and
+    events keep their colours
+  - **Today on a closed day** stays shaded as closed below, and only its cell in the row of days is
+    tinted
+  - **On a phone** today's name and number in the strip are in `accent/text` while another day is chosen
 
 ## All points
 

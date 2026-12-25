@@ -67,6 +67,7 @@ Every colour is a named token. Use the names, never a raw hex. In Tailwind 4 dec
 | `accent/default` | `#2563EB` | Primary buttons, focus, today |
 | `accent/subtle` | `#EFF6FF` | Active menu item, selected chips, shift cards |
 | `accent/border` | `#BFDBFE` | Borders of accent surfaces |
+| `accent/today` | `#F5F9FF` | Today's column in the schedule |
 | `accent/text` | `#1D4ED8` | Links, active labels |
 | `accent/disabled` | `#93C5FD` | Disabled primary button |
 | `status/positive-bg` / `-text` | `#DCFCE7` / `#15803D` | Working, Linked, Used badges |

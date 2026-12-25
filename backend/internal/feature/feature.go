@@ -157,8 +157,8 @@ const ScheduleAllPoints = true
 const ScheduleOneRole = true
 
 // Costs is the costs flag: an organisation's one-off and recurring costs, of a point or shared,
-// with their categories. Story #573. Declared false 2026-12-25 (#574).
-const Costs = false
+// with their categories. Story #573. Declared false 2026-12-25 (#574); released 2026-12-25 (#585).
+const Costs = true
 
 // Equipment is the equipment flag: the equipment an organisation bought, where each item stands (a
 // point or shared) and since when, and what it costs a month as its price is written off. Story

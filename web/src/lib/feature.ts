@@ -160,3 +160,7 @@ export const SCHEDULE_ALL_POINTS = true;
 // all their shifts, and assigning fills in the chosen role. Story #615. Declared false 2026-12-25
 // (#617); released 2026-12-25 (#620).
 export const SCHEDULE_ONE_ROLE = true;
+
+// costs: an organisation's one-off and recurring costs, of a point or shared, with their
+// categories. Story #573. Declared false 2026-12-25 (#574).
+export const COSTS = false;

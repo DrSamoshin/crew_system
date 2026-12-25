@@ -8,6 +8,7 @@ import {
   ABSENCE_CLEARS_SHIFTS,
   ABSENCES,
   CALENDAR,
+  COSTS,
   CURRENCY,
   DELETE_EMPLOYEE,
   DESIGN,
@@ -70,6 +71,7 @@ const router = createBrowserRouter(
     scheduleDetails: SCHEDULE_DETAILS,
     schedulePinnedDays: SCHEDULE_PINNED_DAYS,
     scheduleOneRole: SCHEDULE_ONE_ROLE,
+    costs: COSTS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -43,7 +43,8 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 - **Filters** by point, Shared among them, and by category
 - **Add cost**: one-off or recurring; name, category, point or Shared, equipment when there is one,
   amount, the date, and for a recurring one how often it repeats and an optional end. Choosing an
-  item sets the point and locks it. The dialog says what a month will cost
+  item sets the point and locks it. The dialog says what a month will cost. For a closed point it asks for an end by the point's last
+  day
 - **A row opens the cost**: Change from a date and End on a date for a recurring one, Correct and
   Delete for both. Correct and Delete say which months they recalculate
 - **Categories** — a button beside the filters opens their own window, with `org.costs.edit`: the list

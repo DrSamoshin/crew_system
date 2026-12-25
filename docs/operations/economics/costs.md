@@ -58,6 +58,10 @@ paid for months after, and what is still owed is then entered as a shared cost. 
 
 A closed point is not offered for a cost, an item or a move dated on or after its closing date.
 
+**A cost forgotten before the closing can still be entered**, and a recurring one must then end by the
+point's last day. Without an end, or with a later one, it is refused with that day named, whether it
+is being added, changed or corrected: nothing sets the end by itself. Decided 2026-12-25.
+
 ## A cost may name equipment
 
 A repair and a service contract are ordinary costs that name the [item](equipment.md) they are for.

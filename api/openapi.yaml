@@ -1583,7 +1583,11 @@ paths:
         total. The absences of the rows that meet the week, with their kind
         only for a reader with org.absences.view; and the events of the rows
         that meet the week on the clock of the timezone given, the reader's.
-        Answers 404 with no point where the user holds shifts.
+        Each row also carries what assigning it from this week needs: for each
+        day the points to offer, the point to fill in and the role to fill in
+        at each, and its roles at each point with their pay where the user
+        holds payroll.view there. Answers 404 with no point where the user
+        holds shifts.
       security:
         - bearer: []
       parameters:
@@ -4692,13 +4696,76 @@ components:
           $ref: "#/components/schemas/DayHours"
     OrgWeekEmployee:
       type: object
-      required: [id, name]
+      required: [id, name, points, days]
       properties:
         id:
           type: string
           format: uuid
         name:
           type: string
+        points:
+          type: array
+          description: >-
+            The offered points some role of the employee reaches during the
+            week, in the order of the week's points, each with those roles
+            whatever their pay; a role's pay only where the user holds
+            payroll.view at the point (org.payroll.view or point.payroll.view
+            there)
+          items:
+            $ref: "#/components/schemas/OrgWeekEmployeePoint"
+        days:
+          type: array
+          description: >-
+            The days of the week with points to offer when the employee is
+            assigned: offered points where the user holds shifts.edit and that a
+            role of the employee valid that day reaches; none on a day of the
+            employee's absence. A day absent has none
+          items:
+            $ref: "#/components/schemas/OrgWeekAssignDay"
+    OrgWeekEmployeePoint:
+      type: object
+      required: [point_id, roles]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/WeekRole"
+    OrgWeekAssignDay:
+      type: object
+      required: [date, points]
+      properties:
+        date:
+          type: string
+          format: date
+        points:
+          type: array
+          description: The points to offer that day, in the order of the week's points
+          items:
+            $ref: "#/components/schemas/OrgWeekAssignPoint"
+        point_id:
+          type: string
+          format: uuid
+          description: >-
+            The point to fill in: the only one offered; with several, the point
+            of the employee's assignment with the latest planned start on an
+            earlier date among them; absent otherwise
+    OrgWeekAssignPoint:
+      type: object
+      required: [point_id]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        role_id:
+          type: string
+          format: uuid
+          description: >-
+            The role to fill in at the point: the employee's only role there,
+            or that of their assignment there with the latest planned start on
+            an earlier date if it is valid that day; absent otherwise
     OrgWeekAssignment:
       type: object
       required:

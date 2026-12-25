@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
@@ -228,7 +227,33 @@ func (s *Server) GetOrgWeek(w http.ResponseWriter, r *http.Request, orgID api.Or
 		out.Points = append(out.Points, x)
 	}
 	for _, e := range week.Employees {
-		out.Employees = append(out.Employees, api.OrgWeekEmployee{Id: e.ID.Bytes, Name: e.Name})
+		x := api.OrgWeekEmployee{Id: e.ID.Bytes, Name: e.Name, Points: make([]api.OrgWeekEmployeePoint, 0, len(e.Points)),
+			Days: make([]api.OrgWeekAssignDay, 0, len(e.Days))}
+		for _, p := range e.Points {
+			roles := make([]api.WeekRole, 0, len(p.Roles))
+			for _, role := range p.Roles {
+				roles = append(roles, weekRoleToAPI(role))
+			}
+			x.Points = append(x.Points, api.OrgWeekEmployeePoint{PointId: p.PointID.Bytes, Roles: roles})
+		}
+		for _, d := range e.Days {
+			day := api.OrgWeekAssignDay{Date: openapi_types.Date{Time: d.Date},
+				Points: make([]api.OrgWeekAssignPoint, 0, len(d.Points))}
+			if d.PointID.Valid {
+				id := openapi_types.UUID(d.PointID.Bytes)
+				day.PointId = &id
+			}
+			for _, o := range d.Points {
+				offer := api.OrgWeekAssignPoint{PointId: o.PointID.Bytes}
+				if o.RoleID.Valid {
+					id := openapi_types.UUID(o.RoleID.Bytes)
+					offer.RoleId = &id
+				}
+				day.Points = append(day.Points, offer)
+			}
+			x.Days = append(x.Days, day)
+		}
+		out.Employees = append(out.Employees, x)
 	}
 	for _, a := range week.Assignments {
 		out.Assignments = append(out.Assignments, api.OrgWeekAssignment{Id: a.ID.Bytes, PointId: a.PointID.Bytes,
@@ -275,13 +300,6 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		shiftFailed(w, r, err)
 		return
 	}
-	money := func(d *decimal.Decimal) *api.Money {
-		if d == nil {
-			return nil
-		}
-		v := d.StringFixed(2)
-		return &v
-	}
 	out := api.PointWeek{Name: week.PointName, Timezone: week.Timezone, Days: make([]api.WeekDay, 0, 7), Employees: make([]api.WeekEmployee, 0, len(week.Employees)),
 		Assignments: make([]api.WeekAssignment, 0, len(week.Assignments)),
 		Absences:    make([]api.WeekAbsence, 0, len(week.Absences))}
@@ -321,12 +339,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 	for _, e := range week.Employees {
 		x := api.WeekEmployee{Id: e.ID.Bytes, Name: e.Name, Roles: make([]api.WeekRole, 0, len(e.Roles))}
 		for _, role := range e.Roles {
-			wr := api.WeekRole{Id: role.ID.Bytes, Name: role.Name, HourlyRate: money(role.HourlyRate)}
-			if role.Pay != nil {
-				wr.Pay = payToAPI(&staff.Pay{Salary: role.Pay.Salary, HourlyRate: role.Pay.HourlyRate,
-					ShiftRate: role.Pay.ShiftRate})
-			}
-			x.Roles = append(x.Roles, wr)
+			x.Roles = append(x.Roles, weekRoleToAPI(role))
 		}
 		if e.Suggested != nil {
 			suggested := make([]api.WeekSuggestedRole, 0, len(e.Suggested))
@@ -347,4 +360,19 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 		out.Assignments = append(out.Assignments, x)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// weekRoleToAPI answers a role of a week's row, with its hourly rate and pay when the week carries
+// them.
+func weekRoleToAPI(role shifts.WeekRole) api.WeekRole {
+	wr := api.WeekRole{Id: role.ID.Bytes, Name: role.Name}
+	if role.HourlyRate != nil {
+		v := role.HourlyRate.StringFixed(2)
+		wr.HourlyRate = &v
+	}
+	if role.Pay != nil {
+		wr.Pay = payToAPI(&staff.Pay{Salary: role.Pay.Salary, HourlyRate: role.Pay.HourlyRate,
+			ShiftRate: role.Pay.ShiftRate})
+	}
+	return wr
 }

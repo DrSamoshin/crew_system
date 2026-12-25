@@ -41,6 +41,23 @@ shop is that coffee shop's; the bookkeeper is the organisation's. A cost of the 
   closed yet. Every change is in the [audit log](../access/audit.md). Once the
   [month close](month-close.md) exists, a closed month refuses it
 
+## Before a point opens
+
+**A point's costs and its equipment may be dated before it opens**, as its shifts may: the rent and
+the renovation of a coffee shop not yet open are that coffee shop's in substance. Such a month shows
+the point with its own costs and no working days, and so with no share of the shared costs. What
+opening a point cost is then read from the point itself. Decided 2026-12-25.
+
+## Closing a point
+
+**A point is not closed while something would go on costing it**, as it is not closed while it has
+shifts. Refused, and named one by one: recurring costs of the point that run past its last day, and
+equipment that stands there. The costs are ended first; the equipment is moved to another point or
+to the organisation, or taken out of use. Nothing is ended or moved by itself: a lease may have to be
+paid for months after, and what is still owed is then entered as a shared cost. Decided 2026-12-25.
+
+A closed point is not offered for a cost, an item or a move dated on or after its closing date.
+
 ## A cost may name equipment
 
 A repair and a service contract are ordinary costs that name the [item](equipment.md) they are for.
@@ -50,12 +67,27 @@ otherwise have to be read from two places. Decided 2026-12-25.
 **A cost that names equipment has no point of its own**: it is charged where the item is on that day.
 When the item moves, its service contract moves with it, and past months stay where they were.
 
+- **Not before the item was bought.** A cost that names an item starts on or after that date; a delivery
+  paid in advance is entered on the date of purchase, or on the point without naming the item
+- **After the item is out of use** a cost that still runs, such as a contract that cannot be left early,
+  stays on the point where the item stood last: it was signed for that point. When that point is
+  [closed](#closing-a-point), it is one of the costs to be ended first
+
+Decided 2026-12-25.
+
 ## Categories
 
 A flat list per organisation. A report line reading "costs 2400" answers nothing; the categories are
-what make it readable. A new organisation starts with rent, utilities, repairs, service, insurance,
-marketing, accounting, taxes and other. A category can be added, renamed and hidden; a hidden one is
-no longer offered and stays on the costs that have it. Decided 2026-12-25.
+what make it readable. Decided 2026-12-25:
+
+- **A category is created first, then the costs in it.** Every cost has one. A new organisation has
+  none, and so has one registered before this feature: each names its own, in its own language, and
+  a name is shown as it was entered
+- **Added, renamed and hidden** with `org.costs.edit`; whoever enters costs of a point only picks from
+  the list. A name is not repeated in an organisation, whatever its case. Renaming shows in past
+  months too
+- **Hidden, not deleted, once a cost has it**: it is no longer offered and stays on its costs. A
+  category with no costs is deleted
 
 The write-off of equipment is not a category: it is calculated, and stands on a line of its own.
 

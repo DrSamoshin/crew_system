@@ -46,7 +46,12 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
   item sets the point and locks it. The dialog says what a month will cost
 - **A row opens the cost**: Change from a date and End on a date for a recurring one, Correct and
   Delete for both. Correct and Delete say which months they recalculate
-- **Categories** are managed from the category filter, with `org.costs.edit`: add, rename, hide
+- **Categories** — a button beside the filters opens their own window, with `org.costs.edit`: the list
+  with how many costs each has, New category, Rename, Hide, and Delete for one with no costs; hidden
+  ones stand at the end, with Show again
+- **While there is no category**, a cost cannot be added: the tab says to create a category first and
+  offers to open the window; whoever has no `org.costs.edit` is told to ask for one. Decided
+  2026-12-25
 
 ## Equipment
 
@@ -58,6 +63,9 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
   what a month will cost
 - **The card**: the write-off — price, a month's part, written off, left, until when; the maintenance
   — the costs that name the item, with Add cost; where it stands and stood
+- **Edit** corrects a mistake: name, date bought, price, useful life, where it stood and since when,
+  and for an item out of use its date and sale price, or puts it back in use. The dialog names the
+  months it recalculates
 - **Move** to another point or to Shared from a date — needs `costs.edit` at both
 - **Take out of use** on a date, with the price when it is sold. The dialog says what will be written
   off in that month and offers to end the item's recurring costs
@@ -74,6 +82,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [economics costs add a cost desktop](design/screens/economics/economics-costs-add-a-cost-desktop.png)
 - [economics costs add a cost phone](design/screens/economics/economics-costs-add-a-cost-phone.png)
+- [economics costs categories desktop](design/screens/economics/economics-costs-categories-desktop.png)
+- [economics costs categories phone](design/screens/economics/economics-costs-categories-phone.png)
 - [economics costs desktop](design/screens/economics/economics-costs-desktop.png)
 - [economics costs phone](design/screens/economics/economics-costs-phone.png)
 - [economics equipment card desktop](design/screens/economics/economics-equipment-card-desktop.png)

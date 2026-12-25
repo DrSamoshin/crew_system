@@ -51,6 +51,19 @@ An item that breaks, is sold or is thrown away is taken out of use on a date.
 An item stays on the list after that, hidden by default. **An item entered by mistake is deleted**
 while no cost names it; one with costs is taken out of use.
 
+## A mistake is corrected
+
+Everything about an item can be corrected with `costs.edit`, as a cost can: its name, the date it was
+bought, the price, the useful life, where it stood and since when, the date it went out of use and
+the price it was sold for. An item taken out of use by mistake is put back in use. Decided
+2026-12-25.
+
+- **The months it reached are recalculated**, and the dialog names them before saving
+- **The dates stay in order**: bought, then the moves, then out of use. A date that breaks the order is
+  refused with the one it meets
+- **A correction is not a change.** An item that really moved is moved from a date; correcting its
+  place says that it never stood where it was recorded
+
 ## Tables
 
 `equipment` and `equipment_points` — see [costs-tables](costs-tables.md#equipment).

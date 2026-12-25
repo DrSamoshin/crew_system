@@ -29,8 +29,8 @@ The web client speaks **English and Russian**. Decided 2026-12-19.
 
 - **Everything the product writes**: menus, titles, buttons, hints, messages, refusals, empty states,
   statuses, kinds of absence
-- **Nothing people entered**: names of organisations, points, roles and events, people's names,
-  addresses
+- **Nothing stored in the database**: names of organisations, points, roles, events, cost categories
+  and equipment, people's names, addresses — shown as they were entered. Decided 2026-12-25
 - **The fixed roles keep their names in both languages**: Owner, and the platform's Base and
   Administrator
 - **The payroll CSV is not translated**: English column names, numbers with a dot, the same file
@@ -108,6 +108,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Shared costs | Общие расходы |
 | Month report | Итоги месяца |
 | Costs / Cost | Расходы / Расход |
+| Categories / Category (of costs) | Категории / Категория |
 | Equipment | Оборудование |
 | Write-off / Left / Useful life | Списание / Остаток / Срок использования |
 | One-off / Recurring | Разовый / Постоянный |

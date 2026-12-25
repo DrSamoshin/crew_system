@@ -18,6 +18,8 @@ Payroll, an employee's calculation for a manager, the month report, costs, equip
 |---|---|
 | [economics costs add a cost desktop](economics-costs-add-a-cost-desktop.png) | [costs](../../../costs.md#costs) |
 | [economics costs add a cost phone](economics-costs-add-a-cost-phone.png) | [costs](../../../costs.md#costs) |
+| [economics costs categories desktop](economics-costs-categories-desktop.png) | [costs](../../../costs.md#costs) |
+| [economics costs categories phone](economics-costs-categories-phone.png) | [costs](../../../costs.md#costs) |
 | [economics costs desktop](economics-costs-desktop.png) | [costs](../../../costs.md#costs) |
 | [economics costs phone](economics-costs-phone.png) | [costs](../../../costs.md#costs) |
 | [economics equipment card desktop](economics-equipment-card-desktop.png) | [costs](../../../costs.md#equipment) |

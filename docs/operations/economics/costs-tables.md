@@ -85,7 +85,9 @@ Where an item stood, and when.
 | `ends_on` | `DATE` | Null for the current place |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
-Periods of one item never overlap and leave no gap; a move closes the current row the day before.
+Periods of one item never overlap and leave no gap; a move closes the current row the day before. A
+mistake is corrected in place. The last row stays open when the item goes out of use: it still says
+where its costs are charged. A cost with `equipment_id` has `starts_on >= bought_on`.
 
 ## `acquiring_rates`
 

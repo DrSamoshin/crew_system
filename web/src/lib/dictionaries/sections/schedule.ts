@@ -126,6 +126,11 @@ export const scheduleEn = {
   inTheSalary: "In the salary",
   noPay: "No pay",
   costPreview: "{hours} h × {rate} = {cost}",
+  // The record dialog's preview (schedule_no_cost): "7 h 35 min × €8.00 = €60.67".
+  workedPreview: "{duration} × {rate} = {cost}",
+  durationHours: "{hours} h",
+  durationMinutes: "{minutes} min",
+  durationBoth: "{hours} h {minutes} min",
   eventAt: "{name} {time}",
   eventsLabel: "Events",
   // The cards for choosing a point (schedule_details)
@@ -253,6 +258,10 @@ export const scheduleRu: typeof scheduleEn = {
   inTheSalary: "Входит в оклад",
   noPay: "Без оплаты",
   costPreview: "{hours} ч × {rate} = {cost}",
+  workedPreview: "{duration} × {rate} = {cost}",
+  durationHours: "{hours} ч",
+  durationMinutes: "{minutes} мин",
+  durationBoth: "{hours} ч {minutes} мин",
   eventAt: "{name} {time}",
   eventsLabel: "События",
   peopleOnShift: {

@@ -1,0 +1,56 @@
+---
+title: Equipment
+type: page
+tags: [crew_system, operations, economics, equipment, depreciation]
+sources: []
+related: [_index.md, costs.md, costs-tables.md, profit.md, ../points/points.md, ../staff/pay.md, ../../first-feature.md, ../../web/costs.md]
+updated: 2026-12-25
+stable: false
+---
+
+# Equipment
+
+The list of what the business bought to work with — a coffee machine, a grinder, an oven — where each
+item stands, and what it costs a month. Decided 2026-12-25, replacing "no asset register" of 2026-09-19:
+an owner enters a price and a term as they are, instead of dividing them, and sees what an item has
+cost with its repairs.
+
+## An item
+
+A name, the date it was bought, a price and a **useful life in months**. It stands at a point, or
+belongs to no point and is **shared**: its costs are shared costs, distributed like the others — see
+[profit](profit.md#shared-costs-are-distributed-by-working-days).
+
+## The price is written off evenly
+
+**The price is divided by the useful life**: a grinder at 2400 over 24 months costs its point 100 a
+month. The first month is counted by calendar days from the date it was bought, and the last month
+takes what is left, so the whole comes to the price exactly. There is no other method, and nobody
+enters the write-off by hand.
+
+After its useful life an item stays on the list and costs nothing more but its maintenance.
+
+## An item moves with its costs
+
+From the date of the move the new point carries the write-off for the months left and the costs that
+name the item. Past months stay with the point they were charged to. A month divided by a move is
+divided by calendar days.
+
+## Out of use
+
+An item that breaks, is sold or is thrown away is taken out of use on a date.
+
+- **The rest of the price is written off at once, in that month**, at the point where the item
+  stands. The grinder above, broken after ten months, has cost 1000 and costs 1400 more in the month
+  it broke. The loss is seen when it happens, and an item that is gone burdens no later month
+- **A sale takes its price off the rest.** Sold for 500, the grinder costs 900 in that month. Sold
+  for more than the rest, the difference lowers the costs of the month
+- **Its recurring costs are offered to end on the same date**; whoever takes it out of use may keep
+  one running, such as a contract that cannot be left early
+
+An item stays on the list after that, hidden by default. **An item entered by mistake is deleted**
+while no cost names it; one with costs is taken out of use.
+
+## Tables
+
+`equipment` and `equipment_points` — see [costs-tables](costs-tables.md#equipment).

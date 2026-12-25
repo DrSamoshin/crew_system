@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
 related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/productions.md, stock/_index.md, access/audit.md]
-updated: 2026-12-13
+updated: 2026-12-25
 stable: false
 ---
 
@@ -59,7 +59,9 @@ logic that justifies it.
 | [loyalty_entries](customers/loyalty-programmes.md) | customers | Accumulation as a ledger |
 | [coupons](customers/loyalty-programmes.md) | customers | A one-time code and its discount |
 | [cost_categories](economics/costs-tables.md) | economics | A flat list that makes a report readable |
-| [costs](economics/costs-tables.md) | economics | One record in three shapes |
+| [costs](economics/costs-tables.md) | economics | One-off and recurring, of a point, of an item of equipment or shared |
+| [equipment](economics/costs-tables.md#equipment) | economics | What was bought, for how much and for how long |
+| [equipment_points](economics/costs-tables.md#equipment_points) | economics | Where an item stood, and when |
 | [acquiring_rates](economics/costs-tables.md) | economics | What selling through a method costs |
 | [periods](economics/periods.md) | economics | A month of an organisation, open or closed |
 

@@ -20,7 +20,7 @@ PNG exports of every screen, phone and desktop, one folder per section of the Sk
 - [employees](employees/_index.md) — The list, a new employee, the card, the account, giving and changing roles, dismissing, deleting
 - [roles](roles/_index.md) — The Roles tab, the role editor, a new organisation role
 - [calendar](calendar/_index.md) — An employee's calendar, absences and events
-- [economics](economics/_index.md) — Payroll and an employee's calculation for a manager
+- [economics](economics/_index.md) — Payroll, an employee's calculation for a manager, the month report, costs, equipment
 - [mine](mine/_index.md) — My calendar and my pay
 - [settings](settings/_index.md) — Settings, the vacation norm, the phone menu, the user menu and language
 - [platform](platform/_index.md) — Organisations, registration invitations, requests, administrators, audit log, the phone menu

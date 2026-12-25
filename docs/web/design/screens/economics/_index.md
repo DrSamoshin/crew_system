@@ -3,19 +3,30 @@ title: Economics — mock-ups
 type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
-related: [../_index.md, ../../../payroll.md]
-updated: 2026-12-20
+related: [../_index.md, ../../../costs.md, ../../../payroll.md]
+updated: 2026-12-25
 stable: false
 ---
 
 # Economics — mock-ups
 
-Payroll and an employee's calculation for a manager. Exports of the Sketch file; how to read them is in [design](../../../design.md).
+Payroll, an employee's calculation for a manager, the month report, costs, equipment. Exports of the Sketch file; how to read them is in [design](../../../design.md).
 
 ## Contents
 
 | Mock-up | Behaviour described in |
 |---|---|
+| [economics costs add a cost desktop](economics-costs-add-a-cost-desktop.png) | [costs](../../../costs.md#costs) |
+| [economics costs add a cost phone](economics-costs-add-a-cost-phone.png) | [costs](../../../costs.md#costs) |
+| [economics costs desktop](economics-costs-desktop.png) | [costs](../../../costs.md#costs) |
+| [economics costs phone](economics-costs-phone.png) | [costs](../../../costs.md#costs) |
+| [economics equipment card desktop](economics-equipment-card-desktop.png) | [costs](../../../costs.md#equipment) |
+| [economics equipment card phone](economics-equipment-card-phone.png) | [costs](../../../costs.md#equipment) |
+| [economics equipment desktop](economics-equipment-desktop.png) | [costs](../../../costs.md#equipment) |
+| [economics equipment phone](economics-equipment-phone.png) | [costs](../../../costs.md#equipment) |
+| [economics equipment take out of use desktop](economics-equipment-take-out-of-use-desktop.png) | [costs](../../../costs.md#equipment) |
+| [economics month report desktop](economics-month-report-desktop.png) | [costs](../../../costs.md#month-report) |
+| [economics month report phone](economics-month-report-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics payroll by employee phone](economics-payroll-by-employee-phone.png) | [payroll](../../../payroll.md) |
 | [economics payroll by point phone](economics-payroll-by-point-phone.png) | [payroll](../../../payroll.md) |
 | [economics payroll desktop](economics-payroll-desktop.png) | [payroll](../../../payroll.md) |

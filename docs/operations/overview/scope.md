@@ -3,8 +3,8 @@ title: Scope
 type: reference
 tags: [crew_system, operations, scope, non-goals, boundary]
 sources: []
-related: [_index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md]
-updated: 2026-12-07
+related: [_index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md, ../economics/equipment.md]
+updated: 2026-12-25
 stable: false
 ---
 
@@ -64,7 +64,7 @@ decisions, not gaps waiting for an option.
 | Cashback and points as currency | Points are a debt to the customer, and receivables were removed from both sides |
 | Deferred payment and receivables | An order records that a sale happened; an unsettled invoice is the bookkeeper's business |
 | Suppliers, purchase orders, delivery documents | A supply is a quantity and a price; the invoice in the folder says who brought it |
-| An asset register and depreciation methods | A recurring cost with an end spreads a purchase over months, which is all the register would have bought |
+| Depreciation methods | [Equipment](../economics/equipment.md) is written off evenly over its useful life. The list itself was out of scope until 2026-12-25 |
 | Calculating tax | Rate, base and regime differ by country and by the form a business takes; the owner enters the amount |
 | Cash reconciliation | Not described. A shift opens and closes by itself and counts no money, so reconciliation would be an action of its own — see [_todo.md](../_todo.md) |
 | A dispute procedure for shipment discrepancies | A discrepancy report by point and by person is enough at this size |

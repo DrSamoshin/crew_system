@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, organisation, costs, income]
 sources: []
 related: [_index.md, tenancy.md, ../economics/profit.md, ../economics/costs.md, ../points/point.md, ../staff/pay.md, ../customers/loyalty.md, ../discounts/bearers.md, organisation-incomes.md, organisations.md]
-updated: 2026-09-19
+updated: 2026-12-25
 stable: false
 ---
 
@@ -25,7 +25,9 @@ A cost belongs to the organisation **because it cannot be attributed to a point 
 because attributing it would be difficult. Marketing across the network, bookkeeping and the office
 are the organisation's. Rent of one coffee shop is that coffee shop's, always.
 
-Overhead is never distributed onto points — see [profit](../economics/profit.md).
+The organisation's own figure keeps them where they are. A point's estimate after distribution also
+carries its share of them, by working days — see
+[profit](../economics/profit.md#shared-costs-are-distributed-by-working-days).
 
 ## A record with a period, not a setting
 

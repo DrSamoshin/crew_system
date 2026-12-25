@@ -106,6 +106,13 @@ The terms every screen uses. A translation of anything else keeps to them.
 | In the salary / per shift | Входит в оклад / за смену |
 | Labour of the point | Оплата труда точки |
 | Shared costs | Общие расходы |
+| Month report | Итоги месяца |
+| Costs / Cost | Расходы / Расход |
+| Equipment | Оборудование |
+| Write-off / Left / Useful life | Списание / Остаток / Срок использования |
+| One-off / Recurring | Разовый / Постоянный |
+| Month / Quarter / Half-year / Year (how often a cost repeats) | Месяц / Квартал / Полгода / Год |
+| Take out of use / Out of use | Вывести из использования / Не используется |
 | After distribution | После распределения |
 | Working days | Рабочие дни |
 | Vacation balance / Vacation norm | Остаток отпуска / Норма отпуска |

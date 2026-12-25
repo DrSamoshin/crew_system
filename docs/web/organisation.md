@@ -3,8 +3,8 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [_index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
-updated: 2026-12-20
+related: [costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
+updated: 2026-12-25
 stable: false
 ---
 
@@ -34,6 +34,8 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
     or after that date, which are named one per line: day, employee and time, "31 Dec · Anna
     Petraitė · 07:30–15:00". **A closed point does not
     reopen**; a coffee shop working again is a new point
+  - **Costs and equipment** — links to those of the point, with `costs.view` there — see
+    [costs](costs.md#from-a-points-card). Added 2026-12-25
 - **What a point sells and produces** — the capability flags — is not shown in the first feature;
   only selling needs it
 

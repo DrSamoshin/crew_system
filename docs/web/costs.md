@@ -1,0 +1,85 @@
+---
+title: Costs and Equipment
+type: page
+tags: [crew_system, web, ui, economics, costs, equipment]
+sources: []
+related: [_index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md]
+updated: 2026-12-25
+stable: false
+---
+
+# Costs and Equipment
+
+Three tabs of the Economics section beside [Payroll](payroll.md): **Month report**, **Costs** and
+**Equipment**. What the figures mean is in [costs](../operations/economics/costs.md) and
+[equipment](../operations/economics/equipment.md). Decided 2026-12-25.
+
+The tabs are shown with `costs.view`, to change needs `costs.edit`, on the organisation or on a
+point. The Economics section opens on Month report for whoever holds `costs`, and on Payroll
+otherwise. A month is chosen at the top of Month report and Costs and is kept between the tabs.
+
+## Month report
+
+`/orgs/{org_id}/costs/report?month=2026-11`
+
+- **Totals**: what the month cost, the points' own part, the shared costs
+- **By point**: labour of the point, costs, equipment, the point's total, working days, share of
+  shared costs, after distribution. The rule of the distribution is named under the table
+- **By category**: a row for each category with a cost that month and one for the write-off of
+  equipment; a column for each point, for shared costs and a total. Labour is not in it
+- **A figure opens what it is made of**: labour the month's payroll, a category the Costs tab filtered
+  by it and the point, equipment the Equipment tab
+- **A reader of one point** sees that point only: labour, costs, equipment and its total, by category
+  too. No shared costs
+- **Without `payroll.view`** there is no labour, and the totals are called "without labour"
+
+## Costs
+
+`/orgs/{org_id}/costs?month=2026-11&point=&category=`
+
+- **The costs that reach the month**: name with its category and item of equipment, the point or
+  Shared, when — "Monthly since 1 Mar 2025", "12 Nov 2026" — the amount as entered, and what falls on
+  the month. A total under the list
+- **Filters** by point, Shared among them, and by category
+- **Add cost**: one-off or recurring; name, category, point or Shared, equipment when there is one,
+  amount, the date, and for a recurring one how often it repeats and an optional end. Choosing an
+  item sets the point and locks it. The dialog says what a month will cost
+- **A row opens the cost**: Change from a date and End on a date for a recurring one, Correct and
+  Delete for both. Correct and Delete say which months they recalculate
+- **Categories** are managed from the category filter, with `org.costs.edit`: add, rename, hide
+
+## Equipment
+
+`/orgs/{org_id}/equipment` and `/orgs/{org_id}/equipment/{equipment_id}`
+
+- **The list**: name, point or Shared, date bought, price, useful life, a month's write-off, what is
+  left at the end of the last full month. "Show out of use" adds the rest
+- **Add equipment**: name, point or Shared, date bought, price, useful life in months. The dialog says
+  what a month will cost
+- **The card**: the write-off — price, a month's part, written off, left, until when; the maintenance
+  — the costs that name the item, with Add cost; where it stands and stood
+- **Move** to another point or to Shared from a date — needs `costs.edit` at both
+- **Take out of use** on a date, with the price when it is sold. The dialog says what will be written
+  off in that month and offers to end the item's recurring costs
+- **Delete** while no cost names the item
+
+## From a point's card
+
+The [card of a point](organisation.md#points) links to its costs and its equipment, with `costs.view`
+there.
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [economics costs add a cost desktop](design/screens/economics/economics-costs-add-a-cost-desktop.png)
+- [economics costs add a cost phone](design/screens/economics/economics-costs-add-a-cost-phone.png)
+- [economics costs desktop](design/screens/economics/economics-costs-desktop.png)
+- [economics costs phone](design/screens/economics/economics-costs-phone.png)
+- [economics equipment card desktop](design/screens/economics/economics-equipment-card-desktop.png)
+- [economics equipment card phone](design/screens/economics/economics-equipment-card-phone.png)
+- [economics equipment desktop](design/screens/economics/economics-equipment-desktop.png)
+- [economics equipment phone](design/screens/economics/economics-equipment-phone.png)
+- [economics equipment take out of use desktop](design/screens/economics/economics-equipment-take-out-of-use-desktop.png)
+- [economics month report desktop](design/screens/economics/economics-month-report-desktop.png)
+- [economics month report phone](design/screens/economics/economics-month-report-phone.png)

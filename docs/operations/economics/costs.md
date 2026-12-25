@@ -3,8 +3,8 @@ title: Costs
 type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
-related: [_index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md]
-updated: 2026-09-19
+related: [_index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md]
+updated: 2026-12-25
 stable: false
 ---
 
@@ -13,37 +13,84 @@ stable: false
 Everything a point or an organisation spends that is not goods and not wages. Goods reach the
 accounts through stock, wages through [pay](../staff/pay.md); what is left is here.
 
+Being built since 2026-12-25 — see [first-feature](../../first-feature.md#in-scope). The [cost of
+selling](#the-cost-of-selling-is-calculated-not-entered) waits for selling.
+
 A cost belongs to **a point or to the organisation**, and which one is decided by substance rather
 than convenience — see [income-and-costs](../organisation/income-and-costs.md). Rent of one coffee
-shop is that coffee shop's; the office is the organisation's. Nothing is distributed from one to the
-other.
+shop is that coffee shop's; the bookkeeper is the organisation's. A cost of the organisation is a
+**shared cost** and is distributed onto the points in the estimate after distribution — see
+[profit](profit.md#shared-costs-are-distributed-by-working-days).
 
-## One record, three shapes
+## One concept, two kinds
 
-The shapes differ only in how a month's amount is arrived at.
-
-| Shape | What is entered | Example |
+| Kind | What is entered | Example |
 |---|---|---|
-| **One-off** | a date and an amount | repairing a machine, a fine |
-| **Recurring** | a monthly amount and a start | rent, 1200 from 1 April |
-| **Recurring with an end** | a monthly amount, a start and an end | a grinder at 2400 spread over 24 months |
+| **One-off** | a date and an amount | painting the walls, a repair, a fine |
+| **Recurring** | an amount, how often it repeats, a start and, when known, an end | rent, 1200 every month from 1 April |
 
-A recurring cost is **a record with a period of validity, never a setting**. Raising the rent from
-May leaves April alone; a value read out of settings would rewrite every month already reported.
+- **A recurring cost repeats every month, quarter, half-year or year.** The amount is entered as it
+  is billed — insurance, 1200 a year — and the report spreads it evenly over the months: 100 in
+  each. The report says what a month costs, not when the money leaves. Decided 2026-12-25
+- **A month in which it starts or ends is counted by calendar days**, as a
+  [salary](../staff/pay.md) is: rent of 1200 from 16 April is 600 in April. Decided 2026-12-25
+- **A recurring cost is a record with a period of validity, never a setting.** Raising the rent from
+  May is a change from a date and leaves April alone; a value read out of settings would rewrite
+  every month already reported
+- **A mistake is corrected or deleted**, and the months it reached are recalculated: no month is
+  closed yet. Every change is in the [audit log](../access/audit.md). Once the
+  [month close](month-close.md) exists, a closed month refuses it
 
-## Depreciation without an asset register
+## A cost may name equipment
 
-The third shape is all that is needed for it. A grinder bought for 2400 becomes a recurring cost of
-100 a month for twenty-four months, entered by the person who bought it.
+A repair and a service contract are ordinary costs that name the [item](equipment.md) they are for.
+There is no second kind of cost for equipment: rent has no equipment, and a point's costs would
+otherwise have to be read from two places. Decided 2026-12-25.
 
-There is no asset entity, no useful-life table and no depreciation method. What the machinery would
-have bought is the thing the third shape already delivers: a new point does not show a catastrophe
-in its first month and a false paradise in the twenty-three that follow.
+**A cost that names equipment has no point of its own**: it is charged where the item is on that day.
+When the item moves, its service contract moves with it, and past months stay where they were.
 
 ## Categories
 
-A flat list per organisation — rent, utilities, acquiring, tax, depreciation, repairs, supplies. A
-report line reading "costs 2400" answers nothing; the categories are what make it readable.
+A flat list per organisation. A report line reading "costs 2400" answers nothing; the categories are
+what make it readable. A new organisation starts with rent, utilities, repairs, service, insurance,
+marketing, accounting, taxes and other. A category can be added, renamed and hidden; a hidden one is
+no longer offered and stays on the costs that have it. Decided 2026-12-25.
+
+The write-off of equipment is not a category: it is calculated, and stands on a line of its own.
+
+## What a month costs
+
+The report of a month, for each point and for the organisation. Decided 2026-12-25:
+
+```
+labour of the point                       — see pay
+  plus the point's costs
+  plus the write-off of its equipment
+= what the point costs before distribution    (fact)
+  plus its share of the shared costs
+= what the point costs after distribution     (estimate)
+```
+
+- **Shared costs** are the shared part of payroll, the organisation's costs and the write-off of
+  shared equipment, distributed together by working days
+- **It is the cost side of [profit](profit.md)**: revenue and the cost of goods join when selling
+  exists
+- **Each line is rounded to cents and a total is the sum of its lines** — see
+  [rounding](../staff/pay.md#rounding). Nothing of the report is stored
+
+## Rights
+
+One feature, `costs`, for costs and equipment together, on the organisation and on a point, as
+`payroll` is — see [rights-and-roles](../access/rights-and-roles.md). Decided 2026-12-25:
+
+| Right | Reach |
+|---|---|
+| `point.costs.view` / `.edit` | The costs of the points the role reaches and the equipment standing there. No shared costs and no shares of them |
+| `org.costs.view` / `.edit` | Everything, shared costs and shared equipment included. `edit` also manages the categories |
+
+**The labour line needs `payroll.view`** in the same reach. Without it the line is absent, and the
+totals say that they are without labour.
 
 ## Tax is an ordinary cost
 

@@ -3,7 +3,7 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md]
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md]
 updated: 2026-12-25
 stable: false
 ---
@@ -36,6 +36,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 10 | Payroll | [payroll](payroll.md) |
 | 11 | My calendar and my pay | [calendar](calendar.md#my-calendar), [payroll](payroll.md#an-employees-calculation) |
 | 12 | Platform administration | [platform](platform.md) |
+| 13 | The month report, costs, equipment | [costs](costs.md) |
 
 ## The frame
 
@@ -50,7 +51,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | **Mine** | My calendar, my pay | Always, to an employee |
 | **Schedule** | The schedule of all points, with a choice of one | `shifts` at any point |
 | **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
-| **Economics** | Tabs: Payroll — the month's payroll. Profit, costs and the month close join as tabs when built | `payroll` |
+| **Economics** | Tabs: Month report, Payroll, Costs, Equipment — see [payroll](payroll.md) and [costs](costs.md), each shown with its right. Profit and the month close join when built | `payroll` or `costs` |
 | **Points** | List and cards | `points` |
 | **Settings** | The organisation's settings | `settings` |
 | **Platform** | Organisations, invitations, administrators, audit log | A platform role |

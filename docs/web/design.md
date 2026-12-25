@@ -3,8 +3,8 @@ title: Design
 type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
-related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md]
-updated: 2026-12-19
+related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md]
+updated: 2026-12-25
 stable: false
 ---
 
@@ -124,7 +124,7 @@ Each is a symbol on the Symbols page of the Sketch file — see
 | Input | Default, Focus, Error, Locked, Placeholder | A locked field shows a lock and a hint why |
 | Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row |
 | Toggle | On, Off | Settings that apply at once; "show closed / former" filters |
-| Segmented | Two or three options | Choices of one value: kind of absence, pay, None / View / Edit |
+| Segmented | Two to four options | Choices of one value: kind of absence, pay, None / View / Edit |
 | Nav item | Default, Active | Side menu and phone menu |
 | Table | Header, Row | A row opens its card; a chevron on the right says so |
 | Banner | Info, Warning, Error, Success | Above content or inside a dialog |

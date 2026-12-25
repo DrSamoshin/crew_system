@@ -38,8 +38,13 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 `/orgs/{org_id}/costs?month=2026-11&point=&category=`
 
 - **The costs that reach the month**: name with its category and item of equipment, the point or
-  Shared, when — "Monthly since 1 Mar 2025", "12 Nov 2026" — the amount as entered, and what falls on
-  the month. A total under the list
+  Shared, when — "Monthly since 1 Mar 2025", with an end "Yearly, 1 Apr 2026 – 31 Mar 2027", one-off
+  "12 Nov 2026" — the amount as entered, and what falls on the month. A total under the list
+- **A card on a phone** names the point or Shared when more than one of them is shown, and not when the
+  list is filtered to one. The amount as entered stands on it only when it differs from the month's
+  part: "Yearly €1,200.00". Decided 2026-12-25
+- **A point's name comes with the cost**, so whoever sees a cost sees where it is, with or without
+  `points.view`. Decided 2026-12-25
 - **Filters** by point, Shared among them, and by category
 - **Add cost**: one-off or recurring; name, category, point or Shared, equipment when there is one,
   amount, the date, and for a recurring one how often it repeats and an optional end. Choosing an

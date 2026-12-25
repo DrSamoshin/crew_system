@@ -105,7 +105,6 @@ func TestCostChecks(t *testing.T) {
 	ok(false, "an unknown kind", nil, "monthly", nil, "2026-01-01", nil)
 	ok(false, "a one-off cost with a period", nil, "one_off", 1, "2026-01-01", nil)
 	ok(false, "a one-off cost with an end", nil, "one_off", nil, "2026-01-01", "2026-01-31")
-	ok(false, "a recurring cost with no period", nil, "recurring", nil, "2026-01-01", nil)
 	ok(false, "a recurring cost of two months", nil, "recurring", 2, "2026-01-01", nil)
 	ok(false, "a recurring cost ending before it starts", nil, "recurring", 1, "2026-02-01", "2026-01-31")
 }

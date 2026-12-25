@@ -235,15 +235,6 @@ test("the week is a grid: hours and shift per day, today in the accent colour, a
   expect(within(table).queryByText(/\d+\.\d\d/)).toBeNull();
 });
 
-test("amounts and the day's total show with payroll.view", async () => {
-  stub({ pay: true });
-  renderAt("/orgs/o1/points/p1/schedule");
-
-  const table = await screen.findByRole("table");
-  within(table).getByText("Day total");
-  expect(within(table).getAllByText("60.00").length).toBeGreaterThanOrEqual(2);
-});
-
 test("a week with no shifts shows the empty state", async () => {
   stub({ empty: true });
   renderAt("/orgs/o1/points/p1/schedule");
@@ -666,25 +657,22 @@ test("the cost preview rounds to cents and runs past midnight", () => {
   expect(costPreview("08:00", "09:00", undefined, bare)).toBeUndefined();
 });
 
-test.each([false, true])(
-  "changing a future shift previews the new times' cost at the rate (no cost of shifts: %s)",
-  async (scheduleNoCost) => {
-    stub({ rights: edit, details: true });
-    renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost });
+test("changing a future shift previews the new times' cost at the rate", async () => {
+  stub({ rights: edit, details: true });
+  renderAt("/orgs/o1/points/p1/schedule");
 
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
-      }),
-    );
-    const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
-    within(dialog).getByText("8 h × 8.00 = 64.00");
-    fireEvent.change(within(dialog).getByLabelText("To"), {
-      target: { value: "11:00" },
-    });
-    within(dialog).getByText("4 h × 8.00 = 32.00");
-  },
-);
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Anna on Fri 18 Dec, Barista 07:00–15:00",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Anna · Fri 18 Dec" });
+  within(dialog).getByText("8 h × 8.00 = 64.00");
+  fireEvent.change(within(dialog).getByLabelText("To"), {
+    target: { value: "11:00" },
+  });
+  within(dialog).getByText("4 h × 8.00 = 32.00");
+});
 
 test("without rates in the week the roles read plain and nothing is previewed", async () => {
   stub({ rights: edit });
@@ -830,10 +818,7 @@ test("every role shows its pay, the suggested role is filled in and the shift's 
   stubEveryPay();
   renderAt("/orgs/o1/points/p1/schedule", { scheduleDetails: true });
 
-  // A salary's cell says so instead of an amount.
-  expect((await screen.findAllByText("In the salary")).length).toBeGreaterThan(
-    0,
-  );
+  await screen.findByRole("table");
   fireEvent.click(
     (
       await screen.findAllByRole("button", {
@@ -866,8 +851,7 @@ test("every role shows its pay, the suggested role is filled in and the shift's 
   within(runner).getByText("45.00 per shift");
   fireEvent.click(within(runner).getByRole("button", { name: "Cancel" }));
 
-  // An unpaid role: its cell, its label and its preview say No pay.
-  expect((await screen.findAllByText("No pay")).length).toBeGreaterThan(0);
+  // An unpaid role: its label and its preview say No pay.
   fireEvent.click(
     (
       await screen.findAllByRole("button", {
@@ -882,11 +866,11 @@ test("every role shows its pay, the suggested role is filled in and the shift's 
   within(trainee).getByText("No pay");
 });
 
-// The schedule shows no cost of shifts (schedule_no_cost). See docs/web/schedule.md#actions.
+// The schedule shows no cost of shifts. See docs/web/schedule.md#actions.
 
-test("with no cost of shifts neither a shift nor a day shows an amount, on the grid or a phone", async () => {
+test("neither a shift nor a day shows an amount, on the grid or a phone", async () => {
   stub({ pay: true });
-  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+  renderAt("/orgs/o1/points/p1/schedule");
 
   const table = await screen.findByRole("table");
   within(table).getByText("Did not come");
@@ -895,9 +879,9 @@ test("with no cost of shifts neither a shift nor a day shows an amount, on the g
   expect(screen.queryAllByText("60.00")).toHaveLength(0);
 });
 
-test("with no cost of shifts no card shows a form of pay; the pay under the name stays", async () => {
+test("no card shows a form of pay; the pay under the name stays", async () => {
   stubEveryPay();
-  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+  renderAt("/orgs/o1/points/p1/schedule");
 
   const table = await screen.findByRole("table");
   within(table).getByText("Manager · salary · Barista · 8.00/h");
@@ -917,9 +901,9 @@ test("with no cost of shifts no card shows a form of pay; the pay under the name
   within(dialog).getByText("12 h × 8.00 = 96.00");
 });
 
-test("with no cost of shifts recording previews the worth from the times recorded", async () => {
+test("recording previews the worth from the times recorded", async () => {
   stub({ rights: [...edit, "org.payroll.view"], details: true });
-  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
+  renderAt("/orgs/o1/points/p1/schedule");
 
   fireEvent.click(
     (
@@ -944,22 +928,7 @@ test("with no cost of shifts recording previews the worth from the times recorde
 
 test("recording a shift previews no worth without pay in the week", async () => {
   stub({ rights: edit });
-  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: true });
-
-  fireEvent.click(
-    (
-      await screen.findAllByRole("button", {
-        name: "Anna on Mon 14 Dec, Barista 07:30–15:00",
-      })
-    )[0] as HTMLElement,
-  );
-  const dialog = screen.getByRole("dialog", { name: "Anna · Mon 14 Dec" });
-  expect(within(dialog).queryByText(/ × /)).toBeNull();
-});
-
-test("without the flag recording previews nothing, as before", async () => {
-  stub({ rights: [...edit, "org.payroll.view"], details: true });
-  renderAt("/orgs/o1/points/p1/schedule", { scheduleNoCost: false });
+  renderAt("/orgs/o1/points/p1/schedule");
 
   fireEvent.click(
     (

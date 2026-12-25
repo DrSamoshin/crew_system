@@ -275,23 +275,18 @@ function marks(a: WeekAssignment, timezone: string, t: Dictionary): string[] {
 }
 
 /**
- * An assignment as a card: its planned time, role, what happened and its cost. With `noCost` (the
- * schedule_no_cost feature) a card shows no amount and no form of pay, whatever the reader's
- * rights. See docs/web/schedule.md#actions.
+ * An assignment as a card: its planned time, role and what happened — no amount and no form of
+ * pay, whatever the reader's rights. See docs/web/schedule.md#actions.
  */
 function ShiftCard({
   a,
   employee,
   timezone,
-  money,
-  noCost = false,
   onOpen,
 }: {
   a: WeekAssignment;
   employee: string;
   timezone: string;
-  money: Money;
-  noCost?: boolean;
   onOpen?: () => void;
 }) {
   const t = useT();
@@ -299,16 +294,6 @@ function ShiftCard({
   const missed = a.status === "missed";
   const flagged = marks(a, timezone, t);
   const time = `${clock(a.planned_from, timezone)}–${clock(a.planned_to, timezone)}`;
-  // A salary or no pay has no cost: it says so instead.
-  const worth = noCost
-    ? undefined
-    : a.pay_form === "salary"
-      ? t.schedule.inTheSalary
-      : a.pay_form === "none"
-        ? t.schedule.noPay
-        : a.cost !== undefined
-          ? money(a.cost)
-          : undefined;
   const content = (
     <>
       <span
@@ -317,23 +302,13 @@ function ShiftCard({
         {time}
       </span>
       <span className="text-caption text-text-secondary">{a.role_name}</span>
-      {(flagged.length > 0 || worth !== undefined) && (
-        <span className="text-caption">
-          {flagged.length > 0 && (
-            <span
-              className={
-                missed ? "text-status-missed-text" : "text-status-absence-text"
-              }
-            >
-              {flagged.join(" · ")}
-            </span>
-          )}
-          {flagged.length > 0 && worth !== undefined && (
-            <span className="text-text-muted"> · </span>
-          )}
-          {worth !== undefined && (
-            <span className="text-text-muted tabular-nums">{worth}</span>
-          )}
+      {flagged.length > 0 && (
+        <span
+          className={`text-caption ${
+            missed ? "text-status-missed-text" : "text-status-absence-text"
+          }`}
+        >
+          {flagged.join(" · ")}
         </span>
       )}
     </>
@@ -1105,8 +1080,8 @@ function RecordShift({
   timezone: string;
   employee: string;
   assignment: WeekAssignment;
-  // The shift's role with its pay, when the week carries it and the schedule shows no cost
-  // (schedule_no_cost): what the shift is worth is previewed from the times being recorded.
+  // The shift's role with its pay, when the week carries it (payroll.view): what the shift is
+  // worth is previewed from the times being recorded.
   role?: WeekEmployee["roles"][number];
   onClose: () => void;
 }) {
@@ -1547,21 +1522,18 @@ type Open =
 /**
  * `/orgs/{org_id}/points/{point_id}/schedule` from the mock-ups: the week as a grid on a desktop
  * and a day at a time on a phone, on the point's clock. A closed day is shaded but can be
- * assigned; an absence fills its cells and blocks them; today is in the accent colour. Amounts and
- * the day's total come only with payroll.view, which the server decides. With the schedule's
- * details (`details`, the schedule_details feature) a future shift's times change in one step and
- * a week with no shifts offers "+ Assign". With `noCost` (the schedule_no_cost feature) no shift
- * shows an amount and no day a total, and the record dialog previews what the shift is worth.
- * With `pinned` (the schedule_pinned_days feature) the days stay in view while the employees
+ * assigned; an absence fills its cells and blocks them; today is in the accent colour. No shift
+ * shows an amount and no day a total; with payroll.view the pay shows under the names and the
+ * dialogs preview what a shift is worth. With the schedule's details (`details`, the
+ * schedule_details feature) a future shift's times change in one step and a week with no shifts
+ * offers "+ Assign". With `pinned` (the schedule_pinned_days feature) the days stay in view while the employees
  * scroll. See docs/web/schedule.md.
  */
 export function DesignSchedule({
   details = false,
-  noCost = false,
   pinned = false,
 }: {
   details?: boolean;
-  noCost?: boolean;
   pinned?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
@@ -1715,7 +1687,6 @@ export function DesignSchedule({
             money={money}
             edit={edit}
             details={details}
-            noCost={noCost}
             pinned={pinned}
             openShift={openShift}
             onAssign={(employee, day) =>
@@ -1732,10 +1703,8 @@ export function DesignSchedule({
             day={phoneDay}
             today={today}
             timezone={timezone}
-            money={money}
             edit={edit}
             details={details}
-            noCost={noCost}
             pinned={pinned}
             name={name}
             emptyAction={assignFrom(phoneDay)}
@@ -1827,13 +1796,9 @@ export function DesignSchedule({
           timezone={timezone}
           employee={employeeName(open.assignment.employee_id)}
           assignment={open.assignment}
-          role={
-            noCost
-              ? data?.employees
-                  .find((e) => e.id === open.assignment.employee_id)
-                  ?.roles.find((r) => r.id === open.assignment.role_id)
-              : undefined
-          }
+          role={data?.employees
+            .find((e) => e.id === open.assignment.employee_id)
+            ?.roles.find((r) => r.id === open.assignment.role_id)}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1899,7 +1864,6 @@ function WeekGrid({
   money,
   edit,
   details = false,
-  noCost = false,
   pinned = false,
   openShift,
   onAssign,
@@ -1911,8 +1875,6 @@ function WeekGrid({
   edit: boolean;
   // With the schedule's details: rates under the names, events marked, an absence one block.
   details?: boolean;
-  // With schedule_no_cost: no amount on a shift and no day's total.
-  noCost?: boolean;
   // With schedule_pinned_days: the employees scroll inside the grid under the pinned days.
   pinned?: boolean;
   openShift: (a: WeekAssignment) => (() => void) | undefined;
@@ -1920,7 +1882,6 @@ function WeekGrid({
 }) {
   const t = useT();
   const locale = useLocale();
-  const totals = !noCost && data.days.some((d) => d.total !== undefined);
   const { setElement, height } = useWindowHeight(pinned);
   // With the details an absence is one block across its days of the week: the cell of its first
   // day spans them, and the cells it covers are not drawn.
@@ -2059,8 +2020,6 @@ function WeekGrid({
                           a={a}
                           employee={e.name}
                           timezone={timezone}
-                          money={money}
-                          noCost={noCost}
                           onOpen={openShift(a)}
                         />
                       ))}
@@ -2086,26 +2045,6 @@ function WeekGrid({
             </tr>
           ))}
         </tbody>
-        {totals && (
-          <tfoot>
-            <tr>
-              <th
-                scope="row"
-                className="px-4 py-3 text-left text-small font-normal text-text-secondary"
-              >
-                {t.schedule.dayTotal}
-              </th>
-              {data.days.map((d) => (
-                <td
-                  key={d.date}
-                  className="border-l border-border-default px-3 py-3 text-right text-body-strong text-text-primary tabular-nums"
-                >
-                  {d.total === undefined ? "—" : money(d.total)}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        )}
       </table>
     </div>
   );
@@ -2116,12 +2055,10 @@ function DayView({
   day,
   today,
   timezone,
-  money,
   edit,
   name,
   emptyAction,
   details = false,
-  noCost = false,
   pinned = false,
   openShift,
   onChoose,
@@ -2131,11 +2068,9 @@ function DayView({
   day: string;
   today: string;
   timezone: string;
-  money: Money;
   edit: boolean;
   name: string;
   details?: boolean;
-  noCost?: boolean;
   // With schedule_pinned_days: the strip of days stays pinned at the top.
   pinned?: boolean;
   emptyAction?: ReactNode;
@@ -2189,17 +2124,10 @@ function DayView({
         })}
       </div>
       <div className="flex flex-col gap-0.5 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-body-strong text-text-primary">
-            {dayLabel(d.date, locale)}
-            {d.date === today && ` · ${t.schedule.today}`}
-          </span>
-          {!noCost && d.total !== undefined && (
-            <span className="text-body-strong text-text-primary tabular-nums">
-              {money(d.total)}
-            </span>
-          )}
-        </div>
+        <span className="text-body-strong text-text-primary">
+          {dayLabel(d.date, locale)}
+          {d.date === today && ` · ${t.schedule.today}`}
+        </span>
         <span className="text-caption text-text-secondary">
           {hoursText(d, t)} · {shiftText(d, timezone, t)} · {timezone}
         </span>
@@ -2235,8 +2163,6 @@ function DayView({
                   a={a}
                   employee={e.name}
                   timezone={timezone}
-                  money={money}
-                  noCost={noCost}
                   onOpen={openShift(a)}
                 />
               ))}

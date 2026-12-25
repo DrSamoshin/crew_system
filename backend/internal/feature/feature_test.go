@@ -163,3 +163,9 @@ func TestScheduleOneRoleIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().ScheduleOneRole = false, want true since the schedule_one_role release task #620")
 	}
 }
+
+func TestCostsIsOffInProduction(t *testing.T) {
+	if Production().Costs {
+		t.Fatal("Production().Costs = true, want false until the costs release task #585")
+	}
+}

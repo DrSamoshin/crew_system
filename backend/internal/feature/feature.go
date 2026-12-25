@@ -156,6 +156,10 @@ const ScheduleAllPoints = true
 // Declared false 2026-12-25 (#617); released 2026-12-25 (#620).
 const ScheduleOneRole = true
 
+// Costs is the costs flag: an organisation's one-off and recurring costs, of a point or shared,
+// with their categories. Story #573. Declared false 2026-12-25 (#574).
+const Costs = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -185,6 +189,7 @@ type Flags struct {
 	ShiftsEveryPay          bool
 	ScheduleAllPoints       bool
 	ScheduleOneRole         bool
+	Costs                   bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -217,5 +222,6 @@ func Production() Flags {
 		ShiftsEveryPay:          ShiftsEveryPay,
 		ScheduleAllPoints:       ScheduleAllPoints,
 		ScheduleOneRole:         ScheduleOneRole,
+		Costs:                   Costs,
 	}
 }

@@ -154,3 +154,9 @@ export const SCHEDULE_PINNED_DAYS = true;
 // Declared false 2026-12-25 (#558); released 2026-12-25 (#563); the card screen it replaced
 // removed 2026-12-25 (#564).
 export const SCHEDULE_ALL_POINTS = true;
+
+// schedule_one_role: a choice of role beside the choice of point, "All roles" first, in the
+// schedule of all points and of one; with a role chosen only the employees holding it stay, with
+// all their shifts, and assigning fills in the chosen role. Story #615. Declared false 2026-12-25
+// (#617).
+export const SCHEDULE_ONE_ROLE = false;

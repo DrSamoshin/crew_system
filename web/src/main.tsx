@@ -24,6 +24,7 @@ import {
   POINTS,
   ROLES,
   SCHEDULE_DETAILS,
+  SCHEDULE_ONE_ROLE,
   SCHEDULE_PINNED_DAYS,
   SETTINGS,
   SHIFTS,
@@ -68,6 +69,7 @@ const router = createBrowserRouter(
     absenceClearsShifts: ABSENCE_CLEARS_SHIFTS,
     scheduleDetails: SCHEDULE_DETAILS,
     schedulePinnedDays: SCHEDULE_PINNED_DAYS,
+    scheduleOneRole: SCHEDULE_ONE_ROLE,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -150,6 +150,12 @@ const ShiftsEveryPay = true
 // point first. Story #557. Declared false 2026-12-25 (#558); released 2026-12-25 (#563).
 const ScheduleAllPoints = true
 
+// ScheduleOneRole is the schedule_one_role flag: a choice of role beside the choice of point, "All
+// roles" first, in the schedule of all points and of one; with a role chosen only the employees
+// holding it stay, with all their shifts, and assigning fills in the chosen role. Story #615.
+// Declared false 2026-12-25 (#617).
+const ScheduleOneRole = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -178,6 +184,7 @@ type Flags struct {
 	DeleteEmployee          bool
 	ShiftsEveryPay          bool
 	ScheduleAllPoints       bool
+	ScheduleOneRole         bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -209,5 +216,6 @@ func Production() Flags {
 		DeleteEmployee:          DeleteEmployee,
 		ShiftsEveryPay:          ShiftsEveryPay,
 		ScheduleAllPoints:       ScheduleAllPoints,
+		ScheduleOneRole:         ScheduleOneRole,
 	}
 }

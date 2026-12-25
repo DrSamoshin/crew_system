@@ -339,6 +339,128 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/costs:
+    get:
+      operationId: listMonthCosts
+      summary: Lists the costs that reach a month
+      description: >-
+        Needs costs.view: org.costs.view reads every cost, shared ones
+        included; point.costs.view reads the costs of the points the role
+        reaches and no shared costs. The costs that reach the month — a
+        one-off cost dated in it, a recurring cost valid on any of its days —
+        each as entered with what falls on the month: a one-off cost in full,
+        a recurring one its amount / period in months × days of the cost in
+        the month / days of the month, rounded half-up to cents. The total is
+        the sum of the rows. Filters by a point or the shared costs, and by
+        category; a point or the shared costs outside the reader's reach is
+        not found.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+        - name: point
+          in: query
+          required: false
+          description: A point's id, or `shared` for the organisation's own costs
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          description: A category's id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The costs of the month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonthCosts"
+        "400":
+          description: >-
+            The month is not YYYY-MM, or the point is neither an id nor
+            `shared`. Codes: `month_format`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, a point or the shared
+            costs outside the reader's reach, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createCost
+      summary: Adds a one-off or recurring cost
+      description: >-
+        Needs costs.edit on the cost's point — org.costs.edit gives it at every
+        point — or org.costs.edit for a shared cost. A one-off cost has a date
+        and an amount; a recurring one an amount as billed, how often it
+        repeats (1, 3, 6 or 12 months), a first day and an optional last day.
+        The category is one of the organisation's and not hidden. A point's
+        cost may be dated before the point opens; on or after its closing date
+        it is refused. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCost"
+      responses:
+        "201":
+          description: The cost
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cost"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing; the amount is not up to
+            10 digits and 2 decimals; the kind is unknown, or a one-off cost has
+            a period or an end; a recurring cost does not repeat every 1, 3, 6
+            or 12 months; the end is before the start; the body cannot be read
+            or lacks a field the schema requires. Codes: `cost_name`,
+            `cost_amount`, `cost_kind`, `cost_period`, `cost_dates`,
+            `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation or point in it, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The category is not one of the organisation's, or it is hidden; the
+            point is closed on the cost's date. Codes: `cost_category_unknown`,
+            `cost_category_hidden`, `point_closed_that_day`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-categories:
     get:
       operationId: listCostCategories
@@ -4462,6 +4584,100 @@ components:
           items:
             type: string
             format: uuid
+    CostAmount:
+      type: string
+      pattern: "^[0-9]{1,10}(\\.[0-9]{1,2})?$"
+      description: A cost's amount in the deployment's currency, up to two decimals
+      example: "1200.00"
+    NewCost:
+      type: object
+      required: [name, category_id, kind, amount, starts_on]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed; the length counts after trimming
+        category_id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+          description: Absent for a shared cost, carried by the organisation
+        kind:
+          type: string
+          enum: [one_off, recurring]
+        period_months:
+          type: integer
+          enum: [1, 3, 6, 12]
+          description: Recurring only; how often it repeats
+        amount:
+          $ref: "#/components/schemas/CostAmount"
+        starts_on:
+          type: string
+          format: date
+          description: The date of a one-off cost, or the first day of a recurring one
+        ends_on:
+          type: string
+          format: date
+          description: Recurring only; the last day, absent while it continues
+    Cost:
+      type: object
+      required: [id, name, category_id, category_name, kind, amount, starts_on]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        point_id:
+          type: string
+          format: uuid
+          description: Absent for a shared cost
+        kind:
+          type: string
+          enum: [one_off, recurring]
+        period_months:
+          type: integer
+          description: Recurring only
+        amount:
+          $ref: "#/components/schemas/CostAmount"
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          description: Recurring only; absent while it continues
+    MonthCost:
+      type: object
+      required: [cost, in_month]
+      properties:
+        cost:
+          $ref: "#/components/schemas/Cost"
+        in_month:
+          type: string
+          description: What falls on the month, rounded to cents
+    MonthCosts:
+      type: object
+      required: [month, costs, total]
+      properties:
+        month:
+          type: string
+          example: "2026-11"
+        costs:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthCost"
+        total:
+          type: string
+          description: The sum of the rows' figures for the month
     NewCostCategory:
       type: object
       required: [name]
@@ -5767,6 +5983,13 @@ components:
         - cost_category_name
         - cost_category_name_taken
         - cost_category_has_costs
+        - cost_name
+        - cost_amount
+        - cost_kind
+        - cost_period
+        - cost_dates
+        - cost_category_unknown
+        - cost_category_hidden
     SignInCallbackForm:
       type: object
       required: [code, state]

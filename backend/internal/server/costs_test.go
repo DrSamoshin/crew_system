@@ -50,6 +50,9 @@ func TestCostCategoriesAnswer404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodPut, base+"/00000000-0000-0000-0000-000000000001",
 			strings.NewReader(`{"name":"Rent","hidden":false}`)),
 		httptest.NewRequest(http.MethodDelete, base+"/00000000-0000-0000-0000-000000000001", nil),
+		httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/costs?month=2026-11", nil),
+		httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/costs", strings.NewReader(`{"name":"Rent",
+			"category_id":"00000000-0000-0000-0000-000000000001","kind":"one_off","amount":"1","starts_on":"2026-11-01"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -133,5 +136,59 @@ func TestCostCategoriesOverHTTP(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK ||
 		len(list) != 1 || list[0].Name != "Lease" || !list[0].Hidden || list[0].Costs != 1 {
 		t.Errorf("list: %d %+v %v", rec.Code, list, err)
+	}
+}
+
+func TestCostsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	code := func(rec *httptest.ResponseRecorder) string {
+		var e struct{ Code string }
+		_ = json.NewDecoder(rec.Body).Decode(&e)
+		return e.Code
+	}
+	rec := do(http.MethodPost, "/cost-categories", `{"name":"Insurance"}`)
+	var category api.CostCategory
+	if err := json.NewDecoder(rec.Body).Decode(&category); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("category: %d %v", rec.Code, err)
+	}
+	rec = do(http.MethodPost, "/costs", `{"name":"Insurance","category_id":"`+category.Id.String()+
+		`","kind":"recurring","period_months":12,"amount":"1200","starts_on":"2026-01-01"}`)
+	var created api.Cost
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil || rec.Code != http.StatusCreated ||
+		created.Amount != "1200.00" || created.PointId != nil || created.PeriodMonths == nil ||
+		*created.PeriodMonths != 12 || created.CategoryName != "Insurance" || created.EndsOn != nil {
+		t.Fatalf("create: %d %+v %v", rec.Code, created, err)
+	}
+	if rec := do(http.MethodPost, "/costs", `{"name":"X","category_id":"`+category.Id.String()+
+		`","kind":"recurring","period_months":2,"amount":"1","starts_on":"2026-01-01"}`); rec.Code != http.StatusBadRequest ||
+		code(rec) != string(api.ErrorCodeCostPeriod) {
+		t.Errorf("a period of two months: %d, want 400 %s", rec.Code, api.ErrorCodeCostPeriod)
+	}
+	if rec := do(http.MethodPost, "/costs", `{"name":"X","category_id":"00000000-0000-0000-0000-000000000001",
+		"kind":"one_off","amount":"1","starts_on":"2026-01-01"}`); rec.Code != http.StatusConflict ||
+		code(rec) != string(api.ErrorCodeCostCategoryUnknown) {
+		t.Errorf("an unknown category: %d, want 409 %s", rec.Code, api.ErrorCodeCostCategoryUnknown)
+	}
+	rec = do(http.MethodGet, "/costs?month=2026-11&point=shared&category="+category.Id.String(), "")
+	var month api.MonthCosts
+	if err := json.NewDecoder(rec.Body).Decode(&month); err != nil || rec.Code != http.StatusOK ||
+		month.Month != "2026-11" || month.Total != "100.00" || len(month.Costs) != 1 ||
+		month.Costs[0].InMonth != "100.00" || month.Costs[0].Cost.Id != created.Id {
+		t.Errorf("month: %d %+v %v", rec.Code, month, err)
+	}
+	if rec := do(http.MethodGet, "/costs?month=2026-13", ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("a malformed month: %d, want 400", rec.Code)
+	}
+	if rec := do(http.MethodGet, "/costs?month=2026-11&point=nowhere", ""); rec.Code != http.StatusBadRequest ||
+		code(rec) != string(api.ErrorCodeInvalidRequest) {
+		t.Errorf("a point that is neither an id nor shared: %d, want 400 %s", rec.Code, api.ErrorCodeInvalidRequest)
 	}
 }

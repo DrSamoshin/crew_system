@@ -38,3 +38,32 @@ UPDATE cost_categories SET name = @name, is_active = @is_active, updated_at = @n
 
 -- name: DeleteCostCategory :exec
 DELETE FROM cost_categories WHERE id = $1;
+
+-- name: CostsReachingMonth :many
+-- The organisation's costs that reach the days from @first to @last: a one-off cost dated in them, a
+-- recurring cost valid on any of them; with the category's name.
+SELECT c.id, c.point_id, c.category_id, cc.name AS category_name, c.name, c.kind, c.period_months,
+       c.amount::text AS amount, c.starts_on, c.ends_on
+FROM costs c
+JOIN cost_categories cc ON cc.id = c.category_id
+WHERE c.org_id = @org_id
+  AND c.starts_on <= @last
+  AND (CASE WHEN c.kind = 'one_off' THEN c.starts_on >= @first
+            ELSE c.ends_on IS NULL OR c.ends_on >= @first END)
+ORDER BY c.starts_on, LOWER(c.name), c.id;
+
+-- name: CategoryForCost :one
+-- The category of the organisation a cost is entered in, and whether it is offered.
+SELECT name, is_active FROM cost_categories WHERE org_id = @org_id AND id = @id FOR SHARE;
+
+-- name: PointForCost :one
+-- The point of the organisation a cost is entered on or read for; in a transaction it is held until
+-- the transaction ends, so it is not closed meanwhile.
+SELECT closes_on FROM points WHERE org_id = @org_id AND id = @id FOR SHARE;
+
+-- name: InsertCost :one
+INSERT INTO costs (id, org_id, point_id, category_id, name, kind, period_months, amount, starts_on,
+                   ends_on, created_at, updated_at)
+VALUES (gen_random_uuid(), @org_id, sqlc.narg(point_id), @category_id, @name, @kind,
+        sqlc.narg(period_months), @amount::numeric, @starts_on, sqlc.narg(ends_on), @now, @now)
+RETURNING id;

@@ -145,6 +145,16 @@ const sentences: Sentences = {
     "The organisation already has a category with this name.",
   cost_category_has_costs:
     "A cost has this category, so it cannot be deleted. Hide it instead.",
+  cost_name: "A cost needs a name of 1 to 100 characters.",
+  cost_amount: "An amount has up to 10 digits and 2 decimals.",
+  cost_kind:
+    "A cost is either one-off, with no repeat and no end, or recurring.",
+  cost_period: "A recurring cost repeats every 1, 3, 6 or 12 months.",
+  cost_dates: "A cost cannot end before it starts.",
+  cost_category_unknown:
+    "That category is not one of the organisation's. Reload the page and try again.",
+  cost_category_hidden:
+    "That category is hidden. Choose another one or show it again.",
 };
 
 const words: ListWords = {

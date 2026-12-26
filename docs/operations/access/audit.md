@@ -34,6 +34,8 @@ changes something; reads are not recorded, except an administrator's reading of 
 - **One request, one record**, except connecting and disconnecting Claude: a connection reads several
   organisations, and a record is written for each — see [claude](claude.md#disconnecting). Decided
   2026-12-26
+- **What follows from a request without being its operation has a name of its own**: a Claude connection
+  that ends by itself is `claudeDisconnected`. Decided 2026-12-26
 - **Signing in, signing out and accepting an invitation are recorded**; a first sign-in also records
   the user it creates. **Refreshing a token is not**: it changes no data of the business and would be
   a record per person per hour. Decided 2026-12-13

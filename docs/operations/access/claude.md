@@ -76,8 +76,8 @@ What the server follows:
 
 **Connecting and disconnecting are in the [audit log](audit.md)**, one record for each organisation the
 connection reads, so that it is found by the organisation. Connecting is recorded at Allow. A
-connection ended by connecting again or by a token used twice is recorded as disconnected. A
-question is not recorded, as no reading is. Decided 2026-12-26.
+connection ended by connecting again or by a token used twice is recorded as `claudeDisconnected`, an
+action of its own, so that it is told from a person pressing Disconnect. A question is not recorded, as no reading is. Decided 2026-12-26.
 
 ## What Claude can ask
 

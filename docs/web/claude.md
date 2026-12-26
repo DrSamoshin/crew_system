@@ -25,7 +25,9 @@ back here.
   see there, pay included. **What it cannot do**: change anything
 - **Allow** and **Cancel**; both return to the application
 - **With `claude` in no organisation** there is nothing to allow: the page says to ask the owner for the
-  right. **An unknown application or return address** is refused here and never sent back
+  right. **An unknown application or return address** is refused here and never sent back,
+  and so is an invalid request from a known one, such as one without PKCE: the person reads what
+  happened. Decided 2026-12-26
 
 ## My Claude
 

@@ -143,3 +143,8 @@ ORDER BY ep.equipment_id, ep.starts_on;
 -- name: PointsByCreation :many
 -- The organisation's points, first created first.
 SELECT id FROM points WHERE org_id = @org_id ORDER BY created_at, id;
+
+-- name: CostPoints :many
+-- The organisation's points with their closing dates, closed ones included; by name in any letter
+-- case.
+SELECT id, name, closes_on FROM points WHERE org_id = @org_id ORDER BY LOWER(name), id;

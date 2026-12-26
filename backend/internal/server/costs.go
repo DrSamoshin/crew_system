@@ -337,3 +337,37 @@ func (s *Server) EndCost(w http.ResponseWriter, r *http.Request, orgID api.OrgId
 	}
 	writeJSON(w, http.StatusOK, costToAPI(ended))
 }
+
+// WithCostPointsOffered turns on the cost_points_offered feature: the points the reader may enter
+// costs for, which answer 404 without it. It is given only while the flag is on, and needs the costs
+// endpoints (WithCosts). See docs/operations/economics/costs.md#rights.
+func (s *Server) WithCostPointsOffered() *Server {
+	s.costPointsOffered = true
+	return s
+}
+
+// ListCostPoints lists the points the reader may enter costs for, with their closing dates.
+func (s *Server) ListCostPoints(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	if !s.costPointsOffered {
+		notFound(w, r)
+		return
+	}
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	list, err := costs.Points(r.Context(), s.orgs.Pool, subject)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.CostPoint, 0, len(list))
+	for _, p := range list {
+		point := api.CostPoint{Id: p.ID.Bytes, Name: p.Name}
+		if p.ClosesOn != nil {
+			point.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
+		}
+		out = append(out, point)
+	}
+	writeJSON(w, http.StatusOK, out)
+}

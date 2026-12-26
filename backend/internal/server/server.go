@@ -51,6 +51,9 @@ type Server struct {
 	costs bool
 	// equipment turns on the equipment feature: the equipment endpoints.
 	equipment bool
+	// costPointsOffered turns on the cost_points_offered feature: the points the reader may enter
+	// costs for.
+	costPointsOffered bool
 	// landing turns on the landing feature in the user's access: whether they are an owner.
 	landing bool
 	// myVacationBalance turns on the user's own vacation balance (the my_vacation_balance feature).

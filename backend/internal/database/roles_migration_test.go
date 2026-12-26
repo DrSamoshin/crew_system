@@ -250,9 +250,11 @@ func TestPlatformRolesSeeded(t *testing.T) {
 	}
 
 	// Administrator holds every right of the catalogue: view and edit per feature, audit with view
-	// only. The costs rights are given by 00013_costs.sql.
+	// only. The costs rights are given by 00013_costs.sql, the claude rights (view only) by
+	// 00015_claude.sql.
 	catalogue := []string{
 		"org.absences.edit", "org.absences.view",
+		"org.claude.view",
 		"org.costs.edit", "org.costs.view",
 		"org.events.edit", "org.events.view",
 		"org.payroll.edit", "org.payroll.view",
@@ -263,6 +265,7 @@ func TestPlatformRolesSeeded(t *testing.T) {
 		"platform.admins.edit", "platform.admins.view",
 		"platform.audit.view",
 		"platform.orgs.edit", "platform.orgs.view",
+		"point.claude.view",
 		"point.costs.edit", "point.costs.view",
 		"point.payroll.edit", "point.payroll.view",
 		"point.shifts.edit", "point.shifts.view",

@@ -104,3 +104,101 @@ func TestSettingsOverHTTP(t *testing.T) {
 		t.Errorf("settings = %+v", got)
 	}
 }
+
+func TestPayTaxListsOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + settingsOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	orgs := &Orgs{Pool: pool, Tokens: signer, Now: func() time.Time { return now }}
+	off := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithSettings(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithSettings().WithPayTaxes(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+settingsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	const list = `{"rates":[{"name":"Income tax","kind":"withheld","percent":"13"},
+		{"name":"Social fund","kind":"withheld","percent":"1"},
+		{"name":"Social fund","kind":"on_top","percent":"34"},
+		{"name":"Accident insurance","kind":"on_top","percent":"0.6"}]}`
+
+	// While pay_taxes is off the settings answer as before and the lists are not served.
+	if rec := do(off, http.MethodPut, "/pay-tax-lists/2026-12", list); rec.Code != http.StatusNotFound {
+		t.Errorf("save while off: %d, want 404", rec.Code)
+	}
+	if rec := do(off, http.MethodDelete, "/pay-tax-lists/2026-12", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("delete while off: %d, want 404", rec.Code)
+	}
+	rec := do(off, http.MethodGet, "/settings", "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "pay_tax") {
+		t.Errorf("settings while off: %d %s, want no lists", rec.Code, rec.Body)
+	}
+
+	if rec := do(on, http.MethodPut, "/pay-tax-lists/2026-13", list); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), `"month_format"`) {
+		t.Errorf("a malformed month: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPut, "/pay-tax-lists/2026-12", `{"rates":[]}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), `"pay_tax_list_empty"`) {
+		t.Errorf("an empty list: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPut, "/pay-tax-lists/2026-12", list)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	var saved api.PayTaxList
+	if err := json.NewDecoder(rec.Body).Decode(&saved); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if saved.Month != "2026-12" || len(saved.Rates) != 4 || saved.Rates[3].Percent != "0.60" ||
+		saved.Rates[2].Kind != api.OnTop {
+		t.Errorf("saved = %+v", saved)
+	}
+	if rec := do(on, http.MethodPut, "/pay-tax-lists/2027-01",
+		`{"rates":[{"name":"Flat tax","kind":"on_top","percent":"20"}]}`); rec.Code != http.StatusOK {
+		t.Fatalf("save a future month: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = do(on, http.MethodGet, "/settings", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", rec.Code, rec.Body)
+	}
+	var got api.OrganisationSettings
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.PayTaxLists == nil || len(*got.PayTaxLists) != 2 || (*got.PayTaxLists)[0].Month != "2027-01" ||
+		got.PayTaxList == nil || got.PayTaxList.Month != "2026-12" || len(got.PayTaxList.Rates) != 4 {
+		t.Errorf("settings = %+v", got)
+	}
+
+	if rec := do(on, http.MethodDelete, "/pay-tax-lists/2026-12", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodDelete, "/pay-tax-lists/2026-12", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("delete again: %d, want 404", rec.Code)
+	}
+	rec = do(on, http.MethodGet, "/settings", "")
+	got = api.OrganisationSettings{}
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.PayTaxLists == nil || len(*got.PayTaxLists) != 1 || got.PayTaxList != nil {
+		t.Errorf("after delete = %+v, want one future list and none in force", got)
+	}
+}

@@ -12,11 +12,12 @@ ORDER BY l.starts_on DESC, r.position;
 
 -- name: PayTaxListFrom :one
 -- The list from that month, if any, locked until the transaction ends.
-SELECT id FROM pay_tax_lists WHERE org_id = $1 AND starts_on = $2 FOR UPDATE;
+SELECT id, created_by FROM pay_tax_lists WHERE org_id = $1 AND starts_on = $2 FOR UPDATE;
 
--- name: LockPayTaxList :one
--- The list of the organisation, locked until the transaction ends.
-SELECT id, starts_on FROM pay_tax_lists WHERE org_id = @org_id AND id = @id FOR UPDATE;
+-- name: PayTaxRatesOfList :many
+-- The taxes of one list, in the order they were entered.
+SELECT id, name, kind, percent::text AS percent, position
+FROM pay_tax_rates WHERE list_id = $1 ORDER BY position;
 
 -- name: InsertPayTaxList :one
 INSERT INTO pay_tax_lists (id, org_id, starts_on, created_by, created_at, updated_at)
@@ -27,9 +28,10 @@ RETURNING id;
 -- A list replaced for its month keeps its row; its taxes are written anew.
 UPDATE pay_tax_lists SET updated_at = @now WHERE id = @id;
 
--- name: InsertPayTaxRate :exec
+-- name: InsertPayTaxRate :one
 INSERT INTO pay_tax_rates (id, list_id, name, kind, percent, position)
-VALUES (gen_random_uuid(), @list_id, @name, @kind, @percent::numeric, @position);
+VALUES (gen_random_uuid(), @list_id, @name, @kind, @percent::numeric, @position)
+RETURNING id;
 
 -- name: DeletePayTaxRates :exec
 -- The taxes of a list, before they are replaced or the list is deleted.

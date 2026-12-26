@@ -12,6 +12,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
+	"github.com/DrSamoshin/crew_system/backend/internal/paytaxes"
 	"github.com/DrSamoshin/crew_system/backend/internal/platform"
 	"github.com/DrSamoshin/crew_system/backend/internal/points"
 	"github.com/DrSamoshin/crew_system/backend/internal/roles"
@@ -107,6 +108,14 @@ var refusals = []refusal{
 	{settings.ErrDays, http.StatusBadRequest, api.ErrorCodeNormDays},
 	{settings.ErrPast, http.StatusBadRequest, api.ErrorCodeNormInPast},
 	{settings.ErrNormExists, http.StatusConflict, api.ErrorCodeNormExists},
+
+	{paytaxes.ErrMonth, http.StatusBadRequest, api.ErrorCodeMonthFormat},
+	{paytaxes.ErrEmpty, http.StatusBadRequest, api.ErrorCodePayTaxListEmpty},
+	{paytaxes.ErrName, http.StatusBadRequest, api.ErrorCodePayTaxName},
+	{paytaxes.ErrKind, http.StatusBadRequest, api.ErrorCodePayTaxKind},
+	{paytaxes.ErrPercent, http.StatusBadRequest, api.ErrorCodePayTaxPercent},
+	{paytaxes.ErrWithheldTotal, http.StatusBadRequest, api.ErrorCodePayTaxWithheldTotal},
+	{paytaxes.ErrNameTwice, http.StatusBadRequest, api.ErrorCodePayTaxNameTwice},
 
 	{platform.ErrOrganisationName, http.StatusBadRequest, api.ErrorCodeOrganisationName},
 	{platform.ErrAlreadyAdministrator, http.StatusConflict, api.ErrorCodeAlreadyAdministrator},

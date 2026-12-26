@@ -358,7 +358,9 @@ paths:
       description: >-
         Needs org.settings.view. The norm in force today is the one with the
         latest start not after today (the UTC day); the history lists every
-        norm, the latest first, future ones included.
+        norm, the latest first, future ones included. Once pay_taxes is on it
+        also answers every list of taxes on pay, the latest first, and the
+        list in force this month (the UTC day's).
       security:
         - bearer: []
       parameters:
@@ -459,6 +461,89 @@ paths:
         "409":
           description: >-
             A norm from today already exists; it is in force and is not replaced. Codes: `norm_exists`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/pay-tax-lists/{month}:
+    put:
+      operationId: savePayTaxList
+      summary: Saves the list of taxes on pay in force from a month
+      description: >-
+        Needs org.settings.edit. The list is in force from the first day of
+        the month until the next list's. A list already from that month is
+        replaced; past, present and future months are accepted. The taxes keep
+        the order they are sent in. Answers 404 until pay_taxes is on. See
+        docs/operations/staff/pay-taxes.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PayTaxMonth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewPayTaxList"
+      responses:
+        "200":
+          description: The list as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayTaxList"
+        "400":
+          description: >-
+            The month is not YYYY-MM, the list is empty, a name is empty or
+            longer than 100 characters, a kind is unknown, a percent is not
+            above 0 and up to 100 with up to two decimals, the withheld rates
+            add up to 100 or more, or a name stands twice on one side whatever
+            its case. Codes: `month_format`, `pay_tax_list_empty`,
+            `pay_tax_name`, `pay_tax_kind`, `pay_tax_percent`,
+            `pay_tax_withheld_total`, `pay_tax_name_twice`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deletePayTaxList
+      summary: Deletes the list of taxes on pay from a month
+      description: >-
+        Needs org.settings.edit. For a list entered by mistake: the list
+        before it then goes on. Answers 404 until pay_taxes is on.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PayTaxMonth"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "The month is not YYYY-MM. Codes: `month_format`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, no list from that
+            month, or the feature is not released
           content:
             application/json:
               schema:
@@ -4807,6 +4892,15 @@ components:
       schema:
         type: string
         maxLength: 32
+    PayTaxMonth:
+      name: month
+      in: path
+      required: true
+      description: The month the list is in force from
+      schema:
+        type: string
+        pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        example: "2026-12"
     OrgId:
       name: org_id
       in: path
@@ -7145,6 +7239,63 @@ components:
           description: Every norm, the latest first
           items:
             $ref: "#/components/schemas/VacationNorm"
+        pay_tax_list:
+          $ref: "#/components/schemas/PayTaxList"
+        pay_tax_lists:
+          type: array
+          description: >-
+            Every list of taxes on pay, the latest first; absent until pay_taxes
+            is on. pay_tax_list is the one in force this month, absent when none
+            is
+          items:
+            $ref: "#/components/schemas/PayTaxList"
+    PayTaxList:
+      type: object
+      required: [id, month, rates]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: In force from this month until the next list's
+          example: "2026-12"
+        rates:
+          type: array
+          description: The taxes, in the order they were entered
+          items:
+            $ref: "#/components/schemas/PayTaxRate"
+    NewPayTaxList:
+      type: object
+      required: [rates]
+      properties:
+        rates:
+          type: array
+          description: At least one tax, in the order to keep
+          items:
+            $ref: "#/components/schemas/PayTaxRate"
+    PayTaxRate:
+      type: object
+      required: [name, kind, percent]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: As entered, never translated
+          example: Income tax
+        kind:
+          type: string
+          enum: [withheld, on_top]
+          description: >-
+            withheld — the employee's part, which the organisation pays for
+            them; on_top — the organisation's part. Both a percentage of the
+            pay before taxes
+        percent:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: Above 0 and up to 100, up to two decimals
+          example: "13.00"
     Money:
       type: string
       pattern: "^[0-9]{1,8}(\\.[0-9]{1,2})?$"
@@ -7649,6 +7800,12 @@ components:
         - claude_unknown_return_address
         - claude_authorisation_request
         - claude_nothing_to_allow
+        - pay_tax_list_empty
+        - pay_tax_name
+        - pay_tax_kind
+        - pay_tax_percent
+        - pay_tax_withheld_total
+        - pay_tax_name_twice
     SignInCallbackForm:
       type: object
       required: [code, state]

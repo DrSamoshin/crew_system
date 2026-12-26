@@ -87,6 +87,9 @@ func run() error {
 			}
 			if flags.Settings {
 				api.WithSettings()
+				if flags.PayTaxes {
+					api.WithPayTaxes()
+				}
 			}
 			if flags.Roles {
 				api.WithRoles()

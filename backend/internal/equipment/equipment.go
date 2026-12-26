@@ -33,9 +33,30 @@ var (
 	ErrPrice = errors.New("equipment: a price has up to 10 digits and 2 decimals")
 	// ErrUsefulLife is returned for a useful life of no months, or more than the column holds.
 	ErrUsefulLife = errors.New("equipment: a useful life is a whole number of months above zero")
-	// ErrPointClosed is returned for an item of a point bought on or after its closing date.
-	ErrPointClosed = errors.New("equipment: the point is closed on that day")
+	// ErrPointClosing is returned for an item added or moved to a point that has a closing date, past
+	// or still ahead, and for a correction that leaves an item standing at a point after its last
+	// day; ClosingError names the closing date.
+	ErrPointClosing = errors.New("equipment: the point has a closing date")
 )
+
+// ClosingError refuses equipment at a point that has a closing date and names that date: an item is
+// not added or moved there, whatever the date, and a correction does not leave it standing there
+// after the point's last day. errors.Is sees ErrPointClosing. See
+// docs/operations/economics/costs.md#closing-a-point.
+type ClosingError struct {
+	ClosesOn time.Time
+}
+
+func (e *ClosingError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrPointClosing, e.ClosesOn.Format(time.DateOnly))
+}
+
+func (e *ClosingError) Unwrap() error { return ErrPointClosing }
+
+// Params are the error's parameters for the answer with a code: the point's closing date.
+func (e *ClosingError) Params() map[string]any {
+	return map[string]any{"closes_on": e.ClosesOn.Format(time.DateOnly)}
+}
 
 var priceFormat = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
 
@@ -301,8 +322,9 @@ func canEdit(s *access.Subject, pointID pgtype.UUID) (access.Grant, error) {
 }
 
 // Create adds an item and its first place, from the date bought. A point's item may be bought
-// before the point opens, and is refused on or after its closing date. It needs costs.edit at the
-// place and is recorded. See docs/operations/economics/equipment.md#an-item.
+// before the point opens; a point that has a closing date, past or still ahead, is refused whatever
+// the date bought, the date named. It needs costs.edit at the place and is recorded. See
+// docs/operations/economics/equipment.md#an-item and docs/operations/economics/costs.md#closing-a-point.
 func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft, now time.Time) (Listed, error) {
 	g, err := canEdit(s, d.PointID)
 	if err != nil {
@@ -340,8 +362,8 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 			if err != nil {
 				return fmt.Errorf("equipment: find the point: %w", err)
 			}
-			if p.ClosesOn.Valid && !d.BoughtOn.Before(day(p.ClosesOn.Time)) {
-				return ErrPointClosed
+			if p.ClosesOn.Valid {
+				return &ClosingError{ClosesOn: day(p.ClosesOn.Time)}
 			}
 			pointName = p.Name
 		}

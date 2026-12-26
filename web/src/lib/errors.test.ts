@@ -91,6 +91,16 @@ test("a sentence writes its parameters in the language", () => {
   expect(sentence("ru", "equipment_after_closing", equipment)).toBe(
     "На точке стоит оборудование после её последнего дня: Grinder; Oven. Сначала переместите его на другую точку или в общее, или выведите из использования.",
   );
+  expect(
+    sentence("en", "equipment_point_closing", { closes_on: "2026-12-01" }),
+  ).toBe(
+    "The point's closing date is 1 Dec 2026: equipment is not left standing there after its last day. Choose another point or shared.",
+  );
+  expect(
+    sentence("ru", "equipment_point_closing", { closes_on: "2026-12-01" }),
+  ).toBe(
+    "Дата закрытия точки — 1 дек. 2026: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.",
+  );
 });
 
 test("a code the web does not know is Something went wrong in the language", () => {

@@ -136,7 +136,7 @@ var refusals = []refusal{
 	{equipment.ErrName, http.StatusBadRequest, api.ErrorCodeEquipmentName},
 	{equipment.ErrPrice, http.StatusBadRequest, api.ErrorCodeEquipmentPrice},
 	{equipment.ErrUsefulLife, http.StatusBadRequest, api.ErrorCodeEquipmentUsefulLife},
-	{equipment.ErrPointClosed, http.StatusConflict, api.ErrorCodePointClosedThatDay},
+	{equipment.ErrPointClosing, http.StatusConflict, api.ErrorCodeEquipmentPointClosing},
 	{equipment.ErrMoveDate, http.StatusConflict, api.ErrorCodeEquipmentMoveDate},
 	{equipment.ErrSamePlace, http.StatusConflict, api.ErrorCodeEquipmentSamePlace},
 	{equipment.ErrOutOfUse, http.StatusConflict, api.ErrorCodeEquipmentOutOfUse},

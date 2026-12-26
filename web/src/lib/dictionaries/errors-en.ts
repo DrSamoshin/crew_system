@@ -190,6 +190,8 @@ const sentences: Sentences = {
         .map((i) => say.text((i as Record<string, unknown>).name))
         .join("; "),
     )}. Move it to another point or to shared, or take it out of use, first.`,
+  equipment_point_closing: (p, say) =>
+    `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 };
 
 const words: ListWords = {

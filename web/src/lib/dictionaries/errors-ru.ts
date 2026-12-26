@@ -189,6 +189,8 @@ const sentences: Sentences = {
         .map((i) => say.text((i as Record<string, unknown>).name))
         .join("; "),
     )}. Сначала переместите его на другую точку или в общее, или выведите из использования.`,
+  equipment_point_closing: (p, say) =>
+    `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 };
 
 const words: ListWords = {

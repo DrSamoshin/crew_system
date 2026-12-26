@@ -221,30 +221,42 @@ func TestACorrectionIsRefused(t *testing.T) {
 		c    Correction
 		want error
 	}{
-		{"a closed point on its closing date", grinderAs(t, pointB, "2026-01-01", closedP, "2026-12-01"), ErrPointClosed},
 		{"a point of another organisation", grinderAs(t, foreign, "2026-01-01"), access.ErrNotFound},
 	} {
 		if _, err := Correct(ctx, pool, s, g.ID, c.c, now); !errors.Is(err, c.want) {
 			t.Errorf("%s: error %v, want %v", c.what, err, c.want)
 		}
 	}
-	// A place at a closed point ends before its closing date.
+	// A place at a point with a closing date ends before it, or is refused with the date named.
+	// See docs/operations/economics/costs.md#closing-a-point.
+	var ce *ClosingError
 	for _, c := range []struct {
-		what string
-		c    Correction
+		what   string
+		c      Correction
+		closes string
 	}{
-		{"still standing there", grinderAs(t, pointB, "2026-01-01", closedP, "2026-11-01")},
-		{"moved away on the closing date", grinderAs(t, closedP, "2026-01-01", pointB, "2026-12-02")},
+		{"a closed point on its closing date", grinderAs(t, pointB, "2026-01-01", closedP, "2026-12-01"), "2026-12-01"},
+		{"still standing there", grinderAs(t, pointB, "2026-01-01", closedP, "2026-11-01"), "2026-12-01"},
+		{"still standing at a closing ahead", grinderAs(t, pointB, "2026-01-01", closingP, "2026-11-01"), "2027-02-01"},
+		{"moved away from a closing ahead after its last day", grinderAs(t, closingP, "2026-01-01", pointB,
+			"2027-02-02"), "2027-02-01"},
+		{"moved away the day after the closing date", grinderAs(t, closedP, "2026-01-01", pointB, "2026-12-02"),
+			"2026-12-01"},
 		{"out of use on the closing date", func() Correction {
 			c := grinderAs(t, closedP, "2026-01-01")
 			d := on("2026-12-01")
 			c.OutOfUseOn = &d
 			return c
-		}()},
+		}(), "2026-12-01"},
 	} {
-		if _, err := Correct(ctx, pool, s, g.ID, c.c, now); !errors.Is(err, ErrPointClosed) {
-			t.Errorf("%s: error %v, want %v", c.what, err, ErrPointClosed)
+		_, err := Correct(ctx, pool, s, g.ID, c.c, now)
+		if !errors.As(err, &ce) || !errors.Is(err, ErrPointClosing) || ce.ClosesOn.Format(time.DateOnly) != c.closes {
+			t.Errorf("%s: error %v, want %v naming %s", c.what, err, ErrPointClosing, c.closes)
 		}
+	}
+	// A stay that ended by the point's last day is corrected, the closing past or still ahead.
+	if _, err := Correct(ctx, pool, s, g.ID, grinderAs(t, closingP, "2026-01-01", pointB, "2026-06-01"), now); err != nil {
+		t.Errorf("a stay at a closing ahead that ended before it: %v", err)
 	}
 	if _, err := Correct(ctx, pool, s, g.ID, grinderAs(t, pointB, "2026-01-01", closedP, "2026-11-01", pointB,
 		"2026-12-01"), now); err != nil {

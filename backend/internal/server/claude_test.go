@@ -1,0 +1,112 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+)
+
+const claudePublicURL = "https://app.crewservices.org"
+
+func claudeHandler(on bool) http.Handler {
+	s := New(pinger{}, "abc").WithOrgs(&Orgs{PublicURL: claudePublicURL})
+	if on {
+		s.WithClaude()
+	}
+	return Handler(s, web)
+}
+
+func get(h http.Handler, method, target string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	return rec
+}
+
+func TestAnUnauthorisedMCPRequestNamesTheResourceMetadata(t *testing.T) {
+	h := claudeHandler(true)
+	for _, method := range []string{http.MethodPost, http.MethodGet} {
+		rec := get(h, method, "/mcp")
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s /mcp: status %d, want 401", method, rec.Code)
+		}
+		want := `Bearer resource_metadata="https://app.crewservices.org/.well-known/oauth-protected-resource"`
+		if got := rec.Header().Get("WWW-Authenticate"); got != want {
+			t.Errorf("WWW-Authenticate = %q, want %q", got, want)
+		}
+	}
+	// A bearer token is not accepted yet either: nothing issues one for /mcp.
+	r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+	r.Header.Set("Authorization", "Bearer anything")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("with a token: status %d, want 401", rec.Code)
+	}
+}
+
+func TestTheProtectedResourceMetadata(t *testing.T) {
+	rec := get(claudeHandler(true), http.MethodGet, "/.well-known/oauth-protected-resource")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("status %d, type %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	var doc struct {
+		Resource             string   `json:"resource"`
+		AuthorizationServers []string `json:"authorization_servers"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Resource != claudePublicURL+"/mcp" || !slices.Equal(doc.AuthorizationServers, []string{claudePublicURL}) {
+		t.Errorf("document = %+v", doc)
+	}
+}
+
+func TestTheAuthorizationServerMetadata(t *testing.T) {
+	rec := get(claudeHandler(true), http.MethodGet, "/.well-known/oauth-authorization-server")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	var doc struct {
+		Issuer                            string   `json:"issuer"`
+		AuthorizationEndpoint             string   `json:"authorization_endpoint"`
+		TokenEndpoint                     string   `json:"token_endpoint"`
+		ResponseTypesSupported            []string `json:"response_types_supported"`
+		GrantTypesSupported               []string `json:"grant_types_supported"`
+		CodeChallengeMethodsSupported     []string `json:"code_challenge_methods_supported"`
+		TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
+		ClientIDMetadataDocumentSupported bool     `json:"client_id_metadata_document_supported"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Issuer != claudePublicURL || doc.AuthorizationEndpoint != claudePublicURL+"/oauth/authorize" ||
+		doc.TokenEndpoint != claudePublicURL+"/oauth/token" {
+		t.Errorf("endpoints = %+v", doc)
+	}
+	if !slices.Equal(doc.CodeChallengeMethodsSupported, []string{"S256"}) {
+		t.Errorf("code challenge methods = %v, want S256 only", doc.CodeChallengeMethodsSupported)
+	}
+	if !slices.Equal(doc.ResponseTypesSupported, []string{"code"}) ||
+		!slices.Equal(doc.GrantTypesSupported, []string{"authorization_code", "refresh_token"}) ||
+		!slices.Equal(doc.TokenEndpointAuthMethodsSupported, []string{"none"}) {
+		t.Errorf("flow = %+v", doc)
+	}
+	if !doc.ClientIDMetadataDocumentSupported {
+		t.Error("client metadata documents are not declared")
+	}
+}
+
+func TestClaudeIsNotServedWithTheFlagOff(t *testing.T) {
+	h := claudeHandler(false)
+	for _, path := range []string{"/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"} {
+		if rec := get(h, http.MethodGet, path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", path, rec.Code)
+		}
+	}
+	// The documents answer GET only.
+	if rec := get(claudeHandler(true), http.MethodPost, "/.well-known/oauth-authorization-server"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST metadata: status %d, want 405", rec.Code)
+	}
+}

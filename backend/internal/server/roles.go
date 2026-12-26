@@ -39,14 +39,6 @@ func (s *Server) WithCosts() *Server {
 	return s
 }
 
-// WithClaude turns on the claude feature in the roles endpoints: the rights catalogue offers its
-// rights and a role can be given them. It is given only while the claude flag is on.
-// See docs/operations/access/claude.md#who-may-connect.
-func (s *Server) WithClaude() *Server {
-	s.claude = true
-	return s
-}
-
 // rolesSubject returns the subject for the roles endpoints: 404 while the feature is off.
 func (s *Server) rolesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.roles {

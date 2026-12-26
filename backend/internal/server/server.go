@@ -49,7 +49,8 @@ type Server struct {
 	// costs turns on the costs feature: the cost categories endpoints, and in the roles endpoints
 	// its rights are offered and given.
 	costs bool
-	// claude turns on the claude feature: in the roles endpoints its rights are offered and given.
+	// claude turns on the claude feature: in the roles endpoints its rights are offered and given;
+	// the authorisation server's documents and /mcp are served.
 	claude bool
 	// equipment turns on the equipment feature: the equipment endpoints.
 	equipment bool
@@ -139,6 +140,7 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	mux.HandleFunc("GET /health/live", s.Live)
 	mux.HandleFunc("/health/", notFound)
 	mux.HandleFunc("/v1/", notFound)
+	s.claudeRoutes(mux)
 	mux.Handle("/", web)
 	return mux
 }

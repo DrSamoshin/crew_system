@@ -53,7 +53,7 @@ function monthName(month: string, locale: string): string {
 }
 
 /** A percent as the interface writes it: `13%`, `0.6%`. */
-function percentText(percent: number, locale: string): string {
+export function percentText(percent: number, locale: string): string {
   return `${percent.toLocaleString(locale, { maximumFractionDigits: 2 })}%`;
 }
 

@@ -28,6 +28,7 @@ import {
   useT,
 } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
+import { CalculationTaxes, sumAmounts } from "./CalculationTaxes";
 import { MineHeader, MonthSwitcher } from "./DesignCalendar";
 import { absenceFormula, differs, useMonth } from "./Pay";
 import { message, refused } from "./Staff";
@@ -1005,19 +1006,32 @@ function Calculation({
   month,
   part,
   title,
+  taxes = false,
 }: {
   data: EmployeePayroll;
   month: string;
   part: boolean;
   title: string;
+  // With taxes (the pay_taxes feature) the taxes stand under the total while the month has a list.
+  taxes?: boolean;
 }) {
   const money = useMoney();
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
   const lines = linesOf(data, money, t, locale);
-  const places = part ? [] : byPlace(lines, t);
-  const total = part ? t.payroll.yourPointsPart : t.payroll.totalOfLines;
+  const tax = taxes ? data.taxes : undefined;
+  const places = part || tax !== undefined ? [] : byPlace(lines, t);
+  const total = part
+    ? t.payroll.yourPointsPart
+    : tax !== undefined
+      ? t.taxes.takeHomeOfLines
+      : t.payroll.totalOfLines;
+  const note = part
+    ? data.charged_elsewhere === true
+      ? t.payroll.chargedElsewhere
+      : undefined
+    : t.payroll.recalculatedUntilClosed;
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 md:grid-cols-3">
@@ -1026,13 +1040,42 @@ function Calculation({
           label={title}
           amount={money(data.total)}
           note={
-            part
-              ? data.charged_elsewhere === true
-                ? t.payroll.chargedElsewhere
-                : undefined
-              : t.payroll.recalculatedUntilClosed
+            tax === undefined ? (
+              note
+            ) : (
+              <>
+                {/* On a phone the total with taxes takes the place of "recalculated"; a point
+                    reader keeps the note on pay charged elsewhere. */}
+                {note !== undefined && (
+                  <span className={part ? "block" : "max-md:hidden"}>
+                    {note}
+                  </span>
+                )}
+                <span className="md:hidden">
+                  {fill(t.taxes.withTaxes, {
+                    amount: money(tax.total_with_taxes),
+                  })}
+                </span>
+              </>
+            )
           }
         />
+        {tax !== undefined && (
+          <>
+            <div className="max-md:hidden">
+              <Figure
+                label={t.taxes.taxes}
+                amount={money(sumAmounts(tax.taxes.map((x) => x.amount)))}
+              />
+            </div>
+            <div className="max-md:hidden">
+              <Figure
+                label={t.taxes.totalWithTaxes}
+                amount={money(tax.total_with_taxes)}
+              />
+            </div>
+          </>
+        )}
         {places.length > 1 &&
           places.map(([place, amount]) => (
             <div key={place} className="max-md:hidden">
@@ -1156,7 +1199,9 @@ function Calculation({
                 </li>
               ))}
               <li className="flex justify-between gap-3 border-t border-border-default pt-3">
-                <span className="text-body text-text-secondary">{total}</span>
+                <span className="text-body text-text-secondary">
+                  {tax !== undefined && !part ? t.taxes.takeHome : total}
+                </span>
                 <span className="text-body-strong text-text-primary tabular-nums">
                   {money(data.total)}
                 </span>
@@ -1165,6 +1210,7 @@ function Calculation({
           </>
         )}
       </section>
+      {tax !== undefined && <CalculationTaxes taxes={tax} money={money} />}
     </div>
   );
 }
@@ -1172,9 +1218,15 @@ function Calculation({
 /**
  * `/orgs/{org_id}/staff/{employee_id}/payroll?month=` from the mock-ups: an employee's calculation,
  * opened from the month's payroll or the card. With parts a point-level reader sees only their
- * points' part.
+ * points' part. With taxes (the pay_taxes feature) the taxes stand under the total.
  */
-export function DesignEmployeePay({ parts }: { parts: boolean }) {
+export function DesignEmployeePay({
+  parts,
+  taxes = false,
+}: {
+  parts: boolean;
+  taxes?: boolean;
+}) {
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -1234,6 +1286,7 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
           data={data}
           month={month}
           part={part}
+          taxes={taxes}
           title={
             part
               ? t.payroll.payChargedToYourPoints
@@ -1247,9 +1300,10 @@ export function DesignEmployeePay({ parts }: { parts: boolean }) {
 
 /**
  * `/orgs/{org_id}/me/payroll?month=` from the mock-ups, in Mine: the user's own calculation, for
- * every employee with no right. Built for a phone first.
+ * every employee with no right. Built for a phone first. With taxes (the pay_taxes feature) the
+ * taxes stand under the total.
  */
-export function DesignMyPay() {
+export function DesignMyPay({ taxes = false }: { taxes?: boolean }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -1279,9 +1333,13 @@ export function DesignMyPay() {
           data={pay.data}
           month={month}
           part={false}
-          title={fill(t.payroll.yourPayFor, {
-            month: monthName(month, locale),
-          })}
+          taxes={taxes}
+          title={fill(
+            taxes && pay.data.taxes !== undefined
+              ? t.taxes.takeHomeFor
+              : t.payroll.yourPayFor,
+            { month: monthName(month, locale) },
+          )}
         />
       )}
       <Link

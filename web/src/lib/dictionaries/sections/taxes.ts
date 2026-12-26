@@ -1,7 +1,7 @@
-// The texts of taxes on pay, in Settings (task #744) and in the payroll (task #745): English first,
-// Russian typed as the English, so a key missing in either fails the type check. Terms follow
-// docs/web/languages.md#glossary: Taxes on pay, Withheld from pay, Paid on top, Take-home, Total
-// with taxes. {name} marks a value filled in by fill().
+// The texts of taxes on pay, in Settings (task #744), the payroll (task #745) and an employee's
+// calculation (task #746): English first, Russian typed as the English, so a key missing in either
+// fails the type check. Terms follow docs/web/languages.md#glossary: Taxes on pay, Withheld from
+// pay, Paid on top, Take-home, Total with taxes. {name} marks a value filled in by fill().
 
 export const taxesEn = {
   title: "Taxes on pay",
@@ -45,6 +45,18 @@ export const taxesEn = {
   averageRatesShort: "Average rates — a payslip may differ",
   takeHomeAndTaxes: "Take-home {takeHome} · taxes {taxes}",
   pointTaxes: "Taxes {amount}",
+  takeHomeFor: "Take-home for {month}",
+  withTaxes: "With taxes {amount}",
+  takeHomeOfLines: "Take-home — the sum of the rounded lines",
+  taxesOnIt: "Taxes on it",
+  averageRatesNote:
+    "Calculated at the organisation's average rates — a payslip may differ",
+  tax: "Tax",
+  amount: "Amount",
+  bothSides: "Withheld from pay + paid on top",
+  withheldShort: "{rate}, withheld from pay",
+  onTopShort: "{rate}, on top",
+  bothShort: "{withheld} withheld + {onTop} on top",
 };
 
 export const taxesRu: typeof taxesEn = {
@@ -89,4 +101,16 @@ export const taxesRu: typeof taxesEn = {
   averageRatesShort: "Средние ставки — расчётный листок может отличаться",
   takeHomeAndTaxes: "На руки {takeHome} · налоги {taxes}",
   pointTaxes: "Налоги {amount}",
+  takeHomeFor: "На руки за {month}",
+  withTaxes: "С налогами {amount}",
+  takeHomeOfLines: "На руки — сумма округлённых строк",
+  taxesOnIt: "Налоги с неё",
+  averageRatesNote:
+    "Рассчитано по средним ставкам организации — расчётный листок может отличаться",
+  tax: "Налог",
+  amount: "Сумма",
+  bothSides: "Удерживается из зарплаты + платит организация",
+  withheldShort: "{rate}, удерживается из зарплаты",
+  onTopShort: "{rate}, платит организация",
+  bothShort: "{withheld} удерживается + {onTop} платит организация",
 };

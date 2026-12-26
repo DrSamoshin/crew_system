@@ -260,11 +260,16 @@ export function routes(flags: Flags): RouteObject[] {
                 },
                 {
                   path: "me/payroll",
-                  element: <DesignMyPay />,
+                  element: <DesignMyPay taxes={flags.payTaxes} />,
                 },
                 {
                   path: "staff/:employeeId/payroll",
-                  element: <DesignEmployeePay parts={flags.payrollParts} />,
+                  element: (
+                    <DesignEmployeePay
+                      parts={flags.payrollParts}
+                      taxes={flags.payTaxes}
+                    />
+                  ),
                 },
               ]
             : []),

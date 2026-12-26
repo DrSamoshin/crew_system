@@ -222,7 +222,9 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "costs",
-                  element: <DesignCosts />,
+                  element: (
+                    <DesignCosts pointsOffered={flags.costPointsOffered} />
+                  ),
                 },
               ]
             : []),

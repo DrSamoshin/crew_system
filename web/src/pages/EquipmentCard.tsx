@@ -536,12 +536,11 @@ function MoveItem({
   const t = useT();
   const formId = useId();
   const changed = useChanged(orgId);
-  const [to, setTo] = useState(places[0]?.id ?? (sharedOffered ? SHARED : ""));
+  // A point with a closing date is not offered, whatever the date of the move: the item would be
+  // left standing at a closed point. See docs/operations/economics/costs.md#closing-a-point.
+  const open = places.filter((p) => p.closesOn === undefined);
+  const [to, setTo] = useState(open[0]?.id ?? (sharedOffered ? SHARED : ""));
   const [from, setFrom] = useState("");
-  // A closed point is not offered for a day on or after it closes.
-  const open = places.filter(
-    (p) => p.closesOn === undefined || from === "" || from < p.closesOn,
-  );
   const chosen = to === SHARED || open.some((p) => p.id === to) ? to : "";
   const move = useMutation({
     mutationFn: async () => {

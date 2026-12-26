@@ -334,7 +334,8 @@ const LIFE = /^[1-9][0-9]{0,4}$/;
 
 /**
  * Adds an item: name, point or Shared, date bought, price and useful life in months, saying what a
- * month will cost. A closed point is not offered for a date on or after it closes.
+ * month will cost. A point with a closing date, past or still ahead, is not offered, whatever the
+ * date bought (docs/operations/economics/costs.md#closing-a-point).
  */
 function AddEquipment({
   orgId,
@@ -354,11 +355,14 @@ function AddEquipment({
   const money = useMoney();
   const formId = useId();
   const queryClient = useQueryClient();
+  // A point with a closing date is not offered, whatever the date bought: the item would be left
+  // standing at a closed point.
+  const open = places.filter((p) => p.closesOn === undefined);
   const start =
     (filtered === SHARED && sharedOffered) ||
-    places.some((p) => p.id === filtered)
+    open.some((p) => p.id === filtered)
       ? filtered
-      : (places[0]?.id ?? (sharedOffered ? SHARED : ""));
+      : (open[0]?.id ?? (sharedOffered ? SHARED : ""));
   const [typed, setTyped] = useState({
     name: "",
     place: start,
@@ -381,13 +385,6 @@ function AddEquipment({
       onClose();
     },
   });
-  // A closed point is not offered for a date bought on or after its closing date.
-  const open = places.filter(
-    (p) =>
-      p.closesOn === undefined ||
-      typed.boughtOn === "" ||
-      typed.boughtOn < p.closesOn,
-  );
   const draft =
     typed.place === SHARED || open.some((p) => p.id === typed.place)
       ? typed

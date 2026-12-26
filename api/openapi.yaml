@@ -1235,6 +1235,54 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/month-report:
+    get:
+      operationId: getMonthReport
+      summary: What each point and the organisation cost in a month
+      description: >-
+        Needs org.costs.view; the labour line, and the shared part of payroll
+        with it, needs org.payroll.view as well — without it the report says
+        it is without labour. Each point: its labour as payroll charges it,
+        its costs, the write-off of its equipment, its total before
+        distribution (fact), its working days, its share of the shared costs
+        and its total after distribution (estimate). The shared costs are the
+        shared part of payroll, the organisation's costs and the write-off of
+        shared equipment, distributed together by working days; a point with
+        no working days, such as one not open yet, carries no share, and a
+        month in which no point has one keeps them on the organisation as
+        undistributed. A point with nothing in the month and no working day
+        is left out. Each line is rounded to cents and every total is the sum
+        of its lines. Calculated when read; nothing is stored.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The month report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonthReport"
+        "400":
+          description: The month is not YYYY-MM. Code `month_format`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no org.costs.view, or the feature
+            is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-points:
     get:
       operationId: listCostPoints
@@ -5776,6 +5824,78 @@ components:
         hidden:
           type: boolean
           description: A hidden category is not offered for a cost and stays on its costs
+    MonthReport:
+      type: object
+      required: [month, with_labour, points, totals]
+      properties:
+        month:
+          type: string
+          example: "2026-11"
+        with_labour:
+          type: boolean
+          description: Whether labour is in the report; without payroll.view it is not, nor the shared part of payroll
+        points:
+          type: array
+          description: The points, first created first
+          items:
+            $ref: "#/components/schemas/MonthReportPoint"
+        totals:
+          $ref: "#/components/schemas/MonthReportTotals"
+    MonthReportPoint:
+      type: object
+      required:
+        [
+          point_id,
+          point_name,
+          costs,
+          write_off,
+          before,
+          working_days,
+          share,
+          after,
+        ]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        labour:
+          type: string
+          description: Labour of the point as payroll charges it; absent without labour
+        costs:
+          type: string
+          description: The point's own costs
+        write_off:
+          type: string
+          description: The write-off of the equipment standing at the point
+        before:
+          type: string
+          description: What the point cost before distribution (fact)
+        working_days:
+          type: integer
+        share:
+          type: string
+          description: Its share of the shared costs, by working days
+        after:
+          type: string
+          description: What the point cost after distribution (estimate)
+    MonthReportTotals:
+      type: object
+      required: [total, own, shared, undistributed]
+      properties:
+        total:
+          type: string
+          description: What the month cost, the points' own part and the shared costs
+        own:
+          type: string
+          description: The points' own part, the sum of their totals before distribution
+        shared:
+          type: string
+          description: The shared costs
+        undistributed:
+          type: string
+          description: Of the shared costs, what no point carries — a month in which no point has a working day
     CostPoint:
       type: object
       required: [id, name]

@@ -96,6 +96,9 @@ func run() error {
 				if flags.CostPointsOffered {
 					api.WithCostPointsOffered()
 				}
+				if flags.MonthReport {
+					api.WithMonthReport()
+				}
 			}
 			if flags.Equipment {
 				api.WithEquipment()

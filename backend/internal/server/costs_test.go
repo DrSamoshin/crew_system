@@ -307,3 +307,28 @@ func TestCostPointsOverHTTP(t *testing.T) {
 		t.Errorf("the closed point is missing: %v", points)
 	}
 }
+
+func TestMonthReportOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	get := func(h http.Handler, month string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/month-report?month="+month, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts(), web)
+	if rec := get(off, "2026-11"); rec.Code != http.StatusNotFound {
+		t.Errorf("while month_report is off: %d, want 404", rec.Code)
+	}
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport(), web)
+	rec := get(on, "2026-11")
+	var m api.MonthReport
+	if err := json.NewDecoder(rec.Body).Decode(&m); err != nil || rec.Code != http.StatusOK || m.Month != "2026-11" ||
+		m.Totals.Total != "0.00" {
+		t.Errorf("on: %d %+v %v", rec.Code, m, err)
+	}
+	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
+		t.Errorf("a bad month: %d, want 400", rec.Code)
+	}
+}

@@ -551,3 +551,10 @@ func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, e
 	}
 	return c, names, nil
 }
+
+// OrgPoints are the organisation's points first created first, with their working periods and
+// hours, and their names by id.
+func OrgPoints(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) ([]WorkingPoint, map[string]string, error) {
+	points, names, err := orgPoints(ctx, db.New(conn), orgID)
+	return points, names.Points, err
+}

@@ -37,6 +37,134 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/claude/consent:
+    get:
+      operationId: readClaudeConsent
+      summary: What the consent page shows
+      description: >-
+        For the signed-in user, what an application asking to connect Claude
+        would read: the application's name as its client metadata document
+        names it, the host of the address it returns to, the user's name and
+        the organisations where the user holds claude now. With none the list
+        is empty: there is nothing to allow. The parameters are those Claude
+        opened /oauth/authorize with. An unknown application or return address
+        is refused here and never sent back to it. Behind the claude flag.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/ClaudeClientId"
+        - $ref: "#/components/parameters/ClaudeRedirectUri"
+        - name: response_type
+          in: query
+          required: true
+          description: Only `code`
+          schema:
+            type: string
+        - name: code_challenge
+          in: query
+          required: true
+          description: The PKCE challenge, S256 of the verifier, base64url
+          schema:
+            type: string
+        - name: code_challenge_method
+          in: query
+          required: true
+          description: Only `S256`
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The consent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaudeConsent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ClaudeRefused"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/claude/consent/allow:
+    post:
+      operationId: allowClaude
+      summary: Allow — connects Claude
+      description: >-
+        Creates the connection of the application to the user, reading the
+        organisations where the user holds claude now, and a one-time code that
+        lives a minute, stored as a hash; the user's earlier connections of the
+        same application are revoked. Answers the address to return to, with
+        the code and the state. Recorded in the audit log once for each
+        organisation the connection reads; a connection it replaced is recorded
+        as disconnected, the same way. Behind the claude flag.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaudeAuthorisation"
+      responses:
+        "200":
+          description: Where the browser goes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaudeReturn"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ClaudeRefused"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/claude/consent/cancel:
+    post:
+      operationId: cancelClaude
+      summary: Cancel — returns to the application with a refusal
+      description: >-
+        Answers the address to return to, with `error=access_denied` and the
+        state. Nothing is written. An unknown application or return address is
+        refused and never sent back to. Behind the claude flag.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaudeCancel"
+      responses:
+        "200":
+          description: Where the browser goes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaudeReturn"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ClaudeRefused"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/me/organisations:
     get:
       operationId: listMyOrganisations
@@ -4520,6 +4648,19 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    ClaudeRefused:
+      description: >-
+        The authorisation is refused, and never sent back to the application:
+        `claude_unknown_application` for a client_id that is not an accepted
+        client metadata document, `claude_unknown_return_address` for a
+        redirect_uri that is not one of the document's,
+        `claude_authorisation_request` for a response_type other than code or
+        a PKCE challenge that is missing or not S256, `claude_nothing_to_allow`
+        when the user holds claude in no organisation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Unauthorized:
       description: No access token, or an invalid or expired one — refresh or sign in again
       content:
@@ -4527,6 +4668,20 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   parameters:
+    ClaudeClientId:
+      name: client_id
+      in: query
+      required: true
+      description: The https address of the application's client metadata document
+      schema:
+        type: string
+    ClaudeRedirectUri:
+      name: redirect_uri
+      in: query
+      required: true
+      description: The address to return to, one of the document's
+      schema:
+        type: string
     InvitationCode:
       name: code
       in: path
@@ -6968,6 +7123,78 @@ components:
             level:
               type: string
               enum: [org, point]
+    ClaudeConsent:
+      type: object
+      required: [application, return_host, user_name, organisations]
+      properties:
+        application:
+          type: string
+          description: The application's name, as its document names it
+        return_host:
+          type: string
+          description: The host of the address it returns to
+        user_name:
+          type: string
+        organisations:
+          type: array
+          description: >-
+            The organisations it will read: those where the user holds claude
+            now, by name. Empty: there is nothing to allow
+          items:
+            $ref: "#/components/schemas/ClaudeOrganisation"
+    ClaudeOrganisation:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ClaudeAuthorisation:
+      type: object
+      required:
+        [
+          client_id,
+          redirect_uri,
+          response_type,
+          code_challenge,
+          code_challenge_method,
+        ]
+      properties:
+        client_id:
+          type: string
+        redirect_uri:
+          type: string
+        response_type:
+          type: string
+          description: Only `code`
+        code_challenge:
+          type: string
+        code_challenge_method:
+          type: string
+          description: Only `S256`
+        state:
+          type: string
+          description: Returned to the application as it came
+    ClaudeCancel:
+      type: object
+      required: [client_id, redirect_uri]
+      properties:
+        client_id:
+          type: string
+        redirect_uri:
+          type: string
+        state:
+          type: string
+          description: Returned to the application as it came
+    ClaudeReturn:
+      type: object
+      required: [redirect]
+      properties:
+        redirect:
+          type: string
+          description: The address the browser goes to
     Me:
       type: object
       required: [id, display_name]
@@ -7265,6 +7492,10 @@ components:
         - equipment_dates
         - equipment_after_closing
         - equipment_point_closing
+        - claude_unknown_application
+        - claude_unknown_return_address
+        - claude_authorisation_request
+        - claude_nothing_to_allow
     SignInCallbackForm:
       type: object
       required: [code, state]

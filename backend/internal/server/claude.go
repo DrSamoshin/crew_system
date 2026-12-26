@@ -215,6 +215,11 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	form := r.PostForm
 	audience := s.orgs.PublicURL + mcpPath
+	// A resource indicator (RFC 8707), when sent, must name the MCP server: the only resource.
+	if res := form.Get("resource"); res != "" && res != audience {
+		oauthError(w, http.StatusBadRequest, "invalid_target")
+		return
+	}
 	now := s.orgs.Now()
 	var tokens claude.Tokens
 	var err error

@@ -82,7 +82,7 @@ func issue(issuer Issuer, audience string, userID, connectionID pgtype.UUID, ref
 // as disconnected. See docs/operations/access/claude.md#authorisation_codes.
 func Exchange(ctx context.Context, conn audit.Beginner, issuer Issuer, audience, clientID, code,
 	redirectURI, codeVerifier string, now time.Time) (Tokens, error) {
-	if code == "" || !verifier.MatchString(codeVerifier) {
+	if code == "" {
 		return Tokens{}, ErrInvalidGrant
 	}
 	tx, err := conn.Begin(ctx)
@@ -105,7 +105,9 @@ func Exchange(ctx context.Context, conn audit.Beginner, issuer Issuer, audience,
 		}
 		return Tokens{}, ErrInvalidGrant
 	}
-	if !now.Before(row.ExpiresAt.Time) || row.ClientID != clientID || row.RedirectUri != redirectURI ||
+	// Checked only after a used code has revoked its connection: a replay revokes whatever verifier
+	// comes with it.
+	if !verifier.MatchString(codeVerifier) || !now.Before(row.ExpiresAt.Time) || row.ClientID != clientID || row.RedirectUri != redirectURI ||
 		!s256(codeVerifier, row.CodeChallenge) || row.RevokedAt.Valid || !now.Before(row.ConnectionExpiresAt.Time) {
 		return Tokens{}, ErrInvalidGrant
 	}

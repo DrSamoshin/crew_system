@@ -282,3 +282,21 @@ func allowedAt(t *testing.T, pool *pgxpool.Pool, at time.Time) (string, error) {
 	u, _ := url.Parse(back)
 	return u.Query().Get("code"), nil
 }
+
+func TestAReplayRevokesWhateverTheVerifier(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	s := signer(t)
+	for _, v := range []string{"", "short", verifierOK[1:] + "x"} {
+		code, id := allowed(t, pool)
+		if _, err := Exchange(ctx, pool, s, audience, claudeID, code, claudeReturn, verifierOK, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Exchange(ctx, pool, s, audience, claudeID, code, claudeReturn, v, now); !errors.Is(err, ErrInvalidGrant) {
+			t.Errorf("replay with verifier %q: %v", v, err)
+		}
+		if !revokedAt(t, pool, id).Valid {
+			t.Errorf("replay with verifier %q left the connection", v)
+		}
+	}
+}

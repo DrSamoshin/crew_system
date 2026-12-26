@@ -222,6 +222,7 @@ func TestTheTokenEndpoint(t *testing.T) {
 	}{
 		{url.Values{"grant_type": {"password"}}, "unsupported_grant_type"},
 		{url.Values{}, "invalid_request"},
+		{url.Values{"grant_type": {"refresh_token"}, "resource": {"https://evil.com/mcp"}}, "invalid_target"},
 		{url.Values{"grant_type": {"refresh_token"}, "client_id": {consentClient}, "refresh_token": {"nope"}}, "invalid_grant"},
 	} {
 		if rec := post(c.form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"`+c.code+`"`) {

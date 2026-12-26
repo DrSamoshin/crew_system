@@ -60,3 +60,28 @@ func TestCalculateRoundsHalfUp(t *testing.T) {
 		t.Errorf("no pay: %+v, want no taxes", zero)
 	}
 }
+
+func TestBeforeTaxesIsTakeHomePlusTheRoundedWithheldTaxes(t *testing.T) {
+	// 1.00 with two taxes of 0.5% withheld: each is 1 × 0.5 / 99 = 0.00505…, so 0.01, and before taxes
+	// is 1.02, the sum of the rounded figures, where 1 / 0.99 alone would round to 1.01.
+	got := Calculate(decimal.RequireFromString("1.00"), []Rate{{Name: "A", Kind: Withheld, Percent: "0.50"},
+		{Name: "B", Kind: Withheld, Percent: "0.50"}, {Name: "C", Kind: OnTop, Percent: "10.00"}})
+	if got.Lines[0].Amount.StringFixed(2) != "0.01" || got.BeforeTaxes.StringFixed(2) != "1.02" {
+		t.Errorf("withheld %s, before taxes %s, want 0.01 and 1.02", got.Lines[0].Amount.StringFixed(2),
+			got.BeforeTaxes.StringFixed(2))
+	}
+}
+
+func TestNamesReadANameOnBothSidesAsOneTax(t *testing.T) {
+	got := Names([]Rate{{Name: "Income tax", Kind: Withheld}, {Name: "Social fund", Kind: Withheld},
+		{Name: "social fund", Kind: OnTop}, {Name: "Accident insurance", Kind: OnTop}})
+	want := []string{"Income tax", "Social fund", "Accident insurance"}
+	if len(got) != len(want) {
+		t.Fatalf("names = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("names = %v, want %v", got, want)
+		}
+	}
+}

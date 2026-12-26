@@ -3521,7 +3521,10 @@ paths:
         by name, for an accountant who pays outside the product. Amounts with
         two decimals and a point. A name starting with =, +, -, @, a tab or a
         carriage return gets a leading apostrophe, so a spreadsheet never
-        reads it as a formula.
+        reads it as a formula. Once pay_taxes is on and while the month has a
+        list of taxes on pay, total is the take-home and four columns follow:
+        withheld, before_taxes (total plus withheld), on_top and
+        total_with_taxes.
       security:
         - bearer: []
       parameters:
@@ -5275,6 +5278,11 @@ components:
         carries any of them, and the points' figures after distribution plus
         this amount equal the organisation's payroll; 0.00 in a month with a
         working day. Given with the payroll_parts feature.
+        taxes and total_with_taxes are given once pay_taxes is on and while
+        the month has a list of taxes on pay: payroll is then the take-home,
+        taxes every tax of the month, total_with_taxes their sum, and labour
+        and shared are with taxes, the taxes on shared pay distributed with
+        it by working days. See docs/web/payroll.md#with-taxes.
       required: [payroll, labour, shared]
       properties:
         payroll:
@@ -5285,8 +5293,16 @@ components:
           $ref: "#/components/schemas/Money"
         undistributed:
           $ref: "#/components/schemas/Money"
+        taxes:
+          $ref: "#/components/schemas/Money"
+        total_with_taxes:
+          $ref: "#/components/schemas/Money"
     PayrollPoint:
       type: object
+      description: >-
+        taxes, given once pay_taxes is on and while the month has a list of
+        taxes on pay, are the taxes on the pay charged to the point; labour
+        then includes them
       required: [point_id, name, shifts, salaries, absences, labour]
       properties:
         point_id:
@@ -5308,8 +5324,16 @@ components:
           $ref: "#/components/schemas/Money"
         after_distribution:
           $ref: "#/components/schemas/Money"
+        taxes:
+          $ref: "#/components/schemas/Money"
     PayrollEmployee:
       type: object
+      description: >-
+        taxes and total_with_taxes are given once pay_taxes is on and while
+        the month has a list of taxes on pay: total is then the take-home,
+        taxes each tax by its name in the order first entered (a name on both
+        sides is one tax), and total_with_taxes the total plus every tax. In
+        a point's view, only the part charged to the reader's points
       required: [employee_id, name, salaries, shifts, absences, total]
       properties:
         employee_id:
@@ -5324,6 +5348,21 @@ components:
         absences:
           $ref: "#/components/schemas/Money"
         total:
+          $ref: "#/components/schemas/Money"
+        taxes:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedTax"
+        total_with_taxes:
+          $ref: "#/components/schemas/Money"
+    NamedTax:
+      type: object
+      description: A tax by its name, its amounts on both sides together
+      required: [name, amount]
+      properties:
+        name:
+          type: string
+        amount:
           $ref: "#/components/schemas/Money"
     PayrollWarning:
       type: object

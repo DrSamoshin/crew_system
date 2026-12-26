@@ -92,7 +92,7 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 // readOrgPayroll is what getOrgPayroll answers; Claude's get_payroll answers the same.
 func (s *Server) readOrgPayroll(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.OrgPayroll, error) {
-	rep, err := payroll.OrgMonth(ctx, s.orgs.Pool, subject, year, month)
+	rep, err := payroll.OrgMonth(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
 	if err != nil {
 		return api.OrgPayroll{}, err
 	}
@@ -105,21 +105,38 @@ func (s *Server) readOrgPayroll(ctx context.Context, subject *access.Subject, ye
 		}
 		out.Points = append(out.Points, api.PayrollPoint{PointId: pid, Name: p.Name, Shifts: fixed(p.Shifts),
 			Salaries: fixed(p.Salaries), Absences: fixed(p.Absences), Labour: fixed(p.Labour),
-			WorkingDays: p.WorkingDays, Share: fixedOf(p.Share), AfterDistribution: fixedOf(p.After)})
+			WorkingDays: p.WorkingDays, Share: fixedOf(p.Share), AfterDistribution: fixedOf(p.After),
+			Taxes: fixedOf(p.Taxes)})
 	}
 	for _, e := range rep.Employees {
 		eid, err := uuidOf(e.ID)
 		if err != nil {
 			return api.OrgPayroll{}, err
 		}
-		out.Employees = append(out.Employees, api.PayrollEmployee{EmployeeId: eid, Name: e.Name,
-			Salaries: fixed(e.Salaries), Shifts: fixed(e.Shifts), Absences: fixed(e.Absences), Total: fixed(e.Total)})
+		pe := api.PayrollEmployee{EmployeeId: eid, Name: e.Name,
+			Salaries: fixed(e.Salaries), Shifts: fixed(e.Shifts), Absences: fixed(e.Absences), Total: fixed(e.Total)}
+		if rep.TaxNames != nil {
+			taxes := make([]api.NamedTax, 0, len(rep.TaxNames))
+			for i, n := range rep.TaxNames {
+				amount := decimal.Zero
+				if i < len(e.Taxes) {
+					amount = e.Taxes[i]
+				}
+				taxes = append(taxes, api.NamedTax{Name: n, Amount: fixed(amount)})
+			}
+			pe.Taxes, pe.TotalWithTaxes = &taxes, fixedOf(&e.TotalWithTaxes)
+		}
+		out.Employees = append(out.Employees, pe)
 	}
 	if rep.Totals != nil {
 		out.Totals = &api.PayrollTotals{Payroll: fixed(rep.Totals.Payroll), Labour: fixed(rep.Totals.Labour),
 			Shared: fixed(rep.Totals.Shared)}
 		if s.payrollParts {
 			out.Totals.Undistributed = fixedOf(&rep.Totals.Undistributed)
+		}
+		if rep.TaxNames != nil {
+			out.Totals.Taxes = fixedOf(&rep.Totals.Taxes)
+			out.Totals.TotalWithTaxes = fixedOf(&rep.Totals.TotalWithTaxes)
 		}
 		warnings := []api.PayrollWarning{}
 		for _, x := range rep.Warnings {
@@ -317,7 +334,7 @@ func csvCell(s string) string {
 }
 
 // ExportOrgPayroll writes the month's table by employee as CSV: name, salaries, shifts, absences,
-// total. Only the organisation's view is exported. See docs/web/payroll.md#the-organisations-view.
+// total, and with taxes withheld, before_taxes, on_top and total_with_taxes. Only the organisation's view is exported. See docs/web/payroll.md#the-organisations-view.
 func (s *Server) ExportOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
 	params api.ExportOrgPayrollParams) {
 	subject, year, month := s.payrollSubject(w, r, orgID, params.Month)
@@ -330,16 +347,26 @@ func (s *Server) ExportOrgPayroll(w http.ResponseWriter, r *http.Request, orgID 
 		fail(w, r, err)
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.payTaxes)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	var b bytes.Buffer
 	out := csv.NewWriter(&b)
-	_ = out.Write([]string{"Name", "Salaries", "Shifts", "Absences", "Total"})
+	header := []string{"Name", "Salaries", "Shifts", "Absences", "Total"}
+	taxed := rep.TaxNames != nil
+	if taxed {
+		// See docs/web/payroll.md#with-taxes.
+		header = append(header, "withheld", "before_taxes", "on_top", "total_with_taxes")
+	}
+	_ = out.Write(header)
 	for _, e := range rep.Employees {
-		_ = out.Write([]string{csvCell(e.Name), fixed(e.Salaries), fixed(e.Shifts), fixed(e.Absences), fixed(e.Total)})
+		row := []string{csvCell(e.Name), fixed(e.Salaries), fixed(e.Shifts), fixed(e.Absences), fixed(e.Total)}
+		if taxed {
+			row = append(row, fixed(e.Withheld), fixed(e.BeforeTaxes()), fixed(e.OnTop), fixed(e.TotalWithTaxes))
+		}
+		_ = out.Write(row)
 	}
 	out.Flush()
 	if err := out.Error(); err != nil {

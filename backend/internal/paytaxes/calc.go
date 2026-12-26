@@ -3,6 +3,7 @@ package paytaxes
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -36,8 +37,8 @@ type Line struct {
 // Taxes are the taxes on an employee's month.
 type Taxes struct {
 	TakeHome decimal.Decimal
-	// BeforeTaxes is take-home / (1 − the sum of the withheld rates), rounded to cents half-up; the
-	// payroll's CSV gives it.
+	// BeforeTaxes is take-home plus the rounded withheld taxes: take-home / (1 − the sum of the
+	// withheld rates) as the sum of rounded figures.
 	BeforeTaxes decimal.Decimal
 	// Lines are in the order the taxes were entered.
 	Lines []Line
@@ -67,12 +68,31 @@ func Calculate(takeHome decimal.Decimal, rates []Rate) Taxes {
 	}
 	// take-home / (1 − w/100) × p/100 = take-home × p / (100 − w), divided once and rounded.
 	left := hundred.Sub(withheld)
-	out := Taxes{TakeHome: takeHome, BeforeTaxes: takeHome.Mul(hundred).DivRound(left, 2), Total: takeHome,
-		Lines: make([]Line, 0, len(rates))}
+	out := Taxes{TakeHome: takeHome, BeforeTaxes: takeHome, Total: takeHome, Lines: make([]Line, 0, len(rates))}
 	for i, r := range rates {
 		amount := takeHome.Mul(percents[i]).DivRound(left, 2)
 		out.Lines = append(out.Lines, Line{Rate: r, Amount: amount})
 		out.Total = out.Total.Add(amount)
+		if r.Kind == Withheld {
+			out.BeforeTaxes = out.BeforeTaxes.Add(amount)
+		}
+	}
+	return out
+}
+
+// Key is what a tax's name is compared by: a name standing on both sides of a list is one tax,
+// whatever its case.
+func Key(name string) string { return strings.ToLower(name) }
+
+// Names are the taxes of a list by name, in the order first entered: a name on both sides is one.
+func Names(rates []Rate) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, r := range rates {
+		if k := Key(r.Name); !seen[k] {
+			seen[k] = true
+			out = append(out, r.Name)
+		}
 	}
 	return out
 }

@@ -319,6 +319,9 @@ type PointFigures struct {
 	Shifts, Salaries, Absences, Labour decimal.Decimal
 	WorkingDays                        *int
 	Share, After                       *decimal.Decimal
+	// Taxes are the taxes on the pay charged to the point, set while the month has a list of taxes;
+	// Labour then includes them.
+	Taxes *decimal.Decimal
 }
 
 // EmployeeFigures are an employee's parts for the month, or in a point's view only the part
@@ -326,7 +329,15 @@ type PointFigures struct {
 type EmployeeFigures struct {
 	ID, Name                          string
 	Salaries, Shifts, Absences, Total decimal.Decimal
+	// Taxes, set while the month has a list of taxes, are each tax by name, parallel to the report's
+	// TaxNames; Withheld and OnTop sum them by side, and TotalWithTaxes is Total plus both. Total
+	// is then the take-home.
+	Taxes                           []decimal.Decimal
+	Withheld, OnTop, TotalWithTaxes decimal.Decimal
 }
+
+// BeforeTaxes is take-home plus the withheld taxes.
+func (f EmployeeFigures) BeforeTaxes() decimal.Decimal { return f.Total.Add(f.Withheld) }
 
 // Warning is something in the month for somebody with payroll.edit to settle.
 type Warning struct {
@@ -342,6 +353,9 @@ type Warning struct {
 // docs/operations/economics/profit.md#shared-costs-are-distributed-by-working-days.
 type OrgTotals struct {
 	Payroll, Labour, Shared, Undistributed decimal.Decimal
+	// Taxes and TotalWithTaxes are set while the month has a list of taxes: Payroll is then the
+	// take-home, and Labour and Shared are with taxes.
+	Taxes, TotalWithTaxes decimal.Decimal
 }
 
 // Report is the month's payroll as the reader may see it: the organisation's view, with Totals
@@ -351,6 +365,9 @@ type Report struct {
 	Points    []PointFigures
 	Employees []EmployeeFigures
 	Warnings  []Warning
+	// TaxNames are the taxes of the list in force in the month by name, in the order first entered;
+	// nil when the month has none or taxes are not asked for.
+	TaxNames []string
 }
 
 func (f *PointFigures) add(part Part, x decimal.Decimal) {
@@ -363,6 +380,26 @@ func (f *PointFigures) add(part Part, x decimal.Decimal) {
 		f.Absences = f.Absences.Add(x)
 	}
 	f.Labour = f.Labour.Add(x)
+}
+
+func (f *PointFigures) addTax(x decimal.Decimal) {
+	t := x
+	if f.Taxes != nil {
+		t = f.Taxes.Add(x)
+	}
+	f.Taxes = &t
+	f.Labour = f.Labour.Add(x)
+}
+
+// addTax adds an amount of the tax line l to the employee's tax of that name.
+func (f *EmployeeFigures) addTax(index map[string]int, l TaxLine, x decimal.Decimal) {
+	i := index[paytaxes.Key(l.Name)]
+	f.Taxes[i] = f.Taxes[i].Add(x)
+	if l.Kind == paytaxes.Withheld {
+		f.Withheld = f.Withheld.Add(x)
+	} else {
+		f.OnTop = f.OnTop.Add(x)
+	}
 }
 
 func (f *EmployeeFigures) add(part Part, x decimal.Decimal) {
@@ -382,7 +419,13 @@ func (f *EmployeeFigures) add(part Part, x decimal.Decimal) {
 // employee, and the warnings. With point.payroll.view only, the points where it is held: their
 // labour, and the employees part of whose pay is charged to them, that part only. Nobody else
 // finds it. See docs/web/payroll.md#the-organisations-view and docs/web/payroll.md#a-points-view.
-func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Report, error) {
+//
+// With taxes (the pay_taxes feature) and a list in force in the month, each employee's taxes are added
+// and charged as the pay is: a point's labour includes the taxes on it, the shared costs include
+// the taxes on shared pay and are distributed with them, and each employee carries each tax by
+// name. See docs/web/payroll.md#with-taxes.
+func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
+	taxes bool) (Report, error) {
 	_, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
 	org := err == nil
 	all, listed, _ := s.PointsWith(access.PointPayrollView)
@@ -418,12 +461,32 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 		figures[p.ID] = &PointFigures{ID: p.ID, Name: names.Points[p.ID]}
 	}
 	var out Report
+	var rates []paytaxes.Rate
+	if taxes {
+		if rates, err = paytaxes.InForce(ctx, conn, s.OrgID, year, month); err != nil {
+			return Report{}, err
+		}
+	}
+	// The column of each tax by name.
+	taxIndex := map[string]int{}
+	out.TaxNames = paytaxes.Names(rates)
+	for i, n := range out.TaxNames {
+		taxIndex[paytaxes.Key(n)] = i
+	}
+	if len(rates) > 0 {
+		// A point's taxes are shown even when nothing is charged to it.
+		for _, f := range figures {
+			zero := decimal.Zero
+			f.Taxes = &zero
+		}
+	}
 	totals := OrgTotals{}
 	for _, e := range employees {
 		c, err := calculate(ctx, q, s.OrgID, e, year, month, byCreation)
 		if err != nil {
 			return Report{}, err
 		}
+		c = c.WithTaxes(rates, byCreation)
 		ef := EmployeeFigures{ID: c.EmployeeID, Name: c.Name}
 		shown := org
 		for _, x := range c.Charges() {
@@ -440,6 +503,27 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 			shown = true
 			figures[x.PointID].add(x.Part, x.Amount)
 			ef.add(x.Part, x.Amount)
+		}
+		if c.Taxes != nil {
+			ef.Taxes = make([]decimal.Decimal, len(out.TaxNames))
+			for _, l := range c.Taxes.Lines {
+				for _, x := range l.Charges {
+					if x.PointID == Shared {
+						totals.Shared = totals.Shared.Add(x.Amount)
+						if org {
+							ef.addTax(taxIndex, l, x.Amount)
+						}
+						continue
+					}
+					if !org && !seen[x.PointID] {
+						continue
+					}
+					figures[x.PointID].addTax(x.Amount)
+					ef.addTax(taxIndex, l, x.Amount)
+				}
+			}
+			ef.TotalWithTaxes = ef.Total.Add(ef.Withheld).Add(ef.OnTop)
+			totals.Taxes = totals.Taxes.Add(c.Taxes.Total.Sub(c.Taxes.TakeHome))
 		}
 		if shown {
 			out.Employees = append(out.Employees, ef)
@@ -484,6 +568,7 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 			totals.Labour = totals.Labour.Add(f.Labour)
 			out.Points = append(out.Points, *f)
 		}
+		totals.TotalWithTaxes = totals.Payroll.Add(totals.Taxes)
 		out.Totals = &totals
 		return out, nil
 	}

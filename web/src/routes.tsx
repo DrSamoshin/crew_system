@@ -28,6 +28,7 @@ import {
 } from "./pages/DesignPayroll";
 import { DesignAllPoints, DesignSchedule } from "./pages/DesignSchedule";
 import { DesignCosts } from "./pages/DesignCosts";
+import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 
@@ -226,6 +227,9 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignCosts pointsOffered={flags.costPointsOffered} />
                   ),
                 },
+                ...(flags.monthReport
+                  ? [{ path: "costs/report", element: <DesignMonthReport /> }]
+                  : []),
               ]
             : []),
           ...(flags.calendar

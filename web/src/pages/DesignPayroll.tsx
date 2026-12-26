@@ -86,7 +86,7 @@ function hoursOf(hours: string, locale: string): string {
 }
 
 /** Sums the API's amounts exactly, in cents, for a table's total row. */
-function sum(amounts: (string | undefined)[]): string {
+export function sum(amounts: (string | undefined)[]): string {
   const cents = amounts.reduce(
     (total, a) => total + Math.round(Number(a ?? "0") * 100),
     0,
@@ -129,7 +129,7 @@ function warningText(
 }
 
 /** A figure on a card: its label, the amount and a line under it. */
-function Figure({
+export function Figure({
   label,
   amount,
   note,
@@ -752,26 +752,24 @@ function linesOf(
   locale: string,
 ): Line[] {
   return [
-    ...data.salaries.map(
-      (l, i): Line => ({
-        key: `s${i}`,
-        label: fill(t.payroll.salaryLine, { role: l.role_name }),
-        formula:
-          l.divided === true
-            ? fill(t.payroll.dividedDays, {
-                days: String(l.days),
-                of: String(l.of),
-              })
-            : fill(t.payroll.salaryCalendarDays, {
-                salary: l.salary === undefined ? "—" : money(l.salary),
-                days: String(l.days),
-                of: String(l.of),
-              }),
-        charges: l.charges,
-        amount: l.amount,
-        ...(l.divided !== true && { division: divisionOf(l.charges, t) }),
-      }),
-    ),
+    ...data.salaries.map((l, i): Line => ({
+      key: `s${i}`,
+      label: fill(t.payroll.salaryLine, { role: l.role_name }),
+      formula:
+        l.divided === true
+          ? fill(t.payroll.dividedDays, {
+              days: String(l.days),
+              of: String(l.of),
+            })
+          : fill(t.payroll.salaryCalendarDays, {
+              salary: l.salary === undefined ? "—" : money(l.salary),
+              days: String(l.days),
+              of: String(l.of),
+            }),
+      charges: l.charges,
+      amount: l.amount,
+      ...(l.divided !== true && { division: divisionOf(l.charges, t) }),
+    })),
     // The shifts at a rate per shift at a point are lines of their own, "Runner, shifts 2 × 20.00",
     // whose amounts are exact; the hourly part keeps the rest.
     ...data.shifts.flatMap((l): Line[] => {
@@ -813,18 +811,16 @@ function linesOf(
               },
             ]
           : []),
-        ...perShift.map(
-          (p, i): Line => ({
-            key: `p${l.point_id}-${p.role_id}-${i}`,
-            label: fill(t.payroll.shiftsLine, { roles: p.role_name }),
-            formula: fill(t.payroll.shiftsTimesRate, {
-              count: String(p.shifts),
-              rate: money(p.rate),
-            }),
-            charges: charged(perShiftAmount(p)),
-            amount: perShiftAmount(p),
+        ...perShift.map((p, i): Line => ({
+          key: `p${l.point_id}-${p.role_id}-${i}`,
+          label: fill(t.payroll.shiftsLine, { roles: p.role_name }),
+          formula: fill(t.payroll.shiftsTimesRate, {
+            count: String(p.shifts),
+            rate: money(p.rate),
           }),
-        ),
+          charges: charged(perShiftAmount(p)),
+          amount: perShiftAmount(p),
+        })),
       ];
     }),
     ...data.absences.map((l): Line => {

@@ -3,6 +3,9 @@ package server
 import (
 	"net/http"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/shopspring/decimal"
+
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 	"github.com/DrSamoshin/crew_system/backend/internal/report"
@@ -37,19 +40,35 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 		fail(w, r, err)
 		return
 	}
-	out := api.MonthReport{Month: params.Month, WithLabour: m.WithLabour,
-		Points: make([]api.MonthReportPoint, 0, len(m.Points)),
-		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
-			Shared: m.Totals.Shared.StringFixed(2), Undistributed: m.Totals.Undistributed.StringFixed(2)}}
-	for _, p := range m.Points {
-		line := api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name, Costs: p.Costs.StringFixed(2),
-			WriteOff: p.WriteOff.StringFixed(2), Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays,
-			Share: p.Share.StringFixed(2), After: p.After.StringFixed(2)}
-		if p.Labour != nil {
-			l := p.Labour.StringFixed(2)
-			line.Labour = &l
+	fixed := func(d *decimal.Decimal) *string {
+		if d == nil {
+			return nil
 		}
-		out.Points = append(out.Points, line)
+		x := d.StringFixed(2)
+		return &x
+	}
+	out := api.MonthReport{Month: params.Month, WithLabour: m.WithLabour,
+		Points:     make([]api.MonthReportPoint, 0, len(m.Points)),
+		Categories: make([]api.MonthReportCategory, 0, len(m.Categories)),
+		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
+			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed)}}
+	for _, p := range m.Points {
+		out.Points = append(out.Points, api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
+			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
+			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After)})
+	}
+	for _, c := range m.Categories {
+		row := api.MonthReportCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),
+			Shared: fixed(c.Shared), Total: c.Total.StringFixed(2)}
+		if !c.Equipment {
+			id := openapi_types.UUID(c.ID.Bytes)
+			name := c.Name
+			row.CategoryId, row.CategoryName = &id, &name
+		}
+		for _, x := range c.Points {
+			row.Points = append(row.Points, x.StringFixed(2))
+		}
+		out.Categories = append(out.Categories, row)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

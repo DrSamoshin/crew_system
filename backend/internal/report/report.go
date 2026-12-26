@@ -36,6 +36,9 @@ type Point struct {
 	// Share is its share of the shared costs, by working days; After is Before plus Share (estimate).
 	Share *decimal.Decimal
 	After *decimal.Decimal
+	// LabourTakeHome and LabourTaxes open Labour, which is with taxes, while the month has a list of
+	// taxes on pay; nil otherwise and without labour.
+	LabourTakeHome, LabourTaxes *decimal.Decimal
 }
 
 // Totals are the organisation's figures: what the month cost, the points' own part, the shared
@@ -44,6 +47,10 @@ type Point struct {
 type Totals struct {
 	Total, Own            decimal.Decimal
 	Shared, Undistributed *decimal.Decimal
+	// LabourTakeHome and LabourTaxes are the labour within the report's reach, shared pay included in
+	// the organisation's view, opened into take-home and taxes while the month has a list of taxes on
+	// pay; nil otherwise and without labour.
+	LabourTakeHome, LabourTaxes *decimal.Decimal
 }
 
 // Category is a row of the table by category: a category with a cost in the month, or the write-off
@@ -134,7 +141,12 @@ func (r readerReach) has(point string) bool { return r.org || r.points == nil ||
 // line is rounded to cents and every total is the sum of its lines. Without costs.view anywhere it is
 // not found. See docs/operations/economics/costs.md#what-a-month-costs, #rights and
 // docs/web/costs.md#month-report.
-func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Month, error) {
+//
+// With taxes (the pay_taxes feature) and a list in force in the month, labour is with taxes — a
+// point's pay and the taxes on it, and the shared part of payroll with its taxes — and opens into
+// take-home and taxes. See docs/operations/staff/pay-taxes.md#where-it-is-seen.
+func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
+	taxes bool) (Month, error) {
 	reach, err := reachOf(s)
 	if err != nil {
 		return Month{}, err
@@ -151,17 +163,27 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	}
 
 	labour := map[string]decimal.Decimal{}
+	labourTaxes := map[string]decimal.Decimal{}
 	shared := decimal.Zero
+	taxed := false
+	// The organisation's labour opened: its take-home and its taxes.
+	var orgTakeHome, orgTaxes decimal.Decimal
 	if out.WithLabour {
-		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, false)
+		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, taxes)
 		if err != nil {
 			return Month{}, err
 		}
+		taxed = pay.TaxNames != nil
 		for _, p := range pay.Points {
 			labour[p.ID] = p.Labour
+			if p.Taxes != nil {
+				labourTaxes[p.ID] = *p.Taxes
+			}
 		}
 		if reach.org && pay.Totals != nil {
 			shared = shared.Add(pay.Totals.Shared)
+			// The whole payroll: the points' labour and the shared part of payroll, opened.
+			orgTakeHome, orgTaxes = pay.Totals.Payroll, pay.Totals.Taxes
 		}
 	}
 
@@ -232,6 +254,11 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			l := labour[p.ID]
 			line.Labour = &l
 			line.Before = line.Before.Add(l)
+			if taxed {
+				t := labourTaxes[p.ID]
+				home := l.Sub(t)
+				line.LabourTakeHome, line.LabourTaxes = &home, &t
+			}
 		}
 		days := 0
 		if reach.org {
@@ -249,6 +276,13 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		out.Points = append(out.Points, line)
 		shown = append(shown, p.ID)
 		out.Totals.Own = out.Totals.Own.Add(line.Before)
+		if taxed && !reach.org {
+			// A point reader's labour is that of their points.
+			orgTakeHome, orgTaxes = orgTakeHome.Add(*line.LabourTakeHome), orgTaxes.Add(*line.LabourTaxes)
+		}
+	}
+	if taxed {
+		out.Totals.LabourTakeHome, out.Totals.LabourTaxes = &orgTakeHome, &orgTaxes
 	}
 	out.Totals.Total = out.Totals.Own
 	if reach.org {

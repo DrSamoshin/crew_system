@@ -49,7 +49,7 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 // readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
 func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.MonthReport, error) {
-	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month)
+	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
 	if err != nil {
 		return api.MonthReport{}, err
 	}
@@ -64,11 +64,13 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 		Points:     make([]api.MonthReportPoint, 0, len(m.Points)),
 		Categories: make([]api.MonthReportCategory, 0, len(m.Categories)),
 		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
-			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed)}}
+			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
+			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes)}}
 	for _, p := range m.Points {
 		out.Points = append(out.Points, api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
 			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
-			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After)})
+			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After),
+			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes)})
 	}
 	for _, c := range m.Categories {
 		row := api.MonthReportCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),

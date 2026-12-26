@@ -3,8 +3,8 @@ title: Pay
 type: page
 tags: [crew_system, operations, staff, payroll, cost-attribution]
 sources: []
-related: [_index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md, ../../web/payroll.md, ../../web/staff.md]
-updated: 2026-12-20
+related: [pay-taxes.md, _index.md, ../access/memberships.md, ../access/employees.md, ../access/rights-and-roles.md, shifts.md, timesheet.md, absence.md, absences.md, calendar.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../access/visibility.md, ../_todo.md, ../../first-feature.md, ../economics/costs.md, ../../web/payroll.md, ../../web/staff.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -146,6 +146,12 @@ Decided 2026-12-13.
   to what was divided, so the points' figures add up to the organisation's — apart from a month in
   which no point has a working day, whose shared costs stay on the organisation, see
   [profit](../economics/profit.md#shared-costs-are-distributed-by-working-days)
+
+## Taxes on top
+
+**Every figure on this page is what the employee takes home.** What the organisation pays with taxes is
+calculated from it by the organisation's list of rates, and that total is what a point carries — see
+[taxes on pay](pay-taxes.md). Decided 2026-12-26.
 
 ## Not modelled
 

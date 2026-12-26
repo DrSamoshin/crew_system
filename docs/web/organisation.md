@@ -3,8 +3,8 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
-updated: 2026-12-25
+related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -51,6 +51,13 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
 - **Name** changes freely
 - **Vacation norm** — the current one, "change from a date" (today or later) and its history, with a
   note that a new norm counts only from its date
+- **Taxes on pay** — shown with `org.payroll.view`, with or without `settings.view`; changed with
+  `org.payroll.edit`. The list in force: name, rate, who pays, and under it an example, "Take-home
+  €1,000.00 costs €1,565.12". **Change from a month** opens the whole list to edit — add, change, remove a
+  line — with the month, this one by default; for a past or present month the dialog names the months it
+  recalculates. The history keeps every list, and Delete for one entered by mistake. With no list the
+  section says that pay is counted without taxes and offers to add them — see
+  [taxes on pay](../operations/staff/pay-taxes.md). Not built yet
 
 Deactivating an organisation is not here: the platform does it — see [platform](platform.md).
 
@@ -99,4 +106,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [settings change vacation norm desktop](design/screens/settings/settings-change-vacation-norm-desktop.png)
 - [settings desktop](design/screens/settings/settings-desktop.png)
 - [settings phone](design/screens/settings/settings-phone.png)
+- [settings taxes on pay change desktop](design/screens/settings/settings-taxes-on-pay-change-desktop.png)
+- [settings taxes on pay change phone](design/screens/settings/settings-taxes-on-pay-change-phone.png)
+- [settings taxes on pay desktop](design/screens/settings/settings-taxes-on-pay-desktop.png)
+- [settings taxes on pay phone](design/screens/settings/settings-taxes-on-pay-phone.png)
 - [empty no points yet desktop](design/screens/states/empty-no-points-yet-desktop.png)

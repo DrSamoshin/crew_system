@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
 related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -106,6 +106,9 @@ The terms every screen uses. A translation of anything else keeps to them.
 | On the pay choice (segmented control): Salary · Hourly · Per shift · No pay | На выборе оплаты (переключатель): Оклад · Почасовая · За смену · Без оплаты |
 | In the salary / per shift | Входит в оклад / за смену |
 | Labour of the point | Оплата труда точки |
+| Taxes on pay | Налоги с зарплаты |
+| Take-home / Total with taxes | На руки / Всего с налогами |
+| Withheld from pay / Paid on top | Удерживается из зарплаты / Платит организация |
 | Shared costs | Общие расходы |
 | Month report | Итоги месяца |
 | Costs / Cost | Расходы / Расход |

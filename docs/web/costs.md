@@ -3,7 +3,7 @@ title: Costs and Equipment
 type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
-related: [_index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md]
+related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md]
 updated: 2026-12-26
 stable: false
 ---
@@ -25,6 +25,8 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 - **Totals**: what the month cost, the points' own part, the shared costs
 - **By point**: labour of the point, costs, equipment, the point's total, working days, share of
   shared costs, after distribution. The rule of the distribution is named under the table
+- **Labour opens into take-home and taxes** while the month has a list of
+  [taxes on pay](../operations/staff/pay-taxes.md); the labour itself is with taxes. Not built yet
 - **By category**: a row for each category with a cost that month and one for the write-off of
   equipment; a column for each point, for shared costs and a total. Labour is not in it
 - **A figure opens what it is made of**: labour the month's payroll, a category the Costs tab filtered
@@ -102,3 +104,5 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [economics equipment take out of use desktop](design/screens/economics/economics-equipment-take-out-of-use-desktop.png)
 - [economics month report desktop](design/screens/economics/economics-month-report-desktop.png)
 - [economics month report phone](design/screens/economics/economics-month-report-phone.png)
+- [economics month report with taxes desktop](design/screens/economics/economics-month-report-with-taxes-desktop.png)
+- [economics month report with taxes phone](design/screens/economics/economics-month-report-with-taxes-phone.png)

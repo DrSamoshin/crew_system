@@ -3,8 +3,8 @@ title: organisations, vacation_norms
 type: reference
 tags: [crew_system, operations, entity, organisation, tenant]
 sources: []
-related: [_index.md, ../staff/absence.md, ../../configuration.md, tenancy.md, income-and-costs.md, organisation-incomes.md, ../points/points.md, ../schema.md, ../_todo.md, ../staff/absences.md, ../access/memberships.md, ../catalog/product-categories.md, ../economics/periods.md, ../economics/costs-tables.md, ../access/rights-and-roles.md, ../../web/platform.md, ../../web/organisation.md]
-updated: 2026-12-14
+related: [../staff/pay-taxes.md, _index.md, ../staff/absence.md, ../../configuration.md, tenancy.md, income-and-costs.md, organisation-incomes.md, ../points/points.md, ../schema.md, ../_todo.md, ../staff/absences.md, ../access/memberships.md, ../catalog/product-categories.md, ../economics/periods.md, ../economics/costs-tables.md, ../access/rights-and-roles.md, ../../web/platform.md, ../../web/organisation.md]
+updated: 2026-12-26
 stable: false
 ---
 

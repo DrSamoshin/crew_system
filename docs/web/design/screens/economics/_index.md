@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../costs.md, ../../../payroll.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -29,8 +29,12 @@ Payroll, an employee's calculation for a manager, the month report, costs, equip
 | [economics equipment take out of use desktop](economics-equipment-take-out-of-use-desktop.png) | [costs](../../../costs.md#equipment) |
 | [economics month report desktop](economics-month-report-desktop.png) | [costs](../../../costs.md#month-report) |
 | [economics month report phone](economics-month-report-phone.png) | [costs](../../../costs.md#month-report) |
+| [economics month report with taxes desktop](economics-month-report-with-taxes-desktop.png) | [costs](../../../costs.md#month-report) |
+| [economics month report with taxes phone](economics-month-report-with-taxes-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics payroll by employee phone](economics-payroll-by-employee-phone.png) | [payroll](../../../payroll.md) |
 | [economics payroll by point phone](economics-payroll-by-point-phone.png) | [payroll](../../../payroll.md) |
 | [economics payroll desktop](economics-payroll-desktop.png) | [payroll](../../../payroll.md) |
+| [economics payroll with taxes desktop](economics-payroll-with-taxes-desktop.png) | [payroll](../../../payroll.md) |
+| [economics payroll with taxes phone](economics-payroll-with-taxes-phone.png) | [payroll](../../../payroll.md) |
 | [employee calculation organisation reader desktop](employee-calculation-organisation-reader-desktop.png) | [payroll](../../../payroll.md#an-employees-calculation) |
 | [employee calculation point reader gedimino 12 only phone](employee-calculation-point-reader-gedimino-12-only-phone.png) | [payroll](../../../payroll.md#an-employees-calculation) |

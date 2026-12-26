@@ -3,8 +3,8 @@ title: Payroll
 type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
-related: [_index.md, staff.md, schedule.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md, costs.md]
-updated: 2026-12-25
+related: [../operations/staff/pay-taxes.md, _index.md, staff.md, schedule.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md, costs.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -39,6 +39,22 @@ figures are calculated is in [pay](../operations/staff/pay.md). Decided 2026-12-
     It is a file for an accounting program, not a page, so the server writes it and holds no
     language for it. Decided 2026-12-19 — see [languages](languages.md#what-is-translated)
 
+### With taxes
+
+While the month has a list of [taxes on pay](../operations/staff/pay-taxes.md) — decided 2026-12-26, not
+built yet:
+
+- **Totals**: take-home, taxes and the total with taxes come first; the points' labour and the shared
+  costs are with taxes
+- **By point**: Taxes stand between Absences and Labour of the point, which includes them, as the share of
+  shared costs does
+- **By employee**: take-home in place of the total, a column for each tax by its name, and the total
+  with taxes. On a phone a card shows take-home, taxes in one sum and the total
+- **The CSV** gets `withheld`, `before_taxes`, `on_top` and `total_with_taxes` after its columns
+- **A line under the tables** says that the taxes are calculated at the organisation's average rates
+
+A month with no list looks as it does above, with none of this.
+
 ### A point's view
 
 `payroll.view` on a point only: the labour of that point alone, and the employees part of whose pay is
@@ -60,6 +76,20 @@ Sick leave         120.00             →  A 90.00, B 30.00
 ```
 
 The total is the sum of the rounded lines — see [pay](../operations/staff/pay.md#rounding).
+
+**Under the total stand the taxes**, while the month has a list, in the manager's view and in My pay
+alike — decided 2026-12-26, not built yet:
+
+```
+Take-home                              1488.00
+Income tax            13%               224.93
+Social fund           1% + 34%          605.58
+Accident insurance    0.6%               10.38
+Total with taxes                       2328.89
+```
+
+With a note: calculated at the organisation's average rates, a payslip may differ. A point-level reader
+sees the point's part of each tax, as of the pay, and the rates without the whole amounts.
 
 - **A point-level reader sees only that point's part**, as in [a point's view](#a-points-view):
   with `payroll.view` at point A alone, the calculation shows the lines charged to A and A's share of
@@ -83,7 +113,11 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [economics payroll by employee phone](design/screens/economics/economics-payroll-by-employee-phone.png)
 - [economics payroll by point phone](design/screens/economics/economics-payroll-by-point-phone.png)
 - [economics payroll desktop](design/screens/economics/economics-payroll-desktop.png)
+- [economics payroll with taxes desktop](design/screens/economics/economics-payroll-with-taxes-desktop.png)
+- [economics payroll with taxes phone](design/screens/economics/economics-payroll-with-taxes-phone.png)
 - [employee calculation organisation reader desktop](design/screens/economics/employee-calculation-organisation-reader-desktop.png)
 - [employee calculation point reader gedimino 12 only phone](design/screens/economics/employee-calculation-point-reader-gedimino-12-only-phone.png)
 - [mine my pay desktop](design/screens/mine/mine-my-pay-desktop.png)
 - [mine my pay phone](design/screens/mine/mine-my-pay-phone.png)
+- [mine my pay with taxes desktop](design/screens/mine/mine-my-pay-with-taxes-desktop.png)
+- [mine my pay with taxes phone](design/screens/mine/mine-my-pay-with-taxes-phone.png)

@@ -3,8 +3,8 @@ title: Scope
 type: reference
 tags: [crew_system, operations, scope, non-goals, boundary]
 sources: []
-related: [_index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md, ../economics/equipment.md]
-updated: 2026-12-25
+related: [../staff/pay-taxes.md, _index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md, ../economics/equipment.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -65,7 +65,7 @@ decisions, not gaps waiting for an option.
 | Deferred payment and receivables | An order records that a sale happened; an unsettled invoice is the bookkeeper's business |
 | Suppliers, purchase orders, delivery documents | A supply is a quantity and a price; the invoice in the folder says who brought it |
 | Depreciation methods | [Equipment](../economics/equipment.md) is written off evenly over its useful life. The list itself was out of scope until 2026-12-25 |
-| Calculating tax | Rate, base and regime differ by country and by the form a business takes; the owner enters the amount |
+| Calculating tax on the business | Taxes on pay are calculated from rates the owner names — see [taxes on pay](../staff/pay-taxes.md). Beyond them, rate, base and regime differ by country and by the form a business takes; the owner enters the amount |
 | Cash reconciliation | Not described. A shift opens and closes by itself and counts no money, so reconciliation would be an action of its own — see [_todo.md](../_todo.md) |
 | A dispute procedure for shipment discrepancies | A discrepancy report by point and by person is enough at this size |
 | Editing a closed period | A correction is a document in the current period, never a change to the past |

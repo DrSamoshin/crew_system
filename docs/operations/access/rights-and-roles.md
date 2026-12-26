@@ -3,7 +3,7 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [_index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md]
+related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md]
 updated: 2026-12-26
 stable: false
 ---
@@ -85,6 +85,8 @@ A `point.*` right in an organisation role reaches every point of the organisatio
   decide what they are paid — see [memberships](memberships.md#writing-an-assignment-checks-the-assigner)
 - **`payroll` at a point** shows the labour of that point and the pay of employees whose roles reach
   it; at the organisation, everything including shared costs — see [pay](../staff/pay.md)
+- **The list of [taxes on pay](../staff/pay-taxes.md)** is seen with `org.payroll.view` and changed with
+  `org.payroll.edit`. Decided 2026-12-26
 - **`costs` at a point** shows and changes the costs of that point and the equipment standing there, and
   no shared costs. The labour line of the month report also needs `payroll` — see
   [costs](../economics/costs.md#rights). Decided 2026-12-25

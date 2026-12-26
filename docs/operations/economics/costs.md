@@ -3,7 +3,7 @@ title: Costs
 type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
-related: [_index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md]
+related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md]
 updated: 2026-12-26
 stable: false
 ---
@@ -106,7 +106,7 @@ The write-off of equipment is not a category: it is calculated, and stands on a 
 The report of a month, for each point and for the organisation. Decided 2026-12-25:
 
 ```
-labour of the point                       — see pay
+labour of the point, taxes on it included — see pay
   plus the point's costs
   plus the write-off of its equipment
 = what the point costs before distribution    (fact)
@@ -140,7 +140,8 @@ reach, and nothing else about them. Decided 2026-12-25.
 
 ## Tax is an ordinary cost
 
-Its rate, its base and its regime differ by country and by the form a business takes, and Crew
+Tax on the business — on its turnover or its profit — is meant here; the taxes on pay are calculated, from
+rates the owner names — see [taxes on pay](../staff/pay-taxes.md). Its rate, its base and its regime differ by country and by the form a business takes, and Crew
 System serves businesses in more than one. Calculating tax would be exactly the variation the
 product refuses — see [concept](../overview/concept.md#an-opinionated-product). The owner enters the
 amount like any other cost.

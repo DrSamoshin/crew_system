@@ -3,8 +3,8 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [_index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/productions.md, stock/_index.md, access/audit.md, access/claude.md]
-updated: 2026-12-25
+related: [staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/productions.md, stock/_index.md, access/audit.md, access/claude.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -43,6 +43,8 @@ logic that justifies it.
 | [connection_codes](access/sessions.md) | access | Six digits that turn a tablet into a device |
 | [shifts](staff/shifts.md) | staff | One point's working day |
 | [shift_assignments](staff/shifts.md) | staff | An employee, a role and their time in a shift |
+| [pay_tax_lists](staff/pay-taxes.md#pay_tax_lists) | staff | A list of taxes on pay, from which month |
+| [pay_tax_rates](staff/pay-taxes.md#pay_tax_rates) | staff | One tax of a list: its name, rate and who pays |
 | [absences](staff/absences.md) | staff | Paid or unpaid vacation or sick leave, with its amount |
 | [events](staff/events.md) | staff | A work-related event: a name, a time, an address |
 | [event_participants](staff/events.md) | staff | The employees taking part in an event |

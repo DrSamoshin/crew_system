@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../_index.md, ../../../claude.md, ../../../organisation.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -27,3 +27,7 @@ Settings, the vacation norm, the phone menu, the user menu and language, connect
 | [settings change vacation norm desktop](settings-change-vacation-norm-desktop.png) | [organisation](../../../organisation.md#settings) |
 | [settings desktop](settings-desktop.png) | [organisation](../../../organisation.md#settings) |
 | [settings phone](settings-phone.png) | [organisation](../../../organisation.md#settings) |
+| [settings taxes on pay change desktop](settings-taxes-on-pay-change-desktop.png) | [organisation](../../../organisation.md#settings) |
+| [settings taxes on pay change phone](settings-taxes-on-pay-change-phone.png) | [organisation](../../../organisation.md#settings) |
+| [settings taxes on pay desktop](settings-taxes-on-pay-desktop.png) | [organisation](../../../organisation.md#settings) |
+| [settings taxes on pay phone](settings-taxes-on-pay-phone.png) | [organisation](../../../organisation.md#settings) |

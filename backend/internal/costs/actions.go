@@ -39,13 +39,15 @@ type stored struct {
 	categoryActive bool
 }
 
-func storedCost(id, pointID pgtype.UUID, pointName pgtype.Text, categoryID pgtype.UUID, categoryName string,
-	categoryActive bool, name, kind string, period pgtype.Int2, amount string, startsOn, endsOn pgtype.Date) (stored, error) {
+func storedCost(id, pointID pgtype.UUID, pointName pgtype.Text, equipmentID pgtype.UUID, equipmentName pgtype.Text,
+	categoryID pgtype.UUID, categoryName string, categoryActive bool, name, kind string, period pgtype.Int2,
+	amount string, startsOn, endsOn pgtype.Date) (stored, error) {
 	a, err := decimal.NewFromString(amount)
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: read the amount %q: %w", amount, err)
 	}
-	return stored{Cost: Cost{ID: id, PointID: pointID, PointName: pointName.String, CategoryID: categoryID,
+	return stored{Cost: Cost{ID: id, PointID: pointID, PointName: pointName.String, EquipmentID: equipmentID,
+		EquipmentName: equipmentName.String, CategoryID: categoryID,
 		CategoryName: categoryName,
 		Name:         name, Kind: kind, PeriodMonths: int(period.Int16), Amount: a, StartsOn: day(startsOn.Time),
 		EndsOn: date(endsOn)}, categoryActive: categoryActive}, nil
@@ -61,8 +63,8 @@ func lockCost(ctx context.Context, q *db.Queries, s *access.Subject, id pgtype.U
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: find the cost: %w", err)
 	}
-	return storedCost(r.ID, r.PointID, r.PointName, r.CategoryID, r.CategoryName, r.CategoryActive, r.Name, r.Kind,
-		r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
+	return storedCost(r.ID, r.PointID, r.PointName, r.EquipmentID, r.EquipmentName, r.CategoryID, r.CategoryName,
+		r.CategoryActive, r.Name, r.Kind, r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
 }
 
 // canEdit answers whether the subject holds costs.edit in a cost's reach: at its point, which
@@ -119,10 +121,16 @@ func fitsPoint(ctx context.Context, q *db.Queries, orgID, pointID pgtype.UUID, k
 	return name, endsBy(closesOn, kind, endsOn)
 }
 
-// fields are a cost's columns as the audit log records them.
+// fields are a cost's columns as the audit log records them. A cost that names an item has no point
+// of its own: where the item stands is not its column.
 func fields(c Cost) audit.Fields {
 	months, ok := periods[c.PeriodMonths]
-	return audit.Fields{"point_id": c.PointID, "category_id": c.CategoryID, "name": c.Name, "kind": c.Kind,
+	point := c.PointID
+	if c.EquipmentID.Valid {
+		point = pgtype.UUID{}
+	}
+	return audit.Fields{"point_id": point, "equipment_id": c.EquipmentID, "category_id": c.CategoryID, "name": c.Name,
+		"kind":          c.Kind,
 		"period_months": pgtype.Int2{Int16: months, Valid: ok}, "amount": c.Amount.StringFixed(2),
 		"starts_on": c.StartsOn.Format(time.DateOnly), "ends_on": dateValue(c.EndsOn)}
 }
@@ -161,7 +169,8 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 				return ErrChangeDate
 			}
 			// The new row runs from the date to the old row's end.
-			if _, err := fitsPoint(ctx, q, s.OrgID, old.PointID, Recurring, from, old.EndsOn); err != nil {
+			where, err := fits(ctx, q, s.OrgID, old.PointID, old.EquipmentID, Recurring, from, old.EndsOn)
+			if err != nil {
 				return err
 			}
 			dayBefore := from.AddDate(0, 0, -1)
@@ -180,13 +189,15 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 			}
 			months := periods[changed.PeriodMonths]
 			newID, err := q.InsertCost(ctx, db.InsertCostParams{OrgID: s.OrgID, PointID: changed.PointID,
-				CategoryID: changed.CategoryID, Name: changed.Name, Kind: changed.Kind,
+				EquipmentID: changed.EquipmentID, CategoryID: changed.CategoryID, Name: changed.Name, Kind: changed.Kind,
 				PeriodMonths: pgtype.Int2{Int16: months, Valid: true}, Amount: n,
 				StartsOn: pgtype.Date{Time: from, Valid: true}, EndsOn: dateValue(changed.EndsOn), Now: ts(now)})
 			if err != nil {
 				return fmt.Errorf("costs: add the new row: %w", err)
 			}
 			changed.ID = newID
+			// Read alone, a cost that names an item stands where the item does on its first day.
+			changed.PointID, changed.PointName = where.PointID, where.PointName
 			after := fields(changed)
 			after["org_id"] = s.OrgID
 			change.Created("costs", newID, after)
@@ -224,6 +235,22 @@ func EndCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 					return err
 				}
 			}
+			// A cost that names an item ends by the last day of every closed point it falls on.
+			ended = old.Cost
+			if old.EquipmentID.Valid {
+				it, err := readItem(ctx, q, s.OrgID, old.EquipmentID)
+				if err != nil {
+					return err
+				}
+				for i, sg := range segments(it.places, old.StartsOn, &on) {
+					if i == 0 {
+						ended.PointID, ended.PointName = sg.PointID, sg.PointName
+					}
+					if err := endsBy(sg.ClosesOn, Recurring, sg.To); err != nil {
+						return err
+					}
+				}
+			}
 			if err := q.EndCost(ctx, db.EndCostParams{ID: id, EndsOn: dateValue(&on), Now: ts(now)}); err != nil {
 				return fmt.Errorf("costs: end: %w", err)
 			}
@@ -231,7 +258,6 @@ func EndCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 				audit.Fields{"ends_on": dateValue(&on)}); err != nil {
 				return err
 			}
-			ended = old.Cost
 			ended.EndsOn = &on
 			return nil
 		})
@@ -257,14 +283,19 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 	req["cost_id"] = id
 	err = write(ctx, conn, s, id, ActionCorrectCost, req,
 		func(ctx context.Context, q *db.Queries, change *audit.Change, old stored) error {
-			if old.PointID != d.PointID {
-				if _, err := canEdit(s, d.PointID); err != nil {
-					return err
-				}
-			}
-			pointName, err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn)
+			where, err := fits(ctx, q, s.OrgID, d.PointID, d.EquipmentID, d.Kind, d.StartsOn, d.EndsOn)
 			if err != nil {
 				return err
+			}
+			// The reach it moves to: an item's places on its new days, or another point.
+			if d.EquipmentID.Valid || old.EquipmentID.Valid || old.PointID != d.PointID {
+				via, err := canEditAll(s, where.reach)
+				if err != nil {
+					return err
+				}
+				if via {
+					change.ViaPlatformRole()
+				}
 			}
 			category, err := q.CategoryForCost(ctx, db.CategoryForCostParams{OrgID: s.OrgID, ID: d.CategoryID})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -281,13 +312,15 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 				return err
 			}
 			months, ok := periods[d.PeriodMonths]
-			if err := q.CorrectCost(ctx, db.CorrectCostParams{ID: id, PointID: d.PointID, CategoryID: d.CategoryID,
-				Name: d.Name, Kind: d.Kind, PeriodMonths: pgtype.Int2{Int16: months, Valid: ok}, Amount: n,
+			if err := q.CorrectCost(ctx, db.CorrectCostParams{ID: id, PointID: d.PointID, EquipmentID: d.EquipmentID,
+				CategoryID: d.CategoryID,
+				Name:       d.Name, Kind: d.Kind, PeriodMonths: pgtype.Int2{Int16: months, Valid: ok}, Amount: n,
 				StartsOn: pgtype.Date{Time: d.StartsOn, Valid: true}, EndsOn: dateValue(d.EndsOn),
 				Now: ts(now)}); err != nil {
 				return fmt.Errorf("costs: correct: %w", err)
 			}
-			corrected = Cost{ID: id, PointID: d.PointID, PointName: pointName, CategoryID: d.CategoryID,
+			corrected = Cost{ID: id, PointID: where.PointID, PointName: where.PointName, EquipmentID: d.EquipmentID,
+				EquipmentName: where.EquipmentName, CategoryID: d.CategoryID,
 				CategoryName: category.Name,
 				Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
 				EndsOn: d.EndsOn}
@@ -320,11 +353,7 @@ func DeleteCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 func write(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, action string,
 	req map[string]any, fn func(ctx context.Context, q *db.Queries, change *audit.Change, old stored) error) error {
 	// Whoever holds no costs.edit anywhere is refused before anything is read.
-	if _, err := s.Can(access.OrgCostsEdit, access.OrgResource{ID: s.OrgID}); errors.Is(err, access.ErrNotFound) {
-		if all, points, _ := s.PointsWith(access.PointCostsEdit); !all && len(points) == 0 {
-			return access.ErrNotFound
-		}
-	} else if err != nil {
+	if err := anyEdit(s); err != nil {
 		return err
 	}
 	// Whether only a platform role gives the right is known once the cost's reach is.
@@ -336,11 +365,15 @@ func write(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtyp
 		if err != nil {
 			return err
 		}
-		g, err := canEdit(s, old.PointID)
+		points, err := reachOf(ctx, q, s.OrgID, old.Cost)
 		if err != nil {
 			return err
 		}
-		if g.ViaPlatformRole {
+		via, err := canEditAll(s, points)
+		if err != nil {
+			return err
+		}
+		if via {
 			change.ViaPlatformRole()
 		}
 		change.Target("costs", id)
@@ -421,13 +454,29 @@ func readForEdit(ctx context.Context, conn db.DBTX, s *access.Subject, id pgtype
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: find the cost: %w", err)
 	}
-	old, err := storedCost(r.ID, r.PointID, r.PointName, r.CategoryID, r.CategoryName, r.CategoryActive, r.Name, r.Kind,
-		r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
+	old, err := storedCost(r.ID, r.PointID, r.PointName, r.EquipmentID, r.EquipmentName, r.CategoryID, r.CategoryName,
+		r.CategoryActive, r.Name, r.Kind, r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
 	if err != nil {
 		return stored{}, err
 	}
-	if _, err := canEdit(s, old.PointID); err != nil {
+	points, err := reachOf(ctx, db.New(conn), s.OrgID, old.Cost)
+	if err != nil {
+		return stored{}, err
+	}
+	if _, err := canEditAll(s, points); err != nil {
 		return stored{}, err
 	}
 	return old, nil
+}
+
+// anyEdit refuses, before anything is read, whoever holds costs.edit nowhere in the organisation.
+func anyEdit(s *access.Subject) error {
+	if _, err := s.Can(access.OrgCostsEdit, access.OrgResource{ID: s.OrgID}); errors.Is(err, access.ErrNotFound) {
+		if all, points, _ := s.PointsWith(access.PointCostsEdit); !all && len(points) == 0 {
+			return access.ErrNotFound
+		}
+	} else if err != nil {
+		return err
+	}
+	return nil
 }

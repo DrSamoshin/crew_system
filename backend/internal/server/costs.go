@@ -116,6 +116,11 @@ func costToAPI(c costs.Cost) api.Cost {
 		name := c.PointName
 		out.PointName = &name
 	}
+	if c.EquipmentID.Valid {
+		id := openapi_types.UUID(c.EquipmentID.Bytes)
+		name := c.EquipmentName
+		out.EquipmentId, out.EquipmentName = &id, &name
+	}
 	if c.PeriodMonths != 0 {
 		period := c.PeriodMonths
 		out.PeriodMonths = &period
@@ -169,7 +174,7 @@ func (s *Server) CreateCost(w http.ResponseWriter, r *http.Request, orgID api.Or
 	if subject == nil {
 		return
 	}
-	d, ok := readCost(w, r)
+	d, ok := s.readCost(w, r)
 	if !ok {
 		return
 	}
@@ -182,18 +187,27 @@ func (s *Server) CreateCost(w http.ResponseWriter, r *http.Request, orgID api.Or
 }
 
 // readCost reads a cost's fields from the request body. No validator enforces the contract's required
-// fields: a missing date or category is refused here.
-func readCost(w http.ResponseWriter, r *http.Request) (costs.Draft, bool) {
+// fields: a missing date or category, or both a point and an item, is refused here. A cost that names
+// an item is not found while equipment is not released.
+func (s *Server) readCost(w http.ResponseWriter, r *http.Request) (costs.Draft, bool) {
 	var body api.NewCost
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
-		body.StartsOn.IsZero() || body.CategoryId == (openapi_types.UUID{}) {
+		body.StartsOn.IsZero() || body.CategoryId == (openapi_types.UUID{}) ||
+		(body.PointId != nil && body.EquipmentId != nil) {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return costs.Draft{}, false
+	}
+	if body.EquipmentId != nil && !s.equipment {
+		notFound(w, r)
 		return costs.Draft{}, false
 	}
 	d := costs.Draft{CategoryID: pgtype.UUID{Bytes: body.CategoryId, Valid: true}, Name: body.Name,
 		Kind: string(body.Kind), Amount: body.Amount, StartsOn: body.StartsOn.Time}
 	if body.PointId != nil {
 		d.PointID = pgtype.UUID{Bytes: *body.PointId, Valid: true}
+	}
+	if body.EquipmentId != nil {
+		d.EquipmentID = pgtype.UUID{Bytes: *body.EquipmentId, Valid: true}
 	}
 	if body.PeriodMonths != nil {
 		d.PeriodMonths = int(*body.PeriodMonths)
@@ -226,7 +240,7 @@ func (s *Server) CorrectCost(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	d, ok := readCost(w, r)
+	d, ok := s.readCost(w, r)
 	if !ok {
 		return
 	}
@@ -271,7 +285,7 @@ func (s *Server) PreviewCostCorrection(w http.ResponseWriter, r *http.Request, o
 	if subject == nil {
 		return
 	}
-	d, ok := readCost(w, r)
+	d, ok := s.readCost(w, r)
 	if !ok {
 		return
 	}

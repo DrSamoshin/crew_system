@@ -76,16 +76,19 @@ var amountFormat = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
 
 // Cost is a cost as entered. PointID is not valid and PointName empty for a shared cost;
 // PeriodMonths is 0 and EndsOn nil for a one-off cost, EndsOn nil too while a recurring cost
-// continues.
+// continues. A cost that names an item has EquipmentID and its name, and is charged where the item
+// stands: PointID is that place — in a month, of the days counted; read alone, of its first day.
 type Cost struct {
-	ID           pgtype.UUID
-	PointID      pgtype.UUID
-	PointName    string
-	CategoryID   pgtype.UUID
-	CategoryName string
-	Name         string
-	Kind         string
-	PeriodMonths int
+	ID            pgtype.UUID
+	PointID       pgtype.UUID
+	PointName     string
+	EquipmentID   pgtype.UUID
+	EquipmentName string
+	CategoryID    pgtype.UUID
+	CategoryName  string
+	Name          string
+	Kind          string
+	PeriodMonths  int
 	// Amount is once, or per period, as billed.
 	Amount   decimal.Decimal
 	StartsOn time.Time
@@ -225,31 +228,50 @@ func MonthCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 	if err != nil {
 		return Month{}, fmt.Errorf("costs: read the month: %w", err)
 	}
+	var places map[pgtype.UUID][]itemPlace
+	var byCreation map[pgtype.UUID]int
+	for _, row := range rows {
+		if row.EquipmentID.Valid {
+			if places, byCreation, err = orgItems(ctx, q, s.OrgID); err != nil {
+				return Month{}, err
+			}
+			break
+		}
+	}
 	out := Month{Costs: []MonthCost{}, Total: decimal.Zero}
 	for _, row := range rows {
-		if !r.has(row.PointID) ||
-			(f.PointID.Valid && row.PointID != f.PointID) || (f.Shared && row.PointID.Valid) ||
-			(f.CategoryID.Valid && row.CategoryID != f.CategoryID) {
+		if f.CategoryID.Valid && row.CategoryID != f.CategoryID {
 			continue
 		}
 		amount, err := decimal.NewFromString(row.Amount)
 		if err != nil {
 			return Month{}, fmt.Errorf("costs: read the amount %q: %w", row.Amount, err)
 		}
-		c := Cost{ID: row.ID, PointID: row.PointID, PointName: row.PointName.String, CategoryID: row.CategoryID,
-			CategoryName: row.CategoryName,
-			Name:         row.Name, Kind: row.Kind, PeriodMonths: int(row.PeriodMonths.Int16), Amount: amount,
+		c := Cost{ID: row.ID, PointID: row.PointID, PointName: row.PointName.String, EquipmentID: row.EquipmentID,
+			EquipmentName: row.EquipmentName.String, CategoryID: row.CategoryID, CategoryName: row.CategoryName,
+			Name: row.Name, Kind: row.Kind, PeriodMonths: int(row.PeriodMonths.Int16), Amount: amount,
 			StartsOn: day(row.StartsOn.Time), EndsOn: date(row.EndsOn)}
-		m := MonthCost{Cost: c, InMonth: InMonth(c, year, month)}
-		out.Costs = append(out.Costs, m)
-		out.Total = out.Total.Add(m.InMonth)
+		parts := []MonthCost{{Cost: c, InMonth: InMonth(c, year, month)}}
+		if c.EquipmentID.Valid {
+			// Charged where the item stands on each day of the month.
+			parts = itemParts(c, places[c.EquipmentID], byCreation, year, month)
+		}
+		for _, m := range parts {
+			if !r.has(m.PointID) || (f.PointID.Valid && m.PointID != f.PointID) || (f.Shared && m.PointID.Valid) {
+				continue
+			}
+			out.Costs = append(out.Costs, m)
+			out.Total = out.Total.Add(m.InMonth)
+		}
 	}
 	return out, nil
 }
 
-// Draft is what a cost is added from. PointID is not valid for a shared cost.
+// Draft is what a cost is added from. PointID is not valid for a shared cost, nor for one that names
+// an item by EquipmentID.
 type Draft struct {
 	PointID      pgtype.UUID
+	EquipmentID  pgtype.UUID
 	CategoryID   pgtype.UUID
 	Name         string
 	Kind         string
@@ -298,6 +320,9 @@ func check(d *Draft) (decimal.Decimal, error) {
 func request(d Draft) map[string]any {
 	req := map[string]any{"point_id": d.PointID, "category_id": d.CategoryID, "name": d.Name,
 		"kind": d.Kind, "amount": d.Amount, "starts_on": d.StartsOn.Format(time.DateOnly)}
+	if d.EquipmentID.Valid {
+		req["equipment_id"] = d.EquipmentID
+	}
 	if d.PeriodMonths != 0 {
 		req["period_months"] = d.PeriodMonths
 	}
@@ -314,15 +339,28 @@ func dateValue(t *time.Time) pgtype.Date {
 	return pgtype.Date{Time: *t, Valid: true}
 }
 
-// CreateCost adds a one-off or recurring cost, of a point or shared, in a shown category of the
-// organisation. A point's cost may be dated before the point opens, and is refused on or after its
-// closing date; a recurring cost of a closed point ends by its last day. It needs costs.edit on the
-// cost's point, or org.costs.edit for a shared cost, and is recorded. See
+// CreateCost adds a one-off or recurring cost, of a point, shared, or naming an item, in a shown
+// category of the organisation. A point's cost may be dated before the point opens, and is refused on
+// or after its closing date; a recurring cost of a closed point ends by its last day. A cost that
+// names an item starts on or after the day it was bought and is charged where the item stands on each
+// day, the same rules applying at each place. It needs costs.edit on the cost's point, at every place
+// of its item on its days, or org.costs.edit for a shared cost, and is recorded. See
 // docs/operations/economics/costs.md.
 func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft, now time.Time) (Cost, error) {
-	g, err := canEdit(s, d.PointID)
-	if err != nil {
-		return Cost{}, err
+	if d.EquipmentID.Valid && d.PointID.Valid {
+		return Cost{}, errors.New("costs: a cost names a point or an item, not both")
+	}
+	// Whether only a platform role allowed it is known for an item's cost once its places are read.
+	var g access.Grant
+	if d.EquipmentID.Valid {
+		if err := anyEdit(s); err != nil {
+			return Cost{}, err
+		}
+	} else {
+		var err error
+		if g, err = canEdit(s, d.PointID); err != nil {
+			return Cost{}, err
+		}
 	}
 	amount, err := check(&d)
 	if err != nil {
@@ -333,9 +371,18 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 	var created Cost
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
-		pointName, err := fitsPoint(ctx, q, s.OrgID, d.PointID, d.Kind, d.StartsOn, d.EndsOn)
+		where, err := fits(ctx, q, s.OrgID, d.PointID, d.EquipmentID, d.Kind, d.StartsOn, d.EndsOn)
 		if err != nil {
 			return err
+		}
+		if d.EquipmentID.Valid {
+			via, err := canEditAll(s, where.reach)
+			if err != nil {
+				return err
+			}
+			if via {
+				change.ViaPlatformRole()
+			}
 		}
 		category, err := q.CategoryForCost(ctx, db.CategoryForCostParams{OrgID: s.OrgID, ID: d.CategoryID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -354,17 +401,18 @@ func CreateCost(ctx context.Context, conn audit.Beginner, s *access.Subject, d D
 		months, ok := periods[d.PeriodMonths]
 		period := pgtype.Int2{Int16: months, Valid: ok}
 		id, err := q.InsertCost(ctx, db.InsertCostParams{OrgID: s.OrgID, PointID: d.PointID,
-			CategoryID: d.CategoryID, Name: d.Name, Kind: d.Kind, PeriodMonths: period, Amount: numeric,
+			EquipmentID: d.EquipmentID, CategoryID: d.CategoryID, Name: d.Name, Kind: d.Kind, PeriodMonths: period, Amount: numeric,
 			StartsOn: pgtype.Date{Time: d.StartsOn, Valid: true}, EndsOn: dateValue(d.EndsOn), Now: ts(now)})
 		if err != nil {
 			return fmt.Errorf("costs: add: %w", err)
 		}
 		change.Target("costs", id)
 		change.Created("costs", id, audit.Fields{"org_id": s.OrgID, "point_id": d.PointID,
-			"category_id": d.CategoryID, "name": d.Name, "kind": d.Kind, "period_months": period,
+			"equipment_id": d.EquipmentID, "category_id": d.CategoryID, "name": d.Name, "kind": d.Kind, "period_months": period,
 			"amount": amount.StringFixed(2), "starts_on": d.StartsOn.Format(time.DateOnly),
 			"ends_on": dateValue(d.EndsOn)})
-		created = Cost{ID: id, PointID: d.PointID, PointName: pointName, CategoryID: d.CategoryID,
+		created = Cost{ID: id, PointID: where.PointID, PointName: where.PointName, EquipmentID: d.EquipmentID,
+			EquipmentName: where.EquipmentName, CategoryID: d.CategoryID,
 			CategoryName: category.Name,
 			Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
 			EndsOn: d.EndsOn}

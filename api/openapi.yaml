@@ -350,10 +350,13 @@ paths:
         one-off cost dated in it, a recurring cost valid on any of its days —
         each as entered with what falls on the month: a one-off cost in full,
         a recurring one its amount / period in months × days of the cost in
-        the month / days of the month, rounded half-up to cents. The total is
-        the sum of the rows. Filters by a point or the shared costs, and by
-        category; a point or the shared costs outside the reader's reach is
-        not found.
+        the month / days of the month, rounded half-up to cents. A cost that
+        names an item is charged where the item stands on each day: a month
+        divided by a move gives one row per place, divided by calendar days
+        keeping every cent (a tie to the point created first, shared last),
+        and reach and the filters follow the place. The total is the sum of
+        the rows. Filters by a point or the shared costs, and by category; a
+        point or the shared costs outside the reader's reach is not found.
       security:
         - bearer: []
       parameters:
@@ -410,7 +413,10 @@ paths:
         The category is one of the organisation's and not hidden. A point's
         cost may be dated before the point opens; on or after its closing date
         it is refused, and a recurring cost of a closed point ends by the
-        point's last day — nothing sets the end by itself. It is recorded in
+        point's last day — nothing sets the end by itself. A cost may name an
+        item instead of a point: it starts on or after the day the item was
+        bought, needs costs.edit at every place the item stands on its days,
+        and the closing rules apply to each of those places. It is recorded in
         the audit log.
       security:
         - bearer: []
@@ -434,8 +440,9 @@ paths:
             A name of 1 to 100 characters is missing; the amount is not up to
             10 digits and 2 decimals; the kind is unknown, or a one-off cost has
             a period or an end; a recurring cost does not repeat every 1, 3, 6
-            or 12 months; the end is before the start; the body cannot be read
-            or lacks a field the schema requires. Codes: `cost_name`,
+            or 12 months; the end is before the start; the body cannot be read,
+            lacks a field the schema requires, or names both a point and an
+            item. Codes: `cost_name`,
             `cost_amount`, `cost_kind`, `cost_period`, `cost_dates`,
             `invalid_request`
           content:
@@ -446,8 +453,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such organisation or point in it, no right, or the
-            feature is not released
+            Not found — no such organisation, or point or item in it, no right,
+            the feature is not released, or the cost names an item while
+            equipment is not
           content:
             application/json:
               schema:
@@ -456,8 +464,10 @@ paths:
           description: >-
             The category is not one of the organisation's, or it is hidden; the
             point is closed on the cost's date; a recurring cost of a closed
-            point has no end or ends after the point's last day. Codes:
-            `cost_category_unknown`, `cost_category_hidden`,
+            point has no end or ends after the point's last day; a cost that
+            names an item starts before the day it was bought, named as `date`.
+            Codes: `cost_category_unknown`, `cost_category_hidden`,
+            `cost_before_bought`,
             `point_closed_that_day`, `cost_must_end_by`
           content:
             application/json:
@@ -470,8 +480,9 @@ paths:
       operationId: correctCost
       summary: Corrects a mistake in a cost
       description: >-
-        Needs costs.edit in the cost's reach, and in the reach it moves to. The
-        row itself takes the given fields, so every month it reached before
+        Needs costs.edit in the cost's reach, and in the reach it moves to —
+        for a cost that names an item, every place the item stands on its
+        days. The row itself takes the given fields, so every month it reached before
         and after is recalculated — previewCostCorrection answers which. The
         fields are checked as on adding; a hidden category is kept only when
         it is the cost's own. A point's date on or after its closing date is
@@ -497,8 +508,9 @@ paths:
                 $ref: "#/components/schemas/Cost"
         "400":
           description: >-
-            As on adding. Codes: `cost_name`, `cost_amount`, `cost_kind`,
-            `cost_period`, `cost_dates`, `invalid_request`
+            As on adding, a point and an item both named included. Codes:
+            `cost_name`, `cost_amount`, `cost_kind`, `cost_period`,
+            `cost_dates`, `invalid_request`
           content:
             application/json:
               schema:
@@ -507,8 +519,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such cost in the organisation, no costs.edit in its
-            reach, or the feature is not released
+            Not found — no such cost in the organisation, or item, no
+            costs.edit in its reach, the feature is not released, or the cost
+            names an item while equipment is not
           content:
             application/json:
               schema:
@@ -518,8 +531,10 @@ paths:
             The category is not one of the organisation's, or it is hidden and
             not the cost's own; the point is closed on the cost's date; a
             recurring cost of a closed point has no end or ends after the
-            point's last day. Codes: `cost_category_unknown`,
-            `cost_category_hidden`, `point_closed_that_day`, `cost_must_end_by`
+            point's last day; a cost that names an item starts before the day it
+            was bought, named as `date`. Codes: `cost_category_unknown`,
+            `cost_category_hidden`, `cost_before_bought`,
+            `point_closed_that_day`, `cost_must_end_by`
           content:
             application/json:
               schema:
@@ -614,8 +629,9 @@ paths:
                 $ref: "#/components/schemas/CostMonths"
         "400":
           description: >-
-            As on adding. Codes: `cost_name`, `cost_amount`, `cost_kind`,
-            `cost_period`, `cost_dates`, `invalid_request`
+            As on adding, a point and an item both named included. Codes:
+            `cost_name`, `cost_amount`, `cost_kind`, `cost_period`,
+            `cost_dates`, `invalid_request`
           content:
             application/json:
               schema:
@@ -624,8 +640,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such cost in the organisation, no costs.edit in its
-            reach, or the feature is not released
+            Not found — no such cost in the organisation, or item, no
+            costs.edit in its reach, the feature is not released, or the cost
+            names an item while equipment is not
           content:
             application/json:
               schema:
@@ -5567,7 +5584,14 @@ components:
         point_id:
           type: string
           format: uuid
-          description: Absent for a shared cost, carried by the organisation
+          description: Absent for a shared cost, carried by the organisation, and for a cost that names an item
+        equipment_id:
+          type: string
+          format: uuid
+          description: >-
+            The item the cost is for, instead of a point: the cost is then
+            charged where the item stands on each day. Only while equipment is
+            released
         kind:
           type: string
           enum: [one_off, recurring]
@@ -5602,12 +5626,22 @@ components:
         point_id:
           type: string
           format: uuid
-          description: Absent for a shared cost
+          description: >-
+            Absent for a shared cost. For a cost that names an item, where the
+            item stands: in a month's list, on the days the row counts; read
+            alone, on the cost's first day — absent when that is shared
         point_name:
           type: string
           description: >-
             The point's name, whatever the reader's right to points; absent for
             a shared cost
+        equipment_id:
+          type: string
+          format: uuid
+          description: The item the cost names; absent for a cost of a point or a shared one
+        equipment_name:
+          type: string
+          description: The item's name; absent with equipment_id
         kind:
           type: string
           enum: [one_off, recurring]
@@ -6902,7 +6936,8 @@ components:
         equipment_after_closing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
-        equipment_out_of_use_date and equipment_dates.
+        equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
+        the day the item was bought) for cost_before_bought.
       enum:
         - invalid_request
         - sign_in_again
@@ -7004,6 +7039,7 @@ components:
         - cost_not_recurring
         - cost_change_date
         - cost_end_date
+        - cost_before_bought
         - costs_after_closing
         - cost_must_end_by
         - equipment_name

@@ -175,7 +175,7 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 	for _, r := range []struct{ level, point, salary string }{{"point", pointA, "1500"}, {"org", "", "301"}} {
 		var roleID, empID, erID string
 		if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
-			VALUES (gen_random_uuid(), $1, $2, 'Paid ' || $1, now(), now()) RETURNING id::text`, r.level, orgID).Scan(&roleID); err != nil {
+			VALUES (gen_random_uuid(), $1, $2, $3, now(), now()) RETURNING id::text`, r.level, orgID, "Paid "+r.level).Scan(&roleID); err != nil {
 			t.Fatal(err)
 		}
 		if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, display_name, created_at, updated_at)

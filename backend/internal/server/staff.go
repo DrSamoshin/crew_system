@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -65,16 +66,25 @@ func (s *Server) ListEmployees(w http.ResponseWriter, r *http.Request, orgID api
 	if params.Former != nil {
 		f.Former = *params.Former
 	}
-	list, err := staff.List(r.Context(), s.orgs.Pool, subject, f, s.orgs.Now())
+	out, err := s.readEmployees(r.Context(), subject, f)
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readEmployees is what listEmployees answers; Claude's list_employees answers the same.
+func (s *Server) readEmployees(ctx context.Context, subject *access.Subject, f staff.Filter) ([]api.Employee, error) {
+	list, err := staff.List(ctx, s.orgs.Pool, subject, f, s.orgs.Now())
+	if err != nil {
+		return nil, err
 	}
 	out := make([]api.Employee, 0, len(list))
 	for _, e := range list {
 		out = append(out, employeeToAPI(e))
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 func readEmployeeName(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -316,11 +326,21 @@ func (s *Server) GetEmployee(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	card, err := staff.GetCard(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: employeeID, Valid: true},
-		s.orgs.Now())
+	out, err := s.readEmployeeCard(r.Context(), subject, pgtype.UUID{Bytes: employeeID, Valid: true})
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readEmployeeCard is what getEmployee answers; Claude's get_employee answers the same, less the
+// invitation's link.
+func (s *Server) readEmployeeCard(ctx context.Context, subject *access.Subject,
+	employeeID pgtype.UUID) (api.EmployeeCard, error) {
+	card, err := staff.GetCard(ctx, s.orgs.Pool, subject, employeeID, s.orgs.Now())
+	if err != nil {
+		return api.EmployeeCard{}, err
 	}
 	out := api.EmployeeCard{Id: card.ID.Bytes, Name: card.Name, Account: api.EmployeeCardAccount(card.Account),
 		Former: card.Former, Roles: make([]api.EmployeeRoleRow, 0, len(card.Roles)),
@@ -349,5 +369,5 @@ func (s *Server) GetEmployee(w http.ResponseWriter, r *http.Request, orgID api.O
 			Level: api.GivableRoleLevel(g.Level), Salaried: g.Salaried, Points: uuids(g.Points),
 			DefaultPay: payToAPI(g.DefaultPay)})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }

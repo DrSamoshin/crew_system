@@ -113,3 +113,17 @@ func TestClaudeIsNotServedWithTheFlagOff(t *testing.T) {
 		t.Errorf("POST metadata: status %d, want 405", rec.Code)
 	}
 }
+
+func TestClaudeReadsOnlyWhatIsReleased(t *testing.T) {
+	r := New(pinger{}, "abc").WithOrgs(&Orgs{}).claudeReader()
+	if r.Points != nil || r.Employees != nil || r.Employee != nil || r.Roles != nil || r.Week != nil ||
+		r.Calendar != nil || r.MyCalendar != nil || r.Balance != nil {
+		t.Error("a tool is offered while its feature is off")
+	}
+	r = New(pinger{}, "abc").WithOrgs(&Orgs{}).WithPoints().WithStaff().WithRoles().WithShifts().WithCalendar().
+		WithAbsences().claudeReader()
+	if r.Points == nil || r.Employees == nil || r.Employee == nil || r.Roles == nil || r.Week == nil ||
+		r.Calendar == nil || r.MyCalendar == nil || r.Balance == nil {
+		t.Errorf("reader = %+v, want every tool while its feature is on", r)
+	}
+}

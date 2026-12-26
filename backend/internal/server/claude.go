@@ -61,6 +61,7 @@ func (s *Server) claudeRoutes(mux *http.ServeMux) {
 	mux.Handle(mcpPath, mcpserver.Handler(mcpserver.Config{
 		Pool: s.orgs.Pool, Tokens: s.orgs.Tokens, Audience: s.orgs.PublicURL + mcpPath,
 		ResourceMetadata: s.orgs.PublicURL + protectedResourcePath, Now: s.orgs.Now, Version: s.version,
+		Reader: s.claudeReader(),
 	}))
 }
 

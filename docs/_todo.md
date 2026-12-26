@@ -38,12 +38,6 @@ They are answered by editing this topic; the task planner removes answered quest
   organisation's selling. Discussed separately
 - **What the base platform role opens** — the shop and news, decided with the shop — see
   [rights-and-roles](operations/access/rights-and-roles.md#the-platform)
-- **The currency of production** — `CURRENCY` is not set there, so amounts are labelled in euros by
-  default while the costs imported on 2026-12-26 are in Belarusian roubles. The figures are right, the
-  label is not; `CURRENCY=BYN` in the deployment's settings corrects it. Postponed by the owner on
-  2026-12-26; worth settling before [Claude](operations/access/claude.md) is turned on, since it will
-  name the currency in its answers. See
-  [organisations](operations/organisation/organisations.md#currency-is-an-environment-setting)
 - **Texts of the Terms of Service and the Privacy Policy** — the sign-in screen links to `/terms`
   and `/privacy`, public pages that are planned but have no text yet. Who the controller of personal
   data is, what is collected (the provider's name and email, the audit log kept for good) and for how

@@ -176,6 +176,13 @@ const MonthReport = true
 // Declared false 2026-12-25 (#657); released 2026-12-26 (#660).
 const CostPointsOffered = true
 
+// Claude is the claude flag: a user holding the claude right connects Claude (the Claude
+// application or Claude Code), which reads their organisation under their rights through the MCP
+// server at /mcp, authorised with OAuth; connections are seen and disconnected in My Claude and on
+// an employee's card. While it is off /mcp, /oauth/* and /.well-known/oauth-* are not served.
+// Story #689. Declared false 2026-12-26 (#690).
+const Claude = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -209,6 +216,7 @@ type Flags struct {
 	Equipment               bool
 	MonthReport             bool
 	CostPointsOffered       bool
+	Claude                  bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -245,5 +253,6 @@ func Production() Flags {
 		Equipment:               Equipment,
 		MonthReport:             MonthReport,
 		CostPointsOffered:       CostPointsOffered,
+		Claude:                  Claude,
 	}
 }

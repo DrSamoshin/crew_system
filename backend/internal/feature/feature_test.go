@@ -187,3 +187,9 @@ func TestCostPointsOfferedIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().CostPointsOffered = false, want true since the cost_points_offered release task #660")
 	}
 }
+
+func TestClaudeIsOffInProduction(t *testing.T) {
+	if Production().Claude {
+		t.Fatal("Production().Claude = true, want false until the claude release task #703")
+	}
+}

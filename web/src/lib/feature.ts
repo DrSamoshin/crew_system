@@ -179,3 +179,8 @@ export const MONTH_REPORT = true;
 // closing date, with or without points.view. Story #656. Declared false 2026-12-25 (#657); released
 // 2026-12-26 (#660).
 export const COST_POINTS_OFFERED = true;
+
+// claude: a user holding the claude right connects Claude (the Claude application or Claude Code),
+// which reads their organisation under their rights; the consent page, My Claude and Claude on an
+// employee's card. Story #689. Declared false 2026-12-26 (#690).
+export const CLAUDE = false;

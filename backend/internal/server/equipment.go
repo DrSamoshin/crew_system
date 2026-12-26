@@ -39,6 +39,13 @@ func equipmentToAPI(l equipment.Listed) api.EquipmentItem {
 		name := l.PointName
 		out.PointId, out.PointName = &id, &name
 	}
+	if l.OutOfUseOn != nil {
+		out.OutOfUseOn = &openapi_types.Date{Time: *l.OutOfUseOn}
+	}
+	if l.SalePrice != nil {
+		sale := l.SalePrice.StringFixed(2)
+		out.SalePrice = &sale
+	}
 	return out
 }
 

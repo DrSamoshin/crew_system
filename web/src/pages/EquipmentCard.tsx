@@ -29,12 +29,13 @@ import { AddCost, amountOf, monthYear, type Place } from "./CostDialogs";
 import { monthName, SHARED, whenOf } from "./DesignCosts";
 import { sum } from "./DesignPayroll";
 import { rightsOf } from "./EmployeeCard";
+import { EditItem } from "./EquipmentEdit";
 import { message, refused } from "./Staff";
 
 // The card of an item (the equipment feature), built from the mock-ups: the write-off — price, a
 // month's part, written off, left, until when; the maintenance — the costs that name the item, with
 // Add cost; where it stands and stood, with Move; and Take out of use, or Delete while no cost names
-// it. The figures are the server's. See docs/web/costs.md#equipment and
+// it; Edit corrects a mistake (EquipmentEdit). The figures are the server's. See docs/web/costs.md#equipment and
 // docs/operations/economics/equipment.md.
 
 type EquipmentCard = components["schemas"]["EquipmentCard"];
@@ -61,7 +62,7 @@ export function EquipmentCard() {
   const money = useMoney();
   const access = useAccess(orgId);
   const [dialog, setDialog] = useState<
-    "move" | "out" | "delete" | "cost" | null
+    "move" | "out" | "delete" | "cost" | "edit" | null
   >(null);
 
   const card = useQuery({
@@ -70,17 +71,6 @@ export function EquipmentCard() {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/equipment/{equipment_id}",
         { params: { path: { org_id: orgId, equipment_id: equipmentId } } },
-      );
-      return data ?? refused(response, error);
-    },
-  });
-  // The items in use: an item missing there is out of use.
-  const inUse = useQuery({
-    queryKey: ["orgs", orgId, "equipment", false],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/equipment",
-        { params: { path: { org_id: orgId }, query: {} } },
       );
       return data ?? refused(response, error);
     },
@@ -148,10 +138,8 @@ export function EquipmentCard() {
     pointId === undefined
       ? manages
       : manages || held.at("point.costs.edit", pointId);
-  const known = inUse.data !== undefined;
-  const out = known && !inUse.data.some((i) => i.id === item.id);
-  // The actions wait to know whether the item is in use.
-  const acts = edits && known;
+  const out = item.out_of_use_on !== undefined;
+  const acts = edits;
   const current = data.places[0];
   const history = data.places.slice(1);
   const placeName = (p: { point_id?: string; point_name?: string }) =>
@@ -425,10 +413,25 @@ export function EquipmentCard() {
         {back}
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-h1 text-text-primary">{item.name}</h1>
-          {inUse.data !== undefined && (
-            <Badge tone={out ? "neutral" : "positive"}>
-              {out ? t.equipment.outOfUse : t.equipment.inUse}
-            </Badge>
+          <Badge tone={out ? "neutral" : "positive"}>
+            {out ? t.equipment.outOfUse : t.equipment.inUse}
+          </Badge>
+          {acts && (
+            <>
+              <Button
+                className="ml-auto max-md:hidden"
+                onClick={() => setDialog("edit")}
+              >
+                {t.equipment.edit}
+              </Button>
+              <button
+                type="button"
+                className="ml-auto text-small text-accent-text md:hidden"
+                onClick={() => setDialog("edit")}
+              >
+                {t.equipment.edit}
+              </button>
+            </>
           )}
         </div>
         <p className="text-small text-text-muted">
@@ -462,6 +465,15 @@ export function EquipmentCard() {
           orgId={orgId}
           card={data}
           where={where}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "edit" && (
+        <EditItem
+          orgId={orgId}
+          card={data}
+          places={places}
+          sharedOffered={manages}
           onClose={() => setDialog(null)}
         />
       )}

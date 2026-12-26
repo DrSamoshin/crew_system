@@ -104,6 +104,20 @@ export const equipmentEn = {
   endCostsHelp:
     "Untick a cost that keeps running, such as a contract that cannot be left early",
   staysInList: "It stays in the list under “Show out of use”",
+  // Edit (task #597)
+  edit: "Edit",
+  editTitle: "Edit {name}",
+  editText:
+    "Corrects a mistake. An item that really moved is moved from a date instead.",
+  places: "Where it stood",
+  place: "Place",
+  addPlace: "Add a place",
+  removePlace: "Remove the last place",
+  fromBought: "From the date bought",
+  status: "Status",
+  backInUse: "Back in use",
+  recalculates: "Saving recalculates {months}",
+  save: "Save",
 };
 
 export const equipmentRu: typeof equipmentEn = {
@@ -204,4 +218,17 @@ export const equipmentRu: typeof equipmentEn = {
   endCostsHelp:
     "Снимите отметку с расхода, который продолжается, например договора без досрочного расторжения",
   staysInList: "Оно останется в списке под «Показать то, что не используется»",
+  edit: "Изменить",
+  editTitle: "Изменить «{name}»",
+  editText:
+    "Исправляет ошибку. Если оборудование действительно переехало, его перемещают с даты.",
+  places: "Где стояло",
+  place: "Место",
+  addPlace: "Добавить место",
+  removePlace: "Убрать последнее место",
+  fromBought: "С даты покупки",
+  status: "Состояние",
+  backInUse: "Снова используется",
+  recalculates: "Сохранение пересчитает: {months}",
+  save: "Сохранить",
 };

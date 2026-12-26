@@ -162,8 +162,8 @@ const Costs = true
 
 // Equipment is the equipment flag: the equipment an organisation bought, where each item stands (a
 // point or shared) and since when, and what it costs a month as its price is written off. Story
-// #586. Declared false 2026-12-25 (#587).
-const Equipment = false
+// #586. Declared false 2026-12-25 (#587); released 2026-12-26 (#599).
+const Equipment = true
 
 // MonthReport is the month_report flag: the month report — for any month, each point's labour,
 // costs and equipment write-off, its share of the shared costs and what it cost, and the

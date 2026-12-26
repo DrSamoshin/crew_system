@@ -167,8 +167,8 @@ export const COSTS = true;
 
 // equipment: the equipment an organisation bought, where each item stands (a point or shared) and
 // since when, and what it costs a month as its price is written off. Story #586. Declared false
-// 2026-12-25 (#587).
-export const EQUIPMENT = false;
+// 2026-12-25 (#587); released 2026-12-26 (#599).
+export const EQUIPMENT = true;
 
 // month_report: the month report — for any month, each point's labour, costs and equipment
 // write-off, its share of the shared costs and what it cost, and the organisation's totals, also by

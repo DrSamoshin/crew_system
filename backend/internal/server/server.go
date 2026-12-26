@@ -132,7 +132,8 @@ func (s *Server) GetVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, api.Version{Sha: s.version})
 }
 
-// Handler routes /v1 to the API, /health to the probes and everything else to web.
+// Handler routes /v1 to the API, /health to the probes and everything else to web. Every answer
+// forbids being shown inside another site (noFraming).
 func Handler(s *Server, web http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	api.HandlerWithOptions(s, api.StdHTTPServerOptions{
@@ -145,7 +146,20 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	mux.HandleFunc("/v1/", notFound)
 	s.claudeRoutes(mux)
 	mux.Handle("/", web)
-	return mux
+	return noFraming(mux)
+}
+
+// noFraming sets the headers that keep every page of the site out of another site's frame:
+// Content-Security-Policy with frame-ancestors only, so nothing else is restricted, and
+// X-Frame-Options for older browsers. They are set before next runs, so every path and status,
+// errors included, carries them.
+func noFraming(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // notFound keeps unknown /v1 and /health paths from reaching the web, which would answer 200.

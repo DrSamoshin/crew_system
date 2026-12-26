@@ -47,6 +47,14 @@ export const reportEn = {
   rule: "Shared costs: payroll {payroll}, costs {costs}, equipment {equipment} — distributed by working days",
   ruleWithoutLabour:
     "Shared costs: costs {costs}, equipment {equipment} — distributed by working days",
+  // With taxes on pay (task #747): labour is with taxes and opens into take-home and taxes.
+  labourWithTaxes: "Labour with taxes",
+  monthCostNoteWithTaxes: "Labour with taxes, costs and equipment",
+  labourOpened: "take-home {takeHome} · taxes {taxes}",
+  orgLabourOpened: "Labour: take-home {takeHome} · taxes {taxes}",
+  labourOf: "Labour of {point}",
+  ruleWithTaxes:
+    "Shared costs: payroll with taxes {payroll}, costs {costs}, equipment {equipment} — distributed by working days",
   ruleShort: "Shared costs are distributed by working days",
   kept: "No point had a working day in the month: {amount} of shared costs stays on the organisation",
   nothing: "Nothing in {month}",
@@ -97,6 +105,13 @@ export const reportRu: typeof reportEn = {
   rule: "Общие расходы: зарплата {payroll}, расходы {costs}, оборудование {equipment} — распределены по рабочим дням",
   ruleWithoutLabour:
     "Общие расходы: расходы {costs}, оборудование {equipment} — распределены по рабочим дням",
+  labourWithTaxes: "Оплата труда с налогами",
+  monthCostNoteWithTaxes: "Оплата труда с налогами, расходы и оборудование",
+  labourOpened: "на руки {takeHome} · налоги {taxes}",
+  orgLabourOpened: "Оплата труда: на руки {takeHome} · налоги {taxes}",
+  labourOf: "Оплата труда точки {point}",
+  ruleWithTaxes:
+    "Общие расходы: зарплата с налогами {payroll}, расходы {costs}, оборудование {equipment} — распределены по рабочим дням",
   ruleShort: "Общие расходы распределяются по рабочим дням",
   kept: "Ни у одной точки не было рабочих дней в месяце: {amount} общих расходов остаются на организации",
   nothing: "За {month} ничего нет",

@@ -91,6 +91,9 @@ func run() error {
 			if flags.Roles {
 				api.WithRoles()
 			}
+			if flags.Claude {
+				api.WithClaude()
+			}
 			if flags.Costs {
 				api.WithCosts()
 				if flags.CostPointsOffered {

@@ -6,44 +6,38 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/database"
+	"github.com/DrSamoshin/crew_system/backend/internal/pgtest"
 	"github.com/DrSamoshin/crew_system/backend/migrations"
 )
 
-// New starts PostgreSQL in a container, applies the embedded migrations and connects to it.
-// The test is skipped with -short and when no container provider is available.
+// template is the package's migrated database, which every test's database copies.
+const template = "crew_template"
+
+// New connects to a database of the test's own with every embedded migration applied: a copy of
+// the package's template, migrated once on the package's one PostgreSQL server, dropped when the
+// test ends. The test is skipped with -short and when no container provider is available.
+// See docs/architecture.md#testing.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("needs a database; skipped with -short")
-	}
-	testcontainers.SkipIfProviderIsNotHealthy(t)
+	pgtest.Template(t, template, migrate)
 	ctx := context.Background()
-
-	ctr, err := postgres.Run(ctx, "postgres:18",
-		postgres.WithDatabase("crew"),
-		postgres.WithUsername("crew"),
-		postgres.WithPassword("crew"),
-		postgres.BasicWaitStrategies(),
-	)
-	testcontainers.CleanupContainer(t, ctr)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("connection string: %v", err)
-	}
-	pool, err := database.Open(ctx, url)
+	pool, err := database.Open(ctx, pgtest.Database(t, template))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	if err := database.Migrate(ctx, pool, migrations.FS); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
 	return pool
+}
+
+// migrate applies the embedded migrations to the template and closes its connections, so that it
+// can be copied.
+func migrate(ctx context.Context, url string) error {
+	pool, err := database.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return database.Migrate(ctx, pool, migrations.FS)
 }

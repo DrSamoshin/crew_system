@@ -28,6 +28,9 @@ back here.
   right. **An unknown application or return address** is refused here and never sent back,
   and so is an invalid request from a known one, such as one without PKCE: the person reads what
   happened. Decided 2026-12-26
+- **These two states have no mock-ups of their own.** A refusal looks as a failed invitation does: "Claude
+  cannot connect" and the reason. With nothing to allow, a warning stands in place of the
+  organisations, with Cancel and no Allow. Decided 2026-12-26
 
 ## My Claude
 

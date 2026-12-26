@@ -17,16 +17,17 @@ import (
 var now = time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 
 const (
-	orgID   = "00000000-0000-0000-0000-00000000ea01"
-	otherID = "00000000-0000-0000-0000-00000000eb01"
-	pointA  = "00000000-0000-0000-0000-00000000ec01" // opens 2026-12-20
-	pointB  = "00000000-0000-0000-0000-00000000ec02"
-	closedP = "00000000-0000-0000-0000-00000000ec03" // closed on 2026-12-01
-	foreign = "00000000-0000-0000-0000-00000000ec04" // a point of the other organisation
-	owner   = "00000000-0000-0000-0000-0000000000e1" // holds Owner
-	barista = "00000000-0000-0000-0000-0000000000e2" // point.costs.edit at point A only
-	viewer  = "00000000-0000-0000-0000-0000000000e3" // org.costs.view only
-	nobody  = "00000000-0000-0000-0000-0000000000e4" // org.staff.view only
+	orgID    = "00000000-0000-0000-0000-00000000ea01"
+	otherID  = "00000000-0000-0000-0000-00000000eb01"
+	pointA   = "00000000-0000-0000-0000-00000000ec01" // opens 2026-12-20
+	pointB   = "00000000-0000-0000-0000-00000000ec02"
+	closedP  = "00000000-0000-0000-0000-00000000ec03" // closed on 2026-12-01
+	closingP = "00000000-0000-0000-0000-00000000ec05" // closes on 2027-02-01, still ahead
+	foreign  = "00000000-0000-0000-0000-00000000ec04" // a point of the other organisation
+	owner    = "00000000-0000-0000-0000-0000000000e1" // holds Owner
+	barista  = "00000000-0000-0000-0000-0000000000e2" // point.costs.edit at point A only
+	viewer   = "00000000-0000-0000-0000-0000000000e3" // org.costs.view only
+	nobody   = "00000000-0000-0000-0000-0000000000e4" // org.staff.view only
 )
 
 func on(s string) time.Time {
@@ -116,6 +117,7 @@ func fixture(t *testing.T) *pgxpool.Pool {
 		{pointA, orgID, "A", "2026-12-20", ""},
 		{pointB, orgID, "B", "2026-01-01", ""},
 		{closedP, orgID, "C", "2026-01-01", "2026-12-01"},
+		{closingP, orgID, "D", "2026-01-01", "2027-02-01"},
 		{foreign, otherID, "X", "2026-01-01", ""},
 	} {
 		var closes any
@@ -214,8 +216,6 @@ func TestAddingAnItem(t *testing.T) {
 		{"a negative price", Draft{Name: "X", BoughtOn: on("2026-11-01"), Price: "-1", UsefulLifeMonths: 1}, ErrPrice},
 		{"three decimals", Draft{Name: "X", BoughtOn: on("2026-11-01"), Price: "1.005", UsefulLifeMonths: 1}, ErrPrice},
 		{"no useful life", Draft{Name: "X", BoughtOn: on("2026-11-01"), Price: "1", UsefulLifeMonths: 0}, ErrUsefulLife},
-		{"a closed point on its closing date", Draft{Name: "X", PointID: uuid(t, closedP), BoughtOn: on("2026-12-01"),
-			Price: "1", UsefulLifeMonths: 1}, ErrPointClosed},
 		{"a point of another organisation", Draft{Name: "X", PointID: uuid(t, foreign), BoughtOn: on("2026-11-01"),
 			Price: "1", UsefulLifeMonths: 1}, access.ErrNotFound},
 	} {
@@ -223,9 +223,36 @@ func TestAddingAnItem(t *testing.T) {
 			t.Errorf("%s: error %v, want %v", c.what, err, c.want)
 		}
 	}
-	if _, err := Create(ctx, pool, s, Draft{Name: "Kettle", PointID: uuid(t, closedP), BoughtOn: on("2026-11-30"),
+	// A point with a closing date, past or still ahead, is refused whatever the date bought, the
+	// closing date named. See docs/operations/economics/costs.md#closing-a-point.
+	var ce *ClosingError
+	for _, c := range []struct {
+		what, point, bought, closes string
+	}{
+		{"a closed point before its closing date", closedP, "2026-11-30", "2026-12-01"},
+		{"a closed point on its closing date", closedP, "2026-12-01", "2026-12-01"},
+		{"a closed point after its closing date", closedP, "2026-12-02", "2026-12-01"},
+		{"a closing ahead, bought before it", closingP, "2026-12-10", "2027-02-01"},
+		{"a closing ahead, bought on it", closingP, "2027-02-01", "2027-02-01"},
+		{"a closing ahead, bought after it", closingP, "2027-03-01", "2027-02-01"},
+	} {
+		_, err := Create(ctx, pool, s, Draft{Name: "Kettle", PointID: uuid(t, c.point), BoughtOn: on(c.bought),
+			Price: "1", UsefulLifeMonths: 1}, now)
+		if !errors.As(err, &ce) || !errors.Is(err, ErrPointClosing) || ce.ClosesOn.Format(time.DateOnly) != c.closes {
+			t.Errorf("%s: error %v, want %v naming %s", c.what, err, ErrPointClosing, c.closes)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM equipment WHERE name = 'Kettle'`); n != 0 {
+		t.Errorf("%d items added at a point with a closing date, want none", n)
+	}
+	// The item goes to another point or is shared.
+	if _, err := Create(ctx, pool, s, Draft{Name: "Kettle", PointID: uuid(t, pointB), BoughtOn: on("2026-11-30"),
 		Price: "1", UsefulLifeMonths: 1}, now); err != nil {
-		t.Errorf("a closed point before its closing date: %v", err)
+		t.Errorf("another point: %v", err)
+	}
+	if _, err := Create(ctx, pool, s, Draft{Name: "Kettle", BoughtOn: on("2026-11-30"),
+		Price: "1", UsefulLifeMonths: 1}, now); err != nil {
+		t.Errorf("shared: %v", err)
 	}
 }
 

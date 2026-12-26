@@ -176,7 +176,8 @@ func placeFields(pointID pgtype.UUID, starts time.Time, ends *time.Time) audit.F
 // in use without a date. The places are rewritten in order with no gap — the first from the date
 // bought, each to the day before the next, the last open — so the item never stood where it was
 // recorded: it is not a move. The dates stay in order, the costs that name the item included, and a
-// place at a point ends before its closing date — the last place by the day out of use. It needs costs.edit where the item stands and at
+// place at a point ends before its closing date — the last place by the day out of use — or is
+// refused with that date named. It needs costs.edit where the item stands and at
 // every place it stood or stands as corrected, and is recorded. See
 // docs/operations/economics/equipment.md#a-mistake-is-corrected.
 func Correct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, c Correction,
@@ -222,7 +223,7 @@ func Correct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 						ends = c.OutOfUseOn
 					}
 					if !p.StartsOn.Before(closes) || ends == nil || !ends.Before(closes) {
-						return ErrPointClosed
+						return &ClosingError{ClosesOn: closes}
 					}
 				}
 				names[p.PointID] = pt.Name

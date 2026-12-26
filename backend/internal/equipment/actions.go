@@ -150,7 +150,8 @@ func priceText(d *decimal.Decimal) any {
 // Move moves an item to another point, or to shared when to is not valid, from a date: the current
 // place is closed the day before and the new one opens on it, so past months stay where they were
 // charged. The date is after the current place's first day and not after the day the item went out
-// of use; a point is refused on or after its closing date. It needs costs.edit where the item stands
+// of use; a point that has a closing date, past or still ahead, is refused whatever the date, the
+// date named (docs/operations/economics/costs.md#closing-a-point). It needs costs.edit where the item stands
 // and at the new place, and is recorded. See
 // docs/operations/economics/equipment.md#an-item-moves-with-its-costs.
 func Move(ctx context.Context, conn audit.Beginner, s *access.Subject, id, to pgtype.UUID, from time.Time,
@@ -186,8 +187,8 @@ func Move(ctx context.Context, conn audit.Beginner, s *access.Subject, id, to pg
 				if err != nil {
 					return fmt.Errorf("equipment: find the point: %w", err)
 				}
-				if p.ClosesOn.Valid && !from.Before(day(p.ClosesOn.Time)) {
-					return ErrPointClosed
+				if p.ClosesOn.Valid {
+					return &ClosingError{ClosesOn: day(p.ClosesOn.Time)}
 				}
 				pointName = p.Name
 			}

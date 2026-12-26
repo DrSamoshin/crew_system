@@ -209,3 +209,51 @@ func TestCorrectingEquipmentOverHTTP(t *testing.T) {
 		t.Errorf("the first place not on the date bought: %d %+v", rec.Code, e)
 	}
 }
+
+func TestEquipmentAtAPointWithAClosingDateOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	const closing = "00000000-0000-0000-0000-0000000000a1"
+	if _, err := pool.Exec(t.Context(), `INSERT INTO points (id, org_id, name, timezone, opens_on, closes_on,
+		created_at, updated_at) VALUES ($2, $1, 'Old town', 'Europe/Vilnius', '2026-01-01', '2027-02-01', now(), now())`,
+		costsOrgID, closing); err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithEquipment(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/equipment"+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	refused := func(what string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		var e struct {
+			Code   string
+			Params map[string]any
+		}
+		if rec.Code != http.StatusConflict || json.NewDecoder(rec.Body).Decode(&e) != nil ||
+			e.Code != string(api.ErrorCodeEquipmentPointClosing) || e.Params["closes_on"] != "2027-02-01" {
+			t.Errorf("%s: %d %+v, want 409 %s naming 2027-02-01", what, rec.Code, e, api.ErrorCodeEquipmentPointClosing)
+		}
+	}
+	refused("adding before the closing date", do(http.MethodPost, "",
+		`{"name":"Grinder","point_id":"`+closing+`","bought_on":"2026-11-01","price":"2400","useful_life_months":24}`))
+
+	rec := do(http.MethodPost, "", `{"name":"Grinder","bought_on":"2026-11-01","price":"2400","useful_life_months":24}`)
+	var item api.EquipmentItem
+	if err := json.NewDecoder(rec.Body).Decode(&item); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("add shared: %d %v", rec.Code, err)
+	}
+	base := "/" + item.Id.String()
+	refused("moving before the closing date", do(http.MethodPost, base+"/move",
+		`{"point_id":"`+closing+`","from":"2026-12-01"}`))
+	refused("a correction left standing there", do(http.MethodPut, base,
+		`{"name":"Grinder","bought_on":"2026-11-01","price":"2400","useful_life_months":24,`+
+			`"places":[{"starts_on":"2026-11-01","point_id":"`+closing+`"}]}`))
+	if rec := do(http.MethodPut, base, `{"name":"Grinder","bought_on":"2026-11-01","price":"2400",`+
+		`"useful_life_months":24,"places":[{"starts_on":"2026-11-01","point_id":"`+closing+`"},`+
+		`{"starts_on":"2026-12-01"}]}`); rec.Code != http.StatusOK {
+		t.Errorf("a stay that ended before the closing date: %d %s, want 200", rec.Code, rec.Body)
+	}
+}

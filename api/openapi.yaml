@@ -854,7 +854,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The point is closed on the date bought. Code `point_closed_that_day`
+          description: >-
+            The point has a closing date, past or still ahead, whatever the
+            date bought; the date is named as `closes_on`. Code
+            `equipment_point_closing`
           content:
             application/json:
               schema:
@@ -956,8 +959,9 @@ paths:
           description: >-
             A date breaks the order of the item's dates, the one it meets
             named as `date`; two places in a row are the same; a place at a
-            closed point does not end before its closing date. Codes: `equipment_dates`,
-            `equipment_same_place`, `point_closed_that_day`
+            point with a closing date that does not end before it, the date
+            named as `closes_on`. Codes: `equipment_dates`, `equipment_same_place`,
+            `equipment_point_closing`
           content:
             application/json:
               schema:
@@ -1108,9 +1112,10 @@ paths:
           description: >-
             The date is not after the current place's first day, named as
             `date`, or is after the day the item went out of use, named as
-            `date`; the item already stands there; the point is closed on the
-            date. Codes: `equipment_move_date`, `equipment_same_place`,
-            `point_closed_that_day`
+            `date`; the item already stands there; the point has a closing
+            date, past or still ahead, whatever the date of the move, named as
+            `closes_on`. Codes: `equipment_move_date`, `equipment_same_place`,
+            `equipment_point_closing`
           content:
             application/json:
               schema:
@@ -7143,7 +7148,8 @@ components:
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
-        the day the item was bought) for cost_before_bought.
+        the day the item was bought) for cost_before_bought, `closes_on`
+        (YYYY-MM-DD, the point's closing date) for equipment_point_closing.
       enum:
         - invalid_request
         - sign_in_again
@@ -7258,6 +7264,7 @@ components:
         - equipment_has_costs
         - equipment_dates
         - equipment_after_closing
+        - equipment_point_closing
     SignInCallbackForm:
       type: object
       required: [code, state]

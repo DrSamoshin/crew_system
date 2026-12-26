@@ -97,8 +97,6 @@ func TestMovingAnItem(t *testing.T) {
 		{"on the current place's first day", uuid(t, pointB), "2026-09-01", ErrMoveDate, "2026-09-01"},
 		{"before it", uuid(t, pointB), "2026-08-01", ErrMoveDate, "2026-09-01"},
 		{"where it stands", pgtype.UUID{}, "2026-10-01", ErrSamePlace, ""},
-		{"a closed point on its closing date", uuid(t, closedP), "2026-12-01", ErrPointClosed, ""},
-		{"a closed point after its closing date", uuid(t, closedP), "2026-12-02", ErrPointClosed, ""},
 		{"a point of another organisation", uuid(t, foreign), "2026-10-01", access.ErrNotFound, ""},
 	} {
 		_, err := Move(ctx, pool, s, g.ID, c.to, on(c.from), now)
@@ -110,8 +108,22 @@ func TestMovingAnItem(t *testing.T) {
 			t.Errorf("%s: %v names no date %s", c.what, err, c.date)
 		}
 	}
-	if _, err := Move(ctx, pool, s, g.ID, uuid(t, closedP), on("2026-11-30"), now); err != nil {
-		t.Errorf("a closed point before its closing date: %v", err)
+	// A point with a closing date, past or still ahead, is refused whatever the date of the move, the
+	// closing date named. See docs/operations/economics/costs.md#closing-a-point.
+	var ce *ClosingError
+	for _, c := range []struct {
+		what, point, from, closes string
+	}{
+		{"a closed point before its closing date", closedP, "2026-11-30", "2026-12-01"},
+		{"a closed point on its closing date", closedP, "2026-12-01", "2026-12-01"},
+		{"a closed point after its closing date", closedP, "2026-12-02", "2026-12-01"},
+		{"a closing ahead, moved before it", closingP, "2026-12-10", "2027-02-01"},
+		{"a closing ahead, moved after it", closingP, "2027-03-01", "2027-02-01"},
+	} {
+		_, err := Move(ctx, pool, s, g.ID, uuid(t, c.point), on(c.from), now)
+		if !errors.As(err, &ce) || !errors.Is(err, ErrPointClosing) || ce.ClosesOn.Format(time.DateOnly) != c.closes {
+			t.Errorf("%s: error %v, want %v naming %s", c.what, err, ErrPointClosing, c.closes)
+		}
 	}
 
 	// Out of use: a move after that day is refused with it.

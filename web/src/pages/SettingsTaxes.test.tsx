@@ -177,13 +177,15 @@ test("Change from a month opens the whole list, recalculates the example and nam
 
   // Removing a line and changing a rate recalculate the example.
   fireEvent.click(
-    within(dialog).getAllByRole("button", { name: "Remove the tax" })[3],
+    within(dialog).getAllByRole("button", {
+      name: "Remove the tax",
+    })[3] as HTMLElement,
   );
   expect(within(dialog).getAllByLabelText("Rate")).toHaveLength(3);
   expect(
     (within(dialog).getAllByLabelText("Rate")[0] as HTMLInputElement).value,
   ).toBe("13%");
-  fireEvent.change(within(dialog).getAllByLabelText("Rate")[0], {
+  fireEvent.change(within(dialog).getAllByLabelText("Rate")[0] as HTMLElement, {
     target: { value: "13,5%" },
   });
   // 1000 × 34 / 85.5 = 397.66, 1000 × 13.5 / 85.5 = 157.89, 1000 × 1 / 85.5 = 11.70.
@@ -260,7 +262,9 @@ test("Delete removes a list after confirming", async () => {
   renderAt("/orgs/o1/settings", { payTaxes: true });
 
   fireEvent.click(
-    (await screen.findAllByRole("button", { name: "Delete" }))[0],
+    (
+      await screen.findAllByRole("button", { name: "Delete" })
+    )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", {
     name: "Delete the list from January 2026?",
@@ -286,7 +290,9 @@ test("a refused deletion shows the server's code", async () => {
   renderAt("/orgs/o1/settings", { payTaxes: true });
 
   fireEvent.click(
-    (await screen.findAllByRole("button", { name: "Delete" }))[0],
+    (
+      await screen.findAllByRole("button", { name: "Delete" })
+    )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", {
     name: "Delete the list from January 2026?",

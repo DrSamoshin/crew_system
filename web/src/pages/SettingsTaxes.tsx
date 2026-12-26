@@ -391,7 +391,6 @@ export function PayTaxes({
   const [deleting, setDeleting] = useState<PayTaxList | undefined>();
   const lists = settings.pay_tax_lists ?? [];
   const current = settings.pay_tax_list;
-  const now = thisMonth();
   const cost =
     current === undefined ? null : costOf(EXAMPLE_CENTS, current.rates);
   // The history, the latest first: each list until the month before the next one.

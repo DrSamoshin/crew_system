@@ -54,21 +54,30 @@ What the server follows:
 | Proof | PKCE with S256, always. The code is used once and lives a minute |
 | The token's reach | Issued for `/mcp` and checked there. The API refuses it, and `/mcp` refuses a token of the web |
 | Access token | 60 minutes, as the web's. It names the connection, which is checked on every request |
-| Refresh token | 30 days, rotated with every use, stored as a hash. An unused connection ends by itself |
+| Refresh token | 30 days, rotated with every use, stored as a hash. An unused connection ends by itself. **One already used, presented again, revokes the connection**: it is either stolen or refreshed twice at once, and the user connects again |
+
+- **Connecting the same application again replaces its earlier connection**: Allow revokes the user's
+  connections with the same `client_id` and creates a new one, since Claude holds only the new
+  tokens. One user therefore has one Claude and one Claude Code at a time. Decided 2026-12-26
+- **A connection whose code was never exchanged is not a connection yet**: it ends with its code, is
+  shown nowhere and reads nothing. Decided 2026-12-26
 
 ## Disconnecting
 
 - **The user** disconnects Claude in their own menu: the connection is revoked and the next question
   is refused
 - **Whoever holds `staff.edit`** disconnects an employee's Claude from the organisation, on the
-  employee's card, as they unlink an account. The connection stays for the user's other
+  employee's card, as they unlink an account: it is closed to every connection the employee has, the
+  Claude application and Claude Code alike. The connections stay for the user's other
   organisations. To keep a person from connecting again, the right is taken away
 - **Dismissing an employee** or unlinking their user closes the organisation to their Claude, since
   no right is left
 - Signing out of the web does not disconnect Claude
 
-**Connecting and disconnecting are in the [audit log](audit.md)**, with the organisations. A question is
-not, as no reading is.
+**Connecting and disconnecting are in the [audit log](audit.md)**, one record for each organisation the
+connection reads, so that it is found by the organisation. Connecting is recorded at Allow. A
+connection ended by connecting again or by a token used twice is recorded as disconnected. A
+question is not recorded, as no reading is. Decided 2026-12-26.
 
 ## What Claude can ask
 
@@ -111,12 +120,13 @@ one there.
 | `client_id` | `VARCHAR(255) NOT NULL` | The address of the application's document |
 | `client_name` | `VARCHAR(100) NOT NULL` | "Claude", "Claude Code" — as the document names it |
 | `refresh_hash` | `VARCHAR(64)` | Null until the code is exchanged |
-| `expires_at` | `TIMESTAMPTZ NOT NULL` | Moves 30 days on with every refresh |
+| `previous_refresh_hash` | `VARCHAR(64)` | The token before it; presented again, it revokes the connection |
+| `expires_at` | `TIMESTAMPTZ NOT NULL` | The code's own expiry until it is exchanged, then 30 days on with every refresh |
 | `last_used_at` | `TIMESTAMPTZ` | |
 | `revoked_at` | `TIMESTAMPTZ` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
-A user may have several: the Claude application and Claude Code each connect on their own.
+A user may have several, one for each application: Claude and Claude Code each connect on their own.
 
 ### `connection_organisations`
 

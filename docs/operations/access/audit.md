@@ -3,8 +3,8 @@ title: audit_records
 type: reference
 tags: [crew_system, operations, entity, access, audit]
 sources: []
-related: [_index.md, rights-and-roles.md, employees.md, users.md, memberships.md, sessions.md, ../schema.md, ../../first-feature.md, ../../architecture.md, ../../deployment.md, ../_todo.md, authentication.md, ../../web/platform.md]
-updated: 2026-12-20
+related: [claude.md, _index.md, rights-and-roles.md, employees.md, users.md, memberships.md, sessions.md, ../schema.md, ../../first-feature.md, ../../architecture.md, ../../deployment.md, ../_todo.md, authentication.md, ../../web/platform.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -31,6 +31,9 @@ changes something; reads are not recorded, except an administrator's reading of 
   something fails between the two
 - **Commands outside the API are recorded too**: the command that grants the first administrator is
   a system action — see [deployment](../../deployment.md#one-time-setup)
+- **One request, one record**, except connecting and disconnecting Claude: a connection reads several
+  organisations, and a record is written for each — see [claude](claude.md#disconnecting). Decided
+  2026-12-26
 - **Signing in, signing out and accepting an invitation are recorded**; a first sign-in also records
   the user it creates. **Refreshing a token is not**: it changes no data of the business and would be
   a record per person per hour. Decided 2026-12-13

@@ -38,7 +38,9 @@ back here.
 ## On an employee's card
 
 Beside the account on [the card](staff.md#an-employees-card), and only while their Claude reads this
-organisation: **since when and last used**, and with `staff.edit` Disconnect, confirmed. The
+organisation: **since when and last used**, and with `staff.edit` Disconnect, confirmed. It is one
+block however many applications they connected — the earliest since, the latest last used — and
+Disconnect closes the organisation to all of them. Decided 2026-12-26. The
 confirmation says that the employee can connect again while a role of theirs holds `claude`. Nothing
 is connected here: everybody connects their own, from My Claude.
 

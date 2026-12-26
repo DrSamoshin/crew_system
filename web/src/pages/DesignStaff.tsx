@@ -26,6 +26,7 @@ import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess, useMyOrganisations } from "../lib/queries";
 import { payEditable, rightsOf, useCard, useStaffChange } from "./EmployeeCard";
+import { EmployeeClaude } from "./EmployeeClaude";
 import {
   type Filter,
   message,
@@ -1705,8 +1706,11 @@ function PastRow({
  */
 export function DesignEmployeeCard({
   deleteEmployee = false,
+  claude = false,
 }: {
   deleteEmployee?: boolean;
+  // The claude feature: the Claude block beside the account (docs/web/claude.md#on-an-employees-card).
+  claude?: boolean;
 }) {
   const t = useT();
   const { orgId = "", employeeId = "" } = useParams();
@@ -1903,8 +1907,16 @@ export function DesignEmployeeCard({
             )}
           </Card>
         </div>
-        <div className="max-lg:order-1">
+        <div className="flex flex-col gap-6 max-lg:order-1">
           <Account orgId={orgId} card={c} invite={edit} unlink={staffEdit} />
+          {claude && (
+            <EmployeeClaude
+              orgId={orgId}
+              employeeId={c.id}
+              name={c.name}
+              disconnect={staffEdit}
+            />
+          )}
         </div>
         {dismissable && (
           <button

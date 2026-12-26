@@ -54,6 +54,20 @@ export const claudeEn = {
     notAvailable:
       "Claude is not available to you: no role of yours holds the Claude right",
   },
+  // Claude on an employee's card (task #702). See docs/web/claude.md#on-an-employees-card.
+  card: {
+    title: "Claude",
+    since: "Connected since {date}",
+    lastUsed: "Last used {when}",
+    notUsed: "Not used yet",
+    today: "today, {time}",
+    disconnect: "Disconnect Claude",
+    disconnectShort: "Disconnect",
+    disconnectTitle: "Disconnect {name}’s Claude?",
+    disconnectText:
+      "Claude stops reading this organisation for {name}, in every application they connected. They can connect again while a role of theirs holds the Claude right.",
+    cancel: "Cancel",
+  },
 };
 
 export const claudeRu: typeof claudeEn = {
@@ -106,5 +120,18 @@ export const claudeRu: typeof claudeEn = {
     loadFailed: "Ваши подключения не удалось загрузить",
     notAvailable:
       "Claude вам недоступен: ни одна ваша роль не даёт право Claude",
+  },
+  card: {
+    title: "Claude",
+    since: "Подключён с {date}",
+    lastUsed: "Последний раз {when}",
+    notUsed: "Ещё не использовался",
+    today: "сегодня, {time}",
+    disconnect: "Отключить Claude",
+    disconnectShort: "Отключить",
+    disconnectTitle: "Отключить Claude сотрудника {name}?",
+    disconnectText:
+      "Claude перестанет читать эту организацию для сотрудника {name} во всех приложениях, которые сотрудник подключил. Подключить снова можно, пока роль сотрудника даёт право Claude.",
+    cancel: "Отмена",
   },
 };

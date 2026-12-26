@@ -94,7 +94,7 @@ type BalanceIn struct {
 }
 
 // subjectOf finds the organisation asked for among those open to the connection and loads the
-// user's rights there, now. One that is not open is not there, not even by name.
+// user's rights there, now, those of their roles in it alone. One that is not open is not there, not even by name.
 func subjectOf(ctx context.Context, cfg Config, id Identity, asked string) (*access.Subject, string, error) {
 	now := cfg.Now()
 	open, err := Open(ctx, cfg.Pool, id, now)
@@ -138,7 +138,9 @@ func subjectOf(ctx context.Context, cfg Config, id Identity, asked string) (*acc
 	if err != nil {
 		return nil, "", err
 	}
-	return s, chosen.Name, nil
+	// Only the user's roles in the organisation count: a platform role's rights never reach Claude.
+	// See docs/operations/access/claude.md#who-may-connect.
+	return s.OrgOnly(), chosen.Name, nil
 }
 
 // answerOf turns a reading's outcome into the tool's answer: a refusal is a sentence.
@@ -149,6 +151,8 @@ func answerOf(ctx context.Context, org string, result any, err error) (*mcp.Call
 		return nil, Answer{Organisation: org, Result: result}, nil
 	case errors.As(err, &invalid):
 		return Refuse(string(invalid)), Answer{}, nil
+	case errors.Is(err, access.ErrNotFound) && org == "":
+		return Refuse("Not found, or you do not have the right to see it."), Answer{}, nil
 	case errors.Is(err, access.ErrNotFound):
 		return Refuse("Not found in " + org + ", or you do not have the right to see it there."), Answer{}, nil
 	}
@@ -227,7 +231,8 @@ func addReadingTools(s *mcp.Server, cfg Config, id Identity) {
 	}
 	if r.Employee != nil {
 		tool(s, cfg, id, "get_employee", "Employee",
-			"One employee's card: their roles, from when and where; pay only with the payroll right.",
+			"One employee's card: their roles, from when and where; pay only with the payroll right. "+
+				"Whether an account is linked or an invitation is pending, without their email or the invitation.",
 			func(in EmployeeIn) string { return in.Organisation },
 			func(ctx context.Context, sub *access.Subject, org string, in EmployeeIn) (*mcp.CallToolResult, Answer, error) {
 				emp, err := employeeOf(in.Employee)

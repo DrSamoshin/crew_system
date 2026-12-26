@@ -359,3 +359,15 @@ func TestFeaturesGroupTheCatalogue(t *testing.T) {
 		t.Errorf("org staff = %v", staff.Rights)
 	}
 }
+
+func TestOrgOnlyLeavesPlatformRolesOut(t *testing.T) {
+	org := pgtype.UUID{Bytes: [16]byte{0xaa, 1}, Valid: true}
+	s := &Subject{OrgID: org, platform: rightSet{PlatformOrgsEdit: true, OrgPayrollView: true},
+		org: rightSet{OrgStaffView: true}, points: map[pgtype.UUID]rightSet{}}
+	only := s.OrgOnly()
+	check(t, only, OrgStaffView, OrgResource{ID: org}, true, false)
+	check(t, only, OrgPayrollView, OrgResource{ID: org}, false, false)
+	check(t, only, PlatformOrgsEdit, PlatformResource{}, false, false)
+	// The subject it was taken from keeps its platform roles.
+	check(t, s, OrgPayrollView, OrgResource{ID: org}, true, true)
+}

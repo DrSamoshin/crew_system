@@ -30,6 +30,11 @@ func fakeReader() Reader {
 			}
 			return out, nil
 		},
+		Employees: func(_ context.Context, s *access.Subject, _ bool) ([]any, error) {
+			_, payroll := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID})
+			_, platform := s.Can(access.PlatformOrgsView, access.PlatformResource{})
+			return []any{map[string]any{"payroll": payroll == nil, "platform": platform == nil}}, nil
+		},
 		Employee: func(_ context.Context, _ *access.Subject, _ pgtype.UUID) (any, error) {
 			return nil, access.ErrNotFound
 		},
@@ -155,5 +160,98 @@ func TestALongListComesInPages(t *testing.T) {
 	if res, _, text := call(t, cs, "list_points", map[string]any{"organisation": "Alpha", "page": 4}); !res.IsError ||
 		!strings.Contains(text, "no page 4: pages run from 1 to 3") {
 		t.Errorf("page 4: %q", text)
+	}
+}
+
+func TestAPlatformRolesRightsNeverReachClaude(t *testing.T) {
+	pool := fixture(t)
+	// Ann is also the platform's Administrator, who holds every right at every level.
+	if _, err := pool.Exec(context.Background(), `INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+		SELECT gen_random_uuid(), $1, id, now() FROM roles WHERE level = 'platform' AND name = 'Administrator'`,
+		ann); err != nil {
+		t.Fatalf("administrator: %v", err)
+	}
+	cs, err := session(t, serveReader(t, pool), connectionToken(t, ann, live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	_, a, text := call(t, cs, "list_employees", map[string]any{"organisation": "Alpha"})
+	rows, _ := a.Result.([]any)
+	if len(rows) != 1 {
+		t.Fatalf("list_employees: %+v %q", a, text)
+	}
+	if got := rows[0].(map[string]any); got["payroll"] != false || got["platform"] != false {
+		t.Errorf("rights = %v, want only those of Ann's roles in Alpha", got)
+	}
+}
+
+// datedReader echoes what the dated tools were asked, so the tests see the day, week and timezone.
+func datedReader() Reader {
+	return Reader{
+		Week: func(_ context.Context, _ *access.Subject, point pgtype.UUID, monday time.Time, tz string) (any, error) {
+			return map[string]any{"monday": monday.Format(time.DateOnly), "timezone": tz, "point": point.Valid}, nil
+		},
+		Calendar: func(_ context.Context, _ *access.Subject, _ pgtype.UUID, month string) (any, error) {
+			return map[string]any{"month": month}, nil
+		},
+		Balance: func(_ context.Context, _ *access.Subject, _ pgtype.UUID, on time.Time) (any, error) {
+			return map[string]any{"on": on.Format(time.DateOnly)}, nil
+		},
+	}
+}
+
+func TestDatedToolsTakeDaysAndTheirTimezone(t *testing.T) {
+	pool := fixture(t)
+	srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
+		ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
+		Now:              func() time.Time { return now }, Version: "test", Reader: datedReader()}))
+	t.Cleanup(srv.Close)
+	cs, err := session(t, srv, connectionToken(t, ann, live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	emp := "00000000-0000-0000-0000-000000000099"
+	result := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		args["organisation"] = "Alpha"
+		res, a, text := call(t, cs, name, args)
+		if res.IsError {
+			t.Fatalf("%s: %q", name, text)
+		}
+		return a.Result.(map[string]any)
+	}
+	// Any day names its week, Monday to Sunday; all points on UTC's clock when no timezone is named.
+	if got := result("get_schedule", map[string]any{"week": "2026-12-27"}); got["monday"] != "2026-12-21" ||
+		got["timezone"] != "UTC" || got["point"] != false {
+		t.Errorf("all points: %v", got)
+	}
+	if got := result("get_schedule", map[string]any{"week": "2026-12-21", "timezone": "Europe/Vilnius",
+		"point": "00000000-0000-0000-0000-000000000098"}); got["monday"] != "2026-12-21" ||
+		got["timezone"] != "Europe/Vilnius" || got["point"] != true {
+		t.Errorf("one point: %v", got)
+	}
+	if got := result("get_calendar", map[string]any{"employee": emp, "month": " 2026-12 "}); got["month"] != "2026-12" {
+		t.Errorf("calendar: %v", got)
+	}
+	if got := result("get_vacation_balance", map[string]any{"employee": emp}); got["on"] != now.Format(time.DateOnly) {
+		t.Errorf("balance today: %v", got)
+	}
+	if got := result("get_vacation_balance", map[string]any{"employee": emp, "on": "2026-06-30"}); got["on"] != "2026-06-30" {
+		t.Errorf("balance on a day: %v", got)
+	}
+	for name, args := range map[string]map[string]any{
+		"get_schedule":         {"week": "21.12.2026"},
+		"get_vacation_balance": {"employee": emp, "on": "June"},
+	} {
+		args["organisation"] = "Alpha"
+		if res, _, text := call(t, cs, name, args); !res.IsError || !strings.Contains(text, "YYYY-MM-DD") {
+			t.Errorf("%s with a wrong date: %v %q", name, res.IsError, text)
+		}
+	}
+	if res, _, text := call(t, cs, "get_schedule", map[string]any{"organisation": "Alpha", "week": "2026-12-21",
+		"point": "A1"}); !res.IsError || !strings.Contains(text, "list_points") {
+		t.Errorf("a point that is not an id: %q", text)
 	}
 }

@@ -38,6 +38,16 @@ func monthOf(month string) (int, time.Month, error) {
 	return year, m, nil
 }
 
+// claudeCard is an employee's card as Claude hears it: without the linked user's email and without
+// an invitation's link or code, only whether an account is linked or an invitation is pending
+// (account). The link is a key to the account; neither is needed to answer about work.
+// See docs/operations/access/claude.md#what-claude-can-ask.
+func claudeCard(card api.EmployeeCard) api.EmployeeCard {
+	card.User = nil
+	card.Invitation = nil
+	return card
+}
+
 // claudeReader is what Claude's reading tools answer: the code of the endpoints their screens read,
 // each offered only while its feature is on, as the endpoint is.
 // See docs/operations/access/claude.md#what-claude-can-ask.
@@ -57,11 +67,7 @@ func (s *Server) claudeReader() mcpserver.Reader {
 			if err != nil {
 				return nil, err
 			}
-			// An invitation's link is a key to the account: it does not leave for a service outside.
-			if card.Invitation != nil {
-				card.Invitation.Code, card.Invitation.Link = "", ""
-			}
-			return card, nil
+			return claudeCard(card), nil
 		}
 	}
 	if s.roles {

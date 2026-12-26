@@ -4530,7 +4530,9 @@ paths:
           required: false
           description: >-
             The page to come back to: `/` (the default), or the invitation or
-            registration page the sign-in started from.
+            registration page the sign-in started from. Behind the claude flag,
+            also the consent page `/oauth/authorize` with its query; a failed
+            sign-in adds `error` to that query.
           schema:
             type: string
             example: /invite/K7Q2M9

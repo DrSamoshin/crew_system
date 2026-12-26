@@ -34,6 +34,7 @@ import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
+import { MyClaude, MyClaudeFrame } from "./pages/MyClaude";
 
 /** Which features the pages are built with; production passes the constants of lib/feature. */
 export interface Flags {
@@ -107,8 +108,24 @@ export function routes(flags: Flags): RouteObject[] {
         : []),
       { path: "/orgs", element: <DesignOrgs /> },
       // The consent page Claude opens (docs/web/claude.md#consent).
+      // My Claude (docs/web/claude.md#my-claude), in the frame of the organisation the user came
+      // from, as the mock-up draws it.
       ...(flags.claude
-        ? [{ path: "/oauth/authorize", element: <ClaudeConsent /> }]
+        ? [
+            { path: "/oauth/authorize", element: <ClaudeConsent /> },
+            {
+              path: "/me/claude",
+              element: (
+                <MyClaudeFrame
+                  me={flags.me}
+                  costs={flags.costs}
+                  report={flags.monthReport}
+                  equipment={flags.equipment}
+                />
+              ),
+              children: [{ index: true, element: <MyClaude /> }],
+            },
+          ]
         : []),
       {
         path: "/platform",
@@ -140,6 +157,7 @@ export function routes(flags: Flags): RouteObject[] {
             costs={flags.costs}
             report={flags.monthReport}
             equipment={flags.equipment}
+            claude={flags.claude}
           />
         ),
         children: [

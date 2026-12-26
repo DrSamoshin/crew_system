@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import type { components } from "../api/schema";
 import { client } from "./client";
+import { refused } from "./errors";
 import { token } from "./session";
 
 /** Whether there is a session: true, false, or undefined while it is being checked. */
@@ -76,6 +78,26 @@ export function useMe(enabled = true) {
         throw new Error("me request failed");
       }
       return data;
+    },
+  });
+}
+
+/**
+ * The user's live connections, or null when Claude is not theirs: claude held in no organisation
+ * answers 404. The user's menu shows Claude only while it is theirs.
+ */
+export function useMyClaude(enabled = true) {
+  return useQuery({
+    queryKey: ["me", "claude"],
+    enabled,
+    queryFn: async (): Promise<
+      components["schemas"]["ClaudeConnection"][] | null
+    > => {
+      const { data, error, response } = await client.GET("/v1/me/claude");
+      if (response.status === 404) {
+        return null;
+      }
+      return data ?? refused(response, error);
     },
   });
 }

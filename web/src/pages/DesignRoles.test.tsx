@@ -467,3 +467,40 @@ test("a role's rate per shift is listed and opens chosen", async () => {
     (within(drawer).getByLabelText("Rate per shift") as HTMLInputElement).value,
   ).toBe("45.00");
 });
+
+test("the editor offers claude on the organisation and at a point as None or View", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [...manager, "org.claude.view"].map((right) => ({
+        right,
+        via_platform_role: false,
+      })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [owner, pointManager, barista, cleaner],
+    "/v1/orgs/{org_id}/rights": [
+      ...catalogue,
+      { feature: "claude", level: "org", rights: ["org.claude.view"] },
+      { feature: "claude", level: "point", rights: ["point.claude.view"] },
+    ],
+  });
+  renderAt("/orgs/o1/roles");
+
+  fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+  const created = await screen.findByRole("dialog", { name: "New role" });
+  fireEvent.click(
+    within(
+      within(created).getByRole("radiogroup", { name: "Level" }),
+    ).getByRole("radio", { name: "Organisation" }),
+  );
+  for (const group of ["Organisation Claude", "Point Claude"]) {
+    const claude = within(created).getByRole("radiogroup", { name: group });
+    for (const name of ["None", "View"]) {
+      within(claude).getByRole("radio", { name });
+    }
+    expect(within(claude).queryByRole("radio", { name: "Edit" })).toBeNull();
+  }
+});

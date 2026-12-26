@@ -19,6 +19,41 @@ export const claudeEn = {
     loadFailed: "The request could not be loaded",
     sendFailed: "Your answer could not be sent",
   },
+  // My Claude (task #701): how to connect and the user's connections. See docs/web/claude.md#my-claude.
+  mine: {
+    menu: "Claude",
+    title: "Claude",
+    subtitle:
+      "Ask Claude about your organisation. It reads what you see and changes nothing",
+    subtitleShort: "It reads what you see and changes nothing",
+    howTo: "How to connect",
+    step1: "In Claude open Settings, Connectors and add a custom connector",
+    step2: "Paste the address below and connect",
+    step2Short: "Paste the address and connect",
+    step3: "Sign in here and press Allow",
+    address: "Address",
+    copy: "Copy",
+    copyTheAddress: "Copy the address",
+    copied: "Copied",
+    copyFailed: "Copy did not work: select the address and copy it",
+    works: "Works in the Claude app and in Claude Code",
+    connections: "Connections",
+    none: "Nothing is connected yet",
+    since: "Since {date}",
+    lastUsed: "last used {when}",
+    notUsed: "not used yet",
+    today: "today, {time}",
+    reads: "Reads {organisations}",
+    disconnect: "Disconnect",
+    disconnectTitle: "Disconnect {application}?",
+    disconnectText:
+      "{application} stops reading your organisations at once. You can connect it again while a role of yours holds the Claude right.",
+    cancel: "Cancel",
+    endsByItself: "A connection not used for 30 days ends by itself",
+    loadFailed: "Your connections could not be loaded",
+    notAvailable:
+      "Claude is not available to you: no role of yours holds the Claude right",
+  },
 };
 
 export const claudeRu: typeof claudeEn = {
@@ -36,5 +71,40 @@ export const claudeRu: typeof claudeEn = {
     refusedTitle: "Claude не может подключиться",
     loadFailed: "Запрос не удалось загрузить",
     sendFailed: "Ваш ответ не удалось отправить",
+  },
+  mine: {
+    menu: "Claude",
+    title: "Claude",
+    subtitle:
+      "Спрашивайте Claude о вашей организации. Он читает то, что видите вы, и ничего не меняет",
+    subtitleShort: "Читает то, что видите вы, и ничего не меняет",
+    howTo: "Как подключить",
+    step1: "В Claude откройте Настройки, Коннекторы и добавьте свой коннектор",
+    step2: "Вставьте адрес ниже и подключитесь",
+    step2Short: "Вставьте адрес и подключитесь",
+    step3: "Войдите здесь и нажмите Разрешить",
+    address: "Адрес",
+    copy: "Копировать",
+    copyTheAddress: "Копировать адрес",
+    copied: "Скопировано",
+    copyFailed: "Не удалось скопировать: выделите адрес и скопируйте его",
+    works: "Работает в приложении Claude и в Claude Code",
+    connections: "Подключения",
+    none: "Пока ничего не подключено",
+    since: "С {date}",
+    lastUsed: "последний раз {when}",
+    notUsed: "ещё не использовалось",
+    today: "сегодня, {time}",
+    reads: "Читает {organisations}",
+    disconnect: "Отключить",
+    disconnectTitle: "Отключить {application}?",
+    disconnectText:
+      "{application} сразу перестанет читать ваши организации. Подключить снова можно, пока ваша роль даёт право Claude.",
+    cancel: "Отмена",
+    endsByItself:
+      "Подключение, которым не пользовались 30 дней, завершается само",
+    loadFailed: "Ваши подключения не удалось загрузить",
+    notAvailable:
+      "Claude вам недоступен: ни одна ваша роль не даёт право Claude",
   },
 };

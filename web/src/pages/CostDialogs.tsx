@@ -251,6 +251,10 @@ function useChanged(orgId: string) {
     await queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "cost-categories"],
     });
+    // An item's card lists the costs that name it.
+    await queryClient.invalidateQueries({
+      queryKey: ["orgs", orgId, "equipment"],
+    });
   };
 }
 

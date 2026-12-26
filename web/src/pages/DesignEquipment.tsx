@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -53,6 +53,7 @@ function lastFullMonth(now = new Date()): string {
 export function DesignEquipment() {
   const { orgId = "" } = useParams();
   const [search, setSearch] = useSearchParams();
+  const navigate = useNavigate();
   const point = search.get("point") ?? "";
   const t = useT();
   const locale = useLocale();
@@ -186,6 +187,7 @@ export function DesignEquipment() {
       <>
         <div className="flex flex-col gap-3 max-md:hidden">
           <Table
+            opensRows
             columns={[
               { label: t.equipment.equipment },
               { label: t.equipment.where },
@@ -196,7 +198,10 @@ export function DesignEquipment() {
             ]}
           >
             {shown.map((i) => (
-              <TableRow key={i.id}>
+              <TableRow
+                key={i.id}
+                onOpen={() => void navigate(`/orgs/${orgId}/equipment/${i.id}`)}
+              >
                 <TableCell>
                   <RowTitle
                     title={i.name}
@@ -232,6 +237,7 @@ export function DesignEquipment() {
               <td className="px-4 text-right font-semibold tabular-nums">
                 {money(sum(shown.map((i) => i.left)))}
               </td>
+              <td />
             </tr>
           </Table>
           <p className="text-caption text-text-muted">{note}</p>
@@ -245,25 +251,26 @@ export function DesignEquipment() {
           </p>
           <ul className="flex flex-col gap-3">
             {shown.map((i) => (
-              <li
-                key={i.id}
-                aria-label={i.name}
-                className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
-              >
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-body-strong text-text-primary">
-                    {i.name}
+              <li key={i.id} aria-label={i.name}>
+                <Link
+                  to={`/orgs/${orgId}/equipment/${i.id}`}
+                  className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4 hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-accent-default"
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="text-body-strong text-text-primary">
+                      {i.name}
+                    </span>
+                    <span className="text-body-strong text-text-primary tabular-nums">
+                      {money(i.month_write_off)}
+                    </span>
                   </span>
-                  <span className="text-body-strong text-text-primary tabular-nums">
-                    {money(i.month_write_off)}
+                  <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                    <span>{whereOf(i)}</span>
+                    <span>
+                      {fill(t.equipment.leftAmount, { amount: money(i.left) })}
+                    </span>
                   </span>
-                </span>
-                <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
-                  <span>{whereOf(i)}</span>
-                  <span>
-                    {fill(t.equipment.leftAmount, { amount: money(i.left) })}
-                  </span>
-                </span>
+                </Link>
               </li>
             ))}
           </ul>

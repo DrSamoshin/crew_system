@@ -29,6 +29,7 @@ import {
 import { DesignAllPoints, DesignSchedule } from "./pages/DesignSchedule";
 import { DesignCosts } from "./pages/DesignCosts";
 import { DesignEquipment } from "./pages/DesignEquipment";
+import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
@@ -249,7 +250,13 @@ export function routes(flags: Flags): RouteObject[] {
                   ? [{ path: "costs/report", element: <DesignMonthReport /> }]
                   : []),
                 ...(flags.equipment
-                  ? [{ path: "equipment", element: <DesignEquipment /> }]
+                  ? [
+                      { path: "equipment", element: <DesignEquipment /> },
+                      {
+                        path: "equipment/:equipmentId",
+                        element: <EquipmentCard />,
+                      },
+                    ]
                   : []),
               ]
             : []),

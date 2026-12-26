@@ -165,6 +165,122 @@ paths:
           $ref: "#/components/responses/ClaudeRefused"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/me/claude:
+    get:
+      operationId: listMyClaude
+      summary: My Claude — the user's connections
+      description: >-
+        The user's live connections — exchanged, neither revoked nor expired —
+        each with the application, since when, last used and the organisations
+        it reads. Read by whoever holds claude in some organisation. Behind the
+        claude flag.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The connections
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaudeConnection"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — claude held in no organisation, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/me/claude/{connection_id}:
+    delete:
+      operationId: disconnectMyClaude
+      summary: Disconnects one of the user's connections
+      description: >-
+        Revokes the connection: the next question is refused. Recorded in the
+        audit log once for each organisation it read. Behind the claude flag.
+      security:
+        - bearer: []
+      parameters:
+        - name: connection_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Disconnected
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — not the user's, already ended, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/employees/{employee_id}/claude:
+    get:
+      operationId: getEmployeeClaude
+      summary: The employee's Claude on their card
+      description: >-
+        Needs staff.view in a scope of the employee, as the card. While a live
+        connection of the employee reads this organisation, the earliest since
+        and the latest last used across their connections; otherwise
+        connected is false. Behind the claude flag.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "200":
+          description: The block
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmployeeClaude"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such employee, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: disconnectEmployeeClaude
+      summary: Closes the organisation to the employee's Claude
+      description: >-
+        Needs staff.edit in a scope of the employee. Removes this organisation
+        from every connection of the employee; their other organisations stay.
+        Recorded in the audit log once, for this organisation. Behind the
+        claude flag.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "204":
+          description: Disconnected
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such employee, no right, no connection reading the organisation, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/me/organisations:
     get:
       operationId: listMyOrganisations
@@ -7123,6 +7239,41 @@ components:
             level:
               type: string
               enum: [org, point]
+    ClaudeConnection:
+      type: object
+      required: [id, application, since, organisations]
+      properties:
+        id:
+          type: string
+          format: uuid
+        application:
+          type: string
+          description: '"Claude", "Claude Code" — as its document names it'
+        since:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+        organisations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClaudeOrganisation"
+    EmployeeClaude:
+      type: object
+      required: [connected]
+      properties:
+        connected:
+          type: boolean
+          description: Whether a live connection of the employee reads this organisation
+        since:
+          type: string
+          format: date-time
+          description: The earliest since across their connections
+        last_used_at:
+          type: string
+          format: date-time
+          description: The latest last used across their connections
     ClaudeConsent:
       type: object
       required: [application, return_host, user_name, organisations]

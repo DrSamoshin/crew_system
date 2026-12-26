@@ -164,6 +164,10 @@ func TestTheConsentIsNotServedWithTheFlagOff(t *testing.T) {
 		{http.MethodGet, consentQuery(consentClient, consentReturn, "S256"), ""},
 		{http.MethodPost, "/v1/claude/consent/allow", `{}`},
 		{http.MethodPost, "/v1/claude/consent/cancel", `{}`},
+		{http.MethodGet, "/v1/me/claude", ""},
+		{http.MethodDelete, "/v1/me/claude/00000000-0000-0000-0000-0000000000ff", ""},
+		{http.MethodGet, "/v1/orgs/" + consentOrgID + "/employees/00000000-0000-0000-0000-0000000000d4/claude", ""},
+		{http.MethodDelete, "/v1/orgs/" + consentOrgID + "/employees/00000000-0000-0000-0000-0000000000d4/claude", ""},
 	} {
 		if rec := do(c.method, c.target, c.body); rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s: status %d, want 404", c.method, c.target, rec.Code)
@@ -231,5 +235,17 @@ func TestTheTokenEndpoint(t *testing.T) {
 	}
 	if rec := do(http.MethodGet, "/oauth/token", ""); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET /oauth/token: %d, want 405", rec.Code)
+	}
+}
+
+func TestMyClaudeOverHTTP(t *testing.T) {
+	do := consentServer(t, true)
+	rec := do(http.MethodGet, "/v1/me/claude", "")
+	var list []api.ClaudeConnection
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK || len(list) != 0 {
+		t.Fatalf("my claude: %d %v %v", rec.Code, list, err)
+	}
+	if rec := do(http.MethodDelete, "/v1/me/claude/00000000-0000-0000-0000-0000000000ff", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("disconnecting a connection that is not there: %d, want 404", rec.Code)
 	}
 }

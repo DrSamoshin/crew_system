@@ -93,6 +93,7 @@ func run() error {
 			}
 			if flags.Claude {
 				api.WithClaude()
+				h.WithClaude()
 			}
 			if flags.Costs {
 				api.WithCosts()

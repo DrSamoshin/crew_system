@@ -131,3 +131,26 @@ func TestAPageThatCannotBeReturnedToAnswersItsCode(t *testing.T) {
 		t.Errorf("%d %s, want 400 return_to_not_allowed", rec.Code, got)
 	}
 }
+
+func TestASignInFromTheConsentPageComesBackToIt(t *testing.T) {
+	h := NewHandler(nil, states(t), nil, map[string]Provider{Google: &fakeProvider{}}, 0)
+	rec := httptest.NewRecorder()
+	h.Start(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google", nil), Google, consent)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("claude off: %d, want 400 return_to_not_allowed", rec.Code)
+	}
+
+	h = NewHandler(nil, states(t), nil, map[string]Provider{Google: &fakeProvider{}}, 0).WithClaude()
+	started := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	h.now = func() time.Time { return started }
+	state := startedState(t, h, consent)
+	// A failure goes back to the page with the code added to its query.
+	h.now = func() time.Time { return started.Add(StateTTL + time.Minute) }
+	rec = httptest.NewRecorder()
+	h.Callback(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/google/callback", nil),
+		"signInCallback", Google, "code", state, "")
+	if want := consent + "&error=sign_in_expired"; rec.Code != http.StatusFound ||
+		rec.Header().Get("Location") != want {
+		t.Errorf("%d to %q, want 302 to %q", rec.Code, rec.Header().Get("Location"), want)
+	}
+}

@@ -3,9 +3,22 @@ import { useSearchParams } from "react-router";
 import { sentence } from "../lib/errors";
 import { useLanguage, useT } from "../lib/language";
 
-// The pages a sign-in may come back to; the server checks the same list.
+// The longest consent page a sign-in comes back to, with its query.
+const CONSENT_MAX = 2048;
+
+// The pages a sign-in may come back to; the server checks the same list. The consent page Claude
+// opens comes back with its query (docs/web/claude.md#consent); the server takes it only while the
+// claude feature is on.
 export function returnTo(page: string | null): string {
-  return page !== null && /^\/(invite|register)\/[A-Za-z0-9]{1,32}$/.test(page)
+  if (page === null) {
+    return "/";
+  }
+  if (/^\/(invite|register)\/[A-Za-z0-9]{1,32}$/.test(page)) {
+    return page;
+  }
+  return page.length <= CONSENT_MAX &&
+    /^\/oauth\/authorize\?[\x21-\x7e]+$/.test(page) &&
+    !/[#\\]/.test(page)
     ? page
     : "/";
 }
@@ -16,8 +29,7 @@ export function returnTo(page: string | null): string {
  * languages feature is off. See docs/web/sign-in.md#sign-in.
  */
 export function useSignInFailure():
-  | { title?: string; body: string }
-  | undefined {
+  { title?: string; body: string } | undefined {
   const [params] = useSearchParams();
   const { on, language } = useLanguage();
   const t = useT();

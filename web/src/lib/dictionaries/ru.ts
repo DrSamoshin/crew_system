@@ -1,5 +1,6 @@
 import type { Dictionary } from "./en";
 import { calendarRu } from "./sections/calendar";
+import { claudeRu } from "./sections/claude";
 import { costsRu } from "./sections/costs";
 import { reportRu } from "./sections/report";
 import { equipmentRu } from "./sections/equipment";
@@ -343,4 +344,5 @@ export const ru: Dictionary = {
   costs: costsRu,
   report: reportRu,
   equipment: equipmentRu,
+  claude: claudeRu,
 };

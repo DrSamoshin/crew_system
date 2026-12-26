@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
 related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -37,7 +37,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 11 | My calendar and my pay | [calendar](calendar.md#my-calendar), [payroll](payroll.md#an-employees-calculation) |
 | 12 | Platform administration | [platform](platform.md) |
 | 13 | The month report, costs, equipment | [costs](costs.md) |
-| 14 | Connecting Claude — not built yet, see [first-feature](../first-feature.md#out-of-scope) | [claude](claude.md) |
+| 14 | Connecting Claude | [claude](claude.md) |
 
 ## The frame
 

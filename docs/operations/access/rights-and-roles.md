@@ -3,8 +3,8 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [_index.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md]
-updated: 2026-12-25
+related: [_index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -66,15 +66,17 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 | `events` | org | Events | Creating events and choosing participants |
 | `payroll` | org, point | Pay of employees and payroll figures in the scope | Personal salary and hourly rate, absence amounts |
 | `costs` | org, point | Costs, equipment and what a month cost, in the scope | Entering costs and equipment; on the organisation, shared costs and categories too |
+| `claude` | org, point | Connecting [Claude](claude.md), which then reads the organisation under the user's other rights | — no `edit` exists |
 
 **The catalogue of the first feature is complete** — every right constant there is, each with `view`
-and `edit` except `audit`, which has `view` only. Decided 2026-12-13, `costs` added 2026-12-25:
+and `edit` except `audit` and `claude`, which have `view` only. Decided 2026-12-13, `costs` added
+2026-12-25, `claude` 2026-12-26:
 
 | Level | Constants |
 |---|---|
 | Platform | `platform.orgs`, `platform.admins`, `platform.audit` |
-| Organisation | `org.points`, `org.settings`, `org.roles`, `org.staff`, `org.absences`, `org.events`, `org.payroll`, `org.costs` |
-| Point | `point.staff`, `point.shifts`, `point.payroll`, `point.costs` |
+| Organisation | `org.points`, `org.settings`, `org.roles`, `org.staff`, `org.absences`, `org.events`, `org.payroll`, `org.costs`, `org.claude` |
+| Point | `point.staff`, `point.shifts`, `point.payroll`, `point.costs`, `point.claude` |
 
 A `point.*` right in an organisation role reaches every point of the organisation, so there is no
 `org.shifts`. **A new right appears only with the documentation of the feature that needs it.**

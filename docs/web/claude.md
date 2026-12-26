@@ -4,15 +4,15 @@ type: page
 tags: [crew_system, web, ui, claude, consent]
 sources: []
 related: [_index.md, sign-in.md, staff.md, organisation.md, design.md, languages.md, ../operations/access/claude.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/settings/_index.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
 # Claude
 
 Connecting Claude to the system and seeing who has. What it may read is in
-[claude](../operations/access/claude.md). Decided 2026-12-25. Not built yet — see
-[first-feature](../first-feature.md#out-of-scope).
+[claude](../operations/access/claude.md). Decided 2026-12-25, being built
+since 2026-12-26 — see [first-feature](../first-feature.md#in-scope).
 
 ## Consent
 

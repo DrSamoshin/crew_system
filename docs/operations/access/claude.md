@@ -4,15 +4,15 @@ type: page
 tags: [crew_system, operations, access, claude, mcp, oauth]
 sources: []
 related: [_index.md, authentication.md, sessions.md, rights-and-roles.md, visibility.md, audit.md, ../schema.md, ../../architecture.md, ../../first-feature.md, ../../web/claude.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
 # Claude
 
 A user connects Claude and asks about their organisation in plain words: who works on Saturday, what
-Gedimino 12 cost in November. Decided 2026-12-25. Not built yet — see
-[first-feature](../../first-feature.md#out-of-scope).
+Gedimino 12 cost in November. Decided 2026-12-25, being
+built since 2026-12-26 — see [first-feature](../../first-feature.md#in-scope).
 
 - **An MCP server inside the application**, at `/mcp` — not a program to install and not a service of its
   own. It calls the same services as the API, so rights and figures are always those of the web
@@ -86,9 +86,13 @@ one there.
 | `get_vacation_balance` | An employee's balance |
 | `get_payroll` | A month's payroll by point and by employee |
 | `get_employee_payroll` | An employee's calculation for a month |
+| `get_month_report` | What a month cost: by point and by category, before and after the shared costs |
+| `list_costs` | The costs that reach a month, by point and category |
+| `list_equipment`, `get_equipment` | Equipment, where it stands, its write-off and the costs that name it |
 | `get_my_calendar`, `get_my_payroll` | The user's own, with no other right |
 
-- **Costs, equipment and the month report** join with tools of their own once they are released
+- **Each tool needs the right its screen needs** and shows what that screen shows: the month report
+  without `payroll.view` comes without labour, and says so
 - **An answer is a bounded piece** — a week, a month, one employee — because Claude cuts a long one. A
   list longer than 100 rows comes in pages
 - **Amounts, dates and names are given as stored**: a decimal with its currency, a date as

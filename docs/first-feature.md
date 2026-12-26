@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
 related: [_index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md, operations/access/claude.md, web/claude.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -31,8 +31,9 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Web** | The screens of all of the above, with navigation by rights | [web](web/_index.md) |
 | **Payroll** | An employee's payroll in three parts, the organisation's, and each point's labour with shared costs distributed by working days | [pay](operations/staff/pay.md), [profit](operations/economics/profit.md#shared-costs-are-distributed-by-working-days) |
 | **Costs and equipment** — added 2026-12-25 | One-off and recurring costs of a point or shared, equipment written off by the month, the report of what a month cost | [costs](operations/economics/costs.md), [equipment](operations/economics/equipment.md), [screens](web/costs.md) |
+| **Claude** — added 2026-12-26 | A user connects Claude and asks about their organisation; it only reads, under the user's rights | [claude](operations/access/claude.md), [screens](web/claude.md) |
 
-Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll`, `costs` — see
+Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll`, `costs`, `claude` — see
 [rights-and-roles](operations/access/rights-and-roles.md#features-of-the-first-release).
 
 ## Out of scope
@@ -42,9 +43,6 @@ Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `sh
   of goods
 - **Profit.** It needs revenue and the cost of goods. The month report shows what a month cost and not
   what it earned; acquiring, a share of takings, waits with it
-- **Claude.** Described on 2026-12-25, to be built after costs, equipment and the month report: a user
-  asks Claude about their organisation — see [claude](operations/access/claude.md) and its
-  [screens](web/claude.md). No tasks and no questions until it moves into the scope
 - **Devices.** A tablet at a counter has nothing to do until selling exists
 
 ## Without a month close
@@ -71,3 +69,7 @@ the shared costs and their distribution, and the organisation's total.
 
 With costs and equipment: the owner also enters what each point spends and the equipment that stands
 there, and reads for any month what each point cost, before and after the shared costs.
+
+With Claude: a user who holds the right connects Claude, asks about any of this in plain words and
+gets the figures the web shows them; an owner sees whose Claude reads the organisation and
+disconnects it.

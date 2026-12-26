@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, operations, access]
 sources: []
 related: [../_index.md, authentication.md, rights-and-roles.md, visibility.md, users.md, employees.md, memberships.md, sessions.md, ../organisation/tenancy.md, ../staff/timesheet.md, ../schema.md, ../overview/scope.md, audit.md, claude.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -20,7 +20,7 @@ an organisation and at a point.
   where a role is bound, device roles, and how a check runs in code
 - [visibility.md](visibility.md) — which feature each money figure belongs to, and why price and
   cost are apart
-- [claude.md](claude.md) — Claude reads the system for a user, under their rights; not built yet
+- [claude.md](claude.md) — Claude reads the system for a user, under their rights
 
 ## Tables
 

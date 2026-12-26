@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/claude"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
@@ -52,6 +53,8 @@ type Server struct {
 	// claude turns on the claude feature: in the roles endpoints its rights are offered and given;
 	// the authorisation server's documents and /mcp are served.
 	claude bool
+	// claudeClients checks the application asking to connect Claude and its return address.
+	claudeClients claude.Checker
 	// equipment turns on the equipment feature: the equipment endpoints.
 	equipment bool
 	// costPointsOffered turns on the cost_points_offered feature: the points the reader may enter

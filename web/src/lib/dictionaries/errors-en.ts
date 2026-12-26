@@ -192,6 +192,15 @@ const sentences: Sentences = {
     )}. Move it to another point or to shared, or take it out of use, first.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
+
+  claude_unknown_application:
+    "This application is not known to Crew System, so it cannot connect.",
+  claude_unknown_return_address:
+    "This application asked to return to an address it has not declared, so it cannot connect.",
+  claude_authorisation_request:
+    "The connection request is not complete. Start connecting again in Claude.",
+  claude_nothing_to_allow:
+    "You do not hold the Claude right in any organisation. Ask the owner for it.",
 };
 
 const words: ListWords = {

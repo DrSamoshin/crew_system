@@ -98,6 +98,43 @@ type Change struct {
 	targetID    pgtype.UUID
 	before      map[string]Fields
 	after       map[string]Fields
+	each        []In
+	then        []followUp
+}
+
+// In is one organisation an operation is recorded in, with the employee the user is there.
+type In struct {
+	OrgID      pgtype.UUID
+	EmployeeID pgtype.UUID
+}
+
+// followUp is a further operation recorded in the same transaction, with its own change.
+type followUp struct {
+	op     Operation
+	change *Change
+}
+
+// Each records the operation once for each organisation given instead of once: in each record the
+// organisation is that one, and the actor's employee is the user's there. It is the one exception
+// to one request, one record: connecting and disconnecting Claude, since a connection reads several
+// organisations and is found by each. See docs/operations/access/audit.md#what-is-recorded.
+func (c *Change) Each(in []In) {
+	if c.err == nil && len(in) == 0 {
+		c.err = errors.New("audit: recorded in no organisation")
+	}
+	c.each = in
+}
+
+// Then records a further operation in the same transaction, after this one, described by the
+// Change it returns: connecting Claude again ends the earlier connection, recorded as
+// disconnected. Its records are written, or rolled back, with this one's.
+func (c *Change) Then(op Operation) *Change {
+	next := &Change{}
+	if c.err == nil && op.Action == "" {
+		c.err = ErrNoAction
+	}
+	c.then = append(c.then, followUp{op: op, change: next})
+	return next
 }
 
 // ActedBy sets the user who acted when the operation itself establishes who that is, as signing
@@ -258,14 +295,38 @@ func Write(ctx context.Context, conn Beginner, op Operation,
 	if err = fn(ctx, tx, &change); err != nil {
 		return err
 	}
-	if err = change.err; err != nil {
-		return err
-	}
-	if err = record(ctx, tx, op, &change); err != nil {
+	if err = writeRecords(ctx, tx, op, &change); err != nil {
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("audit: commit: %w", err)
+	}
+	return nil
+}
+
+// writeRecords writes the operation's records — one, or one for each organisation of Each — then those
+// of the operations that follow it.
+func writeRecords(ctx context.Context, tx pgx.Tx, op Operation, change *Change) error {
+	if change.err != nil {
+		return change.err
+	}
+	if len(change.each) == 0 {
+		if err := record(ctx, tx, op, change); err != nil {
+			return err
+		}
+	}
+	for _, in := range change.each {
+		one := op
+		one.OrgID = in.OrgID
+		one.Actor.EmployeeID = in.EmployeeID
+		if err := record(ctx, tx, one, change); err != nil {
+			return err
+		}
+	}
+	for _, f := range change.then {
+		if err := writeRecords(ctx, tx, f.op, f.change); err != nil {
+			return err
+		}
 	}
 	return nil
 }

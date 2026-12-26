@@ -352,3 +352,64 @@ func TestActedInSetsTheRecordsOrganisation(t *testing.T) {
 		t.Fatalf("records = %+v, want one in %v", got, orgID)
 	}
 }
+
+func TestEachRecordsTheOperationInEveryOrganisation(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	otherOrg := uuid("00000000-0000-0000-0000-0000000000c2")
+	otherEmployee := uuid("00000000-0000-0000-0000-0000000000c3")
+	if _, err := pool.Exec(ctx, `INSERT INTO organisations (id, name, created_at, updated_at)
+		VALUES ($1, 'Other', now(), now())`, otherOrg); err != nil {
+		t.Fatal(err)
+	}
+	op := Operation{Action: "allowClaude", UserID: userID, Actor: Actor{Kind: ActorUser}, RequestID: "req-2"}
+	err := Write(ctx, pool, op, func(_ context.Context, _ pgx.Tx, c *Change) error {
+		c.Target("users", newUserID)
+		c.Each([]In{{OrgID: orgID, EmployeeID: employeeID}, {OrgID: otherOrg, EmployeeID: otherEmployee}})
+		ended := c.Then(Operation{Action: "claudeDisconnected", UserID: userID, Actor: Actor{Kind: ActorUser}})
+		ended.Target("users", userID)
+		ended.Each([]In{{OrgID: otherOrg, EmployeeID: otherEmployee}})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	got := records(t, pool)
+	if len(got) != 3 {
+		t.Fatalf("records = %d, want 2 for the operation and 1 for the one that follows", len(got))
+	}
+	// One transaction, one occurred_at: the records are told apart by action, not by order.
+	byOrg := map[pgtype.UUID]string{}
+	var ended []stored
+	for _, r := range got {
+		if r.Action == "claudeDisconnected" {
+			ended = append(ended, r)
+			continue
+		}
+		if r.Action != "allowClaude" || r.UserID != userID {
+			t.Errorf("record %+v", r)
+		}
+		byOrg[r.OrgID] = r.Payload["actor"].(map[string]any)["employee_id"].(string)
+	}
+	if len(byOrg) != 2 || byOrg[orgID] != "00000000-0000-0000-0000-0000000000a3" ||
+		byOrg[otherOrg] != "00000000-0000-0000-0000-0000000000c3" {
+		t.Errorf("organisations and employees = %v", byOrg)
+	}
+	if len(ended) != 1 || ended[0].OrgID != otherOrg {
+		t.Errorf("follow-up = %+v", ended)
+	}
+}
+
+func TestEachInNoOrganisationIsRefused(t *testing.T) {
+	pool := fixture(t)
+	err := Write(context.Background(), pool, operation, func(_ context.Context, _ pgx.Tx, c *Change) error {
+		c.Each(nil)
+		return nil
+	})
+	if err == nil {
+		t.Fatal("Write accepted an operation recorded in no organisation")
+	}
+	if n := count(t, pool, "SELECT count(*) FROM audit_records"); n != 0 {
+		t.Errorf("records = %d, want 0", n)
+	}
+}

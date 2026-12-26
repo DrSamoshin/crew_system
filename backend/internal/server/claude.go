@@ -1,7 +1,16 @@
 package server
 
 import (
+	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/claude"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/oauth"
 )
 
 // WithClaude turns on the claude feature: in the roles endpoints the rights catalogue offers its
@@ -12,6 +21,9 @@ import (
 // See docs/operations/access/claude.md#connecting.
 func (s *Server) WithClaude() *Server {
 	s.claude = true
+	if s.claudeClients == nil {
+		s.claudeClients = &oauth.Clients{}
+	}
 	return s
 }
 
@@ -81,4 +93,99 @@ func (s *Server) mcp(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("WWW-Authenticate",
 		`Bearer resource_metadata="`+s.orgs.PublicURL+protectedResourcePath+`"`)
 	w.WriteHeader(http.StatusUnauthorized)
+}
+
+// claudeSubject returns the signed-in user for the consent endpoints: 404 while the feature is off.
+func (s *Server) claudeSubject(w http.ResponseWriter, r *http.Request) *access.Subject {
+	if !s.claude {
+		notFound(w, r)
+		return nil
+	}
+	return s.subject(w, r, pgtype.UUID{})
+}
+
+// claudeFailed answers a refused authorisation. None of the refusals is sent back to the
+// application: the page shows it.
+func claudeFailed(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, oauth.ErrUnknownClient):
+		apierror.Write(w, http.StatusUnprocessableEntity, api.ErrorCodeClaudeUnknownApplication)
+	case errors.Is(err, oauth.ErrUnknownRedirect):
+		apierror.Write(w, http.StatusUnprocessableEntity, api.ErrorCodeClaudeUnknownReturnAddress)
+	case errors.Is(err, claude.ErrRequest):
+		apierror.Write(w, http.StatusUnprocessableEntity, api.ErrorCodeClaudeAuthorisationRequest)
+	case errors.Is(err, claude.ErrNothingToAllow):
+		apierror.Write(w, http.StatusUnprocessableEntity, api.ErrorCodeClaudeNothingToAllow)
+	default:
+		fail(w, r, err)
+	}
+}
+
+// ReadClaudeConsent answers what the consent page shows. See docs/web/claude.md#consent.
+func (s *Server) ReadClaudeConsent(w http.ResponseWriter, r *http.Request, params api.ReadClaudeConsentParams) {
+	subject := s.claudeSubject(w, r)
+	if subject == nil {
+		return
+	}
+	c, err := claude.Read(r.Context(), s.orgs.Pool, s.claudeClients, subject.UserID, claude.Request{
+		ClientID: params.ClientId, RedirectURI: params.RedirectUri, ResponseType: params.ResponseType,
+		CodeChallenge: params.CodeChallenge, CodeChallengeMethod: params.CodeChallengeMethod,
+	}, s.orgs.Now())
+	if err != nil {
+		claudeFailed(w, r, err)
+		return
+	}
+	out := api.ClaudeConsent{Application: c.Application, ReturnHost: c.ReturnHost, UserName: c.UserName,
+		Organisations: make([]api.ClaudeOrganisation, 0, len(c.Organisations))}
+	for _, o := range c.Organisations {
+		out.Organisations = append(out.Organisations, api.ClaudeOrganisation{Id: o.ID.Bytes, Name: o.Name})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// AllowClaude connects Claude and answers where the browser returns, with the code.
+func (s *Server) AllowClaude(w http.ResponseWriter, r *http.Request) {
+	subject := s.claudeSubject(w, r)
+	if subject == nil {
+		return
+	}
+	var body api.ClaudeAuthorisation
+	if !readBody(w, r, &body) {
+		return
+	}
+	state := ""
+	if body.State != nil {
+		state = *body.State
+	}
+	back, err := claude.Allow(r.Context(), s.orgs.Pool, s.claudeClients, subject.UserID, claude.Request{
+		ClientID: body.ClientId, RedirectURI: body.RedirectUri, ResponseType: body.ResponseType,
+		CodeChallenge: body.CodeChallenge, CodeChallengeMethod: body.CodeChallengeMethod, State: state,
+	}, "", s.orgs.Now())
+	if err != nil {
+		claudeFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.ClaudeReturn{Redirect: back})
+}
+
+// CancelClaude answers where the browser returns after Cancel, with access_denied.
+func (s *Server) CancelClaude(w http.ResponseWriter, r *http.Request) {
+	subject := s.claudeSubject(w, r)
+	if subject == nil {
+		return
+	}
+	var body api.ClaudeCancel
+	if !readBody(w, r, &body) {
+		return
+	}
+	state := ""
+	if body.State != nil {
+		state = *body.State
+	}
+	back, err := claude.Cancel(r.Context(), s.claudeClients, body.ClientId, body.RedirectUri, state)
+	if err != nil {
+		claudeFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.ClaudeReturn{Redirect: back})
 }

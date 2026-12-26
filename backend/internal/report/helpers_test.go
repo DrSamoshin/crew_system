@@ -20,7 +20,7 @@ type payrollFigures struct {
 }
 
 func payrollMonth(ctx context.Context, pool *pgxpool.Pool, s *access.Subject) (payrollFigures, error) {
-	r, err := payroll.OrgMonth(ctx, pool, s, 2026, 11)
+	r, err := payroll.OrgMonth(ctx, pool, s, 2026, 11, false)
 	if err != nil {
 		return payrollFigures{}, err
 	}

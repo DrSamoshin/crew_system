@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -331,6 +332,25 @@ func TestPayrollOverHTTP(t *testing.T) {
 	if code := get(ole, "/me/payroll?month=2026-02", &off); code != http.StatusOK || off.Taxes != nil {
 		t.Errorf("Ivan's own pay with a list and pay_taxes off: %d %+v", code, off.Taxes)
 	}
+	var orgOff api.OrgPayroll
+	if code := get(admin, "/payroll?month=2026-02", &orgOff); code != http.StatusOK || orgOff.Totals == nil ||
+		orgOff.Totals.Taxes != nil || orgOff.Totals.Shared != "928.57" || orgOff.Employees[0].Taxes != nil {
+		t.Errorf("the month's payroll with a list and pay_taxes off: %d %+v", code, orgOff.Totals)
+	}
+	exportCSV := func(month string) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+payrollOrgID+"/payroll/export?month="+month, nil)
+		r.Header.Set("Authorization", "Bearer "+admin)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("export %s: %d", month, rec.Code)
+		}
+		return rec.Body.String()
+	}
+	if got := exportCSV("2026-02"); got != want {
+		t.Errorf("export with a list and pay_taxes off: %q", got)
+	}
 	h = Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
 		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().
 		WithPayTaxes(), web)
@@ -358,6 +378,92 @@ func TestPayrollOverHTTP(t *testing.T) {
 		veraATaxed.Taxes == nil || veraATaxed.Taxes.TakeHome != "127.50" || veraATaxed.Taxes.Taxes[0].Amount != "12.75" ||
 		veraATaxed.Taxes.Taxes[0].Rate.Percent != "10.00" || veraATaxed.Taxes.TotalWithTaxes != "140.25" {
 		t.Errorf("Vera's part at A with taxes: %d %+v", code, veraATaxed.Taxes)
+	}
+
+	// The month's payroll with taxes. Vera's 17.00 is A 12.75 and B 4.25; Ivan's 92.86 is shared, so
+	// the shared costs are 928.57 + 92.86 = 1021.43, distributed by working days, 28 at each point.
+	var orgTaxed api.OrgPayroll
+	if code := get(admin, "/payroll?month=2026-02", &orgTaxed); code != http.StatusOK || orgTaxed.Totals == nil {
+		t.Fatalf("the month's payroll with taxes: %d", code)
+	}
+	tt := orgTaxed.Totals
+	if tt.Payroll != "1098.57" || tt.Taxes == nil || *tt.Taxes != "109.86" || tt.TotalWithTaxes == nil ||
+		*tt.TotalWithTaxes != "1208.43" || tt.Shared != "1021.43" || tt.Labour != "187.00" {
+		t.Errorf("totals with taxes = %+v", tt)
+	}
+	for _, p := range orgTaxed.Points {
+		want := map[string][3]string{"A": {"12.75", "140.25", "650.97"}, "B": {"4.25", "46.75", "557.46"}}[p.Name]
+		if p.Taxes == nil || *p.Taxes != want[0] || p.Labour != want[1] || p.AfterDistribution == nil ||
+			*p.AfterDistribution != want[2] {
+			t.Errorf("point %s with taxes = %+v, want taxes %s, labour %s, after %s", p.Name, p, want[0], want[1],
+				want[2])
+		}
+	}
+	for _, e := range orgTaxed.Employees {
+		want := map[string][2]string{"Vera": {"17.00", "187.00"}, "Ivan": {"92.86", "1021.43"},
+			"Bo": {"0.00", "0.00"}, "Mia": {"0.00", "0.00"}}[e.Name]
+		if e.Taxes == nil || len(*e.Taxes) != 1 || (*e.Taxes)[0].Name != "Social fund" ||
+			(*e.Taxes)[0].Amount != want[0] || e.TotalWithTaxes == nil || *e.TotalWithTaxes != want[1] {
+			t.Errorf("%s with taxes = %+v %v, want %v", e.Name, e.Taxes, e.TotalWithTaxes, want)
+		}
+	}
+	// Mia's view of A: A's labour with its taxes, Vera's part of each of hers.
+	var pointTaxed api.OrgPayroll
+	if code := get(mia, "/payroll?month=2026-02", &pointTaxed); code != http.StatusOK || len(pointTaxed.Points) != 1 ||
+		pointTaxed.Points[0].Taxes == nil || *pointTaxed.Points[0].Taxes != "12.75" ||
+		pointTaxed.Points[0].Labour != "140.25" || len(pointTaxed.Employees) != 1 ||
+		pointTaxed.Employees[0].TotalWithTaxes == nil || *pointTaxed.Employees[0].TotalWithTaxes != "140.25" ||
+		pointTaxed.Employees[0].Taxes == nil || len(*pointTaxed.Employees[0].Taxes) != 1 ||
+		(*pointTaxed.Employees[0].Taxes)[0].Amount != "12.75" {
+		t.Errorf("A's view with taxes: %d %+v", code, pointTaxed)
+	}
+	// No list in January: as before.
+	var orgJanuary api.OrgPayroll
+	if code := get(admin, "/payroll?month=2026-01", &orgJanuary); code != http.StatusOK || orgJanuary.Totals == nil ||
+		orgJanuary.Totals.Taxes != nil || orgJanuary.Employees[0].Taxes != nil || orgJanuary.Points[0].Taxes != nil {
+		t.Errorf("January's payroll, with no list: %d %+v", code, orgJanuary)
+	}
+
+	// The CSV with taxes: withheld, before_taxes, on_top and total_with_taxes after its columns.
+	if got := exportCSV("2026-02"); got != "Name,Salaries,Shifts,Absences,Total,withheld,before_taxes,on_top,total_with_taxes\n"+
+		"Bo,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00\n"+
+		"Ivan,928.57,0.00,0.00,928.57,0.00,928.57,92.86,1021.43\n"+
+		"Mia,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00\n"+
+		"Vera,0.00,80.00,90.00,170.00,0.00,170.00,17.00,187.00\n" {
+		t.Errorf("export with taxes: %q", got)
+	}
+	// January has no list: it exports as before.
+	if got := exportCSV("2026-01"); !strings.HasPrefix(got, "Name,Salaries,Shifts,Absences,Total\n") {
+		t.Errorf("export of a month with no list: %q", got)
+	}
+
+	// From March a list with taxes withheld and a name on both sides: Income tax 10% and Social fund
+	// 1% withheld, Social fund 10% on top. Ivan's 1000.00 gives 1000 × 10 / 89 = 112.36, 11.24 and
+	// 112.36: withheld 123.60, before taxes 1123.60, Social fund one tax of 123.60, total 1235.96.
+	if _, err := pool.Exec(ctx, `WITH l AS (INSERT INTO pay_tax_lists (id, org_id, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), '`+payrollOrgID+`', '2026-03-01', now(), now()) RETURNING id)
+		INSERT INTO pay_tax_rates (id, list_id, name, kind, percent, position)
+		SELECT gen_random_uuid(), id, x.name, x.kind, x.percent, x.position FROM l,
+			(VALUES ('Income tax', 'withheld', 10, 1), ('Social fund', 'withheld', 1, 2),
+				('Social fund', 'on_top', 10, 3)) AS x (name, kind, percent, position)`); err != nil {
+		t.Fatalf("the March list: %v", err)
+	}
+	var march api.OrgPayroll
+	if code := get(admin, "/payroll?month=2026-03", &march); code != http.StatusOK {
+		t.Fatalf("March: %d", code)
+	}
+	for _, e := range march.Employees {
+		if e.Name != "Ivan" {
+			continue
+		}
+		if e.Total != "1000.00" || e.Taxes == nil || len(*e.Taxes) != 2 || (*e.Taxes)[0].Name != "Income tax" ||
+			(*e.Taxes)[0].Amount != "112.36" || (*e.Taxes)[1].Name != "Social fund" ||
+			(*e.Taxes)[1].Amount != "123.60" || e.TotalWithTaxes == nil || *e.TotalWithTaxes != "1235.96" {
+			t.Errorf("Ivan in March = %+v %+v %v", e, e.Taxes, e.TotalWithTaxes)
+		}
+	}
+	if got := exportCSV("2026-03"); !strings.Contains(got, "\nIvan,1000.00,0.00,0.00,1000.00,123.60,1123.60,112.36,1235.96\n") {
+		t.Errorf("export of March: %q", got)
 	}
 }
 

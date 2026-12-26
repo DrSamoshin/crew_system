@@ -153,7 +153,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	labour := map[string]decimal.Decimal{}
 	shared := decimal.Zero
 	if out.WithLabour {
-		pay, err := payroll.OrgMonth(ctx, conn, s, year, month)
+		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, false)
 		if err != nil {
 			return Month{}, err
 		}

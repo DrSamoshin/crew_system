@@ -167,7 +167,7 @@ func check(rates []Rate) ([]Rate, []decimal.Decimal, error) {
 		if err != nil || !p.IsPositive() || p.GreaterThan(hundred) {
 			return nil, nil, ErrPercent
 		}
-		key := r.Kind + "\x00" + strings.ToLower(name)
+		key := r.Kind + "\x00" + Key(name)
 		if seen[key] {
 			return nil, nil, ErrNameTwice
 		}

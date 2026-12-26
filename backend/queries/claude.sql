@@ -75,3 +75,25 @@ WHERE id = @id;
 -- name: ConnectionRevokedAt :one
 -- Whether the connection is revoked, locked: it is revoked, and recorded, once.
 SELECT revoked_at FROM connections WHERE id = $1 FOR UPDATE;
+
+-- name: ConnectionForRequest :one
+-- What a question to the MCP server checks of its connection.
+SELECT user_id, refresh_hash, expires_at, revoked_at FROM connections WHERE id = $1;
+
+-- name: TouchConnection :exec
+UPDATE connections SET last_used_at = @now WHERE id = @id;
+
+-- name: OpenOrganisationsOfConnection :many
+-- The organisations open to a connection on @day: those it reads where the user holds claude on
+-- @day, in an active organisation, with the employee the user is there.
+-- See docs/operations/access/claude.md#who-may-connect.
+SELECT DISTINCT o.id, o.name, e.id AS employee_id
+FROM connection_organisations co
+JOIN organisations o ON o.id = co.org_id
+JOIN employees e ON e.org_id = o.id AND e.user_id = @user_id
+JOIN employee_roles er ON er.employee_id = e.id
+  AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+JOIN role_rights rr ON rr.role_id = er.role_id
+WHERE co.connection_id = @connection_id AND o.is_active
+  AND rr."right" IN ('org.claude.view', 'point.claude.view')
+ORDER BY o.name, o.id;

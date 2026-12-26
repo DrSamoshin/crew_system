@@ -6,12 +6,15 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/token"
 )
 
 const claudePublicURL = "https://app.crewservices.org"
 
 func claudeHandler(on bool) http.Handler {
-	s := New(pinger{}, "abc").WithOrgs(&Orgs{PublicURL: claudePublicURL})
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	s := New(pinger{}, "abc").WithOrgs(&Orgs{PublicURL: claudePublicURL, Tokens: signer})
 	if on {
 		s.WithClaude()
 	}
@@ -36,7 +39,7 @@ func TestAnUnauthorisedMCPRequestNamesTheResourceMetadata(t *testing.T) {
 			t.Errorf("WWW-Authenticate = %q, want %q", got, want)
 		}
 	}
-	// A bearer token is not accepted yet either: nothing issues one for /mcp.
+	// A token that is not a connection's — here not even a token — is refused with the same address.
 	r := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	r.Header.Set("Authorization", "Bearer anything")
 	rec := httptest.NewRecorder()

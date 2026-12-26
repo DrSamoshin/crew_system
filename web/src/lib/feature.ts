@@ -172,8 +172,8 @@ export const EQUIPMENT = true;
 
 // month_report: the month report — for any month, each point's labour, costs and equipment
 // write-off, its share of the shared costs and what it cost, and the organisation's totals, also by
-// category. Story #600. Declared false 2026-12-25 (#601).
-export const MONTH_REPORT = false;
+// category. Story #600. Declared false 2026-12-25 (#601); released 2026-12-26 (#606).
+export const MONTH_REPORT = true;
 
 // cost_points_offered: whoever enters costs is offered every point they may enter them for, with its
 // closing date, with or without points.view. Story #656. Declared false 2026-12-25 (#657); released

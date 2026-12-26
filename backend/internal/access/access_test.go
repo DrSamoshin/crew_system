@@ -23,22 +23,24 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		"org.absences.edit", "org.absences.view", "org.costs.edit", "org.costs.view",
+		"org.absences.edit", "org.absences.view", "org.claude.view", "org.costs.edit", "org.costs.view",
 		"org.events.edit", "org.events.view",
 		"org.payroll.edit", "org.payroll.view", "org.points.edit", "org.points.view",
 		"org.roles.edit", "org.roles.view", "org.settings.edit", "org.settings.view",
 		"org.staff.edit", "org.staff.view",
 		"platform.admins.edit", "platform.admins.view", "platform.audit.view",
 		"platform.orgs.edit", "platform.orgs.view",
-		"point.costs.edit", "point.costs.view",
+		"point.claude.view", "point.costs.edit", "point.costs.view",
 		"point.payroll.edit", "point.payroll.view", "point.shifts.edit", "point.shifts.view",
 		"point.staff.edit", "point.staff.view",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("catalogue =\n%v\nwant\n%v", got, want)
 	}
-	if _, ok := LevelOf("platform.audit.edit"); ok {
-		t.Error("audit has an edit right")
+	for _, r := range []Right{"platform.audit.edit", "org.claude.edit", "point.claude.edit"} {
+		if _, ok := LevelOf(r); ok {
+			t.Errorf("%s is in the catalogue: audit and claude have view only", r)
+		}
 	}
 	if l, _ := LevelOf(PointShiftsEdit); l != Point {
 		t.Errorf("level of %s = %v, want Point", PointShiftsEdit, l)
@@ -66,6 +68,30 @@ func TestCostsRightsAtTheirLevels(t *testing.T) {
 	}
 	if FeatureOf("costs") != "" {
 		t.Error("a string that is not a right has a feature")
+	}
+}
+
+func TestClaudeRightsAtTheirLevels(t *testing.T) {
+	for r, want := range map[Right]Level{OrgClaudeView: Org, PointClaudeView: Point} {
+		if l, ok := LevelOf(r); !ok || l != want {
+			t.Errorf("level of %s = %v %v, want %v", r, l, ok, want)
+		}
+		if FeatureOf(r) != FeatureClaude {
+			t.Errorf("feature of %s = %q, want %q", r, FeatureOf(r), FeatureClaude)
+		}
+		if !slices.Contains(OwnerRights(), r) {
+			t.Errorf("Owner does not hold %s", r)
+		}
+	}
+	got := map[Level][]Right{}
+	for _, f := range Features() {
+		if f.Name == FeatureClaude {
+			got[f.Level] = append(got[f.Level], f.Rights...)
+		}
+	}
+	if len(got) != 2 || !slices.Equal(got[Org], []Right{OrgClaudeView}) ||
+		!slices.Equal(got[Point], []Right{PointClaudeView}) {
+		t.Errorf("claude features = %v, want view only at the organisation and at a point", got)
 	}
 }
 

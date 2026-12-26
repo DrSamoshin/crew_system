@@ -29,7 +29,7 @@ const (
 type Right string
 
 // The catalogue of the first feature: every right there is. Each feature has view and edit,
-// except audit, which has view only. A new right appears only with the documentation of the
+// except audit and claude, which have view only. A new right appears only with the documentation of the
 // feature that needs it.
 const (
 	PlatformOrgsView   Right = "platform.orgs.view"
@@ -54,6 +54,7 @@ const (
 	OrgPayrollEdit   Right = "org.payroll.edit"
 	OrgCostsView     Right = "org.costs.view"
 	OrgCostsEdit     Right = "org.costs.edit"
+	OrgClaudeView    Right = "org.claude.view"
 	PointStaffView   Right = "point.staff.view"
 	PointStaffEdit   Right = "point.staff.edit"
 	PointShiftsView  Right = "point.shifts.view"
@@ -62,12 +63,19 @@ const (
 	PointPayrollEdit Right = "point.payroll.edit"
 	PointCostsView   Right = "point.costs.view"
 	PointCostsEdit   Right = "point.costs.edit"
+	PointClaudeView  Right = "point.claude.view"
 )
 
 // FeatureCosts is the costs feature of the catalogue: costs, equipment and what a month cost, in
 // the scope. Its rights are offered only while the costs flag is on.
 // See docs/operations/access/rights-and-roles.md#features-of-the-first-release.
 const FeatureCosts = "costs"
+
+// FeatureClaude is the claude feature of the catalogue: connecting Claude, which then reads the
+// organisation under the user's other rights. It has view only, like audit. Its rights are offered
+// only while the claude flag is on.
+// See docs/operations/access/rights-and-roles.md#features-of-the-first-release.
+const FeatureClaude = "claude"
 
 // catalogue is every right and the level it acts on.
 var catalogue = map[Right]Level{
@@ -92,6 +100,7 @@ var catalogue = map[Right]Level{
 	OrgPayrollEdit:     Org,
 	OrgCostsView:       Org,
 	OrgCostsEdit:       Org,
+	OrgClaudeView:      Org,
 	PointStaffView:     Point,
 	PointStaffEdit:     Point,
 	PointShiftsView:    Point,
@@ -100,6 +109,7 @@ var catalogue = map[Right]Level{
 	PointPayrollEdit:   Point,
 	PointCostsView:     Point,
 	PointCostsEdit:     Point,
+	PointClaudeView:    Point,
 }
 
 // Catalogue returns every right of the catalogue.

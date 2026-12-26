@@ -278,8 +278,9 @@ func TestOwnersRightsDoNotChange(t *testing.T) {
 	if _, err := Update(ctx, pool, s, ownerRole.ID, Draft{Name: "Owner", Rights: all[1:]}, now); !errors.Is(err, ErrOwnerRights) {
 		t.Errorf("removing a right of Owner: error %v, want %v", err, ErrOwnerRights)
 	}
-	// Its name and default pay change, its rights resent unchanged — costs ones included, from
-	// OwnerRights(), while the costs flag is off (Draft.Costs false); the manager, who lacks most of its rights, may do it too.
+	// Its name and default pay change, its rights resent unchanged — costs and claude ones included,
+	// from OwnerRights(), while those flags are off (Draft.Costs and Draft.Claude false); the
+	// manager, who lacks most of its rights, may do it too.
 	u, err := Update(ctx, pool, subject(t, pool, manager), ownerRole.ID, Draft{Name: "Founder", Rights: all,
 		DefaultSalary: "2000"}, now)
 	if err != nil {
@@ -454,5 +455,47 @@ func TestCostsRightsFollowTheFlag(t *testing.T) {
 	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Point manager",
 		Rights: []string{"point.costs.edit", "point.costs.view"}}, now); err != nil {
 		t.Errorf("keeping costs rights with the flag off: %v", err)
+	}
+}
+
+func TestClaudeRightsFollowTheFlag(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	// With the flag off a role is not given a claude right.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Analyst", Rights: []string{"org.claude.view"}}, now); !errors.Is(err, ErrRight) {
+		t.Errorf("a claude right with the flag off: error %v, want %v", err, ErrRight)
+	}
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Manager", Rights: []string{"point.shifts.view"}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Manager", Rights: []string{"point.claude.view"}}, now); !errors.Is(err, ErrRight) {
+		t.Errorf("adding a claude right with the flag off: error %v, want %v", err, ErrRight)
+	}
+	// With the flag on it is given like any other right, by an author who holds it.
+	u, err := Update(ctx, pool, s, r.ID, Draft{Name: "Manager", Rights: []string{"point.claude.view"}, Claude: true}, now)
+	if err != nil {
+		t.Fatalf("a claude right with the flag on: %v", err)
+	}
+	if !slices.Equal(u.Rights, []access.Right{access.PointClaudeView}) {
+		t.Errorf("rights = %v", u.Rights)
+	}
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Analyst", Rights: []string{"org.claude.view"},
+		Claude: true}, now); err != nil {
+		t.Errorf("an org claude right with the flag on: %v", err)
+	}
+	if _, err := Create(ctx, pool, subject(t, pool, manager), LevelPoint, Draft{Name: "Asker",
+		Rights: []string{"point.claude.view"}, Claude: true}, now); !errors.Is(err, ErrNotHeld) {
+		t.Errorf("a claude right the author lacks: error %v, want %v", err, ErrNotHeld)
+	}
+	// claude has view only: an edit right is not a right.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Editor", Rights: []string{"org.claude.edit"},
+		Claude: true}, now); !errors.Is(err, ErrRight) {
+		t.Errorf("org.claude.edit: error %v, want %v", err, ErrRight)
+	}
+	// A role that already holds a claude right keeps it with the flag off.
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Point manager", Rights: []string{"point.claude.view"}}, now); err != nil {
+		t.Errorf("keeping a claude right with the flag off: %v", err)
 	}
 }

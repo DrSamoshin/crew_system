@@ -182,5 +182,5 @@ export const COST_POINTS_OFFERED = true;
 
 // claude: a user holding the claude right connects Claude (the Claude application or Claude Code),
 // which reads their organisation under their rights; the consent page, My Claude and Claude on an
-// employee's card. Story #689. Declared false 2026-12-26 (#690).
-export const CLAUDE = false;
+// employee's card. Story #689. Declared false 2026-12-26 (#690); released 2026-12-26 (#703).
+export const CLAUDE = true;

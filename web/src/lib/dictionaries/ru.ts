@@ -9,6 +9,7 @@ import { scheduleRu } from "./sections/schedule";
 import { pointsRu } from "./sections/points";
 import { rolesRu } from "./sections/roles";
 import { staffRu } from "./sections/staff";
+import { taxesRu } from "./sections/taxes";
 
 // The Russian dictionary. Typed as the English one, so a key missing here, or one English does not
 // have, fails the type check; a test checks that no text is left empty. Terms follow the glossary
@@ -345,4 +346,5 @@ export const ru: Dictionary = {
   report: reportRu,
   equipment: equipmentRu,
   claude: claudeRu,
+  taxes: taxesRu,
 };

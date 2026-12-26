@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
@@ -59,6 +59,53 @@ function Opens({
   );
 }
 
+/**
+ * Labour with taxes, opened: the amount opens the month's payroll, and hovering or focusing it shows
+ * what it is made of — take-home and taxes.
+ */
+function LabourOpened({
+  to,
+  title,
+  labour,
+  takeHome,
+  taxes,
+  money,
+}: {
+  to: string;
+  title: string;
+  labour: string;
+  takeHome: string;
+  taxes: string;
+  money: Money;
+}) {
+  const t = useT();
+  const id = useId();
+  return (
+    <span className="group relative inline-block" aria-describedby={id}>
+      <Opens to={to} amount={labour} money={money} />
+      <span
+        id={id}
+        role="tooltip"
+        className="absolute top-full right-0 z-10 mt-1 hidden w-64 flex-col gap-1 rounded-small-card border border-border-default bg-bg-canvas p-3 text-left text-small text-text-primary shadow-lg group-focus-within:flex group-hover:flex"
+      >
+        <span className="text-body-strong">{title}</span>
+        <span className="flex justify-between gap-3">
+          {t.taxes.takeHome}
+          <span className="tabular-nums">{money(takeHome)}</span>
+        </span>
+        <span className="flex justify-between gap-3">
+          {t.taxes.taxes}
+          <span className="tabular-nums">{money(taxes)}</span>
+        </span>
+        <span className="flex justify-between gap-3 text-body-strong">
+          {t.report.labourWithTaxes}
+          <span className="tabular-nums">{money(labour)}</span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
 /** The shared costs by kind, for the rule under the table by point. */
 function sharedParts(data: MonthReport) {
   const costs = sum(
@@ -73,10 +120,11 @@ function sharedParts(data: MonthReport) {
 
 /**
  * `/orgs/{org_id}/costs/report?month=` from the mock-ups. With org.costs.view the organisation's
- * report; with point.costs.view only, those points without shared costs. See
+ * report; with point.costs.view only, those points without shared costs. With taxes (the pay_taxes
+ * feature), while the month has a list, labour is with taxes and opens into take-home and taxes. See
  * docs/web/costs.md#month-report.
  */
-export function DesignMonthReport() {
+export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -130,12 +178,15 @@ export function DesignMonthReport() {
   } else {
     const org = data.totals.shared !== undefined;
     const labour = data.with_labour;
+    // Labour with taxes, opened into take-home and taxes, while the month has a list.
+    const taxed = taxes && labour && data.totals.labour_taxes !== undefined;
+    const labourLabel = taxed ? t.report.labourWithTaxes : t.report.labour;
     const undistributed = data.totals.undistributed;
     const parts = sharedParts(data);
     const rule = !org
       ? undefined
       : labour
-        ? fill(t.report.rule, {
+        ? fill(taxed ? t.report.ruleWithTaxes : t.report.rule, {
             payroll: money(parts.payroll),
             costs: money(parts.costs),
             equipment: money(parts.equipment),
@@ -166,9 +217,23 @@ export function DesignMonthReport() {
             label={monthCostLabel}
             amount={money(data.totals.total)}
             note={
-              labour
-                ? t.report.monthCostNote
-                : t.report.monthCostNoteWithoutLabour
+              taxed ? (
+                <>
+                  <span className="block">
+                    {t.report.monthCostNoteWithTaxes}
+                  </span>
+                  <span className="block">
+                    {fill(t.report.orgLabourOpened, {
+                      takeHome: money(data.totals.labour_take_home),
+                      taxes: money(data.totals.labour_taxes),
+                    })}
+                  </span>
+                </>
+              ) : labour ? (
+                t.report.monthCostNote
+              ) : (
+                t.report.monthCostNoteWithoutLabour
+              )
             }
           />
           <Figure
@@ -199,6 +264,14 @@ export function DesignMonthReport() {
               <span className="tabular-nums">{money(data.totals.shared)}</span>
             </span>
           )}
+          {taxed && (
+            <span className="text-caption text-text-muted">
+              {fill(t.report.orgLabourOpened, {
+                takeHome: money(data.totals.labour_take_home),
+                taxes: money(data.totals.labour_taxes),
+              })}
+            </span>
+          )}
         </div>
       </>
     );
@@ -206,7 +279,7 @@ export function DesignMonthReport() {
     // The table by point: labour opens the month's payroll, costs the Costs tab filtered by the
     // point, equipment the Equipment tab.
     const heads = [
-      ...(labour ? [t.report.labour] : []),
+      ...(labour ? [labourLabel] : []),
       t.report.costs,
       t.report.equipment,
       t.report.pointsTotal,
@@ -221,12 +294,24 @@ export function DesignMonthReport() {
     const pointCells = (p: ReportPoint): ReactNode[] => [
       ...(labour
         ? [
-            <Opens
-              key="l"
-              to={payrollOf}
-              amount={p.labour ?? "0"}
-              money={money}
-            />,
+            taxed ? (
+              <LabourOpened
+                key="l"
+                to={payrollOf}
+                title={fill(t.report.labourOf, { point: p.point_name })}
+                labour={p.labour ?? "0"}
+                takeHome={p.labour_take_home ?? "0"}
+                taxes={p.labour_taxes ?? "0"}
+                money={money}
+              />
+            ) : (
+              <Opens
+                key="l"
+                to={payrollOf}
+                amount={p.labour ?? "0"}
+                money={money}
+              />
+            ),
           ]
         : []),
       <Opens key="c" to={costsOf(p.point_id)} amount={p.costs} money={money} />,
@@ -328,8 +413,18 @@ export function DesignMonthReport() {
             </div>
             <dl className="flex flex-col gap-0.5 text-small text-text-secondary">
               {labour && (
-                <div className="flex justify-between">
-                  <dt>{t.report.labour}</dt>
+                <div className="flex justify-between gap-3">
+                  <dt className="flex flex-col">
+                    {labourLabel}
+                    {taxed && (
+                      <span className="text-caption text-text-muted">
+                        {fill(t.report.labourOpened, {
+                          takeHome: money(p.labour_take_home ?? "0"),
+                          taxes: money(p.labour_taxes ?? "0"),
+                        })}
+                      </span>
+                    )}
+                  </dt>
                   <dd className="tabular-nums">
                     <Opens
                       to={payrollOf}

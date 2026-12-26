@@ -285,7 +285,12 @@ export function routes(flags: Flags): RouteObject[] {
                   ),
                 },
                 ...(flags.monthReport
-                  ? [{ path: "costs/report", element: <DesignMonthReport /> }]
+                  ? [
+                      {
+                        path: "costs/report",
+                        element: <DesignMonthReport taxes={flags.payTaxes} />,
+                      },
+                    ]
                   : []),
                 ...(flags.equipment
                   ? [

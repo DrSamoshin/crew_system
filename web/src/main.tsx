@@ -24,6 +24,7 @@ import {
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
+  PAY_TAXES,
   PLATFORM_ADMIN,
   POINT_CLOSE_NAMES_EMPLOYEE,
   POINTS,
@@ -80,6 +81,7 @@ const router = createBrowserRouter(
     monthReport: MONTH_REPORT,
     costPointsOffered: COST_POINTS_OFFERED,
     claude: CLAUDE,
+    payTaxes: PAY_TAXES,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

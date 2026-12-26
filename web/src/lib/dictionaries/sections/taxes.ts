@@ -1,6 +1,7 @@
-// The texts of taxes on pay in Settings (task #744): English first, Russian typed as the English, so
-// a key missing in either fails the type check. Terms follow docs/web/languages.md#glossary: Taxes on
-// pay, Withheld from pay, Paid on top, Take-home. {name} marks a value filled in by fill().
+// The texts of taxes on pay, in Settings (task #744) and in the payroll (task #745): English first,
+// Russian typed as the English, so a key missing in either fails the type check. Terms follow
+// docs/web/languages.md#glossary: Taxes on pay, Withheld from pay, Paid on top, Take-home, Total
+// with taxes. {name} marks a value filled in by fill().
 
 export const taxesEn = {
   title: "Taxes on pay",
@@ -34,6 +35,16 @@ export const taxesEn = {
   and: "{first} and {last}",
   cancel: "Cancel",
   save: "Save",
+  takeHome: "Take-home",
+  takeHomeNote: "What the employees receive",
+  taxes: "Taxes",
+  totalWithTaxes: "Total with taxes",
+  totalWithTaxesNote: "Points {points} + shared costs {shared}",
+  averageRates:
+    "Taxes are calculated at the organisation's average rates — a payslip may differ.",
+  averageRatesShort: "Average rates — a payslip may differ",
+  takeHomeAndTaxes: "Take-home {takeHome} · taxes {taxes}",
+  pointTaxes: "Taxes {amount}",
 };
 
 export const taxesRu: typeof taxesEn = {
@@ -68,4 +79,14 @@ export const taxesRu: typeof taxesEn = {
   and: "{first} и {last}",
   cancel: "Отмена",
   save: "Сохранить",
+  takeHome: "На руки",
+  takeHomeNote: "Что получают сотрудники",
+  taxes: "Налоги",
+  totalWithTaxes: "Всего с налогами",
+  totalWithTaxesNote: "Точки {points} + общие расходы {shared}",
+  averageRates:
+    "Налоги рассчитаны по средним ставкам организации — расчётный листок может отличаться.",
+  averageRatesShort: "Средние ставки — расчётный листок может отличаться",
+  takeHomeAndTaxes: "На руки {takeHome} · налоги {taxes}",
+  pointTaxes: "Налоги {amount}",
 };

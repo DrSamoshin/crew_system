@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, equipment, depreciation]
 sources: []
 related: [_index.md, costs.md, costs-tables.md, profit.md, ../points/points.md, ../staff/pay.md, ../../first-feature.md, ../../web/costs.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -48,6 +48,9 @@ An item that breaks, is sold or is thrown away is taken out of use on a date.
   for more than the rest, the difference lowers the costs of the month
 - **Its recurring costs are offered to end on the same date**; whoever takes it out of use may keep
   one running, such as a contract that cannot be left early
+
+**The date it went out of use and the price it was sold for are seen by whoever sees the item**, with
+`costs.view` where it stands, as the price it was bought for is. Decided 2026-12-26.
 
 An item stays on the list after that, hidden by default. **An item entered by mistake is deleted**
 while no cost names it; one with costs is taken out of use.

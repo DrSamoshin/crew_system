@@ -1,0 +1,71 @@
+// The texts of taxes on pay in Settings (task #744): English first, Russian typed as the English, so
+// a key missing in either fails the type check. Terms follow docs/web/languages.md#glossary: Taxes on
+// pay, Withheld from pay, Paid on top, Take-home. {name} marks a value filled in by fill().
+
+export const taxesEn = {
+  title: "Taxes on pay",
+  changeFromMonth: "Change from a month",
+  example: "Take-home {takeHome} costs {total}",
+  exampleWillCost: "Take-home {takeHome} will cost {total}",
+  inForce: "In force since {month} · the same rates for every employee",
+  none: "Pay is counted without taxes.",
+  add: "Add taxes",
+  withheld: "Withheld from pay",
+  onTop: "Paid on top",
+  history: "History",
+  now: "now",
+  from: "from {month}",
+  summary: "{withheld} withheld, {onTop} on top",
+  delete: "Delete",
+  deleteList: "Delete the list from {month}?",
+  deleteHint:
+    "For a list entered by mistake. The list before it then goes on, and the months it covered are recalculated.",
+  newListHint:
+    "A new list counts from the first day of its month: the months before it keep theirs",
+  change: "Change taxes on pay",
+  fromFirstDayOf: "From the first day of",
+  name: "Name",
+  rate: "Rate",
+  whoPays: "Who pays",
+  remove: "Remove the tax",
+  removeShort: "Remove",
+  addTax: "+ Add a tax",
+  recalculates: "Recalculates {months}",
+  and: "{first} and {last}",
+  cancel: "Cancel",
+  save: "Save",
+};
+
+export const taxesRu: typeof taxesEn = {
+  title: "Налоги с зарплаты",
+  changeFromMonth: "Изменить с месяца",
+  example: "На руки {takeHome} обходится в {total}",
+  exampleWillCost: "На руки {takeHome} будет обходиться в {total}",
+  inForce: "Действует с {month} · одни ставки для всех сотрудников",
+  none: "Зарплата считается без налогов.",
+  add: "Добавить налоги",
+  withheld: "Удерживается из зарплаты",
+  onTop: "Платит организация",
+  history: "История",
+  now: "сейчас",
+  from: "с {month}",
+  summary: "{withheld} удерживается, {onTop} платит организация",
+  delete: "Удалить",
+  deleteList: "Удалить список с {month}?",
+  deleteHint:
+    "Для списка, введённого по ошибке. Тогда продолжит действовать предыдущий список, а месяцы, которые он покрывал, пересчитаются.",
+  newListHint:
+    "Новый список действует с первого дня своего месяца: месяцы до него остаются со своим",
+  change: "Изменить налоги с зарплаты",
+  fromFirstDayOf: "С первого дня месяца",
+  name: "Название",
+  rate: "Ставка",
+  whoPays: "Кто платит",
+  remove: "Убрать налог",
+  removeShort: "Убрать",
+  addTax: "+ Добавить налог",
+  recalculates: "Пересчитает {months}",
+  and: "{first} и {last}",
+  cancel: "Отмена",
+  save: "Сохранить",
+};

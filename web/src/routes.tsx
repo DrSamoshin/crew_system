@@ -194,7 +194,7 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "settings",
-                  element: <DesignSettings />,
+                  element: <DesignSettings payTaxes={flags.payTaxes} />,
                 },
               ]
             : []),

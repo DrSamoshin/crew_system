@@ -8,6 +8,7 @@ import { scheduleEn } from "./sections/schedule";
 import { pointsEn } from "./sections/points";
 import { rolesEn } from "./sections/roles";
 import { staffEn } from "./sections/staff";
+import { taxesEn } from "./sections/taxes";
 
 // The English dictionary: every key the web writes exists here first. Russian must have each of
 // them — the type of this object is the contract (docs/web/languages.md#in-the-code). The screens
@@ -355,6 +356,7 @@ export const en = {
   report: reportEn,
   equipment: equipmentEn,
   claude: claudeEn,
+  taxes: taxesEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

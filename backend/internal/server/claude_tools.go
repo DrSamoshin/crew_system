@@ -11,6 +11,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/calendar"
+	"github.com/DrSamoshin/crew_system/backend/internal/costs"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/mcpserver"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
@@ -125,5 +126,109 @@ func (s *Server) claudeReader() mcpserver.Reader {
 				Balance: b.Balance}, nil
 		}
 	}
+	r.Money = s.claudeMoney()
 	return r
+}
+
+// back turns a page of rows back into what they were.
+func back[T any](rows []any) []T {
+	out := make([]T, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, x.(T))
+	}
+	return out
+}
+
+// claudeMoney is what Claude's tools of money answer: the code of the endpoints their screens read,
+// each offered only while its feature is on, as the endpoint is. Every amount comes with the
+// deployment's currency. See docs/operations/access/claude.md#what-claude-can-ask.
+func (s *Server) claudeMoney() mcpserver.Money {
+	m := mcpserver.Money{Currency: s.currency}
+	if s.payroll {
+		m.Payroll = func(ctx context.Context, sub *access.Subject, month string) (mcpserver.Listing, error) {
+			year, mon, err := monthOf(month)
+			if err != nil {
+				return mcpserver.Listing{}, err
+			}
+			p, err := s.readOrgPayroll(ctx, sub, year, mon)
+			if err != nil {
+				return mcpserver.Listing{}, err
+			}
+			rows, _ := anys(p.Employees, nil)
+			return mcpserver.Listing{Rows: rows, Around: func(page []any) any {
+				p.Employees = back[api.PayrollEmployee](page)
+				return p
+			}}, nil
+		}
+		m.EmployeePayroll = func(ctx context.Context, sub *access.Subject, employeeID pgtype.UUID,
+			month string) (any, error) {
+			year, mon, err := monthOf(month)
+			if err != nil {
+				return nil, err
+			}
+			return s.readCalculation(ctx, sub, employeeID, false, year, mon)
+		}
+		m.MyPayroll = func(ctx context.Context, sub *access.Subject, month string) (any, error) {
+			year, mon, err := monthOf(month)
+			if err != nil {
+				return nil, err
+			}
+			return s.readCalculation(ctx, sub, pgtype.UUID{}, true, year, mon)
+		}
+	}
+	if s.costs {
+		m.Costs = func(ctx context.Context, sub *access.Subject, month, point, category string) (mcpserver.Listing,
+			error) {
+			year, mon, err := monthOf(month)
+			if err != nil {
+				return mcpserver.Listing{}, err
+			}
+			var f costs.Filter
+			switch {
+			case point == "shared":
+				f.Shared = true
+			case point != "":
+				if err := f.PointID.Scan(point); err != nil {
+					return mcpserver.Listing{}, mcpserver.Invalid("The point must be an id from list_points, or shared.")
+				}
+			}
+			if category != "" {
+				if err := f.CategoryID.Scan(category); err != nil {
+					return mcpserver.Listing{}, mcpserver.Invalid("The category must be an id, as a cost names it.")
+				}
+			}
+			c, err := s.readMonthCosts(ctx, sub, year, mon, f)
+			if err != nil {
+				return mcpserver.Listing{}, err
+			}
+			rows, _ := anys(c.Costs, nil)
+			return mcpserver.Listing{Rows: rows, Around: func(page []any) any {
+				c.Costs = back[api.MonthCost](page)
+				return c
+			}}, nil
+		}
+		if s.monthReport {
+			m.MonthReport = func(ctx context.Context, sub *access.Subject, month string) (any, bool, error) {
+				year, mon, err := monthOf(month)
+				if err != nil {
+					return nil, false, err
+				}
+				rep, err := s.readMonthReport(ctx, sub, year, mon)
+				if err != nil {
+					return nil, false, err
+				}
+				return rep, rep.WithLabour, nil
+			}
+		}
+	}
+	if s.equipment {
+		m.Equipment = func(ctx context.Context, sub *access.Subject, outOfUse bool) (mcpserver.Listing, error) {
+			rows, err := anys(s.readEquipment(ctx, sub, outOfUse))
+			return mcpserver.Listing{Rows: rows}, err
+		}
+		m.EquipmentCard = func(ctx context.Context, sub *access.Subject, equipmentID pgtype.UUID) (any, error) {
+			return s.readEquipmentCard(ctx, sub, equipmentID)
+		}
+	}
+	return m
 }

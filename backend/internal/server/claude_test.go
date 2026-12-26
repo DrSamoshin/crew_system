@@ -151,3 +151,31 @@ func TestClaudeHearsAnEmployeeWithoutEmailOrInvitation(t *testing.T) {
 		t.Errorf("linked %+v, invited %+v: want the name and whether an account is linked or invited", linked, invited)
 	}
 }
+
+func TestClaudeReadsMoneyOnlyWhileReleased(t *testing.T) {
+	m := New(pinger{}, "abc").WithOrgs(&Orgs{}).claudeReader().Money
+	if m.Payroll != nil || m.EmployeePayroll != nil || m.MyPayroll != nil || m.Costs != nil || m.Equipment != nil ||
+		m.EquipmentCard != nil || m.MonthReport != nil || m.Currency != "" {
+		t.Error("a tool of money is offered while its feature is off")
+	}
+	m = New(pinger{}, "abc").WithOrgs(&Orgs{}).WithPayroll().WithCosts().WithEquipment().WithMonthReport().
+		WithCurrency("EUR").claudeReader().Money
+	if m.Payroll == nil || m.EmployeePayroll == nil || m.MyPayroll == nil || m.Costs == nil || m.Equipment == nil ||
+		m.EquipmentCard == nil || m.MonthReport == nil || m.Currency != "EUR" {
+		t.Errorf("money = %+v, want every tool while its feature is on", m)
+	}
+	// The month report needs the costs endpoints, as its endpoint does.
+	if New(pinger{}, "abc").WithOrgs(&Orgs{}).WithMonthReport().claudeReader().MonthReport != nil {
+		t.Error("the month report is offered without costs")
+	}
+}
+
+func TestClaudeRefusesAWrongCostFilter(t *testing.T) {
+	m := New(pinger{}, "abc").WithOrgs(&Orgs{}).WithCosts().claudeMoney()
+	for _, args := range [][3]string{{"November", "", ""}, {"2026-11", "Gedimino 12", ""}, {"2026-11", "", "rent"}} {
+		if _, err := m.Costs(t.Context(), nil, args[0], args[1], args[2]); err == nil ||
+			!strings.Contains(err.Error(), "must be") {
+			t.Errorf("Costs(%q): error %v, want a sentence that says how to ask", args, err)
+		}
+	}
+}

@@ -70,7 +70,7 @@ function useFilters() {
 }
 
 /** `November`, `ноябрь`: the month named on its own, as the language writes it. */
-function monthName(month: string, locale: string): string {
+export function monthName(month: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     month: "long",
     timeZone: "UTC",

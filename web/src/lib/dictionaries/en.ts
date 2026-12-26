@@ -1,5 +1,6 @@
 import { calendarEn } from "./sections/calendar";
 import { costsEn } from "./sections/costs";
+import { reportEn } from "./sections/report";
 import { payrollEn } from "./sections/payroll";
 import { scheduleEn } from "./sections/schedule";
 import { pointsEn } from "./sections/points";
@@ -347,6 +348,7 @@ export const en = {
   calendar: calendarEn,
   payroll: payrollEn,
   costs: costsEn,
+  report: reportEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

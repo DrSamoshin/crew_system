@@ -6319,7 +6319,17 @@ components:
           type: string
         labour:
           type: string
-          description: Labour of the point as payroll charges it; absent without labour
+          description: >-
+            Labour of the point as payroll charges it, with the taxes on it
+            while the month has a list of taxes on pay; absent without labour
+        labour_take_home:
+          type: string
+          description: >-
+            Of labour, the take-home; given with labour_taxes once pay_taxes is
+            on and while the month has a list of taxes on pay
+        labour_taxes:
+          type: string
+          description: Of labour, the taxes on it; given with labour_take_home
         costs:
           type: string
           description: The point's own costs
@@ -6356,6 +6366,17 @@ components:
           description: >-
             Of the shared costs, what no point carries — a month in which no
             point has a working day; absent in a point reader's report
+        labour_take_home:
+          type: string
+          description: >-
+            The labour of the report — in the organisation's view the whole
+            payroll, shared pay included; in a point reader's report that of
+            their points — opened into take-home and labour_taxes; given once
+            pay_taxes is on and while the month has a list of taxes on pay,
+            and never without labour
+        labour_taxes:
+          type: string
+          description: The taxes on that labour; given with labour_take_home
     MonthReportCategory:
       type: object
       required: [equipment, points, total]

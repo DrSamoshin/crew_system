@@ -115,7 +115,7 @@ func TestTheMonthReport(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 
-	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November)
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,19 +140,19 @@ func TestTheMonthReport(t *testing.T) {
 	}
 
 	// No point works in October 2025: the shared costs stay on the organisation.
-	oct, err := Read(ctx, pool, subject(t, pool, owner), 2025, time.October)
+	oct, err := Read(ctx, pool, subject(t, pool, owner), 2025, time.October, false)
 	if err != nil || len(oct.Points) != 0 || oct.Totals.Undistributed.StringFixed(2) != "30.00" ||
 		oct.Totals.Total.StringFixed(2) != "30.00" {
 		t.Errorf("october 2025: %+v %v", oct, err)
 	}
 
 	// Without payroll.view there is no labour line.
-	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November)
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false)
 	if err != nil || v.WithLabour || len(v.Points) != 2 || v.Points[0].Labour != nil ||
 		v.Totals.Total.StringFixed(2) != "250.00" {
 		t.Errorf("without labour: %+v %v", v, err)
 	}
-	if _, err := Read(ctx, pool, subject(t, pool, nobody), 2026, time.November); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Read(ctx, pool, subject(t, pool, nobody), 2026, time.November, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without costs.view: %v", err)
 	}
 }
@@ -205,11 +205,11 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 		SELECT gen_random_uuid(), $1, id, 'Cent', 'one_off', 0.01, '2026-11-11', now(), now()
 		FROM cost_categories WHERE org_id = $1`, orgID)
 
-	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November)
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November)
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 
 func TestTheTableByCategory(t *testing.T) {
 	pool := fixture(t)
-	m, err := Read(context.Background(), pool, subject(t, pool, owner), 2026, time.November)
+	m, err := Read(context.Background(), pool, subject(t, pool, owner), 2026, time.November, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestAReaderOfOnePoint(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November)
+	m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +378,7 @@ func TestAReaderOfOnePoint(t *testing.T) {
 		VALUES (gen_random_uuid(), $1, $2, now())`, payER, pointB); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November); err != nil || m.WithLabour {
+	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false); err != nil || m.WithLabour {
 		t.Errorf("payroll.view at B of A and B: %+v %v", m, err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM employee_role_points WHERE employee_role_id = $1 AND point_id = $2`,
@@ -391,8 +391,129 @@ func TestAReaderOfOnePoint(t *testing.T) {
 		roleID, string(access.PointPayrollView)); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November); err != nil || !m.WithLabour ||
+	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false); err != nil || !m.WithLabour ||
 		m.Points[0].Labour == nil {
 		t.Errorf("with payroll.view at B: %+v %v", m, err)
+	}
+}
+
+// Taxes on pay in November 2026: a list of one tax paid on top, 10%. Kai, a manager at A with a salary
+// of 600, is A's labour: 600 and 60 of taxes. Lea, an accountant of 1000 in an organisation role, is a
+// shared cost: 1000 and 100 of taxes, distributed with the other shared costs onto A, the only point
+// with working days.
+func TestTheMonthReportWithTaxes(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	paid := func(name, level string, salary int, point any) {
+		t.Helper()
+		var roleID, empID, rowID string
+		if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, now(), now()) RETURNING id::text`, level, orgID, name).Scan(&roleID); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, display_name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, now(), now()) RETURNING id::text`, orgID, name).Scan(&empID); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `INSERT INTO employee_roles (id, employee_id, role_id, salary, starts_on, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, $2, $3, '2025-01-01', now(), now()) RETURNING id::text`,
+			empID, roleID, salary).Scan(&rowID); err != nil {
+			t.Fatal(err)
+		}
+		if point != nil {
+			exec(`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+				VALUES (gen_random_uuid(), $1, $2, now())`, rowID, point)
+		}
+	}
+	paid("Kai", "point", 600, pointA)
+	paid("Lea", "org", 1000, nil)
+
+	// No list yet: as without taxes.
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Points[0].Labour.StringFixed(2) != "600.00" || m.Points[0].LabourTaxes != nil ||
+		m.Totals.LabourTaxes != nil || m.Totals.Shared.StringFixed(2) != "1200.00" {
+		t.Errorf("with no list: A %+v, totals %+v", m.Points[0], m.Totals)
+	}
+
+	exec(`WITH l AS (INSERT INTO pay_tax_lists (id, org_id, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, '2026-11-01', now(), now()) RETURNING id)
+		INSERT INTO pay_tax_rates (id, list_id, name, kind, percent, position)
+		SELECT gen_random_uuid(), id, 'Social fund', 'on_top', 10, 1 FROM l`, orgID)
+
+	// The flag off: as before.
+	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	if err != nil || off.Points[0].Labour.StringFixed(2) != "600.00" || off.Points[0].LabourTaxes != nil ||
+		off.Totals.Total.StringFixed(2) != "1850.00" {
+		t.Errorf("pay_taxes off: %+v %v", off, err)
+	}
+
+	m, err = Read(ctx, pool, subject(t, pool, owner), 2026, time.November, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := m.Points[0], m.Points[1]
+	if a.Labour.StringFixed(2) != "660.00" || a.LabourTakeHome == nil || a.LabourTakeHome.StringFixed(2) != "600.00" ||
+		a.LabourTaxes.StringFixed(2) != "60.00" || a.Before.StringFixed(2) != "660.00" ||
+		a.Share.StringFixed(2) != "1300.00" || a.After.StringFixed(2) != "1960.00" {
+		t.Errorf("A with taxes = %+v", a)
+	}
+	if b.Labour == nil || !b.Labour.IsZero() || b.LabourTaxes == nil || !b.LabourTaxes.IsZero() {
+		t.Errorf("B with taxes = %+v", b)
+	}
+	// Shared: 100 of costs, 100 written off, Lea's 1000 and its 100 of taxes.
+	if m.Totals.Shared.StringFixed(2) != "1300.00" || m.Totals.Own.StringFixed(2) != "710.00" ||
+		m.Totals.Total.StringFixed(2) != "2010.00" || m.Totals.LabourTakeHome == nil ||
+		m.Totals.LabourTakeHome.StringFixed(2) != "1600.00" || m.Totals.LabourTaxes.StringFixed(2) != "160.00" {
+		t.Errorf("totals with taxes = %+v", m.Totals)
+	}
+
+	// Without payroll.view: no labour, and nothing of the taxes.
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, true)
+	if err != nil || v.WithLabour || v.Points[0].LabourTaxes != nil || v.Totals.LabourTaxes != nil ||
+		v.Totals.Total.StringFixed(2) != "250.00" {
+		t.Errorf("without labour, with taxes: %+v %v", v, err)
+	}
+
+	// A reader of A with point.costs.view and point.payroll.view: A's labour opened, and the totals of
+	// A alone, with nothing shared.
+	const reader = "00000000-0000-0000-0000-0000000000a5"
+	var roleID, empID, erID string
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+		VALUES (gen_random_uuid(), 'point', $1, 'Point manager', now(), now()) RETURNING id::text`, orgID).Scan(&roleID); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []access.Right{access.PointCostsView, access.PointPayrollView} {
+		exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`, roleID, string(r))
+	}
+	exec(`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'M', now(), now())`, reader)
+	if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 'M', now(), now()) RETURNING id::text`, orgID, reader).Scan(&empID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, '2025-01-01', now(), now()) RETURNING id::text`, empID, roleID).Scan(&erID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES (gen_random_uuid(), $1, $2, now())`,
+		erID, pointA)
+	pr, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pr.WithLabour || len(pr.Points) != 1 || pr.Points[0].Name != "A" || pr.Points[0].Labour.StringFixed(2) != "660.00" ||
+		pr.Points[0].LabourTakeHome == nil || pr.Points[0].LabourTakeHome.StringFixed(2) != "600.00" ||
+		pr.Points[0].LabourTaxes.StringFixed(2) != "60.00" || pr.Totals.Shared != nil ||
+		pr.Totals.Total.StringFixed(2) != "660.00" || pr.Totals.LabourTakeHome == nil ||
+		pr.Totals.LabourTakeHome.StringFixed(2) != "600.00" || pr.Totals.LabourTaxes.StringFixed(2) != "60.00" {
+		t.Errorf("A's reader with taxes: %+v, totals %+v", pr.Points, pr.Totals)
 	}
 }

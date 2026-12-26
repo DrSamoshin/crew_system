@@ -87,9 +87,10 @@ func run() error {
 			}
 			if flags.Settings {
 				api.WithSettings()
-				if flags.PayTaxes {
-					api.WithPayTaxes()
-				}
+			}
+			// The lists in the settings and the taxes in the payroll.
+			if flags.PayTaxes {
+				api.WithPayTaxes()
 			}
 			if flags.Roles {
 				api.WithRoles()

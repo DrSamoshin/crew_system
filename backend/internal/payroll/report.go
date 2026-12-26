@@ -14,6 +14,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+	"github.com/DrSamoshin/crew_system/backend/internal/paytaxes"
 )
 
 // ErrMonth is returned for a month that is not YYYY-MM.
@@ -78,6 +79,8 @@ type Calculation struct {
 	Parts []ShiftsPart
 	// Reader is set when the calculation is only a point-level reader's part (PartAt).
 	Reader *ReaderPart
+	// Taxes are set while pay_taxes is on and a list is in force in the month (WithTaxes).
+	Taxes *Taxes
 }
 
 // Charges are every charge of the calculation with its part.
@@ -497,8 +500,12 @@ func OrgMonth(ctx context.Context, conn db.DBTX, s *access.Subject, year int, mo
 // org.payroll.view gives the whole calculation, and point.payroll.view alone only the part charged
 // to the points where it is held (PartAt), finding only an employee with pay charged to them in the
 // month. See docs/web/payroll.md#an-employees-calculation.
+//
+// With taxes (the pay_taxes feature) the taxes of the list in force in the month are added to the
+// whole calculation before it is cut to a reader's part. See
+// docs/operations/staff/pay-taxes.md#the-calculation.
 func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, employeeID pgtype.UUID,
-	mine bool, year int, month time.Month) (Calculation, Names, error) {
+	mine bool, year int, month time.Month, taxes bool) (Calculation, Names, error) {
 	if mine {
 		if !s.EmployeeID.Valid {
 			return Calculation{}, Names{}, access.ErrNotFound
@@ -531,6 +538,13 @@ func EmployeeCalculation(ctx context.Context, conn db.DBTX, s *access.Subject, e
 	c, err := calculate(ctx, q, s.OrgID, db.PayrollEmployeesRow(e), year, month, ids(points))
 	if err != nil {
 		return Calculation{}, Names{}, err
+	}
+	if taxes {
+		rates, err := paytaxes.InForce(ctx, conn, s.OrgID, year, month)
+		if err != nil {
+			return Calculation{}, Names{}, err
+		}
+		c = c.WithTaxes(rates, ids(points))
 	}
 	if part {
 		all, listed, _ := s.PointsWith(access.PointPayrollView)

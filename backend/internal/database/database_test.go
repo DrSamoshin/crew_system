@@ -7,36 +7,16 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/pgtest"
 	"github.com/DrSamoshin/crew_system/backend/migrations"
 )
 
-// newPool starts PostgreSQL in a container and connects to it.
+// newPool connects to an empty database of the test's own on the package's one PostgreSQL server,
+// dropped when the test ends. See docs/architecture.md#testing.
 func newPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("needs a database; skipped with -short")
-	}
-	testcontainers.SkipIfProviderIsNotHealthy(t)
-	ctx := context.Background()
-
-	ctr, err := postgres.Run(ctx, "postgres:18",
-		postgres.WithDatabase("crew"),
-		postgres.WithUsername("crew"),
-		postgres.WithPassword("crew"),
-		postgres.BasicWaitStrategies(),
-	)
-	testcontainers.CleanupContainer(t, ctr)
-	if err != nil {
-		t.Fatalf("start postgres: %v", err)
-	}
-	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("connection string: %v", err)
-	}
-	pool, err := Open(ctx, url)
+	pool, err := Open(context.Background(), pgtest.Database(t, pgtest.Empty))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

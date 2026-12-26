@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -83,16 +84,25 @@ func (s *Server) ListPoints(w http.ResponseWriter, r *http.Request, orgID api.Or
 	if subject == nil {
 		return
 	}
-	list, err := points.List(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+	out, err := s.readPoints(r.Context(), subject)
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readPoints is what listPoints answers; Claude's list_points answers the same.
+func (s *Server) readPoints(ctx context.Context, subject *access.Subject) ([]api.Point, error) {
+	list, err := points.List(ctx, s.orgs.Pool, subject, s.orgs.Now())
+	if err != nil {
+		return nil, err
 	}
 	out := make([]api.Point, 0, len(list))
 	for _, p := range list {
 		out = append(out, pointToAPI(p))
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // CreatePoint creates a point with its weekly hours.

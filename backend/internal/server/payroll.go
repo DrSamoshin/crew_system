@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
 	"net/http"
@@ -80,18 +81,27 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month)
+	out, err := s.readOrgPayroll(r.Context(), subject, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readOrgPayroll is what getOrgPayroll answers; Claude's get_payroll answers the same.
+func (s *Server) readOrgPayroll(ctx context.Context, subject *access.Subject, year int,
+	month time.Month) (api.OrgPayroll, error) {
+	rep, err := payroll.OrgMonth(ctx, s.orgs.Pool, subject, year, month)
+	if err != nil {
+		return api.OrgPayroll{}, err
 	}
 	out := api.OrgPayroll{Month: monthText(year, month), Points: []api.PayrollPoint{},
 		Employees: []api.PayrollEmployee{}}
 	for _, p := range rep.Points {
 		pid, err := uuidOf(p.ID)
 		if err != nil {
-			fail(w, r, err)
-			return
+			return api.OrgPayroll{}, err
 		}
 		out.Points = append(out.Points, api.PayrollPoint{PointId: pid, Name: p.Name, Shifts: fixed(p.Shifts),
 			Salaries: fixed(p.Salaries), Absences: fixed(p.Absences), Labour: fixed(p.Labour),
@@ -100,8 +110,7 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 	for _, e := range rep.Employees {
 		eid, err := uuidOf(e.ID)
 		if err != nil {
-			fail(w, r, err)
-			return
+			return api.OrgPayroll{}, err
 		}
 		out.Employees = append(out.Employees, api.PayrollEmployee{EmployeeId: eid, Name: e.Name,
 			Salaries: fixed(e.Salaries), Shifts: fixed(e.Shifts), Absences: fixed(e.Absences), Total: fixed(e.Total)})
@@ -116,13 +125,11 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 		for _, x := range rep.Warnings {
 			eid, err := uuidOf(x.EmployeeID)
 			if err != nil {
-				fail(w, r, err)
-				return
+				return api.OrgPayroll{}, err
 			}
 			aid, err := uuidOf(x.Absence.ID)
 			if err != nil {
-				fail(w, r, err)
-				return
+				return api.OrgPayroll{}, err
 			}
 			warnings = append(warnings, api.PayrollWarning{Kind: api.PayrollWarningKind(x.Kind), EmployeeId: eid,
 				Name: x.EmployeeName, AbsenceId: aid, StartsOn: openapi_types.Date{Time: x.Absence.StartsOn},
@@ -131,7 +138,7 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 		}
 		out.Warnings = &warnings
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // GetEmployeePayroll reads an employee's calculation for the month.
@@ -152,17 +159,23 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 	if subject == nil {
 		return
 	}
-	c, names, err := payroll.EmployeeCalculation(r.Context(), s.orgs.Pool, subject, employeeID, mine, year, month)
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	out, err := calculationOut(c, names, year, month)
+	out, err := s.readCalculation(r.Context(), subject, employeeID, mine, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// readCalculation is what getEmployeePayroll and getMyPayroll answer; Claude's get_employee_payroll and
+// get_my_payroll answer the same.
+func (s *Server) readCalculation(ctx context.Context, subject *access.Subject, employeeID pgtype.UUID, mine bool,
+	year int, month time.Month) (api.EmployeePayroll, error) {
+	c, names, err := payroll.EmployeeCalculation(ctx, s.orgs.Pool, subject, employeeID, mine, year, month)
+	if err != nil {
+		return api.EmployeePayroll{}, err
+	}
+	return calculationOut(c, names, year, month)
 }
 
 func charges(cs []payroll.Charge, names payroll.Names) ([]api.PayCharge, error) {

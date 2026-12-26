@@ -6,7 +6,7 @@ sources: []
 related: [_index.md, first-feature.md, architecture.md, operations/_todo.md, operations/overview/scope.md, operations/access/rights-and-roles.md, operations/access/memberships.md, deployment.md, configuration.md, web/_index.md, web/sign-in.md, web/design.md]
 external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_operations/_index.md
-updated: 2026-12-19
+updated: 2026-12-26
 stable: false
 ---
 

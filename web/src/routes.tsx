@@ -33,6 +33,7 @@ import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
+import { ClaudeConsent } from "./pages/ClaudeConsent";
 
 /** Which features the pages are built with; production passes the constants of lib/feature. */
 export interface Flags {
@@ -105,6 +106,10 @@ export function routes(flags: Flags): RouteObject[] {
           ]
         : []),
       { path: "/orgs", element: <DesignOrgs /> },
+      // The consent page Claude opens (docs/web/claude.md#consent).
+      ...(flags.claude
+        ? [{ path: "/oauth/authorize", element: <ClaudeConsent /> }]
+        : []),
       {
         path: "/platform",
         element: (

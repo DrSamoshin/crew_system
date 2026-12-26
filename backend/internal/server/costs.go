@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -155,17 +157,27 @@ func (s *Server) ListMonthCosts(w http.ResponseWriter, r *http.Request, orgID ap
 	if params.Category != nil {
 		f.CategoryID = pgtype.UUID{Bytes: *params.Category, Valid: true}
 	}
-	m, err := costs.MonthCosts(r.Context(), s.orgs.Pool, subject, year, month, f)
+	out, err := s.readMonthCosts(r.Context(), subject, year, month, f)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	out := api.MonthCosts{Month: params.Month, Costs: make([]api.MonthCost, 0, len(m.Costs)),
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readMonthCosts is what listMonthCosts answers; Claude's list_costs answers the same.
+func (s *Server) readMonthCosts(ctx context.Context, subject *access.Subject, year int, month time.Month,
+	f costs.Filter) (api.MonthCosts, error) {
+	m, err := costs.MonthCosts(ctx, s.orgs.Pool, subject, year, month, f)
+	if err != nil {
+		return api.MonthCosts{}, err
+	}
+	out := api.MonthCosts{Month: monthText(year, month), Costs: make([]api.MonthCost, 0, len(m.Costs)),
 		Total: m.Total.StringFixed(2)}
 	for _, c := range m.Costs {
 		out.Costs = append(out.Costs, api.MonthCost{Cost: costToAPI(c.Cost), InMonth: c.InMonth.StringFixed(2)})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // CreateCost adds a one-off or recurring cost.

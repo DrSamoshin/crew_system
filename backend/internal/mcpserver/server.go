@@ -40,6 +40,8 @@ type Config struct {
 	ResourceMetadata string
 	Now              func() time.Time
 	Version          string
+	// Reader answers the reading tools: the same code as the API's endpoints.
+	Reader Reader
 }
 
 // Identity is who asks: the user and the connection their token names.
@@ -209,5 +211,7 @@ func newServer(cfg Config, id Identity) *mcp.Server {
 		}
 		return nil, Organisations{Organisations: orgs}, nil
 	})
+	addReadingTools(s, cfg, id)
+	addMoneyTools(s, cfg, id)
 	return s
 }

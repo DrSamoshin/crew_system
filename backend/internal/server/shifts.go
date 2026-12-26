@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -196,10 +197,20 @@ func (s *Server) GetOrgWeek(w http.ResponseWriter, r *http.Request, orgID api.Or
 	if subject == nil {
 		return
 	}
-	week, err := shifts.GetOrgWeek(r.Context(), s.orgs.Pool, subject, params.Week.Time, params.Timezone, s.orgs.Now())
+	out, err := s.readOrgWeek(r.Context(), subject, params.Week.Time, params.Timezone)
 	if err != nil {
 		shiftFailed(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readOrgWeek is what getOrgWeek answers; Claude's get_schedule of all points answers the same.
+func (s *Server) readOrgWeek(ctx context.Context, subject *access.Subject, monday time.Time,
+	timezone string) (api.OrgWeek, error) {
+	week, err := shifts.GetOrgWeek(ctx, s.orgs.Pool, subject, monday, timezone, s.orgs.Now())
+	if err != nil {
+		return api.OrgWeek{}, err
 	}
 	out := api.OrgWeek{Points: make([]api.OrgWeekPoint, 0, len(week.Points)),
 		Employees:   make([]api.OrgWeekEmployee, 0, len(week.Employees)),
@@ -274,7 +285,7 @@ func (s *Server) GetOrgWeek(w http.ResponseWriter, r *http.Request, orgID api.Or
 		}
 		out.Events = &events
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // GetPointWeek reads a point's week as the schedule grid shows it.
@@ -284,11 +295,20 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 	if subject == nil {
 		return
 	}
-	week, err := shifts.GetWeek(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		params.Week.Time, s.scheduleDetails)
+	out, err := s.readPointWeek(r.Context(), subject, pgtype.UUID{Bytes: pointID, Valid: true}, params.Week.Time)
 	if err != nil {
 		shiftFailed(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readPointWeek is what getPointWeek answers; Claude's get_schedule of one point answers the same.
+func (s *Server) readPointWeek(ctx context.Context, subject *access.Subject, pointID pgtype.UUID,
+	monday time.Time) (api.PointWeek, error) {
+	week, err := shifts.GetWeek(ctx, s.orgs.Pool, subject, pointID, monday, s.scheduleDetails)
+	if err != nil {
+		return api.PointWeek{}, err
 	}
 	out := api.PointWeek{Name: week.PointName, Timezone: week.Timezone, Days: make([]api.WeekDay, 0, 7), Employees: make([]api.WeekEmployee, 0, len(week.Employees)),
 		Assignments: make([]api.WeekAssignment, 0, len(week.Assignments)),
@@ -349,7 +369,7 @@ func (s *Server) GetPointWeek(w http.ResponseWriter, r *http.Request, orgID api.
 			Minutes: int(a.Worked() / time.Minute)}
 		out.Assignments = append(out.Assignments, x)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // weekRoleToAPI answers a role of a week's row, with its hourly rate and pay when the week carries

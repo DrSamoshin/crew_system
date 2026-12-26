@@ -1,11 +1,14 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/shopspring/decimal"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 	"github.com/DrSamoshin/crew_system/backend/internal/report"
@@ -35,10 +38,20 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 		failed(w, r, err)
 		return
 	}
-	m, err := report.Read(r.Context(), s.orgs.Pool, subject, year, month)
+	out, err := s.readMonthReport(r.Context(), subject, year, month)
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
+func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, year int,
+	month time.Month) (api.MonthReport, error) {
+	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month)
+	if err != nil {
+		return api.MonthReport{}, err
 	}
 	fixed := func(d *decimal.Decimal) *string {
 		if d == nil {
@@ -47,7 +60,7 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 		x := d.StringFixed(2)
 		return &x
 	}
-	out := api.MonthReport{Month: params.Month, WithLabour: m.WithLabour,
+	out := api.MonthReport{Month: monthText(year, month), WithLabour: m.WithLabour,
 		Points:     make([]api.MonthReportPoint, 0, len(m.Points)),
 		Categories: make([]api.MonthReportCategory, 0, len(m.Categories)),
 		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
@@ -70,5 +83,5 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 		}
 		out.Categories = append(out.Categories, row)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -56,17 +57,26 @@ func (s *Server) ListEquipment(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	list, err := equipment.List(r.Context(), s.orgs.Pool, subject,
-		params.OutOfUse != nil && *params.OutOfUse, s.orgs.Now())
+	out, err := s.readEquipment(r.Context(), subject, params.OutOfUse != nil && *params.OutOfUse)
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readEquipment is what listEquipment answers; Claude's list_equipment answers the same.
+func (s *Server) readEquipment(ctx context.Context, subject *access.Subject, outOfUse bool) ([]api.EquipmentItem,
+	error) {
+	list, err := equipment.List(ctx, s.orgs.Pool, subject, outOfUse, s.orgs.Now())
+	if err != nil {
+		return nil, err
 	}
 	out := make([]api.EquipmentItem, 0, len(list))
 	for _, l := range list {
 		out = append(out, equipmentToAPI(l))
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // CreateEquipment adds an item and its first place.
@@ -102,11 +112,20 @@ func (s *Server) GetEquipment(w http.ResponseWriter, r *http.Request, orgID api.
 	if subject == nil {
 		return
 	}
-	card, err := equipment.Get(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: equipmentID, Valid: true},
-		s.orgs.Now())
+	out, err := s.readEquipmentCard(r.Context(), subject, pgtype.UUID{Bytes: equipmentID, Valid: true})
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readEquipmentCard is what getEquipment answers; Claude's get_equipment answers the same.
+func (s *Server) readEquipmentCard(ctx context.Context, subject *access.Subject,
+	equipmentID pgtype.UUID) (api.EquipmentCard, error) {
+	card, err := equipment.Get(ctx, s.orgs.Pool, subject, equipmentID, s.orgs.Now())
+	if err != nil {
+		return api.EquipmentCard{}, err
 	}
 	out := api.EquipmentCard{Item: equipmentToAPI(card.Listed), WrittenOff: card.WrittenOff.StringFixed(2),
 		Until: openapi_types.Date{Time: card.Until}, Costs: make([]api.Cost, 0, len(card.Costs)),
@@ -126,7 +145,7 @@ func (s *Server) GetEquipment(w http.ResponseWriter, r *http.Request, orgID api.
 		}
 		out.Places = append(out.Places, place)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // DeleteEquipment deletes an item entered by mistake while no cost names it.

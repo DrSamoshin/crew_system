@@ -10,7 +10,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/architecture.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/backend/standards/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_coffee_shop/ui/web/tech-stack.md
-updated: 2026-12-19
+updated: 2026-12-26
 stable: false
 ---
 
@@ -147,6 +147,13 @@ Decided 2026-12-13.
 
 - **No mocked database.** The mistakes that matter most here — overlapping periods, another
   organisation's rows, a wrong amount — live in SQL and in constraints, where a mock does not look
+- **One PostgreSQL server for a package of tests, a database of its own for each test.** The migrations
+  are applied once, to a template database, and a test gets a copy of it (`CREATE DATABASE …
+  TEMPLATE`), dropped when the test ends. Tests share no rows and no order, exactly as with a server
+  each. The tests of the migrations themselves start from an empty database on the same server.
+  Starting a container and migrating it for every test took most of the five to six minutes of
+  `test / backend`; the aim is under two and a half. Every test stays, and so does `-race`. Decided
+  2026-12-26
 - **Seeds are the data tests need to run.** They grow with the tests and may not be needed at all at
   first; many tests create their own data. For now they take the simplest form that works
 - **No end-to-end tests and no ephemeral environments for now**, and no permanent environment besides

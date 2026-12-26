@@ -9,7 +9,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/cicd/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/secrets/_index.md
-updated: 2026-12-20
+updated: 2026-12-26
 stable: false
 ---
 
@@ -119,6 +119,12 @@ never left half changed.
 **The next merge waits until the previous deploy is confirmed healthy.** A failed deploy then points
 at exactly one pull request. Deploys form a strict queue with nothing skipped; with a night's worth
 of tasks the wait is minutes.
+
+**A pull request merges as soon as the last thing it waited for is there**, whichever that is: its checks
+end, it stops being a draft, or `needs-owner` is taken off it. A draft waits for the owner's answer
+with its checks already green, so marking it ready has to start the merge too; the schedule every half
+hour stays as a net for what no event reached. What may merge does not change: open, not a draft,
+without `needs-owner`, from a task branch, with every required check green. Decided 2026-12-26.
 
 ## Deploy freeze
 

@@ -49,6 +49,8 @@ type Server struct {
 	// costs turns on the costs feature: the cost categories endpoints, and in the roles endpoints
 	// its rights are offered and given.
 	costs bool
+	// claude turns on the claude feature: in the roles endpoints its rights are offered and given.
+	claude bool
 	// equipment turns on the equipment feature: the equipment endpoints.
 	equipment bool
 	// costPointsOffered turns on the cost_points_offered feature: the points the reader may enter

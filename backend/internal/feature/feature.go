@@ -180,8 +180,8 @@ const CostPointsOffered = true
 // application or Claude Code), which reads their organisation under their rights through the MCP
 // server at /mcp, authorised with OAuth; connections are seen and disconnected in My Claude and on
 // an employee's card. While it is off /mcp, /oauth/* and /.well-known/oauth-* are not served.
-// Story #689. Declared false 2026-12-26 (#690).
-const Claude = false
+// Story #689. Declared false 2026-12-26 (#690); released 2026-12-26 (#703).
+const Claude = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

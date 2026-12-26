@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -94,16 +95,25 @@ func (s *Server) ListRoles(w http.ResponseWriter, r *http.Request, orgID api.Org
 	if subject == nil {
 		return
 	}
-	list, err := roles.List(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+	out, err := s.readRoles(r.Context(), subject)
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readRoles is what listRoles answers; Claude's list_roles answers the same.
+func (s *Server) readRoles(ctx context.Context, subject *access.Subject) ([]api.Role, error) {
+	list, err := roles.List(ctx, s.orgs.Pool, subject, s.orgs.Now())
+	if err != nil {
+		return nil, err
 	}
 	out := make([]api.Role, 0, len(list))
 	for _, x := range list {
 		out = append(out, role(x))
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // CreateRole creates a role of the organisation.

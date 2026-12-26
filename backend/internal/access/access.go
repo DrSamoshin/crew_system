@@ -117,6 +117,15 @@ func Load(ctx context.Context, conn db.DBTX, userID, orgID pgtype.UUID, day time
 	return s, nil
 }
 
+// OrgOnly is the subject with its platform roles left out: only the user's roles in the
+// organisation count. Claude reads an organisation so: a platform role's rights never reach it.
+// See docs/operations/access/claude.md#who-may-connect.
+func (s *Subject) OrgOnly() *Subject {
+	c := *s
+	c.platform = rightSet{}
+	return &c
+}
+
 // Grant says where a right came from. ViaPlatformRole is true when only a platform role grants
 // it: the action crosses the tenant boundary and is recorded so.
 type Grant struct {

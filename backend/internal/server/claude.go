@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -43,8 +44,14 @@ func (s *Server) claudeRoutes(mux *http.ServeMux) {
 		mux.HandleFunc(mcpPath, notFound)
 		mux.HandleFunc(protectedResourcePath, notFound)
 		mux.HandleFunc(authorizationServerPath, notFound)
+		mux.HandleFunc(tokenEndpointPath, notFound)
 		return
 	}
+	mux.HandleFunc("POST "+tokenEndpointPath, s.token)
+	mux.HandleFunc(tokenEndpointPath, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Allow", "POST")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	})
 	mux.HandleFunc("GET "+protectedResourcePath, s.protectedResource)
 	mux.HandleFunc("GET "+authorizationServerPath, s.authorizationServer)
 	// Another method is refused here rather than reaching the web.
@@ -188,4 +195,57 @@ func (s *Server) CancelClaude(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, api.ClaudeReturn{Redirect: back})
+}
+
+// oauthError answers the token endpoint's refusal as RFC 6749 says: a code and nothing that would
+// tell a stranger which check failed.
+func oauthError(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, status, map[string]string{"error": code})
+}
+
+// token is the token endpoint: the code exchanged for tokens, or a refresh token for new ones.
+// Public clients, no secret: the client_id is the application's document, as at consent.
+// See docs/operations/access/claude.md#connecting.
+func (s *Server) token(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<14)
+	if err := r.ParseForm(); err != nil {
+		oauthError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	form := r.PostForm
+	audience := s.orgs.PublicURL + mcpPath
+	now := s.orgs.Now()
+	var tokens claude.Tokens
+	var err error
+	switch form.Get("grant_type") {
+	case "authorization_code":
+		tokens, err = claude.Exchange(r.Context(), s.orgs.Pool, s.orgs.Tokens, audience, form.Get("client_id"),
+			form.Get("code"), form.Get("redirect_uri"), form.Get("code_verifier"), now)
+	case "refresh_token":
+		tokens, err = claude.Refresh(r.Context(), s.orgs.Pool, s.orgs.Tokens, audience, form.Get("client_id"),
+			form.Get("refresh_token"), now)
+	case "":
+		oauthError(w, http.StatusBadRequest, "invalid_request")
+		return
+	default:
+		oauthError(w, http.StatusBadRequest, "unsupported_grant_type")
+		return
+	}
+	if errors.Is(err, claude.ErrInvalidGrant) {
+		oauthError(w, http.StatusBadRequest, "invalid_grant")
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "token failed", "error", err)
+		oauthError(w, http.StatusInternalServerError, "server_error")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"access_token":  tokens.Access,
+		"token_type":    "Bearer",
+		"expires_in":    int(tokens.ExpiresIn.Seconds()),
+		"refresh_token": tokens.Refresh,
+	})
 }

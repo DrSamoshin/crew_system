@@ -24,6 +24,9 @@ const (
 	consentPKCE   = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 )
 
+// consentHandler is the handler of the last consentServer, for requests without the user's token.
+var consentHandler http.Handler
+
 // consentClients knows Claude only.
 type consentClients struct{}
 
@@ -64,6 +67,7 @@ func consentServer(t *testing.T, on bool) func(method, target, body string) *htt
 		s.claudeClients = consentClients{}
 	}
 	h := Handler(s, web)
+	consentHandler = h
 	return func(method, target, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, target, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -164,5 +168,67 @@ func TestTheConsentIsNotServedWithTheFlagOff(t *testing.T) {
 		if rec := do(c.method, c.target, c.body); rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s: status %d, want 404", c.method, c.target, rec.Code)
 		}
+	}
+}
+
+func TestTheTokenEndpoint(t *testing.T) {
+	do := consentServer(t, true)
+	body := `{"client_id":"` + consentClient + `","redirect_uri":"` + consentReturn + `","response_type":"code",
+		"code_challenge":"` + consentPKCE + `","code_challenge_method":"S256","state":"xyz"}`
+	rec := do(http.MethodPost, "/v1/claude/consent/allow", body)
+	var back api.ClaudeReturn
+	if err := json.NewDecoder(rec.Body).Decode(&back); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("allow: %d %v", rec.Code, err)
+	}
+	u, _ := url.Parse(back.Redirect)
+	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {consentClient}, "code": {u.Query().Get("code")},
+		"redirect_uri": {consentReturn}, "code_verifier": {"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}}
+	post := func(form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/oauth/token", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		consentHandler.ServeHTTP(rec, r)
+		return rec
+	}
+	rec = post(form)
+	var tokens struct {
+		AccessToken  string `json:"access_token"`
+		TokenType    string `json:"token_type"`
+		ExpiresIn    int    `json:"expires_in"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&tokens); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("exchange: %d %v", rec.Code, err)
+	}
+	if tokens.TokenType != "Bearer" || tokens.ExpiresIn != 3600 || tokens.AccessToken == "" || tokens.RefreshToken == "" ||
+		rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("tokens = %+v, cache %q", tokens, rec.Header().Get("Cache-Control"))
+	}
+	// The access token is refused by the API.
+	r := httptest.NewRequest(http.MethodGet, "/v1/me/organisations", nil)
+	r.Header.Set("Authorization", "Bearer "+tokens.AccessToken)
+	api401 := httptest.NewRecorder()
+	consentHandler.ServeHTTP(api401, r)
+	if api401.Code != http.StatusUnauthorized {
+		t.Errorf("the API with a connection's token: status %d, want 401", api401.Code)
+	}
+	// The code again is invalid_grant.
+	if rec := post(form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"invalid_grant"`) {
+		t.Errorf("the code again: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, c := range []struct {
+		form url.Values
+		code string
+	}{
+		{url.Values{"grant_type": {"password"}}, "unsupported_grant_type"},
+		{url.Values{}, "invalid_request"},
+		{url.Values{"grant_type": {"refresh_token"}, "client_id": {consentClient}, "refresh_token": {"nope"}}, "invalid_grant"},
+	} {
+		if rec := post(c.form); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"`+c.code+`"`) {
+			t.Errorf("%v: %d %s, want %s", c.form, rec.Code, rec.Body.String(), c.code)
+		}
+	}
+	if rec := do(http.MethodGet, "/oauth/token", ""); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET /oauth/token: %d, want 405", rec.Code)
 	}
 }

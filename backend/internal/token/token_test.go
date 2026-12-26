@@ -71,3 +71,38 @@ func TestNewSignerRefusesAShortKey(t *testing.T) {
 		t.Error("a short key was accepted")
 	}
 }
+
+const (
+	connectionID = "00000000-0000-0000-0000-0000000000f1"
+	mcpAudience  = "https://app.crewservices.org/mcp"
+)
+
+func TestAConnectionTokenReachesOnlyItsAudience(t *testing.T) {
+	s, _ := NewSigner(key, 0)
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	raw, err := s.IssueConnection(userID, connectionID, mcpAudience, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, conn, err := s.Connection(raw, mcpAudience, now.Add(59*time.Minute))
+	if err != nil || user != userID || conn != connectionID {
+		t.Errorf("Connection() = %q %q %v", user, conn, err)
+	}
+	if _, _, err := s.Connection(raw, mcpAudience, now.Add(61*time.Minute)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("after 60 minutes: %v, want %v", err, ErrInvalid)
+	}
+	if _, _, err := s.Connection(raw, "https://app.crewservices.org/v1", now); !errors.Is(err, ErrInvalid) {
+		t.Errorf("another audience: %v, want %v", err, ErrInvalid)
+	}
+	// The web refuses it, and the MCP server refuses a token of the web.
+	if _, err := s.User(raw, now); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a connection token as the web's: %v, want %v", err, ErrInvalid)
+	}
+	web, _ := s.Issue(userID, now)
+	if _, _, err := s.Connection(web, mcpAudience, now); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a web token as a connection's: %v, want %v", err, ErrInvalid)
+	}
+	if _, err := s.IssueConnection(userID, "", mcpAudience, now); err == nil {
+		t.Error("a connection token without its connection was issued")
+	}
+}

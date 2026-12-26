@@ -14,6 +14,7 @@ import {
 import {
   useAccess,
   useMe,
+  useMyClaude,
   useMyOrganisations,
   useSession,
 } from "../lib/queries";
@@ -147,13 +148,20 @@ export function Avatar({ user }: { user?: string | undefined }) {
   );
 }
 
-/** The user's menu under the avatar: their name, who they are here, and sign-out. */
+/**
+ * The user's menu under the avatar: their name, who they are here, Claude while it is theirs, and
+ * sign-out.
+ */
 export function UserMenu({
   who,
   user,
+  claude,
 }: {
   who: string;
   user?: string | undefined;
+  // The claude feature: the organisation My Claude is drawn in, shown to whoever holds claude in
+  // any organisation (docs/web/claude.md#my-claude).
+  claude?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const leave = useSignOut();
@@ -198,6 +206,16 @@ export function UserMenu({
             )}
             <span className="text-caption text-text-muted">{who}</span>
           </div>
+          {claude !== undefined && (
+            <Link
+              to="/me/claude"
+              state={{ orgId: claude }}
+              onClick={() => setOpen(false)}
+              className="mt-2 block w-full px-4 py-2 text-left text-body text-text-primary hover:bg-bg-subtle"
+            >
+              {t.claude.mine.menu}
+            </Link>
+          )}
           <LanguageList />
           <button
             type="button"
@@ -265,6 +283,7 @@ function PhoneMenu({
   name,
   who,
   user,
+  claude,
   switcher,
   list,
   active,
@@ -273,6 +292,7 @@ function PhoneMenu({
   name: string;
   who: string;
   user: string | undefined;
+  claude: string | undefined;
   switcher: boolean;
   list: MenuSection[];
   active: MenuSection["key"] | undefined;
@@ -331,6 +351,16 @@ function PhoneMenu({
           </div>
           <MenuLinks list={list} active={active} onPick={onClose} />
         </nav>
+        {claude !== undefined && (
+          <Link
+            to="/me/claude"
+            state={{ orgId: claude }}
+            onClick={onClose}
+            className="border-t border-border-default px-4 py-3 text-body text-text-primary"
+          >
+            {t.claude.mine.menu}
+          </Link>
+        )}
         <LanguageSegmented />
         <div className="flex items-center justify-between gap-3 border-t border-border-default px-4 py-4">
           <div className="flex items-center gap-3">
@@ -378,7 +408,11 @@ export function DesignOrgFrame({
   costs = false,
   report = false,
   equipment = false,
+  claude = false,
+  orgId: given,
 }: {
+  // The organisation, when the page's address does not name it (My Claude).
+  orgId?: string;
   me?: boolean;
   // The costs feature: Economics shows with costs too, with its Costs tab.
   costs?: boolean;
@@ -386,14 +420,21 @@ export function DesignOrgFrame({
   report?: boolean;
   // The equipment feature: the Equipment tab.
   equipment?: boolean;
+  // The claude feature: Claude in the user's menu while it is theirs.
+  claude?: boolean;
 }) {
-  const { orgId = "" } = useParams();
+  const params = useParams();
+  const orgId = given ?? params.orgId ?? "";
   const { pathname } = useLocation();
   const session = useSession();
   const mine = useMyOrganisations(session.data === true);
   // The me feature: the user's own name from /v1/me, the same in every organisation.
   const user = useMe(me && session.data === true).data?.display_name;
-  const access = useAccess(orgId, session.data === true);
+  const access = useAccess(orgId, session.data === true && orgId !== "");
+  // Claude is the user's while /v1/me/claude answers: claude held in some organisation.
+  const myClaude = useMyClaude(claude && session.data === true).data;
+  const claudeAddress =
+    claude && myClaude !== undefined && myClaude !== null ? orgId : undefined;
   const [phoneMenu, setPhoneMenu] = useState(false);
   const t = useT();
 
@@ -454,7 +495,7 @@ export function DesignOrgFrame({
             )}
           </div>
           <div className="max-md:hidden">
-            <UserMenu who={who} user={user} />
+            <UserMenu who={who} user={user} claude={claudeAddress} />
           </div>
           <button
             type="button"
@@ -495,6 +536,7 @@ export function DesignOrgFrame({
           name={name}
           who={who}
           user={user}
+          claude={claudeAddress}
           switcher={switcher}
           list={list}
           active={activeKey}

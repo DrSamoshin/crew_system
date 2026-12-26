@@ -91,6 +91,33 @@ test("with costs, Economics shows with payroll or costs, each tab with its own r
   expect(sectionOf("o1", "/orgs/o1/costs")).toBe("economics");
 });
 
+test("with the month report, Economics opens on it with costs and on Payroll otherwise", () => {
+  const economics = (rights: string[], equipment = false) =>
+    menu("o1", access(rights), false, true, true, equipment).find(
+      (s) => s.key === "economics",
+    );
+  const all = economics(["org.payroll.view", "org.costs.view"], true);
+  expect(all?.to).toBe("/orgs/o1/costs/report");
+  expect(all?.tabs.map((t) => t.label)).toEqual([
+    "Month report",
+    "Payroll",
+    "Costs",
+    "Equipment",
+  ]);
+  // Without the equipment feature, no Equipment tab.
+  expect(
+    economics(["org.payroll.view", "point.costs.view"])?.tabs.map(
+      (t) => t.label,
+    ),
+  ).toEqual(["Month report", "Payroll", "Costs"]);
+  // Without costs: Payroll only, where it opens.
+  const payroll = economics(["org.payroll.view"], true);
+  expect(payroll?.to).toBe("/orgs/o1/payroll");
+  expect(payroll?.tabs.map((t) => t.label)).toEqual(["Payroll"]);
+  expect(sectionOf("o1", "/orgs/o1/costs/report")).toBe("economics");
+  expect(sectionOf("o1", "/orgs/o1/equipment")).toBe("economics");
+});
+
 test("a page belongs to its section by its address", () => {
   expect(sectionOf("o1", "/orgs/o1/me/payroll")).toBe("mine");
   expect(sectionOf("o1", "/orgs/o1/points/p1/schedule")).toBe("schedule");

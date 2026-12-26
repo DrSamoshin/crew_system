@@ -86,6 +86,7 @@ export function SectionHeader({
             <NavLink
               key={tab.to}
               to={tabTo(tab.to)}
+              end={tab.end === true}
               className={({ isActive }) =>
                 `-mb-px border-b-2 pb-2 text-body ${
                   isActive
@@ -375,10 +376,16 @@ function spoken(list: MenuSection[], t: Dictionary): MenuSection[] {
 export function DesignOrgFrame({
   me = false,
   costs = false,
+  report = false,
+  equipment = false,
 }: {
   me?: boolean;
   // The costs feature: Economics shows with costs too, with its Costs tab.
   costs?: boolean;
+  // The month_report feature: the Month report tab, where Economics opens with costs.
+  report?: boolean;
+  // The equipment feature: the Equipment tab.
+  equipment?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const { pathname } = useLocation();
@@ -400,7 +407,14 @@ export function DesignOrgFrame({
     access.data === undefined
       ? []
       : spoken(
-          menu(orgId, access.data, mine.data?.platform ?? false, costs),
+          menu(
+            orgId,
+            access.data,
+            mine.data?.platform ?? false,
+            costs,
+            report,
+            equipment,
+          ),
           t,
         );
   const activeKey = sectionOf(orgId, pathname);

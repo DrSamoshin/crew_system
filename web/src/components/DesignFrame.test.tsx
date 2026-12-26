@@ -264,3 +264,51 @@ test("the name is the user's own, the same inside somebody else's organisation",
   expect(await within(button).findByText("DV")).toBeTruthy();
   expect(get).toHaveBeenCalledWith("/v1/me");
 });
+
+test("with the month report, Economics has its tab, the month is kept between the tabs, and Costs is not active on it", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access([
+      "org.payroll.view",
+      "org.costs.view",
+    ]),
+  });
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/orgs/:orgId",
+        element: <DesignOrgFrame costs report />,
+        children: [
+          { path: "costs/report", element: <SectionHeader /> },
+          { path: "costs", element: <SectionHeader /> },
+        ],
+      },
+    ],
+    { initialEntries: ["/orgs/o1/costs/report?month=2026-11"] },
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  const nav = await screen.findByRole("navigation", { name: "Economics" });
+  const tabs = within(nav).getAllByRole("link");
+  expect(tabs.map((t) => [t.textContent, t.getAttribute("href")])).toEqual([
+    ["Month report", "/orgs/o1/costs/report?month=2026-11"],
+    ["Payroll", "/orgs/o1/payroll?month=2026-11"],
+    ["Costs", "/orgs/o1/costs?month=2026-11"],
+  ]);
+  expect(tabs[0]?.getAttribute("aria-current")).toBe("page");
+  expect(tabs[2]?.getAttribute("aria-current")).toBeNull();
+  fireEvent.click(tabs[2] as HTMLElement);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/costs"),
+  );
+  expect(router.state.location.search).toBe("?month=2026-11");
+  const back = within(
+    screen.getByRole("navigation", { name: "Economics" }),
+  ).getByRole("link", { name: "Month report" });
+  expect(back.getAttribute("href")).toBe("/orgs/o1/costs/report?month=2026-11");
+});

@@ -119,7 +119,8 @@ func TestEquipmentActionsOverHTTP(t *testing.T) {
 	rec = do(http.MethodPost, base+"/out-of-use", `{"on":"2026-11-15","sale_price":"200","end_costs":[]}`)
 	var taken api.EquipmentItem
 	if err := json.NewDecoder(rec.Body).Decode(&taken); err != nil || rec.Code != http.StatusOK ||
-		taken.Left != "0.00" {
+		taken.Left != "0.00" || taken.OutOfUseOn == nil || taken.OutOfUseOn.Format("2006-01-02") != "2026-11-15" ||
+		taken.SalePrice == nil || *taken.SalePrice != "200.00" {
 		t.Errorf("out of use: %d %+v %v", rec.Code, taken, err)
 	}
 	var e struct {

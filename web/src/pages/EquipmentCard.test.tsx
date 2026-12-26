@@ -219,8 +219,11 @@ test("Take out of use says what that month writes off and ends the recurring cos
 
 test("an item no cost names is deleted, and an item out of use says so", async () => {
   stub({
-    "/v1/orgs/{org_id}/equipment/{equipment_id}": { ...card, costs: [] },
-    "/v1/orgs/{org_id}/equipment": [],
+    "/v1/orgs/{org_id}/equipment/{equipment_id}": {
+      ...card,
+      item: { ...grinder, out_of_use_on: "2026-11-30" },
+      costs: [],
+    },
   });
   const remove = vi.spyOn(client, "DELETE").mockImplementation((async () => ({
     data: undefined,
@@ -252,4 +255,104 @@ test("without costs.edit where the item stands the card has no actions", async (
   for (const name of ["Move", "Add cost", "Take out of use…", "Delete"]) {
     expect(screen.queryByRole("button", { name })).toBeNull();
   }
+});
+
+test("Edit names the months it recalculates, sends the correction, and shows a date out of order with the date it meets", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: { months: [{ from: "2026-02", to: "2028-01" }] },
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: undefined,
+    error: { code: "equipment_dates", params: { date: "2026-06-01" } },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/equipment/i1", { costs: true, equipment: true });
+
+  const [edit] = await screen.findAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Edit Grinder" });
+  // The places, the earliest first; the first from the date bought.
+  expect(
+    (within(dialog).getByLabelText("Place 1") as HTMLSelectElement).value,
+  ).toBe("pB");
+  expect(
+    (within(dialog).getByLabelText("Place 2") as HTMLSelectElement).value,
+  ).toBe("pA");
+  fireEvent.change(within(dialog).getByLabelText("Price"), {
+    target: { value: "2500" },
+  });
+  await within(dialog).findByText(
+    "Saving recalculates February 2026 – January 2028",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  expect(put.mock.calls[0]?.[1]).toMatchObject({
+    body: {
+      name: "Grinder",
+      bought_on: "2026-02-01",
+      price: "2500.00",
+      useful_life_months: 24,
+      places: [
+        { starts_on: "2026-02-01", point_id: "pB" },
+        { starts_on: "2026-06-01", point_id: "pA" },
+      ],
+    },
+  });
+  await within(dialog).findByText(/This date meets 1 Jun 2026/);
+});
+
+test("Edit of an item out of use corrects its date and sale price, or puts it back in use", async () => {
+  stub({
+    "/v1/orgs/{org_id}/equipment/{equipment_id}": {
+      ...card,
+      item: { ...grinder, out_of_use_on: "2026-11-30", sale_price: "500.00" },
+    },
+  });
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: { months: [] },
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: grinder,
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  renderAt("/orgs/o1/equipment/i1", { costs: true, equipment: true });
+
+  const [edit] = await screen.findAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Edit Grinder" });
+  expect(
+    (within(dialog).getByLabelText("Out of use on") as HTMLInputElement).value,
+  ).toBe("2026-11-30");
+  expect(
+    (within(dialog).getByLabelText("Sold for") as HTMLInputElement).value,
+  ).toBe("500.00");
+  fireEvent.change(within(dialog).getByLabelText("Out of use on"), {
+    target: { value: "2026-11-20" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Sold for"), {
+    target: { value: "450" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(put.mock.calls[0]?.[1]).toMatchObject({
+    body: { out_of_use_on: "2026-11-20", sale_price: "450.00" },
+  });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement,
+  );
+  const again = screen.getByRole("dialog", { name: "Edit Grinder" });
+  fireEvent.click(within(again).getByRole("switch", { name: "Back in use" }));
+  expect(within(again).queryByLabelText("Out of use on")).toBeNull();
+  fireEvent.click(within(again).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+  const body = (put.mock.calls[1]?.[1] as { body: Record<string, unknown> })
+    .body;
+  expect(body.out_of_use_on).toBeUndefined();
+  expect(body.sale_price).toBeUndefined();
 });

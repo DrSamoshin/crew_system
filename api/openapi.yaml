@@ -5526,6 +5526,13 @@ components:
         left:
           type: string
           description: What is left of the price at the end of the last full month
+        out_of_use_on:
+          type: string
+          format: date
+          description: The day the item went out of use; absent while it is in use
+        sale_price:
+          type: string
+          description: The price it was sold for; absent unless sold
     EquipmentPlace:
       type: object
       required: [starts_on]

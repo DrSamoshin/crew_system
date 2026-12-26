@@ -38,3 +38,40 @@ VALUES (@connection_id, @org_id, @now);
 -- name: InsertAuthorisationCode :exec
 INSERT INTO authorisation_codes (code_hash, connection_id, redirect_uri, code_challenge, expires_at)
 VALUES (@code_hash, @connection_id, @redirect_uri, @code_challenge, @expires_at);
+
+-- name: CodeForExchange :one
+-- A code with its connection, locked: a code is exchanged once.
+SELECT ac.connection_id, ac.redirect_uri, ac.code_challenge, ac.expires_at, ac.used_at,
+       c.user_id, c.client_id, c.expires_at AS connection_expires_at, c.revoked_at
+FROM authorisation_codes ac
+JOIN connections c ON c.id = ac.connection_id
+WHERE ac.code_hash = @code_hash
+FOR UPDATE OF ac, c;
+
+-- name: UseCode :exec
+UPDATE authorisation_codes SET used_at = @now WHERE code_hash = @code_hash;
+
+-- name: StartConnection :exec
+-- The code exchanged: the connection's first refresh token, and 30 days on.
+UPDATE connections SET refresh_hash = @refresh_hash, expires_at = @expires_at WHERE id = @id;
+
+-- name: ConnectionByRefresh :one
+-- The connection whose current refresh token this is, locked: a token is rotated once.
+SELECT id, user_id, client_id, expires_at, revoked_at FROM connections
+WHERE refresh_hash = @refresh_hash
+FOR UPDATE;
+
+-- name: ConnectionByPreviousRefresh :one
+-- The connection whose previous refresh token this is: presented again, it revokes the connection.
+SELECT id, user_id, revoked_at FROM connections
+WHERE previous_refresh_hash = @refresh_hash
+FOR UPDATE;
+
+-- name: RotateRefresh :exec
+UPDATE connections
+SET previous_refresh_hash = refresh_hash, refresh_hash = @refresh_hash, expires_at = @expires_at
+WHERE id = @id;
+
+-- name: ConnectionRevokedAt :one
+-- Whether the connection is revoked, locked: it is revoked, and recorded, once.
+SELECT revoked_at FROM connections WHERE id = $1 FOR UPDATE;

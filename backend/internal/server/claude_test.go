@@ -100,7 +100,7 @@ func TestTheAuthorizationServerMetadata(t *testing.T) {
 
 func TestClaudeIsNotServedWithTheFlagOff(t *testing.T) {
 	h := claudeHandler(false)
-	for _, path := range []string{"/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"} {
+	for _, path := range []string{"/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/oauth/token"} {
 		if rec := get(h, http.MethodGet, path); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", path, rec.Code)
 		}

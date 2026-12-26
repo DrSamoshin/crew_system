@@ -25,6 +25,9 @@ type Reader struct {
 	Calendar   func(ctx context.Context, s *access.Subject, employeeID pgtype.UUID, month string) (any, error)
 	MyCalendar func(ctx context.Context, s *access.Subject, month string) (any, error)
 	Balance    func(ctx context.Context, s *access.Subject, employeeID pgtype.UUID, on time.Time) (any, error)
+
+	// The reading tools of money; see money.go.
+	Money
 }
 
 // Invalid is a question asked wrongly, with the sentence that says how to ask it.
@@ -42,6 +45,10 @@ type Answer struct {
 	Result       any    `json:"result"`
 	Page         int    `json:"page,omitempty"`
 	Pages        int    `json:"pages,omitempty"`
+	// Currency is the ISO 4217 code of every amount of a money tool's answer.
+	Currency string `json:"currency,omitempty"`
+	// Note says what the answer leaves out and why, such as the month report without labour.
+	Note string `json:"note,omitempty"`
 }
 
 // Every reading tool takes the organisation, needed when more than one is open.

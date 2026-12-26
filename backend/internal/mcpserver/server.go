@@ -212,5 +212,6 @@ func newServer(cfg Config, id Identity) *mcp.Server {
 		return nil, Organisations{Organisations: orgs}, nil
 	})
 	addReadingTools(s, cfg, id)
+	addMoneyTools(s, cfg, id)
 	return s
 }

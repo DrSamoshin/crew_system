@@ -8,6 +8,8 @@ package report
 import (
 	"context"
 	"errors"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,7 +22,8 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 )
 
-// Point is a point's line of the month. Labour is nil when the report is without labour.
+// Point is a point's line of the month. Labour is nil when the report is without labour; WorkingDays,
+// Share and After are nil in a point reader's report, which has no shared costs.
 type Point struct {
 	ID       pgtype.UUID
 	Name     string
@@ -29,44 +32,114 @@ type Point struct {
 	WriteOff decimal.Decimal
 	// Before is what the point cost before distribution: labour, costs and write-off (fact).
 	Before      decimal.Decimal
-	WorkingDays int
+	WorkingDays *int
 	// Share is its share of the shared costs, by working days; After is Before plus Share (estimate).
-	Share decimal.Decimal
-	After decimal.Decimal
+	Share *decimal.Decimal
+	After *decimal.Decimal
 }
 
 // Totals are the organisation's figures: what the month cost, the points' own part, the shared
 // costs, and of those what no point could carry — a month in which no point has a working day.
+// Shared and Undistributed are nil in a point reader's report.
 type Totals struct {
-	Total, Own, Shared, Undistributed decimal.Decimal
+	Total, Own            decimal.Decimal
+	Shared, Undistributed *decimal.Decimal
 }
 
-// Month is the month report. WithLabour says whether labour is in it: without payroll.view the
-// labour line is absent, and so is the shared part of payroll.
+// Category is a row of the table by category: a category with a cost in the month, or the write-off
+// of equipment when Equipment is set. Points holds an amount for each point of the report, in its
+// order; Shared is nil in a point reader's report.
+type Category struct {
+	ID        pgtype.UUID
+	Name      string
+	Equipment bool
+	Points    []decimal.Decimal
+	Shared    *decimal.Decimal
+	Total     decimal.Decimal
+}
+
+// Month is the month report. WithLabour says whether labour is in it: without payroll.view in the
+// reader's reach the labour line is absent, and so is the shared part of payroll.
 type Month struct {
 	WithLabour bool
 	Points     []Point
+	Categories []Category
 	Totals     Totals
 }
 
-// Read calculates the month report. It needs org.costs.view; labour, and the shared part of payroll,
-// need org.payroll.view as well. Each point: labour as payroll charges it, its costs, the write-off
-// of its equipment, the total before distribution, its working days, its share of the shared costs —
-// the shared part of payroll, the organisation's costs and the write-off of shared equipment,
-// distributed together by working days — and the total after. A point with no working days, such as
-// one not open yet, carries no share. Each line is rounded to cents and every total is the sum of its
-// lines. See docs/operations/economics/costs.md#what-a-month-costs and
-// docs/operations/economics/profit.md#shared-costs-are-distributed-by-working-days.
-func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Month, error) {
-	if _, err := s.Can(access.OrgCostsView, access.OrgResource{ID: s.OrgID}); err != nil {
-		return Month{}, err
-	}
-	var out Month
-	if _, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID}); err == nil {
-		out.WithLabour = true
+// readerReach is where the reader reads the report: the organisation's view with org.costs.view, or
+// the points where point.costs.view is held; and whether payroll.view covers that reach.
+type readerReach struct {
+	org    bool
+	points map[string]bool
+	labour bool
+}
+
+func reachOf(s *access.Subject) (readerReach, error) {
+	r := readerReach{points: map[string]bool{}}
+	if _, err := s.Can(access.OrgCostsView, access.OrgResource{ID: s.OrgID}); err == nil {
+		r.org = true
 	} else if !errors.Is(err, access.ErrNotFound) {
+		return r, err
+	}
+	orgPay := false
+	if _, err := s.Can(access.OrgPayrollView, access.OrgResource{ID: s.OrgID}); err == nil {
+		orgPay = true
+	} else if !errors.Is(err, access.ErrNotFound) {
+		return r, err
+	}
+	if r.org {
+		r.labour = orgPay
+		return r, nil
+	}
+	all, points, _ := s.PointsWith(access.PointCostsView)
+	if !all && len(points) == 0 {
+		return r, access.ErrNotFound
+	}
+	if all {
+		r.points = nil
+	}
+	for _, p := range points {
+		r.points[payroll.IDOf(p)] = true
+	}
+	// Labour is in the report when payroll.view reaches every point the report shows: a reader of every
+	// point needs it at every point, a reader of listed points at each of them.
+	payAll, payPoints, _ := s.PointsWith(access.PointPayrollView)
+	r.labour = orgPay || payAll
+	if !r.labour && !all {
+		held := map[string]bool{}
+		for _, p := range payPoints {
+			held[payroll.IDOf(p)] = true
+		}
+		r.labour = true
+		for p := range r.points {
+			r.labour = r.labour && held[p]
+		}
+	}
+	return r, nil
+}
+
+// has reports whether the report shows the point; a nil set is every point.
+func (r readerReach) has(point string) bool { return r.org || r.points == nil || r.points[point] }
+
+// Read calculates the month report within the reader's reach. With org.costs.view the organisation's
+// view: each point's labour as payroll charges it, its costs, the write-off of its equipment, the total
+// before distribution, its working days, its share of the shared costs — the shared part of payroll,
+// the organisation's costs and the write-off of shared equipment, distributed together by working
+// days — and the total after; a point with no working days, such as one not open yet, carries no
+// share. With point.costs.view only, the points the role reaches: labour, costs, equipment and total,
+// and no shared costs or shares. Labour needs payroll.view over the same reach; without it the report
+// is without labour. The table by category has a row for each category with a cost in the month and
+// one for the write-off of equipment, a column for each point, shared and a total, and no labour. Each
+// line is rounded to cents and every total is the sum of its lines. Without costs.view anywhere it is
+// not found. See docs/operations/economics/costs.md#what-a-month-costs, #rights and
+// docs/web/costs.md#month-report.
+func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (Month, error) {
+	reach, err := reachOf(s)
+	if err != nil {
 		return Month{}, err
 	}
+	out := Month{WithLabour: reach.labour}
 
 	points, names, err := payroll.OrgPoints(ctx, conn, s.OrgID)
 	if err != nil {
@@ -87,37 +160,57 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		for _, p := range pay.Points {
 			labour[p.ID] = p.Labour
 		}
-		if pay.Totals != nil {
+		if reach.org && pay.Totals != nil {
 			shared = shared.Add(pay.Totals.Shared)
 		}
 	}
 
+	// The costs by point and category; MonthCosts already keeps to the reader's reach.
 	own := map[string]decimal.Decimal{}
+	type catRow struct {
+		id     pgtype.UUID
+		name   string
+		points map[string]decimal.Decimal
+		shared decimal.Decimal
+	}
+	cats := map[pgtype.UUID]*catRow{}
 	m, err := costs.MonthCosts(ctx, conn, s, year, month, costs.Filter{})
 	if err != nil {
 		return Month{}, err
 	}
 	for _, c := range m.Costs {
+		row := cats[c.CategoryID]
+		if row == nil {
+			row = &catRow{id: c.CategoryID, name: c.CategoryName, points: map[string]decimal.Decimal{}}
+			cats[c.CategoryID] = row
+		}
 		if !c.PointID.Valid {
 			shared = shared.Add(c.InMonth)
+			row.shared = row.shared.Add(c.InMonth)
 			continue
 		}
 		k := payroll.IDOf(c.PointID)
 		own[k] = own[k].Add(c.InMonth)
+		row.points[k] = row.points[k].Add(c.InMonth)
 	}
 
 	writeOff, err := equipment.MonthWriteOff(ctx, conn, s.OrgID, byCreation, year, month)
 	if err != nil {
 		return Month{}, err
 	}
-	shared = shared.Add(writeOff[payroll.Shared])
+	sharedWriteOff := decimal.Zero
+	if reach.org {
+		sharedWriteOff = writeOff[payroll.Shared]
+		shared = shared.Add(sharedWriteOff)
+	}
 
 	shares := map[string]decimal.Decimal{}
-	if !shared.IsZero() {
+	undistributed := decimal.Zero
+	if reach.org && !shared.IsZero() {
 		for _, x := range payroll.Distribute(shared, points, year, month) {
 			// With no working day at any point the shared costs stay on the organisation.
 			if x.PointID == payroll.Shared {
-				out.Totals.Undistributed = x.Amount
+				undistributed = x.Amount
 				continue
 			}
 			shares[x.PointID] = x.Amount
@@ -125,9 +218,12 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	}
 
 	out.Points = []Point{}
+	var shown []string
 	for _, p := range points {
-		line := Point{Name: names[p.ID], Costs: own[p.ID], WriteOff: writeOff[p.ID],
-			WorkingDays: payroll.WorkingDays(p, year, month), Share: shares[p.ID]}
+		if !reach.has(p.ID) {
+			continue
+		}
+		line := Point{Name: names[p.ID], Costs: own[p.ID], WriteOff: writeOff[p.ID]}
 		if err := line.ID.Scan(p.ID); err != nil {
 			return Month{}, err
 		}
@@ -137,14 +233,62 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			line.Labour = &l
 			line.Before = line.Before.Add(l)
 		}
-		line.After = line.Before.Add(line.Share)
-		if line.WorkingDays == 0 && line.Before.IsZero() && line.Share.IsZero() {
+		days := 0
+		if reach.org {
+			days = payroll.WorkingDays(p, year, month)
+			share := shares[p.ID]
+			after := line.Before.Add(share)
+			line.WorkingDays, line.Share, line.After = &days, &share, &after
+			if days == 0 && line.Before.IsZero() && share.IsZero() {
+				continue
+			}
+		} else if line.Before.IsZero() {
+			// A point with nothing in the month is left out, as in the organisation's view.
 			continue
 		}
 		out.Points = append(out.Points, line)
+		shown = append(shown, p.ID)
 		out.Totals.Own = out.Totals.Own.Add(line.Before)
 	}
-	out.Totals.Shared = payroll.HalfUp(shared)
-	out.Totals.Total = out.Totals.Own.Add(out.Totals.Shared)
+	out.Totals.Total = out.Totals.Own
+	if reach.org {
+		sh := payroll.HalfUp(shared)
+		out.Totals.Shared, out.Totals.Undistributed = &sh, &undistributed
+		out.Totals.Total = out.Totals.Own.Add(sh)
+	}
+
+	// The table by category, by name, then the write-off of equipment.
+	rows := make([]*catRow, 0, len(cats))
+	for _, r := range cats {
+		rows = append(rows, r)
+	}
+	sort.Slice(rows, func(a, b int) bool {
+		if x, y := strings.ToLower(rows[a].name), strings.ToLower(rows[b].name); x != y {
+			return x < y
+		}
+		return payroll.IDOf(rows[a].id) < payroll.IDOf(rows[b].id)
+	})
+	column := func(byPoint map[string]decimal.Decimal, sharedPart decimal.Decimal) Category {
+		c := Category{Points: make([]decimal.Decimal, len(shown)), Total: decimal.Zero}
+		for i, id := range shown {
+			c.Points[i] = byPoint[id]
+			c.Total = c.Total.Add(byPoint[id])
+		}
+		if reach.org {
+			sp := sharedPart
+			c.Shared = &sp
+			c.Total = c.Total.Add(sp)
+		}
+		return c
+	}
+	out.Categories = []Category{}
+	for _, r := range rows {
+		c := column(r.points, r.shared)
+		c.ID, c.Name = r.id, r.name
+		out.Categories = append(out.Categories, c)
+	}
+	equip := column(writeOff, sharedWriteOff)
+	equip.Equipment = true
+	out.Categories = append(out.Categories, equip)
 	return out, nil
 }

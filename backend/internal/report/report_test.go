@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
@@ -124,12 +125,12 @@ func TestTheMonthReport(t *testing.T) {
 	// A works 21 weekdays and carries all the shared costs: 100 of the organisation and 100 written
 	// off the shared laptop.
 	a, b := m.Points[0], m.Points[1]
-	if a.Name != "A" || a.Labour == nil || !a.Labour.IsZero() || !a.Before.IsZero() || a.WorkingDays != 21 ||
+	if a.Name != "A" || a.Labour == nil || !a.Labour.IsZero() || !a.Before.IsZero() || *a.WorkingDays != 21 ||
 		a.Share.StringFixed(2) != "200.00" || a.After.StringFixed(2) != "200.00" {
 		t.Errorf("A = %+v", a)
 	}
 	// B is not open yet: its own costs, no working days, no share.
-	if b.Name != "B" || b.Costs.StringFixed(2) != "50.00" || b.Before.StringFixed(2) != "50.00" || b.WorkingDays != 0 ||
+	if b.Name != "B" || b.Costs.StringFixed(2) != "50.00" || b.Before.StringFixed(2) != "50.00" || *b.WorkingDays != 0 ||
 		!b.Share.IsZero() || b.After.StringFixed(2) != "50.00" {
 		t.Errorf("B = %+v", b)
 	}
@@ -220,22 +221,21 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 		t.Fatalf("the fixture has no pay: %+v", pay)
 	}
 	// The shared part of payroll joins the shared costs; without payroll.view it is not there.
-	if !m.Totals.Shared.Sub(v.Totals.Shared).Equal(pay.shared) {
+	if !m.Totals.Shared.Sub(*v.Totals.Shared).Equal(pay.shared) {
 		t.Errorf("shared %s with payroll, %s without, payroll's shared part %s", m.Totals.Shared, v.Totals.Shared,
 			pay.shared)
 	}
 	for _, r := range []Month{m, v} {
-		own, shares, after := r.Totals.Undistributed.Sub(r.Totals.Undistributed), r.Totals.Undistributed,
-			r.Totals.Undistributed
+		own, shares, after := decimal.Zero, *r.Totals.Undistributed, *r.Totals.Undistributed
 		for _, p := range r.Points {
 			before := p.Costs.Add(p.WriteOff)
 			if p.Labour != nil {
 				before = before.Add(*p.Labour)
 			}
-			if !p.Before.Equal(before) || !p.After.Equal(p.Before.Add(p.Share)) {
+			if !p.Before.Equal(before) || !p.After.Equal(p.Before.Add(*p.Share)) {
 				t.Errorf("%s does not add up: %+v", p.Name, p)
 			}
-			own, shares, after = own.Add(p.Before), shares.Add(p.Share), after.Add(p.After)
+			own, shares, after = own.Add(p.Before), shares.Add(*p.Share), after.Add(*p.After)
 			if p.Name == "A" {
 				if p.WriteOff.StringFixed(2) != "100.00" {
 					t.Errorf("A writes off %s, want 100.00", p.WriteOff)
@@ -245,11 +245,29 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 				}
 			}
 		}
-		if !own.Equal(r.Totals.Own) || !shares.Equal(r.Totals.Shared) || !after.Equal(r.Totals.Total) ||
-			!r.Totals.Total.Equal(r.Totals.Own.Add(r.Totals.Shared)) {
+		if !own.Equal(r.Totals.Own) || !shares.Equal(*r.Totals.Shared) || !after.Equal(r.Totals.Total) ||
+			!r.Totals.Total.Equal(r.Totals.Own.Add(*r.Totals.Shared)) {
 			t.Errorf("totals do not add up: %+v (own %s, shares %s, after %s)", r.Totals, own, shares, after)
 		}
 	}
+	// Labour is not in the table by category: its rows add up to the costs and the write-off.
+	for _, r := range []Month{m, v} {
+		rows, lines := decimal.Zero, decimal.Zero
+		for _, c := range r.Categories {
+			rows = rows.Add(c.Total)
+		}
+		for _, p := range r.Points {
+			lines = lines.Add(p.Costs).Add(p.WriteOff)
+		}
+		sharedNotPay := *r.Totals.Shared
+		if r.WithLabour {
+			sharedNotPay = sharedNotPay.Sub(pay.shared)
+		}
+		if !rows.Equal(lines.Add(sharedNotPay)) {
+			t.Errorf("by category %s, costs and write-off %s and shared without payroll %s", rows, lines, sharedNotPay)
+		}
+	}
+
 	// A and C work the same days: the cent left goes to A, created first.
 	var a, c Point
 	for _, p := range m.Points {
@@ -260,7 +278,121 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 			c = p
 		}
 	}
-	if !a.Share.Sub(c.Share).Equal(decimalCent) && !a.Share.Equal(c.Share) {
+	if !a.Share.Sub(*c.Share).Equal(decimalCent) && !a.Share.Equal(*c.Share) {
 		t.Errorf("shares A %s, C %s", a.Share, c.Share)
+	}
+}
+
+func TestTheTableByCategory(t *testing.T) {
+	pool := fixture(t)
+	m, err := Read(context.Background(), pool, subject(t, pool, owner), 2026, time.November)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One category, Other: 50 at B and 100 shared; then the write-off, 100 of the shared laptop.
+	if len(m.Categories) != 2 {
+		t.Fatalf("categories = %+v", m.Categories)
+	}
+	other, equip := m.Categories[0], m.Categories[1]
+	if other.Name != "Other" || other.Equipment || len(other.Points) != 2 || !other.Points[0].IsZero() ||
+		other.Points[1].StringFixed(2) != "50.00" || other.Shared.StringFixed(2) != "100.00" ||
+		other.Total.StringFixed(2) != "150.00" {
+		t.Errorf("Other = %+v", other)
+	}
+	if !equip.Equipment || equip.Shared.StringFixed(2) != "100.00" || equip.Total.StringFixed(2) != "100.00" {
+		t.Errorf("the write-off = %+v", equip)
+	}
+}
+
+func TestAReaderOfOnePoint(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	const reader = "00000000-0000-0000-0000-0000000000a4"
+	var roleID, empID, erID string
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+		VALUES (gen_random_uuid(), 'point', $1, 'Manager', now(), now()) RETURNING id::text`, orgID).Scan(&roleID); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []access.Right{access.PointCostsView} {
+		if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`,
+			roleID, string(r)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'M', now(), now())`,
+		reader); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 'M', now(), now()) RETURNING id::text`, orgID, reader).Scan(&empID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, '2025-01-01', now(), now()) RETURNING id::text`, empID, roleID).Scan(&erID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+		VALUES (gen_random_uuid(), $1, $2, now())`, erID, pointB); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// B only, without labour (no payroll.view at B), and nothing shared.
+	if m.WithLabour || len(m.Points) != 1 || m.Points[0].Name != "B" || m.Points[0].Labour != nil ||
+		m.Points[0].Share != nil || m.Points[0].WorkingDays != nil || m.Points[0].After != nil ||
+		m.Totals.Shared != nil || m.Totals.Undistributed != nil || m.Totals.Total.StringFixed(2) != "50.00" {
+		t.Errorf("a reader of B: %+v", m)
+	}
+	if len(m.Categories) != 2 || m.Categories[0].Shared != nil || len(m.Categories[0].Points) != 1 ||
+		m.Categories[0].Total.StringFixed(2) != "50.00" || !m.Categories[1].Equipment ||
+		!m.Categories[1].Total.IsZero() {
+		t.Errorf("by category: %+v", m.Categories)
+	}
+
+	// Costs at A too, and payroll.view at B only: payroll.view does not reach every point, so no labour.
+	var payRole, payER string
+	if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+		VALUES (gen_random_uuid(), 'point', $1, 'Payroll at B', now(), now()) RETURNING id::text`, orgID).Scan(&payRole); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'point.payroll.view')`, []any{payRole}},
+		{`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+			VALUES (gen_random_uuid(), $1, $2, now())`, []any{erID, pointA}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, '2025-01-01', now(), now()) RETURNING id::text`, empID, payRole).Scan(&payER); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+		VALUES (gen_random_uuid(), $1, $2, now())`, payER, pointB); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November); err != nil || m.WithLabour {
+		t.Errorf("payroll.view at B of A and B: %+v %v", m, err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM employee_role_points WHERE employee_role_id = $1 AND point_id = $2`,
+		erID, pointA); err != nil {
+		t.Fatal(err)
+	}
+
+	// With point.payroll.view at B as well, labour is in it.
+	if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`,
+		roleID, string(access.PointPayrollView)); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November); err != nil || !m.WithLabour ||
+		m.Points[0].Labour == nil {
+		t.Errorf("with payroll.view at B: %+v %v", m, err)
 	}
 }

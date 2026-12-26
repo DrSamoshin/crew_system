@@ -1240,9 +1240,13 @@ paths:
       operationId: getMonthReport
       summary: What each point and the organisation cost in a month
       description: >-
-        Needs org.costs.view; the labour line, and the shared part of payroll
-        with it, needs org.payroll.view as well — without it the report says
-        it is without labour. Each point: its labour as payroll charges it,
+        Needs costs.view. With org.costs.view the organisation's view; with
+        point.costs.view only, the points the role reaches — their labour,
+        costs, equipment and total, by category too — and no shared costs,
+        shares, working days or figures after distribution. The labour line
+        needs payroll.view over the same reach (org.payroll.view in the
+        organisation's view, with the shared part of payroll); without it the
+        report says it is without labour. Each point: its labour as payroll charges it,
         its costs, the write-off of its equipment, its total before
         distribution (fact), its working days, its share of the shared costs
         and its total after distribution (estimate). The shared costs are the
@@ -1251,8 +1255,11 @@ paths:
         no working days, such as one not open yet, carries no share, and a
         month in which no point has one keeps them on the organisation as
         undistributed. A point with nothing in the month and no working day
-        is left out. Each line is rounded to cents and every total is the sum
-        of its lines. Calculated when read; nothing is stored.
+        is left out. By category: a row for each category with a cost in the
+        month, by name, and one for the write-off of equipment, always, last; a column for each point of the report, one for shared
+        costs and a total; labour is not in it. Each line is rounded to cents
+        and every total is the sum of its lines. Calculated when read; nothing
+        is stored.
       security:
         - bearer: []
       parameters:
@@ -1275,8 +1282,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such organisation, no org.costs.view, or the feature
-            is not released
+            Not found — no such organisation, no costs.view anywhere in it, or
+            the feature is not released
           content:
             application/json:
               schema:
@@ -5826,7 +5833,7 @@ components:
           description: A hidden category is not offered for a cost and stays on its costs
     MonthReport:
       type: object
-      required: [month, with_labour, points, totals]
+      required: [month, with_labour, points, categories, totals]
       properties:
         month:
           type: string
@@ -5839,21 +5846,16 @@ components:
           description: The points, first created first
           items:
             $ref: "#/components/schemas/MonthReportPoint"
+        categories:
+          type: array
+          description: The table by category
+          items:
+            $ref: "#/components/schemas/MonthReportCategory"
         totals:
           $ref: "#/components/schemas/MonthReportTotals"
     MonthReportPoint:
       type: object
-      required:
-        [
-          point_id,
-          point_name,
-          costs,
-          write_off,
-          before,
-          working_days,
-          share,
-          after,
-        ]
+      required: [point_id, point_name, costs, write_off, before]
       properties:
         point_id:
           type: string
@@ -5874,15 +5876,16 @@ components:
           description: What the point cost before distribution (fact)
         working_days:
           type: integer
+          description: Absent in a point reader's report
         share:
           type: string
-          description: Its share of the shared costs, by working days
+          description: Its share of the shared costs, by working days; absent in a point reader's report
         after:
           type: string
-          description: What the point cost after distribution (estimate)
+          description: What the point cost after distribution (estimate); absent in a point reader's report
     MonthReportTotals:
       type: object
-      required: [total, own, shared, undistributed]
+      required: [total, own]
       properties:
         total:
           type: string
@@ -5892,10 +5895,36 @@ components:
           description: The points' own part, the sum of their totals before distribution
         shared:
           type: string
-          description: The shared costs
+          description: The shared costs; absent in a point reader's report
         undistributed:
           type: string
-          description: Of the shared costs, what no point carries — a month in which no point has a working day
+          description: >-
+            Of the shared costs, what no point carries — a month in which no
+            point has a working day; absent in a point reader's report
+    MonthReportCategory:
+      type: object
+      required: [equipment, points, total]
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          description: Absent on the row of the write-off of equipment
+        category_name:
+          type: string
+          description: Absent on the row of the write-off of equipment
+        equipment:
+          type: boolean
+          description: Whether the row is the write-off of equipment
+        points:
+          type: array
+          description: An amount for each point of the report, in its order
+          items:
+            type: string
+        shared:
+          type: string
+          description: The shared part; absent in a point reader's report
+        total:
+          type: string
     CostPoint:
       type: object
       required: [id, name]

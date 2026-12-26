@@ -12,8 +12,8 @@ stable: false
 
 **Pay is entered as what an employee takes home, and costs the organisation more than that.** The
 taxes on top are calculated from the organisation's own list of average rates, so the cost of a point
-holds the whole of its labour. Decided 2026-12-26. Not built yet — see
-[first-feature](../../first-feature.md#out-of-scope).
+holds the whole of its labour. Decided 2026-12-26. Being built since
+2026-12-26 — see [first-feature](../../first-feature.md#in-scope).
 
 The product knows no law: no country, no brackets, no deductions. The owner names each tax and its
 rate, as an accountant would tell them. That is why it does not contradict leaving

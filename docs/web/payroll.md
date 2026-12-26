@@ -41,8 +41,8 @@ figures are calculated is in [pay](../operations/staff/pay.md). Decided 2026-12-
 
 ### With taxes
 
-While the month has a list of [taxes on pay](../operations/staff/pay-taxes.md) — decided 2026-12-26, not
-built yet:
+While the month has a list of [taxes on pay](../operations/staff/pay-taxes.md) — decided
+2026-12-26:
 
 - **Totals**: take-home, taxes and the total with taxes come first; the points' labour and the shared
   costs are with taxes
@@ -78,7 +78,7 @@ Sick leave         120.00             →  A 90.00, B 30.00
 The total is the sum of the rounded lines — see [pay](../operations/staff/pay.md#rounding).
 
 **Under the total stand the taxes**, while the month has a list, in the manager's view and in My pay
-alike — decided 2026-12-26, not built yet:
+alike — decided 2026-12-26:
 
 ```
 Take-home                              1488.00

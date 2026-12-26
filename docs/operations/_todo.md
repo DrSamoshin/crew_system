@@ -29,10 +29,11 @@ built now; the rest is under discussion.
 - **Claude reads the system** — described on 2026-12-25 and taken into the scope on 2026-12-26,
   see [claude](access/claude.md) and its [screens](../web/claude.md). The Terms and the Privacy Policy are not
   waited for while the only organisation is the owner's own, and are before another one connects
-- **Taxes on pay** — described on 2026-12-26, see [pay-taxes](staff/pay-taxes.md). Built together with
-  bonuses, which stand on the same screens and are taxed too
-- **Bonuses** — next to discuss *(2026-12-26)*. Then ingredients and stock, then orders and revenue: the
-  order the owner agreed to on 2026-12-26
+- **Taxes on pay** — described on 2026-12-26, see [pay-taxes](staff/pay-taxes.md), and taken into the
+  scope the same day: they do not wait for bonuses
+- **Ingredients and stock, then orders and revenue, then bonuses** — the order the owner decided on
+  2026-12-26. A bonus depends on profit, so it waits for the revenue that orders bring; it is taxed as the
+  rest of the pay is
 - **Tax on turnover** *(2026-12-26)* — with orders, when there is a turnover to take it from; an ordinary
   cost until then
 - **Stock at every point and movement between points** — a kitchen ships an ingredient or a product

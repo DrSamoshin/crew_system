@@ -26,7 +26,7 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 - **By point**: labour of the point, costs, equipment, the point's total, working days, share of
   shared costs, after distribution. The rule of the distribution is named under the table
 - **Labour opens into take-home and taxes** while the month has a list of
-  [taxes on pay](../operations/staff/pay-taxes.md); the labour itself is with taxes. Not built yet
+  [taxes on pay](../operations/staff/pay-taxes.md); the labour itself is with taxes.
 - **By category**: a row for each category with a cost that month and one for the write-off of
   equipment; a column for each point, for shared costs and a total. Labour is not in it
 - **A figure opens what it is made of**: labour the month's payroll, a category the Costs tab filtered

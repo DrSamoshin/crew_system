@@ -32,6 +32,7 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Payroll** | An employee's payroll in three parts, the organisation's, and each point's labour with shared costs distributed by working days | [pay](operations/staff/pay.md), [profit](operations/economics/profit.md#shared-costs-are-distributed-by-working-days) |
 | **Costs and equipment** — added 2026-12-25 | One-off and recurring costs of a point or shared, equipment written off by the month, the report of what a month cost | [costs](operations/economics/costs.md), [equipment](operations/economics/equipment.md), [screens](web/costs.md) |
 | **Claude** — added 2026-12-26 | A user connects Claude and asks about their organisation; it only reads, under the user's rights | [claude](operations/access/claude.md), [screens](web/claude.md) |
+| **Taxes on pay** — added 2026-12-26 | The organisation's own list of average rates, in force from a month; the labour of a point and an employee's calculation with taxes | [pay-taxes](operations/staff/pay-taxes.md), [settings](web/organisation.md), [payroll](web/payroll.md#with-taxes) |
 
 Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll`, `costs`, `claude` — see
 [rights-and-roles](operations/access/rights-and-roles.md#features-of-the-first-release).
@@ -43,9 +44,7 @@ Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `sh
   of goods
 - **Profit.** It needs revenue and the cost of goods. The month report shows what a month cost and not
   what it earned; acquiring, a share of takings, waits with it
-- **Taxes on pay.** Described on 2026-12-26 — see [pay-taxes](operations/staff/pay-taxes.md) — and built
-  together with bonuses, which are not described yet. No tasks and no questions until both move into
-  the scope
+- **Bonuses.** They depend on profit, so they come after orders. Decided 2026-12-26
 - **Devices.** A tablet at a counter has nothing to do until selling exists
 
 ## Without a month close

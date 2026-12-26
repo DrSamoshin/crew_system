@@ -57,7 +57,7 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
   line — with the month, this one by default; for a past or present month the dialog names the months it
   recalculates. The history keeps every list, and Delete for one entered by mistake. With no list the
   section says that pay is counted without taxes and offers to add them — see
-  [taxes on pay](../operations/staff/pay-taxes.md). Not built yet
+  [taxes on pay](../operations/staff/pay-taxes.md).
 
 Deactivating an organisation is not here: the platform does it — see [platform](platform.md).
 

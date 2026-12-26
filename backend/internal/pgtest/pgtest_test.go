@@ -10,8 +10,8 @@ import (
 )
 
 func TestOnNamesTheDatabaseAndKeepsTheRest(t *testing.T) {
-	got, err := on("postgres://crew:crew@localhost:32768/crew?sslmode=disable", "test_0a1b")
-	if want := "postgres://crew:crew@localhost:32768/test_0a1b?sslmode=disable"; err != nil || got != want {
+	got, err := on("postgres://crew@localhost:32768/crew?sslmode=disable", "test_0a1b")
+	if want := "postgres://crew@localhost:32768/test_0a1b?sslmode=disable"; err != nil || got != want {
 		t.Errorf("on = %q, %v; want %q", got, err, want)
 	}
 }

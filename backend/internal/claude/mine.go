@@ -60,7 +60,8 @@ func Mine(ctx context.Context, conn db.DBTX, userID pgtype.UUID, now time.Time) 
 	if len(ids) == 0 {
 		return out, nil
 	}
-	orgs, err := q.OrganisationNamesOfConnections(ctx, ids)
+	orgs, err := q.OrganisationNamesOfConnections(ctx, db.OrganisationNamesOfConnectionsParams{Ids: ids,
+		UserID: userID, Day: pgtype.Date{Time: now.UTC(), Valid: true}})
 	if err != nil {
 		return nil, fmt.Errorf("claude: organisations of my connections: %w", err)
 	}

@@ -105,16 +105,25 @@ WHERE user_id = @user_id AND refresh_hash IS NOT NULL AND revoked_at IS NULL AND
 ORDER BY created_at, id;
 
 -- name: OrganisationNamesOfConnections :many
+-- The organisations each of the user's connections reads: those it names, active, where the user
+-- holds claude on @day. Any other is not there for Claude.
 SELECT co.connection_id, o.id, o.name
 FROM connection_organisations co
 JOIN organisations o ON o.id = co.org_id
-WHERE co.connection_id = ANY(@ids::uuid[])
+WHERE co.connection_id = ANY(@ids::uuid[]) AND o.is_active
+  AND EXISTS (
+      SELECT 1 FROM employees e
+      JOIN employee_roles er ON er.employee_id = e.id
+        AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+      JOIN role_rights rr ON rr.role_id = er.role_id
+      WHERE e.org_id = o.id AND e.user_id = @user_id
+        AND rr."right" IN ('org.claude.view', 'point.claude.view'))
 ORDER BY o.name, o.id;
 
 -- name: LiveConnectionOfUser :one
--- One of the user's connections that has not ended, locked: disconnected once.
+-- One of the user's live connections, as My Claude lists them, locked: disconnected once.
 SELECT id FROM connections
-WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL AND expires_at > @now
+WHERE id = @id AND user_id = @user_id AND refresh_hash IS NOT NULL AND revoked_at IS NULL AND expires_at > @now
 FOR UPDATE;
 
 -- name: EmployeeClaude :one
@@ -124,7 +133,15 @@ SELECT count(*)::int AS connections, min(c.created_at)::timestamptz AS since,
        max(c.last_used_at)::timestamptz AS last_used_at
 FROM connections c
 JOIN connection_organisations co ON co.connection_id = c.id AND co.org_id = @org_id
-WHERE c.user_id = @user_id AND c.refresh_hash IS NOT NULL AND c.revoked_at IS NULL AND c.expires_at > @now;
+JOIN organisations o ON o.id = co.org_id AND o.is_active
+WHERE c.user_id = @user_id AND c.refresh_hash IS NOT NULL AND c.revoked_at IS NULL AND c.expires_at > @now
+  AND EXISTS (
+      SELECT 1 FROM employees e
+      JOIN employee_roles er ON er.employee_id = e.id
+        AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+      JOIN role_rights rr ON rr.role_id = er.role_id
+      WHERE e.org_id = o.id AND e.user_id = @user_id
+        AND rr."right" IN ('org.claude.view', 'point.claude.view'));
 
 -- name: ConnectionsOfUserReadingOrg :many
 -- The user's connections that have not ended and read the organisation, locked.

@@ -303,6 +303,10 @@ func end(ctx context.Context, q *db.Queries, change *audit.Change, id, userID pg
 		audit.Fields{"revoked_at": now.Time}); err != nil {
 		return err
 	}
-	change.Each(in)
+	// A connection every organisation was closed to on employees' cards reads nothing: its end is
+	// still recorded, once, with no organisation.
+	if len(in) > 0 {
+		change.Each(in)
+	}
 	return nil
 }

@@ -274,7 +274,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: Not found — no such employee, no right, no connection reading the organisation, or the feature is not released
+          description: Not found — no such employee, no right, no connection reading the organisation (one whose code is still to be exchanged counts), or the feature is not released
           content:
             application/json:
               schema:

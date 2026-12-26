@@ -42,7 +42,7 @@ func GetEmployeeClaude(ctx context.Context, conn db.DBTX, s *access.Subject, emp
 		return nil, nil
 	}
 	row, err := q.EmployeeClaude(ctx, db.EmployeeClaudeParams{OrgID: s.OrgID, UserID: e.UserID,
-		Now: pgtype.Timestamptz{Time: now, Valid: true}})
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, Day: pgtype.Date{Time: now.UTC(), Valid: true}})
 	if err != nil {
 		return nil, fmt.Errorf("staff: the employee's Claude: %w", err)
 	}

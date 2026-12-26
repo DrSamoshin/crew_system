@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,5 +135,96 @@ func TestTheCardClosesTheOrganisationToTheEmployeesClaude(t *testing.T) {
 	}
 	if err := staff.DisconnectEmployeeClaude(ctx, pool, editor, annInAlpha, at); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("nothing left to disconnect: %v, want %v", err, access.ErrNotFound)
+	}
+}
+
+func TestTwoApplicationsAreOneBlockAndOneDisconnect(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	first := connected(t, pool)
+	later := now.Add(time.Hour)
+	back, err := Allow(ctx, pool, stub{}, uuid(t, ann), request(codeID, "http://localhost:4567/callback"), "", later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := back[strings.Index(back, "code=")+5:]
+	code = code[:strings.Index(code, "&")]
+	if _, err := Exchange(ctx, pool, signer(t), audience, codeID, code, "http://localhost:4567/callback", verifierOK,
+		later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE connections SET last_used_at = $1 WHERE id = $2`, later.Add(time.Minute), first); err != nil {
+		t.Fatal(err)
+	}
+	var annInAlpha pgtype.UUID
+	_ = pool.QueryRow(ctx, `SELECT id FROM employees WHERE org_id = $1 AND user_id = $2`, alpha, ann).Scan(&annInAlpha)
+	viewer, _ := access.Load(ctx, pool, uuid(t, ben), uuid(t, alpha), now)
+	c, err := staff.GetEmployeeClaude(ctx, pool, viewer, annInAlpha, later.Add(time.Hour))
+	if err != nil || c == nil || !c.Since.Equal(now) || c.LastUsedAt == nil || !c.LastUsedAt.Equal(later.Add(time.Minute)) {
+		t.Fatalf("block = %+v %v, want the earliest since and the latest last used", c, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right")
+		SELECT gen_random_uuid(), er.role_id, 'org.staff.edit' FROM employee_roles er JOIN employees e ON e.id = er.employee_id
+		WHERE e.user_id = $1 AND e.org_id = $2`, ben, alpha); err != nil {
+		t.Fatal(err)
+	}
+	editor, _ := access.Load(ctx, pool, uuid(t, ben), uuid(t, alpha), now)
+	if err := staff.DisconnectEmployeeClaude(ctx, pool, editor, annInAlpha, later.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM connection_organisations WHERE org_id = $1`, alpha); n != 0 {
+		t.Errorf("%d connections still read Alpha, want none", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM connection_organisations WHERE org_id = $1`, beta); n != 2 {
+		t.Errorf("%d connections read Beta, want both", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'disconnectEmployeeClaude'`); n != 1 {
+		t.Errorf("records = %d, want one", n)
+	}
+}
+
+func TestARightTakenAwayLeavesTheListAndTheCard(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	connected(t, pool)
+	// Ann loses claude in Alpha; she keeps it in Beta.
+	if _, err := pool.Exec(ctx, `DELETE FROM role_rights WHERE "right" = 'org.claude.view' AND role_id IN (
+		SELECT er.role_id FROM employee_roles er JOIN employees e ON e.id = er.employee_id WHERE e.user_id = $1 AND e.org_id = $2)`,
+		ann, alpha); err != nil {
+		t.Fatal(err)
+	}
+	list, err := Mine(ctx, pool, uuid(t, ann), now)
+	if err != nil || len(list) != 1 || len(list[0].Organisations) != 1 || list[0].Organisations[0].Name != "Beta" {
+		t.Errorf("my claude = %+v %v, want the connection reading Beta alone", list, err)
+	}
+	var annInAlpha pgtype.UUID
+	_ = pool.QueryRow(ctx, `SELECT id FROM employees WHERE org_id = $1 AND user_id = $2`, alpha, ann).Scan(&annInAlpha)
+	viewer, _ := access.Load(ctx, pool, uuid(t, ben), uuid(t, alpha), now)
+	if c, err := staff.GetEmployeeClaude(ctx, pool, viewer, annInAlpha, now); err != nil || c != nil {
+		t.Errorf("Alpha's card = %+v %v, want not connected: her Claude no longer reads Alpha", c, err)
+	}
+}
+
+func TestAConnectionThatReadsNothingIsStillDisconnected(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	id := connected(t, pool)
+	if _, err := pool.Exec(ctx, `DELETE FROM connection_organisations WHERE connection_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := DisconnectMine(ctx, pool, uuid(t, ann), id, "", now); err != nil {
+		t.Fatalf("disconnecting a connection that reads nothing: %v", err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'disconnectMyClaude' AND org_id IS NULL
+		AND target_id = $1`, id); n != 1 {
+		t.Errorf("records = %d, want one with no organisation", n)
+	}
+	// Connecting again replaces an earlier connection that reads nothing too.
+	other := connected(t, pool)
+	if _, err := pool.Exec(ctx, `DELETE FROM connection_organisations WHERE connection_id = $1`, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Allow(ctx, pool, stub{}, uuid(t, ann), request(claudeID, claudeReturn), "", now.Add(time.Second)); err != nil {
+		t.Errorf("connecting again: %v", err)
 	}
 }

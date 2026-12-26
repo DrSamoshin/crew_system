@@ -183,6 +183,13 @@ const CostPointsOffered = true
 // Story #689. Declared false 2026-12-26 (#690); released 2026-12-26 (#703).
 const Claude = true
 
+// PayTaxes is the pay_taxes flag: pay is entered as take-home, and the organisation's own list of
+// average tax rates on pay, in force from a month and kept in Settings, adds the taxes withheld from
+// pay and paid on top to the month's payroll and its CSV, an employee's calculation and My pay, and
+// the month report's labour. A month with no list in force looks as without this feature. Story
+// #737. Declared false 2026-12-26 (#738).
+const PayTaxes = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -217,6 +224,7 @@ type Flags struct {
 	MonthReport             bool
 	CostPointsOffered       bool
 	Claude                  bool
+	PayTaxes                bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -254,5 +262,6 @@ func Production() Flags {
 		MonthReport:             MonthReport,
 		CostPointsOffered:       CostPointsOffered,
 		Claude:                  Claude,
+		PayTaxes:                PayTaxes,
 	}
 }

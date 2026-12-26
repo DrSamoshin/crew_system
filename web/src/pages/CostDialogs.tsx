@@ -54,7 +54,7 @@ type Draft = {
 const AMOUNT = /^[0-9]{1,10}(\.[0-9]{1,2})?$/;
 
 /** An amount as typed, with a comma or a point, with two decimals; undefined when it is not one. */
-function amountOf(typed: string): string | undefined {
+export function amountOf(typed: string): string | undefined {
   const a = typed.trim().replace(",", ".");
   if (!AMOUNT.test(a)) {
     return undefined;
@@ -130,7 +130,7 @@ export function monthly(amount: string, period: number): string {
 }
 
 /** `January 2027`, `январь 2027`. */
-function monthYear(month: string, locale: string): string {
+export function monthYear(month: string, locale: string): string {
   const name = new Intl.DateTimeFormat(locale, {
     month: "long",
     timeZone: "UTC",

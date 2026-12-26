@@ -47,8 +47,11 @@ keep theirs.
   [month close](../economics/month-close.md) exists, a closed month refuses it
 - **A second list for the same month replaces the first**, and a list may be deleted: the one before it
   then goes on
-- **An empty list means no taxes from that month.** An organisation with no list sees pay as if this
-  page did not exist
+- **A list holds at least one tax**; an empty one is refused. Taxes entered by mistake are removed by
+  deleting the list. Stopping taxes from a month while keeping the earlier ones is not offered: nobody
+  needs it yet. Decided 2026-12-26
+- **A month with no list in force** — before the first one, or in an organisation that has none — looks
+  as if this page did not exist
 
 ## The calculation
 
@@ -91,8 +94,12 @@ and a payslip may differ. The screens say "calculated at the organisation's aver
 - **An employee sees the taxes on their own pay**, the organisation's part among them, with no right,
   as they see the pay itself. Decided 2026-12-26
 
-**Seeing the list needs `org.payroll.view`, changing it `org.payroll.edit`**: it moves the cost of every
-employee, which is a decision about pay and not about the organisation's name.
+**The list is a setting, the amounts are pay, and they are different rights.** Seeing the list needs
+`org.settings.view`, changing it `org.settings.edit`, as the vacation norm. The amounts come with the
+right to the pay itself, `payroll.view`: in the payroll, and in the labour line of the month report,
+which needs it beside `costs.view` — see [costs](../economics/costs.md#rights). A payroll reader
+without `settings` does not see the list, and reads the rates in an employee's calculation. Decided
+2026-12-26.
 
 ## Tables
 

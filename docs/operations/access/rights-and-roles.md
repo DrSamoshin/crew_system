@@ -58,7 +58,7 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 | `admins` | platform | The platform's administrators | Appointing and removing one — never oneself, never the last |
 | `audit` | platform | The [audit log](audit.md) of every organisation; the reading is itself recorded | — no `edit` exists |
 | `points` | org | Every point of the organisation: address, hours, timezone | Creating a point, changing it and its hours, closing it |
-| `settings` | org | The organisation's name and settings | Changing them, the vacation norm among them |
+| `settings` | org | The organisation's name and settings | Changing them, the vacation norm and the taxes on pay among them |
 | `roles` | org | Roles, their rights and default pay | Creating and changing roles |
 | `staff` | org, point | Employees and the roles they hold, without amounts | Creating employees, giving roles at default pay, invitations, unlinking a user |
 | `shifts` | point | The point's schedule | Arranging shifts, correcting actual times |
@@ -85,8 +85,9 @@ A `point.*` right in an organisation role reaches every point of the organisatio
   decide what they are paid — see [memberships](memberships.md#writing-an-assignment-checks-the-assigner)
 - **`payroll` at a point** shows the labour of that point and the pay of employees whose roles reach
   it; at the organisation, everything including shared costs — see [pay](../staff/pay.md)
-- **The list of [taxes on pay](../staff/pay-taxes.md)** is seen with `org.payroll.view` and changed with
-  `org.payroll.edit`. Decided 2026-12-26
+- **The list of [taxes on pay](../staff/pay-taxes.md)** is a setting: seen with `org.settings.view`,
+  changed with `org.settings.edit`. The amounts of tax are seen with the payroll and the month report.
+  Decided 2026-12-26
 - **`costs` at a point** shows and changes the costs of that point and the equipment standing there, and
   no shared costs. The labour line of the month report also needs `payroll` — see
   [costs](../economics/costs.md#rights). Decided 2026-12-25

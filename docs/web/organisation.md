@@ -51,11 +51,11 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
 - **Name** changes freely
 - **Vacation norm** — the current one, "change from a date" (today or later) and its history, with a
   note that a new norm counts only from its date
-- **Taxes on pay** — shown with `org.payroll.view`, with or without `settings.view`; changed with
-  `org.payroll.edit`. The list in force: name, rate, who pays, and under it an example, "Take-home
+- **Taxes on pay** — under the same rights as the rest of the page. The list in force: name, rate, who pays, and under it an example, "Take-home
   €1,000.00 costs €1,565.12". **Change from a month** opens the whole list to edit — add, change, remove a
   line — with the month, this one by default; for a past or present month the dialog names the months it
-  recalculates. The history keeps every list, and Delete for one entered by mistake. With no list the
+  recalculates. Save waits for at least one line. The
+  history keeps every list, and Delete for one entered by mistake. With no list the
   section says that pay is counted without taxes and offers to add them — see
   [taxes on pay](../operations/staff/pay-taxes.md).
 

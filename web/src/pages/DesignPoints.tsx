@@ -769,6 +769,7 @@ type Shift = {
 type InTheWay =
   | { kind: "shifts"; shifts: Shift[]; more: number }
   | { kind: "costs"; costs: { id: string; name: string }[] }
+  | { kind: "equipment"; equipment: { id: string; name: string }[] }
   | { kind: "closed" }
   | { kind: "text"; text: string };
 
@@ -782,26 +783,37 @@ class Refused extends Error {
  * Reads a refusal's body: the code's shifts, with costs (the costs feature) the recurring costs that
  * run on, or the text while the server answers with text.
  */
-function inTheWay(error: unknown, costs: boolean): InTheWay {
+function named(list: unknown): { id: string; name: string }[] {
+  return (Array.isArray(list) ? list : []).map((c) => {
+    const one = (typeof c === "object" && c !== null ? c : {}) as {
+      id?: unknown;
+      name?: unknown;
+    };
+    return {
+      id: typeof one.id === "string" ? one.id : "",
+      name: typeof one.name === "string" ? one.name : "",
+    };
+  });
+}
+
+function inTheWay(error: unknown, costs: boolean, equipment = false): InTheWay {
   if (typeof error === "object" && error !== null) {
     if (costs && "code" in error && error.code === "costs_after_closing") {
       const params = (
         "params" in error && error.params ? error.params : {}
       ) as { costs?: unknown };
-      const list = Array.isArray(params.costs) ? params.costs : [];
-      return {
-        kind: "costs",
-        costs: list.map((c) => {
-          const cost = (typeof c === "object" && c !== null ? c : {}) as {
-            id?: unknown;
-            name?: unknown;
-          };
-          return {
-            id: typeof cost.id === "string" ? cost.id : "",
-            name: typeof cost.name === "string" ? cost.name : "",
-          };
-        }),
-      };
+      return { kind: "costs", costs: named(params.costs) };
+    }
+    // The equipment feature: the items that stand at the point, each named.
+    if (
+      equipment &&
+      "code" in error &&
+      error.code === "equipment_after_closing"
+    ) {
+      const params = (
+        "params" in error && error.params ? error.params : {}
+      ) as { equipment?: unknown };
+      return { kind: "equipment", equipment: named(params.equipment) };
     }
     if ("code" in error && error.code === "shifts_after_closing") {
       const params = (
@@ -833,6 +845,7 @@ function ClosePoint({
   namesEmployee,
   costs,
   costsAt,
+  equipment = false,
   onClose,
 }: {
   orgId: string;
@@ -841,6 +854,8 @@ function ClosePoint({
   namesEmployee: boolean;
   // The costs feature: recurring costs that run on are named one by one.
   costs: boolean;
+  // The equipment feature: the items standing there are named one by one, each linking to its card.
+  equipment?: boolean;
   // Where the costs are read, with costs.view at the point: each one links there.
   costsAt: ((month: string) => string) | undefined;
   onClose: () => void;
@@ -868,7 +883,7 @@ function ClosePoint({
         return data;
       }
       if (response.status === 409) {
-        throw new Refused(inTheWay(error, costs));
+        throw new Refused(inTheWay(error, costs, equipment));
       }
       return refused(response, error);
     },
@@ -971,6 +986,25 @@ function ClosePoint({
             <p className="text-caption">{t.points.endCosts}</p>
           </Banner>
         )}
+        {blocked?.kind === "equipment" && (
+          <Banner tone="error" title={t.points.equipmentInTheWay}>
+            {blocked.equipment.length > 0 && (
+              <ul className="list-disc pl-5">
+                {blocked.equipment.map((item, i) => (
+                  <li key={i}>
+                    <Link
+                      to={`/orgs/${orgId}/equipment/${item.id}`}
+                      className="underline"
+                    >
+                      {item.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-caption">{t.points.moveEquipment}</p>
+          </Banner>
+        )}
         {blocked?.kind === "closed" && (
           <Banner tone="error">{t.points.alreadyClosed}</Banner>
         )}
@@ -1002,11 +1036,14 @@ function formatShiftDay(d: string, locale: string): string {
 export function DesignPointCard({
   namesEmployee = false,
   costs = false,
+  equipment = false,
 }: {
   // The point_close_names_employee feature.
   namesEmployee?: boolean;
   // The costs feature: the card links to the point's costs, and a refused closing names them.
   costs?: boolean;
+  // The equipment feature: the card links to the point's equipment, and a refused closing names it.
+  equipment?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -1085,6 +1122,14 @@ export function DesignPointCard({
             {t.points.costsOfThePoint}
           </Link>
         )}
+        {costsView && equipment && (
+          <Link
+            to={`/orgs/${orgId}/equipment?${new URLSearchParams({ point: pointId }).toString()}`}
+            className="self-start text-small text-accent-text"
+          >
+            {t.points.equipmentOfThePoint}
+          </Link>
+        )}
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">
@@ -1121,6 +1166,7 @@ export function DesignPointCard({
           namesEmployee={namesEmployee}
           costs={costs}
           costsAt={costsView ? costsAt : undefined}
+          equipment={equipment}
           onClose={() => setClosing(false)}
         />
       )}

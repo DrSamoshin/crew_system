@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
@@ -467,4 +473,48 @@ test("in Russian the frame and the points follow the glossary; names stay as ent
   expect(screen.getAllByText("Откроется 5 янв. 2099").length).toBeGreaterThan(
     0,
   );
+});
+
+test("with equipment a refused closing names each item that stands there, linked to its card", async () => {
+  stub([...edit, "org.costs.view"]);
+  stubPost(409, {
+    code: "equipment_after_closing",
+    params: {
+      equipment: [
+        { id: "i1", name: "Grinder" },
+        { id: "i2", name: "Oven" },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/points/p1", { costs: true, equipment: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  const dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
+
+  const block = await within(dialog).findByRole("alert");
+  within(block).getByText("Equipment stands at the point past its last day");
+  expect(
+    within(block).getByRole("link", { name: "Grinder" }).getAttribute("href"),
+  ).toBe("/orgs/o1/equipment/i1");
+  expect(
+    within(block).getByRole("link", { name: "Oven" }).getAttribute("href"),
+  ).toBe("/orgs/o1/equipment/i2");
+});
+
+test("with equipment and costs.view the card links to the point's equipment; without the feature it does not", async () => {
+  stub([...view, "org.costs.view"]);
+  renderAt("/orgs/o1/points/p1", { costs: true, equipment: true });
+
+  const link = await screen.findByRole("link", {
+    name: "Equipment of the point",
+  });
+  expect(link.getAttribute("href")).toBe("/orgs/o1/equipment?point=p1");
+  cleanup();
+  stub([...view, "org.costs.view"]);
+  renderAt("/orgs/o1/points/p1", { costs: true });
+  await screen.findByRole("link", { name: "Costs of the point" });
+  expect(
+    screen.queryByRole("link", { name: "Equipment of the point" }),
+  ).toBeNull();
 });

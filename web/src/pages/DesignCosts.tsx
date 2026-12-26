@@ -24,7 +24,7 @@ import { useAccess } from "../lib/queries";
 import { MonthSwitcher } from "./DesignCalendar";
 import { thisMonth } from "./Pay";
 import { CategoriesWindow } from "./CostCategories";
-import { AddCost, CostWindow, type Place } from "./CostDialogs";
+import { AddCost, CostWindow, type Item, type Place } from "./CostDialogs";
 import { refused } from "./Staff";
 
 // The Costs tab of Economics, built from the mock-ups (the costs feature): the costs that reach a
@@ -133,8 +133,11 @@ function shortWhen(m: MonthCost, t: Dictionary, locale: string, money: Money) {
  */
 export function DesignCosts({
   pointsOffered = false,
+  equipment = false,
 }: {
   pointsOffered?: boolean;
+  // The equipment feature: a cost may name an item, and its row names it.
+  equipment?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const { month, point, category, set } = useFilters();
@@ -260,6 +263,26 @@ export function DesignCosts({
   );
   // Add cost offers, with cost_points_offered, every point of the costs read with its closing date.
   const addPlaces = pointsOffered ? toPlaces(costPoints.data ?? []) : places;
+  // The items a cost may name, with where each stands now (the equipment feature).
+  const equipmentList = useQuery({
+    queryKey: ["orgs", orgId, "equipment", false],
+    enabled: equipment && (manages || editsEveryPoint || editedAt.size > 0),
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/equipment",
+        { params: { path: { org_id: orgId }, query: {} } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const items: Item[] = (equipmentList.data ?? []).map((i) => ({
+    id: i.id,
+    name: i.name,
+    ...(i.point_id !== undefined && {
+      pointId: i.point_id,
+      pointName: i.point_name ?? "",
+    }),
+  }));
   const [adding, setAdding] = useState(false);
   const [opened, setOpened] = useState<MonthCost | null>(null);
   // A cost is added while there is a category to give it, where the reader edits costs.
@@ -270,6 +293,11 @@ export function DesignCosts({
     month: monthName(month, locale),
   });
 
+  // A cost's category, with the item it names.
+  const categoryOf = (c: Cost) =>
+    !equipment || c.equipment_name === undefined
+      ? c.category_name
+      : `${c.category_name} · ${c.equipment_name}`;
   const pointOf = (c: Cost) =>
     c.point_id === undefined ? t.costs.shared : (c.point_name ?? "");
 
@@ -387,7 +415,7 @@ export function DesignCosts({
                 <TableCell>
                   <RowTitle
                     title={m.cost.name}
-                    secondary={m.cost.category_name}
+                    secondary={categoryOf(m.cost)}
                   />
                 </TableCell>
                 <TableCell>{pointOf(m.cost)}</TableCell>
@@ -444,8 +472,8 @@ export function DesignCosts({
                   <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
                     <span>
                       {named
-                        ? `${m.cost.category_name} · ${pointOf(m.cost)}`
-                        : m.cost.category_name}
+                        ? `${categoryOf(m.cost)} · ${pointOf(m.cost)}`
+                        : categoryOf(m.cost)}
                     </span>
                     <span>{shortWhen(m, t, locale, money)}</span>
                   </span>
@@ -499,6 +527,7 @@ export function DesignCosts({
           sharedOffered={manages}
           categories={categories.data ?? []}
           filtered={point}
+          items={items}
           onClose={() => setAdding(false)}
         />
       )}
@@ -512,6 +541,7 @@ export function DesignCosts({
           places={places}
           sharedOffered={manages}
           categories={categories.data ?? []}
+          items={items}
           onClose={() => setOpened(null)}
         />
       )}

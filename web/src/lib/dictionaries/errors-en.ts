@@ -125,6 +125,16 @@ const sentences: Sentences = {
   norm_in_past: "A new norm starts today or later.",
   norm_exists: "A norm from today is already in force.",
 
+  pay_tax_list_empty:
+    "A list of taxes holds at least one tax. To remove taxes entered by mistake, delete the list.",
+  pay_tax_name: "A tax needs a name of 1 to 100 characters.",
+  pay_tax_kind: "Choose who pays the tax: withheld from pay or paid on top.",
+  pay_tax_percent: "A rate is above 0% and up to 100%, with up to 2 decimals.",
+  pay_tax_withheld_total:
+    "The rates withheld from pay add up to 100% or more: nothing would be left to take home.",
+  pay_tax_name_twice:
+    "Two taxes withheld from pay, or two paid on top, have the same name.",
+
   already_administrator: "They are already an administrator.",
   remove_self: "You cannot remove yourself.",
   last_administrator: "The last administrator cannot be removed.",

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -10,6 +11,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/paytaxes"
 	"github.com/DrSamoshin/crew_system/backend/internal/settings"
 )
 
@@ -18,6 +20,14 @@ import (
 // which authenticate the request.
 func (s *Server) WithSettings() *Server {
 	s.settings = true
+	return s
+}
+
+// WithPayTaxes turns on the pay_taxes feature in the settings: the lists of taxes on pay, read with
+// the settings, saved and deleted. Without it the settings answer as before and saving or deleting a
+// list answers 404. It needs WithSettings.
+func (s *Server) WithPayTaxes() *Server {
+	s.payTaxes = true
 	return s
 }
 
@@ -54,7 +64,88 @@ func (s *Server) GetOrganisationSettings(w http.ResponseWriter, r *http.Request,
 		current := vacationNorm(*got.Current)
 		out.VacationNorm = &current
 	}
+	if s.payTaxes {
+		lists, err := paytaxes.Get(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+		if err != nil {
+			failed(w, r, err)
+			return
+		}
+		all := make([]api.PayTaxList, 0, len(lists.All))
+		for _, l := range lists.All {
+			all = append(all, payTaxList(l))
+		}
+		out.PayTaxLists = &all
+		if lists.Current != nil {
+			current := payTaxList(*lists.Current)
+			out.PayTaxList = &current
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func payTaxList(l paytaxes.List) api.PayTaxList {
+	rates := make([]api.PayTaxRate, 0, len(l.Rates))
+	for _, r := range l.Rates {
+		rates = append(rates, api.PayTaxRate{Name: r.Name, Kind: api.PayTaxRateKind(r.Kind), Percent: r.Percent})
+	}
+	return api.PayTaxList{Id: l.ID.Bytes, Month: l.Month.Format("2006-01"), Rates: rates}
+}
+
+// payTaxesSubject returns the subject for saving and deleting a list of taxes, with the month: 404
+// while the feature is off.
+func (s *Server) payTaxesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	month api.PayTaxMonth) (*access.Subject, time.Time) {
+	if !s.payTaxes {
+		notFound(w, r)
+		return nil, time.Time{}
+	}
+	subject := s.settingsSubject(w, r, orgID)
+	if subject == nil {
+		return nil, time.Time{}
+	}
+	m, err := paytaxes.ParseMonth(month)
+	if err != nil {
+		failed(w, r, err)
+		return nil, time.Time{}
+	}
+	return subject, m
+}
+
+// SavePayTaxList saves the list of taxes on pay in force from a month, replacing one from that
+// month.
+func (s *Server) SavePayTaxList(w http.ResponseWriter, r *http.Request, orgID api.OrgId, month api.PayTaxMonth) {
+	subject, m := s.payTaxesSubject(w, r, orgID, month)
+	if subject == nil {
+		return
+	}
+	var body api.NewPayTaxList
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	rates := make([]paytaxes.Rate, 0, len(body.Rates))
+	for _, rate := range body.Rates {
+		rates = append(rates, paytaxes.Rate{Name: rate.Name, Kind: string(rate.Kind), Percent: rate.Percent})
+	}
+	l, err := paytaxes.Save(r.Context(), s.orgs.Pool, subject, m, rates, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, payTaxList(l))
+}
+
+// DeletePayTaxList deletes the list of taxes on pay from a month: the list before it then goes on.
+func (s *Server) DeletePayTaxList(w http.ResponseWriter, r *http.Request, orgID api.OrgId, month api.PayTaxMonth) {
+	subject, m := s.payTaxesSubject(w, r, orgID, month)
+	if subject == nil {
+		return
+	}
+	if err := paytaxes.Delete(r.Context(), s.orgs.Pool, subject, m); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // RenameOrganisation changes the organisation's name.

@@ -4,10 +4,10 @@ import { type FormEvent, useId, useState } from "react";
 import type { components } from "../api/schema";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
-import { Modal } from "../components/ui/Dialog";
+import { Drawer } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
-import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
 import { fill, useLocale, useT } from "../lib/language";
 import { amountOf, monthsText, type Place } from "./CostDialogs";
@@ -155,7 +155,7 @@ export function EditItem({
   };
 
   return (
-    <Modal
+    <Drawer
       title={fill(t.equipment.editTitle, { name: item.name })}
       onClose={onClose}
       footer={
@@ -169,7 +169,12 @@ export function EditItem({
             className="md:h-9"
             type="submit"
             form={formId}
-            disabled={save.isPending || body === undefined}
+            disabled={
+              save.isPending ||
+              body === undefined ||
+              save.error !== null ||
+              months.isError
+            }
           >
             {t.equipment.save}
           </Button>
@@ -264,7 +269,7 @@ export function EditItem({
                 <Input
                   label={t.equipment.from}
                   type="date"
-                  disabled
+                  locked
                   value={boughtOn}
                   hint={t.equipment.fromBought}
                   onChange={() => undefined}
@@ -307,13 +312,17 @@ export function EditItem({
         </fieldset>
         {wasOut && (
           <div className="flex flex-col gap-3">
-            <Toggle
-              checked={backInUse}
+            <Segmented
+              label={t.equipment.status}
+              options={[
+                { value: "out", label: t.equipment.outOfUse },
+                { value: "back", label: t.equipment.backInUse },
+              ]}
+              value={backInUse ? "back" : "out"}
               onChange={(v) => {
-                setBackInUse(v);
+                setBackInUse(v === "back");
                 touched();
               }}
-              label={t.equipment.backInUse}
             />
             {!backInUse && (
               <div className="grid grid-cols-2 gap-4">
@@ -361,6 +370,6 @@ export function EditItem({
           <Banner tone="error">{message(save.error)}</Banner>
         )}
       </form>
-    </Modal>
+    </Drawer>
   );
 }

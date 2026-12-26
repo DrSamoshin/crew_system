@@ -302,6 +302,10 @@ test("Edit names the months it recalculates, sends the correction, and shows a d
     },
   });
   await within(dialog).findByText(/This date meets 1 Jun 2026/);
+  expect(
+    (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
 });
 
 test("Edit of an item out of use corrects its date and sale price, or puts it back in use", async () => {
@@ -347,7 +351,7 @@ test("Edit of an item out of use corrects its date and sale price, or puts it ba
     screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement,
   );
   const again = screen.getByRole("dialog", { name: "Edit Grinder" });
-  fireEvent.click(within(again).getByRole("switch", { name: "Back in use" }));
+  fireEvent.click(within(again).getByRole("radio", { name: "Back in use" }));
   expect(within(again).queryByLabelText("Out of use on")).toBeNull();
   fireEvent.click(within(again).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2));

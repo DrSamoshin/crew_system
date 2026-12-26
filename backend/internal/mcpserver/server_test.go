@@ -53,7 +53,7 @@ func fixture(t *testing.T) *pgxpool.Pool {
 	give := func(roleID, user, org, right string) {
 		t.Helper()
 		exec(`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
-			VALUES ($1, 'org', $2, 'R ' || $1::text, now(), now())`, roleID, org)
+			VALUES ($1, 'org', $2, $3, now(), now())`, roleID, org, "R "+roleID)
 		exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`, roleID, right)
 		exec(`INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
 			VALUES (gen_random_uuid(), $1, $2, 'E', now(), now()) ON CONFLICT DO NOTHING`, org, user)

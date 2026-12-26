@@ -3,8 +3,8 @@ title: Authentication
 type: page
 tags: [crew_system, operations, access, authentication, oauth, devices]
 sources: []
-related: [_index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md, audit.md, ../../architecture.md, ../../web/sign-in.md]
-updated: 2026-12-15
+related: [claude.md, _index.md, rights-and-roles.md, sessions.md, users.md, employees.md, ../organisation/tenancy.md, ../customers/identification.md, ../selling/order.md, ../_todo.md, ../staff/timesheet.md, ../../configuration.md, ../customers/cabinet.md, ../customers/_index.md, ../stock/stock-movements.md, audit.md, ../../architecture.md, ../../web/sign-in.md]
+updated: 2026-12-26
 stable: false
 ---
 
@@ -80,6 +80,11 @@ site can send it. The web and the API share one host, so the cookie needs nothin
   the person can try again at once. The callback is a browser navigation, so a JSON answer would
   leave the person on a bare code. Decided 2026-12-19 — see the web's
   [languages](../../web/languages.md#errors-from-the-server)
+- **The pages a sign-in returns to are a fixed list**: `/`, an invitation, a registration and
+  [Claude's consent page](../../web/claude.md#consent) with the query Claude opened it with. Nothing
+  else is accepted, and never an address outside the site. A failed sign-in from the consent page
+  ends on `/sign-in` with its code, and the next attempt still leads back to the consent. Decided
+  2026-12-26
 - **An email counts only when the provider says it is verified.** It is never used to match a user —
   see [users](users.md)
 - **Apple sends the person's name only on the first sign-in.** It is read then and stored as the user's `display_name`;

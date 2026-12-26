@@ -267,33 +267,42 @@ func replace(ctx context.Context, q *db.Queries, change *audit.Change, op audit.
 		return fmt.Errorf("claude: earlier connections: %w", err)
 	}
 	for _, id := range earlier {
-		if err := q.RevokeConnection(ctx, db.RevokeConnectionParams{ID: id, Now: now}); err != nil {
-			return fmt.Errorf("claude: revoke a connection: %w", err)
-		}
-		orgIDs, err := q.OrganisationsOfConnection(ctx, id)
-		if err != nil {
-			return fmt.Errorf("claude: organisations of a connection: %w", err)
-		}
-		in := make([]audit.In, 0, len(orgIDs))
-		for _, orgID := range orgIDs {
-			employee, ok := employees[orgID]
-			if !ok {
-				// The user no longer holds claude there: the employee they were, if any.
-				employee, err = q.EmployeeOfUser(ctx, db.EmployeeOfUserParams{OrgID: orgID, UserID: userID})
-				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-					return fmt.Errorf("claude: the employee: %w", err)
-				}
-			}
-			in = append(in, audit.In{OrgID: orgID, EmployeeID: employee})
-		}
 		ended := change.Then(audit.Operation{Action: ActionDisconnected, UserID: userID, Actor: op.Actor,
 			RequestID: op.RequestID, Request: op.Request})
-		ended.Target("connections", id)
-		if err := ended.Updated("connections", id, audit.Fields{"revoked_at": nil},
-			audit.Fields{"revoked_at": now.Time}); err != nil {
+		if err := end(ctx, q, ended, id, userID, employees, now); err != nil {
 			return err
 		}
-		ended.Each(in)
 	}
+	return nil
+}
+
+// end revokes a connection and describes it in change, recorded once for each organisation it read
+// with the employee the user is there: from employees, else the one they were, if any.
+func end(ctx context.Context, q *db.Queries, change *audit.Change, id, userID pgtype.UUID,
+	employees map[pgtype.UUID]pgtype.UUID, now pgtype.Timestamptz) error {
+	if err := q.RevokeConnection(ctx, db.RevokeConnectionParams{ID: id, Now: now}); err != nil {
+		return fmt.Errorf("claude: revoke a connection: %w", err)
+	}
+	orgIDs, err := q.OrganisationsOfConnection(ctx, id)
+	if err != nil {
+		return fmt.Errorf("claude: organisations of a connection: %w", err)
+	}
+	in := make([]audit.In, 0, len(orgIDs))
+	for _, orgID := range orgIDs {
+		employee, ok := employees[orgID]
+		if !ok {
+			employee, err = q.EmployeeOfUser(ctx, db.EmployeeOfUserParams{OrgID: orgID, UserID: userID})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("claude: the employee: %w", err)
+			}
+		}
+		in = append(in, audit.In{OrgID: orgID, EmployeeID: employee})
+	}
+	change.Target("connections", id)
+	if err := change.Updated("connections", id, audit.Fields{"revoked_at": nil},
+		audit.Fields{"revoked_at": now.Time}); err != nil {
+		return err
+	}
+	change.Each(in)
 	return nil
 }

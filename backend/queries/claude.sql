@@ -38,3 +38,62 @@ VALUES (@connection_id, @org_id, @now);
 -- name: InsertAuthorisationCode :exec
 INSERT INTO authorisation_codes (code_hash, connection_id, redirect_uri, code_challenge, expires_at)
 VALUES (@code_hash, @connection_id, @redirect_uri, @code_challenge, @expires_at);
+
+-- name: CodeForExchange :one
+-- A code with its connection, locked: a code is exchanged once.
+SELECT ac.connection_id, ac.redirect_uri, ac.code_challenge, ac.expires_at, ac.used_at,
+       c.user_id, c.client_id, c.expires_at AS connection_expires_at, c.revoked_at
+FROM authorisation_codes ac
+JOIN connections c ON c.id = ac.connection_id
+WHERE ac.code_hash = @code_hash
+FOR UPDATE OF ac, c;
+
+-- name: UseCode :exec
+UPDATE authorisation_codes SET used_at = @now WHERE code_hash = @code_hash;
+
+-- name: StartConnection :exec
+-- The code exchanged: the connection's first refresh token, and 30 days on.
+UPDATE connections SET refresh_hash = @refresh_hash, expires_at = @expires_at WHERE id = @id;
+
+-- name: ConnectionByRefresh :one
+-- The connection whose current refresh token this is, locked: a token is rotated once.
+SELECT id, user_id, client_id, expires_at, revoked_at FROM connections
+WHERE refresh_hash = @refresh_hash
+FOR UPDATE;
+
+-- name: ConnectionByPreviousRefresh :one
+-- The connection whose previous refresh token this is: presented again, it revokes the connection.
+SELECT id, user_id, revoked_at FROM connections
+WHERE previous_refresh_hash = @refresh_hash
+FOR UPDATE;
+
+-- name: RotateRefresh :exec
+UPDATE connections
+SET previous_refresh_hash = refresh_hash, refresh_hash = @refresh_hash, expires_at = @expires_at
+WHERE id = @id;
+
+-- name: ConnectionRevokedAt :one
+-- Whether the connection is revoked, locked: it is revoked, and recorded, once.
+SELECT revoked_at FROM connections WHERE id = $1 FOR UPDATE;
+
+-- name: ConnectionForRequest :one
+-- What a question to the MCP server checks of its connection.
+SELECT user_id, refresh_hash, expires_at, revoked_at FROM connections WHERE id = $1;
+
+-- name: TouchConnection :exec
+UPDATE connections SET last_used_at = @now WHERE id = @id;
+
+-- name: OpenOrganisationsOfConnection :many
+-- The organisations open to a connection on @day: those it reads where the user holds claude on
+-- @day, in an active organisation, with the employee the user is there.
+-- See docs/operations/access/claude.md#who-may-connect.
+SELECT DISTINCT o.id, o.name, e.id AS employee_id
+FROM connection_organisations co
+JOIN organisations o ON o.id = co.org_id
+JOIN employees e ON e.org_id = o.id AND e.user_id = @user_id
+JOIN employee_roles er ON er.employee_id = e.id
+  AND er.starts_on <= @day AND (er.ends_on IS NULL OR er.ends_on >= @day)
+JOIN role_rights rr ON rr.role_id = er.role_id
+WHERE co.connection_id = @connection_id AND o.is_active
+  AND rr."right" IN ('org.claude.view', 'point.claude.view')
+ORDER BY o.name, o.id;

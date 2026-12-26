@@ -11,6 +11,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/claude"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/mcpserver"
 	"github.com/DrSamoshin/crew_system/backend/internal/oauth"
 )
 
@@ -57,7 +58,10 @@ func (s *Server) claudeRoutes(mux *http.ServeMux) {
 	// Another method is refused here rather than reaching the web.
 	mux.HandleFunc(protectedResourcePath, getOnly)
 	mux.HandleFunc(authorizationServerPath, getOnly)
-	mux.HandleFunc(mcpPath, s.mcp)
+	mux.Handle(mcpPath, mcpserver.Handler(mcpserver.Config{
+		Pool: s.orgs.Pool, Tokens: s.orgs.Tokens, Audience: s.orgs.PublicURL + mcpPath,
+		ResourceMetadata: s.orgs.PublicURL + protectedResourcePath, Now: s.orgs.Now, Version: s.version,
+	}))
 }
 
 // getOnly answers a document asked for with another method than GET.
@@ -91,15 +95,6 @@ func (s *Server) authorizationServer(w http.ResponseWriter, _ *http.Request) {
 		"token_endpoint_auth_methods_supported": []string{"none"},
 		"client_id_metadata_document_supported": true,
 	})
-}
-
-// mcp answers an unauthorised request with 401 and the address of the protected-resource
-// metadata, where Claude finds the authorisation server. Until the MCP server is built every
-// request is unauthorised.
-func (s *Server) mcp(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("WWW-Authenticate",
-		`Bearer resource_metadata="`+s.orgs.PublicURL+protectedResourcePath+`"`)
-	w.WriteHeader(http.StatusUnauthorized)
 }
 
 // claudeSubject returns the signed-in user for the consent endpoints: 404 while the feature is off.

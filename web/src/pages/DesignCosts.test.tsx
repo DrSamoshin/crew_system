@@ -1122,3 +1122,82 @@ test("the server's cost_must_end_by is shown with its day, in English and Russia
     vi.restoreAllMocks();
   }
 });
+
+test("with cost_points_offered Add cost offers every point of the costs read, with its closing date", async () => {
+  // point.costs.edit in an organisation role and no points.view: the list of points shows one point.
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/points": [
+        { id: "pA", name: "Gedimino 12", hours: [] },
+      ],
+      "/v1/orgs/{org_id}/cost-points": [
+        { id: "pA", name: "Gedimino 12" },
+        { id: "pB", name: "Pilies 4", closes_on: "2026-12-01" },
+      ],
+    },
+    ["point.costs.view", "point.costs.edit"],
+  );
+  renderAt("/orgs/o1/costs?month=2026-11", {
+    costs: true,
+    costPointsOffered: true,
+  });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  const options = () =>
+    within(within(dialog).getByLabelText("For"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2026-11-30" },
+  });
+  await waitFor(() => expect(options()).toContain("Pilies 4"));
+  expect(options()).toContain("Gedimino 12");
+  // No Shared without org.costs.edit.
+  expect(options()).not.toContain("Shared");
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2026-12-01" },
+  });
+  expect(options()).not.toContain("Pilies 4");
+  // Dated before, a recurring cost of the closed point ends by its last day, from that read.
+  fireEvent.change(within(dialog).getByLabelText("Starts"), {
+    target: { value: "2026-11-01" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("For"), {
+    target: { value: "pB" },
+  });
+  within(dialog).getByText(
+    "Pilies 4 is closed: the cost ends by its last day, 30 Nov 2026.",
+  );
+  expect((within(dialog).getByLabelText("Ends") as HTMLInputElement).max).toBe(
+    "2026-11-30",
+  );
+});
+
+test("with cost_points_offered off the points come from the list of points", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": november,
+      "/v1/orgs/{org_id}/points": [
+        { id: "pA", name: "Gedimino 12", hours: [] },
+      ],
+      "/v1/orgs/{org_id}/cost-points": [
+        { id: "pA", name: "Gedimino 12" },
+        { id: "pB", name: "Pilies 4" },
+      ],
+    },
+    ["point.costs.view", "point.costs.edit"],
+  );
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  expect(
+    within(within(dialog).getByLabelText("For"))
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Choose a point", "Gedimino 12"]);
+});

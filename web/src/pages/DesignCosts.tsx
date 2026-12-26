@@ -127,10 +127,15 @@ function shortWhen(m: MonthCost, t: Dictionary, locale: string, money: Money) {
 
 /**
  * `/orgs/{org_id}/costs?month=&point=&category=` from the mock-ups. With org.costs.view every cost,
- * shared ones included; with point.costs.view only, the costs of those points. See
- * docs/web/costs.md#costs.
+ * shared ones included; with point.costs.view only, the costs of those points. With pointsOffered
+ * (the cost_points_offered flag) Add cost offers the points of the costs read, with their closing
+ * dates, with or without points.view. See docs/web/costs.md#costs.
  */
-export function DesignCosts() {
+export function DesignCosts({
+  pointsOffered = false,
+}: {
+  pointsOffered?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const { month, point, category, set } = useFilters();
   const t = useT();
@@ -180,9 +185,29 @@ export function DesignCosts() {
     },
   });
 
+  const rights = access.data?.rights.map((r) => r.right) ?? [];
+  // The points the reader may enter costs for, with their closing dates (cost_points_offered); asked
+  // only of whoever edits costs somewhere.
+  const costPoints = useQuery({
+    queryKey: ["orgs", orgId, "cost-points"],
+    enabled:
+      pointsOffered &&
+      (rights.includes("org.costs.edit") ||
+        rights.includes("point.costs.edit") ||
+        (access.data?.points ?? []).some((p) =>
+          p.rights.includes("point.costs.edit"),
+        )),
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/cost-points",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+
   // Where the reader reads costs: org.costs.view everything, shared costs included; point.costs.view
   // in an organisation role every point; at a point that point only.
-  const rights = access.data?.rights.map((r) => r.right) ?? [];
   const everything = rights.includes("org.costs.view");
   // The categories are managed with org.costs.edit (docs/web/costs.md#costs).
   const manages = rights.includes("org.costs.edit");
@@ -218,19 +243,28 @@ export function DesignCosts() {
     c.point_id === undefined
       ? manages
       : editsEveryPoint || editedAt.has(c.point_id);
-  const places: Place[] = (points.data ?? [])
-    .filter((p) => editsEveryPoint || editedAt.has(p.id))
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      ...(p.closes_on !== undefined && { closesOn: p.closes_on }),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name, locale));
+  const toPlaces = (
+    list: { id: string; name: string; closes_on?: string }[],
+  ): Place[] =>
+    list
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        ...(p.closes_on !== undefined && { closesOn: p.closes_on }),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, locale));
+  // The points of a cost's actions: the list of points, which a reader without points.view sees only
+  // in part.
+  const places = toPlaces(
+    (points.data ?? []).filter((p) => editsEveryPoint || editedAt.has(p.id)),
+  );
+  // Add cost offers, with cost_points_offered, every point of the costs read with its closing date.
+  const addPlaces = pointsOffered ? toPlaces(costPoints.data ?? []) : places;
   const [adding, setAdding] = useState(false);
   const [opened, setOpened] = useState<MonthCost | null>(null);
   // A cost is added while there is a category to give it, where the reader edits costs.
   const canAdd =
-    (places.length > 0 || manages) &&
+    (addPlaces.length > 0 || manages) &&
     (categories.data ?? []).some((c) => !c.hidden);
   const inMonthLabel = fill(t.costs.inMonth, {
     month: monthName(month, locale),
@@ -461,7 +495,7 @@ export function DesignCosts() {
       {adding && (
         <AddCost
           orgId={orgId}
-          places={places}
+          places={addPlaces}
           sharedOffered={manages}
           categories={categories.data ?? []}
           filtered={point}

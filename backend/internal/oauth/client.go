@@ -131,7 +131,7 @@ func (c *Clients) Fetch(ctx context.Context, clientID string) (Client, error) {
 	req.Header.Set("Accept", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return Client{}, fmt.Errorf("%w: %v", ErrUnknownClient, err)
+		return Client{}, fmt.Errorf("%w: %w", ErrUnknownClient, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -139,7 +139,7 @@ func (c *Clients) Fetch(ctx context.Context, clientID string) (Client, error) {
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDocument+1))
 	if err != nil {
-		return Client{}, fmt.Errorf("%w: %v", ErrUnknownClient, err)
+		return Client{}, fmt.Errorf("%w: %w", ErrUnknownClient, err)
 	}
 	if len(body) > maxDocument {
 		return Client{}, fmt.Errorf("%w: document over %d bytes", ErrUnknownClient, maxDocument)
@@ -159,7 +159,7 @@ type document struct {
 func parse(clientID string, body []byte) (Client, error) {
 	var d document
 	if err := json.Unmarshal(body, &d); err != nil {
-		return Client{}, fmt.Errorf("%w: malformed document: %v", ErrUnknownClient, err)
+		return Client{}, fmt.Errorf("%w: malformed document: %w", ErrUnknownClient, err)
 	}
 	if d.ClientID != clientID {
 		return Client{}, fmt.Errorf("%w: the document names another client_id", ErrUnknownClient)

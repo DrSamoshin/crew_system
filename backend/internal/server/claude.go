@@ -21,7 +21,7 @@ const (
 	protectedResourcePath     = "/.well-known/oauth-protected-resource"
 	authorizationServerPath   = "/.well-known/oauth-authorization-server"
 	authorizationEndpointPath = "/oauth/authorize"
-	tokenEndpointPath         = "/oauth/token"
+	tokenEndpointPath         = "/oauth/token" //nolint:gosec // G101: a path, not a credential
 )
 
 // claudeRoutes adds the authorisation server's documents and /mcp to mux. With the claude flag off

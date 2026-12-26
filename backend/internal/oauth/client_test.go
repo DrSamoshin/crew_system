@@ -12,44 +12,47 @@ import (
 
 const claudeID = "https://claude.ai/oauth/claude-code-client-metadata"
 
+// answer is a canned response.
+type answer struct {
+	status int
+	body   string
+	header http.Header
+}
+
 // recorder answers requests from canned responses by URL and records every request that reaches
 // it: a request it records is one that left the server.
 type recorder struct {
 	mu        sync.Mutex
 	requested []string
-	answers   map[string]func() *http.Response
+	answers   map[string]answer
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	r.mu.Lock()
 	r.requested = append(r.requested, req.URL.String())
 	r.mu.Unlock()
-	answer, ok := r.answers[req.URL.String()]
+	a, ok := r.answers[req.URL.String()]
 	if !ok {
-		return respond(http.StatusNotFound, "", nil), nil
+		a = answer{status: http.StatusNotFound}
 	}
-	resp := answer()
-	resp.Request = req
-	return resp, nil
-}
-
-func respond(status int, body string, header http.Header) *http.Response {
+	header := a.header
 	if header == nil {
 		header = http.Header{}
 	}
-	return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}
+	return &http.Response{StatusCode: a.status, Header: header, Body: io.NopCloser(strings.NewReader(a.body)),
+		Request: req}, nil
 }
 
-func document200(body string) func() *http.Response {
-	return func() *http.Response {
-		return respond(http.StatusOK, body, http.Header{"Content-Type": {"application/json"}})
-	}
+func respond(status int, body string) answer {
+	return answer{status: status, body: body}
 }
 
-func redirectTo(location string) func() *http.Response {
-	return func() *http.Response {
-		return respond(http.StatusFound, "", http.Header{"Location": {location}})
-	}
+func document200(body string) answer {
+	return answer{status: http.StatusOK, body: body, header: http.Header{"Content-Type": {"application/json"}}}
+}
+
+func redirectTo(location string) answer {
+	return answer{status: http.StatusFound, header: http.Header{"Location": {location}}}
 }
 
 const claudeDoc = `{"client_id":"` + claudeID + `","client_name":"Claude Code",
@@ -57,7 +60,7 @@ const claudeDoc = `{"client_id":"` + claudeID + `","client_name":"Claude Code",
 	"token_endpoint_auth_method":"none"}`
 
 func TestAClaudeDocumentIsAccepted(t *testing.T) {
-	rec := &recorder{answers: map[string]func() *http.Response{claudeID: document200(claudeDoc)}}
+	rec := &recorder{answers: map[string]answer{claudeID: document200(claudeDoc)}}
 	c, err := (&Clients{Transport: rec}).Fetch(context.Background(), claudeID)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +114,7 @@ func TestARedirectToAnotherHostIsNotFollowed(t *testing.T) {
 		"https://169.254.169.254/latest/meta-data/",
 		"https://claude.ai.evil.com/doc.json",
 	} {
-		rec := &recorder{answers: map[string]func() *http.Response{
+		rec := &recorder{answers: map[string]answer{
 			claudeID: redirectTo(location),
 			location: document200(claudeDoc),
 		}}
@@ -124,7 +127,7 @@ func TestARedirectToAnotherHostIsNotFollowed(t *testing.T) {
 	}
 	// A redirect within the accepted hosts is followed.
 	moved := "https://claude.com/moved.json"
-	rec := &recorder{answers: map[string]func() *http.Response{claudeID: redirectTo(moved), moved: document200(claudeDoc)}}
+	rec := &recorder{answers: map[string]answer{claudeID: redirectTo(moved), moved: document200(claudeDoc)}}
 	if _, err := (&Clients{Transport: rec}).Fetch(context.Background(), claudeID); err != nil {
 		t.Errorf("redirect to claude.com: %v", err)
 	}
@@ -133,7 +136,11 @@ func TestARedirectToAnotherHostIsNotFollowed(t *testing.T) {
 func TestTheGuardRefusesAnyOtherAddress(t *testing.T) {
 	rec := &recorder{}
 	req, _ := http.NewRequest(http.MethodGet, "https://evil.com/", nil)
-	if _, err := (guard{rec}).RoundTrip(req); !errors.Is(err, ErrUnknownClient) {
+	resp, err := (guard{rec}).RoundTrip(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if !errors.Is(err, ErrUnknownClient) {
 		t.Errorf("error %v, want %v", err, ErrUnknownClient)
 	}
 	if len(rec.requested) != 0 {
@@ -144,9 +151,9 @@ func TestTheGuardRefusesAnyOtherAddress(t *testing.T) {
 func TestABadDocumentIsRefused(t *testing.T) {
 	big := `{"client_id":"` + claudeID + `","client_name":"Claude","redirect_uris":["https://claude.ai/cb"],"x":"` +
 		strings.Repeat("a", maxDocument) + `"}`
-	for name, answer := range map[string]func() *http.Response{
-		"missing":              func() *http.Response { return respond(http.StatusNotFound, "", nil) },
-		"server error":         func() *http.Response { return respond(http.StatusInternalServerError, claudeDoc, nil) },
+	for name, a := range map[string]answer{
+		"missing":              respond(http.StatusNotFound, ""),
+		"server error":         respond(http.StatusInternalServerError, claudeDoc),
 		"malformed":            document200(`{"client_id":`),
 		"not an object":        document200(`["` + claudeID + `"]`),
 		"too large":            document200(big),
@@ -161,7 +168,7 @@ func TestABadDocumentIsRefused(t *testing.T) {
 		"redirects in a loop":  redirectTo(claudeID),
 		"addresses not a list": document200(`{"client_id":"` + claudeID + `","client_name":"Claude","redirect_uris":"https://claude.ai/cb"}`),
 	} {
-		rec := &recorder{answers: map[string]func() *http.Response{claudeID: answer}}
+		rec := &recorder{answers: map[string]answer{claudeID: a}}
 		if _, err := (&Clients{Transport: rec}).Fetch(context.Background(), claudeID); !errors.Is(err, ErrUnknownClient) {
 			t.Errorf("%s: error %v, want %v", name, err, ErrUnknownClient)
 		}
@@ -220,7 +227,7 @@ func TestTheReturnAddressMustBeTheDocuments(t *testing.T) {
 }
 
 func TestCheckRefusesBeforeAnyRedirect(t *testing.T) {
-	rec := &recorder{answers: map[string]func() *http.Response{claudeID: document200(claudeDoc)}}
+	rec := &recorder{answers: map[string]answer{claudeID: document200(claudeDoc)}}
 	clients := &Clients{Transport: rec}
 	ctx := context.Background()
 	c, err := clients.Check(ctx, claudeID, "http://localhost:4000/callback")

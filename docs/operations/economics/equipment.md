@@ -37,6 +37,9 @@ name the item. Past months stay with the point they were charged to. A month div
 divided by calendar days; a cent left by the division goes as in
 [rounding](../staff/pay.md#rounding), and a tie between a point and the shared place to the point.
 
+An item is not added or moved to a point that has a closing date — see
+[closing a point](costs.md#closing-a-point).
+
 ## Out of use
 
 An item that breaks, is sold or is thrown away is taken out of use on a date.

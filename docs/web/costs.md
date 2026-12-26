@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
 related: [_index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -73,7 +73,9 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 - **Edit** corrects a mistake: name, date bought, price, useful life, where it stood and since when,
   and for an item out of use its date and sale price, or puts it back in use. The dialog names the
   months it recalculates
-- **Move** to another point or to Shared from a date — needs `costs.edit` at both
+- **Move** to another point or to Shared from a date — needs `costs.edit` at both. A point with a
+  closing date is not offered here nor in Add equipment — see
+  [closing a point](../operations/economics/costs.md#closing-a-point). Decided 2026-12-26
 - **Take out of use** on a date, with the price when it is sold. The dialog says what will be written
   off in that month and offers to end the item's recurring costs
 - **Delete** while no cost names the item

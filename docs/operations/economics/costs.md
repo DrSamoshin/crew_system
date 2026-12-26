@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
 related: [_index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md]
-updated: 2026-12-25
+updated: 2026-12-26
 stable: false
 ---
 
@@ -56,7 +56,13 @@ equipment that stands there. The costs are ended first; the equipment is moved t
 to the organisation, or taken out of use. Nothing is ended or moved by itself: a lease may have to be
 paid for months after, and what is still owed is then entered as a shared cost. Decided 2026-12-25.
 
-A closed point is not offered for a cost, an item or a move dated on or after its closing date.
+A closed point is not offered for a cost dated on or after its closing date.
+
+**Equipment is not added or moved to a point that has a closing date**, whatever the date of the
+addition or the move and whether the closing is past or still ahead: the item would be left standing
+at a closed point. It is refused with the closing date named, and such a point is not offered. The
+item goes to another point or is shared. Nor does a correction leave an item standing there after the
+point's last day; a stay that ended by then may be corrected. Decided 2026-12-26.
 
 **A cost forgotten before the closing can still be entered**, and a recurring one must then end by the
 point's last day. Without an end, or with a later one, it is refused with that day named, whether it

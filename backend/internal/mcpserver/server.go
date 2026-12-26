@@ -71,7 +71,10 @@ func Handler(cfg Config) http.Handler {
 		id, sentence, err := authenticate(r, cfg)
 		if err != nil {
 			slog.ErrorContext(r.Context(), "mcp: authenticate", "error", err)
-			http.Error(w, "something went wrong", http.StatusInternalServerError)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "server_error",
+				"error_description": "Something went wrong in Crew System. Try again."})
 			return
 		}
 		if sentence != "" {
@@ -201,7 +204,8 @@ func newServer(cfg Config, id Identity) *mcp.Server {
 		}
 		if len(orgs) == 0 {
 			return Refuse("No organisation is open to Claude: you do not hold the Claude right in any organisation " +
-				"this connection reads. Ask the owner for the right, then connect Claude again."), Organisations{}, nil
+				"this connection reads. Ask the owner for the right; for an organisation this connection does not " +
+				"read yet, connect Claude again once you hold it."), Organisations{}, nil
 		}
 		return nil, Organisations{Organisations: orgs}, nil
 	})

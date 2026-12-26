@@ -334,8 +334,7 @@ func (s *Server) GetEmployee(w http.ResponseWriter, r *http.Request, orgID api.O
 	writeJSON(w, http.StatusOK, out)
 }
 
-// readEmployeeCard is what getEmployee answers; Claude's get_employee answers the same, less the
-// invitation's link.
+// readEmployeeCard is what getEmployee answers; Claude's get_employee answers the same.
 func (s *Server) readEmployeeCard(ctx context.Context, subject *access.Subject,
 	employeeID pgtype.UUID) (api.EmployeeCard, error) {
 	card, err := staff.GetCard(ctx, s.orgs.Pool, subject, employeeID, s.orgs.Now())

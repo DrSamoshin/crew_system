@@ -153,7 +153,7 @@ func TestALongListComesInPages(t *testing.T) {
 		}
 	}
 	if res, _, text := call(t, cs, "list_points", map[string]any{"organisation": "Alpha", "page": 4}); !res.IsError ||
-		!strings.Contains(text, "no page 4") {
+		!strings.Contains(text, "no page 4: pages run from 1 to 3") {
 		t.Errorf("page 4: %q", text)
 	}
 }

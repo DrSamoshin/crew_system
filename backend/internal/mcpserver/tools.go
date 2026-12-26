@@ -119,10 +119,14 @@ func subjectOf(ctx context.Context, cfg Config, id Identity, asked string) (*acc
 			". Say which one.")
 	default:
 		for i, o := range open {
-			if o.ID == asked || strings.EqualFold(o.Name, asked) {
-				chosen = &open[i]
-				break
+			if o.ID != asked && !strings.EqualFold(o.Name, asked) {
+				continue
 			}
+			if chosen != nil {
+				return nil, "", Invalid("Several open organisations are called " + o.Name + ". Name one by its id, " +
+					"from list_organisations.")
+			}
+			chosen = &open[i]
 		}
 	}
 	if chosen == nil {
@@ -164,7 +168,7 @@ func paged(ctx context.Context, org string, list []any, page int, err error) (*m
 		page = 1
 	}
 	if page < 1 || page > pages {
-		return Refuse(fmt.Sprintf("There is no page %d: the list has %d.", page, pages)), Answer{}, nil
+		return Refuse(fmt.Sprintf("There is no page %d: pages run from 1 to %d.", page, pages)), Answer{}, nil
 	}
 	from := (page - 1) * pageSize
 	to := min(from+pageSize, len(list))

@@ -38,6 +38,11 @@ const connections = [
   },
 ];
 
+/** The API paths a stubbed GET was called with. */
+function paths(get: ReturnType<typeof stubGet>): string[] {
+  return get.mock.calls.map((call) => String(call[0]));
+}
+
 function stub(mine: unknown = connections) {
   // null: /v1/me/claude answers 404, claude held in no organisation.
   vi.mocked(token).mockResolvedValue("t1");
@@ -70,7 +75,9 @@ test("My Claude says how to connect: three steps and the address with Copy", asy
     configurable: true,
   });
   fireEvent.click(
-    screen.getAllByRole("button", { name: "Copy the address" })[0]!,
+    screen.getAllByRole("button", {
+      name: "Copy the address",
+    })[0] as HTMLElement,
   );
   await waitFor(() =>
     expect(write).toHaveBeenCalledWith(`${window.location.origin}/mcp`),
@@ -105,7 +112,7 @@ test("Disconnect is confirmed, then the connection is revoked and the list read 
   const dialog = await screen.findByRole("dialog");
   within(dialog).getByText("Disconnect Claude Code?");
   expect(remove).not.toHaveBeenCalled();
-  const reads = get.mock.calls.filter(([p]) => p === "/v1/me/claude").length;
+  const reads = paths(get).filter((p) => p === "/v1/me/claude").length;
   fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
   await waitFor(() =>
     expect(remove).toHaveBeenCalledWith("/v1/me/claude/{connection_id}", {
@@ -114,7 +121,7 @@ test("Disconnect is confirmed, then the connection is revoked and the list read 
   );
   await waitFor(() =>
     expect(
-      get.mock.calls.filter(([p]) => p === "/v1/me/claude").length,
+      paths(get).filter((p) => p === "/v1/me/claude").length,
     ).toBeGreaterThan(reads),
   );
 });
@@ -149,7 +156,7 @@ test("/me/claude opened directly is drawn in the frame of the user's organisatio
   await screen.findByText("How to connect");
   screen.getAllByText("Northside Coffee");
   expect(
-    get.mock.calls.some(
+    (get.mock.calls as unknown as [string, unknown][]).some(
       ([p, init]) =>
         p === "/v1/orgs/{org_id}/me/access" &&
         (init as { params: { path: { org_id: string } } }).params.path
@@ -174,5 +181,5 @@ test("while the claude flag is off there is no My Claude and no Claude in the me
   fireEvent.click(await screen.findByRole("button", { name: "Your menu" }));
   await screen.findByText("Sign out");
   expect(screen.queryByRole("link", { name: "Claude" })).toBeNull();
-  expect(get.mock.calls.some(([p]) => p === "/v1/me/claude")).toBe(false);
+  expect(paths(get)).not.toContain("/v1/me/claude");
 });

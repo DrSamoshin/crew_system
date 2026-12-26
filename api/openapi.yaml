@@ -1235,6 +1235,43 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/cost-points:
+    get:
+      operationId: listCostPoints
+      summary: Lists the points the reader may enter costs for
+      description: >-
+        Needs costs.edit anywhere in the organisation. With org.costs.edit, or
+        point.costs.edit in an organisation role, every point of the
+        organisation; with point.costs.edit in point roles, the points of
+        those roles. Closed points are included, each with its closing date,
+        so a cost dated on or after it is not offered there. Each point
+        carries only its id, name and closing date, whatever the reader's
+        right to points. By name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CostPoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no costs.edit anywhere in it, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-categories:
     get:
       operationId: listCostCategories
@@ -5739,6 +5776,19 @@ components:
         hidden:
           type: boolean
           description: A hidden category is not offered for a cost and stays on its costs
+    CostPoint:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        closes_on:
+          type: string
+          format: date
+          description: The point's closing date; absent while it is not closed
     CostCategory:
       type: object
       required: [id, name, hidden, costs]

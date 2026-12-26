@@ -269,3 +269,41 @@ func TestACostNamingAnItemWhileEquipmentIsOff(t *testing.T) {
 		t.Errorf("a shared cost: %d, want 201", code)
 	}
 }
+
+func TestCostPointsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO points (id, org_id, name, timezone, opens_on, closes_on,
+		created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000a1', $1, 'Old town', 'Europe/Vilnius',
+		'2026-01-01', '2026-12-01', now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	get := func(h http.Handler) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/cost-points", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts(), web)
+	if rec := get(off); rec.Code != http.StatusNotFound {
+		t.Errorf("while cost_points_offered is off: %d, want 404", rec.Code)
+	}
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithCostPointsOffered(), web)
+	rec := get(on)
+	var points []map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&points); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("on: %d %v", rec.Code, err)
+	}
+	var found bool
+	for _, p := range points {
+		if p["name"] == "Old town" {
+			found = true
+			if p["closes_on"] != "2026-12-01" || len(p) != 3 {
+				t.Errorf("a closed point carries its id, name and closing date only: %v", p)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("the closed point is missing: %v", points)
+	}
+}

@@ -8,6 +8,7 @@ import {
   ABSENCE_CLEARS_SHIFTS,
   ABSENCES,
   CALENDAR,
+  CLAUDE,
   COSTS,
   COST_POINTS_OFFERED,
   CURRENCY,
@@ -78,6 +79,7 @@ const router = createBrowserRouter(
     equipment: EQUIPMENT,
     monthReport: MONTH_REPORT,
     costPointsOffered: COST_POINTS_OFFERED,
+    claude: CLAUDE,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

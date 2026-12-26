@@ -108,3 +108,58 @@ func TestAnExpiredStateKeepsItsPage(t *testing.T) {
 		t.Errorf("a forged state gave the page %q", page)
 	}
 }
+
+// consent is the consent page as Claude opens it.
+const consent = "/oauth/authorize?client_id=https%3A%2F%2Fclaude.ai%2Foauth%2Fclaude-client-metadata" +
+	"&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&response_type=code" +
+	"&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=st-1"
+
+func TestTheConsentPageIsReturnedToOnlyWithClaude(t *testing.T) {
+	s := states(t)
+	if _, ok := s.ReturnTo(consent); ok {
+		t.Error("the consent page was accepted with the claude feature off")
+	}
+	if got, ok := s.ReturnTo("/invite/K7Q2M9"); !ok || got != "/invite/K7Q2M9" {
+		t.Errorf("an invitation = %q, %v; want it as before", got, ok)
+	}
+	s.claude = true
+	if got, ok := s.ReturnTo(consent); !ok || got != consent {
+		t.Errorf("ReturnTo(consent) = %q, %v; want the page with its query", got, ok)
+	}
+	for _, page := range []string{
+		"/oauth/authorize",                                // no query: nothing to ask again
+		"/oauth/authorize?",                               // the same
+		"/oauth/authorizex?a=1",                           // another path
+		"/oauth/authorize/../../evil?a=1",                 // another path
+		"//evil.example/oauth/authorize?a=1",              // another site
+		"https://evil.example/oauth/authorize?a",          // another site
+		"/oauth/authorize?a=1#frag",                       // a fragment
+		"/oauth/authorize?a=1 b",                          // a space
+		"/oauth/authorize?a=1\r\nLocation:x",              // a header
+		"/oauth/authorize?a=\\evil",                       // a backslash
+		"/oauth/authorize?a=%zz",                          // not a query
+		"/oauth/authorize?a=" + strings.Repeat("x", 2048), // too long
+	} {
+		if _, ok := s.ReturnTo(page); ok {
+			t.Errorf("ReturnTo(%q) accepted", page)
+		}
+	}
+}
+
+func TestAStateComesBackToTheConsentPage(t *testing.T) {
+	s := states(t)
+	s.claude = true
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	state, err := s.New("google", consent, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page, err := s.Verify(state, "google", now.Add(time.Minute)); err != nil || page != consent {
+		t.Errorf("Verify = %q, %v; want the consent page", page, err)
+	}
+	// Expired, it keeps its page so that the failure goes back to it.
+	if page, err := s.Verify(state, "google", now.Add(StateTTL+time.Minute)); !errors.Is(err, ErrState) ||
+		page != consent {
+		t.Errorf("Verify expired = %q, %v; want the consent page and %v", page, err, ErrState)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ var ErrState = errors.New("signin: invalid state")
 // over the provider, the page to return to, a random value and the time.
 type States struct {
 	key []byte
+	// claude lets a sign-in come back to the consent page Claude opens (the claude feature).
+	claude bool
 }
 
 // NewStates returns the state signer. The key is required configuration with no default.
@@ -83,7 +86,7 @@ func (s *States) Verify(state, provider string, now time.Time) (string, error) {
 	}
 	age := now.Sub(time.Unix(issued, 0))
 	if age < 0 || age > StateTTL {
-		page, ok := ReturnTo(string(returnTo))
+		page, ok := s.ReturnTo(string(returnTo))
 		if !ok {
 			page = ""
 		}
@@ -115,6 +118,35 @@ func ReturnTo(page string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ConsentPage is the consent page Claude opens; a sign-in comes back to it with its query.
+// See docs/web/claude.md#consent.
+const ConsentPage = "/oauth/authorize"
+
+// consentPageMax bounds the consent page with its query that a sign-in comes back to.
+const consentPageMax = 2048
+
+// ReturnTo checks the page a sign-in comes back to: the pages of the package's ReturnTo and, with
+// the claude feature, the consent page with its query. The page stays on this site: its path is
+// fixed and its query holds no space, control character, backslash or fragment.
+func (s *States) ReturnTo(page string) (string, bool) {
+	if p, ok := ReturnTo(page); ok {
+		return p, true
+	}
+	query, ok := strings.CutPrefix(page, ConsentPage+"?")
+	if !s.claude || !ok || query == "" || len(page) > consentPageMax {
+		return "", false
+	}
+	for _, r := range query {
+		if r <= ' ' || r >= 0x7f || r == '#' || r == '\\' {
+			return "", false
+		}
+	}
+	if _, err := url.ParseQuery(query); err != nil {
+		return "", false
+	}
+	return page, true
 }
 
 // isCode allows the characters of an invitation code: letters and digits.

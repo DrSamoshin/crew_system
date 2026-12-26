@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
@@ -39,6 +40,13 @@ func NewHandler(conn audit.Beginner, states *States, tokens *token.Signer,
 		refreshTTL: refreshTTL, now: time.Now}
 }
 
+// WithClaude lets a sign-in come back to the consent page Claude opens. It is given only while the
+// claude flag is on. See docs/web/claude.md#consent.
+func (h *Handler) WithClaude() *Handler {
+	h.states.claude = true
+	return h
+}
+
 // Providers returns the providers that are on, Google first.
 func (h *Handler) Providers() []string {
 	var on []string
@@ -56,7 +64,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request, provider, return
 	if !ok {
 		return false
 	}
-	page, ok := ReturnTo(returnTo)
+	page, ok := h.states.ReturnTo(returnTo)
 	if !ok {
 		apierror.Refuse(w, http.StatusBadRequest, api.ErrorCodeReturnToNotAllowed, nil)
 		return true
@@ -118,13 +126,18 @@ func (h *Handler) Callback(w http.ResponseWriter, r *http.Request, action, provi
 
 // failed answers a callback that did not sign the person in. The callback is a browser navigation,
 // so it redirects with the code to the page the sign-in started from — an invitation or
-// registration page — or to /sign-in, where the page writes the sentence. See
+// registration page, or the consent page Claude opens, whose query the code joins — or to
+// /sign-in, where the page writes the sentence. See
 // docs/operations/access/authentication.md#the-sign-in-flow.
 func failed(w http.ResponseWriter, r *http.Request, page string, code api.ErrorCode) {
 	if page == "" || page == "/" {
 		page = "/sign-in"
 	}
-	http.Redirect(w, r, page+"?error="+url.QueryEscape(string(code)), http.StatusFound)
+	sep := "?"
+	if strings.Contains(page, "?") {
+		sep = "&" // the consent page comes back with its query
+	}
+	http.Redirect(w, r, page+sep+"error="+url.QueryEscape(string(code)), http.StatusFound)
 }
 
 // Refresh issues an access token from the refresh cookie and rotates the cookie: the only place

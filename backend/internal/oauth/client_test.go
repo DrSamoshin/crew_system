@@ -205,7 +205,7 @@ func TestTheReturnAddressMustBeTheDocuments(t *testing.T) {
 		"http://127.0.0.2:8080/callback",               // another address
 		"http://[::1]:8080/callback",                   // another loopback, not documented
 		"http://user@localhost:8080/callback",          // a user
-		"http://localhost:8080@evil.com/callback",      // a user that looks like the host
+		"http://localhost:8080" + "@evil.com/callback", // a user that looks like the host
 		"http://localhost:/callback?",                  // a query, even empty
 		"http://evil.com/callback",                     // another host on the loopback's path
 		"/callback",                                    // relative

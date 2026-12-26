@@ -227,10 +227,13 @@ const th =
 function PointsTable({
   data,
   org,
+  taxed,
   money,
 }: {
   data: OrgPayroll;
   org: boolean;
+  // With taxes: Taxes stand between Absences and Labour of the point, which includes them.
+  taxed: boolean;
   money: Money;
 }) {
   const t = useT();
@@ -238,6 +241,7 @@ function PointsTable({
     shifts: string;
     salaries: string;
     absences: string;
+    taxes?: string | undefined;
     labour: string;
     working_days?: number | undefined;
     share?: string | undefined;
@@ -246,6 +250,7 @@ function PointsTable({
     money(p.shifts),
     money(p.salaries),
     money(p.absences),
+    ...(taxed ? [money(p.taxes ?? "0.00")] : []),
     money(p.labour),
     ...(org
       ? [
@@ -259,6 +264,7 @@ function PointsTable({
     t.payroll.shifts,
     t.payroll.salaries,
     t.payroll.absences,
+    ...(taxed ? [t.taxes.taxes] : []),
     t.payroll.labourOfThePoint,
     ...(org
       ? [
@@ -274,6 +280,7 @@ function PointsTable({
           shifts: sum(data.points.map((p) => p.shifts)),
           salaries: sum(data.points.map((p) => p.salaries)),
           absences: sum(data.points.map((p) => p.absences)),
+          taxes: sum(data.points.map((p) => p.taxes)),
           labour: data.totals.labour,
           working_days: data.points.reduce(
             (n, p) => n + (p.working_days ?? 0),
@@ -340,10 +347,12 @@ function PointsTable({
 function PointCards({
   points,
   org,
+  taxed,
   money,
 }: {
   points: PayrollPoint[];
   org: boolean;
+  taxed: boolean;
   money: Money;
 }) {
   const t = useT();
@@ -393,6 +402,8 @@ function PointCards({
               salaries: money(p.salaries),
               absences: money(p.absences),
             })}
+            {taxed &&
+              ` · ${fill(t.taxes.pointTaxes, { amount: money(p.taxes ?? "0.00") })}`}
           </span>
         </li>
       ))}
@@ -407,9 +418,17 @@ function PointCards({
  * the labour of those points and the parts of employees' pay charged to them. The server decides
  * which view comes. A phone shows the main total and either the points or the employees. With
  * parts (the payroll_parts feature) shared costs kept on the organisation show as their own line.
- * See docs/web/payroll.md#the-months-payroll.
+ * With taxes (the pay_taxes feature), while the month has a list, the With taxes layout: take-home,
+ * taxes and the total with taxes, a point's taxes, each employee's taxes by name.
+ * See docs/web/payroll.md#the-months-payroll and #with-taxes.
  */
-export function DesignPayroll({ parts }: { parts: boolean }) {
+export function DesignPayroll({
+  parts,
+  taxes = false,
+}: {
+  parts: boolean;
+  taxes?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const navigate = useNavigate();
   const [month, setMonth] = useMonth();
@@ -447,6 +466,17 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
   const org = totals !== undefined;
   const undistributed = totals?.undistributed;
   const kept = parts && undistributed !== undefined && undistributed !== "0.00";
+  // The With taxes layout, while the month has a list: the server then answers the taxes.
+  const taxed =
+    taxes &&
+    data !== undefined &&
+    (totals?.taxes !== undefined ||
+      data.points.some((p) => p.taxes !== undefined) ||
+      data.employees.some((e) => e.taxes !== undefined));
+  const taxNames =
+    data?.employees
+      .find((e) => e.taxes !== undefined)
+      ?.taxes?.map((x) => x.name) ?? [];
   const flags = new Map<string, PayrollWarning["kind"][]>();
   for (const w of data?.warnings ?? []) {
     flags.set(w.employee_id, [...(flags.get(w.employee_id) ?? []), w.kind]);
@@ -498,7 +528,19 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
                 { label: t.payroll.salaries, align: "right" },
                 { label: t.payroll.shifts, align: "right" },
                 { label: t.payroll.absences, align: "right" },
-                { label: t.payroll.total, align: "right" },
+                ...(taxed
+                  ? [
+                      { label: t.taxes.takeHome, align: "right" as const },
+                      ...taxNames.map((n) => ({
+                        label: n,
+                        align: "right" as const,
+                      })),
+                      {
+                        label: t.taxes.totalWithTaxes,
+                        align: "right" as const,
+                      },
+                    ]
+                  : [{ label: t.payroll.total, align: "right" as const }]),
               ]}
               opensRows
             >
@@ -518,9 +560,30 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
                   <TableCell align="right">{money(e.salaries)}</TableCell>
                   <TableCell align="right">{money(e.shifts)}</TableCell>
                   <TableCell align="right">{money(e.absences)}</TableCell>
-                  <TableCell align="right">
-                    <span className="font-semibold">{money(e.total)}</span>
-                  </TableCell>
+                  {taxed ? (
+                    <>
+                      <TableCell align="right">
+                        <span className="font-semibold">{money(e.total)}</span>
+                      </TableCell>
+                      {taxNames.map((n) => (
+                        <TableCell key={n} align="right">
+                          {money(
+                            e.taxes?.find((x) => x.name === n)?.amount ??
+                              "0.00",
+                          )}
+                        </TableCell>
+                      ))}
+                      <TableCell align="right">
+                        <span className="font-semibold">
+                          {money(e.total_with_taxes ?? e.total)}
+                        </span>
+                      </TableCell>
+                    </>
+                  ) : (
+                    <TableCell align="right">
+                      <span className="font-semibold">{money(e.total)}</span>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </Table>
@@ -557,11 +620,23 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
+                    {taxed && (
+                      <span className="text-caption text-text-muted">
+                        {fill(t.taxes.takeHomeAndTaxes, {
+                          takeHome: money(e.total),
+                          taxes: money(
+                            sum((e.taxes ?? []).map((x) => x.amount)),
+                          ),
+                        })}
+                      </span>
+                    )}
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="flex flex-col items-end gap-1">
                       <span className="text-body-strong text-text-primary tabular-nums">
-                        {money(e.total)}
+                        {money(
+                          taxed ? (e.total_with_taxes ?? e.total) : e.total,
+                        )}
                       </span>
                       <EmployeeBadges kinds={flags.get(e.employee_id)} />
                     </span>
@@ -581,7 +656,49 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
         <p className="text-small text-text-secondary max-md:hidden">
           {t.payroll.recalculated}
         </p>
-        {totals !== undefined ? (
+        {totals !== undefined && taxed ? (
+          <>
+            <div className="grid gap-4 max-md:hidden md:grid-cols-3">
+              <Figure
+                display
+                label={t.taxes.takeHome}
+                amount={money(totals.payroll)}
+                note={t.taxes.takeHomeNote}
+              />
+              <Figure
+                display
+                label={t.taxes.taxes}
+                amount={money(totals.taxes)}
+                note={taxNames.join(", ")}
+              />
+              <Figure
+                display
+                label={t.taxes.totalWithTaxes}
+                amount={money(totals.total_with_taxes)}
+                note={fill(t.taxes.totalWithTaxesNote, {
+                  points: money(totals.labour),
+                  shared: money(totals.shared),
+                })}
+              />
+            </div>
+            <div className="flex flex-col gap-1 rounded-card border border-accent-border bg-accent-subtle px-4 py-3 md:hidden">
+              <span className="text-small text-accent-text">
+                {t.taxes.totalWithTaxes}
+              </span>
+              <span className="text-display text-text-primary tabular-nums">
+                {money(totals.total_with_taxes)}
+              </span>
+              <span className="flex justify-between text-small text-text-secondary">
+                {t.taxes.takeHome}
+                <span className="tabular-nums">{money(totals.payroll)}</span>
+              </span>
+              <span className="flex justify-between text-small text-text-secondary">
+                {t.taxes.taxes}
+                <span className="tabular-nums">{money(totals.taxes)}</span>
+              </span>
+            </div>
+          </>
+        ) : totals !== undefined ? (
           <>
             <div className="grid gap-4 max-md:hidden md:grid-cols-3">
               <Figure
@@ -657,10 +774,15 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
             {t.payroll.byPoint}
           </h2>
           <div className="max-md:hidden">
-            <PointsTable data={data} org={org} money={money} />
+            <PointsTable data={data} org={org} taxed={taxed} money={money} />
           </div>
           <div className="md:hidden">
-            <PointCards points={data.points} org={org} money={money} />
+            <PointCards
+              points={data.points}
+              org={org}
+              taxed={taxed}
+              money={money}
+            />
           </div>
           <p className="text-caption text-text-muted">{rule}</p>
         </section>
@@ -680,6 +802,12 @@ export function DesignPayroll({ parts }: { parts: boolean }) {
           )}
           {employees}
         </section>
+        {taxed && (
+          <p className="text-caption text-text-muted">
+            <span className="max-md:hidden">{t.taxes.averageRates}</span>
+            <span className="md:hidden">{t.taxes.averageRatesShort}</span>
+          </p>
+        )}
         {exported.isError && (
           <Banner tone="error">{message(exported.error)}</Banner>
         )}

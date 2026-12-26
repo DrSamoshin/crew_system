@@ -84,6 +84,7 @@ function stub(rights: string[]) {
       "/v1/orgs/{org_id}/cost-points": [
         { id: "pA", name: "Gedimino 12" },
         { id: "pB", name: "Pilies 4", closes_on: "2026-12-01" },
+        { id: "pC", name: "Užupio 3", closes_on: "2027-02-01" },
       ],
     };
     if (path in answers) {
@@ -150,7 +151,7 @@ test("Show out of use adds the rest, and the filter keeps to a point or Shared",
   expect(within(shared).queryByText("Grinder")).toBeNull();
 });
 
-test("Add equipment says what a month will cost and sends the item; a closed point not on or after it closes", async () => {
+test("Add equipment says what a month will cost and sends the item; no point with a closing date is offered", async () => {
   stub(["org.costs.view", "org.costs.edit"]);
   const post = vi.spyOn(client, "POST").mockImplementation((async () => ({
     data: items[0],
@@ -167,17 +168,15 @@ test("Add equipment says what a month will cost and sends the item; a closed poi
       .getAllByRole("option")
       .map((o) => o.textContent);
   await waitFor(() =>
-    expect(options()).toEqual([
-      "Choose a point",
-      "Gedimino 12",
-      "Pilies 4",
-      "Shared",
-    ]),
+    expect(options()).toEqual(["Choose a point", "Gedimino 12", "Shared"]),
   );
-  fireEvent.change(within(dialog).getByLabelText("Date bought"), {
-    target: { value: "2026-12-01" },
-  });
-  expect(options()).not.toContain("Pilies 4");
+  // Closing in the past or still ahead, whatever the date bought.
+  for (const day of ["2026-11-01", "2026-12-01", "2027-03-01"]) {
+    fireEvent.change(within(dialog).getByLabelText("Date bought"), {
+      target: { value: day },
+    });
+    expect(options()).toEqual(["Choose a point", "Gedimino 12", "Shared"]);
+  }
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Grinder" },
   });
@@ -236,7 +235,50 @@ test("a point editor adds equipment at the points of the costs read, without Sha
       within(within(dialog).getByLabelText("Where"))
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Choose a point", "Gedimino 12", "Pilies 4"]),
+    ).toEqual(["Choose a point", "Gedimino 12"]),
+  );
+});
+
+test("Add equipment names the closing date when the server refuses a point with one", async () => {
+  stub(["org.costs.view", "org.costs.edit"]);
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: undefined,
+    error: {
+      code: "equipment_point_closing",
+      params: { closes_on: "2027-02-01" },
+    },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/equipment", { costs: true, equipment: true });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add equipment" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = await screen.findByRole("dialog", { name: "Add equipment" });
+  await waitFor(() =>
+    expect(
+      within(within(dialog).getByLabelText("Where")).getAllByRole("option"),
+    ).toHaveLength(3),
+  );
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Grinder" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Where"), {
+    target: { value: "pA" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Date bought"), {
+    target: { value: "2026-12-10" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Price"), {
+    target: { value: "2400" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Useful life, months"), {
+    target: { value: "24" },
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Add equipment" }),
+  );
+  await within(dialog).findByText(
+    "The point's closing date is 1 Feb 2027: equipment is not left standing there after its last day. Choose another point or shared.",
   );
 });
 

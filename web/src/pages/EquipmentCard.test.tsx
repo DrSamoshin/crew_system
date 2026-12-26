@@ -171,6 +171,75 @@ test("Move sends the new place from a date", async () => {
   });
 });
 
+test("Move offers no point with a closing date and names the date when the server refuses one", async () => {
+  stub({
+    "/v1/orgs/{org_id}/cost-points": [
+      { id: "pA", name: "Gedimino 12" },
+      { id: "pB", name: "Pilies 4" },
+      { id: "pC", name: "Užupio 3", closes_on: "2026-12-01" },
+      { id: "pD", name: "Vokiečių 7", closes_on: "2027-02-01" },
+    ],
+  });
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: undefined,
+    error: {
+      code: "equipment_point_closing",
+      params: { closes_on: "2026-12-01" },
+    },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/equipment/i1", { costs: true, equipment: true });
+
+  const [move] = await screen.findAllByRole("button", { name: "Move" });
+  fireEvent.click(move as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Move Grinder" });
+  const options = () =>
+    within(within(dialog).getByLabelText("To"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+  // Closing in the past or still ahead, whatever the date of the move.
+  expect(options()).toEqual(["Choose a point", "Pilies 4", "Shared"]);
+  for (const day of ["2026-11-01", "2026-12-01", "2027-03-01"]) {
+    fireEvent.change(within(dialog).getByLabelText("From"), {
+      target: { value: day },
+    });
+    expect(options()).toEqual(["Choose a point", "Pilies 4", "Shared"]);
+  }
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move" }));
+  await within(dialog).findByText(
+    "The point's closing date is 1 Dec 2026: equipment is not left standing there after its last day. Choose another point or shared.",
+  );
+});
+
+test("Edit names the closing date when the server refuses a stay at a point with one", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: { months: [] },
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: undefined,
+    error: {
+      code: "equipment_point_closing",
+      params: { closes_on: "2027-02-01" },
+    },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/equipment/i1", { costs: true, equipment: true });
+
+  const [edit] = await screen.findAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Edit Grinder" });
+  fireEvent.change(within(dialog).getByLabelText("Price"), {
+    target: { value: "2500" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await within(dialog).findByText(
+    "The point's closing date is 1 Feb 2027: equipment is not left standing there after its last day. Choose another point or shared.",
+  );
+});
+
 test("Take out of use says what that month writes off and ends the recurring costs ticked", async () => {
   stub();
   const post = vi.spyOn(client, "POST").mockImplementation((async (

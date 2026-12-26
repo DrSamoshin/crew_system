@@ -54,6 +54,8 @@ type Server struct {
 	// costPointsOffered turns on the cost_points_offered feature: the points the reader may enter
 	// costs for.
 	costPointsOffered bool
+	// monthReport turns on the month_report feature: the month report.
+	monthReport bool
 	// landing turns on the landing feature in the user's access: whether they are an owner.
 	landing bool
 	// myVacationBalance turns on the user's own vacation balance (the my_vacation_balance feature).

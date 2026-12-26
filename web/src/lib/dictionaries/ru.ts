@@ -145,6 +145,8 @@ export const ru: Dictionary = {
     roles: "Роли",
     payroll: "Зарплата",
     costs: "Расходы",
+    "month report": "Итоги месяца",
+    equipment: "Оборудование",
   },
   frame: {
     menu: "Меню",

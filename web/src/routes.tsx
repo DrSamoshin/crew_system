@@ -126,11 +126,24 @@ export function routes(flags: Flags): RouteObject[] {
       },
       {
         path: "/orgs/:orgId",
-        element: <DesignOrgFrame me={flags.me} costs={flags.costs} />,
+        element: (
+          <DesignOrgFrame
+            me={flags.me}
+            costs={flags.costs}
+            report={flags.monthReport}
+            equipment={flags.equipment}
+          />
+        ),
         children: [
           {
             index: true,
-            element: <OrgLanding landing={flags.landing} costs={flags.costs} />,
+            element: (
+              <OrgLanding
+                landing={flags.landing}
+                costs={flags.costs}
+                report={flags.monthReport}
+              />
+            ),
           },
           ...(flags.points
             ? [

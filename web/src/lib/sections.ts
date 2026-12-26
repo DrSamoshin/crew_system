@@ -85,6 +85,8 @@ export function landing(list: Section[]): Section | undefined {
 export interface Tab {
   label: string;
   to: string;
+  // Active on its own address only, not on the addresses under it.
+  end?: boolean;
 }
 
 /** A section of the menu built from the mock-ups (the design flag). */
@@ -110,14 +112,17 @@ export interface MenuSection {
  * Mine, Schedule, Employees, Economics, Points, then Settings and Platform apart at the bottom, each
  * only with its right. There is no Organisation section. A section only groups pages: their
  * addresses stay as the API's. With costs (the costs feature) Economics shows with payroll or
- * costs, each tab with its own right, and opens on Payroll, or on Costs without payroll, until the
- * month report exists (docs/web/costs.md).
+ * costs, each tab with its own right: Month report (the month_report feature), Payroll, Costs and
+ * Equipment (the equipment feature). It opens on Month report for whoever holds costs, and on Payroll
+ * otherwise — on Costs without payroll while there is no month report (docs/web/costs.md).
  */
 export function menu(
   orgId: string,
   access: MyAccess,
   platform: boolean,
   costs = false,
+  report = false,
+  equipment = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -149,11 +154,23 @@ export function menu(
     });
   }
   const economics: Tab[] = [];
+  const costsHeld = costs && held.has("costs");
+  if (costsHeld && report) {
+    economics.push({ label: "Month report", to: `${org}/costs/report` });
+  }
   if (held.has("payroll")) {
     economics.push({ label: "Payroll", to: `${org}/payroll` });
   }
-  if (costs && held.has("costs")) {
-    economics.push({ label: "Costs", to: `${org}/costs` });
+  if (costsHeld) {
+    // Not active on the month report, whose address is under it.
+    economics.push({
+      label: "Costs",
+      to: `${org}/costs`,
+      ...(report && { end: true }),
+    });
+    if (equipment) {
+      economics.push({ label: "Equipment", to: `${org}/equipment` });
+    }
   }
   const firstEconomics = economics[0];
   if (firstEconomics !== undefined) {
@@ -207,6 +224,7 @@ export function sectionOf(
       return "employees";
     case "payroll":
     case "costs":
+    case "equipment":
       return "economics";
     case "points":
       return path[2] === "schedule" ? "schedule" : "points";
@@ -227,12 +245,13 @@ export function landingIn(
   access: MyAccess,
   platform: boolean,
   costs = false,
+  report = false,
 ): string | undefined {
   if (access.owner === true) {
     return `/orgs/${orgId}/points`;
   }
   // Platform administration is not a section of the organisation.
-  const list = menu(orgId, access, platform, costs).filter(
+  const list = menu(orgId, access, platform, costs, report).filter(
     (s) => s.key !== "platform",
   );
   return (list.find((s) => s.key !== "mine") ?? list[0])?.to;

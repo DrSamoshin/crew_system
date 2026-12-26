@@ -154,6 +154,8 @@ export const en = {
     roles: "Roles",
     payroll: "Payroll",
     costs: "Costs",
+    "month report": "Month report",
+    equipment: "Equipment",
   },
   frame: {
     menu: "Menu",

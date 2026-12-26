@@ -107,7 +107,7 @@ test("Disconnect is confirmed, then the connection is revoked and the list read 
   fireEvent.click(
     (
       await screen.findAllByRole("button", { name: "Disconnect Claude Code" })
-    )[0]!,
+    )[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog");
   within(dialog).getByText("Disconnect Claude Code?");

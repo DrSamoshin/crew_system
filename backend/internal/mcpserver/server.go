@@ -50,8 +50,8 @@ type Identity struct {
 
 // Refusals of a request, as sentences Claude can explain to the user.
 const (
-	sentenceNoToken = "Crew System is not connected. Connect Claude to Crew System to ask about your organisation."
-	sentenceEnded   = "This connection to Crew System has ended. Connect Claude to Crew System again."
+	sentenceNotConnected = "Crew System is not connected. Connect Claude to Crew System to ask about your organisation."
+	sentenceEnded        = "This connection to Crew System has ended. Connect Claude to Crew System again."
 )
 
 // Handler is /mcp: it authenticates every request, then serves the MCP protocol, stateless, one
@@ -114,7 +114,7 @@ func parseUUID(s string) (pgtype.UUID, bool) {
 func authenticate(r *http.Request, cfg Config) (Identity, string, error) {
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || raw == "" {
-		return Identity{}, sentenceNoToken, nil
+		return Identity{}, sentenceNotConnected, nil
 	}
 	now := cfg.Now()
 	user, conn, err := cfg.Tokens.Connection(raw, cfg.Audience, now)

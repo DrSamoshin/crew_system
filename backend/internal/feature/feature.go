@@ -172,8 +172,8 @@ const MonthReport = false
 
 // CostPointsOffered is the cost_points_offered flag: whoever enters costs is offered every point
 // they may enter them for, with its closing date, with or without points.view. Story #656.
-// Declared false 2026-12-25 (#657).
-const CostPointsOffered = false
+// Declared false 2026-12-25 (#657); released 2026-12-26 (#660).
+const CostPointsOffered = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

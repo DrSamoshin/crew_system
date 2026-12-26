@@ -60,6 +60,13 @@ the start.
 and one process serves `/` and `/v1` — one image, one version, one rollback, one host and no CORS —
 see [deployment](deployment.md#one-image).
 
+**No page of the site is shown inside another site.** Every answer carries
+`Content-Security-Policy: frame-ancestors 'none'` and, for older browsers, `X-Frame-Options: DENY`:
+otherwise a stranger's page could lay ours under its own buttons and take a press on Allow of
+[Claude's consent](web/claude.md#consent). The refresh cookie, `SameSite=Strict`, already leaves a
+person signed out inside another site; this closes the way whatever happens to the cookie. Nothing
+of ours is embedded anywhere, so there are no exceptions. Decided 2026-12-26.
+
 ## API
 
 - **REST with JSON**, versioned under `/v1`

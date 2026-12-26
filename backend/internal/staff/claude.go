@@ -17,6 +17,11 @@ import (
 // Claude.
 const ActionDisconnectEmployeeClaude = "disconnectEmployeeClaude"
 
+// ActionClaudeDisconnected is claude.ActionDisconnected: a connection that ends without anyone
+// disconnecting it, here one left with no organisation. staff does not import claude, whose tests
+// import staff.
+const ActionClaudeDisconnected = "claudeDisconnected"
+
 // EmployeeClaude is the block on an employee's card while their Claude reads this organisation:
 // one block however many applications, the earliest since and the latest last used.
 type EmployeeClaude struct {
@@ -59,8 +64,9 @@ func GetEmployeeClaude(ctx context.Context, conn db.DBTX, s *access.Subject, emp
 
 // DisconnectEmployeeClaude closes this organisation to every connection of the employee, the Claude
 // application and Claude Code alike, with staff.edit in a scope of the employee; the connections
-// stay for their other organisations. One record, this organisation's. With no connection reading
-// it, it is access.ErrNotFound. See docs/operations/access/claude.md#disconnecting.
+// stay for their other organisations. One record, this organisation's. A connection left with no
+// organisation is revoked, recorded as claudeDisconnected in this organisation, the last it read.
+// With no connection reading it, it is access.ErrNotFound. See docs/operations/access/claude.md#disconnecting.
 func DisconnectEmployeeClaude(ctx context.Context, conn audit.Beginner, s *access.Subject, employeeID pgtype.UUID,
 	now time.Time) error {
 	sc, grant, err := scopeOf(s, access.OrgStaffEdit, access.PointStaffEdit)
@@ -106,7 +112,28 @@ func DisconnectEmployeeClaude(ctx context.Context, conn audit.Beginner, s *acces
 				audit.Fields{"organisations": after}); err != nil {
 				return err
 			}
+			if len(after) == 0 {
+				if err := endEmpty(ctx, q, change, op, id, now); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
+}
+
+// endEmpty revokes a connection that reads no organisation any more, recorded as disconnected in the
+// organisation it was closed in. The record carries whoever closed it, as the others carry the user
+// whose act ended the connection (connecting again, a token used twice).
+// See docs/operations/access/claude.md#disconnecting.
+func endEmpty(ctx context.Context, q *db.Queries, change *audit.Change, op audit.Operation, id pgtype.UUID,
+	now time.Time) error {
+	at := pgtype.Timestamptz{Time: now, Valid: true}
+	if err := q.RevokeConnection(ctx, db.RevokeConnectionParams{ID: id, Now: at}); err != nil {
+		return fmt.Errorf("staff: revoke a connection that reads nothing: %w", err)
+	}
+	ended := change.Then(audit.Operation{Action: ActionClaudeDisconnected, OrgID: op.OrgID, UserID: op.UserID,
+		Actor: op.Actor, RequestID: op.RequestID, Request: op.Request})
+	ended.Target("connections", id)
+	return ended.Updated("connections", id, audit.Fields{"revoked_at": nil}, audit.Fields{"revoked_at": now})
 }

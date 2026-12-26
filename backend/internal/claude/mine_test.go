@@ -228,3 +228,48 @@ func TestAConnectionThatReadsNothingIsStillDisconnected(t *testing.T) {
 		t.Errorf("connecting again: %v", err)
 	}
 }
+
+func TestAConnectionLeftWithNoOrganisationIsRevoked(t *testing.T) {
+	if staff.ActionClaudeDisconnected != ActionDisconnected {
+		t.Fatalf("staff records %q, claude %q: one action", staff.ActionClaudeDisconnected, ActionDisconnected)
+	}
+	pool := fixture(t)
+	ctx := context.Background()
+	id := connected(t, pool)
+	// The connection reads Alpha alone.
+	if _, err := pool.Exec(ctx, `DELETE FROM connection_organisations WHERE connection_id = $1 AND org_id = $2`, id,
+		beta); err != nil {
+		t.Fatal(err)
+	}
+	var annInAlpha pgtype.UUID
+	if err := pool.QueryRow(ctx, `SELECT id FROM employees WHERE org_id = $1 AND user_id = $2`, alpha, ann).Scan(&annInAlpha); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right")
+		SELECT gen_random_uuid(), er.role_id, 'org.staff.edit' FROM employee_roles er JOIN employees e ON e.id = er.employee_id
+		WHERE e.user_id = $1 AND e.org_id = $2`, ben, alpha); err != nil {
+		t.Fatal(err)
+	}
+	editor, err := access.Load(ctx, pool, uuid(t, ben), uuid(t, alpha), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := now.Add(time.Hour)
+	if err := staff.DisconnectEmployeeClaude(ctx, pool, editor, annInAlpha, at); err != nil {
+		t.Fatal(err)
+	}
+	if got := revokedAt(t, pool, id); !got.Valid || !got.Time.Equal(at) {
+		t.Errorf("revoked_at = %v, want %v: it reads nothing", got, at)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'claudeDisconnected'
+		AND org_id = $1 AND user_id = $2 AND target_id = $3`, alpha, ben, id); n != 1 {
+		t.Errorf("claudeDisconnected records = %d, want one, Alpha's, by who closed it", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'disconnectEmployeeClaude'
+		AND org_id = $1 AND target_id = $2`, alpha, annInAlpha); n != 1 {
+		t.Errorf("disconnectEmployeeClaude records = %d, want one", n)
+	}
+	if list, _ := Mine(ctx, pool, uuid(t, ann), at); len(list) != 0 {
+		t.Errorf("a revoked connection is shown in My Claude: %+v", list)
+	}
+}

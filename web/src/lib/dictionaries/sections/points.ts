@@ -83,6 +83,10 @@ export const pointsEn = {
   costsInTheWay: "Recurring costs of the point run past its last day",
   endCosts: "End them by the point's last day first",
   costsOfThePoint: "Costs of the point",
+  equipmentOfThePoint: "Equipment of the point",
+  equipmentInTheWay: "Equipment stands at the point past its last day",
+  moveEquipment:
+    "Move it to another point or to Shared, or take it out of use, first.",
   alreadyClosed:
     "This point is already closed. A closed point does not reopen.",
   cardLoadFailed: "The point could not be loaded",
@@ -178,6 +182,10 @@ export const pointsRu: typeof pointsEn = {
     "Постоянные расходы точки продолжаются после её последнего дня",
   endCosts: "Сначала завершите их не позже последнего дня точки",
   costsOfThePoint: "Расходы точки",
+  equipmentOfThePoint: "Оборудование точки",
+  equipmentInTheWay: "На точке стоит оборудование после её последнего дня",
+  moveEquipment:
+    "Сначала переместите его на другую точку или в общее, или выведите из использования.",
   alreadyClosed: "Эта точка уже закрыта. Закрытая точка не открывается снова.",
   cardLoadFailed: "Не удалось загрузить точку",
   noSuchPoint: "Такой точки нет",

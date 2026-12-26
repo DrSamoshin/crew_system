@@ -158,6 +158,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignPointCard
                       namesEmployee={flags.pointCloseNamesEmployee}
                       costs={flags.costs}
+                      equipment={flags.costs && flags.equipment}
                     />
                   ),
                 },
@@ -238,7 +239,10 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "costs",
                   element: (
-                    <DesignCosts pointsOffered={flags.costPointsOffered} />
+                    <DesignCosts
+                      pointsOffered={flags.costPointsOffered}
+                      equipment={flags.equipment}
+                    />
                   ),
                 },
                 ...(flags.monthReport

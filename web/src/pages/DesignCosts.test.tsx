@@ -1201,3 +1201,82 @@ test("with cost_points_offered off the points come from the list of points", asy
       .map((o) => o.textContent),
   ).toEqual(["Choose a point", "Gedimino 12"]);
 });
+
+test("with equipment a row names its item, and choosing an item in Add cost sets the point and locks it", async () => {
+  const withItem = {
+    ...november,
+    costs: [
+      ...november.costs,
+      {
+        cost: {
+          id: "c5",
+          name: "Service contract",
+          category_id: "k2",
+          category_name: "Repairs",
+          point_id: "pA",
+          point_name: "Gedimino 12",
+          equipment_id: "i1",
+          equipment_name: "Grinder",
+          kind: "one_off",
+          amount: "40.00",
+          starts_on: "2026-11-20",
+        },
+        in_month: "40.00",
+      },
+    ],
+  };
+  stub(
+    {
+      "/v1/orgs/{org_id}/costs": withItem,
+      "/v1/orgs/{org_id}/equipment": [
+        {
+          id: "i1",
+          name: "Grinder",
+          point_id: "pB",
+          point_name: "Pilies 4",
+          bought_on: "2026-02-01",
+          price: "2400.00",
+          useful_life_months: 24,
+          month_write_off: "100.00",
+          left: "1400.00",
+        },
+      ],
+    },
+    editor,
+  );
+  const post = answer("POST", {
+    "/v1/orgs/{org_id}/costs": { status: 201, body: withItem.costs[4]?.cost },
+  });
+  renderAt("/orgs/o1/costs?month=2026-11", { costs: true, equipment: true });
+
+  const table = await screen.findByRole("table");
+  within(table).getByText("Repairs · Grinder");
+
+  const [add] = await screen.findAllByRole("button", { name: "Add cost" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Add a cost" });
+  const item = await within(dialog).findByLabelText("Equipment");
+  fireEvent.change(item, { target: { value: "i1" } });
+  const place = within(dialog).getByLabelText("For") as HTMLSelectElement;
+  expect(place.disabled).toBe(true);
+  expect(place.value).toBe("pB");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "One-off" }));
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Descaling" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Category"), {
+    target: { value: "k2" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Amount"), {
+    target: { value: "40" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Date"), {
+    target: { value: "2026-11-20" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add cost" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const body = (post.mock.calls[0]?.[1] as { body: Record<string, unknown> })
+    .body;
+  expect(body.equipment_id).toBe("i1");
+  expect(body.point_id).toBeUndefined();
+});

@@ -35,6 +35,17 @@ const SHARED = "shared";
 /** A place a cost may be entered for: a point, with the day it closes, if it does. */
 export type Place = { id: string; name: string; closesOn?: string };
 
+/**
+ * An item a cost may name (the equipment feature), with where it stands now: a point, or shared when
+ * pointId is absent. A cost that names it is charged where it stands.
+ */
+export type Item = {
+  id: string;
+  name: string;
+  pointId?: string;
+  pointName?: string;
+};
+
 type Period = "1" | "3" | "6" | "12";
 const PERIODS: readonly Period[] = ["1", "3", "6", "12"];
 
@@ -45,6 +56,8 @@ type Draft = {
   categoryId: string;
   // A point's id, SHARED, or empty while nothing can be chosen.
   place: string;
+  // The item the cost names, or empty for none (the equipment feature).
+  item: string;
   period: Period;
   amount: string;
   startsOn: string;
@@ -171,7 +184,10 @@ function bodyOf(d: Draft): NewCost | undefined {
   return {
     name: d.name.trim(),
     category_id: d.categoryId,
-    ...(d.place !== SHARED && { point_id: d.place }),
+    // A cost that names an item has no point of its own: it is charged where the item stands.
+    ...(d.item !== ""
+      ? { equipment_id: d.item }
+      : d.place !== SHARED && { point_id: d.place }),
     kind: d.kind,
     amount,
     starts_on: d.startsOn,
@@ -189,6 +205,7 @@ function draftOf(c: Cost): Draft {
     name: c.name,
     categoryId: c.category_id,
     place: c.point_id ?? SHARED,
+    item: c.equipment_id ?? "",
     period: (PERIODS as readonly string[]).includes(period)
       ? (period as Period)
       : "1",
@@ -255,6 +272,8 @@ function CostForm({
   error,
   note,
   keep,
+  items = [],
+  itemName,
   onSubmit,
   onClose,
 }: {
@@ -272,6 +291,10 @@ function CostForm({
   note?: ReactNode;
   // A correction keeps the cost's own point offered, whatever its date.
   keep?: string;
+  // The items a cost may name (the equipment feature); choosing one sets the point and locks it.
+  items?: readonly Item[];
+  // The name of a correction's own item, shown when it is not among those offered.
+  itemName?: string;
   onSubmit: (body: NewCost) => void;
   onClose: () => void;
 }) {
@@ -287,15 +310,39 @@ function CostForm({
       typed.startsOn < p.closesOn ||
       p.id === keep,
   );
+  const keepName = (place: string) =>
+    place === SHARED
+      ? t.costs.shared
+      : (places.find((p) => p.id === place)?.name ?? "");
+  // The items offered stand where the reader may enter costs, a closed point's only for a date
+  // before it closes; an item sets the point where it stands, and a correction's own item stays.
+  const offeredItems = items.filter((i) =>
+    i.pointId === undefined
+      ? sharedOffered
+      : open.some((p) => p.id === i.pointId),
+  );
+  const item = offeredItems.find((i) => i.id === typed.item);
+  const itemPlace =
+    typed.item === ""
+      ? undefined
+      : item !== undefined
+        ? {
+            value: item.pointId ?? SHARED,
+            name: item.pointName ?? t.costs.shared,
+          }
+        : { value: typed.place, name: keepName(typed.place) };
   // A point no longer offered is not left chosen.
   const draft: Draft =
-    typed.place === SHARED || open.some((p) => p.id === typed.place)
-      ? typed
-      : { ...typed, place: "" };
+    itemPlace !== undefined
+      ? { ...typed, place: itemPlace.value }
+      : typed.place === SHARED || open.some((p) => p.id === typed.place)
+        ? typed
+        : { ...typed, place: "" };
   const set = (next: Partial<Draft>) => setDraft({ ...draft, ...next });
   const chosen = places.find((p) => p.id === draft.place);
   const placeName =
-    draft.place === SHARED ? t.costs.shared : (chosen?.name ?? "");
+    itemPlace?.name ??
+    (draft.place === SHARED ? t.costs.shared : (chosen?.name ?? ""));
   const recurring = draft.kind === "recurring";
   // A recurring cost of a closed point needs an end by the point's last day.
   const last = recurring ? lastDayOf(chosen) : undefined;
@@ -374,20 +421,52 @@ function CostForm({
               </option>
             ))}
           </Select>
+          {itemPlace !== undefined ? (
+            <Select
+              label={t.costs.for}
+              disabled
+              value={itemPlace.value}
+              onChange={() => undefined}
+            >
+              <option value={itemPlace.value}>{itemPlace.name}</option>
+            </Select>
+          ) : (
+            <Select
+              label={t.costs.for}
+              placeholder={t.costs.choosePlace}
+              value={draft.place}
+              onChange={(e) => set({ place: e.target.value })}
+            >
+              {open.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {sharedOffered && (
+                <option value={SHARED}>{t.costs.shared}</option>
+              )}
+            </Select>
+          )}
+        </div>
+        {(offeredItems.length > 0 || typed.item !== "") && (
           <Select
-            label={t.costs.for}
-            placeholder={t.costs.choosePlace}
-            value={draft.place}
-            onChange={(e) => set({ place: e.target.value })}
+            label={t.costs.equipment}
+            value={draft.item}
+            onChange={(e) => set({ item: e.target.value })}
           >
-            {open.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+            <option value="">{t.costs.noItem}</option>
+            {offeredItems.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
               </option>
             ))}
-            {sharedOffered && <option value={SHARED}>{t.costs.shared}</option>}
+            {typed.item !== "" && item === undefined && (
+              <option value={typed.item}>
+                {itemName ?? t.costs.itemOfTheCost}
+              </option>
+            )}
           </Select>
-        </div>
+        )}
         <Input
           label={t.costs.amount}
           inputMode="decimal"
@@ -466,6 +545,8 @@ export function AddCost({
   sharedOffered,
   categories,
   filtered,
+  items = [],
+  item = "",
   onClose,
 }: {
   orgId: string;
@@ -474,6 +555,9 @@ export function AddCost({
   categories: readonly CostCategory[];
   // The point or Shared the list is filtered to, if any.
   filtered: string;
+  // The items a cost may name, and the one chosen to start with, as an item's card opens it.
+  items?: readonly Item[];
+  item?: string;
   onClose: () => void;
 }) {
   const t = useT();
@@ -489,6 +573,7 @@ export function AddCost({
     name: "",
     categoryId: "",
     place: start,
+    item,
     period: "1",
     amount: "",
     startsOn: "",
@@ -519,6 +604,7 @@ export function AddCost({
       places={places}
       sharedOffered={sharedOffered}
       categories={offered}
+      items={items}
       pending={add.isPending}
       error={add.error}
       onSubmit={(body) => add.mutate(body)}
@@ -534,6 +620,7 @@ function CorrectCost({
   places,
   sharedOffered,
   categories,
+  items,
   onDone,
   onClose,
 }: {
@@ -542,6 +629,7 @@ function CorrectCost({
   places: readonly Place[];
   sharedOffered: boolean;
   categories: readonly CostCategory[];
+  items: readonly Item[];
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -610,6 +698,10 @@ function CorrectCost({
       pending={correct.isPending}
       error={correct.error}
       keep={cost.point_id}
+      items={items}
+      {...(cost.equipment_name !== undefined && {
+        itemName: cost.equipment_name,
+      })}
       note={
         months.isError ? (
           <Banner tone="error">{message(months.error)}</Banner>
@@ -919,6 +1011,7 @@ export function CostWindow({
   places,
   sharedOffered,
   categories,
+  items = [],
   onClose,
 }: {
   orgId: string;
@@ -932,6 +1025,8 @@ export function CostWindow({
   places: readonly Place[];
   sharedOffered: boolean;
   categories: readonly CostCategory[];
+  // The items a cost may name (the equipment feature).
+  items?: readonly Item[];
   onClose: () => void;
 }) {
   const t = useT();
@@ -1023,6 +1118,7 @@ export function CostWindow({
           places={places}
           sharedOffered={sharedOffered}
           categories={categories}
+          items={items}
           onDone={onClose}
           onClose={back}
         />

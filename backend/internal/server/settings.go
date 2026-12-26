@@ -23,9 +23,10 @@ func (s *Server) WithSettings() *Server {
 	return s
 }
 
-// WithPayTaxes turns on the pay_taxes feature in the settings: the lists of taxes on pay, read with
-// the settings, saved and deleted. Without it the settings answer as before and saving or deleting a
-// list answers 404. It needs WithSettings.
+// WithPayTaxes turns on the pay_taxes feature: the lists of taxes on pay, read with the settings,
+// saved and deleted (those also need WithSettings), and the taxes in an employee's calculation (with
+// WithPayroll). Without it the settings and the payroll answer as before and saving or deleting a
+// list answers 404.
 func (s *Server) WithPayTaxes() *Server {
 	s.payTaxes = true
 	return s

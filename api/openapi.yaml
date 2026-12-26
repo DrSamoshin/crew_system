@@ -5391,6 +5391,43 @@ components:
             Given only in a point-level reader's part: whether
             the employee has pay charged outside the reader's points in the
             month, at another point or as a shared cost; never its amount
+        taxes:
+          $ref: "#/components/schemas/EmployeePayTaxes"
+    EmployeePayTaxes:
+      type: object
+      description: >-
+        The taxes on the month's pay, calculated at the organisation's average
+        rates from the list in force in the month; given only once pay_taxes
+        is on and while a list is in force. Each tax is take-home × its rate /
+        (100 − the sum of the withheld rates), rounded to cents half-up;
+        total_with_taxes is take-home plus every tax. In a point-level
+        reader's part take_home is the part's total, each amount only the
+        tax's share charged to the reader's points, and total_with_taxes
+        their sum. See docs/operations/staff/pay-taxes.md
+      required: [take_home, taxes, total_with_taxes]
+      properties:
+        take_home:
+          $ref: "#/components/schemas/Money"
+        taxes:
+          type: array
+          description: >-
+            In the order entered; a name on both sides is one tax, read as
+            "1% + 34%"
+          items:
+            $ref: "#/components/schemas/PayTaxAmount"
+        total_with_taxes:
+          $ref: "#/components/schemas/Money"
+    PayTaxAmount:
+      type: object
+      description: >-
+        One tax of the month: its rate and its amount, or in a point-level
+        reader's part the share charged to the reader's points
+      required: [rate, amount]
+      properties:
+        rate:
+          $ref: "#/components/schemas/PayTaxRate"
+        amount:
+          $ref: "#/components/schemas/Money"
     SalaryPayLine:
       type: object
       description: >-

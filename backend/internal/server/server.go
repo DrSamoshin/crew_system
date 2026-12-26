@@ -29,7 +29,8 @@ type Server struct {
 	platformAdmin bool
 	// settings turns on the organisation settings endpoints (the settings feature).
 	settings bool
-	// payTaxes turns on the lists of taxes on pay in the settings (the pay_taxes feature).
+	// payTaxes turns on the pay_taxes feature: the lists of taxes on pay in the settings and the
+	// taxes in the payroll.
 	payTaxes bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool

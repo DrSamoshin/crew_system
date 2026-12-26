@@ -39,3 +39,16 @@ DELETE FROM pay_tax_rates WHERE list_id = $1;
 
 -- name: DeletePayTaxList :exec
 DELETE FROM pay_tax_lists WHERE id = $1;
+
+-- name: PayTaxRatesInForce :many
+-- The taxes of the list in force on the day: the one with the latest month not after it, in the
+-- order they were entered. None when no list is in force.
+SELECT name, kind, percent::text AS percent
+FROM pay_tax_rates
+WHERE list_id = (
+    SELECT id FROM pay_tax_lists
+    WHERE org_id = @org_id AND starts_on <= @day
+    ORDER BY starts_on DESC
+    LIMIT 1
+)
+ORDER BY position;

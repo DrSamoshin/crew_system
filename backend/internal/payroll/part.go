@@ -108,6 +108,9 @@ func (c Calculation) PartAt(points map[string]bool) (Calculation, bool) {
 			out.Month.Unpaid = append(out.Month.Unpaid, s)
 		}
 	}
+	if c.Taxes != nil {
+		out.Taxes = c.Taxes.taxesAt(points, out.Month.Total)
+	}
 	out.Reader = p
 	return out, found
 }

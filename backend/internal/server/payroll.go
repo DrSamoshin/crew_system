@@ -171,7 +171,8 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 // get_my_payroll answer the same.
 func (s *Server) readCalculation(ctx context.Context, subject *access.Subject, employeeID pgtype.UUID, mine bool,
 	year int, month time.Month) (api.EmployeePayroll, error) {
-	c, names, err := payroll.EmployeeCalculation(ctx, s.orgs.Pool, subject, employeeID, mine, year, month)
+	c, names, err := payroll.EmployeeCalculation(ctx, s.orgs.Pool, subject, employeeID, mine, year, month,
+		s.payTaxes)
 	if err != nil {
 		return api.EmployeePayroll{}, err
 	}
@@ -293,6 +294,15 @@ func calculationOut(c payroll.Calculation, names payroll.Names, year int, month 
 	}
 	if n := len(c.Month.Unpaid); n > 0 {
 		out.UnpaidShifts = &n
+	}
+	if c.Taxes != nil {
+		taxes := api.EmployeePayTaxes{TakeHome: fixed(c.Taxes.TakeHome), TotalWithTaxes: fixed(c.Taxes.Total),
+			Taxes: make([]api.PayTaxAmount, 0, len(c.Taxes.Lines))}
+		for _, l := range c.Taxes.Lines {
+			taxes.Taxes = append(taxes.Taxes, api.PayTaxAmount{Amount: fixed(l.Amount),
+				Rate: api.PayTaxRate{Name: l.Name, Kind: api.PayTaxRateKind(l.Kind), Percent: l.Percent}})
+		}
+		out.Taxes = &taxes
 	}
 	return out, nil
 }

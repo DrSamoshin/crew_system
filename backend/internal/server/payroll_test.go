@@ -315,6 +315,50 @@ func TestPayrollOverHTTP(t *testing.T) {
 		ivanOwn.Salaries[0].Salary == nil {
 		t.Errorf("Ivan's own pay: %d %+v", code, ivanOwn)
 	}
+	if ivanOwn.Taxes != nil || veraAll.Taxes != nil {
+		t.Error("taxes while pay_taxes is off")
+	}
+
+	// Taxes on pay: a list of one tax paid on top, 10%, from February 2026. While pay_taxes is off
+	// nothing changes; once it is on the calculations carry the taxes of February, none in January.
+	if _, err := pool.Exec(ctx, `WITH l AS (INSERT INTO pay_tax_lists (id, org_id, starts_on, created_at, updated_at)
+		VALUES (gen_random_uuid(), '`+payrollOrgID+`', '2026-02-01', now(), now()) RETURNING id)
+		INSERT INTO pay_tax_rates (id, list_id, name, kind, percent, position)
+		SELECT gen_random_uuid(), id, 'Social fund', 'on_top', 10, 1 FROM l`); err != nil {
+		t.Fatalf("the list: %v", err)
+	}
+	var off api.EmployeePayroll
+	if code := get(ole, "/me/payroll?month=2026-02", &off); code != http.StatusOK || off.Taxes != nil {
+		t.Errorf("Ivan's own pay with a list and pay_taxes off: %d %+v", code, off.Taxes)
+	}
+	h = Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+		Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().
+		WithPayTaxes(), web)
+	var taxed api.EmployeePayroll
+	if code := get(ole, "/me/payroll?month=2026-02", &taxed); code != http.StatusOK || taxed.Taxes == nil ||
+		taxed.Total != "928.57" || taxed.Taxes.TakeHome != "928.57" || len(taxed.Taxes.Taxes) != 1 ||
+		taxed.Taxes.Taxes[0].Amount != "92.86" || taxed.Taxes.Taxes[0].Rate.Name != "Social fund" ||
+		taxed.Taxes.Taxes[0].Rate.Kind != api.OnTop || taxed.Taxes.Taxes[0].Rate.Percent != "10.00" ||
+		taxed.Taxes.TotalWithTaxes != "1021.43" {
+		t.Errorf("Ivan's own pay with taxes: %d %+v", code, taxed.Taxes)
+	}
+	var january api.EmployeePayroll
+	if code := get(ole, "/me/payroll?month=2026-01", &january); code != http.StatusOK || january.Taxes != nil {
+		t.Errorf("a month before the list: %d %+v, want no taxes", code, january.Taxes)
+	}
+	// Vera's 170.00 is A 127.50 and B 42.50, so her 17.00 of tax is A 12.75 and B 4.25: Mia at A
+	// reads A's part of the tax and the rate.
+	var veraTaxed api.EmployeePayroll
+	if code := get(admin, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraTaxed); code != http.StatusOK ||
+		veraTaxed.Taxes == nil || veraTaxed.Taxes.Taxes[0].Amount != "17.00" || veraTaxed.Taxes.TotalWithTaxes != "187.00" {
+		t.Errorf("Vera's whole calculation with taxes: %d %+v", code, veraTaxed.Taxes)
+	}
+	var veraATaxed api.EmployeePayroll
+	if code := get(mia, "/staff/"+payrollVera+"/payroll?month=2026-02", &veraATaxed); code != http.StatusOK ||
+		veraATaxed.Taxes == nil || veraATaxed.Taxes.TakeHome != "127.50" || veraATaxed.Taxes.Taxes[0].Amount != "12.75" ||
+		veraATaxed.Taxes.Taxes[0].Rate.Percent != "10.00" || veraATaxed.Taxes.TotalWithTaxes != "140.25" {
+		t.Errorf("Vera's part at A with taxes: %d %+v", code, veraATaxed.Taxes)
+	}
 }
 
 // February and March 2026. Point A opens on 1 March, open every day; point B closed on 1 February;

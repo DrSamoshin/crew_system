@@ -30,6 +30,8 @@ other role gets it in the role editor.
 - **Held in any role in an organisation, it opens that organisation** to the user's Claude: whatever
   their other rights show them, no wider and no narrower
 - **An organisation where the user does not hold it is not there for Claude**, even its name
+- **Only the user's roles in the organisation count.** Rights of a platform role, such as the
+  Administrator's, never reach Claude, though the web shows what they open. Decided 2026-12-26
 - Rights are loaded on every request, as everywhere: a right taken away works from the next question
 
 ## Connecting
@@ -70,6 +72,8 @@ What the server follows:
   employee's card, as they unlink an account: it is closed to every connection the employee has, the
   Claude application and Claude Code alike. The connections stay for the user's other
   organisations. To keep a person from connecting again, the right is taken away
+- **A connection left with no organisation is revoked**, and recorded as `claudeDisconnected`: it reads
+  nothing. Decided 2026-12-26
 - **Dismissing an employee** or unlinking their user closes the organisation to their Claude, since
   no right is left
 - Signing out of the web does not disconnect Claude
@@ -102,6 +106,11 @@ one there.
 
 - **Each tool needs the right its screen needs** and shows what that screen shows: the month report
   without `payroll.view` comes without labour, and says so
+- **An employee comes without their email and without an invitation's link or code**: Claude hears only
+  that an account is linked or an invitation is pending. The link is a key to the account, and
+  neither is needed to answer about work. Decided 2026-12-26
+- **The week of all points is read by the timezone Claude names, UTC when it names none**; every shift
+  carries its own point's timezone either way. Decided 2026-12-26
 - **An answer is a bounded piece** — a week, a month, one employee — because Claude cuts a long one. A
   list longer than 100 rows comes in pages
 - **Amounts, dates and names are given as stored**: a decimal with its currency, a date as

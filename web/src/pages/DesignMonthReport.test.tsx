@@ -230,7 +230,7 @@ test("without the month_report flag there is no report", async () => {
   const get = stub(november);
   renderAt("/orgs/o1/costs/report?month=2026-11", { costs: true });
   await screen.findAllByText("Economics");
-  expect(get.mock.calls.map(([path]) => path)).not.toContain(
+  expect(get.mock.calls.map((call) => String(call[0]))).not.toContain(
     "/v1/orgs/{org_id}/month-report",
   );
 });

@@ -201,8 +201,9 @@ export const CATALOGUE = true;
 
 // stock: every point's stock kept in batches by price — balances, supplies that come in at what was
 // paid and may be cancelled, deduction oldest first, correcting a batch's price and counts that
-// write their differences; the Stock screens. Story #775. Declared false 2026-12-27 (#776).
-export const STOCK = false;
+// write their differences; the Stock screens. Story #775. Declared false 2026-12-27 (#776); released
+// 2026-12-27 (#789).
+export const STOCK = true;
 
 // orders_to_stock: a point's three order types — on site, takeaway, to stock — set on its card and
 // when it is created; a point with "to stock" opens orders with products and planned quantities and

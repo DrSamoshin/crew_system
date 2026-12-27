@@ -200,8 +200,8 @@ const Catalogue = true
 // Stock is the stock flag: every point's stock kept in batches by price — balances, supplies that
 // come in at what was paid and may be cancelled, deduction oldest first, correcting a batch's
 // price and counts that write their differences; the rights point.stock and point.inventory and
-// the Stock screens. Story #775. Declared false 2026-12-27 (#776).
-const Stock = false
+// the Stock screens. Story #775. Declared false 2026-12-27 (#776); released 2026-12-27 (#789).
+const Stock = true
 
 // OrdersToStock is the orders_to_stock flag: a point's three order types — on site, takeaway, to
 // stock — set on its card and when it is created; a point with "to stock" opens orders with products

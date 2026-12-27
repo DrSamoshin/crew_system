@@ -206,9 +206,9 @@ func TestCatalogueIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestStockIsOffInProduction(t *testing.T) {
-	if Production().Stock {
-		t.Fatal("Production().Stock = true, want false until the stock release task")
+func TestStockIsOnInProduction(t *testing.T) {
+	if !Production().Stock {
+		t.Fatal("Production().Stock = false, want true since the stock release task #789")
 	}
 }
 

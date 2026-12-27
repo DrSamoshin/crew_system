@@ -25,13 +25,14 @@ import {
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { amountOf } from "./Catalogue";
+import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
 import { message, refused } from "../lib/errors";
 
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
 // priced at a chosen point with the material cost of one, the recipe dialog (CatalogueRecipe), and
 // Hide, or Delete while it was used nowhere, with org.catalog.edit. The figures are the server's
-// (GET /products/{id}); the screen lays them out. Prices at the points come with their own task.
+// (GET /products/{id}); the screen lays them out. The Prices part is CataloguePrices.
 // See docs/web/catalogue.md#a-card.
 
 export type ProductCard = components["schemas"]["ProductCard"];
@@ -109,6 +110,13 @@ export function CatalogueCard() {
   const edits = (access.data?.rights ?? []).some(
     (r) => r.right === "org.catalog.edit",
   );
+  // Where the reader changes prices: point.prices.edit in an organisation role at every point, or
+  // at a point that point.
+  const editsAt = (pointId: string) =>
+    (access.data?.rights ?? []).some((r) => r.right === "point.prices.edit") ||
+    (access.data?.points ?? []).some(
+      (a) => a.point_id === pointId && a.rights.includes("point.prices.edit"),
+    );
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -582,6 +590,9 @@ export function CatalogueCard() {
         </div>
         {recipeBody}
       </section>
+      {data.points.length > 0 && (
+        <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
+      )}
       <div className="md:hidden">{hideButton(true)}</div>
       {editing && (
         <RecipeDialog

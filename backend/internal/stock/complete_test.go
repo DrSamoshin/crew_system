@@ -223,9 +223,10 @@ func TestACompletedOrderIsCancelled(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	yesterday := day("2026-12-26")
 	o, err := OpenCompletedOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: dough, Quantity: "1.5", Unit: "kg"},
 		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, []OrderLineDraft{{ProductID: dough, Quantity: "1.5", Unit: "kg"},
-		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, nil, now)
+		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, &yesterday, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,8 +248,17 @@ func TestACompletedOrderIsCancelled(t *testing.T) {
 		}
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE order_id = '`+uuidText(o.ID)+`'
-		AND cancels_id IS NOT NULL AND occurred_on = '2026-12-27'`); n != 5 {
-		t.Errorf("cancelling movements = %d, want 5", n)
+		AND cancels_id IS NOT NULL AND occurred_on = '2026-12-26'`); n != 5 {
+		t.Errorf("cancelling movements on the order's day = %d, want 5", n)
+	}
+	// At the figures the order moved: each product's movements add up to nothing.
+	if n := countRows(t, pool, `SELECT count(*) FROM (SELECT product_id FROM stock_movements
+		WHERE order_id = '`+uuidText(o.ID)+`' GROUP BY product_id HAVING sum(quantity) <> 0 OR sum(amount) <> 0) x`); n != 0 {
+		t.Errorf("products the cancellation does not balance = %d", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'cancelOrder'
+		AND payload::text LIKE '%stock_movements/%'`); n != 1 {
+		t.Errorf("audit records of the cancellation = %d, want 1", n)
 	}
 	// What it made is no longer an arrival.
 	if _, ok, err := LastPrice(ctx, q, point, bun); err != nil || ok {

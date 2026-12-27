@@ -1,17 +1,21 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/report"
 )
 
 // catalogueSubject returns the subject for the catalogue endpoints: 404 while the feature is off.
@@ -363,4 +367,81 @@ func (s *Server) SetProductPrice(w http.ResponseWriter, r *http.Request, orgID a
 		return
 	}
 	writeJSON(w, http.StatusOK, pointPrices(got))
+}
+
+// opt is an optional figure: nil when it is empty.
+func opt(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func namedCards(list []catalogue.Named) []api.NamedCard {
+	out := make([]api.NamedCard, 0, len(list))
+	for _, n := range list {
+		out = append(out, api.NamedCard{Id: n.ID.Bytes, Name: n.Name})
+	}
+	return out
+}
+
+func productCard(c catalogue.Card) api.ProductCard {
+	out := api.ProductCard{Product: product(c.Product), RecipeMinutes: opt(c.RecipeMinutes), OnHand: c.OnHand,
+		OnHandPoints: int(c.OnHandPoints), GoesInto: namedCards(c.GoesInto), Sale: api.ProductCardSale(c.Sale),
+		Points: make([]api.PointFigures, 0, len(c.Points))}
+	if r := c.Recipe; r != nil {
+		pr := api.PricedRecipe{Lines: make([]api.PricedRecipeLine, 0, len(r.Lines)), MaterialCost: opt(r.MaterialCost),
+			MissingPrices: namedCards(r.MissingPrices), WithoutMinutes: namedCards(r.WithoutMinutes)}
+		if r.PointID.Valid {
+			id := openapi_types.UUID(r.PointID.Bytes)
+			pr.PointId = &id
+		}
+		for _, l := range r.Lines {
+			line := api.PricedRecipeLine{InputProductId: l.InputID.Bytes, InputName: l.InputName,
+				BaseUnit: api.PricedRecipeLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, PerOne: l.PerOne,
+				Price: opt(l.Price), Cost: opt(l.Cost)}
+			if l.PricedBy != "" {
+				by := api.PricedRecipeLinePricedBy(l.PricedBy)
+				line.PricedBy = &by
+			}
+			pr.Lines = append(pr.Lines, line)
+		}
+		out.Recipe = &pr
+	}
+	for _, f := range c.Points {
+		p := api.PointFigures{PointId: f.PointID.Bytes, PointName: f.PointName, CostsPoint: opt(f.CostsPoint),
+			MaterialCost: opt(f.MaterialCost), MissingPrices: namedCards(f.MissingPrices),
+			ProductionPrice: opt(f.ProductionPrice), WithoutMinutes: namedCards(f.WithoutMinutes),
+			ProductionMissing: make([]api.PointFiguresProductionMissing, 0, len(f.ProductionMissing)),
+			Minutes:           opt(f.Minutes), Hour: opt(f.Hour), InternalPrice: opt(f.Internal),
+			InternalMarkup: opt(f.InternalMarkup), ExternalPrice: opt(f.External), ExternalMarkup: opt(f.ExternalMarkup)}
+		for _, m := range f.ProductionMissing {
+			p.ProductionMissing = append(p.ProductionMissing, api.PointFiguresProductionMissing(m))
+		}
+		out.Points = append(out.Points, p)
+	}
+	return out
+}
+
+// GetProductCard opens a card with its recipe priced at a point and its figures at the points.
+func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId,
+	params api.GetProductCardParams) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var point pgtype.UUID
+	if params.Point != nil {
+		point = catalogueID(*params.Point)
+	}
+	hourOf := func(ctx context.Context, pointID pgtype.UUID, year int, month time.Month) (decimal.Decimal, bool, error) {
+		return report.Hour(ctx, s.orgs.Pool, subject.OrgID, pointID, year, month, s.payTaxes)
+	}
+	got, err := catalogue.ReadCard(r.Context(), s.orgs.Pool, subject, catalogueID(productID), point, s.orgs.Now(),
+		hourOf)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, productCard(got))
 }

@@ -30,6 +30,7 @@ func TestCatalogueAnswers404WhileOff(t *testing.T) {
 			"category_id":"00000000-0000-0000-0000-000000000001","base_unit":"ml","ingredient":true,"product":false,
 			"hidden":false}`)),
 		httptest.NewRequest(http.MethodDelete, base+"/products"+id, nil),
+		httptest.NewRequest(http.MethodGet, base+"/products"+id, nil),
 		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/recipe", nil),
 		httptest.NewRequest(http.MethodPut, base+"/products"+id+"/recipe", strings.NewReader(`{"lines":[]}`)),
 		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/prices"+id, nil),
@@ -231,6 +232,40 @@ func TestCatalogueOverHTTP(t *testing.T) {
 	if rec := do(http.MethodDelete, "/products/"+latte["id"].(string), ""); rec.Code != http.StatusConflict ||
 		code(rec) != "product_used" {
 		t.Errorf("delete a card with a price: %d %s", rec.Code, rec.Body)
+	}
+	// The latte opened as a card (#770): its details and its recipe, with the points as a list.
+	rec = do(http.MethodGet, "/products/"+latte["id"].(string), "")
+	var card struct {
+		Product struct {
+			Name string `json:"name"`
+		} `json:"product"`
+		Sale     string           `json:"sale"`
+		OnHand   string           `json:"on_hand"`
+		GoesInto []map[string]any `json:"goes_into"`
+		Recipe   *struct {
+			Lines []struct {
+				InputName string `json:"input_name"`
+				PerOne    string `json:"per_one"`
+			} `json:"lines"`
+		} `json:"recipe"`
+		Points []map[string]any `json:"points"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &card); err != nil || rec.Code != http.StatusOK ||
+		card.Product.Name != "Latte" || card.Sale != "recipe" || card.OnHand != "0.0000" || card.GoesInto == nil ||
+		card.Points == nil || card.Recipe == nil || len(card.Recipe.Lines) != 1 ||
+		card.Recipe.Lines[0].InputName != "Whole milk" || card.Recipe.Lines[0].PerOne != "250.0000" {
+		t.Errorf("open the latte: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/products/"+id, ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"sale":"not_sold"`) || strings.Contains(rec.Body.String(), `"recipe":`) {
+		t.Errorf("open the milk: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/products/00000000-0000-0000-0000-0000000000e1", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("open a card that is not there: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/products/"+latte["id"].(string)+"?point=00000000-0000-0000-0000-0000000000e2",
+		""); rec.Code != http.StatusNotFound {
+		t.Errorf("a point that is not offered: %d %s", rec.Code, rec.Body)
 	}
 	if _, err := pool.Exec(context.Background(), `DELETE FROM product_point_prices`); err != nil {
 		t.Fatal(err)

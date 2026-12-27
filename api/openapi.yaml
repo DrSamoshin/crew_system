@@ -2114,6 +2114,61 @@ paths:
         default:
           $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/products/{product_id}:
+    get:
+      operationId: getProductCard
+      summary: Opens a card with its recipe and its figures at the points
+      description: >-
+        Needs org.catalog.view. The card's details — category, unit, marks,
+        how much is on hand at all points together and at how many points,
+        which recipes it goes into and what a sale takes — its recipe with
+        each ingredient priced at the chosen point and the material cost of
+        one, and, for each point the reader sees prices at, what the card
+        costs the point, its material cost and production price, calculated,
+        and its internal and external prices in force today with their markup
+        in percent. Every figure is per kilogram, litre or piece, by the
+        card's unit, with two decimals. An ingredient is priced at its last
+        price at the point; one the point never had is priced by its own
+        recipe, and a bought one has no price, so the material cost is absent
+        and the ingredients without a price are named. The production price
+        is the material cost plus the minutes one takes, through the recipes
+        of its inputs, × the hour of the point / 60; the hour is what the
+        point cost in the last ended month after distribution, less
+        ingredients, over the hours of the shifts worked there. Points are
+        offered among those not closed today where the reader holds
+        point.prices.view, by name; without it there are quantities only.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+        - name: point
+          in: query
+          required: false
+          description: >-
+            The point the recipe is priced at; by default the first point
+            offered
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The card
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, a point not offered,
+            no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
     put:
       operationId: updateProduct
       summary: Changes, hides or shows again a card
@@ -7161,6 +7216,196 @@ components:
         points_sold:
           type: integer
           description: At how many points an external price is in force today
+    ProductCard:
+      type: object
+      required: [product, on_hand, on_hand_points, goes_into, sale, points]
+      properties:
+        product:
+          $ref: "#/components/schemas/Product"
+        recipe_minutes:
+          type: string
+          description: Minutes from start to end for the whole yield, two decimals; absent when not said
+          example: "60.00"
+        on_hand:
+          type: string
+          description: How much is on hand at all points together, in the base unit, four decimals
+          example: "58.0000"
+        on_hand_points:
+          type: integer
+          description: At how many points the balance is not zero
+        goes_into:
+          type: array
+          description: The cards whose recipe takes it, by name
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        sale:
+          type: string
+          enum: [itself, recipe, needs_recipe, not_sold]
+          description: >-
+            What a sale takes: itself — the item leaves stock; recipe — its
+            recipe runs; needs_recipe — a product with no balance and no recipe
+            cannot be sold yet; not_sold — no Product mark
+        recipe:
+          $ref: "#/components/schemas/PricedRecipe"
+        points:
+          type: array
+          description: >-
+            The points the reader sees prices at, not closed today, by name;
+            empty without point.prices.view
+          items:
+            $ref: "#/components/schemas/PointFigures"
+    NamedCard:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    PricedRecipe:
+      type: object
+      description: The recipe; absent without one
+      required: [lines, missing_prices, without_minutes]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: The point it is priced at; absent, and nothing priced, without point.prices.view
+        lines:
+          type: array
+          description: By the input's name
+          items:
+            $ref: "#/components/schemas/PricedRecipeLine"
+        material_cost:
+          type: string
+          description: >-
+            The material cost of one kilogram, litre or piece at the point;
+            absent when an ingredient has no price there
+          example: "0.53"
+        missing_prices:
+          type: array
+          description: The ingredients, at any depth, that have no price at the point
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        without_minutes:
+          type: array
+          description: The recipes on the way the point prepares itself that say no minutes
+          items:
+            $ref: "#/components/schemas/NamedCard"
+    PricedRecipeLine:
+      type: object
+      required: [input_product_id, input_name, base_unit, quantity, per_one]
+      properties:
+        input_product_id:
+          type: string
+          format: uuid
+        input_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+          description: The input's unit, in which both quantities are said
+        quantity:
+          type: string
+          description: For the whole yield, four decimals
+          example: "2400.0000"
+        per_one:
+          type: string
+          description: For one, quantity × 1 / yield rounded half up to four decimals
+          example: "60.0000"
+        price:
+          type: string
+          description: >-
+            Per kilogram, litre or piece at the point, two decimals; absent
+            without a price
+          example: "0.90"
+        priced_by:
+          type: string
+          enum: [stock, recipe]
+          description: >-
+            stock — its last price at the point; recipe — the point never had
+            it, so its own material cost
+        cost:
+          type: string
+          description: What it costs for the whole yield, two decimals; absent without a price
+          example: "2.16"
+    PointFigures:
+      type: object
+      required:
+        [
+          point_id,
+          point_name,
+          missing_prices,
+          production_missing,
+          without_minutes,
+        ]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        costs_point:
+          type: string
+          description: >-
+            What the card costs the point: its last price there, or its
+            material cost while the point never had it; absent without either
+          example: "1.10"
+        material_cost:
+          type: string
+          description: By the recipe at the point; absent without a recipe or with an ingredient missing a price
+          example: "0.53"
+        missing_prices:
+          type: array
+          description: The ingredients, at any depth, that have no price at the point
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        production_price:
+          type: string
+          description: The material cost plus the minutes × the hour / 60; absent when anything is missing
+          example: "0.98"
+        production_missing:
+          type: array
+          description: >-
+            What the production price misses: recipe — the card has none;
+            prices — there is no material cost; minutes — a recipe on the way
+            says none; month — the point has no ended month with hours worked
+          items:
+            type: string
+            enum: [recipe, prices, minutes, month]
+        without_minutes:
+          type: array
+          description: The recipes on the way the point prepares itself that say no minutes
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        minutes:
+          type: string
+          description: The minutes one kilogram, litre or piece takes, through the recipes of the inputs the point prepares itself, two decimals
+          example: "1.50"
+        hour:
+          type: string
+          description: What an hour of the point cost in the last ended month, two decimals
+          example: "18.00"
+        internal_price:
+          type: string
+          description: In force today; absent without one
+          example: "1.10"
+        internal_markup:
+          type: string
+          description: >-
+            In whole percent over the production price, or over the material
+            cost while there is none, or over what it costs the point while
+            there is neither; absent without a price or a base
+          example: "12"
+        external_price:
+          type: string
+          description: In force today; absent without one
+          example: "2.60"
+        external_markup:
+          type: string
+          description: As internal_markup
+          example: "136"
     NewProduct:
       type: object
       required: [name, category_id, base_unit, ingredient, product]

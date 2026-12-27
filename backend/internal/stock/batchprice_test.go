@@ -33,13 +33,13 @@ func TestABatchsPriceIsCorrected(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	q := db.New(pool)
-	s := pricer(t, pool)
+	pricer(t, pool)
 	// Prices.edit: the pricer role is given it too.
 	if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right")
 		SELECT gen_random_uuid(), id, 'point.prices.edit' FROM roles WHERE name = 'Pricer'`); err != nil {
 		t.Fatal(err)
 	}
-	s = subject(t, pool, "00000000-0000-0000-0000-0000000000f9")
+	s := subject(t, pool, "00000000-0000-0000-0000-0000000000f9")
 	point, flour := uuid(t, mira), productID(t, pool, "flour")
 	m := Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-27")}
 	for _, p := range []struct {

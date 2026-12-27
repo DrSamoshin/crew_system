@@ -39,11 +39,6 @@ export function entryUnits(base: Unit): EntryUnit[] {
   return base === "ml" ? ["l", "ml"] : ["pcs"];
 }
 
-/** A base unit per a unit of entry: 1000 for kg and l. */
-function factorOf(unit: EntryUnit): number {
-  return unit === "kg" || unit === "l" ? 1000 : 1;
-}
-
 /** A number as typed, a comma taken for the point; NaN when it is not one. */
 export function parse(s: string): number {
   const v = s.trim().replace(",", ".");

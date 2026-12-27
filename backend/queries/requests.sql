@@ -62,3 +62,8 @@ FROM request_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.request_id = ANY(@ids::uuid[])
 ORDER BY l.request_id, p.name, l.id;
+
+-- name: RequestHasOpenShipment :one
+-- Whether a shipment of the request is ready or on the way. Read in its own statement once the request is locked,
+-- so it sees a shipment committed while the lock was awaited.
+SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id = $1 AND status IN ('ready', 'on_the_way'))::boolean;

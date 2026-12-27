@@ -18,7 +18,7 @@ import (
 
 // The balances of a point and the page of one product there (#781, the stock feature), with
 // point.stock.view; every price, cost and sum only with point.prices.view there. Reserved comes from
-// open shipments and is zero until they exist: no table holds it. See docs/web/stock.md#balances and
+// open shipments (#808): no table holds it. See docs/web/stock.md#balances and
 // docs/operations/stock/balances.md#on-hand-reserved-available.
 
 // StockCard is a card as the stock of a point names it: hidden ones too, without catalog.view.
@@ -85,6 +85,8 @@ type MovementRow struct {
 type ProductStock struct {
 	Balance
 	CountedOn *time.Time
+	// Reserving are the open shipments that hold it (#808).
+	Reserving []Reserving
 	Batches   []BatchRow
 	Movements []MovementRow
 }
@@ -118,8 +120,7 @@ func parseDec(s string) (decimal.Decimal, error) {
 }
 
 // balanceOf builds a balance from what is on hand, its cost and its last price per base unit.
-func balanceOf(card StockCard, onHand, cost, last decimal.Decimal, hasLast, prices bool) Balance {
-	reserved := decimal.Zero
+func balanceOf(card StockCard, onHand, reserved, cost, last decimal.Decimal, hasLast, prices bool) Balance {
 	b := Balance{Card: card, OnHand: onHand.StringFixed(4), Reserved: reserved.StringFixed(4),
 		Available: onHand.Sub(reserved).StringFixed(4)}
 	if prices {
@@ -146,6 +147,10 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 	if err != nil {
 		return Balances{}, fmt.Errorf("stock: read the balances: %w", err)
 	}
+	reserved, err := reservedAt(ctx, q, pointID, pgtype.UUID{})
+	if err != nil {
+		return Balances{}, err
+	}
 	out := Balances{Products: make([]Balance, 0, len(rows))}
 	total := decimal.Zero
 	for _, r := range rows {
@@ -163,7 +168,8 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		}
 		card := StockCard{ID: r.ID, Name: r.Name, CategoryName: r.CategoryName, BaseUnit: r.BaseUnit,
 			Hidden: r.Hidden.Bool}
-		out.Products = append(out.Products, balanceOf(card, onHand, cost, last, r.LastPrice != "", prices))
+		out.Products = append(out.Products, balanceOf(card, onHand, reserved[r.ID], cost, last, r.LastPrice != "",
+			prices))
 		total = total.Add(cost)
 	}
 	// What is below zero stands first; the rest stays by name.
@@ -236,7 +242,14 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 		}
 		out.Batches = append(out.Batches, b)
 	}
-	out.Balance = balanceOf(card, onHand, cost, last, hasLast, prices)
+	reserved, err := reservedAt(ctx, q, pointID, pgtype.UUID{})
+	if err != nil {
+		return ProductStock{}, err
+	}
+	out.Balance = balanceOf(card, onHand, reserved[productID], cost, last, hasLast, prices)
+	if out.Reserving, err = reservingAt(ctx, q, pointID, productID); err != nil {
+		return ProductStock{}, err
+	}
 	counted, err := q.LastCountDay(ctx, db.LastCountDayParams{PointID: pointID, ProductID: productID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return ProductStock{}, fmt.Errorf("stock: read the last count: %w", err)

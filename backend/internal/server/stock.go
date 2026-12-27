@@ -212,6 +212,15 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 	if got.CountedOn != nil {
 		out.CountedOn = &openapi_types.Date{Time: *got.CountedOn}
 	}
+	if s.shipments {
+		reserving := make([]api.ReservingShipment, 0, len(got.Reserving))
+		for _, h := range got.Reserving {
+			reserving = append(reserving, api.ReservingShipment{ShipmentId: h.ShipmentID.Bytes,
+				Status: api.ReservingShipmentStatus(h.Status), Customer: api.ReservingShipmentCustomer(h.Customer),
+				CustomerPointName: opt(h.CustomerPointName), GuestName: opt(h.GuestName), Quantity: h.Quantity})
+		}
+		out.Reserving = &reserving
+	}
 	for _, b := range got.Batches {
 		out.Batches = append(out.Batches, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice),
 			InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})

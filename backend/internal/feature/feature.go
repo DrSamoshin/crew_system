@@ -190,6 +190,13 @@ const Claude = true
 // #737. Declared false 2026-12-26 (#738); released 2026-12-27 (#748).
 const PayTaxes = true
 
+// Catalogue is the catalogue flag: the organisation's catalogue — categories and one card for
+// everything it handles, with the Ingredient and Product marks and a base unit, a card's recipe, and
+// its external and internal prices at each point with their history, the material cost and the
+// production price; the rights org.catalog and point.prices and the Catalogue screens. Story #763.
+// Declared false 2026-12-27 (#764).
+const Catalogue = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -225,6 +232,7 @@ type Flags struct {
 	CostPointsOffered       bool
 	Claude                  bool
 	PayTaxes                bool
+	Catalogue               bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -263,5 +271,6 @@ func Production() Flags {
 		CostPointsOffered:       CostPointsOffered,
 		Claude:                  Claude,
 		PayTaxes:                PayTaxes,
+		Catalogue:               Catalogue,
 	}
 }

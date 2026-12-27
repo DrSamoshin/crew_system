@@ -8,6 +8,7 @@ import {
   ABSENCE_CLEARS_SHIFTS,
   ABSENCES,
   CALENDAR,
+  CATALOGUE,
   CLAUDE,
   COSTS,
   COST_POINTS_OFFERED,
@@ -82,6 +83,7 @@ const router = createBrowserRouter(
     costPointsOffered: COST_POINTS_OFFERED,
     claude: CLAUDE,
     payTaxes: PAY_TAXES,
+    catalogue: CATALOGUE,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -42,6 +42,7 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       costPointsOffered: false,
       claude: false,
       payTaxes: false,
+      catalogue: false,
       deleteEmployee: true,
       ...flags,
     }),

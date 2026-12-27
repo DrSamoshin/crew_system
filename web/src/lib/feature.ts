@@ -191,3 +191,10 @@ export const CLAUDE = true;
 // force looks as without this feature. Story #737. Declared false 2026-12-26 (#738);
 // released 2026-12-27 (#748).
 export const PAY_TAXES = true;
+
+// catalogue: the organisation's catalogue — categories and one card for everything it handles, with
+// the Ingredient and Product marks and a base unit, a card's recipe, and its external and internal
+// prices at each point with their history, the material cost and the production price; the
+// Catalogue screens.
+// Story #763. Declared false 2026-12-27 (#764).
+export const CATALOGUE = false;

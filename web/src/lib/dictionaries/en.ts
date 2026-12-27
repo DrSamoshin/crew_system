@@ -1,6 +1,7 @@
 import { calendarEn } from "./sections/calendar";
 import { claudeEn } from "./sections/claude";
 import { costsEn } from "./sections/costs";
+import { catalogueEn } from "./sections/catalogue";
 import { reportEn } from "./sections/report";
 import { equipmentEn } from "./sections/equipment";
 import { payrollEn } from "./sections/payroll";
@@ -150,6 +151,7 @@ export const en = {
     mine: "Mine",
     schedule: "Schedule",
     employees: "Employees",
+    catalogue: "Catalogue",
     economics: "Economics",
     points: "Points",
     settings: "Settings",
@@ -353,6 +355,7 @@ export const en = {
   calendar: calendarEn,
   payroll: payrollEn,
   costs: costsEn,
+  catalogue: catalogueEn,
   report: reportEn,
   equipment: equipmentEn,
   claude: claudeEn,

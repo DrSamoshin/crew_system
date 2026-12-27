@@ -127,3 +127,41 @@ test("a page belongs to its section by its address", () => {
   expect(sectionOf("o1", "/orgs/o1/payroll")).toBe("economics");
   expect(sectionOf("o1", "/orgs/o1/settings")).toBe("settings");
 });
+
+test("with the catalogue, Catalogue shows with catalog after Employees, at its own address", () => {
+  const rights = [...all, "org.catalog.view"];
+  expect(
+    menu("o1", access(rights), false, true, false, false, true).map(
+      (s) => s.label,
+    ),
+  ).toEqual([
+    "Mine",
+    "Schedule",
+    "Employees",
+    "Catalogue",
+    "Economics",
+    "Points",
+    "Settings",
+  ]);
+  const catalogue = menu(
+    "o1",
+    access(["org.catalog.edit"]),
+    false,
+    false,
+    false,
+    false,
+    true,
+  ).find((s) => s.key === "catalogue");
+  expect(catalogue).toMatchObject({ to: "/orgs/o1/catalogue", tabs: [] });
+  // Without the right, or while the feature is off, there is none.
+  expect(
+    menu("o1", access(all), false, true, false, false, true).some(
+      (s) => s.key === "catalogue",
+    ),
+  ).toBe(false);
+  expect(
+    menu("o1", access(rights), false).some((s) => s.key === "catalogue"),
+  ).toBe(false);
+  expect(sectionOf("o1", "/orgs/o1/catalogue")).toBe("catalogue");
+  expect(sectionOf("o1", "/orgs/o1/catalogue/p1")).toBe("catalogue");
+});

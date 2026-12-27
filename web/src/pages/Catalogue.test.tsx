@@ -1,0 +1,367 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { en } from "../lib/dictionaries/en";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+import { amountOf, saleOf } from "./Catalogue";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Owner"],
+};
+
+const cards = [
+  {
+    id: "p1",
+    name: "Butter 82%",
+    category_id: "k1",
+    category_name: "Dairy",
+    base_unit: "g",
+    ingredient: true,
+    product: false,
+    hidden: false,
+    points_sold: 0,
+  },
+  {
+    id: "p2",
+    name: "Caramel syrup",
+    category_id: "k2",
+    category_name: "Syrups",
+    base_unit: "ml",
+    ingredient: true,
+    product: false,
+    recipe_yield: "2000.0000",
+    hidden: false,
+    points_sold: 0,
+  },
+  {
+    id: "p3",
+    name: "Croissant",
+    category_id: "k3",
+    category_name: "Bakery",
+    base_unit: "pcs",
+    ingredient: true,
+    product: true,
+    recipe_yield: "40.0000",
+    hidden: false,
+    points_sold: 2,
+  },
+  {
+    id: "p4",
+    name: "Cola, 0.33 l can",
+    category_id: "k4",
+    category_name: "Drinks",
+    base_unit: "pcs",
+    ingredient: true,
+    product: true,
+    hidden: false,
+    points_sold: 1,
+  },
+];
+
+const categories = [
+  { id: "k1", name: "Dairy", hidden: false, products: 1 },
+  { id: "k2", name: "Syrups", hidden: false, products: 1 },
+  { id: "k3", name: "Bakery", hidden: false, products: 1 },
+  { id: "k4", name: "Drinks", hidden: false, products: 1 },
+  { id: "k5", name: "Old", hidden: true, products: 0 },
+];
+
+function stub(
+  answers: Record<string, unknown> = {},
+  rights = ["org.catalog.edit", "org.catalog.view"],
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: rights.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/products": cards,
+    "/v1/orgs/{org_id}/product-categories": categories,
+    ...answers,
+  });
+}
+
+test("the list: name with category, marks, unit, what the recipe is for, at how many points it is sold", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+
+  const table = await screen.findByRole("table");
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  for (const v of ["Dairy", "Ingredient", "g · kg", "—"]) {
+    within(row("Butter 82%")).getAllByText(v);
+  }
+  within(row("Caramel syrup")).getByText("ml · l");
+  within(row("Caramel syrup")).getByText("Recipe for 2 l");
+  const croissant = row("Croissant");
+  for (const v of [
+    "Ingredient",
+    "Product",
+    "Pieces",
+    "Recipe for 40",
+    "2 points",
+  ]) {
+    within(croissant).getByText(v);
+  }
+  within(row("Cola, 0.33 l can")).getByText("1 point");
+  screen.getByText("4 cards");
+  // A phone shows cards with one mark and a line under the name.
+  screen.getByText("Dairy · g, kg");
+  screen.getByText("Syrups · Recipe for 2 l");
+  screen.getByText("Drinks · No recipe");
+  expect(screen.getAllByText("Both")).toHaveLength(2);
+  // The section stands in the menu.
+  screen.getAllByRole("link", { name: "Catalogue" });
+});
+
+test("a row opens the card", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
+  const table = await screen.findByRole("table");
+  fireEvent.click(within(table).getByText("Croissant"));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p3"),
+  );
+});
+
+test("search, category, kind and Show hidden filter the list; the address keeps the filters", async () => {
+  const get = stub();
+  const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
+
+  const category = await screen.findByRole("combobox", { name: "Category" });
+  await waitFor(() =>
+    expect(
+      within(category)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["All categories", "Dairy", "Syrups", "Bakery", "Drinks", "Old"]),
+  );
+  fireEvent.change(category, { target: { value: "k3" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Products" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show hidden" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
+    target: { value: " cro " },
+  });
+  await waitFor(() =>
+    expect(router.state.location.search).toBe(
+      "?category=k3&kind=products&hidden=true",
+    ),
+  );
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: {
+        path: { org_id: "o1" },
+        query: {
+          search: "cro",
+          category: "k3",
+          kind: "products",
+          hidden: true,
+        },
+      },
+    }),
+  );
+  // While filtered, the count is of every card.
+  await screen.findByText("4 of 4 cards");
+});
+
+test("nothing found says to change the filters", async () => {
+  const get = stub();
+  get.mockImplementation((async (
+    path: string,
+    init: { params: { query?: object } },
+  ) => ({
+    data:
+      path === "/v1/orgs/{org_id}/products"
+        ? Object.keys(init.params.query ?? {}).length === 0
+          ? cards
+          : []
+        : path === "/v1/orgs/{org_id}/product-categories"
+          ? categories
+          : path === "/v1/orgs/{org_id}/me/access"
+            ? {
+                employee_id: "e1",
+                rights: [
+                  { right: "org.catalog.view", via_platform_role: false },
+                ],
+                points: [],
+              }
+            : { platform: false, organisations: [coffee] },
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue?kind=ingredients", { catalogue: true });
+  await screen.findByText("No cards match");
+});
+
+test("without org.catalog.edit there is no Add a card and no Categories", async () => {
+  stub({}, ["org.catalog.view"]);
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Categories" })).toBeNull();
+});
+
+test("with no category the section says to create one first and opens the window", async () => {
+  stub({
+    "/v1/orgs/{org_id}/products": [],
+    "/v1/orgs/{org_id}/product-categories": [],
+  });
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  await screen.findByText("Create a category first");
+  fireEvent.click(screen.getByRole("button", { name: "Open categories" }));
+  screen.getByRole("dialog", { name: "Categories of the catalogue" });
+  expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
+});
+
+test("the categories window counts cards and deletes only an empty one", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  await screen.findByRole("table");
+  const [open] = screen.getAllByRole("button", { name: "Categories" });
+  fireEvent.click(open as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Categories of the catalogue",
+  });
+  expect(within(dialog).getAllByText("1 card").length).toBeGreaterThan(0);
+  within(dialog).getAllByText("No cards");
+  within(dialog).getAllByRole("button", { name: "Show again" });
+});
+
+test("Add a card says what a sale takes with the marks chosen, sends the card and opens it", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: { ...cards[3], id: "p9" },
+    error: undefined,
+    response: new Response(null, { status: 201 }),
+  })) as never);
+  const router = renderAt("/orgs/o1/catalogue?category=k4", {
+    catalogue: true,
+  });
+
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  // The category filtered by is offered first; hidden categories are not offered.
+  const category = within(dialog).getByLabelText("Category");
+  expect((category as HTMLSelectElement).value).toBe("k4");
+  expect(
+    within(category)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Choose a category", "Dairy", "Syrups", "Bakery", "Drinks"]);
+  within(dialog).getByRole("radio", { name: "Pieces", checked: true });
+  within(dialog).getByText("Not sold: kept in stock and goes into recipes");
+  const ingredient = within(dialog).getByRole("checkbox", {
+    name: /Ingredient/,
+  });
+  const product = within(dialog).getByRole("checkbox", { name: /Product/ });
+  fireEvent.click(product);
+  within(dialog).getByText("Without a recipe a sale takes the item itself");
+  within(dialog).getByText("A recipe and prices are added on the card");
+  fireEvent.click(ingredient);
+  within(dialog).getByText(
+    "A sale runs its recipe: it can be sold once it has one",
+  );
+  fireEvent.click(product);
+  within(dialog).getByText("Mark it as an ingredient, a product or both");
+  const submit = within(dialog).getByRole("button", { name: "Add" });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+
+  fireEvent.click(ingredient);
+  fireEvent.click(product);
+  fireEvent.click(within(dialog).getByRole("radio", { name: "ml" }));
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Cola, 0.5 l bottle" },
+  });
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Cola, 0.5 l bottle",
+        category_id: "k4",
+        base_unit: "ml",
+        ingredient: true,
+        product: true,
+      },
+    }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p9"),
+  );
+});
+
+test("a refusal of Add a card is shown by its code", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: undefined,
+    error: { code: "product_name_taken" },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue?category=k1", { catalogue: true });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Butter 82%" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await within(dialog).findByText(
+    "The catalogue already has a card with this name.",
+  );
+});
+
+test("without the feature there is no Catalogue in the menu and no page", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue");
+  await screen.findAllByText("Mine");
+  expect(screen.queryByRole("link", { name: "Catalogue" })).toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("the texts are in Russian", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  const table = await screen.findByRole("table");
+  within(table).getByText("Рецепт на 40");
+  within(table).getByText("2 точки");
+  screen.getByText("4 карточки");
+  screen.getAllByRole("link", { name: "Каталог" });
+});
+
+test("how much a recipe makes is said in the larger unit from 1000", () => {
+  expect(amountOf("40.0000", "pcs", en, "en-GB")).toBe("40");
+  expect(amountOf("500.0000", "g", en, "en-GB")).toBe("500 g");
+  expect(amountOf("2500.0000", "g", en, "en-GB")).toBe("2.5 kg");
+  expect(amountOf("2000.0000", "ml", en, "en-GB")).toBe("2 l");
+  expect(saleOf(true, true)).toBe("both");
+  expect(saleOf(false, false)).toBe("none");
+});

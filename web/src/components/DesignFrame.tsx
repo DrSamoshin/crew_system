@@ -408,6 +408,7 @@ export function DesignOrgFrame({
   costs = false,
   report = false,
   equipment = false,
+  catalogue = false,
   claude = false,
   orgId: given,
 }: {
@@ -420,6 +421,8 @@ export function DesignOrgFrame({
   report?: boolean;
   // The equipment feature: the Equipment tab.
   equipment?: boolean;
+  // The catalogue feature: Catalogue in the menu.
+  catalogue?: boolean;
   // The claude feature: Claude in the user's menu while it is theirs.
   claude?: boolean;
 }) {
@@ -455,6 +458,7 @@ export function DesignOrgFrame({
             costs,
             report,
             equipment,
+            catalogue,
           ),
           t,
         );

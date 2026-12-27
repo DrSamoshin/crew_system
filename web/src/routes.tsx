@@ -31,6 +31,7 @@ import { DesignCosts } from "./pages/DesignCosts";
 import { DesignEquipment } from "./pages/DesignEquipment";
 import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
+import { Catalogue } from "./pages/Catalogue";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
@@ -163,6 +164,7 @@ export function routes(flags: Flags): RouteObject[] {
             costs={flags.costs}
             report={flags.monthReport}
             equipment={flags.equipment}
+            catalogue={flags.catalogue}
             claude={flags.claude}
           />
         ),
@@ -307,6 +309,9 @@ export function routes(flags: Flags): RouteObject[] {
                     ]
                   : []),
               ]
+            : []),
+          ...(flags.catalogue
+            ? [{ path: "catalogue", element: <Catalogue /> }]
             : []),
           ...(flags.calendar
             ? [

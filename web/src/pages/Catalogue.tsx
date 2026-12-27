@@ -1,0 +1,649 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { SectionHeader } from "../components/DesignFrame";
+import { Badge } from "../components/ui/Badge";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Input } from "../components/ui/Input";
+import { Segmented } from "../components/ui/Segmented";
+import { Select } from "../components/ui/Select";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
+import { useAccess } from "../lib/queries";
+import { CatalogueCategories } from "./CatalogueCategories";
+import { message, refused } from "./Staff";
+
+// The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
+// with its category, the marks, the unit, what the recipe is for and at how many points it is sold —
+// filtered by a search, a category, All / Ingredients / Products and Show hidden; a row opens the
+// card. With org.catalog.edit, the categories window (CatalogueCategories) and Add a card. See
+// docs/web/catalogue.md#the-list and docs/web/design.md.
+
+type Product = components["schemas"]["Product"];
+type ProductCategory = components["schemas"]["ProductCategory"];
+type Unit = Product["base_unit"];
+type Kind = "all" | "ingredients" | "products";
+
+const KINDS: readonly Kind[] = ["all", "ingredients", "products"];
+
+/** The category, kind and Show hidden asked for in the address; empty or absent is all of them. */
+function useFilters() {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("kind");
+  const kind: Kind = KINDS.find((k) => k === asked) ?? "all";
+  const category = params.get("category") ?? "";
+  const hidden = params.get("hidden") === "true";
+  const set = (next: { kind?: Kind; category?: string; hidden?: boolean }) => {
+    const values = { kind, category, hidden, ...next };
+    const out: Record<string, string> = {};
+    if (values.category !== "") {
+      out.category = values.category;
+    }
+    if (values.kind !== "all") {
+      out.kind = values.kind;
+    }
+    if (values.hidden) {
+      out.hidden = "true";
+    }
+    setParams(out, { replace: true });
+  };
+  return { kind, category, hidden, set };
+}
+
+/**
+ * How much a recipe makes, in the unit a person reads it in: pieces as they are, grams and
+ * millilitres from 1000 as kilograms and litres — `40`, `500 g`, `2 l`.
+ */
+export function amountOf(
+  quantity: string,
+  unit: Unit,
+  t: Dictionary,
+  locale: string,
+): string {
+  const n = Number(quantity);
+  const number = (v: number) =>
+    new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(v);
+  if (unit === "pcs") {
+    return fill(t.catalogue.amount.pcs, { n: number(n) });
+  }
+  if (n >= 1000) {
+    const big = unit === "g" ? t.catalogue.amount.kg : t.catalogue.amount.l;
+    return fill(big, { n: number(n / 1000) });
+  }
+  return fill(t.catalogue.amount[unit], { n: number(n) });
+}
+
+/** The marks of a card as badges: Ingredient grey, Product blue. */
+function Marks({ product }: { product: Product }) {
+  const t = useT();
+  return (
+    <span className="flex flex-wrap gap-2">
+      {product.ingredient && <Badge>{t.catalogue.ingredient}</Badge>}
+      {product.product && <Badge tone="info">{t.catalogue.product}</Badge>}
+      {product.hidden && <Badge tone="warning">{t.catalogue.hidden}</Badge>}
+    </span>
+  );
+}
+
+/** The phone's one mark of a card: Ingredient, Product or Both. */
+function PhoneMark({ product }: { product: Product }) {
+  const t = useT();
+  if (product.ingredient && product.product) {
+    return <Badge tone="info">{t.catalogue.both}</Badge>;
+  }
+  return product.product ? (
+    <Badge tone="info">{t.catalogue.product}</Badge>
+  ) : (
+    <Badge>{t.catalogue.ingredient}</Badge>
+  );
+}
+
+export function Catalogue() {
+  const { orgId = "" } = useParams();
+  const { kind, category, hidden, set } = useFilters();
+  const [search, setSearch] = useState("");
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const access = useAccess(orgId);
+  const edits = (access.data?.rights ?? []).some(
+    (r) => r.right === "org.catalog.edit",
+  );
+  const [managing, setManaging] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  const term = search.trim();
+  const filtered = term !== "" || category !== "" || kind !== "all" || hidden;
+  const list = (query: {
+    search?: string;
+    category?: string;
+    kind?: Kind;
+    hidden?: boolean;
+  }) => ({
+    queryKey: ["orgs", orgId, "products", query],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/products",
+        { params: { path: { org_id: orgId }, query } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const products = useQuery(
+    list({
+      ...(term !== "" && { search: term }),
+      ...(category !== "" && { category }),
+      ...(kind !== "all" && { kind }),
+      ...(hidden && { hidden: true }),
+    }),
+  );
+  // Every shown card, for "12 of 46 cards" while a filter is on.
+  const all = useQuery({ ...list({}), enabled: filtered });
+  const categories = useQuery({
+    queryKey: ["orgs", orgId, "product-categories"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/product-categories",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const shownCategories = (categories.data ?? []).filter((c) => !c.hidden);
+  // A card is added while there is a category to give it.
+  const canAdd = edits && shownCategories.length > 0;
+  const open = (p: Product) => navigate(`/orgs/${orgId}/catalogue/${p.id}`);
+
+  // What the recipe is for, and on a phone the unit of a card with none to sell.
+  const recipeOf = (p: Product) =>
+    p.recipe_yield === undefined
+      ? "—"
+      : fill(t.catalogue.recipeFor, {
+          amount: amountOf(p.recipe_yield, p.base_unit, t, locale),
+        });
+  const phoneLine = (p: Product) => {
+    const what =
+      p.recipe_yield !== undefined
+        ? recipeOf(p)
+        : p.product
+          ? t.catalogue.noRecipe
+          : t.catalogue.unitsShort[p.base_unit];
+    return `${p.category_name} · ${what}`;
+  };
+  const soldAt = (p: Product) =>
+    p.points_sold === 0
+      ? "—"
+      : pluralText(language, p.points_sold, t.catalogue.points);
+
+  const filters = (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-3 md:flex md:items-center">
+        <Input
+          aria-label={t.catalogue.search}
+          placeholder={t.catalogue.search}
+          className="md:w-80"
+          value={search}
+          maxLength={100}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select
+          compact
+          aria-label={t.catalogue.category}
+          className="md:w-48"
+          value={category}
+          onChange={(e) => set({ category: e.target.value })}
+        >
+          <option value="">{t.catalogue.allCategories}</option>
+          {(categories.data ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+        <div className="col-span-2 *:w-full *:*:flex-1 md:*:w-auto">
+          <Segmented
+            label={t.catalogue.kind}
+            options={KINDS.map((k) => ({
+              value: k,
+              label: t.catalogue.kinds[k],
+            }))}
+            value={kind}
+            onChange={(k) => set({ kind: k })}
+          />
+        </div>
+        <label className="col-span-2 flex items-center gap-2 text-small text-text-secondary md:ml-2">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-accent-default"
+            checked={hidden}
+            onChange={(e) => set({ hidden: e.target.checked })}
+          />
+          {t.catalogue.showHidden}
+        </label>
+        {edits && (
+          <Button
+            className="max-md:hidden md:ml-auto"
+            onClick={() => setManaging(true)}
+          >
+            {t.catalogue.categories}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
+  const data = products.data;
+  let body: ReactNode;
+  if (products.isError) {
+    body = (
+      <ErrorPanel
+        title={t.catalogue.loadFailed}
+        onRetry={() => void products.refetch()}
+      />
+    );
+  } else if (data === undefined) {
+    body = <SkeletonRows rows={8} />;
+  } else if (categories.data?.length === 0) {
+    // While there is no category a card cannot be added: create one first, or ask for one.
+    body = edits ? (
+      <EmptyState
+        title={t.catalogue.noCategory}
+        help={t.catalogue.noCategoryHelp}
+        action={
+          <Button variant="primary" onClick={() => setManaging(true)}>
+            {t.catalogue.openCategories}
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        title={t.catalogue.askForCategory}
+        help={t.catalogue.askForCategoryHelp}
+      />
+    );
+  } else if (data.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        title={t.catalogue.nothingFound}
+        help={t.catalogue.nothingFoundHelp}
+      />
+    ) : (
+      <EmptyState
+        title={t.catalogue.none}
+        help={t.catalogue.noneHelp}
+        {...(canAdd && {
+          action: (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              {t.catalogue.addCard}
+            </Button>
+          ),
+        })}
+      />
+    );
+  } else {
+    const cards = pluralText(
+      language,
+      all.data?.length ?? 0,
+      t.catalogue.cards,
+    );
+    const count =
+      filtered && all.data !== undefined
+        ? fill(t.catalogue.shownOf, {
+            shown: new Intl.NumberFormat(locale).format(data.length),
+            count: cards,
+          })
+        : pluralText(language, data.length, t.catalogue.cards);
+    body = (
+      <>
+        <div className="max-md:hidden">
+          <Table
+            opensRows
+            columns={[
+              { label: t.catalogue.name },
+              { label: t.catalogue.marks },
+              { label: t.catalogue.unit },
+              { label: t.catalogue.recipe },
+              { label: t.catalogue.soldAt },
+            ]}
+          >
+            {data.map((p) => (
+              <TableRow key={p.id} onOpen={() => open(p)}>
+                <TableCell>
+                  <RowTitle title={p.name} secondary={p.category_name} />
+                </TableCell>
+                <TableCell>
+                  <Marks product={p} />
+                </TableCell>
+                <TableCell>{t.catalogue.units[p.base_unit]}</TableCell>
+                <TableCell>{recipeOf(p)}</TableCell>
+                <TableCell>{soldAt(p)}</TableCell>
+              </TableRow>
+            ))}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {data.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                aria-label={fill(t.catalogue.opens, { name: p.name })}
+                onClick={() => open(p)}
+                className="flex w-full flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4 text-left hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-accent-default"
+              >
+                <span className="flex items-center justify-between gap-3">
+                  <span
+                    className={`text-body-strong ${p.hidden ? "text-text-muted" : "text-text-primary"}`}
+                  >
+                    {p.name}
+                  </span>
+                  <PhoneMark product={p} />
+                </span>
+                <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                  <span>{phoneLine(p)}</span>
+                  {p.points_sold > 0 && <span>{soldAt(p)}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="text-caption text-text-muted max-md:hidden">{count}</p>
+      </>
+    );
+  }
+
+  return (
+    <section className={canAdd ? "max-md:pb-20" : undefined}>
+      <SectionHeader
+        action={
+          <>
+            {canAdd && (
+              <Button
+                variant="primary"
+                className="max-md:hidden"
+                onClick={() => setAdding(true)}
+              >
+                {t.catalogue.addCard}
+              </Button>
+            )}
+            {edits && (
+              <button
+                type="button"
+                className="text-small text-accent-text md:hidden"
+                onClick={() => setManaging(true)}
+              >
+                {t.catalogue.categories}
+              </button>
+            )}
+          </>
+        }
+      />
+      <div className="flex flex-col gap-4">
+        {filters}
+        {body}
+      </div>
+      {canAdd && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+          <Button
+            variant="primary"
+            large
+            className="w-full"
+            onClick={() => setAdding(true)}
+          >
+            {t.catalogue.addCard}
+          </Button>
+        </div>
+      )}
+      {adding && (
+        <AddCard
+          orgId={orgId}
+          categories={shownCategories}
+          filtered={category}
+          onClose={() => setAdding(false)}
+          onAdded={open}
+        />
+      )}
+      {managing && (
+        <CatalogueCategories
+          orgId={orgId}
+          categories={categories.data ?? []}
+          onClose={() => setManaging(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+/** What a sale will take with the marks chosen (docs/operations/catalog/product.md#what-the-marks-decide). */
+export function saleOf(
+  ingredient: boolean,
+  product: boolean,
+): keyof Dictionary["catalogue"]["sale"] {
+  if (ingredient && product) {
+    return "both";
+  }
+  if (ingredient) {
+    return "ingredient";
+  }
+  return product ? "product" : "none";
+}
+
+/** A mark of the card as a box with its checkbox, its name and what it grants. */
+function Mark({
+  label,
+  help,
+  checked,
+  onChange,
+}: {
+  label: string;
+  help: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-center gap-3 rounded-small-card border p-4 ${
+        checked
+          ? "border-accent-border bg-accent-subtle"
+          : "border-border-default bg-bg-canvas"
+      }`}
+    >
+      <input
+        type="checkbox"
+        className="h-4 w-4 accent-accent-default"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="flex flex-col">
+        <span className="text-body-strong text-text-primary">{label}</span>
+        <span className="text-caption text-text-secondary">{help}</span>
+      </span>
+    </label>
+  );
+}
+
+/**
+ * Add a card, with org.catalog.edit: name, category, unit and the marks; it says what a sale will
+ * take with the marks chosen. The recipe and the prices are added on the card, which opens once the
+ * card is added.
+ */
+function AddCard({
+  orgId,
+  categories,
+  filtered,
+  onClose,
+  onAdded,
+}: {
+  orgId: string;
+  categories: ProductCategory[];
+  // The category the list is filtered by, offered first.
+  filtered: string;
+  onClose: () => void;
+  onAdded: (p: Product) => void;
+}) {
+  const t = useT();
+  const formId = useId();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState(
+    categories.some((c) => c.id === filtered) ? filtered : "",
+  );
+  const [unit, setUnit] = useState<Unit>("pcs");
+  const [ingredient, setIngredient] = useState(true);
+  const [product, setProduct] = useState(false);
+  const sale = saleOf(ingredient, product);
+  const add = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/products",
+        {
+          params: { path: { org_id: orgId } },
+          body: {
+            name,
+            category_id: category,
+            base_unit: unit,
+            ingredient,
+            product,
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async (created) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "products"],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "product-categories"],
+      });
+      onClose();
+      onAdded(created);
+    },
+  });
+  const ready = name.trim() !== "" && category !== "" && sale !== "none";
+  return (
+    <Modal
+      title={t.catalogue.newCard}
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {t.catalogue.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9"
+            type="submit"
+            form={formId}
+            disabled={add.isPending || !ready}
+          >
+            {t.catalogue.add}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="flex flex-col gap-5"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          add.mutate();
+        }}
+      >
+        <Input
+          label={t.catalogue.name}
+          value={name}
+          required
+          maxLength={100}
+          onChange={(e) => {
+            setName(e.target.value);
+            add.reset();
+          }}
+        />
+        <div className="flex flex-col gap-1">
+          <div className="grid gap-5 md:grid-cols-2">
+            <Select
+              label={t.catalogue.category}
+              value={category}
+              required
+              placeholder={t.catalogue.chooseCategory}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                add.reset();
+              }}
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+            <div className="flex flex-col gap-1">
+              <span className="text-body-strong text-text-primary">
+                {t.catalogue.unit}
+              </span>
+              <div className="*:w-full *:*:flex-1">
+                <Segmented
+                  label={t.catalogue.unit}
+                  options={(["g", "ml", "pcs"] as const).map((u) => ({
+                    value: u,
+                    label: t.catalogue.unitChoice[u],
+                  }))}
+                  value={unit}
+                  onChange={setUnit}
+                />
+              </div>
+            </div>
+          </div>
+          <p className="text-caption text-text-muted">
+            {t.catalogue.unitFixed}
+          </p>
+        </div>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2 text-body-strong text-text-primary">
+            {t.catalogue.whatItIs}
+          </legend>
+          <Mark
+            label={t.catalogue.ingredient}
+            help={t.catalogue.ingredientHelp}
+            checked={ingredient}
+            onChange={setIngredient}
+          />
+          <Mark
+            label={t.catalogue.product}
+            help={t.catalogue.productHelp}
+            checked={product}
+            onChange={setProduct}
+          />
+        </fieldset>
+        <div role="status">
+          {sale === "none" ? (
+            <Banner tone="warning">{t.catalogue.sale.none}</Banner>
+          ) : (
+            <Banner tone="info" title={t.catalogue.sale[sale]}>
+              {t.catalogue.addedOnCard}
+            </Banner>
+          )}
+        </div>
+        {add.error !== null && (
+          <Banner tone="error">{message(add.error)}</Banner>
+        )}
+      </form>
+    </Modal>
+  );
+}

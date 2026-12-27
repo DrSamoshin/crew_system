@@ -31,6 +31,14 @@ func (s *Server) WithPointCloseNamesEmployee() *Server {
 	return s
 }
 
+// WithOrdersToStock turns on the orders_to_stock feature: a point answers and takes its three order
+// types, and the points of Stock say which work with "to stock". See
+// docs/operations/points/capabilities.md.
+func (s *Server) WithOrdersToStock() *Server {
+	s.ordersToStock = true
+	return s
+}
+
 // pointsSubject returns the subject for the points endpoints: 404 while the feature is off.
 func (s *Server) pointsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.points {
@@ -75,7 +83,27 @@ func pointToAPI(p points.Point) api.Point {
 	if p.ClosesOn != nil {
 		out.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
 	}
+	if p.Types != nil {
+		out.OrderTypes = &api.OrderTypes{OnSite: p.Types.OnSite, Takeaway: p.Types.Takeaway, ToStock: p.Types.ToStock}
+	}
 	return out
+}
+
+// orderTypes reads the order types of a request, only with the orders_to_stock feature.
+func (s *Server) orderTypes(t *api.OrderTypes) *points.OrderTypes {
+	if !s.ordersToStock || t == nil {
+		return nil
+	}
+	return &points.OrderTypes{OnSite: t.OnSite, Takeaway: t.Takeaway, ToStock: t.ToStock}
+}
+
+// withOrderTypes adds the order types to points read with org.points.view, with the orders_to_stock
+// feature.
+func (s *Server) withOrderTypes(ctx context.Context, list []points.Point) error {
+	if !s.ordersToStock {
+		return nil
+	}
+	return points.WithOrderTypes(ctx, s.orgs.Pool, list)
 }
 
 // ListPoints lists the organisation's points the user may see.
@@ -96,6 +124,9 @@ func (s *Server) ListPoints(w http.ResponseWriter, r *http.Request, orgID api.Or
 func (s *Server) readPoints(ctx context.Context, subject *access.Subject) ([]api.Point, error) {
 	list, err := points.List(ctx, s.orgs.Pool, subject, s.orgs.Now())
 	if err != nil {
+		return nil, err
+	}
+	if err := s.withOrderTypes(ctx, list); err != nil {
 		return nil, err
 	}
 	out := make([]api.Point, 0, len(list))
@@ -121,6 +152,13 @@ func (s *Server) CreatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 		return
 	}
 	d := points.Draft{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time, Hours: hours}
+	if s.ordersToStock {
+		// All three off when none are given.
+		d.Types = &points.OrderTypes{}
+		if t := s.orderTypes(body.OrderTypes); t != nil {
+			d.Types = t
+		}
+	}
 	if body.Address != nil {
 		d.Address = *body.Address
 	}
@@ -170,7 +208,8 @@ func (s *Server) UpdatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 		refuseCode(w, http.StatusBadRequest, api.ErrorCodeOpeningDateMissing)
 		return
 	}
-	c := points.Change{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time}
+	c := points.Change{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time,
+		Types: s.orderTypes(body.OrderTypes)}
 	if body.Address != nil {
 		c.Address = *body.Address
 	}
@@ -179,6 +218,14 @@ func (s *Server) UpdatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 	if err != nil {
 		pointFailed(w, r, err)
 		return
+	}
+	if updated.Types == nil {
+		list := []points.Point{updated}
+		if err := s.withOrderTypes(r.Context(), list); err != nil {
+			fail(w, r, err)
+			return
+		}
+		updated = list[0]
 	}
 	writeJSON(w, http.StatusOK, pointToAPI(updated))
 }
@@ -251,5 +298,10 @@ func (s *Server) ClosePoint(w http.ResponseWriter, r *http.Request, orgID api.Or
 		pointFailed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, pointToAPI(closed))
+	list := []points.Point{closed}
+	if err := s.withOrderTypes(r.Context(), list); err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pointToAPI(list[0]))
 }

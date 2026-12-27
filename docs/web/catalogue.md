@@ -38,11 +38,16 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   what it costs, the material cost of one. The point is chosen among those the reader sees prices at; without
   such a right there are quantities only. An ingredient with no price shows a dash, and in place of the material cost
   stands which prices are missing. No recipe — an empty state with Add a recipe
-- **Prices**, a row for each point: the material cost and the production price, calculated, then the internal and the
-  external price, each with its markup in percent over the production price, or over the cost while there is none.
-  Change opens the prices of that point; a change is a new row from today, and the earlier prices are listed there.
-  An empty price means that the product is not sold, or ships at cost
-- **Taking off a mark, or the recipe, while prices need it** asks first: which prices end today and at which points — see
+- **Prices**, a row for each point: what the thing
+  [costs the point](../operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation) and the production
+  price, calculated, then the internal and the external price, each with its markup in percent over the production
+  price, or over the cost while there is none. There is no separate column for the material cost: where the point makes
+  the thing, what it costs is that. Change opens the prices of that point; a change is a new row from today, and the
+  earlier prices are listed there with the date they started, without who set them — that is in the audit log. Decided
+  2026-12-27. An empty price means that the product is not sold, or ships at cost
+- **Edit** opens the form of a new card, titled "Change the card": name, category, unit and the marks. The unit is
+  shown and locked once the card was used. Decided 2026-12-27
+- **Taking off a mark while a price needs it** asks first: which prices end today and at which points — see
   [changing a card](../operations/catalog/product.md#changing-a-card). Without `prices.view` at a point its price is
   named without the figure
 - **Hide**, or Delete while it was used nowhere
@@ -51,7 +56,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 A dialog, on a phone a page: the quantity it is for, the minutes it takes from start to end, then ingredients with a
 quantity and a unit of entry. **It shows no prices and no cost**: a recipe holds none, and what one piece costs is on the
-card as soon as the recipe is saved. Decided 2026-12-27. It applies from now — see
+card as soon as the recipe is saved. Decided 2026-12-27. **Saving it with no ingredients removes the recipe**, and a line
+in the dialog says so; no price changes. It applies from now — see
 [recipes](../operations/catalog/recipes.md#a-change-applies-from-now).
 
 ## Mock-ups

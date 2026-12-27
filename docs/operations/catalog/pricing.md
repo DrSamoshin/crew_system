@@ -84,7 +84,7 @@ internal price of dough used at the same point. Decided 2026-12-27.
 
 - **By a shipment, a supply or the opening count**: its last price there, 1.10 for a croissant a coffee shop
   accepted
-- **The point makes it** — it last came from an order to stock of this point, or never was there — and it has a
+- **The point makes it** — it last came from an order to stock of this point that was not cancelled, or never was there — and it has a
   recipe: the material cost by the recipe today, and not the price of the last batch. Butter that went up
   yesterday is seen at once, and a price is set for what will be baked. Until orders to stock exist, only what never
   was at the point is counted so

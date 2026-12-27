@@ -200,6 +200,14 @@ const sentences: Sentences = {
         .map((i) => say.text((i as Record<string, unknown>).name))
         .join("; "),
     )}. Move it to another point or to shared, or take it out of use, first.`,
+  order_type_open_order: (p, say) => {
+    const o = (p.order ?? {}) as Record<string, unknown>;
+    const kind =
+      { on_site: "On site", takeaway: "Takeaway", to_stock: "To stock" }[
+        String(o.type)
+      ] ?? say.text(o.type);
+    return `${kind} has an open order at the point: number ${say.text(o.number)} of ${say.date(o.date)}. Finish or cancel it before turning the type off.`;
+  },
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

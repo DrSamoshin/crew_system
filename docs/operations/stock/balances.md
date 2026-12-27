@@ -28,7 +28,8 @@ Quantity is in the product's base unit — see [units](../catalog/units.md).
 
 1. Load the point's batches for the product, oldest first — by when the batch was created
 2. Each batch contributes what it can; one consumed exactly or beyond contributes everything and its
-   row is removed
+   row is removed, except the batch that holds the [last price](#the-last-price): it stays at zero, and an empty batch
+   is passed over
 3. **The last batch takes whatever remains and is allowed to go negative**
 4. What comes back is a list of quantity and price actually taken — the basis of every cost figure
 
@@ -71,7 +72,8 @@ at no price, since they make a month look cheaper than it was.
 
 A product at a point has many batches and, wherever one price has to be said, one price: **the last one it came
 in at** — of a supply, an order to stock, an accepted shipment or a count. Decided 2026-12-27. It is the price of the
-batch that goods entered last, a corrected price included, and it stays when nothing is left.
+batch that goods entered last, a corrected price included, and it stays when nothing is left: that batch is never removed. What was cancelled — a
+supply or an order to stock — is no longer an arrival, and the one before it decides.
 
 It is the price in the list of balances, what a thing [costs a point](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation),
 the ingredients of a material cost, and what a count's surplus comes in at. **Sums never use it**: a sum at cost is

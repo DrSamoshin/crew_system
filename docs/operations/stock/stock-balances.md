@@ -27,7 +27,7 @@ A batch: what is at a point, of one product, at one price. See [balances](balanc
 - `UNIQUE NULLS NOT DISTINCT (point_id, product_id, unit_price, internal_price)` — a supply at an
   existing price tops that row up
 - A row consumed exactly or beyond by a deduction is **removed**, except the last one, which is
-  allowed to go negative
+  allowed to go negative, and the one with the latest `last_in_at`, which stays at zero and is passed over by the walk
 - No `CHECK (quantity >= 0)`: a negative balance is a working state, not a corruption
 - **Six decimals in the price**, because it is the price of a gram: 8.49 for a kilogram is `0.008490`. Two
   decimals would turn it into `0.01`

@@ -50,6 +50,8 @@ what is still needed is asked again.
 A guest's request is for delivery. It carries a name, a telephone, an address, the external prices of the lines
 and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-guest).
 
+**It is written down and paid at the point that is asked**, with `stock.edit` there. Decided 2026-12-27.
+
 **It is accepted only when it is paid.** Until then it is new and goes nowhere: neither into the plan nor to
 a baker. Whoever took the money records how it was paid. Decided 2026-12-27.
 
@@ -70,8 +72,10 @@ request, and starts an [order to stock](../selling/order.md#an-order-to-stock) w
 be changed. **One order may cover many requests**, and is tied to none of them. A product with no recipe is
 shown as missing: it has to be bought.
 
-**When the order is completed, the system offers the shipments**: one for each accepted request, filled with
-what was asked as far as it is available. Making them reserves the goods.
+**When the order is completed, the system offers the shipments**: one for each accepted request that has no shipment,
+holds a product of this order and is needed by the day of the order or earlier. All of its lines are filled from what is
+available, those the order did not make included. When goods are short, the request needed earlier is filled first, and of
+two for one day the one accepted earlier. Decided 2026-12-27. Making them reserves the goods.
 
 This is also where a month's planned volume comes from — see
 [variance](../economics/variance.md#where-the-planned-volume-comes-from).

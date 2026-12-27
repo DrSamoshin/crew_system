@@ -50,10 +50,12 @@ control, and the count is in the [audit log](../access/audit.md).
   [balances](balances.md#deduction-walks-batches-oldest-first)
 - **A surplus** comes in at the [last price](balances.md#the-last-price)
 - **A product with no price at this point** asks for one. This is how opening balances are entered: the first
-  count of a new point is its opening stock
+  count of a new point is its opening stock. **Whoever counts types it**, with `inventory.edit` and no right to prices,
+  as in a supply, and sees no other price. Decided 2026-12-27
 
 An opening balance is not a surplus of the month: a product's first arrival by a count is shown in the
-report apart from the differences.
+report apart from the differences. A count shows it apart too: the difference and the surpluses leave openings out,
+and "Opening stock" is a sum of its own, the only one shown for a count that holds nothing else.
 
 ## Goods in open shipments
 

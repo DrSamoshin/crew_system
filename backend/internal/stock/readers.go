@@ -23,7 +23,9 @@ type Point struct {
 	Name      string
 	Stock     bool
 	Inventory bool
-	ClosesOn  *time.Time
+	// ToStock says whether the point works with "to stock", so Orders is shown there (#795).
+	ToStock  bool
+	ClosesOn *time.Time
 }
 
 // Card is a shown ingredient of the organisation as whoever works with stock reads it: its name,
@@ -78,7 +80,7 @@ func Points(ctx context.Context, conn db.DBTX, s *access.Subject) ([]Point, erro
 		if !st && !inv {
 			continue
 		}
-		p := Point{ID: r.ID, Name: r.Name, Stock: st, Inventory: inv}
+		p := Point{ID: r.ID, Name: r.Name, Stock: st, Inventory: inv, ToStock: r.OrdersToStock}
 		if r.ClosesOn.Valid {
 			d := r.ClosesOn.Time
 			p.ClosesOn = &d

@@ -137,7 +137,7 @@ labour of the point, taxes on it included
 
 - shortages found by [counts](../stock/inventory.md), less surpluses. Until guests' orders exist this is the whole
   consumption of a coffee shop, so a month not yet counted shows nothing used, and the report says the date of
-  the point's last count
+  the point's last count on or before the last day of the month, or "not counted yet"
 - goods delivered to guests
 - later, what guests' orders took
 
@@ -156,6 +156,12 @@ points these are is known from their [order types](../points/capabilities.md). D
 
 **Any other point shows no profit until guests' orders exist**: a coffee shop with all of its costs and none of
 its takings would look like a loss. The organisation shows none either.
+
+**Rights**: what the points earned is seen with `costs.view`, as the ingredients are. **The profit also needs
+`payroll.view`** and is absent without it: a profit without labour looks better than it is. Decided 2026-12-27.
+
+**Products taken at no price** are named for each point: in the note under the table on a desktop, on the point's card
+on a phone.
 
 **In the organisation's total the profit on shipments is taken off the ingredients.** A coffee shop's croissant is
 used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf at the end of a month

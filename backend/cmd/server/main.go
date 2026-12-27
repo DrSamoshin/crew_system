@@ -105,6 +105,9 @@ func run() error {
 			if flags.Stock {
 				api.WithStock()
 			}
+			if flags.OrdersToStock {
+				api.WithOrdersToStock()
+			}
 			if flags.Costs {
 				api.WithCosts()
 				if flags.CostPointsOffered {

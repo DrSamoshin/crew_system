@@ -31,8 +31,10 @@ CREATE TABLE requests (
     created_by        UUID NOT NULL REFERENCES users (id),
     created_at        TIMESTAMPTZ NOT NULL,
     updated_at        TIMESTAMPTZ NOT NULL,
-    CHECK ((customer = 'point') = (customer_point_id IS NOT NULL)),
+    -- The asking point only for a point, and not the asked point.
+    CHECK (customer = 'point' OR customer_point_id IS NULL),
     CHECK (customer_point_id IS NULL OR customer_point_id <> point_id),
+    -- A guest's fields only for a guest.
     CHECK (customer = 'guest' OR (guest_name IS NULL AND guest_phone IS NULL AND guest_address IS NULL
         AND delivery_price IS NULL AND payment_method IS NULL)),
     -- A guest's request is not accepted or done unpaid.
@@ -76,8 +78,8 @@ CREATE TABLE shipments (
     created_by        UUID NOT NULL REFERENCES users (id),
     created_at        TIMESTAMPTZ NOT NULL,
     updated_at        TIMESTAMPTZ NOT NULL,
-    CHECK ((customer = 'point') = (customer_point_id IS NOT NULL)),
-    CHECK (customer_point_id IS NULL OR customer_point_id <> point_id),
+    -- The receiving point only for a point; a guest's fields only for a guest.
+    CHECK (customer = 'point' OR customer_point_id IS NULL),
     CHECK (customer = 'guest' OR (guest_name IS NULL AND guest_phone IS NULL AND guest_address IS NULL
         AND delivery_price IS NULL AND payment_method IS NULL)),
     -- A guest's shipment is not on the way or received unpaid.
@@ -95,7 +97,7 @@ CREATE TABLE shipment_lines (
     -- What is sent, in the base unit.
     quantity          NUMERIC(14, 4) NOT NULL CHECK (quantity > 0),
     -- Null until received; never above what was sent.
-    accepted_quantity NUMERIC(14, 4) CHECK (accepted_quantity >= 0 AND accepted_quantity <= quantity),
+    accepted_quantity NUMERIC(14, 4) CHECK (accepted_quantity <= quantity),
     -- A guest's only: the external price.
     unit_price        NUMERIC(10, 2),
     created_at        TIMESTAMPTZ NOT NULL,

@@ -120,11 +120,12 @@ func TestShipmentChecks(t *testing.T) {
 	}
 	req(true, "a point's request", requestID, "point", shipmentOtherPointID, nil, nil, "new")
 	req(false, "a point asking itself", id("10"), "point", peoplePointID, nil, nil, "new")
-	req(false, "a point's request with no point", id("11"), "point", nil, nil, nil, "new")
+	req(false, "a guest's request naming a point", id("11"), "guest", shipmentOtherPointID, "Ana", nil, "new")
 	req(false, "a point's request with a guest's name", id("12"), "point", shipmentOtherPointID, "Ana", nil, "new")
 	req(true, "a guest's request, unpaid and new", id("13"), "guest", nil, "Ana", nil, "new")
 	req(false, "a guest's request accepted unpaid", id("14"), "guest", nil, "Ana", nil, "accepted")
 	req(true, "a guest's request paid and accepted", id("15"), "guest", nil, "Ana", "card", "accepted")
+	req(false, "a guest's request done unpaid", id("18"), "guest", nil, "Ana", nil, "done")
 	req(false, "an unknown payment", id("16"), "guest", nil, "Ana", "cheque", "new")
 	req(false, "an unknown status", id("17"), "point", shipmentOtherPointID, nil, nil, "sent")
 
@@ -145,6 +146,8 @@ func TestShipmentChecks(t *testing.T) {
 	ship(true, "a shipment nobody asked for", id("31"), nil, "point", shipmentOtherPointID, nil, nil, "on_the_way")
 	ship(false, "a guest's shipment on the way unpaid", id("32"), nil, "guest", nil, "Ana", nil, "on_the_way")
 	ship(true, "a guest's shipment ready unpaid", id("33"), nil, "guest", nil, "Ana", nil, "ready")
+	ship(false, "a guest's shipment received unpaid", id("36"), nil, "guest", nil, "Ana", nil, "received")
+	ship(true, "a guest's shipment paid and on the way", id("37"), nil, "guest", nil, "Ana", "cash", "on_the_way")
 	ship(false, "an unknown status", id("34"), nil, "point", shipmentOtherPointID, nil, nil, "lost")
 	if _, err := p.Exec(context.Background(), `UPDATE shipments SET status = 'cancelled' WHERE id = $1`,
 		shipmentID); err != nil {
@@ -163,9 +166,13 @@ func TestShipmentChecks(t *testing.T) {
 
 	const movement = `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, shipment_id,
 		occurred_on, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-12-27', now())`
-	for i, kind := range []string{"transfer_out", "transfer_in", "sale"} {
-		assertAccepted(t, p, true, kind, movement, id("5"+string(rune('0'+i))), peoplePointID, catalogueFlourID,
-			kind, "-10", "-1", id("31"))
+	for _, m := range []struct{ id, point, kind, quantity, amount string }{
+		{id("50"), peoplePointID, "transfer_out", "-10", "-1"},
+		{id("51"), shipmentOtherPointID, "transfer_in", "10", "1"},
+		{id("52"), peoplePointID, "sale", "-10", "-1"},
+	} {
+		assertAccepted(t, p, true, m.kind, movement, m.id, m.point, catalogueFlourID, m.kind, m.quantity, m.amount,
+			id("31"))
 	}
 	assertAccepted(t, p, false, "an unknown shipment", movement, id("59"), peoplePointID, catalogueFlourID,
 		"transfer_out", "-1", "-0.1", peopleOrgID)

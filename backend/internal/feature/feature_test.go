@@ -200,9 +200,9 @@ func TestPayTaxesIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestCatalogueIsOffInProduction(t *testing.T) {
-	if Production().Catalogue {
-		t.Fatal("Production().Catalogue = true, want false until the catalogue release task")
+func TestCatalogueIsOnInProduction(t *testing.T) {
+	if !Production().Catalogue {
+		t.Fatal("Production().Catalogue = false, want true since the catalogue release task #774")
 	}
 }
 

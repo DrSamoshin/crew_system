@@ -26,7 +26,7 @@ import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { amountOf } from "./Catalogue";
 import { RecipeDialog } from "./CatalogueRecipe";
-import { message, refused } from "./Staff";
+import { message, refused } from "../lib/errors";
 
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
 // priced at a chosen point with the material cost of one, the recipe dialog (CatalogueRecipe), and
@@ -313,21 +313,27 @@ export function CatalogueCard() {
       : undefined;
   const priced = recipe?.point_id !== undefined;
 
-  const pointChoice = data.points.length > 0 && (
-    <Select
-      compact
-      aria-label={t.catalogue.card.costsAt}
-      className="md:w-50"
-      value={recipe?.point_id ?? ""}
-      onChange={(e) => setParams({ point: e.target.value }, { replace: true })}
-    >
-      {data.points.map((f) => (
-        <option key={f.point_id} value={f.point_id}>
-          {f.point_name}
-        </option>
-      ))}
-    </Select>
-  );
+  // On a phone the choice says it: "Costs at Kitchen Žirmūnai".
+  const pointChoice = (phone: boolean) =>
+    data.points.length > 0 && (
+      <Select
+        compact
+        aria-label={t.catalogue.card.costsAt}
+        className="md:w-50"
+        value={recipe?.point_id ?? ""}
+        onChange={(e) =>
+          setParams({ point: e.target.value }, { replace: true })
+        }
+      >
+        {data.points.map((f) => (
+          <option key={f.point_id} value={f.point_id}>
+            {phone
+              ? fill(t.catalogue.card.costsAtPoint, { point: f.point_name })
+              : f.point_name}
+          </option>
+        ))}
+      </Select>
+    );
 
   let recipeBody: ReactNode;
   if (recipe === undefined) {
@@ -414,7 +420,7 @@ export function CatalogueCard() {
           </Table>
         </div>
         <div className="flex flex-col gap-3 md:hidden">
-          {pointChoice}
+          {pointChoice(true)}
           <ul className="flex flex-col rounded-card border border-border-default px-4">
             {recipe.lines.map((l) => (
               <li
@@ -547,12 +553,12 @@ export function CatalogueCard() {
             )}
           </div>
           <div className="flex items-center gap-3">
-            {recipe !== undefined && pointChoice !== false && (
+            {recipe !== undefined && data.points.length > 0 && (
               <span className="flex items-center gap-2 max-md:hidden">
                 <span className="text-small text-text-secondary">
                   {t.catalogue.card.costsAt}
                 </span>
-                {pointChoice}
+                {pointChoice(false)}
               </span>
             )}
             {edits && recipe !== undefined && (

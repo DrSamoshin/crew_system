@@ -13,7 +13,7 @@ import { client } from "../lib/client";
 import { fill, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
 import type { ProductCard } from "./CatalogueCard";
-import { message, refused } from "./Staff";
+import { message, refused } from "../lib/errors";
 
 // The recipe dialog of a card (the catalogue feature), a page on a phone, from the mock-ups: the
 // quantity it is for, the minutes it takes from start to end, then ingredients with a quantity and a
@@ -62,7 +62,12 @@ export function parse(s: string): number {
 function rowOf(key: number, input: string, quantity: string, base: Unit): Row {
   const n = Number(quantity);
   const [big, small] = entryUnits(base);
-  if (base !== "pcs" && n >= 1000) {
+  // In kg or l only while that fits the four decimals a quantity is entered with.
+  if (
+    base !== "pcs" &&
+    n >= 1000 &&
+    Number.isInteger(Math.round(n * 1e6) / 1e5)
+  ) {
     return { key, input, quantity: String(n / 1000), unit: big ?? "kg" };
   }
   return { key, input, quantity: String(n), unit: small ?? big ?? "pcs" };

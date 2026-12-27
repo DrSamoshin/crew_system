@@ -279,7 +279,7 @@ test("without prices there are quantities only, and no Hide without catalog.edit
   expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
 });
 
-test("Hide sends the card hidden; a hidden one is shown again", async () => {
+test("Hide sends the card hidden", async () => {
   stub();
   const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
     data: croissant.product,
@@ -304,6 +304,54 @@ test("Hide sends the card hidden; a hidden one is shown again", async () => {
         },
       },
     ),
+  );
+});
+
+test("a hidden card is shown again", async () => {
+  stub({ ...croissant, product: { ...croissant.product, hidden: true } });
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: croissant.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByText(
+    "Hidden: it is not offered in recipes, stock or sales",
+  );
+  const [show] = screen.getAllByRole("button", { name: "Show again" });
+  fireEvent.click(show as HTMLElement);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      expect.objectContaining({
+        body: expect.objectContaining({ hidden: false }),
+      }),
+    ),
+  );
+});
+
+test("a refusal to delete a card used elsewhere is shown in the question", async () => {
+  stub({
+    product: { ...ingredients[2], category_name: "Dairy" },
+    on_hand: "0.0000",
+    on_hand_points: 0,
+    goes_into: [],
+    sale: "not_sold",
+    points: [],
+  });
+  vi.spyOn(client, "DELETE").mockImplementation((async () => ({
+    data: undefined,
+    error: { code: "product_used" },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/i3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Milk 3.5%" });
+  const [remove] = screen.getAllByRole("button", { name: "Delete" });
+  fireEvent.click(remove as HTMLElement);
+  const confirm = screen.getByRole("dialog", { name: "Delete Milk 3.5%?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  await within(confirm).findByText(
+    "This card has already been used, so it cannot be deleted. Hide it instead.",
   );
 });
 

@@ -47,24 +47,40 @@ materials of 0.53 its production price is 1.53.
   equipment and **its share of the shared costs** — the month report
   [after distribution](../economics/costs.md#what-a-month-costs), less ingredients. Decided 2026-12-27
 - **It is a figure of a point**: the same recipe costs more where an hour costs more
-- **Time adds up through recipes**: a croissant carries the time of its dough
+- **Whoever holds `prices.view` at the point sees it with the minutes and the hour**, without `costs.view` or
+  `payroll.view`: the hour is a sum of pay, rent, equipment and shared costs. Decided 2026-12-27
+- **Time adds up through recipes** for what the point prepares itself: a croissant carries the time of its
+  dough — see [what an ingredient costs](#what-an-ingredient-costs-in-a-calculation)
 - **Things made side by side each carry their full time**, so together they may show more than the point
   cost. The figure informs and is not summed
-- **Without minutes in the recipe, or a month of the point to take the hour from, there is no production
+- **Without minutes in the recipe, or in the recipe of something prepared for it, or a month of the point to take the hour from, there is no production
   price**, and the screen says which is missing. A thing without a recipe has none either: a can of cola is what it
   was bought at
 
 ## What an ingredient costs in a calculation
 
-Material cost and production price are figures of a point, and take each ingredient at its
-[last price](../stock/balances.md#the-last-price) there. Decided 2026-12-27:
+Material cost and production price are figures of a point. Each ingredient of the recipe is taken by how it
+came there. Decided 2026-12-27:
 
-- **The point never had it, and it has a recipe** — dough, a syrup: its own material cost, by its recipe
-- **The point never had it, and it is bought**: there is no price. The material cost and the production price are
-  absent, and the screen names the ingredients that have none
+- **Bought**: its [last price](../stock/balances.md#the-last-price) there
+- **Prepared by the point itself** — dough, a syrup: by its own recipe, the ingredients in it at their last prices,
+  and its minutes are added to those of the product
+- **Accepted from another point**: the price it was accepted at, and no minutes. That price already holds the other
+  point's making, which would otherwise be counted twice
+- **Never had, with a recipe**: as prepared by the point itself
+- **Never had, and bought**: there is no price. The material cost and the production price are absent, and the
+  screen names the ingredients that have none
 
-**What a thing costs a point** that does not make it is its last price there: 1.10 for a croissant a coffee shop
-accepted. At the point that makes it, it is the material cost by the recipe.
+**What a thing costs a point** depends on how it last came there. Decided 2026-12-27:
+
+- **By a shipment, a supply or the opening count**: its last price there, 1.10 for a croissant a coffee shop
+  accepted
+- **The point makes it** — it last came from an order to stock of this point, or never was there — and it has a
+  recipe: the material cost by the recipe today, and not the price of the last batch. Butter that went up
+  yesterday is seen at once, and a price is set for what will be baked. Until orders to stock exist, only what never
+  was at the point is counted so
+
+A surplus found by a later count changes nothing here. Sums of stock and the profit on shipments stay by batches.
 
 ## Prices belong to a point
 

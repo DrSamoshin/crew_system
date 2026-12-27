@@ -3268,11 +3268,17 @@ paths:
   /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/cancel:
     post:
       operationId: cancelOrder
-      summary: Cancels an open order
+      summary: Cancels an order to stock
       description: >-
-        Needs point.stock.edit at the point; the orders_to_stock feature. Nothing
-        was taken, so nothing returns. It answers the order and is recorded in
-        the audit log. See docs/operations/selling/statuses.md#cancellation.
+        Needs point.stock.edit at the point; the orders_to_stock feature. An
+        open order took nothing, so nothing returns. A completed one: its
+        products leave and its ingredients come back at the figures and on the
+        day it moved them, as movements naming the ones they cancel; what it
+        made is no longer an arrival, so the last price is that of the arrival
+        before. Refused, the products named, when any of its products or
+        ingredients was counted since, or what it made is not all available any
+        more. It answers the order and is recorded in the audit log. See
+        docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
       security:
         - bearer: []
       parameters:
@@ -3302,7 +3308,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The order is not open. Code `order_not_open`
+          description: >-
+            The order is already cancelled; or something of it was counted since, or what it made is not all available any more, the products named with their ids and names (`products`). Codes: `order_not_open`, `order_counted`, `order_made_gone`
           content:
             application/json:
               schema:
@@ -9014,6 +9021,7 @@ components:
           lines,
           ingredients,
           unpriced,
+          cancellable,
         ]
       properties:
         id:
@@ -9059,6 +9067,16 @@ components:
           description: In the answer of completing it, the ingredients that went short
           items:
             $ref: "#/components/schemas/NamedCard"
+        cancellable:
+          type: boolean
+          description: A completed order may still be cancelled; cancelling checks again
+        cancelled_at:
+          type: string
+          format: date-time
+          description: When a completed order was cancelled
+        cancelled_by_name:
+          type: string
+          description: Who cancelled a completed order
     OrderSummary:
       type: object
       required: [id, number, date, status, created_by_name, lines]
@@ -9083,6 +9101,13 @@ components:
         material_cost:
           type: string
           description: For a completed order, what its products came in at, two decimals; with point.prices.view
+        cancelled_at:
+          type: string
+          format: date-time
+          description: When a completed order was cancelled
+        cancelled_by_name:
+          type: string
+          description: Who cancelled a completed order
     OrderList:
       type: object
       required: [orders]
@@ -10622,7 +10647,7 @@ components:
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
-        stock_after_closing and count_price_missing, `last_day` (YYYY-MM-DD, the day before the
+        stock_after_closing, count_price_missing, order_counted and order_made_gone, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
@@ -10772,6 +10797,8 @@ components:
         - order_no_lines
         - order_future
         - order_not_open
+        - order_counted
+        - order_made_gone
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

@@ -37,7 +37,8 @@ func orderToAPI(o stock.Order) api.Order {
 		Date: openapi_types.Date{Time: o.Day}, Status: api.OrderStatus(o.Status), CreatedByName: o.CreatedByName,
 		CompletedAt: o.CompletedAt, Lines: make([]api.OrderLine, 0, len(o.Lines)),
 		Ingredients: make([]api.OrderIngredient, 0, len(o.Ingredients)), Cost: opt(o.Cost),
-		Unpriced: make([]api.NamedCard, 0, len(o.Unpriced))}
+		Unpriced: make([]api.NamedCard, 0, len(o.Unpriced)), Cancellable: o.Cancellable,
+		CancelledAt: o.CancelledAt, CancelledByName: opt(o.CancelledByName)}
 	for _, l := range o.Lines {
 		out.Lines = append(out.Lines, orderLineToAPI(l))
 	}
@@ -96,7 +97,8 @@ func (s *Server) ListOrders(w http.ResponseWriter, r *http.Request, orgID api.Or
 	for _, o := range got {
 		sum := api.OrderSummary{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 			Status: api.OrderSummaryStatus(o.Status), CreatedByName: o.CreatedByName,
-			Lines: make([]api.OrderLine, 0, len(o.Lines)), MaterialCost: opt(o.MaterialCost)}
+			Lines: make([]api.OrderLine, 0, len(o.Lines)), MaterialCost: opt(o.MaterialCost),
+			CancelledAt: o.CancelledAt, CancelledByName: opt(o.CancelledByName)}
 		for _, l := range o.Lines {
 			sum.Lines = append(sum.Lines, orderLineToAPI(l))
 		}

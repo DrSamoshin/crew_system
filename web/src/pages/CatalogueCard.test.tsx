@@ -567,6 +567,20 @@ test("Prices: a row for each point with the production price, its minutes and ho
   const table = within(section).getByRole("table");
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual([
+    "Point",
+    "Costs the point",
+    "Production price",
+    "Internal price",
+    "Markup",
+    "External price",
+    "Markup",
+    "",
+  ]);
   const kitchen = row("Kitchen Žirmūnai");
   for (const v of [
     "0.09",

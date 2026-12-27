@@ -200,3 +200,103 @@ UPDATE stock_balances SET unit_price = @unit_price::numeric, updated_at = @now W
 UPDATE stock_balances
 SET quantity = quantity + @quantity::numeric, last_in_at = GREATEST(last_in_at, @last_in), updated_at = @now
 WHERE id = @id;
+
+-- name: CountScope :many
+-- The active ingredients of a count's scope — the whole stock, or one category — by name, those the
+-- point never had included (#783).
+SELECT p.id, p.name, c.name AS category_name, p.base_unit
+FROM products p JOIN product_categories c ON c.id = p.category_id
+WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
+  AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
+ORDER BY LOWER(p.name), p.id;
+
+-- name: LastCountInScope :one
+-- The day of the last applied count at the point of any product of the scope; null when none.
+SELECT max(i.counted_on)::date AS counted_on
+FROM inventories i
+JOIN inventory_lines l ON l.inventory_id = i.id
+JOIN products p ON p.id = l.product_id
+WHERE i.point_id = @point_id AND i.applied_at IS NOT NULL
+  AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid);
+
+-- name: LastCountOfPoint :one
+-- The day of the point's last applied count; null when it was never counted.
+SELECT max(counted_on)::date AS counted_on FROM inventories WHERE point_id = @point_id AND applied_at IS NOT NULL;
+
+-- name: OpenCountOfPoint :one
+SELECT id FROM inventories WHERE point_id = @point_id AND applied_at IS NULL;
+
+-- name: InsertCount :one
+INSERT INTO inventories (id, point_id, category_id, counted_on, created_by, created_at, updated_at)
+VALUES (gen_random_uuid(), @point_id, sqlc.narg(category_id)::uuid, @counted_on, @created_by, @now, @now)
+RETURNING id;
+
+-- name: LockCount :one
+-- A count of the point with its category, locked until the transaction ends.
+SELECT i.id, i.category_id, COALESCE(c.name, '')::text AS category_name, i.counted_on, i.created_by,
+       COALESCE(u.display_name, '')::text AS created_by_name, i.applied_at, i.applied_by, i.created_at
+FROM inventories i
+LEFT JOIN product_categories c ON c.id = i.category_id
+LEFT JOIN users u ON u.id = i.created_by
+WHERE i.id = @id AND i.point_id = @point_id
+FOR UPDATE OF i;
+
+-- name: DeleteCountLines :exec
+DELETE FROM inventory_lines WHERE inventory_id = $1;
+
+-- name: DeleteCount :exec
+DELETE FROM inventories WHERE id = $1;
+
+-- name: CountLines :many
+SELECT id, product_id, counted::text AS counted, counted_at, COALESCE(expected::text, '')::text AS expected,
+       COALESCE(unit_price::text, '')::text AS unit_price
+FROM inventory_lines WHERE inventory_id = $1;
+
+-- name: UpsertCountLine :one
+-- A line saved as it is entered: its quantity, when, and a unit price typed for a product with none.
+INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, unit_price, created_at, updated_at)
+VALUES (gen_random_uuid(), @inventory_id, @product_id, @counted::numeric, @now, sqlc.narg(unit_price)::numeric,
+        @now, @now)
+ON CONFLICT (inventory_id, product_id)
+DO UPDATE SET counted = EXCLUDED.counted, counted_at = EXCLUDED.counted_at, unit_price = EXCLUDED.unit_price,
+              updated_at = EXCLUDED.updated_at
+RETURNING id;
+
+-- name: DeleteCountLine :exec
+DELETE FROM inventory_lines WHERE inventory_id = @inventory_id AND product_id = @product_id;
+
+-- name: MovementsUpTo :one
+-- What a product's movements at a point add up to: entered up to a moment, for a count of the same
+-- day, or dated up to a day, for an earlier one.
+SELECT COALESCE(sum(quantity), 0)::text AS quantity
+FROM stock_movements
+WHERE point_id = @point_id AND product_id = @product_id
+  AND (sqlc.narg(until)::timestamptz IS NULL OR created_at <= sqlc.narg(until)::timestamptz)
+  AND (sqlc.narg(day)::date IS NULL OR occurred_on <= sqlc.narg(day)::date);
+
+-- name: PointCounts :many
+-- The counts of a point, newest first, with who started them, how many products were counted, and for
+-- an applied one what its differences and openings cost.
+SELECT i.id, i.category_id, COALESCE(c.name, '')::text AS category_name, i.counted_on,
+       COALESCE(u.display_name, '')::text AS created_by_name, i.applied_at,
+       (SELECT count(*) FROM inventory_lines l WHERE l.inventory_id = i.id)::bigint AS counted,
+       COALESCE((SELECT sum(m.amount) FROM stock_movements m WHERE m.inventory_id = i.id AND m.type = 'inventory'), 0)::text
+         AS difference,
+       COALESCE((SELECT sum(m.amount) FROM stock_movements m WHERE m.inventory_id = i.id AND m.type = 'opening'), 0)::text
+         AS opening,
+       (SELECT count(*) FROM stock_movements m WHERE m.inventory_id = i.id AND m.type = 'inventory')::bigint AS differences,
+       (SELECT count(*) FROM stock_movements m WHERE m.inventory_id = i.id AND m.type = 'opening')::bigint AS openings
+FROM inventories i
+LEFT JOIN product_categories c ON c.id = i.category_id
+LEFT JOIN users u ON u.id = i.created_by
+WHERE i.point_id = @point_id
+ORDER BY i.counted_on DESC, i.created_at DESC;
+
+-- name: ScopeSize :one
+-- How many active ingredients a scope holds.
+SELECT count(*)::bigint FROM products
+WHERE org_id = @org_id AND is_stored AND is_active
+  AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id)::uuid);
+
+-- name: CategoryOfOrg :one
+SELECT id, name FROM product_categories WHERE org_id = @org_id AND id = @id;

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -236,4 +237,144 @@ func (s *Server) ChangeBatchPrice(w http.ResponseWriter, r *http.Request, orgID 
 	}
 	writeJSON(w, http.StatusOK, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice),
 		InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
+}
+
+func countLineToAPI(l stock.CountLine) api.CountLine {
+	return api.CountLine{ProductId: l.ProductID.Bytes, Name: l.Name, CategoryName: l.CategoryName,
+		BaseUnit: api.CountLineBaseUnit(l.BaseUnit), HasPrice: l.HasPrice, Counted: opt(l.Counted),
+		CountedAt: l.CountedAt, UnitPrice: opt(l.UnitPrice), Expected: opt(l.Expected), Difference: opt(l.Difference)}
+}
+
+func countToAPI(c stock.Count) api.Count {
+	out := api.Count{Id: c.ID.Bytes, PointId: c.PointID.Bytes, CategoryId: optUUID(c.CategoryID),
+		CategoryName: opt(c.CategoryName), CountedOn: openapi_types.Date{Time: c.CountedOn},
+		CreatedByName: c.CreatedByName, AppliedAt: c.AppliedAt, Lines: make([]api.CountLine, 0, len(c.Lines))}
+	for _, l := range c.Lines {
+		out.Lines = append(out.Lines, countLineToAPI(l))
+	}
+	return out
+}
+
+// ListCounts answers the counts of a point.
+func (s *Server) ListCounts(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.Counts(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.CountList{Counts: make([]api.CountSummary, 0, len(got.Counts))}
+	if got.LastCountedOn != nil {
+		out.LastCountedOn = &openapi_types.Date{Time: *got.LastCountedOn}
+	}
+	for _, c := range got.Counts {
+		out.Counts = append(out.Counts, api.CountSummary{Id: c.ID.Bytes, CategoryId: optUUID(c.CategoryID),
+			CategoryName: opt(c.CategoryName), CountedOn: openapi_types.Date{Time: c.CountedOn},
+			CreatedByName: c.CreatedByName, Counted: int(c.Counted), Of: int(c.Of), Difference: opt(c.Difference),
+			Opening: opt(c.Opening), OpeningOnly: c.OpeningOnly, AppliedAt: c.AppliedAt})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// StartCount starts a count at a point.
+func (s *Server) StartCount(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.NewCount
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	var category pgtype.UUID
+	if body.CategoryId != nil {
+		category = pgtype.UUID{Bytes: *body.CategoryId, Valid: true}
+	}
+	var day *time.Time
+	if body.CountedOn != nil {
+		d := body.CountedOn.Time
+		day = &d
+	}
+	got, err := stock.StartCount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, category,
+		day, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, countToAPI(got))
+}
+
+// GetCount answers a count with its products.
+func (s *Server) GetCount(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	countID openapi_types.UUID) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ReadCount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: countID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, countToAPI(got))
+}
+
+// DeleteCount deletes a count that is not applied.
+func (s *Server) DeleteCount(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	countID openapi_types.UUID) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if err := stock.DeleteCount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: countID, Valid: true}, s.orgs.Now()); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SaveCountLine saves what was found of a product.
+func (s *Server) SaveCountLine(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	countID openapi_types.UUID, productID api.ProductId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.CountLineDraft
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || !body.Unit.Valid() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.LineDraft{Counted: body.Counted, Unit: string(body.Unit)}
+	if body.UnitPrice != nil {
+		d.UnitPrice = *body.UnitPrice
+	}
+	got, err := stock.SaveCountLine(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: countID, Valid: true}, pgtype.UUID{Bytes: productID, Valid: true}, d, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, countLineToAPI(got))
+}
+
+// ClearCountLine leaves a product not counted.
+func (s *Server) ClearCountLine(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	countID openapi_types.UUID, productID api.ProductId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if err := stock.ClearCountLine(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: countID, Valid: true}, pgtype.UUID{Bytes: productID, Valid: true}, s.orgs.Now()); err != nil {
+		failed(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

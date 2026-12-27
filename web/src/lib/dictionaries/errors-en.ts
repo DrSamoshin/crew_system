@@ -222,6 +222,14 @@ const sentences: Sentences = {
   stock_before_count: (p, say) =>
     `The product was counted on ${say.date(p.date)}: nothing is dated before that day. Choose a later date.`,
   batch_price: "A batch's price is zero or more, with up to two decimals.",
+  count_future: "A count is for today or an earlier day.",
+  count_open: "The point has an open count. Finish or delete it first.",
+  count_applied:
+    "This count is applied and is not changed. A mistake is corrected by another count.",
+  count_quantity: "What was found is zero or more, with up to four decimals.",
+  count_out_of_scope: "This product is not among the ingredients of the count.",
+  count_price_not_asked:
+    "This product has a price at the point; no price is typed for it.",
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

@@ -236,6 +236,12 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Type their prices per kilogram, litre or piece first.`,
+  stock_after_closing: (p, say) =>
+    `The point holds goods: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Ship them to another point or count them to zero first.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

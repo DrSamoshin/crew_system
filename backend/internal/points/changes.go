@@ -45,6 +45,9 @@ var (
 	// ErrEquipmentStands is returned for a closing date with items in use standing at the point on it
 	// or after; they are named (EquipmentError).
 	ErrEquipmentStands = errors.New("points: equipment stands at the point past its last day; move it or take it out of use first")
+	// ErrStockHeld is returned for closing a point while a balance there is not zero; the products are
+	// named (StockError).
+	ErrStockHeld = errors.New("points: the point holds goods; ship them to another point or count them to zero first")
 	// ErrScheduled is returned for a closing date with shifts on or after it; they are named.
 	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
@@ -353,10 +356,11 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // feature) recurring costs of the point running on the closing date or after refuse it too, each
 // named; nothing is ended by itself. With equipment (the equipment feature) the recurring costs naming
 // an item whose last place is the point count among them, and items in use standing at the point on
-// the closing date or after refuse it too, each named; nothing is moved by itself. See
+// the closing date or after refuse it too, each named; nothing is moved by itself. With stock (the stock
+// feature) a balance at the point that is not zero refuses it, each product named. See
 // docs/operations/points/points.md#rules and docs/operations/economics/costs.md#closing-a-point.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
-	now time.Time, namesEmployee, costs, equipment bool) (Point, error) {
+	now time.Time, namesEmployee, costs, equipment, stock bool) (Point, error) {
 	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return Point{}, err
@@ -439,6 +443,20 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 				return e
 			}
 		}
+		if stock {
+			// No goods are left unsettled: a balance that is not zero is named.
+			held, err := q.BalancesAtPoint(ctx, pointID)
+			if err != nil {
+				return fmt.Errorf("points: read the balances: %w", err)
+			}
+			if len(held) > 0 {
+				e := &StockError{}
+				for _, r := range held {
+					e.Products = append(e.Products, NamedItem{ID: uuidString(r.ID), Name: r.Name})
+				}
+				return e
+			}
+		}
 		if err := q.ClosePoint(ctx, db.ClosePointParams{ID: pointID, ClosesOn: closes, Now: ts(now)}); err != nil {
 			return fmt.Errorf("points: close: %w", err)
 		}
@@ -507,6 +525,26 @@ func (e *EquipmentError) Unwrap() error { return ErrEquipmentStands }
 
 // Params are the error's parameters for the answer with a code: the items in the way.
 func (e *EquipmentError) Params() map[string]any { return map[string]any{"equipment": e.Equipment} }
+
+// StockError refuses closing a point while it holds a balance that is not zero, naming every product:
+// the goods are shipped to another point or counted to zero first. errors.Is sees ErrStockHeld. See
+// docs/operations/points/points.md#rules.
+type StockError struct {
+	Products []NamedItem
+}
+
+func (e *StockError) Error() string {
+	names := make([]string, 0, len(e.Products))
+	for _, p := range e.Products {
+		names = append(names, p.Name)
+	}
+	return fmt.Sprintf("%s: %s", ErrStockHeld, strings.Join(names, "; "))
+}
+
+func (e *StockError) Unwrap() error { return ErrStockHeld }
+
+// Params are the error's parameters for the answer with a code: the products held.
+func (e *StockError) Params() map[string]any { return map[string]any{"products": e.Products} }
 
 func uuidString(id pgtype.UUID) string {
 	b := id.Bytes

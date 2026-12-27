@@ -3890,9 +3890,11 @@ paths:
             costs naming an item whose last place is the point count among
             them, and items in use standing at the point on the closing date or
             after refuse it, each named with its id and name (`equipment`) —
-            nothing is moved by itself. Codes: `point_already_closed`,
+            nothing is moved by itself; once the stock feature is on, a balance
+            at the point that is not zero refuses it, each product named with
+            its id and name (`products`). Codes: `point_already_closed`,
             `shifts_after_closing`, `costs_after_closing`,
-            `equipment_after_closing`
+            `equipment_after_closing`, `stock_after_closing`
           content:
             application/json:
               schema:
@@ -10067,7 +10069,8 @@ components:
         `shift` (point, date, from, to) for shift_overlap, `max` for
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `equipment` (each with id and name) for
-        equipment_after_closing, `last_day` (YYYY-MM-DD, the day before the
+        equipment_after_closing, `products` (each with id and name) for
+        stock_after_closing and count_price_missing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
@@ -10190,6 +10193,7 @@ components:
         - equipment_has_costs
         - equipment_dates
         - equipment_after_closing
+        - stock_after_closing
         - equipment_point_closing
         - order_type_open_order
         - supply_not_ingredient

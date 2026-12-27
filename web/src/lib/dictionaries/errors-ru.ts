@@ -240,6 +240,12 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Сначала введите их цены за килограмм, литр или штуку.`,
+  stock_after_closing: (p, say) =>
+    `На точке остались товары: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Сначала отправьте их на другую точку или спишите пересчётом до нуля.`,
   equipment_point_closing: (p, say) =>
     `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 

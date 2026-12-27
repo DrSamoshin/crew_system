@@ -82,10 +82,25 @@ function baseOf(f: PointFigures): {
     : { base: f.costs_point, over: "cost" };
 }
 
-/** Why a point has no production price: the first reason the server names. */
-function missingOf(f: PointFigures, t: Dictionary): string {
-  const reason = f.production_missing[0];
-  return reason === undefined ? "—" : t.catalogue.prices.missing[reason];
+/** Which prices a point misses: the ingredients with no price there, named. */
+function noPriceOf(f: PointFigures, t: Dictionary): string {
+  return f.missing_prices.length === 0
+    ? t.catalogue.prices.missing.prices
+    : fill(t.catalogue.prices.noPrice, {
+        names: f.missing_prices.map((m) => m.name).join(", "),
+      });
+}
+
+/** Why a point has no production price: every reason the server names, the missing prices named. */
+export function missingOf(f: PointFigures, t: Dictionary): string {
+  if (f.production_missing.length === 0) {
+    return "—";
+  }
+  return f.production_missing
+    .map((r) =>
+      r === "prices" ? noPriceOf(f, t) : t.catalogue.prices.missing[r],
+    )
+    .join(" · ");
 }
 
 /**
@@ -150,6 +165,7 @@ export function CardPrices({
           columns={[
             { label: t.catalogue.prices.point },
             { label: t.catalogue.prices.costsPoint, align: "right" },
+            { label: t.catalogue.prices.materialCostColumn, align: "right" },
             { label: t.catalogue.prices.productionPrice, align: "right" },
             { label: t.catalogue.prices.internal, align: "right" },
             { label: t.catalogue.prices.markup, align: "right" },
@@ -162,6 +178,7 @@ export function CardPrices({
             <TableRow key={f.point_id}>
               <TableCell>{f.point_name}</TableCell>
               <TableCell align="right">{f.costs_point ?? "—"}</TableCell>
+              <TableCell align="right">{f.material_cost ?? "—"}</TableCell>
               <TableCell align="right">{production(f)}</TableCell>
               <TableCell align="right">
                 {price(f.internal_price, "internal")}
@@ -207,6 +224,14 @@ export function CardPrices({
             <>
               <span className="text-body-strong text-text-primary">
                 {f.point_name}
+              </span>
+              <span className="flex justify-between gap-3 text-caption text-text-muted">
+                <span>{t.catalogue.prices.productionPrice}</span>
+                <span>
+                  {f.production_price === undefined
+                    ? missingOf(f, t)
+                    : `${money(f.production_price)} · ${minutes(f) ?? ""}`}
+                </span>
               </span>
               {lines.length === 0 && (
                 <span className="text-caption text-text-muted">
@@ -356,6 +381,8 @@ export function PriceDialog({
       });
       onClose();
     },
+    // A kind saved before another was refused is read again, so it is not sent twice.
+    onError: () => void prices.refetch(),
   });
 
   const { base, over } = baseOf(point);
@@ -444,7 +471,9 @@ export function PriceDialog({
                 </span>
                 <span className="text-body-strong text-text-primary">
                   {point.material_cost === undefined
-                    ? "—"
+                    ? point.missing_prices.length > 0
+                      ? noPriceOf(point, t)
+                      : "—"
                     : money(point.material_cost)}
                 </span>
               </span>
@@ -514,27 +543,29 @@ export function PriceDialog({
                 <h3 className="text-body-strong text-text-primary">
                   {t.catalogue.prices.before[k]}
                 </h3>
-                <ul className="flex flex-col rounded-small-card border border-border-default">
+                <Table
+                  columns={[
+                    { label: t.catalogue.prices.from },
+                    { label: t.catalogue.prices.price, align: "right" },
+                  ]}
+                >
                   {rows.map((r) => (
-                    <li
-                      key={`${r.kind}-${r.starts_on}`}
-                      className="flex justify-between gap-3 border-b border-border-default px-4 py-3 text-body last:border-b-0"
-                    >
-                      <span>
+                    <TableRow key={`${r.kind}-${r.starts_on}`}>
+                      <TableCell>
                         {formatDate(
                           new Date(`${r.starts_on}T00:00:00Z`),
                           locale,
                           "UTC",
                         )}
-                      </span>
-                      <span className="tabular-nums">
+                      </TableCell>
+                      <TableCell align="right">
                         {r.price === undefined
                           ? t.catalogue.prices.none
                           : money(r.price)}
-                      </span>
-                    </li>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </ul>
+                </Table>
               </section>
             );
           })}

@@ -576,18 +576,16 @@ test("Prices: a row for each point with the production price, its minutes and ho
     "+104%",
     "Not sold here",
   ]) {
-    within(kitchen).getByText(v);
+    within(kitchen).getAllByText(v);
   }
+  // Every reason a figure is missing, the missing prices named.
   const gedimino = row("Gedimino 12");
-  for (const v of [
-    "1.10",
-    "A price is missing",
-    "Ships at cost",
-    "2.60",
-    "+136%",
-  ]) {
+  for (const v of ["1.10", "Ships at cost", "2.60", "+136%"]) {
     within(gedimino).getByText(v);
   }
+  within(gedimino).getByText("No price: Flour, type 550 · No ended month yet");
+  // A phone card names the production price, or why there is none.
+  screen.getByText("0.54 · 1.5 min at 18.00 an hour");
   within(kitchen).getByRole("button", {
     name: "Change the prices at Kitchen Žirmūnai",
   });

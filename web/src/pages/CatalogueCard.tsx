@@ -110,8 +110,8 @@ export function CatalogueCard() {
   const edits = (access.data?.rights ?? []).some(
     (r) => r.right === "org.catalog.edit",
   );
-  // Where the reader changes prices: point.prices.edit in an organisation role at every point, or
-  // at a point that point.
+  // Where the reader changes prices: every point with point.prices.edit in an organisation role,
+  // otherwise the points where a point role gives it.
   const editsAt = (pointId: string) =>
     (access.data?.rights ?? []).some((r) => r.right === "point.prices.edit") ||
     (access.data?.points ?? []).some(

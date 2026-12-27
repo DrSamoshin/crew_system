@@ -1,0 +1,65 @@
+---
+title: Catalogue
+type: page
+tags: [crew_system, web, ui, catalogue, recipes, prices]
+sources: []
+related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md]
+updated: 2026-12-27
+stable: false
+---
+
+# Catalogue
+
+A section of its own: the cards of everything the business handles. What a card is and what its marks
+decide is in [product](../operations/catalog/product.md). Drawn and gone through with the owner 2026-12-27.
+
+Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `prices.view` and
+`prices.edit` at the point — see
+[rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-catalogue).
+
+## The list
+
+`/orgs/{org_id}/catalogue`
+
+- **A row**: name with its category, the marks, the unit, what its recipe is for, at how many points it is
+  sold. It opens the card
+- **Search by name, a category, All / Ingredients / Products**. Hidden cards stand behind "Show hidden"
+- **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
+- **Add a card**: name, category, unit — grams, millilitres or pieces — and the marks. It says what a sale will
+  take with the marks chosen. The recipe and the prices are added on the card
+
+## A card
+
+`/orgs/{org_id}/catalogue/{product_id}`
+
+- **Details**: category, unit, how much is in stock and at how many points, which recipes it goes into, what
+  happens when it is sold
+- **Recipe**: for how much it is, each ingredient for that much and for one, its price at the chosen point and
+  what it costs, the material cost of one. The point is chosen among those the reader sees prices at; without
+  such a right there are quantities only. No recipe — an empty state with Add a recipe
+- **Prices**, a row for each point: the material cost and the production price, calculated, then the internal and the
+  external price, each with its markup in percent over the production price, or over the cost while there is none.
+  Change opens the prices of that point; a change is a new row from today, and the earlier prices are listed there.
+  An empty price means that the product is not sold, or ships at cost
+- **Hide**, or Delete while it was used nowhere
+
+## The recipe
+
+A dialog, on a phone a page: the quantity it is for, the minutes it takes from start to end, then ingredients with a quantity and a unit of entry. The
+material cost of one is recalculated as it is typed. It applies from now — see
+[recipes](../operations/catalog/recipes.md#a-change-applies-from-now).
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [catalogue add a card desktop](design/screens/catalogue/catalogue-add-a-card-desktop.png)
+- [catalogue add a card phone](design/screens/catalogue/catalogue-add-a-card-phone.png)
+- [catalogue card desktop](design/screens/catalogue/catalogue-card-desktop.png)
+- [catalogue card phone](design/screens/catalogue/catalogue-card-phone.png)
+- [catalogue change the prices desktop](design/screens/catalogue/catalogue-change-the-prices-desktop.png)
+- [catalogue change the prices phone](design/screens/catalogue/catalogue-change-the-prices-phone.png)
+- [catalogue edit the recipe desktop](design/screens/catalogue/catalogue-edit-the-recipe-desktop.png)
+- [catalogue edit the recipe phone](design/screens/catalogue/catalogue-edit-the-recipe-phone.png)
+- [catalogue list desktop](design/screens/catalogue/catalogue-list-desktop.png)
+- [catalogue list phone](design/screens/catalogue/catalogue-list-phone.png)

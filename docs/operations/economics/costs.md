@@ -146,11 +146,16 @@ are still in stock. Opening balances are not in it either.
 
 **What the point earned stands apart, under the costs**, since it is not yet the point's whole income:
 
-- **The profit on shipments** — the production price less the cost of what other points accepted
-- **Deliveries to guests** — the goods at sale prices and the delivery price
+- **The profit on shipments** — the internal price less the cost of what other points accepted
+- **Deliveries to guests** — the goods at external prices and the delivery price
 
-No profit of a point is shown until guests' orders exist: a coffee shop with all of its costs and none of its takings
-would look like a loss.
+**A point that does not sell to guests on site or takeaway shows its profit at once**: what it earned less what it
+costs, before and after distribution. Shipments and deliveries are all of a workshop's income, so the figure is
+complete, and it says whether the workshop pays for itself and whether its internal prices are right. Which
+points these are is known from their [order types](../points/capabilities.md). Decided 2026-12-27.
+
+**Any other point shows no profit until guests' orders exist**: a coffee shop with all of its costs and none of
+its takings would look like a loss. The organisation shows none either.
 
 **In the organisation's total the profit on shipments is taken off the ingredients.** A coffee shop's croissant is
 used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf at the end of a month

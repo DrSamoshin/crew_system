@@ -3,8 +3,8 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md]
-updated: 2026-12-26
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md, stock.md, catalogue.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -38,6 +38,8 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 12 | Platform administration | [platform](platform.md) |
 | 13 | The month report, costs, equipment | [costs](costs.md) |
 | 14 | Connecting Claude | [claude](claude.md) |
+| 15 | The catalogue: cards, recipes, prices — drawn, not in the scope yet | [catalogue](catalogue.md) |
+| 16 | Stock: balances, requests, orders to stock, shipments, counts — drawn, not in the scope yet | [stock](stock.md) |
 
 ## The frame
 
@@ -52,6 +54,8 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | **Mine** | My calendar, my pay | Always, to an employee |
 | **Schedule** | The schedule of all points, with a choice of one | `shifts` at any point |
 | **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
+| **Stock** | Tabs: Balances, Requests, Orders, Shipments, Counts, of a chosen point — see [stock](stock.md) | `stock` or `inventory` at any point |
+| **Catalogue** | Cards, recipes and prices — see [catalogue](catalogue.md) | `catalog` |
 | **Economics** | Tabs: Month report, Payroll, Costs, Equipment — see [payroll](payroll.md) and [costs](costs.md), each shown with its right. Profit and the month close join when built | `payroll` or `costs` |
 | **Points** | List and cards | `points` |
 | **Settings** | The organisation's settings | `settings` |

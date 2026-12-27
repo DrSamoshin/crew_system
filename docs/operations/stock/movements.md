@@ -15,9 +15,11 @@ Every change to a balance is a movement, and nothing changes a balance without o
 | Movement | Effect | Priced at |
 |---|---|---|
 | Supply | in | what was paid, see [supply](../supply/supply.md) |
+| Supply cancelled | out | what that supply was priced at, see [supply](../supply/supply.md#a-mistake-in-a-supply) |
 | Order to stock | ingredients out, the product in | the batches walked; the product takes their sum |
+| Order to stock cancelled | the product out, ingredients in | what the order moved them at, see [order](../selling/order.md#cancelling-a-completed-order-to-stock) |
 | Guest's order | the product out, or its recipe's ingredients out | the batches walked |
-| Shipment accepted by a point | out at the sender, in at the receiver | out at cost; in at the production price, or at cost when there is none |
+| Shipment accepted by a point | out at the sender, in at the receiver | out at cost; in at the internal price, or at cost when there is none |
 | Delivery to a guest | out | the batches walked |
 | Count | in or out | out by the batches walked, in at the last known price |
 

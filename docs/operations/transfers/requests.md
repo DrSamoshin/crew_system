@@ -3,7 +3,7 @@ title: Requests
 type: page
 tags: [crew_system, operations, transfers, requests, plan]
 sources: []
-related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md]
+related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -47,7 +47,7 @@ what is still needed is asked again.
 
 ## A guest's request
 
-A guest's request is for delivery. It carries a name, a telephone, an address, the sale prices of the lines
+A guest's request is for delivery. It carries a name, a telephone, an address, the external prices of the lines
 and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-guest).
 
 **It is accepted only when it is paid.** Until then it is new and goes nowhere: neither into the plan nor to

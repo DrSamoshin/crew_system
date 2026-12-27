@@ -3,7 +3,7 @@ title: The Product
 type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
-related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md]
+related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -23,7 +23,7 @@ card, not two similar ones, or the network's reports never add up. See
 | Mark | Grants |
 |---|---|
 | **Ingredient** (`is_stored`) | A balance at a point. Can go into a recipe, can be shipped, is counted |
-| **Product** (`is_sold`) | A sale price at a point. Is shown for sale and can go into a guest's order or delivery |
+| **Product** (`is_sold`) | An external price at a point. Is shown for sale and can go into a guest's order or delivery |
 
 A card with neither mark is refused when saved. "Ingredient" and "Product" are the words of the
 screens.

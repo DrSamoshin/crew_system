@@ -26,7 +26,7 @@ nothing in another.
 ## The organisation bears it
 
 A loyalty discount is marketing, and marketing belongs to the organisation. The point records the
-sale at its sale price and the difference becomes a marketing cost one level up, broken down by
+sale at its external price and the difference becomes a marketing cost one level up, broken down by
 point so it stays visible — see [bearers](../discounts/bearers.md).
 
 A point's revenue is therefore untouched by a campaign it did not choose.

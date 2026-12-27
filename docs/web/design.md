@@ -3,8 +3,8 @@ title: Design
 type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
-related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md]
-updated: 2026-12-25
+related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md, stock.md, catalogue.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -17,7 +17,7 @@ single source of truth for the UI, as the pages of this topic are for behaviour.
 
 | Question | Source |
 |---|---|
-| What a screen shows, what can be done on it, which right each action needs, which address it has | The screen's page: [sign-in](sign-in.md), [organisation](organisation.md), [staff](staff.md), [schedule](schedule.md), [calendar](calendar.md), [payroll](payroll.md), [platform](platform.md) |
+| What a screen shows, what can be done on it, which right each action needs, which address it has | The screen's page: [sign-in](sign-in.md), [organisation](organisation.md), [staff](staff.md), [schedule](schedule.md), [calendar](calendar.md), [payroll](payroll.md), [platform](platform.md), [catalogue](catalogue.md), [stock](stock.md) |
 | How it looks: layout, components, colours, type, spacing, states | The mock-ups in [design](design/_index.md) and this page |
 
 - **They do not overlap.** A page says *what*; a mock-up shows *how*. Texts on the mock-ups — labels,

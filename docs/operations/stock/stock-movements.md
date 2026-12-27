@@ -25,6 +25,7 @@ Every change to a balance, and nothing changes a balance without one. See
 | `order_id` | `UUID REFERENCES orders(id)` | |
 | `shipment_id` | `UUID REFERENCES shipments(id)` | |
 | `inventory_id` | `UUID REFERENCES inventories(id)` | |
+| `cancels_id` | `UUID UNIQUE REFERENCES stock_movements(id)` | The movement it cancels: of a supply or of an order to stock |
 | `occurred_on` | `DATE NOT NULL` | The point's day — see [points](../points/points.md) |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -35,7 +36,8 @@ Movements are **append-only**. A mistake is another movement, never an edit.
 | `type` | Direction | Document |
 |---|---|---|
 | `supply` | in | none — the movement is the document |
-| `made` / `used` | in / out | `order_id` — an order to stock: the product in, its ingredients out |
+| `supply_cancelled` | out | `cancels_id` — with the quantity, the amount and the day of that supply |
+| `made` / `used` | in / out | `order_id` — an order to stock: the product in, its ingredients out. Cancelled: the same types with the opposite sign and `cancels_id` |
 | `sale` | out | `order_id` of a guest's order, or `shipment_id` of a delivery to a guest |
 | `transfer_in` / `transfer_out` | in / out | `shipment_id`, at two points |
 | `inventory` | either | `inventory_id` |

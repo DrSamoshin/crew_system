@@ -38,7 +38,8 @@ A count of a point's stock. See [inventory](inventory.md).
 | `inventory_id` | `UUID NOT NULL REFERENCES inventories(id)` | |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | Must be `is_stored` |
 | `counted` | `NUMERIC(14,4) NOT NULL` | What was found, in the base unit |
-| `expected` | `NUMERIC(14,4)` | The balance of the day less what was on the way, written when applied |
+| `counted_at` | `TIMESTAMPTZ NOT NULL` | When the quantity was entered or last changed |
+| `expected` | `NUMERIC(14,4)` | The balance less what was on the way, written when applied: at `counted_at` for a count of the same day, else at the end of `counted_on` |
 | `unit_price` | `NUMERIC(14,6)` | Entered only for a product with no price at the point |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |

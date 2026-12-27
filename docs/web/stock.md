@@ -1,0 +1,122 @@
+---
+title: Stock
+type: page
+tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
+sources: []
+related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md]
+updated: 2026-12-27
+stable: false
+---
+
+# Stock
+
+A section of its own with five tabs — **Balances, Requests, Orders, Shipments, Counts** — for the point chosen at
+the top; whoever has one point sees it at once. What happens to goods is in
+[stock](../operations/stock/_index.md). Drawn and gone through with the owner 2026-12-27.
+
+The section is shown with `stock` or `inventory` at any point; the first four tabs with `stock`, Counts with
+`inventory`. **Costs and sums appear only with `prices.view`** at the point; without it the columns are absent.
+See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-catalogue).
+
+## Balances
+
+`/orgs/{org_id}/points/{point_id}/stock`
+
+- **A row**: the product with its category, on hand, reserved, available, the price of a kilogram, litre or piece
+  and the sum at cost. Above the list, the sum of the whole stock at cost
+- **What is below zero stands first**, and a banner names it
+- **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which shipments reserve it, its
+  movements. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
+  the product was not counted since
+- **Add a supply**: what came, how much and in which unit, the price for all of it or per unit, the date — today by
+  default. It shows what is there now, the price per unit it comes to and the last one. "Add and enter another"
+  keeps the form open for the next line of a delivery
+
+## Requests
+
+`/orgs/{org_id}/points/{point_id}/requests`
+
+- **To make**, above the list at a point that makes goods: for a chosen day each product asked, by whom, what is
+  available and what is left to make. **Start an order** opens an order to stock with these quantities
+- **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Make a
+  shipment, Record payment for a guest. Open ones first, done and declined behind a switch
+- **New request**: who asks — this point or a guest — which point is asked, for which day, products with what is left
+  here, a comment. For a guest also the fields of a [delivery](#delivery-to-a-guest)
+
+## Orders
+
+`/orgs/{org_id}/points/{point_id}/orders`
+
+Shown at a point with the order type "to stock". The list: number, day, what, planned and made, status.
+
+- **An order**: products with the planned and the made quantity, and what leaves stock for the made one, with what
+  is on hand and what stays. What is short is first, in red, with a warning; Complete stays enabled
+- **Complete the order** asks nothing more: the figures are already seen
+- **Cancel** is on an open order, and on a completed one while it is still
+  [possible](../operations/selling/order.md#cancelling-a-completed-order-to-stock); the refusal names what is in the way
+- **Then the shipments are offered**: one for each accepted request that waits for these goods, filled as far as
+  they are available, each with a tick and quantities that can be changed. "Not now" leaves the requests accepted
+
+## Shipments
+
+`/orgs/{org_id}/points/{point_id}/shipments`
+
+- **The list, in and out**: from whom or to whom, by a request or not, what, the status, since when, the next step —
+  Send for a ready one, Receive for one coming here, Delivered for a guest's. One on the way for more than a day is
+  first, with a banner
+- **New shipment**: to which point, products and quantities, never above what is available
+- **Receive**: what was sent and what came, filled with what was sent. Less than sent is a warning that the rest
+  stays with the sender
+- **Cancel** is on a shipment of one's own, while it is not received
+
+### Delivery to a guest
+
+Name, telephone, address, a comment; products from this point's stock at its external prices; the delivery price; the sum
+to pay and how it was paid. With "Not yet" it is created and cannot be sent — see
+[delivery](../operations/transfers/shipment-and-receipt.md#delivery-to-a-guest).
+
+## Counts
+
+`/orgs/{org_id}/points/{point_id}/counts`
+
+The list: day, the whole stock or a category, who, the sum of the difference, open or applied.
+
+- **New count**: the whole stock or a category, and the day — today or an earlier one
+- **A count**: each product with a field for what was found. What should be there, the difference and its cost
+  appear only once a quantity is entered. An empty field is "Not counted" and is left as it is. It saves itself
+- **Apply the count** confirms with the sums and how many products were not counted
+
+## Mock-ups
+
+How they look — read with [design](design.md). Behaviour stays as described above.
+
+- [stock add a supply desktop](design/screens/stock/stock-add-a-supply-desktop.png)
+- [stock add a supply phone](design/screens/stock/stock-add-a-supply-phone.png)
+- [stock balances desktop](design/screens/stock/stock-balances-desktop.png)
+- [stock balances phone](design/screens/stock/stock-balances-phone.png)
+- [stock count desktop](design/screens/stock/stock-count-desktop.png)
+- [stock count phone](design/screens/stock/stock-count-phone.png)
+- [stock counts desktop](design/screens/stock/stock-counts-desktop.png)
+- [stock counts phone](design/screens/stock/stock-counts-phone.png)
+- [stock delivery to a guest desktop](design/screens/stock/stock-delivery-to-a-guest-desktop.png)
+- [stock delivery to a guest phone](design/screens/stock/stock-delivery-to-a-guest-phone.png)
+- [stock new request desktop](design/screens/stock/stock-new-request-desktop.png)
+- [stock new request phone](design/screens/stock/stock-new-request-phone.png)
+- [stock new shipment desktop](design/screens/stock/stock-new-shipment-desktop.png)
+- [stock new shipment phone](design/screens/stock/stock-new-shipment-phone.png)
+- [stock order to stock desktop](design/screens/stock/stock-order-to-stock-desktop.png)
+- [stock order to stock phone](design/screens/stock/stock-order-to-stock-phone.png)
+- [stock orders desktop](design/screens/stock/stock-orders-desktop.png)
+- [stock orders phone](design/screens/stock/stock-orders-phone.png)
+- [stock product at a point desktop](design/screens/stock/stock-product-at-a-point-desktop.png)
+- [stock product at a point phone](design/screens/stock/stock-product-at-a-point-phone.png)
+- [stock receive a shipment desktop](design/screens/stock/stock-receive-a-shipment-desktop.png)
+- [stock receive a shipment phone](design/screens/stock/stock-receive-a-shipment-phone.png)
+- [stock request from a guest desktop](design/screens/stock/stock-request-from-a-guest-desktop.png)
+- [stock request from a guest phone](design/screens/stock/stock-request-from-a-guest-phone.png)
+- [stock requests desktop](design/screens/stock/stock-requests-desktop.png)
+- [stock requests phone](design/screens/stock/stock-requests-phone.png)
+- [stock shipments desktop](design/screens/stock/stock-shipments-desktop.png)
+- [stock shipments phone](design/screens/stock/stock-shipments-phone.png)
+- [stock shipments to make desktop](design/screens/stock/stock-shipments-to-make-desktop.png)
+- [stock shipments to make phone](design/screens/stock/stock-shipments-to-make-phone.png)

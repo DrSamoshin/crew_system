@@ -17,30 +17,31 @@ What a product is priced at, at a point. See [pricing](pricing.md).
 | `id` | `UUID PRIMARY KEY` | |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | |
 | `point_id` | `UUID NOT NULL REFERENCES points(id)` | Same organisation as the product |
-| `kind` | `VARCHAR(10) NOT NULL` | `sale`, `production` |
-| `price` | `NUMERIC(10,2) NOT NULL` | Per kilogram, litre or piece |
-| `is_active` | `BOOLEAN NOT NULL DEFAULT true` | |
+| `kind` | `VARCHAR(10) NOT NULL` | `external`, `internal` |
+| `price` | `NUMERIC(10,2)` | Per kilogram, litre or piece; null — no price from this day |
+| `starts_on` | `DATE NOT NULL` | In force from this day until the next row's |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- `UNIQUE (product_id, point_id, kind)`
+- `UNIQUE (product_id, point_id, kind, starts_on)`
 - `CHECK (price >= 0)`
-- `sale` needs `is_sold`; `production` needs `is_stored` and a recipe
-- A kitchen selling croissants at the window and shipping them to a shop holds two rows
+- `external` needs `is_sold`; `internal` needs `is_stored` and a recipe
+- A kitchen selling croissants at the window and shipping them to a shop holds
+  a row of each kind
 
 A price for businesses is a third kind, added with selling to them.
 
-## No history, because what used it keeps it
+## A change is a new row
 
-The price is a current value and carries no period. A change takes effect from the moment it is made.
-What was charged before is on the lines that charged it, and what goods were made at is on their batch.
+**A price is never edited: a change adds a row from the day it is made**, and the earlier rows stay. The
+price in force on a day is the row with the latest `starts_on` not after it. A second change on the same
+day corrects that day's row. Decided 2026-12-27; it replaces a current value without history.
 
-This is the one place the standing "a value that is both fixed and revised is a row with a period"
-convention does not apply, and deliberately: the history it would keep already exists somewhere that
-cannot drift from it.
+What was already charged or made does not read this table again: a line of an order keeps its price, and a
+batch keeps the figures it was made at.
 
 ## Adding a product to a point is giving it a price
 
-There is no separate "sold here" flag. The sale row is the availability — with `is_active` to withdraw
-something seasonal without losing what it used to cost. See
+There is no separate "sold here" flag. The external row in force is the availability; a row with no price
+withdraws something seasonal without losing what it used to cost. See
 [products](products.md#what-makes-a-product-sellable-at-a-point).

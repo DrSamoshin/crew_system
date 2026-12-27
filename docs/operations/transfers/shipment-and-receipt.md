@@ -3,7 +3,7 @@ title: Shipments
 type: page
 tags: [crew_system, operations, transfers, shipments, reserve, delivery]
 sources: []
-related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md, requests.md, shipments.md, ../stock/balances.md, ../stock/inventory.md, ../economics/costs.md, ../overview/concept.md, ../selling/order.md]
+related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md, requests.md, shipments.md, ../stock/balances.md, ../stock/inventory.md, ../economics/costs.md, ../overview/concept.md, ../selling/order.md, ../../web/stock.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -43,12 +43,12 @@ ready ──► on the way ──► received
 Somebody at the receiving point confirms the quantity of every line, and may lower it. In that one act:
 
 1. The accepted quantity leaves the sender's batches, oldest first
-2. It enters the receiver's stock at the **production price** of those batches, or at their cost when they
-   have none — see [pricing](../catalog/pricing.md#the-production-price-travels-with-the-goods)
+2. It enters the receiver's stock at the **internal price** of those batches, or at their cost when they
+   have none — see [pricing](../catalog/pricing.md#the-internal-price-travels-with-the-goods)
 3. **The difference is the sender's profit**, on the day of the receipt
 4. The request, when there is one, is done
 
-A croissant with materials of 1.20 and a production price of 2.00 brings the workshop 0.80 and costs the coffee
+A croissant with materials of 1.20 and an internal price of 2.00 brings the workshop 0.80 and costs the coffee
 shop 2.00. **Profit is counted when the goods are accepted and not when they are made**: croissants nobody took
 have earned nothing. Decided 2026-12-27.
 
@@ -90,12 +90,12 @@ Decided 2026-12-27: in the first release of stock, before guests' orders at a co
 in stock is delivered this way; a cappuccino, which is made when it is sold, waits for guests' orders.
 
 - **The guest**: a name, a telephone, an address and a comment. Typed in; no account is needed
-- **The price of a line is the sale price at the sending point**, kept on the line when it is added. A product with
-  no sale price there is not offered
+- **The price of a line is the external price at the sending point**, kept on the line when it is added. A product with
+  no external price there is not offered
 - **The delivery price** is typed for each delivery and may be zero. It is income of the sending point; what the
   courier costs is an ordinary cost
-- **It is paid before it leaves**: a delivery with no request cannot go on the way until the way it was
-  paid is recorded
+- **It is paid before it leaves, always**: a delivery cannot go on the way until the way it was paid is
+  recorded, and nobody pays the courier. Confirmed 2026-12-27
 - **The sending point marks it received**, shown as "Delivered". The goods then leave stock at cost, and the
   lines with the delivery price become the point's income on that day
 - **It is delivered whole or cancelled.** A guest who took a part and refused the rest is a change of lines before
@@ -105,5 +105,5 @@ in stock is delivered this way; a cappuccino, which is made when it is sold, wai
 ## Rights
 
 `stock.edit` at the sending point makes, sends and cancels; `stock.edit` at the receiving point accepts. Both see
-the shipment with `stock.view`. Costs, production prices and sums between points need `prices.view`; what a guest
+the shipment with `stock.view`. Costs, internal prices and sums between points need `prices.view`; what a guest
 pays is seen by whoever sees the delivery.

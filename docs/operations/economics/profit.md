@@ -27,7 +27,7 @@ revenue
 = the point's profit after distribution         (estimate)
 ```
 
-Revenue is what guests paid, deliveries included, and what other points accepted, at the production price
+Revenue is what guests paid, deliveries included, and what other points accepted, at the internal price
 ([pricing](../catalog/pricing.md)). Cost of goods comes from recipes and stock. Labour of the point, with the [taxes on it](../staff/pay-taxes.md), is the shifts worked at
 it, its equal share of every salary charged to it, and its part of absence pay in proportion to
 where each absent person earned ([pay](../staff/pay.md)). The point's
@@ -96,7 +96,7 @@ The consolidated report separates two figures that must never be added together:
 
 ## Discounts never touch a point's profit
 
-Every discount is borne by the organisation: the point records the sale at its sale price, and
+Every discount is borne by the organisation: the point records the sale at its external price, and
 the difference appears as a marketing cost one level up, broken down by point so it stays visible.
 See [bearers](../discounts/bearers.md).
 

@@ -76,7 +76,7 @@ Each of these was proposed during the design discussion and replaced by somethin
 recorded so the same proposal is not made again from first principles.
 
 **A planned cost beside the price.** A fixed per-product cost was carried so that internal shipments
-could be priced from it and variance measured against it. The production price does both jobs, is
+could be priced from it and variance measured against it. The internal price does both jobs, is
 revised from the same month report, and has to exist anyway — see
 [pricing](../catalog/pricing.md). Removed with it: a discount that resolved to a rule instead of a
 number, and a maintenance burden nobody would have carried.

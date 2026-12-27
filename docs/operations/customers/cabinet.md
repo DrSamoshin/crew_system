@@ -37,7 +37,7 @@ scanning a link. Asking them to install something first would lose most of them.
 Ordering ahead was deferred on payments, not on architecture — an order placed from a telephone
 would be the same order created from another device, arriving at the point as *open*. What it waits
 on is a payment provider, a pickup time on the order, and the point being able to refuse after
-assembly — see [statuses](../selling/statuses.md#cancellation-stops-only-at-the-first-step).
+assembly — see [statuses](../selling/statuses.md#cancellation).
 
 ## Attaching an order is the way in
 

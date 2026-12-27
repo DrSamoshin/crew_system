@@ -3,7 +3,7 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md]
+related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -39,18 +39,17 @@ built now; the rest is under discussion.
 - **Ingredients and stock** — discussed 2026-12-26 and described 2026-12-27: see [stock](stock/_index.md),
   [catalogue](catalog/_index.md), [supply](supply/supply.md), [order to stock](selling/order.md#an-order-to-stock),
   [requests and shipments](transfers/_index.md) and the [month report](economics/costs.md#ingredients-in-the-month-report).
-  Next: the screens, then the scope of [first-feature](../first-feature.md)
+  Drawn 2026-12-27: [catalogue](../web/catalogue.md), [stock](../web/stock.md). Gone through with the owner
+  the same day. In the scope of [first-feature](../first-feature.md)
+  since that day
 - **Left for after stock**: guests' orders on site and takeaway, a guest's own request from a telephone with paying
-  online, sizes and additions to a drink, discounts, selling to businesses, a write-off by hand
+  online, additions to a drink, discounts, selling to businesses, a write-off by hand,
+  paying the courier at the door
 
 ## Gaps inside what is already written
 
 
 
-- **What a forecast cost includes.** A forecast can be calculated when the owner is setting a price;
-  whether it is recipe materials at the current stock valuation, or those plus labour and upkeep
-  from the last closed month, is settled when the point's own costs are written — see
-  [pricing](catalog/pricing.md)
 - **A recipe has one output.** A roast yielding beans and loss is unmodelled — see [recipes](catalog/recipes.md#not-decided)
 - **Nothing records who goods were bought from.** A supply carries no supplier, so the system cannot
   say where the money went or whether one roastery is cheaper than another. Deliberate — see

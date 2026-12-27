@@ -22,7 +22,7 @@ otherwise the manager of one point knows the profit of the whole network.
 
 ## Price and cost live in different features
 
-The sharpest line in the model. A barista **must** see the selling price, because they charge it.
+The sharpest line in the model. A barista **must** see the external price, because they charge it.
 Cost and margin are closed to them.
 
 **Revenue is not a secret; cost is.** Prices and revenue belong to selling; cost of goods, margin and

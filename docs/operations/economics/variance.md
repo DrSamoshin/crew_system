@@ -12,7 +12,7 @@ stable: false
 
 ## A producing point's profit is its variance
 
-A kitchen ships at its production price — a number fixed in advance and revised from the month
+A kitchen ships at its internal price — a number fixed in advance and revised from the month
 report. Its profit is therefore the difference between that price and what the work actually cost.
 
 | Result | Meaning |

@@ -3,7 +3,7 @@ title: Stock
 type: topic-index
 tags: [crew_system, operations, stock]
 sources: []
-related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md]
+related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md, ../../web/stock.md, ../../first-feature.md]
 updated: 2026-12-27
 stable: false
 ---

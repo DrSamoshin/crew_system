@@ -3,7 +3,7 @@ title: Units
 type: page
 tags: [crew_system, operations, catalog, units, precision]
 sources: []
-related: [_index.md, product.md, recipes.md, pricing.md, ../_todo.md, recipe-lines.md, products.md, ../stock/balances.md, ../stock/stock-balances.md]
+related: [_index.md, product.md, recipes.md, pricing.md, ../_todo.md, recipe-lines.md, products.md, ../stock/balances.md, ../stock/stock-balances.md, ../../web/catalogue.md]
 updated: 2026-12-27
 stable: false
 ---

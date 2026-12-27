@@ -3,7 +3,7 @@ title: The Order
 type: page
 tags: [crew_system, operations, selling, order, numbering, payment]
 sources: []
-related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md]
+related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md, ../../web/stock.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -34,7 +34,7 @@ A baker makes sixty croissants. Decided 2026-12-27:
 1. **It is opened** with products and planned quantities: by hand, or from
    [what the point has to make](../transfers/requests.md#what-a-point-has-to-make). Nothing leaves stock
 2. **It is completed** with the quantity really made, line by line. The ingredients of that quantity leave stock,
-   and the products enter it at their material cost, with the production price of the moment
+   and the products enter it at their material cost, with the internal price of the moment
 
 - **Ingredients go for what was made**, not for what was planned: planned 60, made 57, written off for 57 —
   see [recipes](../catalog/recipes.md#when-a-recipe-runs)
@@ -46,8 +46,19 @@ A baker makes sixty croissants. Decided 2026-12-27:
   second
 - **It has a day**, today by default, as a [supply](../supply/supply.md) does
 - **After it, the system offers shipments** for accepted requests
-- **A completed one is not edited.** A wrong quantity is corrected by a [count](../stock/inventory.md), of the
-  product and of its ingredients
+- **A completed one is not edited but may be cancelled** and entered again
+
+### Cancelling a completed order to stock
+
+Decided 2026-12-27. The products leave stock and the ingredients come back, at the figures and on the day the
+order moved them. It stays in the list as cancelled, with who did it and when. It is refused, with the reason
+named, when:
+
+- any of its products or ingredients was [counted](../stock/inventory.md) since: the count has set the balance
+- what it made is not all [available](../stock/balances.md#on-hand-reserved-available) any more: shipped, reserved
+  or used in another order. An open shipment is cancelled first
+
+After that a wrong quantity is corrected by a count.
 
 ## A guest's order
 

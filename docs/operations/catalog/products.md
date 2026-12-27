@@ -21,15 +21,17 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 | `name` | `VARCHAR(100) NOT NULL` | Unique on `(org_id, LOWER(name))` |
 | `base_unit` | `VARCHAR(8) NOT NULL` | `g`, `ml`, `pcs` |
 | `is_stored` | `BOOLEAN NOT NULL DEFAULT false` | "Ingredient": has a balance, may be an input or shipped |
-| `is_sold` | `BOOLEAN NOT NULL DEFAULT false` | "Product": may have a sale price and be sold |
+| `is_sold` | `BOOLEAN NOT NULL DEFAULT false` | "Product": may have an external price and be sold |
 | `recipe_yield` | `NUMERIC(14,4)` | How much the recipe makes, in the base unit; null without a recipe |
+| `recipe_minutes` | `NUMERIC(8,2)` | Minutes from start to end for the whole `recipe_yield`; null — not said |
 | `is_active` | `BOOLEAN NOT NULL DEFAULT true` | False — hidden |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
 ## Rules
 
-- `CHECK (is_stored OR is_sold)`, `CHECK (recipe_yield > 0)`
+- `CHECK (is_stored OR is_sold)`, `CHECK (recipe_yield > 0)`, `CHECK (recipe_minutes >= 0)`
+- `recipe_minutes` only with a recipe; what it is for is in [pricing](pricing.md#the-production-price-goes-by-the-time-of-making)
 - `recipe_yield` is set exactly when the product has [recipe lines](recipe-lines.md)
 - **Hidden, never deleted, once used** — see [product](product.md#changing-a-card)
 - A balance exists only for `is_stored` — see [balances](../stock/balances.md)
@@ -45,7 +47,7 @@ table would be a copy of something the code already knows.
 Two things together, and no single flag:
 
 1. `is_sold` on the product
-2. a [sale price](product-point-prices.md) at that point
+2. an [external price](product-point-prices.md) at that point
 
 How it is sold there — on site, takeaway, delivered — is the point's, see
 [order types](../points/capabilities.md).

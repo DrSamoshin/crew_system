@@ -3,7 +3,7 @@ title: Balances and Batches
 type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
-related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md]
+related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -20,8 +20,8 @@ Quantity is in the product's base unit — see [units](../catalog/units.md).
 - Supplying at a price that already has a batch **tops that batch up**
 - Supplying at a new price **creates a batch**
 - Two batches of one product at one point never share a price; equal prices merge
-- **What was made at the point carries a second figure, its production price** — see
-  [pricing](../catalog/pricing.md#the-production-price-travels-with-the-goods). It is part of the batch's
+- **What was made at the point carries a second figure, its internal price** — see
+  [pricing](../catalog/pricing.md#the-internal-price-travels-with-the-goods). It is part of the batch's
   identity too
 
 ## Deduction walks batches, oldest first
@@ -79,8 +79,8 @@ directly.
 - Otherwise the price is corrected in place
 - **What was already taken from the batch keeps the old price**: movements are not rewritten
 
-It needs `prices.edit`, and is the only way to repair a mispriced
-[supply](../supply/supply.md), which cannot itself be edited.
+It needs `prices.edit`. It repairs a mispriced [supply](../supply/supply.md#a-mistake-in-a-supply) once the
+product was counted; before that the supply is cancelled and entered again.
 
 ## What batches by price do not give
 

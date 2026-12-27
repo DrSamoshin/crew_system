@@ -3,7 +3,7 @@ title: Receiving Goods
 type: page
 tags: [crew_system, operations, supply, batches, corrections]
 sources: []
-related: [_index.md, ../stock/balances.md, ../stock/inventory.md, ../stock/movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../_todo.md, ../stock/stock-balances.md, ../economics/costs.md, ../selling/order.md, ../stock/_index.md]
+related: [_index.md, ../stock/balances.md, ../stock/inventory.md, ../stock/movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../_todo.md, ../stock/stock-balances.md, ../economics/costs.md, ../selling/order.md, ../stock/_index.md, ../../web/stock.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -42,20 +42,24 @@ Goods returned to a supplier leave through a [count](../stock/inventory.md): the
 No freight, no packaging charge, no customs. A delivery charge is a [cost](../economics/costs.md) of the
 point, not part of what the goods cost.
 
-## A supply cannot be edited
+## A mistake in a supply
 
-Once written it stands, and mistakes are corrected by the mechanism that matches the mistake:
+A supply is not edited. Decided 2026-12-27:
 
-| Wrong | Corrected by |
+| When | Corrected by |
 |---|---|
-| Quantity | A [count](../stock/inventory.md) — add what is there, remove what is not |
-| Price | [Changing the batch's price](../stock/balances.md#changing-a-batchs-price) |
+| The product was not counted since | **Cancelling the supply** and entering it again |
+| It was counted since | Nothing to do for the quantity: the count has set it. A wrong price — [changing the batch's price](../stock/balances.md#changing-a-batchs-price) |
 
-A count cannot repair a wrong price, because it values what it finds at the last known price — which is
-the wrong one.
+**Cancelling takes the quantity back out at the price it came in at**, as a movement on the supply's own day.
+What was already used stays used, so the balance may go below zero until the right supply is entered. The
+cancelled supply stays in the history, with who cancelled it and when. It is cancelled once.
+
+Without this, 100 kg typed for 10 would be found by the next count as 90 kg missing and reach the month as
+goods used.
 
 ## Rights
 
-`stock.edit` at the point. Whoever enters a supply types its price from the invoice; the prices already in
+`stock.edit` at the point, for entering and for cancelling. Whoever enters a supply types its price from the invoice; the prices already in
 stock are seen with `prices.view` — see
 [rights-and-roles](../access/rights-and-roles.md#stock-and-the-catalogue).

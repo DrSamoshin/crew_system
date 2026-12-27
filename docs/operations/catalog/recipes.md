@@ -3,7 +3,7 @@ title: Recipes
 type: page
 tags: [crew_system, operations, catalog, recipes, production, packaging]
 sources: []
-related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md]
+related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md, ../../web/catalogue.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -27,6 +27,13 @@ The output's marks decide, and nothing else does — see [product](product.md#wh
 spoilt on the way is not entered: it shows as a difference at the next
 [count](../stock/inventory.md). Decided 2026-12-27.
 
+## One recipe for the whole organisation
+
+A card has one recipe, the same at every point. **Where the recipe differs, it is another product** with a
+card of its own: a cappuccino on other beans or with another amount of milk is not the same cappuccino. **So is a size**: cappuccino 250 ml and 350 ml are two
+cards, each with its recipe and its prices.
+Decided 2026-12-27.
+
 ## A recipe is written for a quantity
 
 A dough recipe makes 40 croissants, and that is how a baker knows it: the recipe says **for how much**
@@ -35,6 +42,9 @@ cake. For a cappuccino the quantity is 1.
 
 What one unit takes is a division done by the system, so a third of a cake is exact rather than
 `0.3333`. Decided 2026-12-27.
+
+The recipe also says how many minutes that quantity takes from start to end, for the
+[production price](pricing.md#the-production-price-goes-by-the-time-of-making).
 
 ## Packaging is an ingredient
 

@@ -43,7 +43,7 @@ Goods asked for. See [requests](requests.md).
 | `request_id` | `UUID NOT NULL REFERENCES requests(id)` | |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | Must be `is_stored` |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the base unit |
-| `unit_price` | `NUMERIC(10,2)` | A guest's only: the sale price when the line was added |
+| `unit_price` | `NUMERIC(10,2)` | A guest's only: the external price when the line was added |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -83,7 +83,7 @@ Goods leaving a stock. See [shipments](shipment-and-receipt.md).
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | Must be `is_stored` |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | What is sent |
 | `accepted_quantity` | `NUMERIC(14,4)` | Null until received. Never above `quantity`; for a guest equal to it |
-| `unit_price` | `NUMERIC(10,2)` | A guest's only: the sale price |
+| `unit_price` | `NUMERIC(10,2)` | A guest's only: the external price |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 

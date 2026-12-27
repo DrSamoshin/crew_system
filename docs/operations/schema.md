@@ -51,7 +51,7 @@ logic that justifies it.
 | [products](catalog/products.md) | catalog | Everything a business handles |
 | [product_categories](catalog/product-categories.md) | catalog | A flat list, used as a filter |
 | [recipe_lines](catalog/recipe-lines.md) | catalog | What a product is made of |
-| [product_point_prices](catalog/product-point-prices.md) | catalog | Its sale and production price at a point |
+| [product_point_prices](catalog/product-point-prices.md) | catalog | Its external and internal price at a point |
 | [stock_balances](stock/stock-balances.md) | stock | A batch: a product at a point at a price |
 | [stock_movements](stock/stock-movements.md) | stock | Every change to a balance, append-only |
 | [inventories](stock/inventories.md) | stock | A count of a point's stock |

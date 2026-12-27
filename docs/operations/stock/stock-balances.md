@@ -18,12 +18,12 @@ A batch: what is at a point, of one product, at one price. See [balances](balanc
 | `point_id` | `UUID NOT NULL REFERENCES points(id)` | |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | Must be `is_stored` |
 | `unit_price` | `NUMERIC(14,6) NOT NULL` | What a base unit cost. Part of the identity |
-| `production_price` | `NUMERIC(14,6)` | Per base unit; only for goods made at this point that has one. Part of the identity |
+| `internal_price` | `NUMERIC(14,6)` | Per base unit; only for goods made at this point that has one. Part of the identity |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. **May be negative** |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | The FIFO order |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- `UNIQUE NULLS NOT DISTINCT (point_id, product_id, unit_price, production_price)` — a supply at an
+- `UNIQUE NULLS NOT DISTINCT (point_id, product_id, unit_price, internal_price)` — a supply at an
   existing price tops that row up
 - A row consumed exactly or beyond by a deduction is **removed**, except the last one, which is
   allowed to go negative

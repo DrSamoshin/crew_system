@@ -27,7 +27,7 @@ A bearer is not among them: the organisation carries every discount — see [bea
 
 ## A discount reduces a price, and nothing else
 
-A product has a sale price at the point — see [pricing](../catalog/pricing.md). A discount is applied to it and is an
+A product has an external price at the point — see [pricing](../catalog/pricing.md). A discount is applied to it and is an
 exception to it: a campaign, a coupon, a loyalty programme.
 
 An earlier design used a discount to express the internal shipping price, as an entry that resolved

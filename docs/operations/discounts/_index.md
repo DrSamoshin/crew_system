@@ -10,7 +10,7 @@ stable: false
 
 # Discounts
 
-An exception to a sale price: a campaign, a coupon, a loyalty programme. The sale price
+An exception to an external price: a campaign, a coupon, a loyalty programme. The external price
 itself is not a discount and lives with the product — see [pricing](../catalog/pricing.md).
 
 ## Logic

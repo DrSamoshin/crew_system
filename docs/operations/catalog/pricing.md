@@ -3,48 +3,86 @@ title: Price
 type: page
 tags: [crew_system, operations, catalog, pricing, channels, snapshot]
 sources: []
-related: [_index.md, product.md, units.md, ../discounts/directory.md, ../transfers/shipment-and-receipt.md, ../economics/variance.md, ../economics/profit.md, ../access/visibility.md, ../_todo.md, ../selling/order.md, ../selling/_index.md, product-point-prices.md, ../discounts/_index.md, ../transfers/_index.md, ../points/capabilities.md, ../economics/month-close.md, ../economics/_index.md, ../stock/stock-movements.md, ../stock/movements.md]
+related: [_index.md, product.md, units.md, ../discounts/directory.md, ../transfers/shipment-and-receipt.md, ../economics/variance.md, ../economics/profit.md, ../access/visibility.md, ../_todo.md, ../selling/order.md, ../selling/_index.md, product-point-prices.md, ../discounts/_index.md, ../transfers/_index.md, ../points/capabilities.md, ../economics/month-close.md, ../economics/_index.md, ../stock/stock-movements.md, ../stock/movements.md, ../../web/catalogue.md]
 updated: 2026-12-27
 stable: false
 ---
 
 # Price
 
-## Three figures of one thing
+## Four figures of one thing
 
-Decided 2026-12-27. What a workshop bakes has three figures, and they are never mixed:
+Decided 2026-12-27. Two are calculated by the system, two are set by the points, and they are never mixed:
 
-| Figure | What it is | Example |
+| Figure | Where it comes from | Example |
 |---|---|---|
-| **Material cost** | Calculated: what its ingredients cost, packaging included | 1.20 |
-| **Production price** | Set by hand: what the point that makes it ships it at. Its profit is inside | 2.00 |
-| **Sale price** | Set by hand: what a guest pays | 4.50 |
+| **Material cost** | Calculated from the recipe: ingredients, packaging included | 0.53 |
+| **Production price** | Calculated: the material cost with a share of what the point costs — labour, energy, rent | 1.53 |
+| **Internal price** | Set by the point that makes it: what other points take it at | 1.80 |
+| **External price** | Set by the point that sells it: what a guest pays | 2.60 |
 
-Beside a production price and a sale price the screen shows the current material cost and the markup in
-percent. The markup is information: a price is a ready figure, not a percentage. Decided 2026-12-26.
+**Internal and external prices are shown with their markup in percent.** The markup is information: a price
+is a ready figure, not a percentage.
+
+**Material cost and production price inform and are never charged.** They follow the recipe, the prices of
+ingredients and the costs of the point. Labour, energy and rent are already costs of the point in the
+[month report](../economics/costs.md); goods in stock are valued at what their ingredients cost, or the same
+money would be counted twice.
+
+## The production price goes by the time of making
+
+A recipe says how many **minutes its quantity takes from the start of making to the end**, the oven
+included: 120 minutes for 40 croissants. Decided 2026-12-27.
+
+```
+an hour of the point = what the point cost in the last ended month, without ingredients
+                       / hours in the shifts worked there that month
+production price     = material cost + minutes for one x an hour of the point / 60
+```
+
+A workshop that cost 8,400 for 420 hours has an hour of 20. The croissant takes 3 minutes, 1.00, and with
+materials of 0.53 its production price is 1.53.
+
+- **What the point cost is the whole of its month**: pay with taxes, its costs, the write-off of its
+  equipment and **its share of the shared costs** — the month report
+  [after distribution](../economics/costs.md#what-a-month-costs), less ingredients. Decided 2026-12-27
+- **It is a figure of a point**: the same recipe costs more where an hour costs more
+- **Time adds up through recipes**: a croissant carries the time of its dough
+- **Things made side by side each carry their full time**, so together they may show more than the point
+  cost. The figure informs and is not summed
+- **Without minutes in the recipe, or a month of the point to take the hour from, there is no production
+  price**, and the screen says which is missing. A thing without a recipe has none either: a can of cola is what it
+  was bought at
 
 ## Prices belong to a point
 
-- **The sale price** is set at each point that sells: two coffee shops on different streets may ask
+- **The external price** is set at each point that sells: two coffee shops on different streets may ask
   differently
-- **The production price** is set at the point that makes the thing, and is one for everybody it ships to
+- **The internal price** is set at the point that makes the thing, and is one for everybody it ships to
 
 There is no organisation-wide price and no default to inherit. A price is a decision about a local
 market — see [concept](../overview/concept.md#an-opinionated-product).
 
-## The production price travels with the goods
+## The internal price travels with the goods
 
 - **When an order to stock is completed**, the batch takes both figures: its material cost and the
-  production price of that moment. A later change of the price does not touch goods already made
+  internal price of that moment. A later change of the price does not touch goods already made
 - **While the goods are at the workshop they are valued at material cost.** What is lost there is lost at
   cost
-- **When a coffee shop accepts them**, the production price becomes what they cost the coffee shop, and
+- **When a coffee shop accepts them**, the internal price becomes what they cost the coffee shop, and
   the difference is the workshop's profit — see [shipments](../transfers/shipment-and-receipt.md#what-a-receipt-does)
 - **From then on they are ordinary stock**: shipped to another coffee shop they go at that same figure,
   with no second markup and no profit
 
 **What was bought ships at what it cost.** Flour sent by a workshop to a coffee shop carries no markup,
-and neither does something made at a point with no production price.
+and neither does something made at a point with no internal price.
+
+## A change of price starts a new row
+
+A new price is written from the day of the change and the old one stays, so nothing calculated before
+moves — see [product_point_prices](product-point-prices.md#a-change-is-a-new-row). An ingredient's price
+comes with each supply: a new price makes a new [batch](../stock/balances.md), and what was taken before
+keeps the old one. Decided 2026-12-27.
 
 ## Set by the base unit of the card
 
@@ -59,12 +97,12 @@ is set by what the month report says it cost to bake. Neither is calculated by t
 
 ## What a sale keeps
 
-**The selling price** on the line: what was sold, to whom, at what price. A later price change never
+**The external price** on the line: what was sold, to whom, at what price. A later price change never
 moves what was already sold. The material cost is on the stock movement the sale caused, not on the
 line — see [stock_movements](../stock/stock-movements.md#a-movement-knows-its-amount).
 
 ## There is no planned cost
 
 An earlier design carried a fixed *planned cost* per product beside the price. It was removed, because
-the production price does both jobs: it is fixed, revised from the month report, and has to exist
+the internal price does both jobs: it is fixed, revised from the month report, and has to exist
 anyway — see [variance](../economics/variance.md).

@@ -3,7 +3,7 @@ title: Inventory
 type: page
 tags: [crew_system, operations, stock, inventory, rights]
 sources: []
-related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md, inventories.md, ../access/audit.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/costs.md]
+related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md, inventories.md, ../access/audit.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/costs.md, ../../web/stock.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -14,8 +14,11 @@ A count of what is really there. The difference from the balance is written as a
 a surplus is stock arriving, a shortage is stock leaving.
 
 **Until guests' orders exist, a count is how a coffee shop's consumption is known.** What was there, plus
-what came, less what is left, is what the month used. So a point counts at the end of every month.
-Decided 2026-12-26.
+what came, less what is left, is what was used since the last count. Decided 2026-12-26.
+
+**A point counts whenever it wants**, any day and as often as it likes; nothing in the system asks for the end of
+a month. The difference belongs to the month of the count's day, so the closer a count is to the end of a
+month, the closer that month's ingredients are to the truth. Decided 2026-12-27.
 
 ## How it goes
 
@@ -23,8 +26,9 @@ Decided 2026-12-27:
 
 1. **Somebody with the right starts a count** at a point: the whole stock or one category, and for which
    day — today, or an earlier one when December is counted on the morning of 1 January
-2. **They enter what they found.** The balance of that day stands beside each product, and the difference
-   beside it. The count is saved as it goes and can be continued on another device
+2. **They enter what they found, without seeing what should be there.** The balance and the difference appear
+   beside a product only once its quantity is entered: a figure already on the screen is copied rather than
+   counted. The count is saved as it goes and can be continued on another device
 3. **They apply it**, seeing the sum of the shortages and of the surpluses. The movements are written on
    the day of the count
 
@@ -34,6 +38,8 @@ control, and the count is in the [audit log](../access/audit.md).
 - **A product left empty is not touched.** Zero is entered as zero. Before applying, the screen says how
   many were left empty
 - **One open count at a point at a time.** It may be deleted while it is not applied
+- **A count for today compares with the balance of the moment the quantity was entered**, so what comes or goes
+  later that day is not a difference
 - **A balance of a past day is what the movements up to it add up to**; what happened after the day stays on
   top
 - **An applied count is not edited.** A mistake in it is corrected by another count

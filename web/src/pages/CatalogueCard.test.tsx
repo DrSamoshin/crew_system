@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { entryUnits, parse, preview } from "./CatalogueRecipe";
+import { entryUnits, parse } from "./CatalogueRecipe";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -403,7 +403,7 @@ test("no recipe: an empty state with Add a recipe, which opens the dialog", asyn
   screen.getByRole("dialog", { name: "Recipe of Croissant" });
 });
 
-test("the recipe dialog recalculates the material cost of one as it is typed, and saves the recipe", async () => {
+test("the recipe dialog shows no cost, takes quantities in a unit of entry, and saves the recipe", async () => {
   stub();
   const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
     data: {},
@@ -439,27 +439,25 @@ test("the recipe dialog recalculates the material cost of one as it is typed, an
       ) as HTMLSelectElement
     ).value,
   ).toBe("kg");
-  // 2.4 kg at 0.90 and 6 eggs at 0.22 for 40: 0.087 a piece; 1.5 minutes at 18.00 add 0.45.
-  await within(dialog).findByText(
-    "1 pc at Kitchen Žirmūnai: material cost 0.09, production price 0.54",
+  // The dialog shows no prices and no cost: they are on the card once the recipe is saved.
+  within(dialog).getByText(
+    "Applies from now. What was already made keeps what it took",
   );
+  expect(
+    within(dialog).queryByText(/material cost|production price|0\.90/i),
+  ).toBeNull();
   fireEvent.change(within(dialog).getByLabelText("The recipe is for"), {
     target: { value: "20" },
   });
-  within(dialog).getByText(
-    "1 pc at Kitchen Žirmūnai: material cost 0.17, production price 1.07",
-  );
-  // An ingredient the saved recipe did not have is priced once saved.
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Add an ingredient" }),
   );
+  await within(dialog).findAllByRole("option", { name: "Milk 3.5%" });
   const selects = within(dialog).getAllByRole("combobox", {
     name: "Ingredient",
   });
   fireEvent.change(selects[2] as HTMLElement, { target: { value: "i3" } });
-  within(dialog).getByText(
-    "The price of Milk 3.5% is seen once the recipe is saved",
-  );
+  expect(within(dialog).queryByText(/Milk 3\.5% is seen/)).toBeNull();
   expect(
     within(within(dialog).getByLabelText("Unit of Milk 3.5%"))
       .getAllByRole("option")
@@ -512,44 +510,9 @@ test("a recipe needs a quantity and at least one ingredient to be saved", async 
   expect(save.disabled).toBe(true);
 });
 
-test("the preview: kilograms and litres in base units, the price per kg, l or piece", () => {
-  const known = new Map([
-    ["f", { name: "Flour", base: "g" as const, price: "0.90" }],
-    ["s", { name: "Salt", base: "g" as const }],
-  ]);
-  const names = new Map([["m", "Milk"]]);
-  // 1 kg of flour for 2000 g of dough: 0.45 a kilogram; 30 minutes a kilogram at 12 an hour add 6.00.
-  const dough = preview(
-    [{ input: "f", quantity: "1", unit: "kg" }],
-    "2000",
-    "60",
-    "g",
-    known,
-    names,
-    "12",
-  );
-  expect(dough.cost).toBeCloseTo(0.45, 6);
-  expect(dough.production).toBeCloseTo(6.45, 6);
-  expect(
-    preview(
-      [{ input: "s", quantity: "5", unit: "g" }],
-      "10",
-      "",
-      "pcs",
-      known,
-      names,
-    ).missing,
-  ).toEqual(["Salt"]);
-  expect(
-    preview(
-      [{ input: "m", quantity: "5", unit: "ml" }],
-      "10",
-      "",
-      "pcs",
-      known,
-      names,
-    ).later,
-  ).toEqual(["Milk"]);
+test("units of entry and numbers as typed", () => {
+  expect(entryUnits("g")).toEqual(["kg", "g"]);
+  expect(entryUnits("ml")).toEqual(["l", "ml"]);
   expect(entryUnits("pcs")).toEqual(["pcs"]);
   expect(parse("1,5")).toBe(1.5);
   expect(Number.isNaN(parse("1e2"))).toBe(true);

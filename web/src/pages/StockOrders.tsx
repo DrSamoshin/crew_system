@@ -176,7 +176,10 @@ export function StockOrders() {
           help={t.stock.orders.noneHelp}
         />
       ) : (
-        <EmptyState title={t.stock.orders.nothingFound} />
+        <EmptyState
+          title={t.stock.orders.nothingFound}
+          help={t.stock.orders.noneHelp}
+        />
       );
   } else {
     body = (

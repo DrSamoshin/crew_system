@@ -176,7 +176,6 @@ function HoursEditor({
   );
 }
 
-/** The timezones the browser knows, with `current` among them. */
 type OrderTypes = components["schemas"]["OrderTypes"];
 
 const NO_ORDER_TYPES: OrderTypes = {
@@ -222,6 +221,7 @@ function OrderTypesField({
   );
 }
 
+/** The timezones the browser knows, with `current` among them. */
 function timezones(current: string): string[] {
   const known = Intl.supportedValuesOf("timeZone");
   return known.includes(current) ? known : [current, ...known];

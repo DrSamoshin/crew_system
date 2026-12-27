@@ -361,7 +361,7 @@ test("Apply the count confirms with the sums and how many were not counted; a re
   await within(dialog).findByText(/Lid/);
 });
 
-test("an open count is deleted; an applied one and a reader without inventory.edit change nothing", async () => {
+test("an open count is deleted; an applied one changes nothing", async () => {
   stub();
   const del = vi.spyOn(client, "DELETE").mockResolvedValue(ok());
   const router = renderAt("/orgs/o1/points/m1/counts/c4", { stock: true });
@@ -401,4 +401,60 @@ test("an open count is deleted; an applied one and a reader without inventory.ed
   for (const field of screen.getAllByLabelText(/^Found — /)) {
     expect((field as HTMLInputElement).disabled).toBe(true);
   }
+});
+
+test("without inventory.edit and prices.view: no New count, no difference, no buttons, fields locked", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/counts": {
+        last_counted_on: "2026-10-31",
+        counts: list.counts.map((c) => ({
+          ...c,
+          difference: undefined,
+          opening: undefined,
+        })),
+      },
+      "/v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}": {
+        ...count,
+        shortage: undefined,
+        surplus: undefined,
+        difference: undefined,
+        opening: undefined,
+        lines: count.lines.map((l) => ({ ...l, cost: undefined })),
+      },
+    },
+    ["point.inventory.view"],
+  );
+  const router = renderAt("/orgs/o1/points/m1/counts", { stock: true });
+
+  const table = await screen.findByRole("table");
+  expect(within(table).queryByText("Difference")).toBeNull();
+  expect(screen.queryByRole("button", { name: "New count" })).toBeNull();
+  await router.navigate("/orgs/o1/points/m1/counts/c4");
+  await screen.findByRole("heading", { name: "Count at Gedimino" });
+  expect(screen.queryByText("Shortages at cost")).toBeNull();
+  expect(screen.queryByText("\u2212244.80")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Apply the count" })).toBeNull();
+  for (const field of screen.getAllByLabelText(/^Found — /)) {
+    expect((field as HTMLInputElement).disabled).toBe(true);
+  }
+});
+
+test("a point with inventory only opens at Counts, and its tabs are Counts alone", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points": [
+      { id: "m1", name: "Gedimino", stock: false, inventory: true },
+    ],
+  });
+  const router = renderAt("/orgs/o1/stock", { stock: true });
+
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/counts"),
+  );
+  await screen.findByRole("table");
+  expect(screen.queryByRole("link", { name: "Balances" })).toBeNull();
+  await router.navigate("/orgs/o1/points/m1/stock");
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/counts"),
+  );
 });

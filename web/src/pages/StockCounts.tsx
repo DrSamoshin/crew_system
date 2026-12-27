@@ -570,7 +570,7 @@ export function StockCount() {
     );
 
   return (
-    <section className={`flex flex-col gap-6 ${changes ? "max-md:pb-20" : ""}`}>
+    <section className={`flex flex-col gap-6 ${changes ? "max-md:pb-36" : ""}`}>
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           {back}
@@ -687,6 +687,14 @@ export function StockCount() {
             onClick={() => setApplying(true)}
           >
             {t.stock.counts.count.apply}
+          </Button>
+          <Button
+            variant="danger"
+            large
+            className="w-full"
+            onClick={() => setDeleting(true)}
+          >
+            {t.stock.counts.count.delete}
           </Button>
         </div>
       )}
@@ -820,14 +828,15 @@ function useLine({ line, countKey, orgId, pointId, countId }: LineProps) {
   const quantity = shownFound === "" ? 0 : decimalOf(shownFound, 4);
   const typedPrice = shownPrice === "" ? undefined : decimalOf(shownPrice, 2);
   const save = useMutation({
-    mutationFn: async () => {
+    // What is sent: the field as it stood when it was left.
+    mutationFn: async (sent: { found: string; price: string }) => {
       const path = {
         org_id: orgId,
         point_id: pointId,
         count_id: countId,
         product_id: line.product_id,
       };
-      if (shownFound.trim() === "") {
+      if (sent.found.trim() === "") {
         const { error, response } = await client.DELETE(
           "/v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}/lines/{product_id}",
           { params: { path } },
@@ -842,11 +851,11 @@ function useLine({ line, countKey, orgId, pointId, countId }: LineProps) {
         {
           params: { path },
           body: {
-            counted: shownFound.trim().replace(",", "."),
+            counted: sent.found.trim().replace(",", "."),
             unit: entryUnit(line.base_unit),
             ...(!line.has_price &&
-              shownPrice.trim() !== "" && {
-                unit_price: shownPrice.trim().replace(",", "."),
+              sent.price.trim() !== "" && {
+                unit_price: sent.price.trim().replace(",", "."),
               }),
           },
         },
@@ -855,10 +864,11 @@ function useLine({ line, countKey, orgId, pointId, countId }: LineProps) {
         refused(response, error);
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, sent) => {
       await queryClient.invalidateQueries({ queryKey: countKey });
-      setFound(undefined);
-      setPrice(undefined);
+      // A value typed while this was saved stays, and is saved when its field is left.
+      setFound((current) => (current === sent.found ? undefined : current));
+      setPrice((current) => (current === sent.price ? undefined : current));
     },
   });
   const changed =
@@ -868,8 +878,10 @@ function useLine({ line, countKey, orgId, pointId, countId }: LineProps) {
     quantity !== undefined &&
     (shownPrice.trim() === "" || typedPrice !== undefined);
   const leave = () => {
-    if (changed && valid && !save.isPending) {
-      save.mutate();
+    // A price typed before the quantity waits for it: there is no line to save it on yet.
+    const nothing = shownFound.trim() === "" && line.counted === undefined;
+    if (changed && valid && !nothing) {
+      save.mutate({ found: shownFound, price: shownPrice });
     }
   };
   const error =
@@ -980,6 +992,11 @@ function PriceField({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onLeave}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            onLeave();
+          }
+        }}
       />
     </label>
   );

@@ -92,8 +92,10 @@ to pay and how it was paid. With "Not yet" it is created and cannot be sent — 
 
 `/orgs/{org_id}/points/{point_id}/counts`
 
-The list: day, the whole stock or a category, who, how many products were counted of how many, the sum of the difference or
-"Opening stock", open or applied. A count says when the point was last counted.
+The list: day, the whole stock or a category, who, how many products were counted, the sum of the difference or
+"Opening stock", open or applied. A count says when the point was last counted. **"Of how many" is shown only
+while a count is open**, "9 of 10": an applied one says how many were counted and nothing else, since the catalogue has
+changed since. Decided 2026-12-27.
 
 - **New count**: the whole stock or a category, and the day — today or an earlier one
 - **A count**: each product with a field for what was found. What should be there, the difference and its cost

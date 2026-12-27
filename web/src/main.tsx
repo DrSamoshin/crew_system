@@ -37,6 +37,7 @@ import {
   SHIFTS,
   SIGN_IN,
   STAFF,
+  STOCK,
 } from "./lib/feature";
 import { applyDesign } from "./lib/design";
 import { installSession } from "./lib/session";
@@ -84,6 +85,7 @@ const router = createBrowserRouter(
     claude: CLAUDE,
     payTaxes: PAY_TAXES,
     catalogue: CATALOGUE,
+    stock: STOCK,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

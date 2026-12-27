@@ -198,3 +198,8 @@ export const PAY_TAXES = true;
 // Catalogue screens.
 // Story #763. Declared false 2026-12-27 (#764).
 export const CATALOGUE = false;
+
+// stock: every point's stock kept in batches by price — balances, supplies that come in at what was
+// paid and may be cancelled, deduction oldest first, correcting a batch's price and counts that
+// write their differences; the Stock screens. Story #775. Declared false 2026-12-27 (#776).
+export const STOCK = false;

@@ -567,6 +567,20 @@ test("Prices: a row for each point with the production price, its minutes and ho
   const table = within(section).getByRole("table");
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual([
+    "Point",
+    "Costs the point",
+    "Production price",
+    "Internal price",
+    "Markup",
+    "External price",
+    "Markup",
+    "",
+  ]);
   const kitchen = row("Kitchen Žirmūnai");
   for (const v of [
     "0.09",
@@ -629,6 +643,12 @@ test("Change opens the prices of the point: the markup as typed, from today, the
   within(dialog).getByText("Empty: guests are not offered it");
   within(dialog).getByText("In force from today, 28 Dec 2026");
   within(dialog).getByText("Internal price before");
+  // The earlier prices: the day they started and the price, nobody named.
+  expect(
+    within(within(dialog).getByRole("table"))
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["From", "Price"]);
   within(dialog).getByText("3 Nov 2026");
   within(dialog).getByText(/^1 Sept? 2026$/);
   const save = within(dialog).getByRole("button", {

@@ -165,7 +165,6 @@ export function CardPrices({
           columns={[
             { label: t.catalogue.prices.point },
             { label: t.catalogue.prices.costsPoint, align: "right" },
-            { label: t.catalogue.prices.materialCostColumn, align: "right" },
             { label: t.catalogue.prices.productionPrice, align: "right" },
             { label: t.catalogue.prices.internal, align: "right" },
             { label: t.catalogue.prices.markup, align: "right" },
@@ -178,7 +177,6 @@ export function CardPrices({
             <TableRow key={f.point_id}>
               <TableCell>{f.point_name}</TableCell>
               <TableCell align="right">{f.costs_point ?? "—"}</TableCell>
-              <TableCell align="right">{f.material_cost ?? "—"}</TableCell>
               <TableCell align="right">{production(f)}</TableCell>
               <TableCell align="right">
                 {price(f.internal_price, "internal")}

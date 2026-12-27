@@ -1,0 +1,556 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+import { entryUnits, parse, preview } from "./CatalogueRecipe";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Owner"],
+};
+
+const croissant = {
+  product: {
+    id: "p3",
+    name: "Croissant",
+    category_id: "k3",
+    category_name: "Bakery",
+    base_unit: "pcs",
+    ingredient: true,
+    product: true,
+    recipe_yield: "40.0000",
+    hidden: false,
+    points_sold: 2,
+  },
+  recipe_minutes: "60.00",
+  on_hand: "58.0000",
+  on_hand_points: 3,
+  goes_into: [],
+  sale: "itself",
+  recipe: {
+    point_id: "pA",
+    lines: [
+      {
+        input_product_id: "i1",
+        input_name: "Flour, type 550",
+        base_unit: "g",
+        quantity: "2400.0000",
+        per_one: "60.0000",
+        price: "0.90",
+        priced_by: "stock",
+        cost: "2.16",
+      },
+      {
+        input_product_id: "i2",
+        input_name: "Eggs",
+        base_unit: "pcs",
+        quantity: "6.0000",
+        per_one: "0.1500",
+        price: "0.22",
+        priced_by: "stock",
+        cost: "1.32",
+      },
+    ],
+    material_cost: "0.09",
+    missing_prices: [],
+    without_minutes: [],
+  },
+  points: [
+    {
+      point_id: "pA",
+      point_name: "Kitchen Žirmūnai",
+      costs_point: "0.09",
+      material_cost: "0.09",
+      missing_prices: [],
+      production_price: "0.54",
+      production_missing: [],
+      without_minutes: [],
+      minutes: "1.50",
+      hour: "18.00",
+      internal_price: "1.10",
+      internal_markup: "104",
+    },
+    {
+      point_id: "pB",
+      point_name: "Gedimino 12",
+      costs_point: "1.10",
+      missing_prices: [{ id: "i1", name: "Flour, type 550" }],
+      production_missing: ["prices", "month"],
+      without_minutes: [],
+      minutes: "1.50",
+      external_price: "2.60",
+      external_markup: "136",
+    },
+  ],
+};
+
+const ingredients = [
+  {
+    id: "i1",
+    name: "Flour, type 550",
+    category_id: "k1",
+    category_name: "Groceries",
+    base_unit: "g",
+    ingredient: true,
+    product: false,
+    hidden: false,
+    points_sold: 0,
+  },
+  {
+    id: "i2",
+    name: "Eggs",
+    category_id: "k1",
+    category_name: "Groceries",
+    base_unit: "pcs",
+    ingredient: true,
+    product: false,
+    hidden: false,
+    points_sold: 0,
+  },
+  {
+    id: "i3",
+    name: "Milk 3.5%",
+    category_id: "k2",
+    category_name: "Dairy",
+    base_unit: "ml",
+    ingredient: true,
+    product: false,
+    hidden: false,
+    points_sold: 0,
+  },
+];
+
+function stub(
+  card: unknown = croissant,
+  rights = ["org.catalog.edit", "org.catalog.view"],
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: rights.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/products/{product_id}": card,
+    "/v1/orgs/{org_id}/products": ingredients,
+  });
+}
+
+test("the card: details and the recipe priced at the chosen point, with the material cost of one", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+
+  await screen.findByRole("heading", { name: "Croissant" });
+  for (const v of [
+    "Bakery",
+    "Pieces",
+    "58 pcs at 3 points",
+    "The item itself leaves stock",
+  ]) {
+    screen.getAllByText(v);
+  }
+  screen.getAllByText("No recipe");
+  screen.getByText("For 40 pcs · 60 min");
+  const table = screen.getByRole("table");
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  for (const v of ["2.4 kg", "60 g", "0.90 / kg", "2.16"]) {
+    within(row("Flour, type 550")).getByText(v);
+  }
+  for (const v of ["6 pcs", "0.15 pcs", "0.22 / pc", "1.32"]) {
+    within(row("Eggs")).getByText(v);
+  }
+  within(table).getByText(
+    "1 pc: material cost 0.09 · production price 0.54, with 1.5 min at 18.00 an hour",
+  );
+  within(table).getByText("3.48");
+  // A phone shows the material cost and the production price under the lines.
+  screen.getByText("Material cost of 1 pc");
+  screen.getByText("Production price, 1.5 min");
+  screen.getByText("Bakery · pieces");
+});
+
+test("another point is chosen in the address and the card read there; a missing price is a dash, named", async () => {
+  const atGedimino = {
+    ...croissant,
+    recipe: {
+      ...croissant.recipe,
+      point_id: "pB",
+      lines: croissant.recipe.lines.map((l, i) =>
+        i === 0
+          ? { ...l, price: undefined, priced_by: undefined, cost: undefined }
+          : l,
+      ),
+      material_cost: undefined,
+      missing_prices: [{ id: "i1", name: "Flour, type 550" }],
+    },
+  };
+  const get = stub();
+  const router = renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const [choice] = await screen.findAllByRole("combobox", { name: "Costs at" });
+  get.mockImplementation((async (path: string) => ({
+    data:
+      path === "/v1/orgs/{org_id}/products/{product_id}"
+        ? atGedimino
+        : path === "/v1/orgs/{org_id}/me/access"
+          ? {
+              employee_id: "e1",
+              rights: [{ right: "org.catalog.view", via_platform_role: false }],
+              points: [],
+            }
+          : { platform: false, organisations: [coffee] },
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  fireEvent.change(choice as HTMLElement, { target: { value: "pB" } });
+  await waitFor(() => expect(router.state.location.search).toBe("?point=pB"));
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: {
+          path: { org_id: "o1", product_id: "p3" },
+          query: { point: "pB" },
+        },
+      },
+    ),
+  );
+  const table = await screen.findByRole("table");
+  await within(table).findByText("No price at Gedimino 12: Flour, type 550");
+  expect(
+    within(
+      within(table).getByText("Flour, type 550").closest("tr") as HTMLElement,
+    ).getAllByText("—"),
+  ).toHaveLength(2);
+});
+
+test("without prices there are quantities only, and no Hide without catalog.edit", async () => {
+  stub(
+    {
+      ...croissant,
+      recipe: {
+        lines: croissant.recipe.lines.map((l) => ({
+          input_product_id: l.input_product_id,
+          input_name: l.input_name,
+          base_unit: l.base_unit,
+          quantity: l.quantity,
+          per_one: l.per_one,
+        })),
+        missing_prices: [],
+        without_minutes: [],
+      },
+      points: [],
+    },
+    ["org.catalog.view"],
+  );
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const table = await screen.findByRole("table");
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["Ingredient", "For 40 pcs", "For 1 pc"]);
+  expect(screen.queryByRole("combobox", { name: "Costs at" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
+});
+
+test("Hide sends the card hidden", async () => {
+  stub();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: croissant.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const [hide] = await screen.findAllByRole("button", { name: "Hide" });
+  fireEvent.click(hide as HTMLElement);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p3" } },
+        body: {
+          name: "Croissant",
+          category_id: "k3",
+          base_unit: "pcs",
+          ingredient: true,
+          product: true,
+          hidden: true,
+        },
+      },
+    ),
+  );
+});
+
+test("a hidden card is shown again", async () => {
+  stub({ ...croissant, product: { ...croissant.product, hidden: true } });
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: croissant.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByText(
+    "Hidden: it is not offered in recipes, stock or sales",
+  );
+  const [show] = screen.getAllByRole("button", { name: "Show again" });
+  fireEvent.click(show as HTMLElement);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      expect.objectContaining({
+        body: expect.objectContaining({ hidden: false }),
+      }),
+    ),
+  );
+});
+
+test("a refusal to delete a card used elsewhere is shown in the question", async () => {
+  stub({
+    product: { ...ingredients[2], category_name: "Dairy" },
+    on_hand: "0.0000",
+    on_hand_points: 0,
+    goes_into: [],
+    sale: "not_sold",
+    points: [],
+  });
+  vi.spyOn(client, "DELETE").mockImplementation((async () => ({
+    data: undefined,
+    error: { code: "product_used" },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/i3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Milk 3.5%" });
+  const [remove] = screen.getAllByRole("button", { name: "Delete" });
+  fireEvent.click(remove as HTMLElement);
+  const confirm = screen.getByRole("dialog", { name: "Delete Milk 3.5%?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  await within(confirm).findByText(
+    "This card has already been used, so it cannot be deleted. Hide it instead.",
+  );
+});
+
+test("a card used nowhere is deleted after asking, and the list opens", async () => {
+  stub({
+    product: { ...ingredients[2], category_name: "Dairy" },
+    on_hand: "0.0000",
+    on_hand_points: 0,
+    goes_into: [],
+    sale: "not_sold",
+    points: [],
+  });
+  const del = vi.spyOn(client, "DELETE").mockImplementation((async () => ({
+    data: undefined,
+    error: undefined,
+    response: new Response(null, { status: 204 }),
+  })) as never);
+  const router = renderAt("/orgs/o1/catalogue/i3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Milk 3.5%" });
+  screen.getAllByText("None");
+  screen.getAllByText("No recipe");
+  expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+  const [remove] = screen.getAllByRole("button", { name: "Delete" });
+  fireEvent.click(remove as HTMLElement);
+  const confirm = screen.getByRole("dialog", { name: "Delete Milk 3.5%?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "i3" } },
+      },
+    ),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue"),
+  );
+});
+
+test("no recipe: an empty state with Add a recipe, which opens the dialog", async () => {
+  stub({
+    ...croissant,
+    product: { ...croissant.product, recipe_yield: undefined },
+    recipe_minutes: undefined,
+    recipe: undefined,
+  });
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Add a recipe" }));
+  screen.getByRole("dialog", { name: "Recipe of Croissant" });
+});
+
+test("the recipe dialog recalculates the material cost of one as it is typed, and saves the recipe", async () => {
+  stub();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: {},
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const [edit] = await screen.findAllByRole("button", { name: "Edit recipe" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Recipe of Croissant" });
+  expect(
+    (within(dialog).getByLabelText("The recipe is for") as HTMLInputElement)
+      .value,
+  ).toBe("40");
+  expect(
+    (
+      within(dialog).getByLabelText(
+        "From start to end it takes",
+      ) as HTMLInputElement
+    ).value,
+  ).toBe("60");
+  expect(
+    (
+      within(dialog).getByLabelText(
+        "Quantity of Flour, type 550",
+      ) as HTMLInputElement
+    ).value,
+  ).toBe("2.4");
+  expect(
+    (
+      within(dialog).getByLabelText(
+        "Unit of Flour, type 550",
+      ) as HTMLSelectElement
+    ).value,
+  ).toBe("kg");
+  // 2.4 kg at 0.90 and 6 eggs at 0.22 for 40: 0.087 a piece; 1.5 minutes at 18.00 add 0.45.
+  await within(dialog).findByText(
+    "1 pc at Kitchen Žirmūnai: material cost 0.09, production price 0.54",
+  );
+  fireEvent.change(within(dialog).getByLabelText("The recipe is for"), {
+    target: { value: "20" },
+  });
+  within(dialog).getByText(
+    "1 pc at Kitchen Žirmūnai: material cost 0.17, production price 1.07",
+  );
+  // An ingredient the saved recipe did not have is priced once saved.
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Add an ingredient" }),
+  );
+  const selects = within(dialog).getAllByRole("combobox", {
+    name: "Ingredient",
+  });
+  fireEvent.change(selects[2] as HTMLElement, { target: { value: "i3" } });
+  within(dialog).getByText(
+    "The price of Milk 3.5% is seen once the recipe is saved",
+  );
+  expect(
+    within(within(dialog).getByLabelText("Unit of Milk 3.5%"))
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["l", "ml"]);
+  fireEvent.change(within(dialog).getByLabelText("Quantity of Milk 3.5%"), {
+    target: { value: "1,2" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove Eggs" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}/recipe",
+      {
+        params: { path: { org_id: "o1", product_id: "p3" } },
+        body: {
+          yield: "20",
+          minutes: "60",
+          lines: [
+            { input_product_id: "i1", quantity: "2.4", unit: "kg" },
+            { input_product_id: "i3", quantity: "1.2", unit: "l" },
+          ],
+        },
+      },
+    ),
+  );
+});
+
+test("a recipe needs a quantity and at least one ingredient to be saved", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const [edit] = await screen.findAllByRole("button", { name: "Edit recipe" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Recipe of Croissant" });
+  const save = within(dialog).getByRole("button", {
+    name: "Save",
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(false);
+  fireEvent.change(within(dialog).getByLabelText("The recipe is for"), {
+    target: { value: "0" },
+  });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(within(dialog).getByLabelText("The recipe is for"), {
+    target: { value: "40" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove Eggs" }));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Remove Flour, type 550" }),
+  );
+  expect(save.disabled).toBe(true);
+});
+
+test("the preview: kilograms and litres in base units, the price per kg, l or piece", () => {
+  const known = new Map([
+    ["f", { name: "Flour", base: "g" as const, price: "0.90" }],
+    ["s", { name: "Salt", base: "g" as const }],
+  ]);
+  const names = new Map([["m", "Milk"]]);
+  // 1 kg of flour for 2000 g of dough: 0.45 a kilogram; 30 minutes a kilogram at 12 an hour add 6.00.
+  const dough = preview(
+    [{ input: "f", quantity: "1", unit: "kg" }],
+    "2000",
+    "60",
+    "g",
+    known,
+    names,
+    "12",
+  );
+  expect(dough.cost).toBeCloseTo(0.45, 6);
+  expect(dough.production).toBeCloseTo(6.45, 6);
+  expect(
+    preview(
+      [{ input: "s", quantity: "5", unit: "g" }],
+      "10",
+      "",
+      "pcs",
+      known,
+      names,
+    ).missing,
+  ).toEqual(["Salt"]);
+  expect(
+    preview(
+      [{ input: "m", quantity: "5", unit: "ml" }],
+      "10",
+      "",
+      "pcs",
+      known,
+      names,
+    ).later,
+  ).toEqual(["Milk"]);
+  expect(entryUnits("pcs")).toEqual(["pcs"]);
+  expect(parse("1,5")).toBe(1.5);
+  expect(Number.isNaN(parse("1e2"))).toBe(true);
+});

@@ -218,6 +218,14 @@ const OrdersToStock = false
 // Story #803. Declared false 2026-12-27 (#804).
 const Shipments = false
 
+// IngredientsReport is the ingredients_report flag: ingredients and a workshop's profit in the
+// month report — Ingredients, goods that left a point's stock for good at cost (count differences
+// and deliveries to guests), between labour and costs, with the date of the last count and the
+// products taken at no price; under the costs, what the points earned so far and the profit of a
+// point that works to stock and does not sell to guests, before and after distribution; Claude's
+// month report answers the same. Story #819. Declared false 2026-12-27 (#820).
+const IngredientsReport = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -257,6 +265,7 @@ type Flags struct {
 	Stock                   bool
 	OrdersToStock           bool
 	Shipments               bool
+	IngredientsReport       bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -299,5 +308,6 @@ func Production() Flags {
 		Stock:                   Stock,
 		OrdersToStock:           OrdersToStock,
 		Shipments:               Shipments,
+		IngredientsReport:       IngredientsReport,
 	}
 }

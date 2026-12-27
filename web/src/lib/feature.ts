@@ -219,3 +219,10 @@ export const ORDERS_TO_STOCK = false;
 // receiver accepts it; a delivery to a guest is paid before it leaves; Requests with To make,
 // Shipments and delivery to a guest. Story #803. Declared false 2026-12-27 (#804).
 export const SHIPMENTS = false;
+
+// ingredients_report: ingredients and a workshop's profit in the month report — Ingredients, goods
+// that left a point's stock for good at cost (count differences and deliveries to guests), between
+// labour and costs, with the date of the last count and the products taken at no price; under the
+// costs, what the points earned so far and the profit of a point that works to stock and does not
+// sell to guests, before and after distribution. Story #819. Declared false 2026-12-27 (#820).
+export const INGREDIENTS_REPORT = false;

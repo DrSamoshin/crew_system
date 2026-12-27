@@ -16,6 +16,7 @@ import {
   DELETE_EMPLOYEE,
   DESIGN,
   EQUIPMENT,
+  INGREDIENTS_REPORT,
   LANDING,
   LANGUAGES,
   ME,
@@ -90,6 +91,7 @@ const router = createBrowserRouter(
     stock: STOCK,
     ordersToStock: ORDERS_TO_STOCK,
     shipments: SHIPMENTS,
+    ingredientsReport: INGREDIENTS_REPORT,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

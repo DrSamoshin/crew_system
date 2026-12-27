@@ -188,5 +188,6 @@ export const CLAUDE = true;
 // pay_taxes: pay is entered as take-home, and the organisation's list of average tax rates on pay,
 // kept in Settings, adds the taxes withheld from pay and paid on top to the month's payroll and its
 // CSV, an employee's calculation, My pay and the month report's labour. A month with no list in
-// force looks as without this feature. Story #737. Declared false 2026-12-26 (#738).
-export const PAY_TAXES = false;
+// force looks as without this feature. Story #737. Declared false 2026-12-26 (#738);
+// released 2026-12-27 (#748).
+export const PAY_TAXES = true;

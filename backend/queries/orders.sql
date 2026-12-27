@@ -73,3 +73,9 @@ SELECT product_id, sum(quantity)::text AS on_hand
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = ANY(@ids::uuid[])
 GROUP BY product_id;
+
+-- name: SetOrderLineMade :exec
+UPDATE order_lines SET made_quantity = @made::numeric WHERE id = @id;
+
+-- name: MarkOrderCompleted :exec
+UPDATE orders SET status = 'completed', completed_at = @now, updated_at = @now WHERE id = @id;

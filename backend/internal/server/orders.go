@@ -49,6 +49,13 @@ func orderToAPI(o stock.Order) api.Order {
 	for _, n := range o.Unpriced {
 		out.Unpriced = append(out.Unpriced, api.NamedCard{Id: n.ID.Bytes, Name: n.Name})
 	}
+	if o.Short != nil {
+		short := make([]api.NamedCard, 0, len(o.Short))
+		for _, n := range o.Short {
+			short = append(short, api.NamedCard{Id: n.ID.Bytes, Name: n.Name})
+		}
+		out.Short = &short
+	}
 	return out
 }
 
@@ -119,8 +126,20 @@ func (s *Server) OpenOrder(w http.ResponseWriter, r *http.Request, orgID api.Org
 		d := body.Date.Time
 		day = &d
 	}
-	got, err := stock.OpenOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, lines,
-		day, s.orgs.Now())
+	var got stock.Order
+	var err error
+	if body.Made != nil {
+		made, ok := orderDrafts(*body.Made)
+		if !ok {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		got, err = stock.OpenCompletedOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+			lines, made, day, s.orgs.Now())
+	} else {
+		got, err = stock.OpenOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, lines,
+			day, s.orgs.Now())
+	}
 	if err != nil {
 		failed(w, r, err)
 		return
@@ -191,6 +210,32 @@ func (s *Server) CancelOrder(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	got, err := stock.CancelOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: orderID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, orderToAPI(got))
+}
+
+// CompleteOrder completes an open order with what was made.
+func (s *Server) CompleteOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.ordersSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.OrderCompletion
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	made, ok := orderDrafts(body.Made)
+	if !ok {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.CompleteOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, made, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return

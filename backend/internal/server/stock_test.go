@@ -230,6 +230,21 @@ func TestOrdersToStockOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "order_no_lines") {
 		t.Errorf("no line: %d %s", rec.Code, rec.Body)
 	}
+	// Opened and completed in one call: the flour was never there, so it went short.
+	rec = do(on, http.MethodPost, "/orders", `{"lines":[{"product_id":"`+croissant+`","quantity":"60","unit":"pcs"}],`+
+		`"made":[{"product_id":"`+croissant+`","quantity":"57","unit":"pcs"}]}`)
+	var done api.Order
+	if err := json.Unmarshal(rec.Body.Bytes(), &done); err != nil || rec.Code != http.StatusCreated ||
+		done.Status != api.OrderStatusCompleted || done.Short == nil || len(*done.Short) != 1 {
+		t.Fatalf("opened and completed: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodPost, "/orders/"+o.Id.String()+"/complete", `{"made":[]}`); rec.Code != http.StatusNotFound {
+		t.Errorf("completed while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodPost, "/orders/"+o.Id.String()+"/complete", `{"made":[]}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "order_quantity") {
+		t.Errorf("completed without made: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(on, http.MethodPost, "/orders/"+o.Id.String()+"/cancel", ""); rec.Code != http.StatusOK {
 		t.Errorf("cancelled: %d %s", rec.Code, rec.Body)
 	}

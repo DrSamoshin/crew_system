@@ -58,6 +58,7 @@ type Move struct {
 	UserID      pgtype.UUID
 	InventoryID pgtype.UUID
 	CancelsID   pgtype.UUID
+	OrderID     pgtype.UUID
 }
 
 // Taken is a part of what left the stock: how much, from a batch at which price and internal price
@@ -167,6 +168,7 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 	}
 	id, err := q.InsertStockMovement(ctx, db.InsertStockMovementParams{PointID: m.PointID, ProductID: m.ProductID,
 		Type: m.Type, Quantity: qn, Amount: an, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
+		OrderID:    m.OrderID,
 		OccurredOn: pgtype.Date{Time: m.Day, Valid: true}, Now: ts(now)})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("stock: write the movement: %w", err)

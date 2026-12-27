@@ -32,9 +32,10 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 		"platform.admins.edit", "platform.admins.view", "platform.audit.view",
 		"platform.orgs.edit", "platform.orgs.view",
 		"point.claude.view", "point.costs.edit", "point.costs.view",
+		"point.inventory.edit", "point.inventory.view",
 		"point.payroll.edit", "point.payroll.view", "point.prices.edit", "point.prices.view",
 		"point.shifts.edit", "point.shifts.view",
-		"point.staff.edit", "point.staff.view",
+		"point.staff.edit", "point.staff.view", "point.stock.edit", "point.stock.view",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("catalogue =\n%v\nwant\n%v", got, want)
@@ -136,6 +137,29 @@ func TestCatalogAndPricesRightsAtTheirLevels(t *testing.T) {
 	}
 	if s := (rightSet{OrgCatalogView: true}); s.has(OrgCatalogEdit) {
 		t.Error("org.catalog.view grants org.catalog.edit")
+	}
+}
+
+func TestStockAndInventoryRightsAtAPoint(t *testing.T) {
+	for r, feature := range map[Right]string{PointStockView: FeatureStock, PointStockEdit: FeatureStock,
+		PointInventoryView: FeatureInventory, PointInventoryEdit: FeatureInventory} {
+		if l, ok := LevelOf(r); !ok || l != Point {
+			t.Errorf("level of %s = %v %v, want Point", r, l, ok)
+		}
+		if FeatureOf(r) != feature {
+			t.Errorf("feature of %s = %q, want %q", r, FeatureOf(r), feature)
+		}
+		if !slices.Contains(OwnerRights(), r) {
+			t.Errorf("Owner does not hold %s", r)
+		}
+	}
+	for _, f := range Features() {
+		if (f.Name == FeatureStock || f.Name == FeatureInventory) && f.Level != Point {
+			t.Errorf("%s offered at %v, want at a point only", f.Name, f.Level)
+		}
+	}
+	if s := (rightSet{PointInventoryEdit: true}); !s.has(PointInventoryView) || s.has(PointStockView) {
+		t.Error("point.inventory.edit grants view and nothing of stock")
 	}
 }
 

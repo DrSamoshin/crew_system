@@ -103,6 +103,10 @@ type Draft struct {
 	// flag is on. With it off a role is not given such a right it does not already hold.
 	// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 	Catalogue bool
+	// Stock offers the rights of the stock and inventory features: given only while the stock flag is
+	// on. With it off a role is not given such a right it does not already hold.
+	// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+	Stock bool
 }
 
 var amount = regexp.MustCompile(`^[0-9]{1,8}(\.[0-9]{1,2})?$`)
@@ -202,13 +206,14 @@ func check(d *Draft, level string) ([]access.Right, error) {
 	return slices.Compact(rights), nil
 }
 
-// offered refuses a right of a feature whose flag is off — costs, claude, or catalog and prices of
-// the catalogue — unless the role already holds it: with the flag off a role is not given such a
-// right, while a role that holds one (Owner of an organisation registered with the catalogue's
-// rights) keeps it unchanged.
+// offered refuses a right of a feature whose flag is off — costs, claude, catalog and prices of the
+// catalogue, or stock and inventory — unless the role already holds it: with the flag off a role is
+// not given such a right, while a role that holds one (Owner of an organisation registered with the
+// catalogue's rights) keeps it unchanged.
 func offered(d *Draft, rights []access.Right, stored map[access.Right]pgtype.UUID) error {
 	off := map[string]bool{access.FeatureCosts: !d.Costs, access.FeatureClaude: !d.Claude,
-		access.FeatureCatalog: !d.Catalogue, access.FeaturePrices: !d.Catalogue}
+		access.FeatureCatalog: !d.Catalogue, access.FeaturePrices: !d.Catalogue,
+		access.FeatureStock: !d.Stock, access.FeatureInventory: !d.Stock}
 	for _, r := range rights {
 		if _, ok := stored[r]; !ok && off[access.FeatureOf(r)] {
 			return ErrRight

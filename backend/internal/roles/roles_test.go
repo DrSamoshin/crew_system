@@ -543,3 +543,32 @@ func TestCatalogAndPricesRightsFollowTheFlag(t *testing.T) {
 		t.Errorf("keeping prices rights with the flag off: %v", err)
 	}
 }
+
+func TestStockAndInventoryRightsFollowTheFlag(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	for _, right := range []string{"point.stock.edit", "point.inventory.view"} {
+		if _, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Barista " + right, Rights: []string{right}}, now); !errors.Is(err, ErrRight) {
+			t.Errorf("%s with the flag off: error %v, want %v", right, err, ErrRight)
+		}
+	}
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Storekeeper", Rights: []string{"point.stock.edit",
+		"point.inventory.edit"}, Stock: true}, now)
+	if err != nil {
+		t.Fatalf("stock and inventory rights with the flag on: %v", err)
+	}
+	if !slices.Equal(r.Rights, []access.Right{access.PointInventoryEdit, access.PointStockEdit}) {
+		t.Errorf("rights = %v", r.Rights)
+	}
+	// Stock is a point feature: an organisation role holds it too, reaching every point.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Buyer", Rights: []string{"point.stock.view"},
+		Stock: true}, now); err != nil {
+		t.Errorf("point.stock.view in an organisation role: %v", err)
+	}
+	// A role that already holds them keeps them with the flag off.
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Store", Rights: []string{"point.stock.edit",
+		"point.inventory.edit"}}, now); err != nil {
+		t.Errorf("keeping stock rights with the flag off: %v", err)
+	}
+}

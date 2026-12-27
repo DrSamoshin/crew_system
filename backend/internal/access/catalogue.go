@@ -28,8 +28,8 @@ const (
 // Right is a constant of the catalogue: `<level>.<feature>.<view|edit>`.
 type Right string
 
-// The catalogue: every right there is — the first feature's, then catalog and prices of the stock
-// block. Each feature has view and edit, except audit and claude, which have view only. A new right appears only with the documentation of the
+// The catalogue: every right there is — the first feature's, then catalog, prices, stock and
+// inventory of the stock block. Each feature has view and edit, except audit and claude, which have view only. A new right appears only with the documentation of the
 // feature that needs it.
 const (
 	PlatformOrgsView   Right = "platform.orgs.view"
@@ -38,36 +38,40 @@ const (
 	PlatformAdminsEdit Right = "platform.admins.edit"
 	PlatformAuditView  Right = "platform.audit.view"
 
-	OrgPointsView    Right = "org.points.view"
-	OrgPointsEdit    Right = "org.points.edit"
-	OrgSettingsView  Right = "org.settings.view"
-	OrgSettingsEdit  Right = "org.settings.edit"
-	OrgRolesView     Right = "org.roles.view"
-	OrgRolesEdit     Right = "org.roles.edit"
-	OrgStaffView     Right = "org.staff.view"
-	OrgStaffEdit     Right = "org.staff.edit"
-	OrgAbsencesView  Right = "org.absences.view"
-	OrgAbsencesEdit  Right = "org.absences.edit"
-	OrgEventsView    Right = "org.events.view"
-	OrgEventsEdit    Right = "org.events.edit"
-	OrgPayrollView   Right = "org.payroll.view"
-	OrgPayrollEdit   Right = "org.payroll.edit"
-	OrgCostsView     Right = "org.costs.view"
-	OrgCostsEdit     Right = "org.costs.edit"
-	OrgClaudeView    Right = "org.claude.view"
-	OrgCatalogView   Right = "org.catalog.view"
-	OrgCatalogEdit   Right = "org.catalog.edit"
-	PointStaffView   Right = "point.staff.view"
-	PointStaffEdit   Right = "point.staff.edit"
-	PointShiftsView  Right = "point.shifts.view"
-	PointShiftsEdit  Right = "point.shifts.edit"
-	PointPayrollView Right = "point.payroll.view"
-	PointPayrollEdit Right = "point.payroll.edit"
-	PointCostsView   Right = "point.costs.view"
-	PointCostsEdit   Right = "point.costs.edit"
-	PointClaudeView  Right = "point.claude.view"
-	PointPricesView  Right = "point.prices.view"
-	PointPricesEdit  Right = "point.prices.edit"
+	OrgPointsView      Right = "org.points.view"
+	OrgPointsEdit      Right = "org.points.edit"
+	OrgSettingsView    Right = "org.settings.view"
+	OrgSettingsEdit    Right = "org.settings.edit"
+	OrgRolesView       Right = "org.roles.view"
+	OrgRolesEdit       Right = "org.roles.edit"
+	OrgStaffView       Right = "org.staff.view"
+	OrgStaffEdit       Right = "org.staff.edit"
+	OrgAbsencesView    Right = "org.absences.view"
+	OrgAbsencesEdit    Right = "org.absences.edit"
+	OrgEventsView      Right = "org.events.view"
+	OrgEventsEdit      Right = "org.events.edit"
+	OrgPayrollView     Right = "org.payroll.view"
+	OrgPayrollEdit     Right = "org.payroll.edit"
+	OrgCostsView       Right = "org.costs.view"
+	OrgCostsEdit       Right = "org.costs.edit"
+	OrgClaudeView      Right = "org.claude.view"
+	OrgCatalogView     Right = "org.catalog.view"
+	OrgCatalogEdit     Right = "org.catalog.edit"
+	PointStaffView     Right = "point.staff.view"
+	PointStaffEdit     Right = "point.staff.edit"
+	PointShiftsView    Right = "point.shifts.view"
+	PointShiftsEdit    Right = "point.shifts.edit"
+	PointPayrollView   Right = "point.payroll.view"
+	PointPayrollEdit   Right = "point.payroll.edit"
+	PointCostsView     Right = "point.costs.view"
+	PointCostsEdit     Right = "point.costs.edit"
+	PointClaudeView    Right = "point.claude.view"
+	PointPricesView    Right = "point.prices.view"
+	PointPricesEdit    Right = "point.prices.edit"
+	PointStockView     Right = "point.stock.view"
+	PointStockEdit     Right = "point.stock.edit"
+	PointInventoryView Right = "point.inventory.view"
+	PointInventoryEdit Right = "point.inventory.edit"
 )
 
 // FeatureCosts is the costs feature of the catalogue: costs, equipment and what a month cost, in
@@ -91,6 +95,16 @@ const FeatureCatalog = "catalog"
 // price. Its rights are offered only while the catalogue flag is on.
 // See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 const FeaturePrices = "prices"
+
+// FeatureStock is the stock feature of the catalogue, at a point: balances and reserves, supplies,
+// orders to stock, requests, shipments and deliveries — quantities. Its rights are offered only while
+// the stock flag is on. See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+const FeatureStock = "stock"
+
+// FeatureInventory is the inventory feature of the catalogue, at a point: counts and their
+// differences; edit counts and applies. Its rights are offered only while the stock flag is on.
+// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+const FeatureInventory = "inventory"
 
 // catalogue is every right and the level it acts on.
 var catalogue = map[Right]Level{
@@ -129,6 +143,10 @@ var catalogue = map[Right]Level{
 	PointClaudeView:    Point,
 	PointPricesView:    Point,
 	PointPricesEdit:    Point,
+	PointStockView:     Point,
+	PointStockEdit:     Point,
+	PointInventoryView: Point,
+	PointInventoryEdit: Point,
 }
 
 // Catalogue returns every right of the catalogue.

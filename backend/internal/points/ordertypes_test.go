@@ -109,7 +109,7 @@ func TestOrderTypesChangeOnTheCardAndAnOpenOrderKeepsItsType(t *testing.T) {
 	}
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_records WHERE action = $1
-		AND payload::text LIKE '%orders_to_stock%'`, ActionUpdatePoint).Scan(&n); err != nil {
+		AND payload::text LIKE '%"orders_%'`, ActionUpdatePoint).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 3 {

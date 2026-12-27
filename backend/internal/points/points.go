@@ -74,6 +74,8 @@ type Point struct {
 	ClosesOn *time.Time
 	Status   Status
 	Hours    Hours
+	// Types are the order types it works with, read with the orders_to_stock feature; nil otherwise.
+	Types *OrderTypes
 }
 
 // Draft is what a point is created from.
@@ -83,6 +85,8 @@ type Draft struct {
 	Timezone string
 	OpensOn  time.Time
 	Hours    Hours
+	// Types are set with the orders_to_stock feature; nil leaves all three off.
+	Types *OrderTypes
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -335,8 +339,16 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 			return fmt.Errorf("points: create: %w", err)
 		}
 		change.Target("points", id)
-		change.Created("points", id, audit.Fields{"org_id": s.OrgID, "name": d.Name, "timezone": d.Timezone,
-			"address": address, "opens_on": opens})
+		fields := audit.Fields{"org_id": s.OrgID, "name": d.Name, "timezone": d.Timezone, "address": address,
+			"opens_on": opens}
+		if d.Types != nil {
+			_, after, err := setOrderTypes(ctx, q, id, nil, *d.Types, now)
+			if err != nil {
+				return err
+			}
+			merge(fields, after)
+		}
+		change.Created("points", id, fields)
 		// A new point gets one hours row, from its opening date.
 		hoursID, err := q.InsertPointHours(ctx, db.InsertPointHoursParams{PointID: id, Hours: hours,
 			StartsOn: opens, CreatedBy: s.UserID, Now: ts})
@@ -348,6 +360,7 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 		created, err = point(row{ID: id, Name: d.Name, Timezone: d.Timezone, Address: address, OpensOn: opens},
 			[]db.PointHoursOfRow{{PointID: id, Hours: hours, StartsOn: opens}}, now)
 		created.Full = true
+		created.Types = d.Types
 		return err
 	})
 	if err != nil {

@@ -43,6 +43,10 @@ func (s *Server) ListStockPoints(w http.ResponseWriter, r *http.Request, orgID a
 	out := make([]api.StockPoint, 0, len(list))
 	for _, p := range list {
 		sp := api.StockPoint{Id: p.ID.Bytes, Name: p.Name, Stock: p.Stock, Inventory: p.Inventory}
+		if s.ordersToStock {
+			toStock := p.ToStock
+			sp.ToStock = &toStock
+		}
 		if p.ClosesOn != nil {
 			sp.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
 		}

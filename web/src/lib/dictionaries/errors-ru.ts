@@ -201,6 +201,14 @@ const sentences: Sentences = {
         .map((i) => say.text((i as Record<string, unknown>).name))
         .join("; "),
     )}. Сначала переместите его на другую точку или в общее, или выведите из использования.`,
+  order_type_open_order: (p, say) => {
+    const o = (p.order ?? {}) as Record<string, unknown>;
+    const kind =
+      { on_site: "На месте", takeaway: "С собой", to_stock: "На склад" }[
+        String(o.type)
+      ] ?? say.text(o.type);
+    return `У типа «${kind}» на точке есть открытый заказ: номер ${say.text(o.number)} от ${say.date(o.date)}. Завершите или отмените его, прежде чем выключать тип.`;
+  },
   equipment_point_closing: (p, say) =>
     `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 

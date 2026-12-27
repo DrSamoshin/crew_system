@@ -49,12 +49,14 @@ var (
 	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
 
-// Change is what a point's card changes: name, address, timezone and opening date.
+// Change is what a point's card changes: name, address, timezone and opening date, and with the
+// orders_to_stock feature its order types; nil Types leaves them as they are.
 type Change struct {
 	Name     string
 	Address  string
 	Timezone string
 	OpensOn  time.Time
+	Types    *OrderTypes
 }
 
 // HoursRow is one row of a point's hours history.
@@ -158,10 +160,24 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 			return fmt.Errorf("points: change: %w", err)
 		}
 		change.Target("points", pointID)
-		if err := change.Updated("points", pointID,
-			audit.Fields{"name": before.Name, "address": before.Address, "timezone": before.Timezone,
-				"opens_on": before.OpensOn},
-			audit.Fields{"name": d.Name, "address": address, "timezone": d.Timezone, "opens_on": opens}); err != nil {
+		was := audit.Fields{"name": before.Name, "address": before.Address, "timezone": before.Timezone,
+			"opens_on": before.OpensOn}
+		became := audit.Fields{"name": d.Name, "address": address, "timezone": d.Timezone, "opens_on": opens}
+		var types *OrderTypes
+		if c.Types != nil {
+			current, err := orderTypesOf(ctx, q, pointID)
+			if err != nil {
+				return err
+			}
+			b, a, err := setOrderTypes(ctx, q, pointID, &current, *c.Types, now)
+			if err != nil {
+				return err
+			}
+			merge(was, b)
+			merge(became, a)
+			types = c.Types
+		}
+		if err := change.Updated("points", pointID, was, became); err != nil {
 			return err
 		}
 		if moved {
@@ -172,6 +188,7 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		after := before
 		after.Name, after.Address, after.Timezone, after.OpensOn = d.Name, address, d.Timezone, opens
 		updated, err = reread(ctx, q, after, now)
+		updated.Types = types
 		return err
 	})
 	if err != nil {

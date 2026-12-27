@@ -181,3 +181,78 @@ func TestPointChangesOverHTTP(t *testing.T) {
 		t.Errorf("closing again: %d, want 409", rec.Code)
 	}
 }
+
+// A point's order types (#795): answered and taken with orders_to_stock, neither without it.
+func TestPointOrderTypesFollowTheFlag(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + pointsOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	orgs := &Orgs{Pool: pool, Tokens: signer}
+	off := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithPoints(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithPoints().WithOrdersToStock(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+pointsOrgID+"/points"+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	const kitchen = `{"name":"Kitchen","timezone":"Europe/Vilnius","opens_on":"2026-01-01","hours":{},
+		"order_types":{"on_site":false,"takeaway":false,"to_stock":true}}`
+
+	// Off: the types are neither taken nor answered.
+	rec := do(off, http.MethodPost, "", kitchen)
+	if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "order_types") {
+		t.Fatalf("created while off: %d %s", rec.Code, rec.Body)
+	}
+	var toStock bool
+	if err := pool.QueryRow(ctx, `SELECT orders_to_stock FROM points WHERE name = 'Kitchen'`).Scan(&toStock); err != nil ||
+		toStock {
+		t.Errorf("the types were taken while off: %v %v", toStock, err)
+	}
+	if rec := do(off, http.MethodGet, "", ""); strings.Contains(rec.Body.String(), "order_types") {
+		t.Errorf("listed while off: %s", rec.Body)
+	}
+
+	// On: taken when created, answered, changed on the card, an open order in the way named.
+	rec = do(on, http.MethodPost, "", strings.Replace(kitchen, "Kitchen", "Workshop", 1))
+	var created api.Point
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || rec.Code != http.StatusCreated ||
+		created.OrderTypes == nil || !created.OrderTypes.ToStock || created.OrderTypes.OnSite {
+		t.Fatalf("created while on: %d %s", rec.Code, rec.Body)
+	}
+	var list []api.Point
+	if err := json.Unmarshal(do(on, http.MethodGet, "", "").Body.Bytes(), &list); err != nil || len(list) != 2 ||
+		list[0].OrderTypes == nil || list[0].OrderTypes.ToStock {
+		t.Errorf("listed while on: %+v %v", list, err)
+	}
+	id := created.Id.String()
+	if _, err := pool.Exec(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, 7, '2026-12-27', 'to_stock', 'point', 'open', now(),
+		now())`, id); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(on, http.MethodPut, "/"+id, `{"name":"Workshop","timezone":"Europe/Vilnius","opens_on":"2026-01-01",
+		"order_types":{"on_site":true,"takeaway":false,"to_stock":false}}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"order_type_open_order"`) ||
+		!strings.Contains(rec.Body.String(), `"number":7`) {
+		t.Errorf("turning to stock off with an open order: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPut, "/"+id, `{"name":"Workshop","timezone":"Europe/Vilnius","opens_on":"2026-01-01",
+		"order_types":{"on_site":true,"takeaway":false,"to_stock":true}}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"on_site":true`) {
+		t.Errorf("turning on site on: %d %s", rec.Code, rec.Body)
+	}
+}

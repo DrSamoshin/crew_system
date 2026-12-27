@@ -206,7 +206,7 @@ function OrderTypesField({
       <legend className="mb-2 text-body-strong text-text-primary">
         {t.points.orderTypes}
       </legend>
-      <div className="flex flex-wrap gap-x-10 gap-y-3">
+      <div className="flex flex-wrap gap-x-6 gap-y-3 md:gap-x-10">
         {kinds.map((k) => (
           <Toggle
             key={k}
@@ -875,7 +875,12 @@ function named(list: unknown): { id: string; name: string }[] {
   });
 }
 
-function inTheWay(error: unknown, costs: boolean, equipment = false): InTheWay {
+function inTheWay(
+  error: unknown,
+  costs: boolean,
+  equipment = false,
+  orders = false,
+): InTheWay {
   if (typeof error === "object" && error !== null) {
     if (costs && "code" in error && error.code === "costs_after_closing") {
       const params = (
@@ -901,7 +906,7 @@ function inTheWay(error: unknown, costs: boolean, equipment = false): InTheWay {
       ) as { products?: unknown };
       return { kind: "goods", products: named(params.products) };
     }
-    if ("code" in error && error.code === "orders_after_closing") {
+    if (orders && "code" in error && error.code === "orders_after_closing") {
       const params = (
         "params" in error && error.params ? error.params : {}
       ) as { orders?: unknown };
@@ -950,8 +955,11 @@ function ClosePoint({
   costs,
   costsAt,
   equipment = false,
+  orders = false,
   onClose,
 }: {
+  // The orders_to_stock feature: open orders in the way are named one by one.
+  orders?: boolean;
   orgId: string;
   point: Point;
   // The point_close_names_employee feature: each shift's line names its employee.
@@ -987,7 +995,7 @@ function ClosePoint({
         return data;
       }
       if (response.status === 409) {
-        throw new Refused(inTheWay(error, costs, equipment));
+        throw new Refused(inTheWay(error, costs, equipment, orders));
       }
       return refused(response, error);
     },
@@ -1305,6 +1313,7 @@ export function DesignPointCard({
           costs={costs}
           costsAt={costsView ? costsAt : undefined}
           equipment={equipment}
+          orders={orderTypes}
           onClose={() => setClosing(false)}
         />
       )}

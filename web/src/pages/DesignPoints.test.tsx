@@ -629,3 +629,27 @@ test("a refused closing names the goods held and the open orders", async () => {
   within(block).getByText("The point has open orders");
   within(block).getByText("Order 3 of 1 Dec 2026");
 });
+
+test("turning a type off while it has an open order is refused with the order named", async () => {
+  stub(edit, [
+    {
+      ...gedimino,
+      order_types: { on_site: false, takeaway: false, to_stock: true },
+    },
+  ]);
+  vi.spyOn(client, "PUT").mockResolvedValue({
+    data: undefined,
+    error: {
+      code: "order_type_open_order",
+      params: { order: { type: "to_stock", number: 3, date: "2026-12-01" } },
+    },
+    response: new Response(null, { status: 409 }),
+  } as never);
+  renderAt("/orgs/o1/points/p1", { ordersToStock: true });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "To stock" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText(
+    /To stock has an open order at the point: number 3 of/,
+  );
+});

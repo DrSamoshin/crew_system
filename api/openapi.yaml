@@ -7290,7 +7290,7 @@ components:
             $ref: "#/components/schemas/NamedCard"
         without_minutes:
           type: array
-          description: The recipes on the way the point prepares itself that say no minutes
+          description: The card itself when its recipe says no minutes; the minutes of an ingredient are never added
           items:
             $ref: "#/components/schemas/NamedCard"
     PricedRecipeLine:
@@ -7322,10 +7322,13 @@ components:
           example: "0.90"
         priced_by:
           type: string
-          enum: [stock, recipe]
+          enum: [stock, internal, recipe]
           description: >-
-            stock — its last price at the point; recipe — the point never had
-            it, so its own material cost
+            stock — its price in the stock of the point: the internal price its
+            last batch carries, else its last price; internal — the point never
+            had it, so its internal price in force there; recipe — the point
+            never had it and has no internal price for it, so its own material
+            cost
         cost:
           type: string
           description: What it costs for the whole yield, two decimals; absent without a price
@@ -7369,19 +7372,19 @@ components:
           type: array
           description: >-
             What the production price misses: recipe — the card has none;
-            prices — there is no material cost; minutes — a recipe on the way
+            prices — there is no material cost; minutes — the card's recipe
             says none; month — the point has no ended month with hours worked
           items:
             type: string
             enum: [recipe, prices, minutes, month]
         without_minutes:
           type: array
-          description: The recipes on the way the point prepares itself that say no minutes
+          description: The card itself when its recipe says no minutes; the minutes of an ingredient are never added
           items:
             $ref: "#/components/schemas/NamedCard"
         minutes:
           type: string
-          description: The minutes one kilogram, litre or piece takes, through the recipes of the inputs the point prepares itself, two decimals
+          description: The minutes one kilogram, litre or piece takes by the card's own recipe, two decimals
           example: "1.50"
         hour:
           type: string

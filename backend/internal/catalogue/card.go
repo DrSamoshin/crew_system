@@ -33,9 +33,13 @@ const (
 // How a line of a recipe is priced at a point. See
 // docs/operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation.
 const (
-	// PricedByStock — the last price of the ingredient at the point.
+	// PricedByStock — its price in the stock of the point: the internal price its last batch carries,
+	// or the last price when the batch carries none.
 	PricedByStock = "stock"
-	// PricedByRecipe — the point never had it and it has a recipe: its own material cost.
+	// PricedByInternal — the point never had it: its internal price in force there.
+	PricedByInternal = "internal"
+	// PricedByRecipe — the point never had it, has no internal price for it and it has a recipe: its
+	// own material cost.
 	PricedByRecipe = "recipe"
 )
 
@@ -46,7 +50,7 @@ const (
 	MissingRecipe = "recipe"
 	// MissingPrices — an ingredient has no price at the point, so there is no material cost.
 	MissingPrices = "prices"
-	// MissingMinutes — a recipe on the way says no minutes.
+	// MissingMinutes — the card's recipe says no minutes.
 	MissingMinutes = "minutes"
 	// MissingMonth — the point has no ended month to take the hour from.
 	MissingMonth = "month"
@@ -130,22 +134,33 @@ type node struct {
 type edge struct {
 	input    pgtype.UUID
 	name     string
+	base     string
 	quantity decimal.Decimal
 }
 
-// calc prices recipes at one point: the recipes reachable from a card and the last prices of the
-// point. A figure is per base unit and exact; it is rounded only when it is answered.
+// calc prices recipes at one point: the recipes reachable from a card and the prices of the point. A
+// figure is per base unit and exact; it is rounded only when it is answered.
 type calc struct {
 	recipes map[pgtype.UUID]*node
-	last    map[pgtype.UUID]decimal.Decimal
+	// last is the last price of each card the point ever had: what the card itself costs the point.
+	last map[pgtype.UUID]decimal.Decimal
+	// stock is the price in the stock of the point of each card it ever had, as an ingredient is
+	// counted: the internal price its last batch carries, else its last price.
+	stock map[pgtype.UUID]decimal.Decimal
+	// internal is the internal price in force at the point today, per base unit.
+	internal map[pgtype.UUID]decimal.Decimal
 }
 
-// unitPrice is what a base unit of a card costs in a calculation at the point: its last price there;
-// while the point never had it, its material cost by its own recipe; otherwise none, and the card is
-// named as missing.
+// unitPrice is what a base unit of an ingredient costs in a calculation at the point. Only what the
+// recipe names is counted, at its price in the stock of the point; while the point never had it, its
+// internal price in force there, else its material cost by its own recipe; otherwise none, and the
+// card is named as missing. See docs/operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation.
 func (c *calc) unitPrice(id pgtype.UUID, name string, depth int) (decimal.Decimal, string, []Named) {
-	if p, ok := c.last[id]; ok {
+	if p, ok := c.stock[id]; ok {
 		return p, PricedByStock, nil
+	}
+	if p, ok := c.internal[id]; ok {
+		return p, PricedByInternal, nil
 	}
 	if _, ok := c.recipes[id]; ok {
 		cost, missing := c.material(id, depth+1)
@@ -177,39 +192,19 @@ func (c *calc) material(id pgtype.UUID, depth int) (decimal.Decimal, []Named) {
 	return total.Div(n.yield), nil
 }
 
-// minutes is how many minutes one base unit of a card with a recipe takes: its own minutes over its
-// yield, and the minutes of each input the point prepares itself for as much of it as one takes — time
-// adds up through recipes. An input the point has a last price for — bought, or accepted from another
-// point — is taken at that price and adds no minutes; one it never had and that has a recipe is
-// prepared by the point. without names the recipes on the way that say no minutes. See
-// docs/operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation.
-func (c *calc) minutes(id pgtype.UUID, depth int) (decimal.Decimal, []Named) {
+// minutes is how many minutes one base unit of a card with a recipe takes: the minutes of its own
+// recipe over its yield. The minutes of an ingredient are never added: they are inside its internal
+// price. without names the card when its recipe says no minutes. See
+// docs/operations/catalog/pricing.md#the-production-price-goes-by-the-time-of-making.
+func (c *calc) minutes(id pgtype.UUID) (decimal.Decimal, []Named) {
 	n := c.recipes[id]
-	if n == nil || depth > maxDepth {
+	if n == nil {
 		return decimal.Zero, nil
 	}
-	var without []Named
-	total := decimal.Zero
 	if n.minutes == nil {
-		without = append(without, Named{ID: id, Name: n.name})
-	} else {
-		total = n.minutes.Div(n.yield)
+		return decimal.Zero, []Named{{ID: id, Name: n.name}}
 	}
-	for _, l := range n.lines {
-		if _, ok := c.recipes[l.input]; !ok {
-			continue
-		}
-		if _, ok := c.last[l.input]; ok {
-			continue
-		}
-		m, w := c.minutes(l.input, depth+1)
-		without = append(without, w...)
-		total = total.Add(m.Mul(l.quantity).Div(n.yield))
-	}
-	if len(without) > 0 {
-		return decimal.Zero, unique(without)
-	}
-	return total, nil
+	return n.minutes.Div(n.yield), nil
 }
 
 // maxDepth guards the calculation against a cycle, which saving a recipe refuses.
@@ -292,7 +287,7 @@ func (c *calc) figures(id pgtype.UUID, base string, hour *decimal.Decimal) Point
 		out.ProductionMissing = []string{MissingRecipe}
 		return out
 	}
-	minutes, without := c.minutes(id, 0)
+	minutes, without := c.minutes(id)
 	if material == nil {
 		out.ProductionMissing = append(out.ProductionMissing, MissingPrices)
 	}
@@ -379,31 +374,56 @@ func loadRecipes(ctx context.Context, q *db.Queries, id pgtype.UUID) (map[pgtype
 		if err != nil {
 			return nil, err
 		}
-		n.lines = append(n.lines, edge{input: r.InputProductID, name: r.InputName, quantity: qty})
+		n.lines = append(n.lines, edge{input: r.InputProductID, name: r.InputName, base: r.InputBaseUnit,
+			quantity: qty})
 	}
 	return out, nil
 }
 
-// pricesAt builds the calculation at a point: the recipes and the last prices of the card and of
-// every card on the way.
-func pricesAt(ctx context.Context, q *db.Queries, recipes map[pgtype.UUID]*node, id, pointID pgtype.UUID) (*calc, error) {
+// pricesAt builds the calculation at a point on its day: the recipes, the last prices and the prices
+// in stock of the card and of every card on the way, and the internal prices in force of the inputs.
+func pricesAt(ctx context.Context, q *db.Queries, recipes map[pgtype.UUID]*node, id, pointID pgtype.UUID,
+	day pgtype.Date) (*calc, error) {
 	ids := []pgtype.UUID{id}
+	units := map[pgtype.UUID]string{}
 	for _, n := range recipes {
 		for _, l := range n.lines {
 			ids = append(ids, l.input)
+			units[l.input] = l.base
 		}
 	}
 	rows, err := q.LastPrices(ctx, db.LastPricesParams{PointID: pointID, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: read the last prices: %w", err)
 	}
-	c := &calc{recipes: recipes, last: map[pgtype.UUID]decimal.Decimal{}}
+	c := &calc{recipes: recipes, last: map[pgtype.UUID]decimal.Decimal{}, stock: map[pgtype.UUID]decimal.Decimal{},
+		internal: map[pgtype.UUID]decimal.Decimal{}}
 	for _, r := range rows {
 		p, err := parse(r.UnitPrice)
 		if err != nil {
 			return nil, err
 		}
-		c.last[r.ProductID] = p
+		c.last[r.ProductID], c.stock[r.ProductID] = p, p
+		if r.InternalPrice != "" {
+			if c.stock[r.ProductID], err = parse(r.InternalPrice); err != nil {
+				return nil, err
+			}
+		}
+	}
+	in, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: ids[1:], Day: day})
+	if err != nil {
+		return nil, fmt.Errorf("catalogue: read the internal prices: %w", err)
+	}
+	for _, r := range in {
+		if r.Price == "" {
+			continue
+		}
+		p, err := parse(r.Price)
+		if err != nil {
+			return nil, err
+		}
+		// A price is said per kilogram, litre or piece; the calculation goes per base unit.
+		c.internal[r.ProductID] = p.Div(perPriceUnit(units[r.ProductID]))
 	}
 	return c, nil
 }
@@ -522,7 +542,8 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		var c *calc
 		if chosen >= 0 {
 			r.PointID = points[chosen].id
-			if c, err = pricesAt(ctx, q, recipes, id, r.PointID); err != nil {
+			day := pgtype.Date{Time: points[chosen].today, Valid: true}
+			if c, err = pricesAt(ctx, q, recipes, id, r.PointID, day); err != nil {
 				return Card{}, err
 			}
 		}
@@ -548,13 +569,14 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 			} else {
 				r.MaterialCost = money(m.Mul(perPriceUnit(p.BaseUnit)))
 			}
-			_, r.WithoutMinutes = c.minutes(id, 0)
+			_, r.WithoutMinutes = c.minutes(id)
 		}
 		out.Recipe = r
 	}
 
 	for _, o := range points {
-		c, err := pricesAt(ctx, q, recipes, id, o.id)
+		day := pgtype.Date{Time: o.today, Valid: true}
+		c, err := pricesAt(ctx, q, recipes, id, o.id, day)
 		if err != nil {
 			return Card{}, err
 		}
@@ -571,7 +593,6 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		}
 		f := c.figures(id, p.BaseUnit, hour)
 		f.PointID, f.PointName = o.id, o.name
-		day := pgtype.Date{Time: o.today, Valid: true}
 		inForce := func(kind string) (string, error) {
 			row, err := q.ProductPointPriceInForce(ctx, db.ProductPointPriceInForceParams{ProductID: id,
 				PointID: o.id, Kind: kind, Day: day})

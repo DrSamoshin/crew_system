@@ -90,6 +90,16 @@ export const catalogueEn = {
     none: "Mark it as an ingredient, a product or both",
   },
   addedOnCard: "A recipe and prices are added on the card",
+  // Changing a card (#846).
+  editCard: "Change the card",
+  edit: "Edit",
+  save: "Save",
+  ending: {
+    title: "These prices end today",
+    at: "{kind} at {point}",
+    note: "From today they are empty; giving the mark or the recipe back brings no price back",
+    confirm: "Save and end them",
+  },
   card: {
     back: "Catalogue",
     loadFailed: "The card could not be loaded",
@@ -159,6 +169,7 @@ export const catalogueEn = {
     remove: "Remove {name}",
     anIngredient: "the ingredient",
     addIngredient: "Add an ingredient",
+    removeNote: "Without ingredients the recipe is removed",
     appliesFromNow:
       "Applies from now. What was already made keeps what it took",
     save: "Save",
@@ -303,6 +314,15 @@ export const catalogueRu: typeof catalogueEn = {
     none: "Отметьте как ингредиент, продукт или оба",
   },
   addedOnCard: "Рецепт и цены добавляются на карточке",
+  editCard: "Изменить карточку",
+  edit: "Изменить",
+  save: "Сохранить",
+  ending: {
+    title: "Эти цены заканчиваются сегодня",
+    at: "{kind} в точке {point}",
+    note: "С сегодняшнего дня они пустые; если вернуть отметку или рецепт, цена не вернётся",
+    confirm: "Сохранить и завершить",
+  },
   card: {
     back: "Каталог",
     loadFailed: "Не удалось загрузить карточку",
@@ -372,6 +392,7 @@ export const catalogueRu: typeof catalogueEn = {
     remove: "Убрать {name}",
     anIngredient: "ингредиент",
     addIngredient: "Добавить ингредиент",
+    removeNote: "Без ингредиентов рецепт удаляется",
     appliesFromNow:
       "Действует с этого момента. Уже сделанное сохраняет то, что на него ушло",
     save: "Сохранить",

@@ -12,6 +12,7 @@ import { Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import { fill, useT } from "../lib/language";
 import type { ProductCard } from "./CatalogueCard";
+import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
 import { message, refused } from "../lib/errors";
 
 // The recipe dialog of a card (the catalogue feature), a page on a phone, from the mock-ups: the
@@ -113,21 +114,27 @@ export function RecipeDialog({
     baseOf.set(l.input_product_id, l.base_unit);
     names.set(l.input_product_id, l.input_name);
   }
+  const chosen = rows.filter((r) => r.input !== "");
+  // Without ingredients a recipe the card had is removed.
+  const removing = lines.length > 0 && chosen.length === 0;
+  const [endings, setEndings] = useState<Ending[] | null>(null);
   const save = useMutation({
     mutationFn: async () => {
-      const body = {
-        yield: amount.trim().replace(",", "."),
-        ...(minutes.trim() !== "" && {
-          minutes: minutes.trim().replace(",", "."),
-        }),
-        lines: rows
-          .filter((r) => r.input !== "")
-          .map((r) => ({
-            input_product_id: r.input,
-            quantity: r.quantity.trim().replace(",", "."),
-            unit: r.unit,
-          })),
-      };
+      const body = removing
+        ? { lines: [] }
+        : {
+            yield: amount.trim().replace(",", "."),
+            ...(minutes.trim() !== "" && {
+              minutes: minutes.trim().replace(",", "."),
+            }),
+            lines: rows
+              .filter((r) => r.input !== "")
+              .map((r) => ({
+                input_product_id: r.input,
+                quantity: r.quantity.trim().replace(",", "."),
+                unit: r.unit,
+              })),
+          };
       const { data, error, response } = await client.PUT(
         "/v1/orgs/{org_id}/products/{product_id}/recipe",
         { params: { path: { org_id: orgId, product_id: p.id } }, body },
@@ -140,24 +147,45 @@ export function RecipeDialog({
       });
       onClose();
     },
+    // A refusal is read in the dialog.
+    onError: () => setEndings(null),
+  });
+  // Asked before the recipe is removed: the internal price, which needs it, ends today.
+  const ask = useMutation({
+    mutationFn: () =>
+      endingPrices(orgId, p.id, {
+        ingredient: p.ingredient,
+        product: p.product,
+        recipe: false,
+      }),
+    onSuccess: (list) => (list.length === 0 ? save.mutate() : setEndings(list)),
   });
 
   const set = (key: number, change: Partial<Row>) => {
     setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
     save.reset();
   };
-  const chosen = rows.filter((r) => r.input !== "");
-  // Removing every line would remove the recipe, which ends the internal price: not done here.
   const ready =
-    parse(amount) > 0 &&
-    chosen.length > 0 &&
-    chosen.every((r) => parse(r.quantity) > 0) &&
-    (minutes.trim() === "" || !Number.isNaN(parse(minutes)));
+    removing ||
+    (parse(amount) > 0 &&
+      chosen.length > 0 &&
+      chosen.every((r) => parse(r.quantity) > 0) &&
+      (minutes.trim() === "" || !Number.isNaN(parse(minutes))));
   const unitLabel = t.catalogue.card.entry[p.base_unit];
   const yieldLabel = fill(t.catalogue.card.forYield, {
     amount: `${amount.trim() === "" ? "…" : amount.trim()} ${unitLabel}`,
   });
 
+  if (endings !== null) {
+    return (
+      <EndingConfirm
+        endings={endings}
+        pending={save.isPending}
+        onCancel={() => setEndings(null)}
+        onConfirm={() => save.mutate()}
+      />
+    );
+  }
   return (
     <Modal
       title={fill(t.catalogue.card.dialogTitle, { name: p.name })}
@@ -173,7 +201,7 @@ export function RecipeDialog({
             className="md:h-9"
             type="submit"
             form={formId}
-            disabled={save.isPending || !ready}
+            disabled={save.isPending || ask.isPending || !ready}
           >
             {t.catalogue.card.save}
           </Button>
@@ -185,7 +213,11 @@ export function RecipeDialog({
         className="flex flex-col gap-5"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          save.mutate();
+          if (removing) {
+            ask.mutate();
+          } else {
+            save.mutate();
+          }
         }}
       >
         <div className="grid grid-cols-2 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
@@ -194,7 +226,7 @@ export function RecipeDialog({
               label={t.catalogue.card.recipeIsFor}
               inputMode="decimal"
               value={amount}
-              required
+              required={!removing}
               onChange={(e) => {
                 setAmount(e.target.value);
                 save.reset();
@@ -322,9 +354,14 @@ export function RecipeDialog({
             {t.catalogue.card.addIngredient}
           </button>
         </fieldset>
+        {removing && (
+          <p className="text-caption text-text-muted">
+            {t.catalogue.card.removeNote}
+          </p>
+        )}
         <Banner tone="info">{t.catalogue.card.appliesFromNow}</Banner>
-        {save.error !== null && (
-          <Banner tone="error">{message(save.error)}</Banner>
+        {(save.error ?? ask.error) !== null && (
+          <Banner tone="error">{message(save.error ?? ask.error)}</Banner>
         )}
       </form>
     </Modal>

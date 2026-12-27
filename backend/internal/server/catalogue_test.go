@@ -32,6 +32,8 @@ func TestCatalogueAnswers404WhileOff(t *testing.T) {
 		httptest.NewRequest(http.MethodDelete, base+"/products"+id, nil),
 		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/recipe", nil),
 		httptest.NewRequest(http.MethodPut, base+"/products"+id+"/recipe", strings.NewReader(`{"lines":[]}`)),
+		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/prices"+id, nil),
+		httptest.NewRequest(http.MethodPut, base+"/products"+id+"/prices"+id, strings.NewReader(`{"kind":"external"}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -42,7 +44,7 @@ func TestCatalogueAnswers404WhileOff(t *testing.T) {
 	}
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM product_categories) +
-		(SELECT count(*) FROM products)`).Scan(&n); err != nil || n != 0 {
+		(SELECT count(*) FROM products) + (SELECT count(*) FROM product_point_prices)`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("the catalogue was written while the feature is off: %d %v", n, err)
 	}
 }
@@ -186,6 +188,52 @@ func TestCatalogueOverHTTP(t *testing.T) {
 	}
 	if rec := do(http.MethodDelete, "/products/"+id, ""); rec.Code != http.StatusConflict || code(rec) != "product_used" {
 		t.Errorf("delete a card in a recipe: %d %s", rec.Code, rec.Body)
+	}
+	// Prices of the latte at a point.
+	const pointID = "00000000-0000-0000-0000-0000000000f7"
+	if _, err := pool.Exec(context.Background(), `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at,
+		updated_at) VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, pointID, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	pricesPath := "/products/" + latte["id"].(string) + "/prices/" + pointID
+	if rec := do(http.MethodPut, pricesPath, `{"kind":"wholesale","price":"1"}`); rec.Code != http.StatusBadRequest ||
+		code(rec) != "invalid_request" {
+		t.Errorf("an unknown kind of price: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPut, pricesPath, `{"kind":"external","price":"1.234"}`); rec.Code != http.StatusBadRequest ||
+		code(rec) != "price_amount" {
+		t.Errorf("three decimals: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPut, pricesPath, `{"kind":"internal","price":"1"}`); rec.Code != http.StatusConflict ||
+		code(rec) != "price_needs_recipe" {
+		t.Errorf("an internal price of a latte: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(http.MethodPut, pricesPath, `{"kind":"external","price":"3.5"}`)
+	var prices struct {
+		External struct {
+			Price    string `json:"price"`
+			StartsOn string `json:"starts_on"`
+		} `json:"external"`
+		History []map[string]any `json:"history"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &prices); err != nil || rec.Code != http.StatusOK ||
+		prices.External.Price != "3.50" || len(prices.History) != 1 {
+		t.Errorf("set the external price: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPut, pricesPath, `{"kind":"external"}`); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), `"price"`) {
+		t.Errorf("withdraw it today: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, pricesPath, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(),
+		`"kind":"external"`) {
+		t.Errorf("read the prices: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodDelete, "/products/"+latte["id"].(string), ""); rec.Code != http.StatusConflict ||
+		code(rec) != "product_used" {
+		t.Errorf("delete a card with a price: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(context.Background(), `DELETE FROM product_point_prices`); err != nil {
+		t.Fatal(err)
 	}
 	if rec := do(http.MethodPut, recipePath, `{"lines":[]}`); rec.Code != http.StatusOK ||
 		strings.Contains(rec.Body.String(), "yield") {

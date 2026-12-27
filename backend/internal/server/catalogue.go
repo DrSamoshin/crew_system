@@ -293,3 +293,74 @@ func (s *Server) SaveRecipe(w http.ResponseWriter, r *http.Request, orgID api.Or
 	}
 	writeJSON(w, http.StatusOK, recipe(saved))
 }
+
+func priceRow(r catalogue.PriceRow) api.PriceRow {
+	out := api.PriceRow{Kind: api.PriceRowKind(r.Kind), StartsOn: openapi_types.Date{Time: r.StartsOn}}
+	if r.Price != "" {
+		p := r.Price
+		out.Price = &p
+	}
+	return out
+}
+
+func pointPrices(p catalogue.PointPrices) api.PointPrices {
+	out := api.PointPrices{ProductId: p.ProductID.Bytes, PointId: p.PointID.Bytes,
+		Today: openapi_types.Date{Time: p.Today}, History: make([]api.PriceRow, 0, len(p.History))}
+	if p.External != nil {
+		r := priceRow(*p.External)
+		out.External = &r
+	}
+	if p.Internal != nil {
+		r := priceRow(*p.Internal)
+		out.Internal = &r
+	}
+	for _, r := range p.History {
+		out.History = append(out.History, priceRow(r))
+	}
+	return out
+}
+
+// GetProductPrices answers a card's prices at a point, with their history.
+func (s *Server) GetProductPrices(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId,
+	pointID api.PointId) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := catalogue.Prices(r.Context(), s.orgs.Pool, subject, catalogueID(productID), catalogueID(pointID),
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pointPrices(got))
+}
+
+// SetProductPrice sets a card's external or internal price at a point from today.
+func (s *Server) SetProductPrice(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId,
+	pointID api.PointId) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.PriceChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || !body.Kind.Valid() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	price := ""
+	if body.Price != nil {
+		price = *body.Price
+		if price == "" {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodePriceAmount)
+			return
+		}
+	}
+	got, err := catalogue.SetPrice(r.Context(), s.orgs.Pool, subject, catalogueID(productID), catalogueID(pointID),
+		string(body.Kind), price, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pointPrices(got))
+}

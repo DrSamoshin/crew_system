@@ -147,6 +147,9 @@ var refusals = []refusal{
 	{catalogue.ErrRecipeInputUnknown, http.StatusConflict, api.ErrorCodeRecipeInputUnknown},
 	{catalogue.ErrRecipeNotIngredient, http.StatusConflict, api.ErrorCodeRecipeInputNotIngredient},
 	{catalogue.ErrRecipeCycle, http.StatusConflict, api.ErrorCodeRecipeCycle},
+	{catalogue.ErrPriceAmount, http.StatusBadRequest, api.ErrorCodePriceAmount},
+	{catalogue.ErrPriceNeedsProduct, http.StatusConflict, api.ErrorCodePriceNeedsProduct},
+	{catalogue.ErrPriceNeedsRecipe, http.StatusConflict, api.ErrorCodePriceNeedsRecipe},
 
 	{costs.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeCostCategoryName},
 	{costs.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeCostCategoryNameTaken},

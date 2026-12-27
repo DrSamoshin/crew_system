@@ -2304,6 +2304,101 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/prices/{point_id}:
+    get:
+      operationId: getProductPrices
+      summary: A card's prices at a point, with their history
+      description: >-
+        Needs point.prices.view at the point. The external and the internal
+        price in force today, in the point's timezone — the row with the latest
+        day not after it — and every row of both kinds, each kind the latest
+        first. A
+        row with no price means that the card is not sold there, or ships at
+        cost, from that day.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The prices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointPrices"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card or point in the organisation, no right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    put:
+      operationId: setProductPrice
+      summary: Sets a card's external or internal price at a point from today
+      description: >-
+        Needs point.prices.edit at the point. A price is never edited: a change
+        writes a row from today, in the point's timezone, and the earlier rows
+        stay; a second change on the same day corrects that day's row. The
+        price is per kilogram, litre or piece, by the card's unit, with two
+        decimals; no price means not sold here, or ships at cost. An external
+        price needs the Product mark; an internal one the Ingredient mark and a
+        recipe. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriceChange"
+      responses:
+        "200":
+          description: The prices as they stand
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointPrices"
+        "400":
+          description: >-
+            The price is below zero or has more than two decimals. Code
+            `price_amount`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card or point in the organisation, no right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Codes: `price_needs_product` — an external price of a card without
+            the Product mark; `price_needs_recipe` — an internal price of a card
+            that is not an ingredient with a recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points:
     get:
       operationId: listPoints
@@ -7119,6 +7214,59 @@ components:
           type: string
           enum: [g, kg, ml, l, pcs]
           description: The input's base unit, or kg for grams and l for millilitres
+    PointPrices:
+      type: object
+      required: [product_id, point_id, today, history]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        today:
+          type: string
+          format: date
+          description: Today at the point, in its timezone
+        external:
+          $ref: "#/components/schemas/PriceRow"
+        internal:
+          $ref: "#/components/schemas/PriceRow"
+        history:
+          type: array
+          description: Every row of both kinds, each kind the latest first
+          items:
+            $ref: "#/components/schemas/PriceRow"
+    PriceRow:
+      type: object
+      required: [kind, starts_on]
+      properties:
+        kind:
+          type: string
+          enum: [external, internal]
+        price:
+          type: string
+          description: >-
+            Per kilogram, litre or piece, two decimals; absent — not sold here,
+            or ships at cost, from that day
+          example: "2.60"
+        starts_on:
+          type: string
+          format: date
+          description: In force from this day until the next row's
+    PriceChange:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [external, internal]
+        price:
+          type: string
+          description: >-
+            Per kilogram, litre or piece, zero or more, up to two decimals;
+            absent — not sold here, or ships at cost
+          example: "2.60"
     VacationBalance:
       type: object
       required: [on, accrued, used, balance]
@@ -8615,6 +8763,9 @@ components:
         - recipe_input_unknown
         - recipe_input_not_ingredient
         - recipe_cycle
+        - price_amount
+        - price_needs_product
+        - price_needs_recipe
     SignInCallbackForm:
       type: object
       required: [code, state]

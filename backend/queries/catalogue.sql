@@ -174,15 +174,23 @@ WHERE product_id = @product_id AND point_id = @point_id AND kind = @kind AND sta
 ORDER BY starts_on DESC
 LIMIT 1;
 
--- name: UpsertProductPointPrice :one
--- A price from the day; a second change on the same day corrects that day's row.
+-- name: ProductPointPriceOn :one
+-- The row of a kind at a point that starts on the day, locked until the transaction ends: a second
+-- change on the same day corrects it.
+SELECT id, COALESCE(price::text, '')::text AS price
+FROM product_point_prices
+WHERE product_id = @product_id AND point_id = @point_id AND kind = @kind AND starts_on = @starts_on
+FOR UPDATE;
+
+-- name: InsertProductPointPrice :one
 INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at,
                                   updated_at)
 VALUES (gen_random_uuid(), @product_id, @point_id, @kind, sqlc.narg(price)::numeric, @starts_on,
         @now, @now)
-ON CONFLICT (product_id, point_id, kind, starts_on)
-DO UPDATE SET price = EXCLUDED.price, updated_at = EXCLUDED.updated_at
 RETURNING id;
+
+-- name: CorrectProductPointPrice :exec
+UPDATE product_point_prices SET price = sqlc.narg(price)::numeric, updated_at = @now WHERE id = @id;
 
 -- name: StockBalancesOfProduct :many
 -- A card's batches at every point, oldest first: the FIFO order.

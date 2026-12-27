@@ -40,9 +40,9 @@ func (s *Server) WithCosts() *Server {
 	return s
 }
 
-// WithCatalogue turns on the catalogue feature in the roles endpoints: the rights catalogue offers
-// the catalog and prices rights and a role can be given them. They are given only while the
-// catalogue flag is on. See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+// WithCatalogue turns on the catalogue feature: the product categories and products endpoints, and
+// in the roles endpoints the catalog and prices rights are offered and a role can be given them.
+// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue and docs/web/catalogue.md.
 func (s *Server) WithCatalogue() *Server {
 	s.catalogue = true
 	return s

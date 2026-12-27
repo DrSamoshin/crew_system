@@ -109,6 +109,14 @@ VALUES (gen_random_uuid(), @org_id, @category_id, @name, @base_unit, @is_stored,
         @now, @now)
 RETURNING id;
 
+-- name: ProductRecipe :one
+-- A card of the organisation with how much its recipe makes and the minutes it takes; both empty
+-- without a recipe.
+SELECT id, name, base_unit, COALESCE(recipe_yield::text, '')::text AS recipe_yield,
+       COALESCE(recipe_minutes::text, '')::text AS recipe_minutes
+FROM products
+WHERE org_id = @org_id AND id = @id;
+
 -- name: RecipeLines :many
 -- The lines of a card's recipe, each with the input's name and base unit, by the input's name.
 SELECT l.id, l.input_product_id, i.name AS input_name, i.base_unit AS input_base_unit,
@@ -117,6 +125,29 @@ FROM recipe_lines l
 JOIN products i ON i.id = l.input_product_id
 WHERE l.product_id = $1
 ORDER BY LOWER(i.name), l.id;
+
+-- name: RecipeInputs :many
+-- The cards of the organisation among the ids, with their unit and whether they are ingredients.
+SELECT id, name, base_unit, is_stored
+FROM products
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
+
+-- name: RecipeReaches :one
+-- Whether the card is among the inputs' own inputs, at any depth through their recipes: a recipe
+-- of the card with these inputs would contain its own output.
+WITH RECURSIVE reach (id) AS (
+    SELECT l.input_product_id FROM recipe_lines l WHERE l.product_id = ANY(@inputs::uuid[])
+    UNION
+    SELECT l.input_product_id FROM recipe_lines l JOIN reach r ON l.product_id = r.id
+)
+SELECT EXISTS (SELECT 1 FROM reach WHERE reach.id = @product_id::uuid)::boolean;
+
+-- name: SetRecipe :exec
+-- How much a card's recipe makes and the minutes it takes; both null without a recipe.
+UPDATE products
+SET recipe_yield = sqlc.narg(recipe_yield)::numeric, recipe_minutes = sqlc.narg(recipe_minutes)::numeric,
+    updated_at = @now
+WHERE id = @id;
 
 -- name: InsertRecipeLine :one
 INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)

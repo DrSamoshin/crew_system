@@ -30,6 +30,8 @@ func TestCatalogueAnswers404WhileOff(t *testing.T) {
 			"category_id":"00000000-0000-0000-0000-000000000001","base_unit":"ml","ingredient":true,"product":false,
 			"hidden":false}`)),
 		httptest.NewRequest(http.MethodDelete, base+"/products"+id, nil),
+		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/recipe", nil),
+		httptest.NewRequest(http.MethodPut, base+"/products"+id+"/recipe", strings.NewReader(`{"lines":[]}`)),
 	} {
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		rec := httptest.NewRecorder()
@@ -148,6 +150,49 @@ func TestCatalogueOverHTTP(t *testing.T) {
 	if rec := do(http.MethodDelete, "/product-categories/"+dairy.ID, ""); rec.Code != http.StatusConflict ||
 		code(rec) != "product_category_has_products" {
 		t.Errorf("delete a category with a card: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(http.MethodPost, "/products", `{"name":"Latte","category_id":"`+dairy.ID+`","base_unit":"pcs",
+		"ingredient":false,"product":true}`)
+	var latte map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &latte); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("create a latte: %d %s", rec.Code, rec.Body)
+	}
+	recipePath := "/products/" + latte["id"].(string) + "/recipe"
+	if rec := do(http.MethodPut, recipePath, `{"yield":"1"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a recipe without lines: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPut, recipePath, `{"yield":"1","lines":[{"input_product_id":"`+id+`","quantity":"100",
+		"unit":"g"}]}`); rec.Code != http.StatusBadRequest || code(rec) != "recipe_unit" {
+		t.Errorf("milk in grams: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(http.MethodPut, recipePath, `{"yield":"2","minutes":"3","lines":[{"input_product_id":"`+id+`",
+		"quantity":"0.5","unit":"l"}]}`)
+	var saved struct {
+		Yield   string `json:"yield"`
+		Minutes string `json:"minutes"`
+		Lines   []struct {
+			Quantity string `json:"quantity"`
+			PerOne   string `json:"per_one"`
+		} `json:"lines"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil || rec.Code != http.StatusOK ||
+		saved.Yield != "2.0000" || saved.Minutes != "3.00" || len(saved.Lines) != 1 ||
+		saved.Lines[0].Quantity != "500.0000" || saved.Lines[0].PerOne != "250.0000" {
+		t.Errorf("save a recipe: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, recipePath, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(),
+		`"per_one":"250.0000"`) {
+		t.Errorf("read the recipe: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodDelete, "/products/"+id, ""); rec.Code != http.StatusConflict || code(rec) != "product_used" {
+		t.Errorf("delete a card in a recipe: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodPut, recipePath, `{"lines":[]}`); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), "yield") {
+		t.Errorf("remove the recipe: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodDelete, "/products/"+latte["id"].(string), ""); rec.Code != http.StatusNoContent {
+		t.Errorf("delete the latte: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(http.MethodDelete, "/products/"+id, ""); rec.Code != http.StatusNoContent {
 		t.Errorf("delete a card used nowhere: %d %s", rec.Code, rec.Body)

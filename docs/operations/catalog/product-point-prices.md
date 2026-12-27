@@ -25,7 +25,8 @@ What a product is priced at, at a point. See [pricing](pricing.md).
 
 - `UNIQUE (product_id, point_id, kind, starts_on)`
 - `CHECK (price >= 0)`
-- `external` needs `is_sold`; `internal` needs `is_stored` and a recipe
+- `external` needs `is_sold`; `internal` needs `is_stored` and a recipe. When the card loses one, the price in force
+  [ends that day](product.md#changing-a-card)
 - A kitchen selling croissants at the window and shipping them to a shop holds
   a row of each kind
 

@@ -66,3 +66,8 @@ serves the stock and what is sold — see [product_categories](product-categorie
   A card used nowhere is deleted
 - **The unit is fixed once the card was used**: a balance in grams cannot be read as pieces
 - **The Ingredient mark stays while any point holds a balance** of it or a shipment carries it
+- **A mark taken off ends the prices that need it, from today.** Without the Product mark the external price ends at
+  every point; without the Ingredient mark, or without the recipe, the internal one does. It is a new row with no
+  price, so the history stays, and giving the mark back does not bring a price back. Before saving, the screen names
+  the points and the prices that end; the whole change is one write. Whoever changes the card needs
+  `catalog.edit` only. Decided 2026-12-27

@@ -71,6 +71,7 @@ export interface Flags {
   stock: boolean;
   ordersToStock: boolean;
   shipments: boolean;
+  ingredientsReport: boolean;
   deleteEmployee: boolean;
 }
 

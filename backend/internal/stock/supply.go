@@ -136,7 +136,7 @@ func supplyOf(r db.LockSupplyRow, pointID pgtype.UUID, p db.StockProductRow) (Su
 		Quantity: q.StringFixed(4), Amount: a.StringFixed(4), OccurredOn: r.OccurredOn.Time,
 		EnteredAt: r.CreatedAt.Time, EnteredBy: r.UserID}
 	if q.IsPositive() {
-		out.Price = unitPrice(q, a).Mul(perPriceUnit(p.BaseUnit)).Round(4).StringFixed(4)
+		out.Price = a.Mul(perPriceUnit(p.BaseUnit)).DivRound(q, 4).StringFixed(4)
 	}
 	if r.CancelledAt.Valid {
 		at := r.CancelledAt.Time

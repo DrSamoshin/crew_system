@@ -2177,7 +2177,10 @@ paths:
         marks and whether it is hidden. Its unit does not change once it was
         used — in a recipe, a price or stock — and the Ingredient mark stays
         while a point holds a balance of it. A hidden category is accepted only
-        when the card keeps it. It is recorded in the audit log.
+        when the card keeps it. A mark taken off ends, from each point's today
+        and in the same write, the prices in force that need it: the external
+        price without the Product mark, the internal one without the Ingredient
+        mark; no point.prices.edit is needed. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -2305,7 +2308,9 @@ paths:
         on one line, entered in its base unit or in kg / l, with four decimals;
         grams and millilitres never convert into each other. A recipe that
         contains its own output, directly or through other recipes, is
-        refused. It is recorded in the audit log.
+        refused. A recipe removed ends the internal price in force at each
+        point from its today, in the same write; no point.prices.edit is
+        needed. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -2353,6 +2358,67 @@ paths:
             organisation's cards; `recipe_input_not_ingredient` — an input has
             no Ingredient mark; `recipe_cycle` — the recipe contains its own
             output through other recipes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/ending-prices:
+    get:
+      operationId: listEndingPrices
+      summary: Which of a card's prices would end with these marks and recipe
+      description: >-
+        Needs org.catalog.view. Taking a mark or the recipe off a card ends,
+        from each point's today, the prices that need it: the external price
+        without the Product mark, the internal one without the Ingredient mark
+        or the recipe. For the marks and the recipe given, it answers each price
+        in force today that would end, by the point's name; the figure only at
+        points where the reader holds point.prices.view.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+        - name: ingredient
+          in: query
+          required: true
+          description: Whether the card keeps the Ingredient mark
+          schema:
+            type: boolean
+        - name: product
+          in: query
+          required: true
+          description: Whether the card keeps the Product mark
+          schema:
+            type: boolean
+        - name: recipe
+          in: query
+          required: true
+          description: Whether the card keeps its recipe
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The prices that would end
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EndingPrice"
+        "400":
+          description: A parameter is missing or not valid. Code `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
           content:
             application/json:
               schema:
@@ -7529,6 +7595,24 @@ components:
           type: string
           enum: [g, kg, ml, l, pcs]
           description: The input's base unit, or kg for grams and l for millilitres
+    EndingPrice:
+      type: object
+      required: [point_id, point_name, kind]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        kind:
+          type: string
+          enum: [external, internal]
+        price:
+          type: string
+          description: >-
+            The price in force, per kilogram, litre or piece, two decimals;
+            absent where the reader does not hold point.prices.view
+          example: "2.60"
     PointPrices:
       type: object
       required: [product_id, point_id, today, history]

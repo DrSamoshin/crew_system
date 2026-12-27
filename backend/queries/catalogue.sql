@@ -280,3 +280,11 @@ SELECT DISTINCT ON (product_id) product_id, COALESCE(price::text, '')::text AS p
 FROM product_point_prices
 WHERE point_id = @point_id AND kind = 'internal' AND product_id = ANY(@ids::uuid[]) AND starts_on <= @day
 ORDER BY product_id, starts_on DESC;
+
+-- name: PricedPoints :many
+-- The points where a card has any row of a price, with their timezones, by name (#845).
+SELECT DISTINCT p.id, p.name, p.timezone
+FROM product_point_prices pp
+JOIN points p ON p.id = pp.point_id
+WHERE pp.product_id = @product_id
+ORDER BY p.name, p.id;

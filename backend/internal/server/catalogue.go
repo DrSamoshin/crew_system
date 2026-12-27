@@ -445,3 +445,24 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	}
 	writeJSON(w, http.StatusOK, productCard(got))
 }
+
+// ListEndingPrices answers which of a card's prices would end with the marks and recipe given.
+func (s *Server) ListEndingPrices(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId,
+	params api.ListEndingPricesParams) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := catalogue.EndingPrices(r.Context(), s.orgs.Pool, subject, catalogueID(productID), params.Ingredient,
+		params.Product, params.Recipe, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.EndingPrice, 0, len(got))
+	for _, e := range got {
+		out = append(out, api.EndingPrice{PointId: e.PointID.Bytes, PointName: e.PointName,
+			Kind: api.EndingPriceKind(e.Kind), Price: opt(e.Price)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

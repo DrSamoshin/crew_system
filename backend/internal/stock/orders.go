@@ -105,6 +105,8 @@ type Order struct {
 	Ingredients   []OrderIngredient
 	Cost          string
 	Unpriced      []catalogue.Named
+	// Short names, in the answer of completing it, the ingredients that went short (#797).
+	Short []catalogue.Named
 }
 
 // OrderSummary is an order as the list shows it: number, day, who opened it, status, its products
@@ -230,12 +232,31 @@ func writeLines(ctx context.Context, q *db.Queries, change *audit.Change, orderI
 // docs/operations/selling/order.md#an-order-to-stock and #numbering.
 func OpenOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID,
 	lines []OrderLineDraft, day *time.Time, now time.Time) (Order, error) {
+	return openOrder(ctx, conn, s, pointID, lines, nil, day, now)
+}
+
+// OpenCompletedOrder opens an order and completes it in one step, with the quantity made of each line
+// (#797): "made 57" entered in the evening. See CompleteOrder.
+func OpenCompletedOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID,
+	lines, made []OrderLineDraft, day *time.Time, now time.Time) (Order, error) {
+	if made == nil {
+		made = []OrderLineDraft{}
+	}
+	return openOrder(ctx, conn, s, pointID, lines, made, day, now)
+}
+
+func openOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID,
+	lines, made []OrderLineDraft, day *time.Time, now time.Time) (Order, error) {
 	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
 	}
+	request := map[string]any{"point_id": pointID, "lines": draftsOf(lines), "date": day}
+	if made != nil {
+		request["made"] = draftsOf(made)
+	}
 	op := audit.Operation{Action: ActionOpenOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		PointID: pointID, Request: map[string]any{"point_id": pointID, "lines": draftsOf(lines), "date": day}}
+		PointID: pointID, Request: request}
 	var out Order
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -270,14 +291,34 @@ func OpenOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, poin
 			return fmt.Errorf("stock: open the order: %w", err)
 		}
 		change.Target("orders", row.ID)
-		change.Created("orders", row.ID, audit.Fields{"point_id": pointID, "number": row.Number,
-			"occurred_on": on.Format(time.DateOnly), "type": "to_stock", "customer": "point", "status": OrderOpen,
-			"created_by": s.UserID})
+		created := audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": on.Format(time.DateOnly),
+			"type": "to_stock", "customer": "point", "status": OrderOpen, "created_by": s.UserID}
+		change.Created("orders", row.ID, created)
 		if err := writeLines(ctx, q, change, row.ID, lines, quantities, now); err != nil {
 			return err
 		}
-		out, err = readOrder(ctx, q, s, pointID, row.ID, nil)
-		return err
+		var short []catalogue.Named
+		if made != nil {
+			quantities, err := madeOf(ctx, q, s, made)
+			if err != nil {
+				return err
+			}
+			o, err := lockOpenOrder(ctx, q, pointID, row.ID)
+			if err != nil {
+				return err
+			}
+			if short, err = completeOrder(ctx, q, s, change, pointID, o, quantities, true, now); err != nil {
+				return err
+			}
+			// Recorded once, as it stands at the end of the write.
+			created["status"], created["completed_at"] = OrderCompleted, now
+			change.Created("orders", row.ID, created)
+		}
+		if out, err = readOrder(ctx, q, s, pointID, row.ID, nil); err != nil {
+			return err
+		}
+		out.Short = short
+		return nil
 	})
 	if err != nil {
 		return Order{}, err

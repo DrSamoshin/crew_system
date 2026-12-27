@@ -3200,6 +3200,71 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete:
+    post:
+      operationId: completeOrder
+      summary: Completes an open order with what was made
+      description: >-
+        Needs point.stock.edit at the point; the orders_to_stock feature. The
+        quantity really made of each line, zero allowed, in its unit or in kg /
+        l. The lines are worked through in their order: each takes its
+        ingredients for the made quantity by the current recipe, oldest batches
+        first, as used movements, and its product enters as made at what the
+        taken batches cost — never at their internal price — with the internal
+        price in force at the point carried by its batch. The movements carry
+        the order's day. A shortage never blocks: the answer names what went
+        short (`short`). It sets completed_at and is recorded in the audit log.
+        See docs/operations/selling/order.md#an-order-to-stock.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderCompletion"
+      responses:
+        "200":
+          description: The completed order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: >-
+            A made quantity is missing for a line or is not zero or more with up to four decimals, or its unit is neither the card's nor kg / l. Codes: `order_quantity`, `supply_unit`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/cancel:
     post:
       operationId: cancelOrder
@@ -8838,7 +8903,9 @@ components:
           format: uuid
         quantity:
           type: string
-          description: Planned, above zero, up to four decimals, in the unit given
+          description: >-
+            Planned, above zero, up to four decimals, in the unit given; when
+            made, zero or more
         unit:
           type: string
           enum: [g, kg, ml, l, pcs]
@@ -8855,6 +8922,22 @@ components:
           type: string
           format: date
           description: The point's day of the order; its today when absent
+        made:
+          type: array
+          description: >-
+            The quantity made of each line: the order is opened and completed in
+            one step, as completeOrder does
+          items:
+            $ref: "#/components/schemas/OrderLineDraft"
+    OrderCompletion:
+      type: object
+      required: [made]
+      properties:
+        made:
+          type: array
+          description: The quantity made of each line of the order, zero allowed
+          items:
+            $ref: "#/components/schemas/OrderLineDraft"
     OrderLinesChange:
       type: object
       required: [lines]
@@ -8969,6 +9052,11 @@ components:
         unpriced:
           type: array
           description: The ingredients with no price at the point; with point.prices.view
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        short:
+          type: array
+          description: In the answer of completing it, the ingredients that went short
           items:
             $ref: "#/components/schemas/NamedCard"
     OrderSummary:

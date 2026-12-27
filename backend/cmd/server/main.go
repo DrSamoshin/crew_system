@@ -102,6 +102,9 @@ func run() error {
 			if flags.Catalogue {
 				api.WithCatalogue()
 			}
+			if flags.Stock {
+				api.WithStock()
+			}
 			if flags.Costs {
 				api.WithCosts()
 				if flags.CostPointsOffered {

@@ -2399,6 +2399,73 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points:
+    get:
+      operationId: listStockPoints
+      summary: The points the user may open in Stock
+      description: >-
+        Needs stock or inventory, view or edit, at a point. The points where
+        the user holds either, by name, with which of the two they hold there —
+        stock opens Balances, Requests, Orders and Shipments, inventory opens
+        Counts — and their closing date; for the side menu and the point
+        chooser.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StockPoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no stock or inventory right at any
+            point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/directory:
+    get:
+      operationId: getStockDirectory
+      summary: The names a stock worker reads
+      description: >-
+        Needs stock or inventory, view or edit, at a point; no catalog.view or
+        points.view. The organisation's shown ingredients — name, category and
+        unit — and the names of its points not closed today, each by its own
+        timezone, both by name.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The directory
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockDirectory"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no stock or inventory right at any
+            point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points:
     get:
       operationId: listPoints
@@ -7267,6 +7334,62 @@ components:
             Per kilogram, litre or piece, zero or more, up to two decimals;
             absent — not sold here, or ships at cost
           example: "2.60"
+    StockPoint:
+      type: object
+      required: [id, name, stock, inventory]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        stock:
+          type: boolean
+          description: Holds stock there — Balances, Requests, Orders, Shipments
+        inventory:
+          type: boolean
+          description: Holds inventory there — Counts
+        closes_on:
+          type: string
+          format: date
+          description: The point's closing date; absent while it is not closed
+    StockDirectory:
+      type: object
+      required: [cards, points]
+      properties:
+        cards:
+          type: array
+          description: The organisation's shown ingredients, by name
+          items:
+            $ref: "#/components/schemas/StockCard"
+        points:
+          type: array
+          description: The organisation's points not closed today, by name
+          items:
+            $ref: "#/components/schemas/StockDirectoryPoint"
+    StockCard:
+      type: object
+      required: [id, name, category_name, base_unit]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+    StockDirectoryPoint:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     VacationBalance:
       type: object
       required: [on, accrued, used, balance]

@@ -59,6 +59,10 @@ type Server struct {
 	// catalogue turns on the catalogue feature: the product categories and products endpoints, and in
 	// the roles endpoints the catalog and prices rights are offered and given.
 	catalogue bool
+	// stock turns on the stock feature: in the roles endpoints the stock and inventory rights are
+	// offered and given, and whoever holds one at a point reads the stock directory and the points
+	// they may open in Stock.
+	stock bool
 	// claudeClients checks the application asking to connect Claude and its return address.
 	claudeClients claude.Checker
 	// equipment turns on the equipment feature: the equipment endpoints.

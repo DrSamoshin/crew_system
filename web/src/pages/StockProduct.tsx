@@ -1,0 +1,665 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { Icon } from "../components/Icon";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Dialog";
+import { Input } from "../components/ui/Input";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import { message, refused } from "../lib/errors";
+import { formatDate } from "../lib/format";
+import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { useMoney } from "../lib/money";
+import { useAccess } from "../lib/queries";
+import {
+  decimalOf,
+  holdsAt,
+  quantityOf,
+  SupplyDialog,
+  useStockPoints,
+} from "./Stock";
+
+// A product at a point (the stock feature), built from the mock-ups: on hand, reserved, available,
+// the sum at cost and the last count; its batches with their prices and since when each is there —
+// with point.prices.edit a batch's price is changed there; and what came and went, newest first,
+// each with what was on hand after it — with point.stock.edit a supply is cancelled there,
+// confirmed, while the product was not counted since; a cancelled supply stays, marked. Prices and
+// sums come only with point.prices.view. The shipments that reserve it come with the shipments
+// story. See docs/web/stock.md#balances and docs/operations/supply/supply.md#a-mistake-in-a-supply.
+
+type ProductStock = components["schemas"]["ProductStock"];
+type Batch = components["schemas"]["StockBatch"];
+type Movement = components["schemas"]["StockMovement"];
+type Unit = ProductStock["balance"]["base_unit"];
+
+/** A price or sum in the interface's language, two decimals, a true minus, a plus when asked. */
+function decimalText(v: string, locale: string, signed = false): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    ...(signed && { signDisplay: "exceptZero" as const }),
+  })
+    .format(Number(v))
+    .replace("-", "\u2212");
+}
+
+/** A day of the API (YYYY-MM-DD) as a date. */
+function dayOf(day: string): Date {
+  return new Date(`${day}T00:00:00Z`);
+}
+
+export function StockProduct() {
+  const { orgId = "", pointId = "", productId = "" } = useParams();
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const access = useAccess(orgId);
+  const points = useStockPoints(orgId);
+  const [adding, setAdding] = useState(false);
+  const [repricing, setRepricing] = useState<Batch | null>(null);
+  const [cancelling, setCancelling] = useState<Movement | null>(null);
+  const stocks = holdsAt(access.data, pointId, "point.stock.edit");
+  const reprices = holdsAt(access.data, pointId, "point.prices.edit");
+  const product = useQuery({
+    queryKey: [
+      "orgs",
+      orgId,
+      "stock",
+      "points",
+      pointId,
+      "products",
+      productId,
+    ],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, product_id: productId },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const pointName =
+    (points.data ?? []).find((p) => p.id === pointId)?.name ?? "";
+  // The point's balances, for what is there of the next ingredient of a delivery.
+  const balances = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
+    enabled: adding,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/balances",
+        { params: { path: { org_id: orgId, point_id: pointId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+
+  const back = (
+    <Link
+      to={`/orgs/${orgId}/points/${pointId}/stock`}
+      className="inline-flex items-center gap-1 self-start text-small text-accent-text"
+    >
+      <Icon icon={ChevronLeft} />
+      {t.stock.card.back}
+    </Link>
+  );
+  if (product.isError) {
+    return (
+      <section className="flex flex-col gap-4">
+        {back}
+        <ErrorPanel
+          title={t.stock.card.loadFailed}
+          onRetry={() => void product.refetch()}
+        />
+      </section>
+    );
+  }
+  const data = product.data;
+  if (data === undefined) {
+    return (
+      <section className="flex flex-col gap-4">
+        {back}
+        <SkeletonRows rows={8} />
+      </section>
+    );
+  }
+  const b = data.balance;
+  const unit: Unit = b.base_unit;
+  const prices = b.sum !== undefined;
+  const quantity = (q: string) => quantityOf(q, unit, t, language, locale);
+  const signedQuantity = (q: string) =>
+    Number(q) > 0 ? `+${quantity(q)}` : quantity(q);
+  const perUnit = (price: string) =>
+    fill(t.stock.perUnit[unit], { price: decimalText(price, locale) });
+  const date = (day: string) => formatDate(dayOf(day), locale, "UTC");
+  const shortDay = (day: string) =>
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(dayOf(day));
+  const reserved =
+    Number(b.reserved) === 0 ? t.stock.card.nothing : quantity(b.reserved);
+  const what = (m: Movement) =>
+    m.type === "supply" && m.cancelled_at !== undefined
+      ? t.stock.card.types.cancelledLater
+      : m.type in t.stock.card.types
+        ? t.stock.card.types[m.type as keyof typeof t.stock.card.types]
+        : m.type;
+  const who = (m: Movement) => m.user_name ?? t.stock.card.device;
+  // A supply is offered for cancelling unless a count of a later day was applied: a supply is never
+  // dated before the last count, so that count came after it. A count of the same day is left to the
+  // server, which answers why when it refuses.
+  const cancellable = (m: Movement) =>
+    stocks &&
+    m.type === "supply" &&
+    m.cancelled_at === undefined &&
+    (data.counted_on === undefined || data.counted_on <= m.occurred_on);
+
+  const figure = (label: string, value: ReactNode) => (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-caption text-text-muted">{label}</span>
+      <span className="text-h3 text-text-primary">{value}</span>
+    </div>
+  );
+
+  return (
+    <section className={`flex flex-col gap-6 ${stocks ? "max-md:pb-20" : ""}`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          {back}
+          <h1 className="text-h1 text-text-primary">{b.name}</h1>
+          <p className="text-small text-text-secondary max-md:hidden">
+            {[b.category_name, pointName].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        {stocks && (
+          <Button
+            variant="primary"
+            className="max-md:hidden"
+            onClick={() => setAdding(true)}
+          >
+            {t.stock.supply.add}
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-card border border-border-default bg-bg-canvas p-5">
+        <div className="grid grid-cols-3 gap-4 md:grid-cols-5">
+          {figure(
+            t.stock.onHand,
+            <span
+              className={
+                Number(b.on_hand) < 0 ? "text-status-missed-text" : undefined
+              }
+            >
+              {quantity(b.on_hand)}
+            </span>,
+          )}
+          {figure(t.stock.reserved, reserved)}
+          {figure(t.stock.available, quantity(b.available))}
+          {prices && (
+            <div className="max-md:hidden">
+              {figure(t.stock.card.atCost, money(b.sum))}
+            </div>
+          )}
+          <div className="max-md:hidden">
+            {figure(
+              t.stock.card.lastCount,
+              data.counted_on === undefined
+                ? t.stock.card.never
+                : date(data.counted_on),
+            )}
+          </div>
+        </div>
+        <p className="text-caption text-text-muted md:hidden">
+          {[
+            pointName,
+            data.counted_on === undefined
+              ? undefined
+              : fill(t.stock.card.counted, { date: shortDay(data.counted_on) }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-h3 text-text-primary">{t.stock.card.byPrice}</h2>
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.stock.card.since },
+              ...(prices
+                ? [{ label: t.stock.card.price, align: "right" as const }]
+                : []),
+              { label: t.stock.card.quantity, align: "right" },
+              ...(prices
+                ? [{ label: t.stock.card.atCost, align: "right" as const }]
+                : []),
+              ...(reprices ? [{ label: "" }] : []),
+            ]}
+          >
+            {data.batches.map((batch) => (
+              <TableRow key={batch.id}>
+                <TableCell>
+                  {formatDate(new Date(batch.since), locale)}
+                </TableCell>
+                {prices && (
+                  <TableCell align="right">
+                    {batch.unit_price === undefined
+                      ? ""
+                      : perUnit(batch.unit_price)}
+                  </TableCell>
+                )}
+                <TableCell align="right">{quantity(batch.quantity)}</TableCell>
+                {prices && (
+                  <TableCell align="right">
+                    {batch.sum === undefined
+                      ? ""
+                      : decimalText(batch.sum, locale)}
+                  </TableCell>
+                )}
+                {reprices && (
+                  <TableCell align="right">
+                    <button
+                      type="button"
+                      className="text-small text-accent-text"
+                      onClick={() => setRepricing(batch)}
+                    >
+                      {t.stock.card.changePrice}
+                    </button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {data.batches.map((batch) => (
+            <li
+              key={batch.id}
+              className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+            >
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="text-body-strong text-text-primary">
+                  {prices && batch.unit_price !== undefined
+                    ? perUnit(batch.unit_price)
+                    : quantity(batch.quantity)}
+                </span>
+                {prices && (
+                  <span className="text-body text-text-primary">
+                    {[quantity(batch.quantity), money(batch.sum)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                )}
+              </span>
+              <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                <span>
+                  {fill(t.stock.card.sinceDate, {
+                    date: new Intl.DateTimeFormat(locale, {
+                      day: "numeric",
+                      month: "short",
+                    }).format(new Date(batch.since)),
+                  })}
+                </span>
+                {reprices && (
+                  <button
+                    type="button"
+                    className="text-small text-accent-text"
+                    onClick={() => setRepricing(batch)}
+                  >
+                    {t.stock.card.changePrice}
+                  </button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-h3 text-text-primary">{t.stock.card.moves}</h2>
+        {data.movements.length === 0 ? (
+          <p className="text-small text-text-muted">{t.stock.card.noMoves}</p>
+        ) : (
+          <>
+            <div className="max-md:hidden">
+              <Table
+                columns={[
+                  { label: t.stock.card.day },
+                  { label: t.stock.card.what },
+                  { label: t.stock.card.who },
+                  { label: t.stock.card.quantity, align: "right" },
+                  ...(prices
+                    ? [{ label: t.stock.card.atCost, align: "right" as const }]
+                    : []),
+                  { label: t.stock.card.onHandAfter, align: "right" },
+                  { label: "" },
+                ]}
+              >
+                {data.movements.map((m) => {
+                  const muted = m.cancelled_at !== undefined;
+                  const cell = (text: ReactNode) =>
+                    muted ? (
+                      <span className="text-text-muted">{text}</span>
+                    ) : (
+                      text
+                    );
+                  return (
+                    <TableRow key={m.id}>
+                      <TableCell>{cell(shortDay(m.occurred_on))}</TableCell>
+                      <TableCell>{cell(what(m))}</TableCell>
+                      <TableCell>{cell(who(m))}</TableCell>
+                      <TableCell align="right">
+                        {cell(signedQuantity(m.quantity))}
+                      </TableCell>
+                      {prices && (
+                        <TableCell align="right">
+                          {cell(
+                            m.amount === undefined
+                              ? ""
+                              : decimalText(m.amount, locale, true),
+                          )}
+                        </TableCell>
+                      )}
+                      <TableCell align="right">
+                        {cell(quantity(m.on_hand_after))}
+                      </TableCell>
+                      <TableCell align="right">
+                        {cancellable(m) && (
+                          <button
+                            type="button"
+                            className="text-small text-accent-text"
+                            onClick={() => setCancelling(m)}
+                          >
+                            {t.stock.card.cancel}
+                          </button>
+                        )}
+                        {muted && (
+                          <span className="text-caption text-text-muted">
+                            {fill(t.stock.card.cancelledBy, {
+                              name: m.cancelled_by_name ?? t.stock.card.device,
+                              date: formatDate(
+                                new Date(m.cancelled_at ?? ""),
+                                locale,
+                              ),
+                            })}
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </Table>
+            </div>
+            <ul className="flex flex-col gap-3 md:hidden">
+              {data.movements.map((m) => {
+                const muted = m.cancelled_at !== undefined;
+                return (
+                  <li
+                    key={m.id}
+                    className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+                  >
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="text-body-strong text-text-primary">
+                        {what(m)}
+                      </span>
+                      <span
+                        className={`text-body-strong tabular-nums ${muted ? "text-text-muted" : "text-text-primary"}`}
+                      >
+                        {signedQuantity(m.quantity)}
+                      </span>
+                    </span>
+                    <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                      <span>{`${shortDay(m.occurred_on)} · ${who(m)}`}</span>
+                      {cancellable(m) ? (
+                        <button
+                          type="button"
+                          className="text-small text-accent-text"
+                          onClick={() => setCancelling(m)}
+                        >
+                          {t.stock.card.cancel}
+                        </button>
+                      ) : muted ? (
+                        <span>
+                          {fill(t.stock.card.cancelledBy, {
+                            name: m.cancelled_by_name ?? t.stock.card.device,
+                            date: formatDate(
+                              new Date(m.cancelled_at ?? ""),
+                              locale,
+                            ),
+                          })}
+                        </span>
+                      ) : (
+                        <span>
+                          {fill(t.stock.card.left, {
+                            quantity: quantity(m.on_hand_after),
+                          })}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        <p className="text-caption text-text-muted max-md:hidden">
+          {t.stock.card.footnote}
+        </p>
+        <p className="text-caption text-text-muted md:hidden">
+          {t.stock.card.phoneFootnote}
+        </p>
+      </div>
+
+      {stocks && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+          <Button
+            variant="primary"
+            large
+            className="w-full"
+            onClick={() => setAdding(true)}
+          >
+            {t.stock.supply.add}
+          </Button>
+        </div>
+      )}
+      {adding && (
+        <SupplyDialog
+          orgId={orgId}
+          pointId={pointId}
+          pointName={pointName}
+          balances={balances.data?.products ?? [b]}
+          product={productId}
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {repricing !== null && (
+        <PriceDialog
+          orgId={orgId}
+          pointId={pointId}
+          unit={unit}
+          batch={repricing}
+          onClose={() => setRepricing(null)}
+        />
+      )}
+      {cancelling !== null && (
+        <CancelDialog
+          orgId={orgId}
+          pointId={pointId}
+          quantity={quantity(cancelling.quantity)}
+          supply={cancelling}
+          onClose={() => setCancelling(null)}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Changing a batch's price, with point.prices.edit: for a price entered wrongly. */
+function PriceDialog({
+  orgId,
+  pointId,
+  unit,
+  batch,
+  onClose,
+}: {
+  orgId: string;
+  pointId: string;
+  unit: Unit;
+  batch: Batch;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const [price, setPrice] = useState(
+    batch.unit_price === undefined ? "" : Number(batch.unit_price).toFixed(2),
+  );
+  const value = decimalOf(price, 2);
+  const save = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, batch_id: batch.id },
+          },
+          body: { price: price.trim().replace(",", ".") },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      title={t.stock.card.priceTitle}
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {t.stock.card.priceCancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9"
+            type="submit"
+            form={formId}
+            disabled={value === undefined || save.isPending}
+          >
+            {t.stock.card.priceSave}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="flex flex-col gap-4"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (value !== undefined) {
+            save.mutate();
+          }
+        }}
+      >
+        <Input
+          label={t.stock.card.priceLabel[unit]}
+          inputMode="decimal"
+          value={price}
+          maxLength={20}
+          hint={t.stock.card.priceHelp}
+          onChange={(e) => setPrice(e.target.value)}
+          {...(price !== "" &&
+            value === undefined && { error: t.stock.supply.priceInvalid })}
+        />
+        {save.error !== null && (
+          <Banner tone="error">{message(save.error)}</Banner>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+/** Cancelling a supply, with point.stock.edit, confirmed; the refusal says why it cannot be. */
+function CancelDialog({
+  orgId,
+  pointId,
+  quantity,
+  supply,
+  onClose,
+}: {
+  orgId: string;
+  pointId: string;
+  quantity: string;
+  supply: Movement;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/supplies/{supply_id}/cancel",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, supply_id: supply.id },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      kind="confirm"
+      title={fill(t.stock.card.cancelTitle, { quantity })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t.stock.card.keep}</Button>
+          <Button
+            variant="danger"
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            {t.stock.card.cancelConfirm}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-body text-text-secondary">
+          {t.stock.card.cancelText}
+        </p>
+        {cancel.error !== null && (
+          <Banner tone="error">{message(cancel.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}

@@ -182,6 +182,12 @@ test("one point opens at once: balances with what is below zero first and a bann
   });
   expect(within(table).queryByText("Butter 82%")).toBeNull();
   within(table).getByText("Croissant");
+
+  // A row opens the product at this point.
+  fireEvent.click(row("Croissant"));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/stock/p2"),
+  );
 });
 
 test("without prices.view the price and cost columns and the total are absent; without stock.edit no supply", async () => {

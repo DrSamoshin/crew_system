@@ -1,0 +1,262 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Owner"],
+};
+
+const butter = {
+  balance: {
+    product_id: "p3",
+    name: "Butter 82%",
+    category_name: "Dairy",
+    base_unit: "g",
+    hidden: false,
+    on_hand: "9600.0000",
+    reserved: "0.0000",
+    available: "9600.0000",
+    last_price: "8.40",
+    sum: "80.64",
+  },
+  counted_on: "2026-11-29",
+  batches: [
+    {
+      id: "b1",
+      unit_price: "8.4000",
+      quantity: "9600.0000",
+      since: "2026-11-28T09:00:00Z",
+      sum: "80.64",
+    },
+  ],
+  movements: [
+    {
+      id: "m3",
+      type: "supply",
+      quantity: "5000.0000",
+      amount: "42.00",
+      occurred_on: "2026-12-01",
+      entered_at: "2026-12-01T09:00:00Z",
+      user_id: "u1",
+      user_name: "Rasa",
+      on_hand_after: "11200.0000",
+    },
+    {
+      id: "m2",
+      type: "supply",
+      quantity: "50000.0000",
+      amount: "420.00",
+      occurred_on: "2026-12-01",
+      entered_at: "2026-12-01T08:00:00Z",
+      user_id: "u1",
+      user_name: "Rasa",
+      on_hand_after: "56200.0000",
+      cancelled_at: "2026-12-01T08:30:00Z",
+      cancelled_by_name: "Tomas",
+    },
+    {
+      id: "m1",
+      type: "supply",
+      quantity: "5000.0000",
+      amount: "42.00",
+      occurred_on: "2026-11-28",
+      entered_at: "2026-11-28T09:00:00Z",
+      user_id: "u1",
+      user_name: "Rasa",
+      on_hand_after: "6400.0000",
+    },
+  ],
+};
+
+function stub(
+  answers: Record<string, unknown> = {},
+  rights = ["point.stock.edit", "point.prices.view", "point.prices.edit"],
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [],
+      points: [{ point_id: "m1", rights }],
+    },
+    "/v1/orgs/{org_id}/stock/points": [
+      { id: "m1", name: "Kitchen", stock: true, inventory: true },
+    ],
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": butter,
+    ...answers,
+  });
+}
+
+test("a product at a point: its figures, its batches and what came and went", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  screen.getByText("Dairy · Kitchen");
+  screen.getByText("Nothing");
+  screen.getByText("29 Nov 2026");
+  const [batches, moves] = screen.getAllByRole("table") as [
+    HTMLElement,
+    HTMLElement,
+  ];
+  within(batches).getByText("28 Nov 2026");
+  within(batches).getByText("8.40 / kg");
+  within(batches).getByText("80.64");
+  const row = (text: string) =>
+    within(moves).getAllByText(text)[0]?.closest("tr") as HTMLElement;
+  within(row("Supply, cancelled later")).getByText("+50 kg");
+  within(row("Supply, cancelled later")).getByText("+420.00");
+  within(row("Supply, cancelled later")).getByText(
+    "Cancelled by Tomas, 1 Dec 2026",
+  );
+  // The supply of 1 Dec is offered for cancelling; the one before the count of 29 Nov is not.
+  const rows = within(moves).getAllByRole("row");
+  within(rows[1] as HTMLElement).getByRole("button", { name: "Cancel" });
+  expect(
+    within(rows[3] as HTMLElement).queryByRole("button", { name: "Cancel" }),
+  ).toBeNull();
+  within(rows[3] as HTMLElement).getByText("6.4 kg");
+  // Balances is one step back.
+  screen.getByRole("link", { name: "Balances" });
+});
+
+test("a batch's price is changed with prices.edit", async () => {
+  stub();
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { id: "b1", quantity: "9600.0000", since: "2026-11-28T09:00:00Z" },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Change price" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  const field = within(dialog).getByLabelText("Price per kg");
+  expect((field as HTMLInputElement).value).toBe("8.40");
+  fireEvent.change(field, { target: { value: "8,04" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", batch_id: "b1" } },
+        body: { price: "8.04" },
+      },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("a supply is cancelled, confirmed; a refusal says why", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: undefined,
+    error: { code: "supply_counted" },
+    response: new Response(null, { status: 409 }),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  const moves = screen.getAllByRole("table")[1] as HTMLElement;
+  fireEvent.click(within(moves).getByRole("button", { name: "Cancel" }));
+  const dialog = await screen.findByRole("dialog");
+  within(dialog).getByText("Cancel the supply of 5 kg?");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Cancel the supply" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/supplies/{supply_id}/cancel",
+      { params: { path: { org_id: "o1", point_id: "m1", supply_id: "m3" } } },
+    ),
+  );
+  await within(dialog).findByText(/was counted since this supply/);
+});
+
+test("without prices.view and the edit rights: no prices, no Change price, no Cancel, no supply", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+        ...butter,
+        balance: { ...butter.balance, last_price: undefined, sum: undefined },
+        batches: butter.batches.map((b) => ({
+          id: b.id,
+          quantity: b.quantity,
+          since: b.since,
+        })),
+        movements: butter.movements.map((m) => ({ ...m, amount: undefined })),
+      },
+    },
+    ["point.stock.view"],
+  );
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  expect(screen.queryByText("8.40 / kg")).toBeNull();
+  expect(screen.queryByText("+42.00")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Change price" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add a supply" })).toBeNull();
+});
+
+test("a supply of the day of the last count is offered; cancelled, the product is read again", async () => {
+  const get = stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+      ...butter,
+      counted_on: "2026-12-01",
+    },
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: { id: "m3" },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  const moves = screen.getAllByRole("table")[1] as HTMLElement;
+  fireEvent.click(within(moves).getByRole("button", { name: "Cancel" }));
+  const dialog = await screen.findByRole("dialog");
+  const productReads = () =>
+    (get.mock.calls as unknown as [string][]).filter(
+      (call) =>
+        call[0] ===
+        "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}",
+    ).length;
+  const reads = productReads();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Cancel the supply" }),
+  );
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(productReads()).toBeGreaterThan(reads));
+});

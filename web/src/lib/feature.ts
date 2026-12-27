@@ -211,3 +211,11 @@ export const STOCK = false;
 // conditions; the Orders tab of Stock and Orders on a point's card. Story #791. Declared false
 // 2026-12-27 (#792).
 export const ORDERS_TO_STOCK = false;
+
+// shipments: requests, shipments between points and deliveries to a guest — a point asks another for
+// goods and the asked point accepts or declines; a guest's request is written down by staff and
+// accepted once paid; a point with "to stock" sees what it has to make, and after an order the
+// shipments are offered; a shipment reserves goods while ready or on the way and stock moves when the
+// receiver accepts it; a delivery to a guest is paid before it leaves; Requests with To make,
+// Shipments and delivery to a guest. Story #803. Declared false 2026-12-27 (#804).
+export const SHIPMENTS = false;

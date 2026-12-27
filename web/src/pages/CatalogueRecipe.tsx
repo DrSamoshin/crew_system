@@ -11,20 +11,17 @@ import { Input } from "../components/ui/Input";
 import { Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import { fill, useT } from "../lib/language";
-import { useMoney } from "../lib/money";
 import type { ProductCard } from "./CatalogueCard";
 import { message, refused } from "../lib/errors";
 
 // The recipe dialog of a card (the catalogue feature), a page on a phone, from the mock-ups: the
 // quantity it is for, the minutes it takes from start to end, then ingredients with a quantity and a
-// unit of entry. The material cost of one at the chosen point, and the production price there, are
-// recalculated as it is typed from the prices the card answered; an ingredient the saved recipe did
-// not have is priced once it is saved. It applies from now. See docs/web/catalogue.md#the-recipe and
+// unit of entry. It shows no prices and no cost: what one piece costs is on the card once the recipe
+// is saved. It applies from now. See docs/web/catalogue.md#the-recipe and
 // docs/operations/catalog/recipes.md.
 
 type Unit = ProductCard["product"]["base_unit"];
 type EntryUnit = components["schemas"]["RecipeLineDraft"]["unit"];
-type PointFigures = components["schemas"]["PointFigures"];
 
 /** A row of the dialog: the ingredient chosen, its quantity as typed and its unit of entry. */
 interface Row {
@@ -40,16 +37,6 @@ export function entryUnits(base: Unit): EntryUnit[] {
     return ["kg", "g"];
   }
   return base === "ml" ? ["l", "ml"] : ["pcs"];
-}
-
-/** A base unit per a unit of entry: 1000 for kg and l. */
-function factorOf(unit: EntryUnit): number {
-  return unit === "kg" || unit === "l" ? 1000 : 1;
-}
-
-/** A base unit per the unit a price is said in: 1000 for grams and millilitres. */
-function priceFactor(base: Unit): number {
-  return base === "pcs" ? 1 : 1000;
 }
 
 /** A number as typed, a comma taken for the point; NaN when it is not one. */
@@ -73,71 +60,16 @@ function rowOf(key: number, input: string, quantity: string, base: Unit): Row {
   return { key, input, quantity: String(n), unit: small ?? big ?? "pcs" };
 }
 
-/**
- * The material cost of one kilogram, litre or piece, and the production price, from the rows as
- * typed: each ingredient at the price the card answered for it, per its base unit. `later` names the
- * ingredients the saved recipe did not have, `missing` those without a price at the point.
- */
-export function preview(
-  rows: { input: string; quantity: string; unit: EntryUnit }[],
-  yieldTyped: string,
-  minutesTyped: string,
-  base: Unit,
-  known: Map<string, { name: string; base: Unit; price?: string }>,
-  names: Map<string, string>,
-  hour?: string,
-): { cost?: number; production?: number; missing: string[]; later: string[] } {
-  const amount = parse(yieldTyped);
-  const missing: string[] = [];
-  const later: string[] = [];
-  let total = 0;
-  for (const r of rows) {
-    if (r.input === "") {
-      continue;
-    }
-    const line = known.get(r.input);
-    if (line === undefined) {
-      later.push(names.get(r.input) ?? "");
-      continue;
-    }
-    if (line.price === undefined) {
-      missing.push(line.name);
-      continue;
-    }
-    const q = parse(r.quantity);
-    if (Number.isNaN(q)) {
-      continue;
-    }
-    total +=
-      q * factorOf(r.unit) * (Number(line.price) / priceFactor(line.base));
-  }
-  if (!(amount > 0) || missing.length > 0 || later.length > 0) {
-    return { missing, later };
-  }
-  const cost = (total / amount) * priceFactor(base);
-  const minutes = parse(minutesTyped);
-  if (hour === undefined || Number.isNaN(minutes)) {
-    return { cost, missing, later };
-  }
-  const production =
-    cost + ((minutes / amount) * priceFactor(base) * Number(hour)) / 60;
-  return { cost, production, missing, later };
-}
-
 export function RecipeDialog({
   orgId,
   card,
-  point,
   onClose,
 }: {
   orgId: string;
   card: ProductCard;
-  // The point the card's recipe is priced at, with its hour; none without prices.view.
-  point: PointFigures | undefined;
   onClose: () => void;
 }) {
   const t = useT();
-  const money = useMoney();
   const formId = useId();
   const queryClient = useQueryClient();
   const p = card.product;
@@ -181,20 +113,6 @@ export function RecipeDialog({
     baseOf.set(l.input_product_id, l.base_unit);
     names.set(l.input_product_id, l.input_name);
   }
-  // The prices the card answered for its lines at the point.
-  const known = new Map(
-    point === undefined
-      ? []
-      : lines.map((l) => [
-          l.input_product_id,
-          {
-            name: l.input_name,
-            base: l.base_unit,
-            ...(l.price !== undefined && { price: l.price }),
-          },
-        ]),
-  );
-
   const save = useMutation({
     mutationFn: async () => {
       const body = {
@@ -235,46 +153,10 @@ export function RecipeDialog({
     chosen.length > 0 &&
     chosen.every((r) => parse(r.quantity) > 0) &&
     (minutes.trim() === "" || !Number.isNaN(parse(minutes)));
-  const figures = preview(
-    rows,
-    amount,
-    minutes,
-    p.base_unit,
-    known,
-    names,
-    point?.hour,
-  );
-  const one = t.catalogue.card.one[p.base_unit];
   const unitLabel = t.catalogue.card.entry[p.base_unit];
   const yieldLabel = fill(t.catalogue.card.forYield, {
     amount: `${amount.trim() === "" ? "…" : amount.trim()} ${unitLabel}`,
   });
-
-  let previewTitle: string | undefined;
-  if (point !== undefined) {
-    if (figures.missing.length > 0) {
-      previewTitle = fill(t.catalogue.card.previewMissing, {
-        point: point.point_name,
-        names: figures.missing.join(", "),
-      });
-    } else if (figures.later.length > 0) {
-      previewTitle = fill(t.catalogue.card.previewLater, {
-        names: figures.later.join(", "),
-      });
-    } else if (figures.cost !== undefined) {
-      previewTitle =
-        fill(t.catalogue.card.preview, {
-          one,
-          point: point.point_name,
-          cost: money(figures.cost.toFixed(2)),
-        }) +
-        (figures.production === undefined
-          ? ""
-          : fill(t.catalogue.card.previewProduction, {
-              price: money(figures.production.toFixed(2)),
-            }));
-    }
-  }
 
   return (
     <Modal
@@ -440,12 +322,7 @@ export function RecipeDialog({
             {t.catalogue.card.addIngredient}
           </button>
         </fieldset>
-        <Banner
-          tone="info"
-          {...(previewTitle !== undefined && { title: previewTitle })}
-        >
-          {t.catalogue.card.appliesFromNow}
-        </Banner>
+        <Banner tone="info">{t.catalogue.card.appliesFromNow}</Banner>
         {save.error !== null && (
           <Banner tone="error">{message(save.error)}</Banner>
         )}

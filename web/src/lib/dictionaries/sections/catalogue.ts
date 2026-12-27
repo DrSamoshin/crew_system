@@ -93,7 +93,6 @@ export const catalogueEn = {
   card: {
     back: "Catalogue",
     loadFailed: "The card could not be loaded",
-    notFound: "There is no such card",
     category: "Category",
     unit: "Unit",
     inStock: "In stock",
@@ -160,10 +159,6 @@ export const catalogueEn = {
     remove: "Remove {name}",
     anIngredient: "the ingredient",
     addIngredient: "Add an ingredient",
-    preview: "{one} at {point}: material cost {cost}",
-    previewProduction: ", production price {price}",
-    previewMissing: "No price at {point}: {names}",
-    previewLater: "The price of {names} is seen once the recipe is saved",
     appliesFromNow:
       "Applies from now. What was already made keeps what it took",
     save: "Save",
@@ -256,7 +251,6 @@ export const catalogueRu: typeof catalogueEn = {
   card: {
     back: "Каталог",
     loadFailed: "Не удалось загрузить карточку",
-    notFound: "Такой карточки нет",
     category: "Категория",
     unit: "Единица",
     inStock: "На складе",
@@ -323,10 +317,6 @@ export const catalogueRu: typeof catalogueEn = {
     remove: "Убрать {name}",
     anIngredient: "ингредиент",
     addIngredient: "Добавить ингредиент",
-    preview: "{one} в точке {point}: себестоимость материалов {cost}",
-    previewProduction: ", цена производства {price}",
-    previewMissing: "Нет цены в точке {point}: {names}",
-    previewLater: "Цена {names} будет видна после сохранения рецепта",
     appliesFromNow:
       "Действует с этого момента. Уже сделанное сохраняет то, что на него ушло",
     save: "Сохранить",

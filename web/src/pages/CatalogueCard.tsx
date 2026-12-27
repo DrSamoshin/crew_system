@@ -587,7 +587,6 @@ export function CatalogueCard() {
         <RecipeDialog
           orgId={orgId}
           card={data}
-          point={chosen}
           onClose={() => setEditing(false)}
         />
       )}

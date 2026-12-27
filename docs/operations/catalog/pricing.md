@@ -54,6 +54,18 @@ materials of 0.53 its production price is 1.53.
   price**, and the screen says which is missing. A thing without a recipe has none either: a can of cola is what it
   was bought at
 
+## What an ingredient costs in a calculation
+
+Material cost and production price are figures of a point, and take each ingredient at its
+[last price](../stock/balances.md#the-last-price) there. Decided 2026-12-27:
+
+- **The point never had it, and it has a recipe** — dough, a syrup: its own material cost, by its recipe
+- **The point never had it, and it is bought**: there is no price. The material cost and the production price are
+  absent, and the screen names the ingredients that have none
+
+**What a thing costs a point** that does not make it is its last price there: 1.10 for a croissant a coffee shop
+accepted. At the point that makes it, it is the material cost by the recipe.
+
 ## Prices belong to a point
 
 - **The external price** is set at each point that sells: two coffee shops on different streets may ask

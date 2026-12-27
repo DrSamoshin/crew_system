@@ -24,11 +24,15 @@ first two, and the third when it makes its own syrup or sandwiches.
 
 - **Changing them needs `points.edit`**, as the rest of a point does
 - **Turning a type off** leaves the orders already made and refuses new ones; an open order is finished or
-  cancelled first
+  cancelled first, and the refusal names it
 - **Requests, shipments and deliveries need no setting.** Every point has a stock, and whatever lies there may be
   sent to another point or to a guest
 
-On site and takeaway are offered once guests' orders are built.
+**All three are set from the first release of stock**, on the point's card and when a point is created. Until
+guests' orders are built, on site and takeaway only say that the point sells to guests: the
+[month report](../economics/costs.md#ingredients-in-the-month-report) does not show its profit yet. To stock opens
+the orders to stock and what the point has to make. A point with none set, as every point made before this, makes
+nothing and shows no profit. Decided 2026-12-27.
 
 ## Why not a type
 

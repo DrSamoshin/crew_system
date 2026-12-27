@@ -41,7 +41,7 @@ guest.
 **Goods come back at the last known price**, the same rule an
 [inventory count](../stock/inventory.md) uses. The cost of the original sale is not available at the
 moment of the refund: it is a sum over the whole order's movements, and no line carries it. A convenient consequence: the
-last known price is the current last batch's price, so a return tops that batch up instead of
+[last price](../stock/balances.md#the-last-price) is that of the batch goods entered last, so a return tops that batch up instead of
 creating another.
 
 ## A refund is dated the day it happens

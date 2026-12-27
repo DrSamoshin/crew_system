@@ -34,9 +34,10 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 - **Details**: category, unit, how much is in stock and at how many points, which recipes it goes into, what
   happens when it is sold
-- **Recipe**: for how much it is, each ingredient for that much and for one, its price at the chosen point and
+- **Recipe**: for how much it is, each ingredient for that much and for one, its [last price](../operations/stock/balances.md#the-last-price) at the chosen point and
   what it costs, the material cost of one. The point is chosen among those the reader sees prices at; without
-  such a right there are quantities only. No recipe — an empty state with Add a recipe
+  such a right there are quantities only. An ingredient with no price shows a dash, and in place of the material cost
+  stands which prices are missing. No recipe — an empty state with Add a recipe
 - **Prices**, a row for each point: the material cost and the production price, calculated, then the internal and the
   external price, each with its markup in percent over the production price, or over the cost while there is none.
   Change opens the prices of that point; a change is a new row from today, and the earlier prices are listed there.

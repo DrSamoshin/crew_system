@@ -22,8 +22,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 
 `/orgs/{org_id}/points/{point_id}/stock`
 
-- **A row**: the product with its category, on hand, reserved, available, the price of a kilogram, litre or piece
-  and the sum at cost. Above the list, the sum of the whole stock at cost
+- **A row**: the product with its category, on hand, reserved, available, the [last price](../operations/stock/balances.md#the-last-price) of a
+  kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
 - **What is below zero stands first**, and a banner names it
 - **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which shipments reserve it, its
   movements. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while

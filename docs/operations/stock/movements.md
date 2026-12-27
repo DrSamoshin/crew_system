@@ -21,7 +21,7 @@ Every change to a balance is a movement, and nothing changes a balance without o
 | Guest's order | the product out, or its recipe's ingredients out | the batches walked |
 | Shipment accepted by a point | out at the sender, in at the receiver | out at cost; in at the internal price, or at cost when there is none |
 | Delivery to a guest | out | the batches walked |
-| Count | in or out | out by the batches walked, in at the last known price |
+| Count | in or out | out by the batches walked, in at the [last price](balances.md#the-last-price) |
 
 **There is no write-off by hand.** Spoilage, a spill and a staff meal are found by the next
 [count](inventory.md) as a difference. Decided 2026-12-26; it can be added when the difference turns out to

@@ -67,10 +67,20 @@ If a product at a point has **never** had a batch, a deduction creates one at a 
 it below zero; the first supply then gives it its price. The report names the products that were taken
 at no price, since they make a month look cheaper than it was.
 
+## The last price
+
+A product at a point has many batches and, wherever one price has to be said, one price: **the last one it came
+in at** — of a supply, an order to stock, an accepted shipment or a count. Decided 2026-12-27. It is the price of the
+batch that goods entered last, a corrected price included, and it stays when nothing is left.
+
+It is the price in the list of balances, what a thing [costs a point](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation),
+the ingredients of a material cost, and what a count's surplus comes in at. **Sums never use it**: a sum at cost is
+taken by batches, so quantity times the last price may differ from it.
+
 ## Changing a batch's price
 
 A price entered wrongly cannot be repaired by counting: a [count](inventory.md) values
-what it finds at the last known price, which is the wrong one. So a batch's price can be changed
+what it finds at the [last price](#the-last-price), which is the wrong one. So a batch's price can be changed
 directly.
 
 - The same price returns the batch untouched

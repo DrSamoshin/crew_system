@@ -149,7 +149,7 @@ are still in stock. Opening balances are not in it either.
 - **The profit on shipments** — the internal price less the cost of what other points accepted
 - **Deliveries to guests** — the goods at external prices and the delivery price
 
-**A point that does not sell to guests on site or takeaway shows its profit at once**: what it earned less what it
+**A point that works to stock and does not sell to guests on site or takeaway shows its profit at once**: what it earned less what it
 costs, before and after distribution. Shipments and deliveries are all of a workshop's income, so the figure is
 complete, and it says whether the workshop pays for itself and whether its internal prices are right. Which
 points these are is known from their [order types](../points/capabilities.md). Decided 2026-12-27.

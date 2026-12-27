@@ -48,7 +48,7 @@ control, and the count is in the [audit log](../access/audit.md).
 
 - **A shortage** goes out by batches, oldest first, at cost — see
   [balances](balances.md#deduction-walks-batches-oldest-first)
-- **A surplus** comes in at the last known price
+- **A surplus** comes in at the [last price](balances.md#the-last-price)
 - **A product with no price at this point** asks for one. This is how opening balances are entered: the first
   count of a new point is its opening stock
 

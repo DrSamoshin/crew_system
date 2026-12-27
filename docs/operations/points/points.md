@@ -21,8 +21,8 @@ A place where selling happens: a coffee shop, a kitchen, or both — see [point]
 | `address` | `TEXT` | One line, as it is written on the sign |
 | `latitude` | `NUMERIC(9,6)` | Optional, for a map |
 | `longitude` | `NUMERIC(9,6)` | Optional |
-| `orders_on_site` | `BOOLEAN NOT NULL DEFAULT false` | With guests' orders |
-| `orders_takeaway` | `BOOLEAN NOT NULL DEFAULT false` | With guests' orders |
+| `orders_on_site` | `BOOLEAN NOT NULL DEFAULT false` | Serves guests here |
+| `orders_takeaway` | `BOOLEAN NOT NULL DEFAULT false` | Sells to guests to take away |
 | `orders_to_stock` | `BOOLEAN NOT NULL DEFAULT false` | Makes goods into its stock |
 | `opens_on` | `DATE NOT NULL` | The first day the point works; may lie in the future |
 | `closes_on` | `DATE` | The first day it no longer works; null while it works |

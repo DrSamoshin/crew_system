@@ -81,7 +81,7 @@ export function quantityOf(
 }
 
 /** The points the reader opens in Stock, by name. */
-function useStockPoints(orgId: string) {
+export function useStockPoints(orgId: string) {
   return useQuery({
     queryKey: ["orgs", orgId, "stock", "points"],
     queryFn: async () => {
@@ -200,6 +200,9 @@ export function StockBalances() {
   const [category, setCategory] = useState("");
   const [adding, setAdding] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
+  const navigate = useNavigate();
+  const open = (b: Balance) =>
+    navigate(`/orgs/${orgId}/points/${pointId}/stock/${b.product_id}`);
   const balances = useQuery({
     queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
     queryFn: async () => {
@@ -348,9 +351,9 @@ export function StockBalances() {
         ) : (
           <>
             <div className="max-md:hidden">
-              <Table columns={columns}>
+              <Table opensRows columns={columns}>
                 {shown.map((b) => (
-                  <TableRow key={b.product_id}>
+                  <TableRow key={b.product_id} onOpen={() => open(b)}>
                     <TableCell>
                       <RowTitle title={b.name} secondary={b.category_name} />
                     </TableCell>
@@ -375,29 +378,33 @@ export function StockBalances() {
             </div>
             <ul className="flex flex-col gap-3 md:hidden">
               {shown.map((b) => (
-                <li
-                  key={b.product_id}
-                  className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
-                >
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="text-body-strong text-text-primary">
-                      {b.name}
+                <li key={b.product_id}>
+                  <button
+                    type="button"
+                    aria-label={fill(t.stock.opens, { name: b.name })}
+                    onClick={() => open(b)}
+                    className="flex w-full flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4 text-left hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-accent-default"
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="text-body-strong text-text-primary">
+                        {b.name}
+                      </span>
+                      <span className="text-body-strong tabular-nums">
+                        {red(b, quantity(b.available, b.base_unit))}
+                      </span>
                     </span>
-                    <span className="text-body-strong tabular-nums">
-                      {red(b, quantity(b.available, b.base_unit))}
+                    <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                      <span>
+                        {Number(b.reserved) === 0
+                          ? b.category_name
+                          : fill(t.stock.phoneLine, {
+                              onHand: quantity(b.on_hand, b.base_unit),
+                              reserved: quantity(b.reserved, b.base_unit),
+                            })}
+                      </span>
+                      {prices && <span>{perUnit(b)}</span>}
                     </span>
-                  </span>
-                  <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
-                    <span>
-                      {Number(b.reserved) === 0
-                        ? b.category_name
-                        : fill(t.stock.phoneLine, {
-                            onHand: quantity(b.on_hand, b.base_unit),
-                            reserved: quantity(b.reserved, b.base_unit),
-                          })}
-                    </span>
-                    {prices && <span>{perUnit(b)}</span>}
-                  </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -486,17 +493,20 @@ export function decimalOf(typed: string, places: number): number | undefined {
  * balances answer). "Add and enter another" keeps it open for the next line of a delivery. See
  * docs/web/stock.md#balances and docs/operations/supply/supply.md.
  */
-function SupplyDialog({
+export function SupplyDialog({
   orgId,
   pointId,
   pointName,
   balances,
+  product = "",
   onClose,
 }: {
   orgId: string;
   pointId: string;
   pointName: string;
   balances: readonly Balance[];
+  // The ingredient chosen at first, on the page of a product.
+  product?: string;
   onClose: () => void;
 }) {
   const t = useT();
@@ -515,7 +525,7 @@ function SupplyDialog({
       return data ?? refused(response, error);
     },
   });
-  const [productId, setProductId] = useState("");
+  const [productId, setProductId] = useState(product);
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<SupplyUnit | "">("");
   const [kind, setKind] = useState<"total" | "price">("total");

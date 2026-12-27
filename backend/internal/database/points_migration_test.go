@@ -20,11 +20,10 @@ func TestPointsTablesAsDocumented(t *testing.T) {
 			"longitude numeric(9,6) NULL",
 			"name character varying(100) NOT NULL",
 			"opens_on date NOT NULL",
+			"orders_on_site boolean NOT NULL",
+			"orders_takeaway boolean NOT NULL",
+			"orders_to_stock boolean NOT NULL",
 			"org_id uuid NOT NULL",
-			"produces boolean NOT NULL",
-			"sells_to_businesses boolean NOT NULL",
-			"sells_to_guests boolean NOT NULL",
-			"ships_to_points boolean NOT NULL",
 			"timezone character varying(64) NOT NULL",
 			"updated_at timestamp with time zone NOT NULL",
 		},
@@ -108,15 +107,16 @@ func TestEmployeeRolePointsReferencePoints(t *testing.T) {
 	}
 }
 
-func TestPointCapabilitiesDefaultToFalse(t *testing.T) {
+// The order types of #793 replace the four capabilities: a point has none until they are set. See
+// docs/operations/points/points.md#order-types-are-columns-not-a-table.
+func TestPointOrderTypesDefaultToFalse(t *testing.T) {
 	pool := peoplePool(t)
-	var guests, businesses, ships, produces bool
-	if err := pool.QueryRow(context.Background(), `SELECT sells_to_guests, sells_to_businesses,
-		ships_to_points, produces FROM points WHERE id = $1`, peoplePointID).Scan(
-		&guests, &businesses, &ships, &produces); err != nil {
+	var onSite, takeaway, toStock bool
+	if err := pool.QueryRow(context.Background(), `SELECT orders_on_site, orders_takeaway, orders_to_stock
+		FROM points WHERE id = $1`, peoplePointID).Scan(&onSite, &takeaway, &toStock); err != nil {
 		t.Fatal(err)
 	}
-	if guests || businesses || ships || produces {
-		t.Errorf("capabilities = %v %v %v %v, want all false", guests, businesses, ships, produces)
+	if onSite || takeaway || toStock {
+		t.Errorf("order types = %v %v %v, want all false", onSite, takeaway, toStock)
 	}
 }

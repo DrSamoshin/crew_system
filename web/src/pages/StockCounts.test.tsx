@@ -146,7 +146,7 @@ function stub(
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
     "/v1/orgs/{org_id}/me/access": {
       employee_id: "e1",
-      rights: [{ right: "org.catalog.view", via_platform_role: false }],
+      rights: [],
       points: [{ point_id: "m1", rights }],
     },
     "/v1/orgs/{org_id}/stock/points": [
@@ -154,9 +154,11 @@ function stub(
     ],
     "/v1/orgs/{org_id}/stock/points/{point_id}/counts": list,
     "/v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}": count,
-    "/v1/orgs/{org_id}/product-categories": [
-      { id: "k1", name: "Dairy", hidden: false, products: 3 },
-    ],
+    "/v1/orgs/{org_id}/stock/directory": {
+      cards: [],
+      categories: [{ id: "k1", name: "Dairy" }],
+      points: [],
+    },
     ...answers,
   });
 }
@@ -184,7 +186,7 @@ test("the counts: day, scope, who, counted, difference or Opening stock, status;
   const table = await screen.findByRole("table");
   const row = (day: string) =>
     within(table).getByText(day).closest("tr") as HTMLElement;
-  for (const v of ["The whole stock", "Ona", "9 of 10", "Open"]) {
+  for (const v of ["The whole stock", "Ona", "9 of 10", "Open", "\u2014"]) {
     within(row("30 Nov 2026")).getByText(v);
   }
   within(row("31 Oct 2026")).getByText("10");
@@ -207,7 +209,7 @@ test("the counts: day, scope, who, counted, difference or Opening stock, status;
   );
 });
 
-test("New count: a category and a day; it opens the count", async () => {
+test("New count: a category from the stock directory, without the right to the catalogue, and a day; it opens the count", async () => {
   stub({
     "/v1/orgs/{org_id}/stock/points/{point_id}/counts": {
       counts: list.counts.slice(1),

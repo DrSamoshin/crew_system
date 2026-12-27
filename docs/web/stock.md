@@ -41,7 +41,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **To make**, above the list at a point that makes goods: for a chosen day each product asked, by whom, what is
   available and what is left to make. **Start an order** opens an order to stock with these quantities
 - **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Make a
-  shipment, Record payment for a guest. Open ones first, done and declined behind a switch
+  shipment, Record payment for a guest. Open ones first; done, declined and cancelled behind a switch. A done one shows what was asked
+  and, on a line where it differs, what came: "30, 25 came". A declined one shows its reason. None of them has a step
 - **One's own new request** has Change and Cancel; an accepted one with no shipment has Decline beside Make a shipment. A
   request with a shipment shows the status of that shipment and no step
 - **New request**: who asks — this point or a guest — which point is asked, for which day, products with what is left
@@ -77,6 +78,9 @@ one shows its material cost, the amount its products came in at.
   needed
 - **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready, Cancel, confirmed,
   and Record payment on an unpaid delivery, which stands in place of Send until it is paid
+- **A received one** shows what came, with what was sent beside a line where it is less; Since is then the day it was received
+  or cancelled. In its drawer each line has both quantities and, with `prices.view` at the point looking, the sum the receipt
+  settled, per line and in total: the same figure at both points. The sender's profit is only in the month report
 - **New shipment**: to which point, products and quantities, never above what is available
 - **Receive**: what was sent and what came, filled with what was sent. Less than sent is a warning that the rest
   stays with the sender. With `prices.view` each line and the total say what the point pays, for what it receives

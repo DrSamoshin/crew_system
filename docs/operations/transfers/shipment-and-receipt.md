@@ -54,7 +54,8 @@ have earned nothing. Decided 2026-12-27.
 
 Until the receipt a shipment shows what the receiver will pay: the internal price, or the cost where a batch has none,
 by today's batches; the receipt settles it. It is shown when receiving, per line and in total, and follows the quantities
-received.
+received. After it both points see the sum the receipt settled, and neither sees the sender's cost or profit there:
+that is in the month report. Decided 2026-12-27.
 
 ## A shortage is the sender's
 
@@ -64,7 +65,8 @@ whoever sent them; what happens after the receipt is the receiver's.
 
 The accepted quantity is never above what was sent. When nothing arrived, the sender cancels the shipment.
 
-**There is no dispute procedure.** Both quantities stay on the shipment, so a point that is short every week is
+**There is no dispute procedure.** Both quantities stay on the shipment, and are seen on it and on its request by both
+points, so a point that is short every week is
 seen within a month — see [concept](../overview/concept.md#an-opinionated-product).
 
 ## Goods going back

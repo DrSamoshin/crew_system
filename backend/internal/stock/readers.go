@@ -33,8 +33,15 @@ type Point struct {
 type Card struct {
 	ID           pgtype.UUID
 	Name         string
+	CategoryID   pgtype.UUID
 	CategoryName string
 	BaseUnit     string
+}
+
+// Category is a category of the catalogue by its name only.
+type Category struct {
+	ID   pgtype.UUID
+	Name string
 }
 
 // NamedPoint is a point of the organisation by its name only.
@@ -44,10 +51,12 @@ type NamedPoint struct {
 }
 
 // Directory is what whoever works with a point's stock reads without catalog.view or points.view:
-// the organisation's shown ingredients and the names of its points that are not closed.
+// the organisation's shown ingredients, the shown categories that hold one, and the names of its
+// points that are not closed.
 type Directory struct {
-	Cards  []Card
-	Points []NamedPoint
+	Cards      []Card
+	Categories []Category
+	Points     []NamedPoint
 }
 
 // holds reports whether the subject holds a right at a point.
@@ -103,8 +112,9 @@ func today(timezone string, now time.Time) (time.Time, error) {
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC), nil
 }
 
-// ReadDirectory answers the organisation's shown ingredients — names, categories and units — and the
-// names of its points not closed today, each by its own timezone, to whoever holds stock or inventory
+// ReadDirectory answers the organisation's shown ingredients — names, categories and units — the shown
+// categories that hold one (#880: a count of one category is chosen from them), and the names of its
+// points not closed today, each by its own timezone, to whoever holds stock or inventory
 // at any point, without catalog.view or points.view.
 // See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 func ReadDirectory(ctx context.Context, conn db.DBTX, s *access.Subject, now time.Time) (Directory, error) {
@@ -116,13 +126,22 @@ func ReadDirectory(ctx context.Context, conn db.DBTX, s *access.Subject, now tim
 	if err != nil {
 		return Directory{}, fmt.Errorf("stock: read the cards: %w", err)
 	}
+	categories, err := q.StockCategories(ctx, s.OrgID)
+	if err != nil {
+		return Directory{}, fmt.Errorf("stock: read the categories: %w", err)
+	}
 	points, err := q.StockPoints(ctx, s.OrgID)
 	if err != nil {
 		return Directory{}, fmt.Errorf("stock: read the points: %w", err)
 	}
-	out := Directory{Cards: make([]Card, 0, len(cards)), Points: []NamedPoint{}}
+	out := Directory{Cards: make([]Card, 0, len(cards)), Categories: make([]Category, 0, len(categories)),
+		Points: []NamedPoint{}}
 	for _, c := range cards {
-		out.Cards = append(out.Cards, Card{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit})
+		out.Cards = append(out.Cards, Card{ID: c.ID, Name: c.Name, CategoryID: c.CategoryID,
+			CategoryName: c.CategoryName, BaseUnit: c.BaseUnit})
+	}
+	for _, c := range categories {
+		out.Categories = append(out.Categories, Category{ID: c.ID, Name: c.Name})
 	}
 	for _, p := range points {
 		if p.ClosesOn.Valid {

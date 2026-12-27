@@ -169,6 +169,34 @@ func TestAStockWorkerReadsNamesAndUnits(t *testing.T) {
 		if got := strings.Join(points, ","); got != "Mira,Soho" {
 			t.Errorf("%s reads points %s", user, got)
 		}
+		// The shown categories that hold a shown ingredient, and each card's (#880).
+		if len(d.Categories) != 1 || d.Categories[0].Name != "Bakery" || d.Cards[0].CategoryID != d.Categories[0].ID {
+			t.Errorf("%s reads categories %+v", user, d.Categories)
+		}
+	}
+	// A hidden category, even with a shown ingredient, one with no card, one with a card that is not
+	// an ingredient and one with a hidden ingredient only are not answered.
+	if _, err := pool.Exec(ctx, `INSERT INTO product_categories (id, org_id, name, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Old', false, now(), now()), (gen_random_uuid(), $1, 'Empty', true, now(), now()),
+		       (gen_random_uuid(), $1, 'Drinks', true, now(), now()), (gen_random_uuid(), $1, 'Gone', true, now(), now())`,
+		orgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold,
+		is_active, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, v.name, 'pcs', v.stored, true, v.active, now(), now()
+		FROM product_categories c JOIN (VALUES ('Drinks', 'Latte', false, true), ('Gone', 'Old mug', true, false))
+			AS v (category, name, stored, active) ON v.category = c.name`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at,
+		updated_at) SELECT gen_random_uuid(), $1, id, 'Milk', 'ml', true, now(), now() FROM product_categories
+		WHERE name = 'Old'`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	d, err := ReadDirectory(ctx, pool, subject(t, pool, counter), now)
+	if err != nil || len(d.Categories) != 1 || d.Categories[0].Name != "Bakery" {
+		t.Errorf("categories with a hidden and an empty one = %+v %v", d.Categories, err)
 	}
 	if _, err := ReadDirectory(ctx, pool, subject(t, pool, nobody), now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without stock or inventory: error %v, want %v", err, access.ErrNotFound)

@@ -686,6 +686,11 @@ export function StockOrder() {
     }
   };
   const short = o.ingredients.filter((i) => i.short);
+  // A Made field that holds no quantity: marked, and Complete waits for it.
+  const invalid = (l: OrderLine) => {
+    const v = made[l.product_id];
+    return v !== undefined && decimalOf(v, 4) === undefined;
+  };
   const canCancel =
     edits && (isOpen || (o.status === "completed" && o.cancellable));
 
@@ -725,7 +730,7 @@ export function StockOrder() {
           {edits && isOpen && (
             <Button
               variant="primary"
-              disabled={complete.isPending}
+              disabled={complete.isPending || o.lines.some(invalid)}
               onClick={() => complete.mutate(o)}
             >
               {t.stock.orders.detail.complete}
@@ -780,6 +785,7 @@ export function StockOrder() {
                         made[l.product_id] ??
                         entryOf(l.planned, l.base_unit, locale)
                       }
+                      aria-invalid={invalid(l) ? true : undefined}
                       onChange={(e) => typeMade(l, e.target.value)}
                     />
                     <span className="text-small text-text-secondary">

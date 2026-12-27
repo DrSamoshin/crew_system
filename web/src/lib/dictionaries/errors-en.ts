@@ -249,6 +249,19 @@ const sentences: Sentences = {
   order_quantity: "A quantity is above zero, with up to four decimals.",
   order_no_lines: "An order makes at least one product.",
   order_future: "An order is dated today or earlier.",
+  request_no_lines: "A request asks for at least one product.",
+  request_quantity: "A quantity is above zero, with up to four decimals.",
+  request_comment: "A comment has up to 500 characters.",
+  request_point:
+    "Goods are asked of another point of the organisation that is not closed.",
+  request_product: "Only a shown product kept in stock is asked for.",
+  request_product_twice:
+    "A product is on one line of a request: change its quantity instead.",
+  request_not_new:
+    "This request is no longer new: it was accepted, declined or cancelled.",
+  request_not_declinable:
+    "This request can no longer be declined: it is done, declined or cancelled, or a shipment of it is ready or on the way.",
+  request_decline_reason: "A reason has up to 300 characters.",
   order_not_open: "This order is no longer open.",
   order_product_twice:
     "A product is on one line of an order: change its quantity instead.",

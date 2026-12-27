@@ -65,6 +65,8 @@ type Server struct {
 	stock bool
 	// ordersToStock: a point's order types, and which points of Stock work with "to stock".
 	ordersToStock bool
+	// shipments: requests, shipments between points and deliveries to a guest (story #803).
+	shipments bool
 	// claudeClients checks the application asking to connect Claude and its return address.
 	claudeClients claude.Checker
 	// equipment turns on the equipment feature: the equipment endpoints.

@@ -850,3 +850,70 @@ test("removing the recipe asks which internal prices end, then saves it with no 
     ),
   );
 });
+
+test("removing the recipe with no price to end saves at once", async () => {
+  stubEdit([]);
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: {},
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const [edit] = await screen.findAllByRole("button", { name: "Edit recipe" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Recipe of Croissant" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove Eggs" }));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Remove Flour, type 550" }),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}/recipe",
+      expect.objectContaining({ body: { lines: [] } }),
+    ),
+  );
+  expect(
+    screen.queryByRole("dialog", { name: "These prices end today" }),
+  ).toBeNull();
+});
+
+test("once the change is saved the Prices part shows the ended price as empty", async () => {
+  const get = stubEdit(ending);
+  vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: croissant.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const base = get.getMockImplementation();
+  const ended = {
+    ...croissant,
+    points: croissant.points.map(
+      ({ external_price: _e, external_markup: _m, ...f }) => f,
+    ),
+  };
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  await within(dialog).findByRole("option", { name: "Bakery" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Product/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  const confirm = await screen.findByRole("dialog", {
+    name: "These prices end today",
+  });
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path === "/v1/orgs/{org_id}/products/{product_id}"
+      ? { data: ended, error: undefined, response: new Response() }
+      : base?.(path as never, init as never)) as never);
+  fireEvent.click(
+    within(confirm).getByRole("button", { name: "Save and end them" }),
+  );
+  const section = await screen.findByRole("region", { name: "Prices" });
+  const row = within(within(section).getByRole("table"))
+    .getByText("Gedimino 12")
+    .closest("tr") as HTMLElement;
+  await waitFor(() => expect(within(row).queryByText("2.60")).toBeNull());
+  within(row).getByText("Not sold here");
+});

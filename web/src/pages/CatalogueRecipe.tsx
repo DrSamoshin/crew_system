@@ -164,6 +164,7 @@ export function RecipeDialog({
   const set = (key: number, change: Partial<Row>) => {
     setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
     save.reset();
+    ask.reset();
   };
   const ready =
     removing ||

@@ -620,6 +620,7 @@ export function CardDialog({
           onChange={(e) => {
             setName(e.target.value);
             add.reset();
+            ask.reset();
           }}
         />
         <div className="flex flex-col gap-1">

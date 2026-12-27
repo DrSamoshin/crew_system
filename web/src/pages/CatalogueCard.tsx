@@ -121,7 +121,7 @@ export function CatalogueCard() {
   const [changing, setChanging] = useState(false);
   const categories = useQuery({
     queryKey: ["orgs", orgId, "product-categories"],
-    enabled: edits,
+    enabled: edits && changing,
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/product-categories",

@@ -225,6 +225,7 @@ test("New count: a category from the stock directory, without the right to the c
   );
   const dialog = await screen.findByRole("dialog");
   await within(dialog).findByRole("option", { name: "Dairy" });
+  expect(within(dialog).queryByText(/right to see the catalogue/)).toBeNull();
   fireEvent.change(within(dialog).getByLabelText("What is counted"), {
     target: { value: "k1" },
   });

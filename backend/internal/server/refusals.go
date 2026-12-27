@@ -7,6 +7,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/absences"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
 	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
@@ -124,6 +125,19 @@ var refusals = []refusal{
 	{platform.ErrNoChange, http.StatusConflict, api.ErrorCodeOrganisationAlreadySo},
 	{platform.ErrNotRevocable, http.StatusConflict, api.ErrorCodeInvitationNotRevocable},
 	{platform.ErrAuditLimit, http.StatusBadRequest, api.ErrorCodeAuditLimit},
+
+	{catalogue.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeProductCategoryName},
+	{catalogue.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeProductCategoryNameTaken},
+	{catalogue.ErrCategoryHasProducts, http.StatusConflict, api.ErrorCodeProductCategoryHasProducts},
+	{catalogue.ErrName, http.StatusBadRequest, api.ErrorCodeProductName},
+	{catalogue.ErrUnit, http.StatusBadRequest, api.ErrorCodeProductUnit},
+	{catalogue.ErrMarks, http.StatusBadRequest, api.ErrorCodeProductMarks},
+	{catalogue.ErrNameTaken, http.StatusConflict, api.ErrorCodeProductNameTaken},
+	{catalogue.ErrCategoryUnknown, http.StatusConflict, api.ErrorCodeProductCategoryUnknown},
+	{catalogue.ErrCategoryHidden, http.StatusConflict, api.ErrorCodeProductCategoryHidden},
+	{catalogue.ErrUnitFixed, http.StatusConflict, api.ErrorCodeProductUnitFixed},
+	{catalogue.ErrIngredientInStock, http.StatusConflict, api.ErrorCodeProductIngredientInStock},
+	{catalogue.ErrUsed, http.StatusConflict, api.ErrorCodeProductUsed},
 
 	{costs.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeCostCategoryName},
 	{costs.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeCostCategoryNameTaken},

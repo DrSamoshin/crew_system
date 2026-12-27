@@ -211,6 +211,26 @@ const sentences: Sentences = {
     "The connection request is not complete. Start connecting again in Claude.",
   claude_nothing_to_allow:
     "You do not hold the Claude right in any organisation. Ask the owner for it.",
+
+  product_category_name: "A category needs a name of 1 to 100 characters.",
+  product_category_name_taken:
+    "The catalogue already has a category with this name.",
+  product_category_has_products:
+    "A card has this category, so it cannot be deleted. Hide it instead.",
+  product_name: "A card needs a name of 1 to 100 characters.",
+  product_name_taken: "The catalogue already has a card with this name.",
+  product_unit: "A card's unit is grams, millilitres or pieces.",
+  product_marks: "Mark the card as an ingredient, a product or both.",
+  product_category_unknown:
+    "That category is not one of the organisation's. Reload the page and try again.",
+  product_category_hidden:
+    "That category is hidden. Choose another one or show it again.",
+  product_unit_fixed:
+    "This card has already been used, so its unit cannot change.",
+  product_ingredient_in_stock:
+    "A point still has this card in stock, so it stays an ingredient.",
+  product_used:
+    "This card has already been used, so it cannot be deleted. Hide it instead.",
 };
 
 const words: ListWords = {

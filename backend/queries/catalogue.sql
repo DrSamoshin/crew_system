@@ -18,13 +18,89 @@ VALUES (gen_random_uuid(), @org_id, @name, true, @now, @now)
 RETURNING id;
 
 -- name: Products :many
--- The organisation's cards, by name in any letter case.
-SELECT id, category_id, name, base_unit, is_stored, is_sold,
-       COALESCE(recipe_yield::text, '')::text AS recipe_yield,
-       COALESCE(recipe_minutes::text, '')::text AS recipe_minutes, is_active
-FROM products
-WHERE org_id = $1
-ORDER BY LOWER(name), id;
+-- The organisation's cards with their category, by name in any letter case: filtered by a part of
+-- the name (a LIKE pattern, escaped by the caller), a category and a mark; hidden ones only on
+-- request. points_sold counts the points working today — from opens_on up to the day before
+-- closes_on — where an external price is in force today and is not empty, today in each point's own
+-- timezone.
+SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
+       COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
+       (SELECT count(*) FROM points pt
+        WHERE pt.org_id = p.org_id
+          AND pt.opens_on <= timezone(pt.timezone, @now::timestamptz)::date
+          AND (pt.closes_on IS NULL OR pt.closes_on > timezone(pt.timezone, @now::timestamptz)::date)
+          AND (SELECT pp.price FROM product_point_prices pp
+               WHERE pp.product_id = p.id AND pp.point_id = pt.id AND pp.kind = 'external'
+                 AND pp.starts_on <= timezone(pt.timezone, @now::timestamptz)::date
+               ORDER BY pp.starts_on DESC LIMIT 1) IS NOT NULL)::bigint AS points_sold
+FROM products p
+JOIN product_categories c ON c.id = p.category_id
+WHERE p.org_id = @org_id
+  AND (sqlc.narg(name_like)::text IS NULL OR p.name ILIKE sqlc.narg(name_like)::text)
+  AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
+  AND (NOT @only_stored::boolean OR p.is_stored)
+  AND (NOT @only_sold::boolean OR p.is_sold)
+  AND (@with_hidden::boolean OR p.is_active)
+ORDER BY LOWER(p.name), p.id;
+
+-- name: LockOrganisationCatalogue :one
+-- The organisation, locked until the transaction ends, so two categories or two cards cannot take
+-- one name at once.
+SELECT id FROM organisations WHERE id = $1 FOR UPDATE;
+
+-- name: ProductCategoryNameTaken :one
+-- Whether another category of the organisation has the name, in any letter case.
+SELECT EXISTS (
+    SELECT 1 FROM product_categories
+    WHERE org_id = @org_id AND LOWER(name) = LOWER(@name)
+      AND (sqlc.narg(except_id)::uuid IS NULL OR id <> sqlc.narg(except_id)::uuid)
+);
+
+-- name: LockProductCategory :one
+-- The category of the organisation, locked until the transaction ends, with how many cards it has.
+SELECT c.id, c.name, c.is_active,
+       (SELECT count(*) FROM products p WHERE p.category_id = c.id)::bigint AS products
+FROM product_categories c
+WHERE c.org_id = @org_id AND c.id = @id
+FOR UPDATE OF c;
+
+-- name: UpdateProductCategory :exec
+UPDATE product_categories SET name = @name, is_active = @is_active, updated_at = @now WHERE id = @id;
+
+-- name: DeleteProductCategory :exec
+DELETE FROM product_categories WHERE id = $1;
+
+-- name: ProductNameTaken :one
+-- Whether another card of the organisation has the name, in any letter case.
+SELECT EXISTS (
+    SELECT 1 FROM products
+    WHERE org_id = @org_id AND LOWER(name) = LOWER(@name)
+      AND (sqlc.narg(except_id)::uuid IS NULL OR id <> sqlc.narg(except_id)::uuid)
+);
+
+-- name: LockProduct :one
+-- The card of the organisation, locked until the transaction ends, with its category's name and
+-- whether it was used: in a recipe, as its output or an input, in a price or in stock.
+SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
+       COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
+       (EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id OR l.input_product_id = p.id)
+        OR EXISTS (SELECT 1 FROM product_point_prices pp WHERE pp.product_id = p.id)
+        OR EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id))::boolean AS used,
+       EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id AND b.quantity <> 0)::boolean
+           AS in_stock
+FROM products p
+JOIN product_categories c ON c.id = p.category_id
+WHERE p.org_id = @org_id AND p.id = @id
+FOR UPDATE OF p;
+
+-- name: UpdateProduct :exec
+UPDATE products
+SET category_id = @category_id, name = @name, base_unit = @base_unit, is_stored = @is_stored,
+    is_sold = @is_sold, is_active = @is_active, updated_at = @now
+WHERE id = @id;
+
+-- name: DeleteProduct :exec
+DELETE FROM products WHERE id = $1;
 
 -- name: InsertProduct :one
 INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_active,

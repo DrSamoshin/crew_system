@@ -38,7 +38,7 @@ func sentinels(t *testing.T) []string {
 	t.Helper()
 	var out []string
 	for _, pkg := range []string{"roles", "staff", "absences", "shifts", "points", "events", "payroll",
-		"settings", "platform", "costs", "equipment", "paytaxes"} {
+		"settings", "platform", "costs", "equipment", "paytaxes", "catalogue"} {
 		files, err := filepath.Glob(filepath.Join("..", pkg, "*.go"))
 		if err != nil {
 			t.Fatal(err)

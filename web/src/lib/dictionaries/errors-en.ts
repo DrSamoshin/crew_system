@@ -264,6 +264,15 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Cancel an open shipment first, or correct the quantity by a count.`,
+  orders_after_closing: (p, say) =>
+    `The point has open orders: ${say.listed(
+      (Array.isArray(p.orders) ? p.orders : [])
+        .map((o) => {
+          const r = o as Record<string, unknown>;
+          return `number ${say.text(r.number)} of ${say.date(r.date)}`;
+        })
+        .join("; "),
+    )}. Complete or cancel them before closing it.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

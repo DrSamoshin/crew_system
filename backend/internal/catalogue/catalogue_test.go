@@ -483,6 +483,7 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 	spare := add("Spare", UnitGram, true, false)
 	yeast := add("Yeast", UnitGram, true, false)
 	oats := add("Oats", UnitGram, true, false)
+	rye := add("Rye", UnitGram, true, false)
 
 	// Bread is made of flour: both are used.
 	exec(t, pool, `UPDATE products SET recipe_yield = 10 WHERE id = $1`, bread.ID)
@@ -503,7 +504,13 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 		INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, created_at, updated_at)
 		SELECT gen_random_uuid(), i.id, $2, 1, now(), now(), now() FROM i`, vilnius, oats.ID, orgID)
 
-	for _, p := range []Product{flour, bread, sugar, salt, yeast, oats} {
+	// Rye only a line of an order (#799).
+	exec(t, pool, `WITH o AS (INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, 1, '2026-12-01', 'to_stock', 'point', 'open', now(), now()) RETURNING id)
+		INSERT INTO order_lines (id, order_id, position, product_id, quantity, created_at)
+		SELECT gen_random_uuid(), o.id, 1, $2, 1, now() FROM o`, vilnius, rye.ID)
+
+	for _, p := range []Product{flour, bread, sugar, salt, yeast, oats, rye} {
 		if err := DeleteProduct(ctx, pool, s, p.ID); !errors.Is(err, ErrUsed) {
 			t.Errorf("deleting %s, used: error %v, want %v", p.Name, err, ErrUsed)
 		}

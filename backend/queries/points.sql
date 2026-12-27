@@ -108,3 +108,10 @@ WHERE b.point_id = @point_id
 GROUP BY p.id, p.name
 HAVING sum(b.quantity) <> 0
 ORDER BY p.name, p.id;
+
+-- name: OpenOrdersOfPoint :many
+-- The orders of the point not yet completed or cancelled, by day and number: they refuse closing it (#799).
+SELECT id, type, number, occurred_on
+FROM orders
+WHERE point_id = $1 AND status IN ('open', 'assembled')
+ORDER BY occurred_on, number;

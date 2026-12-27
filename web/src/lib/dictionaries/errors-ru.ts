@@ -268,6 +268,15 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Сначала отмените открытую отгрузку или исправьте количество пересчётом.`,
+  orders_after_closing: (p, say) =>
+    `На точке есть открытые заказы: ${say.listed(
+      (Array.isArray(p.orders) ? p.orders : [])
+        .map((o) => {
+          const r = o as Record<string, unknown>;
+          return `номер ${say.text(r.number)} от ${say.date(r.date)}`;
+        })
+        .join("; "),
+    )}. Завершите или отмените их, прежде чем закрывать точку.`,
   equipment_point_closing: (p, say) =>
     `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 

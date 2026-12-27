@@ -4232,9 +4232,12 @@ paths:
             after refuse it, each named with its id and name (`equipment`) —
             nothing is moved by itself; once the stock feature is on, a balance
             at the point that is not zero refuses it, each product named with
-            its id and name (`products`). Codes: `point_already_closed`,
+            its id and name (`products`); once the orders_to_stock feature is
+            on, an open order of the point refuses it, each named with its id,
+            type, number and date (`orders`). Codes: `point_already_closed`,
             `shifts_after_closing`, `costs_after_closing`,
-            `equipment_after_closing`, `stock_after_closing`
+            `equipment_after_closing`, `stock_after_closing`,
+            `orders_after_closing`
           content:
             application/json:
               schema:
@@ -10654,6 +10657,7 @@ components:
         the day the item was bought) for cost_before_bought, `closes_on`
         (YYYY-MM-DD, the point's closing date) for equipment_point_closing,
         `order` (type, number and date, YYYY-MM-DD) for order_type_open_order,
+        `orders` (each with id, type, number and date) for orders_after_closing,
         `date` (YYYY-MM-DD, the day of the product's last count) for
         stock_before_count.
       enum:
@@ -10771,6 +10775,7 @@ components:
         - equipment_dates
         - equipment_after_closing
         - stock_after_closing
+        - orders_after_closing
         - equipment_point_closing
         - order_type_open_order
         - supply_not_ingredient

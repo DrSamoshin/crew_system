@@ -100,6 +100,7 @@ var refusals = []refusal{
 	{points.ErrCostsRunOn, http.StatusConflict, api.ErrorCodeCostsAfterClosing},
 	{points.ErrEquipmentStands, http.StatusConflict, api.ErrorCodeEquipmentAfterClosing},
 	{points.ErrStockHeld, http.StatusConflict, api.ErrorCodeStockAfterClosing},
+	{points.ErrOrdersOpen, http.StatusConflict, api.ErrorCodeOrdersAfterClosing},
 	{points.ErrOrderOpen, http.StatusConflict, api.ErrorCodeOrderTypeOpenOrder},
 	{stock.ErrSupplyNotIngredient, http.StatusConflict, api.ErrorCodeSupplyNotIngredient},
 	{stock.ErrSupplyQuantity, http.StatusBadRequest, api.ErrorCodeSupplyQuantity},

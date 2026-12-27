@@ -1,6 +1,6 @@
 ---
 name: plan-tasks
-description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates stories and small draft tasks. Use in the nightly cloud run or locally.
+description: Task planner. Reviews the open type:docs-change issue; while the documentation has open questions it keeps one type:clarification issue with them; when the documentation is fully clear it creates stories and small tasks, ready for the developer; only releases wait for the owner. Use in the nightly cloud run or locally.
 ---
 
 # /plan-tasks
@@ -100,7 +100,8 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 1. If a clarification issue exists: close it, remove `blocked` from the docs-change issue.
 2. Create stories and tasks (section 6).
-3. Remove `status:in-progress` and close the docs-change issue. No summary comment: stories link to it in `Source`.
+3. Approve them (section 7).
+4. Remove `status:in-progress` and close the docs-change issue. No summary comment: stories link to it in `Source`.
 
 ## 6. Stories and Tasks
 
@@ -137,13 +138,30 @@ Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path
 
 **Blockers** between tasks — native dependency plus `blocked` (see `CLAUDE.md`). No "blocked by" lines in text.
 
+## 7. Approve
+
+The owner approves a feature in its documentation, so a planned task needs no approval of its own.
+**Only when every story, task and blocker of the change exists** — a developer may take a ready task at
+once — replace `status:draft` with `status:ready` on each story and each task:
+
+```bash
+gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:ready" --silent
+gh api -X DELETE "$R/issues/<n>/labels/status:draft" --silent
+```
+
+**A release stays in `status:draft`** and waits for the owner's word: the release task of a story, and the
+only task of a single-task story together with its story, because its flag is on from the start.
+
+A run that broke off leaves drafts behind: finish their blockers first, then approve them.
+
 ## Rules
 
-- Never edit `docs/`, never set `status:ready`, never write code.
+- Never edit `docs/`, never set `status:ready` on a release, never write code.
 - No implementation task while any question of the change is open.
 - Nothing outside the current scope is planned or asked about.
 - No comments with summaries or history; issue bodies hold the current state.
 
 ## Result
 
-Report: stories closed as finished; the docs-change issue reviewed; questions open (count) or stories and tasks created.
+Report: stories closed as finished; the docs-change issue reviewed; questions open (count) or stories and tasks created, and the releases
+that wait for the owner.

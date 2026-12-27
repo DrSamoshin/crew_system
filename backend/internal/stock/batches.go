@@ -1,0 +1,355 @@
+package stock
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// The batches of a point's stock (#779, the stock feature): what every document that moves goods
+// writes through. Goods come into the batch at their price, or a new one; they leave oldest first, the
+// last batch going negative when there is too little; every change writes a movement with its signed
+// quantity, its amount and the point's day. No public operation calls this directly. See
+// docs/operations/stock/balances.md, stock-balances.md and stock-movements.md.
+
+// The types of a movement this story writes. Orders to stock and shipments add theirs.
+const (
+	MoveSupply          = "supply"
+	MoveSupplyCancelled = "supply_cancelled"
+	MoveInventory       = "inventory"
+	MoveOpening         = "opening"
+)
+
+// ErrBeforeCount is returned for a movement dated before the product's last applied count at the
+// point; the count's day is named (CountedError).
+var ErrBeforeCount = errors.New("stock: the day is before the product's last count at the point")
+
+// CountedError refuses a movement dated before the product's last count, naming that count's day.
+// errors.Is sees ErrBeforeCount.
+type CountedError struct {
+	CountedOn time.Time
+}
+
+func (e *CountedError) Error() string {
+	return fmt.Sprintf("%s: counted on %s", ErrBeforeCount, e.CountedOn.Format(time.DateOnly))
+}
+
+func (e *CountedError) Unwrap() error { return ErrBeforeCount }
+
+// Params are the error's parameters for the answer with a code: the day of the count.
+func (e *CountedError) Params() map[string]any {
+	return map[string]any{"date": e.CountedOn.Format(time.DateOnly)}
+}
+
+// Move is one change of a product's stock at a point: its type, the point's day it belongs to, who
+// made it (none for a device) and the document it comes from.
+type Move struct {
+	PointID     pgtype.UUID
+	ProductID   pgtype.UUID
+	Type        string
+	Day         time.Time
+	UserID      pgtype.UUID
+	InventoryID pgtype.UUID
+	CancelsID   pgtype.UUID
+}
+
+// Taken is a part of what left the stock: how much, from a batch at which price and internal price
+// (nil without one). It is the basis of every cost figure.
+type Taken struct {
+	Quantity      decimal.Decimal
+	UnitPrice     decimal.Decimal
+	InternalPrice *decimal.Decimal
+}
+
+// batch is a batch as the walk reads it.
+type batch struct {
+	id       pgtype.UUID
+	price    decimal.Decimal
+	internal *decimal.Decimal
+	quantity decimal.Decimal
+	lastIn   time.Time
+}
+
+func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+// dateOf is the calendar day of t as the database's dates are read: midnight UTC.
+func dateOf(t time.Time) time.Time {
+	y, mo, d := t.Date()
+	return time.Date(y, mo, d, 0, 0, 0, 0, time.UTC)
+}
+
+// numeric is a decimal as the database takes it, rounded half up to the places.
+func numeric(d decimal.Decimal, places int32) (pgtype.Numeric, error) {
+	var n pgtype.Numeric
+	if err := n.Scan(d.Round(places).StringFixed(places)); err != nil {
+		return n, fmt.Errorf("stock: the number %s: %w", d, err)
+	}
+	return n, nil
+}
+
+// optional is a nullable price as the database takes it.
+func optional(d *decimal.Decimal) (pgtype.Numeric, error) {
+	if d == nil {
+		return pgtype.Numeric{}, nil
+	}
+	return numeric(*d, 6)
+}
+
+func sameInternal(a, b *decimal.Decimal) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
+// lockBatches reads and locks a product's batches at a point, oldest first.
+func lockBatches(ctx context.Context, q *db.Queries, point, product pgtype.UUID) ([]batch, error) {
+	rows, err := q.LockBatches(ctx, db.LockBatchesParams{PointID: point, ProductID: product})
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the batches: %w", err)
+	}
+	out := make([]batch, 0, len(rows))
+	for _, r := range rows {
+		b := batch{id: r.ID, lastIn: r.LastInAt.Time}
+		if b.price, err = decimal.NewFromString(r.UnitPrice); err != nil {
+			return nil, fmt.Errorf("stock: a batch's price %q: %w", r.UnitPrice, err)
+		}
+		if b.quantity, err = decimal.NewFromString(r.Quantity); err != nil {
+			return nil, fmt.Errorf("stock: a batch's quantity %q: %w", r.Quantity, err)
+		}
+		if r.InternalPrice != "" {
+			ip, err := decimal.NewFromString(r.InternalPrice)
+			if err != nil {
+				return nil, fmt.Errorf("stock: a batch's internal price %q: %w", r.InternalPrice, err)
+			}
+			b.internal = &ip
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// checkDay refuses a day before the product's last applied count at the point. See
+// docs/operations/stock/movements.md#the-day-of-a-movement.
+func checkDay(ctx context.Context, q *db.Queries, m Move) error {
+	counted, err := q.LastCountDay(ctx, db.LastCountDayParams{PointID: m.PointID, ProductID: m.ProductID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("stock: read the last count: %w", err)
+	}
+	if counted.Valid && m.Day.Before(counted.Time) {
+		return &CountedError{CountedOn: counted.Time}
+	}
+	return nil
+}
+
+// record writes the movement of a change: its signed quantity and its amount with the same sign, at
+// four decimals.
+func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
+	now time.Time) (pgtype.UUID, error) {
+	qn, err := numeric(quantity, 4)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	an, err := numeric(amount, 4)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	id, err := q.InsertStockMovement(ctx, db.InsertStockMovementParams{PointID: m.PointID, ProductID: m.ProductID,
+		Type: m.Type, Quantity: qn, Amount: an, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
+		OccurredOn: pgtype.Date{Time: m.Day, Valid: true}, Now: ts(now)})
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("stock: write the movement: %w", err)
+	}
+	return id, nil
+}
+
+// Put brings goods into a product's stock at a point at a price per base unit, and an internal price
+// for goods made there that have one: they top up the batch at that price, or create one, and mark the
+// arrival, which makes it the last price. A supply into a negative batch pays the debt at its own price:
+// that batch takes the supply's price. The quantity is above zero. It writes the movement and answers
+// its id. See docs/operations/stock/balances.md#a-batch.
+func Put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Decimal, internal *decimal.Decimal,
+	now time.Time) (pgtype.UUID, error) {
+	quantity, m.Day = quantity.Round(4), dateOf(m.Day)
+	if !quantity.IsPositive() {
+		return pgtype.UUID{}, fmt.Errorf("stock: goods come in above zero, not %s", quantity)
+	}
+	if err := checkDay(ctx, q, m); err != nil {
+		return pgtype.UUID{}, err
+	}
+	price = price.Round(6)
+	if internal != nil {
+		r := internal.Round(6)
+		internal = &r
+	}
+	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	qn, err := numeric(quantity, 4)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	pn, err := numeric(price, 6)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	in, err := optional(internal)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	var same, negative *batch
+	for i := range batches {
+		b := &batches[i]
+		if b.price.Equal(price) && sameInternal(b.internal, internal) {
+			same = b
+		}
+		if b.quantity.IsNegative() && negative == nil {
+			negative = b
+		}
+	}
+	switch {
+	case m.Type == MoveSupply && negative != nil && negative != same:
+		if same != nil {
+			// The batch at the price takes the debt and the goods; two batches never share a price.
+			debt, err := numeric(negative.quantity, 4)
+			if err != nil {
+				return pgtype.UUID{}, err
+			}
+			if err := q.TopUpBatch(ctx, db.TopUpBatchParams{ID: same.id, Quantity: debt, Now: ts(now)}); err != nil {
+				return pgtype.UUID{}, fmt.Errorf("stock: carry the debt over: %w", err)
+			}
+			if err := q.DeleteBatch(ctx, negative.id); err != nil {
+				return pgtype.UUID{}, fmt.Errorf("stock: remove the paid batch: %w", err)
+			}
+			if err := q.TopUpBatch(ctx, db.TopUpBatchParams{ID: same.id, Quantity: qn, Now: ts(now)}); err != nil {
+				return pgtype.UUID{}, fmt.Errorf("stock: top the batch up: %w", err)
+			}
+		} else if err := q.RepriceBatch(ctx, db.RepriceBatchParams{ID: negative.id, UnitPrice: pn, InternalPrice: in,
+			Quantity: qn, Now: ts(now)}); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("stock: pay the debt: %w", err)
+		}
+	case same != nil:
+		if err := q.TopUpBatch(ctx, db.TopUpBatchParams{ID: same.id, Quantity: qn, Now: ts(now)}); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("stock: top the batch up: %w", err)
+		}
+	default:
+		if _, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID, UnitPrice: pn,
+			InternalPrice: in, Quantity: qn, Now: ts(now)}); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("stock: create the batch: %w", err)
+		}
+	}
+	return record(ctx, q, m, quantity, quantity.Mul(price), now)
+}
+
+// Take takes goods out of a product's stock at a point, oldest batch first by when it was created.
+// Each batch gives what it has; one given out exactly or beyond is removed, except the batch with the
+// latest arrival, which holds the last price and stays at zero, and an empty one is passed over. The
+// last batch gives whatever remains and may go negative. A product the point never had is taken from
+// a new batch at a price of zero. Each change of a batch is one statement on the locked rows. It
+// writes the movement, with the quantity and amount negative, and answers what was taken, batch by
+// batch, and the movement's id. See docs/operations/stock/balances.md#deduction-walks-batches-oldest-first.
+func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
+	now time.Time) ([]Taken, pgtype.UUID, error) {
+	quantity, m.Day = quantity.Round(4), dateOf(m.Day)
+	if !quantity.IsPositive() {
+		return nil, pgtype.UUID{}, fmt.Errorf("stock: goods leave above zero, not %s", quantity)
+	}
+	if err := checkDay(ctx, q, m); err != nil {
+		return nil, pgtype.UUID{}, err
+	}
+	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
+	if err != nil {
+		return nil, pgtype.UUID{}, err
+	}
+	var taken []Taken
+	if len(batches) == 0 {
+		// Never had: a batch at a price of zero goes below zero; the first supply gives it its price.
+		neg, err := numeric(quantity.Neg(), 4)
+		if err != nil {
+			return nil, pgtype.UUID{}, err
+		}
+		zero, err := numeric(decimal.Zero, 6)
+		if err != nil {
+			return nil, pgtype.UUID{}, err
+		}
+		if _, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
+			UnitPrice: zero, Quantity: neg, Now: ts(now)}); err != nil {
+			return nil, pgtype.UUID{}, fmt.Errorf("stock: create the batch: %w", err)
+		}
+		taken = append(taken, Taken{Quantity: quantity, UnitPrice: decimal.Zero})
+	} else {
+		// The batch of the last price: the latest arrival, a tie going to the batch created last, as
+		// LastPrice reads it.
+		holder := batches[0]
+		for _, b := range batches[1:] {
+			if !b.lastIn.Before(holder.lastIn) {
+				holder = b
+			}
+		}
+		remaining := quantity
+		for i, b := range batches {
+			if !remaining.IsPositive() {
+				break
+			}
+			give := remaining
+			last := i == len(batches)-1
+			if !last {
+				if !b.quantity.IsPositive() {
+					continue
+				}
+				if b.quantity.LessThan(give) {
+					give = b.quantity
+				}
+			}
+			n, err := numeric(give, 4)
+			if err != nil {
+				return nil, pgtype.UUID{}, err
+			}
+			if !last && give.Equal(b.quantity) && b.id != holder.id {
+				err = q.DeleteBatch(ctx, b.id)
+			} else {
+				err = q.TakeFromBatch(ctx, db.TakeFromBatchParams{ID: b.id, Quantity: n, Now: ts(now)})
+			}
+			if err != nil {
+				return nil, pgtype.UUID{}, fmt.Errorf("stock: take from the batch: %w", err)
+			}
+			taken = append(taken, Taken{Quantity: give, UnitPrice: b.price, InternalPrice: b.internal})
+			remaining = remaining.Sub(give)
+		}
+	}
+	amount := decimal.Zero
+	for _, t := range taken {
+		amount = amount.Add(t.Quantity.Mul(t.UnitPrice))
+	}
+	id, err := record(ctx, q, m, quantity.Neg(), amount.Neg(), now)
+	if err != nil {
+		return nil, pgtype.UUID{}, err
+	}
+	return taken, id, nil
+}
+
+// LastPrice is the last price of a product at a point: the price of the batch goods last came into,
+// which is never removed, so it stays when nothing is left. ok is false when the point never had it.
+// See docs/operations/stock/balances.md#the-last-price.
+func LastPrice(ctx context.Context, q *db.Queries, point, product pgtype.UUID) (decimal.Decimal, bool, error) {
+	p, err := q.StockLastPrice(ctx, db.StockLastPriceParams{PointID: point, ProductID: product})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return decimal.Zero, false, nil
+	}
+	if err != nil {
+		return decimal.Zero, false, fmt.Errorf("stock: read the last price: %w", err)
+	}
+	d, err := decimal.NewFromString(p)
+	if err != nil {
+		return decimal.Zero, false, fmt.Errorf("stock: the last price %q: %w", p, err)
+	}
+	return d, true, nil
+}

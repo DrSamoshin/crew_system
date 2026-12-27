@@ -95,6 +95,7 @@ export interface MenuSection {
     | "mine"
     | "schedule"
     | "employees"
+    | "stock"
     | "catalogue"
     | "economics"
     | "points"
@@ -116,7 +117,9 @@ export interface MenuSection {
  * costs, each tab with its own right: Month report (the month_report feature), Payroll, Costs and
  * Equipment (the equipment feature). It opens on Month report for whoever holds costs, and on Payroll
  * otherwise — on Costs without payroll while there is no month report (docs/web/costs.md). With
- * catalogue (the catalogue feature) Catalogue shows with catalog (docs/web/catalogue.md).
+ * catalogue (the catalogue feature) Catalogue shows with catalog (docs/web/catalogue.md). With stock
+ * (the stock feature) Stock shows after Employees with stock or inventory at any point; its tabs are
+ * the chosen point's, so the page draws them (docs/web/stock.md).
  */
 export function menu(
   orgId: string,
@@ -126,6 +129,7 @@ export function menu(
   report = false,
   equipment = false,
   catalogue = false,
+  stock = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -155,6 +159,9 @@ export function menu(
       to: firstEmployees.to,
       tabs: employees,
     });
+  }
+  if (stock && (held.has("stock") || held.has("inventory"))) {
+    add({ key: "stock", label: "Stock", to: `${org}/stock` });
   }
   if (catalogue && held.has("catalog")) {
     add({ key: "catalogue", label: "Catalogue", to: `${org}/catalogue` });
@@ -230,12 +237,18 @@ export function sectionOf(
       return "employees";
     case "catalogue":
       return "catalogue";
+    case "stock":
+      return "stock";
     case "payroll":
     case "costs":
     case "equipment":
       return "economics";
     case "points":
-      return path[2] === "schedule" ? "schedule" : "points";
+      return path[2] === "schedule"
+        ? "schedule"
+        : path[2] === "stock"
+          ? "stock"
+          : "points";
     case "settings":
       return "settings";
     default:

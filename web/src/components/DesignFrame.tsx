@@ -18,7 +18,7 @@ import {
   useMyOrganisations,
   useSession,
 } from "../lib/queries";
-import { menu, type MenuSection, sectionOf } from "../lib/sections";
+import { menu, type MenuSection, sectionOf, type Tab } from "../lib/sections";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { fill, useT } from "../lib/language";
 import { signOut } from "../lib/session";
@@ -47,12 +47,17 @@ export function useSection(): MenuSection | undefined {
 export function SectionHeader({
   action,
   subtitle,
+  tabs,
 }: {
   action?: ReactNode;
   // A line under the title, such as the organisation's name.
   subtitle?: ReactNode;
+  // The tabs of a section whose tabs belong to the page, such as Stock's of the chosen point.
+  tabs?: Tab[];
 }) {
-  const section = useSection();
+  const found = useSection();
+  const section =
+    found === undefined || tabs === undefined ? found : { ...found, tabs };
   const { search } = useLocation();
   if (section === undefined) {
     return null;
@@ -409,6 +414,7 @@ export function DesignOrgFrame({
   report = false,
   equipment = false,
   catalogue = false,
+  stock = false,
   claude = false,
   orgId: given,
 }: {
@@ -423,6 +429,8 @@ export function DesignOrgFrame({
   equipment?: boolean;
   // The catalogue feature: Catalogue in the menu.
   catalogue?: boolean;
+  // The stock feature: Stock in the menu.
+  stock?: boolean;
   // The claude feature: Claude in the user's menu while it is theirs.
   claude?: boolean;
 }) {
@@ -459,6 +467,7 @@ export function DesignOrgFrame({
             report,
             equipment,
             catalogue,
+            stock,
           ),
           t,
         );

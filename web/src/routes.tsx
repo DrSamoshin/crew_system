@@ -33,6 +33,7 @@ import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
 import { CatalogueCard } from "./pages/CatalogueCard";
+import { StockBalances, StockLanding } from "./pages/Stock";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
@@ -166,6 +167,7 @@ export function routes(flags: Flags): RouteObject[] {
             report={flags.monthReport}
             equipment={flags.equipment}
             catalogue={flags.catalogue}
+            stock={flags.stock}
             claude={flags.claude}
           />
         ),
@@ -309,6 +311,12 @@ export function routes(flags: Flags): RouteObject[] {
                       },
                     ]
                   : []),
+              ]
+            : []),
+          ...(flags.stock
+            ? [
+                { path: "stock", element: <StockLanding /> },
+                { path: "points/:pointId/stock", element: <StockBalances /> },
               ]
             : []),
           ...(flags.catalogue

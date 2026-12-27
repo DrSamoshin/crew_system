@@ -165,3 +165,47 @@ test("with the catalogue, Catalogue shows with catalog after Employees, at its o
   expect(sectionOf("o1", "/orgs/o1/catalogue")).toBe("catalogue");
   expect(sectionOf("o1", "/orgs/o1/catalogue/p1")).toBe("catalogue");
 });
+
+test("with stock, Stock shows with stock or inventory after Employees; its pages belong to it", () => {
+  const rights = [...all, "org.catalog.view", "point.inventory.view"];
+  expect(
+    menu("o1", access(rights), false, true, false, false, true, true).map(
+      (s) => s.label,
+    ),
+  ).toEqual([
+    "Mine",
+    "Schedule",
+    "Employees",
+    "Stock",
+    "Catalogue",
+    "Economics",
+    "Points",
+    "Settings",
+  ]);
+  expect(
+    menu(
+      "o1",
+      access(["point.stock.view"]),
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ).find((s) => s.key === "stock"),
+  ).toMatchObject({ to: "/orgs/o1/stock", tabs: [] });
+  // Without the right, or while the feature is off, there is none.
+  expect(
+    menu("o1", access(all), false, false, false, false, false, true).some(
+      (s) => s.key === "stock",
+    ),
+  ).toBe(false);
+  expect(
+    menu("o1", access(["point.stock.view"]), false).some(
+      (s) => s.key === "stock",
+    ),
+  ).toBe(false);
+  expect(sectionOf("o1", "/orgs/o1/stock")).toBe("stock");
+  expect(sectionOf("o1", "/orgs/o1/points/p1/stock")).toBe("stock");
+  expect(sectionOf("o1", "/orgs/o1/points/p1")).toBe("points");
+});

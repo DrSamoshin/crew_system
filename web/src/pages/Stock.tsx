@@ -1,0 +1,749 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { SectionHeader } from "../components/DesignFrame";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Input } from "../components/ui/Input";
+import { Segmented } from "../components/ui/Segmented";
+import { Select } from "../components/ui/Select";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
+import { message, refused } from "../lib/errors";
+import {
+  fill,
+  type Language,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
+import { useMoney } from "../lib/money";
+import { useAccess } from "../lib/queries";
+import type { Tab } from "../lib/sections";
+
+// The Stock section (the stock feature), built from the mock-ups: the point is chosen at the top, and
+// whoever has one point sees it at once; Balances lists what the point holds — on hand, reserved,
+// available, the last price and the sum at cost, what is below zero first with a banner — with a
+// search and a category over the loaded list; with point.stock.edit, Add a supply. Prices and sums
+// come only with point.prices.view: the API leaves them out, and so do the columns. See
+// docs/web/stock.md#balances and docs/web/design.md.
+
+type StockPoint = components["schemas"]["StockPoint"];
+type Balance = components["schemas"]["StockBalance"];
+type MyAccess = components["schemas"]["MyAccess"];
+type Unit = Balance["base_unit"];
+
+/** Whether the reader holds a right at a point: in an organisation role, or a role held there. */
+export function holdsAt(
+  access: MyAccess | undefined,
+  pointId: string,
+  right: string,
+): boolean {
+  return (
+    (access?.rights ?? []).some((r) => r.right === right) ||
+    (access?.points ?? []).some(
+      (a) => a.point_id === pointId && a.rights.includes(right),
+    )
+  );
+}
+
+/**
+ * A quantity in the base unit as a person reads it: pieces as they are, grams and millilitres from
+ * 1000 as kilograms and litres — `200 g`, `9.6 kg`, `3 pcs`, `−200 g`.
+ */
+export function quantityOf(
+  quantity: string,
+  unit: Unit,
+  t: Dictionary,
+  language: Language,
+  locale: string,
+): string {
+  const n = Number(quantity);
+  const number = (v: number) =>
+    new Intl.NumberFormat(locale, { maximumFractionDigits: 3 })
+      .format(v)
+      .replace("-", "\u2212");
+  if (unit === "pcs") {
+    return pluralText(language, n, t.stock.quantity.pcs).replace("-", "\u2212");
+  }
+  if (Math.abs(n) >= 1000) {
+    const big = unit === "g" ? t.stock.quantity.kg : t.stock.quantity.l;
+    return fill(big, { n: number(n / 1000) });
+  }
+  return fill(t.stock.quantity[unit], { n: number(n) });
+}
+
+/** The points the reader opens in Stock, by name. */
+function useStockPoints(orgId: string) {
+  return useQuery({
+    queryKey: ["orgs", orgId, "stock", "points"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+}
+
+/** The points Balances opens at: those where the reader holds stock. */
+function balancesAt(points: readonly StockPoint[]): StockPoint[] {
+  return points.filter((p) => p.stock);
+}
+
+/** The point chosen at the top; choosing another opens its Balances. */
+function PointChooser({
+  orgId,
+  points,
+  pointId,
+  className = "",
+}: {
+  orgId: string;
+  points: readonly StockPoint[];
+  pointId: string;
+  className?: string;
+}) {
+  const t = useT();
+  const navigate = useNavigate();
+  return (
+    <Select
+      aria-label={t.stock.point}
+      className={className}
+      value={pointId}
+      {...(pointId === "" && { placeholder: t.stock.choosePoint })}
+      onChange={(e) =>
+        navigate(`/orgs/${orgId}/points/${e.target.value}/stock`)
+      }
+    >
+      {points.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+/** `/orgs/{org_id}/stock`: one point opens at once; several ask which. */
+export function StockLanding() {
+  const { orgId = "" } = useParams();
+  const t = useT();
+  const points = useStockPoints(orgId);
+  if (points.isError) {
+    return (
+      <section>
+        <SectionHeader />
+        <ErrorPanel
+          title={t.stock.pointsFailed}
+          onRetry={() => void points.refetch()}
+        />
+      </section>
+    );
+  }
+  if (points.data === undefined) {
+    return (
+      <section>
+        <SectionHeader />
+        <SkeletonRows rows={6} />
+      </section>
+    );
+  }
+  const list = balancesAt(points.data);
+  const only = list.length === 1 ? list[0] : undefined;
+  if (only !== undefined) {
+    return <Navigate to={`/orgs/${orgId}/points/${only.id}/stock`} replace />;
+  }
+  return (
+    <section>
+      <SectionHeader
+        action={
+          list.length > 0 && (
+            <PointChooser
+              orgId={orgId}
+              points={list}
+              pointId=""
+              className="md:w-62"
+            />
+          )
+        }
+      />
+      {list.length === 0 ? (
+        <EmptyState title={t.stock.noPoints} help={t.stock.noPointsHelp} />
+      ) : (
+        <EmptyState
+          title={t.stock.choosePoint}
+          help={t.stock.choosePointHelp}
+        />
+      )}
+    </section>
+  );
+}
+
+/** `/orgs/{org_id}/points/{point_id}/stock`: the balances of the chosen point. */
+export function StockBalances() {
+  const { orgId = "", pointId = "" } = useParams();
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const access = useAccess(orgId);
+  const points = useStockPoints(orgId);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [adding, setAdding] = useState(false);
+  const edits = holdsAt(access.data, pointId, "point.stock.edit");
+  const balances = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/balances",
+        { params: { path: { org_id: orgId, point_id: pointId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const list = balancesAt(points.data ?? []);
+  const point = list.find((p) => p.id === pointId);
+  const tabs: Tab[] = [
+    {
+      label: t.stock.tabs.balances,
+      to: `/orgs/${orgId}/points/${pointId}/stock`,
+    },
+  ];
+
+  const quantity = (q: string, unit: Unit) =>
+    quantityOf(q, unit, t, language, locale);
+  const perUnit = (b: Balance) =>
+    b.last_price === undefined
+      ? ""
+      : fill(t.stock.perUnit[b.base_unit], { price: b.last_price });
+  const reserved = (b: Balance) =>
+    Number(b.reserved) === 0 ? "" : quantity(b.reserved, b.base_unit);
+  const below = (b: Balance) => Number(b.on_hand) < 0;
+  const red = (b: Balance, text: string) =>
+    below(b) ? <span className="text-status-missed-text">{text}</span> : text;
+
+  const data = balances.data;
+  const prices = data?.sum !== undefined;
+  const categories = [
+    ...new Set((data?.products ?? []).map((b) => b.category_name)),
+  ].sort((a, b) => a.localeCompare(b, locale));
+  const term = search.trim().toLocaleLowerCase(locale);
+  const shown = (data?.products ?? []).filter(
+    (b) =>
+      (term === "" || b.name.toLocaleLowerCase(locale).includes(term)) &&
+      (category === "" || b.category_name === category),
+  );
+  const negative = (data?.products ?? []).filter(below);
+
+  const chooser = (className: string) =>
+    list.length > 0 && (
+      <PointChooser
+        orgId={orgId}
+        points={list}
+        pointId={pointId}
+        className={className}
+      />
+    );
+
+  let body: ReactNode;
+  if (balances.isError) {
+    body = (
+      <ErrorPanel
+        title={t.stock.loadFailed}
+        onRetry={() => void balances.refetch()}
+      />
+    );
+  } else if (data === undefined) {
+    body = <SkeletonRows rows={8} />;
+  } else if (data.products.length === 0) {
+    body = (
+      <EmptyState
+        title={t.stock.none}
+        help={t.stock.noneHelp}
+        {...(edits && {
+          action: (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              {t.stock.supply.add}
+            </Button>
+          ),
+        })}
+      />
+    );
+  } else {
+    const columns = [
+      { label: t.stock.product },
+      { label: t.stock.onHand, align: "right" as const },
+      { label: t.stock.reserved, align: "right" as const },
+      { label: t.stock.available, align: "right" as const },
+      ...(prices
+        ? [
+            { label: t.stock.price, align: "right" as const },
+            { label: t.stock.atCost, align: "right" as const },
+          ]
+        : []),
+    ];
+    body = (
+      <>
+        {negative.length > 0 && (
+          <Banner
+            tone="warning"
+            title={fill(pluralText(language, negative.length, t.stock.below), {
+              names: negative.map((b) => b.name).join(", "),
+            })}
+          >
+            <span>{t.stock.belowWhy}</span>
+          </Banner>
+        )}
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <Input
+            aria-label={t.stock.search}
+            placeholder={t.stock.search}
+            className="md:w-75"
+            value={search}
+            maxLength={100}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Select
+            compact
+            aria-label={t.stock.category}
+            className="max-md:hidden md:w-48"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">{t.stock.allCategories}</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+          {prices && (
+            <p className="text-body-strong text-text-primary max-md:hidden md:ml-auto">
+              {fill(t.stock.total, { sum: money(data.sum) })}
+            </p>
+          )}
+        </div>
+        {shown.length === 0 ? (
+          <EmptyState
+            title={t.stock.nothingFound}
+            help={t.stock.nothingFoundHelp}
+          />
+        ) : (
+          <>
+            <div className="max-md:hidden">
+              <Table columns={columns}>
+                {shown.map((b) => (
+                  <TableRow key={b.product_id}>
+                    <TableCell>
+                      <RowTitle title={b.name} secondary={b.category_name} />
+                    </TableCell>
+                    <TableCell align="right">
+                      {red(b, quantity(b.on_hand, b.base_unit))}
+                    </TableCell>
+                    <TableCell align="right">{reserved(b)}</TableCell>
+                    <TableCell align="right">
+                      {red(b, quantity(b.available, b.base_unit))}
+                    </TableCell>
+                    {prices && (
+                      <>
+                        <TableCell align="right">{perUnit(b)}</TableCell>
+                        <TableCell align="right">{b.sum ?? ""}</TableCell>
+                      </>
+                    )}
+                  </TableRow>
+                ))}
+              </Table>
+            </div>
+            <ul className="flex flex-col gap-3 md:hidden">
+              {shown.map((b) => (
+                <li
+                  key={b.product_id}
+                  className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+                >
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="text-body-strong text-text-primary">
+                      {b.name}
+                    </span>
+                    <span className="text-body-strong tabular-nums">
+                      {red(b, quantity(b.available, b.base_unit))}
+                    </span>
+                  </span>
+                  <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                    <span>
+                      {Number(b.reserved) === 0
+                        ? b.category_name
+                        : fill(t.stock.phoneLine, {
+                            onHand: quantity(b.on_hand, b.base_unit),
+                            reserved: quantity(b.reserved, b.base_unit),
+                          })}
+                    </span>
+                    {prices && <span>{perUnit(b)}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="text-caption text-text-muted max-md:hidden">
+          {t.stock.footnote}
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <section className={edits ? "max-md:pb-20" : undefined}>
+      <SectionHeader
+        tabs={tabs}
+        action={
+          <div className="flex items-center gap-3 max-md:hidden">
+            {chooser("w-62")}
+            {edits && (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                {t.stock.supply.add}
+              </Button>
+            )}
+          </div>
+        }
+      />
+      <div className="flex flex-col gap-4">
+        <div className="md:hidden">{chooser("w-full")}</div>
+        {body}
+      </div>
+      {edits && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+          <Button
+            variant="primary"
+            large
+            className="w-full"
+            onClick={() => setAdding(true)}
+          >
+            {t.stock.supply.add}
+          </Button>
+        </div>
+      )}
+      {adding && (
+        <SupplyDialog
+          orgId={orgId}
+          pointId={pointId}
+          pointName={point?.name ?? ""}
+          balances={data?.products ?? []}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+type Card = components["schemas"]["StockCard"];
+type SupplyUnit = components["schemas"]["NewSupply"]["unit"];
+
+/** The units a quantity of a card is entered in: its own, or kg / l for grams and millilitres. */
+function unitsOf(base: Unit): SupplyUnit[] {
+  if (base === "g") {
+    return ["kg", "g"];
+  }
+  return base === "ml" ? ["l", "ml"] : ["pcs"];
+}
+
+/** How many base units one unit of the field holds. */
+function factorOf(unit: SupplyUnit): number {
+  return unit === "kg" || unit === "l" ? 1000 : 1;
+}
+
+/** A decimal as typed, a comma taken as the point; undefined when it is not one with up to `places`. */
+export function decimalOf(typed: string, places: number): number | undefined {
+  const v = typed.trim().replace(",", ".");
+  if (!new RegExp(`^\\d+(\\.\\d{1,${places}})?$`).test(v)) {
+    return undefined;
+  }
+  return Number(v);
+}
+
+/**
+ * Add a supply, with point.stock.edit: what came, how much and in which unit, the price for all of it
+ * or per kilogram, litre or piece, and the date — the point's today unless changed. It shows what is
+ * there now, the price per unit it comes to and the last price (with point.prices.view, which the
+ * balances answer). "Add and enter another" keeps it open for the next line of a delivery. See
+ * docs/web/stock.md#balances and docs/operations/supply/supply.md.
+ */
+function SupplyDialog({
+  orgId,
+  pointId,
+  pointName,
+  balances,
+  onClose,
+}: {
+  orgId: string;
+  pointId: string;
+  pointName: string;
+  balances: readonly Balance[];
+  onClose: () => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const directory = useQuery({
+    queryKey: ["orgs", orgId, "stock", "directory"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/directory",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const [productId, setProductId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<SupplyUnit | "">("");
+  const [kind, setKind] = useState<"total" | "price">("total");
+  const [price, setPrice] = useState("");
+  const [date, setDate] = useState("");
+  const [added, setAdded] = useState("");
+
+  const cards: Card[] = directory.data?.cards ?? [];
+  const card = cards.find((c) => c.id === productId);
+  const units = card === undefined ? [] : unitsOf(card.base_unit);
+  const chosenUnit: SupplyUnit | undefined =
+    unit !== "" && units.includes(unit) ? unit : units[0];
+  const balance = balances.find((b) => b.product_id === productId);
+  const q = decimalOf(amount, 4);
+  const p = decimalOf(price, 2);
+  const valid =
+    card !== undefined &&
+    chosenUnit !== undefined &&
+    q !== undefined &&
+    q > 0 &&
+    p !== undefined;
+
+  // The price per kilogram, litre or piece the supply comes to.
+  let comesTo: string | undefined;
+  if (card !== undefined && chosenUnit !== undefined && q !== undefined) {
+    const base = q * factorOf(chosenUnit);
+    const per = card.base_unit === "pcs" ? 1 : 1000;
+    if (kind === "total" && p !== undefined && base > 0) {
+      comesTo = ((p / base) * per).toFixed(2);
+    }
+  }
+  const hint = (() => {
+    if (card === undefined) {
+      return undefined;
+    }
+    const parts: string[] = [];
+    if (comesTo !== undefined) {
+      parts.push(
+        fill(t.stock.supply.comesTo[card.base_unit], { price: money(comesTo) }),
+      );
+    }
+    if (balance?.last_price !== undefined) {
+      parts.push(
+        fill(t.stock.supply.last, { price: money(balance.last_price) }),
+      );
+    }
+    return parts.length === 0 ? undefined : parts.join(" ");
+  })();
+
+  const save = useMutation({
+    // `next` keeps the form open for the next line of a delivery.
+    mutationFn: async (_next: boolean) => {
+      if (card === undefined || chosenUnit === undefined) {
+        return;
+      }
+      const value = price.trim().replace(",", ".");
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/supplies",
+        {
+          params: { path: { org_id: orgId, point_id: pointId } },
+          body: {
+            product_id: card.id,
+            quantity: amount.trim().replace(",", "."),
+            unit: chosenUnit,
+            ...(kind === "total" ? { total: value } : { price: value }),
+            ...(date !== "" && { date }),
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async (_data, next) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+      if (next) {
+        setAdded(card?.name ?? "");
+        setProductId("");
+        setAmount("");
+        setUnit("");
+        setPrice("");
+        return;
+      }
+      onClose();
+    },
+  });
+  const submit = (next: boolean) => {
+    setAdded("");
+    save.mutate(next);
+  };
+
+  return (
+    <Modal
+      title={t.stock.supply.title}
+      onClose={onClose}
+      footer={
+        <div className="flex w-full flex-col gap-3 md:flex-row md:justify-end">
+          <Button className="max-md:hidden" onClick={onClose}>
+            {t.stock.supply.cancel}
+          </Button>
+          <Button
+            large
+            className="md:h-9"
+            disabled={!valid || save.isPending}
+            onClick={() => submit(true)}
+          >
+            {t.stock.supply.submitAnother}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9 max-md:order-first"
+            type="submit"
+            form={formId}
+            disabled={!valid || save.isPending}
+          >
+            {t.stock.supply.submit}
+          </Button>
+        </div>
+      }
+    >
+      {directory.isError ? (
+        <Banner tone="error">{message(directory.error)}</Banner>
+      ) : directory.data === undefined ? (
+        <SkeletonRows rows={4} />
+      ) : cards.length === 0 ? (
+        <Banner tone="info">{t.stock.supply.noCards}</Banner>
+      ) : (
+        <form
+          id={formId}
+          className="flex flex-col gap-5"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (valid) {
+              submit(false);
+            }
+          }}
+        >
+          {added !== "" && (
+            <Banner tone="success">
+              {fill(t.stock.supply.added, { name: added })}
+            </Banner>
+          )}
+          <Select
+            label={t.stock.supply.what}
+            placeholder={t.stock.supply.choose}
+            value={productId}
+            onChange={(e) => setProductId(e.target.value)}
+            {...(card !== undefined && {
+              hint: fill(t.stock.supply.now, {
+                quantity: quantityOf(
+                  balance?.on_hand ?? "0",
+                  card.base_unit,
+                  t,
+                  language,
+                  locale,
+                ),
+                point: pointName,
+              }),
+            })}
+          >
+            {cards.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+          <div className="grid grid-cols-[1fr_9rem] items-end gap-3">
+            <Input
+              label={t.stock.supply.quantity}
+              inputMode="decimal"
+              value={amount}
+              maxLength={20}
+              onChange={(e) => setAmount(e.target.value)}
+              {...(amount !== "" &&
+                (q === undefined || q <= 0) && {
+                  error: t.stock.supply.quantityInvalid,
+                })}
+            />
+            <Select
+              aria-label={t.stock.supply.unit}
+              value={chosenUnit ?? ""}
+              disabled={card === undefined}
+              onChange={(e) => setUnit(e.target.value as SupplyUnit)}
+            >
+              {units.map((u) => (
+                <option key={u} value={u}>
+                  {u === "pcs"
+                    ? t.catalogue.unitsShort.pcs
+                    : fill(t.stock.quantity[u], { n: "" }).trim()}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-body-strong text-text-primary">
+              {t.stock.supply.priceLabel}
+            </span>
+            <div className="*:w-full *:*:flex-1">
+              <Segmented
+                label={t.stock.supply.priceKind}
+                options={[
+                  { value: "total" as const, label: t.stock.supply.forAll },
+                  {
+                    value: "price" as const,
+                    label: t.stock.supply.per[card?.base_unit ?? "g"],
+                  },
+                ]}
+                value={kind}
+                onChange={setKind}
+              />
+            </div>
+            <Input
+              aria-label={t.stock.supply.priceLabel}
+              inputMode="decimal"
+              value={price}
+              maxLength={20}
+              onChange={(e) => setPrice(e.target.value)}
+              {...(price !== "" && p === undefined
+                ? { error: t.stock.supply.priceInvalid }
+                : hint !== undefined && { hint })}
+            />
+          </div>
+          <Input
+            label={t.stock.supply.date}
+            type="date"
+            value={date}
+            hint={t.stock.supply.dateHelp}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <p className="text-caption text-text-muted max-md:hidden">
+            {t.stock.supply.note}
+          </p>
+          {save.error !== null && (
+            <Banner tone="error">{message(save.error)}</Banner>
+          )}
+        </form>
+      )}
+    </Modal>
+  );
+}

@@ -611,7 +611,7 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		if err != nil {
 			return Card{}, err
 		}
-		if opts.ordersToStock {
+		if _, hasRecipe := recipes[id]; hasRecipe && opts.ordersToStock {
 			if c.madeHere, err = q.LastCameMade(ctx, db.LastCameMadeParams{PointID: o.id, ProductID: id}); err != nil {
 				return Card{}, fmt.Errorf("catalogue: read how the card last came: %w", err)
 			}

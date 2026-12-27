@@ -451,7 +451,7 @@ func TestACardMadeHereCostsThePointItsMaterialCost(t *testing.T) {
 		}
 		return id
 	}
-	move("made", "10", -4*time.Hour)
+	made := move("made", "10", -4*time.Hour)
 	hourOf := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
 		return decimal.Zero, false, nil
 	}
@@ -493,5 +493,12 @@ func TestACardMadeHereCostsThePointItsMaterialCost(t *testing.T) {
 		vilnius, croissant.ID, supply, now.Add(-time.Hour))
 	if got := costs(WithOrdersToStock()); got != "0.20" {
 		t.Errorf("after the supply was cancelled = %s", got)
+	}
+	// The order cancelled too: no arrival is left that it made, so its last price.
+	exec(t, pool, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, cancels_id, occurred_on,
+		created_at) VALUES (gen_random_uuid(), $1, $2, 'made', -10, 0, $3, '2026-12-01', $4)`,
+		vilnius, croissant.ID, made, now.Add(-30*time.Minute))
+	if got := costs(WithOrdersToStock()); got != "0.40" {
+		t.Errorf("after the order was cancelled = %s", got)
 	}
 }

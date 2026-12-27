@@ -318,16 +318,15 @@ func TestACardWithoutThePricesRightHasQuantitiesOnly(t *testing.T) {
 func TestOnlyThePointsWithThePricesRightAreOffered(t *testing.T) {
 	pool, s, cards := recipeCards(t)
 	ctx := context.Background()
-	// A manager of Mira holds point.prices.view there only.
+	// A manager of Mira holds point.prices.view there only, through a point role.
 	const manager = "00000000-0000-0000-0000-0000000000e5"
 	var roleID, empID, rowID string
 	if err := pool.QueryRow(ctx, `INSERT INTO roles (id, level, org_id, name, is_owner, created_at, updated_at)
 		VALUES (gen_random_uuid(), 'point', $1, 'Manager', false, now(), now()) RETURNING id::text`, orgID).Scan(&roleID); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range []access.Right{access.OrgCatalogView, access.PointPricesView} {
-		exec(t, pool, `INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`, roleID, string(r))
-	}
+	exec(t, pool, `INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, $2)`, roleID,
+		string(access.PointPricesView))
 	exec(t, pool, `INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, manager)
 	if err := pool.QueryRow(ctx, `INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
 		VALUES (gen_random_uuid(), $1, $2, 'E', now(), now()) RETURNING id::text`, orgID, manager).Scan(&empID); err != nil {
@@ -339,6 +338,10 @@ func TestOnlyThePointsWithThePricesRightAreOffered(t *testing.T) {
 	}
 	exec(t, pool, `INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
 		VALUES (gen_random_uuid(), $1, $2, now())`, rowID, vilnius)
+	// And catalog.view through the organisation role the viewer holds.
+	exec(t, pool, `INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, id, '2026-01-01', now(), now() FROM roles WHERE org_id = $2 AND name = 'Chef'`,
+		empID, orgID)
 	croissant := cards["Croissant"]
 	if _, err := SaveRecipe(ctx, pool, s, croissant.ID, RecipeDraft{Yield: "40",
 		Lines: []LineDraft{lineOf(cards["Flour"], "3", UnitKilogram)}}, now); err != nil {

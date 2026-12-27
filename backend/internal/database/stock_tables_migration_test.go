@@ -26,6 +26,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"id uuid NOT NULL",
 			"inventory_id uuid NULL",
 			"occurred_on date NOT NULL",
+			// Added by #794 with orders.
+			"order_id uuid NULL",
 			"point_id uuid NOT NULL",
 			"product_id uuid NOT NULL",
 			"quantity numeric(14,4) NOT NULL",

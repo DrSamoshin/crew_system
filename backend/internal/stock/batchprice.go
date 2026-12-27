@@ -119,10 +119,12 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		if err != nil {
 			return fmt.Errorf("stock: read the batches: %w", err)
 		}
+		found = db.BatchAtPointRow{}
 		for _, r := range rows {
 			if r.ID != held.id {
 				continue
 			}
+			found.ID = r.ID
 			price, err := parseDec(r.UnitPrice)
 			if err != nil {
 				return err
@@ -141,6 +143,9 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 				}
 				out.InternalPrice = ip.Mul(per).Round(4).StringFixed(4)
 			}
+		}
+		if !found.ID.Valid {
+			return fmt.Errorf("stock: the batch %v is not read back", held.id)
 		}
 		return nil
 	})

@@ -51,6 +51,10 @@ func TestABatchsPriceIsCorrected(t *testing.T) {
 		}
 	}
 	moves := countRows(t, pool, `SELECT count(*) FROM stock_movements`)
+	var sum string
+	if err := pool.QueryRow(ctx, `SELECT sum(amount)::text FROM stock_movements`).Scan(&sum); err != nil {
+		t.Fatal(err)
+	}
 
 	// The same price: untouched.
 	b, err := ChangeBatchPrice(ctx, pool, s, point, batchAt(t, ctx, q, point, flour, "0.0085"), "8.50", now)
@@ -70,9 +74,13 @@ func TestABatchsPriceIsCorrected(t *testing.T) {
 	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements`); n != moves {
 		t.Errorf("movements = %d, want %d: none is written", n, moves)
 	}
+	var after string
+	if err := pool.QueryRow(ctx, `SELECT sum(amount)::text FROM stock_movements`).Scan(&after); err != nil || after != sum {
+		t.Errorf("movement amounts %s, want %s unchanged", after, sum)
+	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeBatchPrice'
-		AND payload::text LIKE '%unit_price%'`); n != 2 {
-		t.Errorf("audit records with the price = %d, want 2", n)
+		AND payload::text LIKE '%"unit_price": "0.008500"%' AND payload::text LIKE '%"unit_price": "0.008000"%'`); n != 1 {
+		t.Errorf("audit records with the old and the new price = %d, want 1", n)
 	}
 	if _, err := ChangeBatchPrice(ctx, pool, s, point, b.ID, "8.005", now); !errors.Is(err, ErrBatchPrice) {
 		t.Errorf("three decimals: %v", err)

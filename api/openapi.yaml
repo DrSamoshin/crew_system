@@ -3316,6 +3316,298 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests:
+    get:
+      operationId: listRequests
+      summary: The requests to a point and from it
+      description: >-
+        Needs point.stock.view at the point; the shipments feature. The
+        requests asked of the point and those it asked of others: from whom —
+        a point, or a guest's name — or to whom, the day it is needed, what was
+        asked, the comment, the status, a declined one's reason, whether a
+        guest's request is paid and whether it has an open shipment. Open ones
+        — new and accepted — first, by the day they are needed; done, declined
+        and cancelled only with `closed`, after them, the latest day first. See
+        docs/web/stock.md#requests.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: closed
+          in: query
+          required: false
+          description: Also the done, declined and cancelled ones
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createRequest
+      summary: Asks another point for goods
+      description: >-
+        Needs point.stock.edit at the asking point, the one in the path; the
+        shipments feature. It names the asked point — another point of the
+        organisation that is not closed — the asked point's day it is needed,
+        a comment, and lines, each a shown product kept in stock and a
+        quantity above zero in its unit or in kg / l. The request is new and
+        promises nothing until the asked point accepts it. It answers the
+        request and is recorded in the audit log. See
+        docs/operations/transfers/requests.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRequest"
+      responses:
+        "201":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a comment over 500 characters. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The asked point is not another point of the organisation that is not closed, or a product is not a shown one kept in stock or is on two lines. Codes: `request_point`, `request_product`, `request_product_twice`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}:
+    put:
+      operationId: changeRequest
+      summary: Changes a new request
+      description: >-
+        Needs point.stock.edit at the asking point, the one in the path; the
+        shipments feature. The day, the comment and the lines are replaced,
+        checked as when it is asked, while the request is new; once accepted
+        what was asked is never changed. It answers the request and is recorded
+        in the audit log. See docs/operations/transfers/requests.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestChange"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a comment over 500 characters. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no request the point asked, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is not new any more, or a product is not a shown one kept in stock or is on two lines. Codes: `request_not_new`, `request_product`, `request_product_twice`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/cancel:
+    post:
+      operationId: cancelRequest
+      summary: Cancels a new request
+      description: >-
+        Needs point.stock.edit at the asking point, the one in the path; the
+        shipments feature. Only while the request is new. It answers the
+        request and is recorded in the audit log. See
+        docs/operations/transfers/requests.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no request the point asked, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is not new any more. Codes: `request_not_new`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept:
+    post:
+      operationId: acceptRequest
+      summary: Accepts a request
+      description: >-
+        Needs point.stock.edit at the asked point, the one in the path; the
+        shipments feature. Only a new request; the point takes it into work and
+        what was asked is not changed any more. It answers the request and is
+        recorded in the audit log. See
+        docs/operations/transfers/requests.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no request asked of the point, no
+            stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is not new any more. Codes: `request_not_new`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/decline:
+    post:
+      operationId: declineRequest
+      summary: Declines a request
+      description: >-
+        Needs point.stock.edit at the asked point, the one in the path; the
+        shipments feature. A new request, or an accepted one while it has no
+        open shipment — ready or on the way — with an optional reason. It
+        answers the request and is recorded in the audit log. See
+        docs/operations/transfers/requests.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestDecline"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          description: >-
+            A reason over 300 characters. Codes: `request_decline_reason`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no request asked of the point, no
+            stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is done, declined or cancelled, or it has an open shipment. Codes: `request_not_declinable`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies:
     post:
       operationId: enterSupply
@@ -6681,6 +6973,13 @@ components:
       schema:
         type: string
         format: uuid
+    RequestId:
+      name: request_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EmployeeRoleId:
       name: employee_role_id
       in: path
@@ -8904,6 +9203,139 @@ components:
           type: string
           format: date-time
           description: Absent while it is open
+    RequestLineDraft:
+      type: object
+      required: [product_id, quantity, unit]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+    NewRequest:
+      type: object
+      required: [point_id, needed_on, lines]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: The point that is asked
+        needed_on:
+          type: string
+          format: date
+          description: The asked point's day it is needed
+        comment:
+          type: string
+          description: Up to 500 characters
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLineDraft"
+    RequestChange:
+      type: object
+      required: [needed_on, lines]
+      properties:
+        needed_on:
+          type: string
+          format: date
+        comment:
+          type: string
+          description: Up to 500 characters; absent or empty clears it
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLineDraft"
+    RequestDecline:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Up to 300 characters; optional
+    RequestLine:
+      type: object
+      required: [product_id, name, base_unit, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: What was asked, in the base unit, four decimals
+    Request:
+      type: object
+      required:
+        [
+          id,
+          direction,
+          point,
+          customer,
+          needed_on,
+          lines,
+          status,
+          has_open_shipment,
+          created_at,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum: [to, from]
+          description: >-
+            `to` — asked of the point read; `from` — the point read asked it
+        point:
+          $ref: "#/components/schemas/NamedCard"
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point:
+          $ref: "#/components/schemas/NamedCard"
+        guest_name:
+          type: string
+          description: A guest's request only
+        paid:
+          type: boolean
+          description: A guest's request only — whether the way it was paid is recorded
+        needed_on:
+          type: string
+          format: date
+          description: The asked point's day
+        comment:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLine"
+        status:
+          type: string
+          enum: [new, accepted, done, declined, cancelled]
+        decline_reason:
+          type: string
+          description: A declined one's reason, when it was given
+        has_open_shipment:
+          type: boolean
+          description: Whether a shipment of it is ready or on the way
+        created_at:
+          type: string
+          format: date-time
+    RequestList:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/Request"
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -10804,6 +11236,15 @@ components:
         - order_not_open
         - order_counted
         - order_made_gone
+        - request_no_lines
+        - request_quantity
+        - request_comment
+        - request_point
+        - request_product
+        - request_product_twice
+        - request_not_new
+        - request_not_declinable
+        - request_decline_reason
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

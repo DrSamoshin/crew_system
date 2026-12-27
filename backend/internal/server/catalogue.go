@@ -377,6 +377,14 @@ func opt(s string) *string {
 	return &s
 }
 
+// deref is the text of an optional string, empty when absent.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 func namedCards(list []catalogue.Named) []api.NamedCard {
 	out := make([]api.NamedCard, 0, len(list))
 	for _, n := range list {

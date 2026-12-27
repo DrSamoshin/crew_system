@@ -9,7 +9,7 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **The UI comes from the mock-ups.** How a screen looks is in `docs/web/design.md` (tokens, components, patterns, how to read the mock-ups) and the PNG in `docs/web/design/`, linked from each screen's page under Mock-ups. Build from the tokens and components, not by measuring pixels; data on the mock-ups is invented. What the mock-ups and `design.md` do not settle goes into a `type:clarification` issue, never guessed.
 - **GitHub through REST only.** Use `gh api repos/DrSamoshin/crew_system/...`. Do not use `gh issue`, `gh pr`, `gh project` or GraphQL: they are blocked for the cloud agent. Same commands locally and in the cloud.
 - **Repository:** `DrSamoshin/crew_system`, default branch `main`.
-- **Escalate to the owner, never decide alone:** database schema and migrations, new dependencies, public API, money and personal data, removing functionality, agent rules and permissions, CI gates and thresholds. **The owner's approval of a task covers what the task describes**; anything beyond it is a question with `needs-owner`. No later stage waits for another approval.
+- **Escalate to the owner, never decide alone:** database schema and migrations, new dependencies, public API, money and personal data, removing functionality, agent rules and permissions, CI gates and thresholds. **A `status:ready` task is approved in everything it describes**, as the owner approved its documentation; anything beyond it is a question with `needs-owner`. No later stage waits for another approval.
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
@@ -17,12 +17,13 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 
 ## Labels
 
-- **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:ready` (owner only), `status:in-progress`, `status:in-review`, `status:deployed`.
+- **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:ready` (approved, the developer may take it), `status:in-progress`, `status:in-review`, `status:deployed`.
 - **Story status:** `status:draft`, `status:in-progress`, `status:deployed`, `status:released`.
 - **Overlays:** `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
-- `status:ready` is set by the owner's word in a `/review` session, and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise.
+- `status:ready` is set by the task planner on every task it plans except a release, by the owner's word, and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise. The owner approves a feature in its documentation; the planner plans only what is fully clear there.
+- **A release waits for the owner**: the release task of a story, and the only task of a single-task story, whose flag is on from the start, stay in `status:draft` until the owner's word.
 
 ## Feature Flags
 
@@ -97,7 +98,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 - `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The scheduled cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. The rules for stories and tasks live in this skill.
-- `/review` — the owner's session: approves draft tasks (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
+- `/review` — the owner's session: approves releases and other drafts (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
 - `/develop` — developer: one task at a time, takes the reviewer's notes, opens a pull request, waits for CI and the merge.
 
 ## Subagents

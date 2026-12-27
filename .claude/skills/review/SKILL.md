@@ -1,6 +1,6 @@
 ---
 name: review
-description: The owner's session. Presents draft tasks story by story and sets status:ready on the owner's explicit yes; then goes through open needs-owner questions and posts the owner's answers. Run locally by the owner, never in the nightly cycle.
+description: The owner's session. Presents releases and other drafts and sets status:ready on the owner's explicit yes; then goes through open needs-owner questions and posts the owner's answers. Run locally by the owner, never in the nightly cycle.
 disable-model-invocation: true
 ---
 
@@ -11,6 +11,9 @@ Everything that waits for the owner, in one chat. Read `CLAUDE.md` first; its ru
 without their explicit word.** You implement nothing.
 
 ## 1. Draft Tasks
+
+Mostly releases: the planner approves the other tasks itself. Show a release only when its blockers are
+closed; approving it turns the feature on for users.
 
 ```bash
 gh api "$R/issues?labels=status:draft&state=open&per_page=100" \
@@ -37,8 +40,7 @@ Then discuss with the owner, one story at a time:
   new text, ask again
 - **No** → leave it in `status:draft`; post the owner's reason as a comment if they want one
 
-**Approving a task is the owner's only approval** of what it describes; nothing later waits for another
-one.
+Nothing that is approved waits for another approval later.
 
 ## 2. Open Questions
 

@@ -95,6 +95,7 @@ export interface MenuSection {
     | "mine"
     | "schedule"
     | "employees"
+    | "catalogue"
     | "economics"
     | "points"
     | "settings"
@@ -114,7 +115,8 @@ export interface MenuSection {
  * addresses stay as the API's. With costs (the costs feature) Economics shows with payroll or
  * costs, each tab with its own right: Month report (the month_report feature), Payroll, Costs and
  * Equipment (the equipment feature). It opens on Month report for whoever holds costs, and on Payroll
- * otherwise — on Costs without payroll while there is no month report (docs/web/costs.md).
+ * otherwise — on Costs without payroll while there is no month report (docs/web/costs.md). With
+ * catalogue (the catalogue feature) Catalogue shows with catalog (docs/web/catalogue.md).
  */
 export function menu(
   orgId: string,
@@ -123,6 +125,7 @@ export function menu(
   costs = false,
   report = false,
   equipment = false,
+  catalogue = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -152,6 +155,9 @@ export function menu(
       to: firstEmployees.to,
       tabs: employees,
     });
+  }
+  if (catalogue && held.has("catalog")) {
+    add({ key: "catalogue", label: "Catalogue", to: `${org}/catalogue` });
   }
   const economics: Tab[] = [];
   const costsHeld = costs && held.has("costs");
@@ -222,6 +228,8 @@ export function sectionOf(
     case "staff":
     case "roles":
       return "employees";
+    case "catalogue":
+      return "catalogue";
     case "payroll":
     case "costs":
     case "equipment":

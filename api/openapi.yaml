@@ -3123,7 +3123,10 @@ paths:
         is in the future and to today or later, both on the point's own today:
         either change after opening would move days already past. When the
         opening date moves, the hours in force on the new date become the row
-        from it, and rows before it go.
+        from it, and rows before it go. Once the orders_to_stock feature is
+        on, the order types change too, in the same write; a type is turned off
+        only while no order of it is open at the point. It is recorded in the
+        audit log.
       security:
         - bearer: []
       parameters:
@@ -3163,8 +3166,11 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            Another point has the name, or the timezone or opening date changes
-            after the point has opened. Codes: `point_name_taken`, `point_opened`
+            Another point has the name, the timezone or opening date changes
+            after the point has opened, or an order type is turned off while an
+            order of it is open at the point, named with its type, number and
+            day (`order`). Codes: `point_name_taken`, `point_opened`,
+            `order_type_open_order`
           content:
             application/json:
               schema:
@@ -6617,6 +6623,8 @@ components:
           description: The first day the point works; may lie in the future
         hours:
           $ref: "#/components/schemas/WeekHours"
+        order_types:
+          $ref: "#/components/schemas/OrderTypes"
     Point:
       type: object
       description: >-
@@ -6648,6 +6656,8 @@ components:
             since closes_on
         hours:
           $ref: "#/components/schemas/WeekHours"
+        order_types:
+          $ref: "#/components/schemas/OrderTypes"
     EventChange:
       type: object
       required: [name, starts_at, ends_at, participants]
@@ -7681,6 +7691,11 @@ components:
         inventory:
           type: boolean
           description: Holds inventory there — Counts
+        to_stock:
+          type: boolean
+          description: >-
+            Works with "to stock", so Orders is shown there; answered once the
+            orders_to_stock feature is on
         closes_on:
           type: string
           format: date
@@ -7746,6 +7761,27 @@ components:
           description: >-
             The balance less the days of the vacation asked about, to two
             decimals; only when they were given
+    OrderTypes:
+      type: object
+      description: >-
+        The orders a point works with — see
+        docs/operations/points/capabilities.md. Answered on a point read with
+        org.points.view, and taken when a point is created (all off when
+        absent) or changed (unchanged when absent), once the orders_to_stock
+        feature is on; before, it is neither answered nor read. Until guests'
+        orders are built, on site and takeaway only say that the point sells
+        to guests; to stock opens the orders to stock.
+      required: [on_site, takeaway, to_stock]
+      properties:
+        on_site:
+          type: boolean
+          description: A guest is served here
+        takeaway:
+          type: boolean
+          description: A guest takes it away
+        to_stock:
+          type: boolean
+          description: What is made goes into the point's stock
     PointChange:
       type: object
       required: [name, timezone, opens_on]
@@ -7764,6 +7800,8 @@ components:
           type: string
           format: date
           description: Changes only while it is in the future
+        order_types:
+          $ref: "#/components/schemas/OrderTypes"
     PointHours:
       type: object
       required: [id, starts_on, hours]
@@ -9071,7 +9109,8 @@ components:
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
         the day the item was bought) for cost_before_bought, `closes_on`
-        (YYYY-MM-DD, the point's closing date) for equipment_point_closing.
+        (YYYY-MM-DD, the point's closing date) for equipment_point_closing,
+        `order` (type, number and date, YYYY-MM-DD) for order_type_open_order.
       enum:
         - invalid_request
         - sign_in_again
@@ -9187,6 +9226,7 @@ components:
         - equipment_dates
         - equipment_after_closing
         - equipment_point_closing
+        - order_type_open_order
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

@@ -63,6 +63,8 @@ type Server struct {
 	// offered and given, and whoever holds one at a point reads the stock directory and the points
 	// they may open in Stock.
 	stock bool
+	// ordersToStock: a point's order types, and which points of Stock work with "to stock".
+	ordersToStock bool
 	// claudeClients checks the application asking to connect Claude and its return address.
 	claudeClients claude.Checker
 	// equipment turns on the equipment feature: the equipment endpoints.

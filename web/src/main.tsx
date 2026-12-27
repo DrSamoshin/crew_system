@@ -36,6 +36,7 @@ import {
   SCHEDULE_PINNED_DAYS,
   SETTINGS,
   SHIFTS,
+  SHIPMENTS,
   SIGN_IN,
   STAFF,
   STOCK,
@@ -88,6 +89,7 @@ const router = createBrowserRouter(
     catalogue: CATALOGUE,
     stock: STOCK,
     ordersToStock: ORDERS_TO_STOCK,
+    shipments: SHIPMENTS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

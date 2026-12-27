@@ -70,6 +70,7 @@ export interface Flags {
   catalogue: boolean;
   stock: boolean;
   ordersToStock: boolean;
+  shipments: boolean;
   deleteEmployee: boolean;
 }
 

@@ -245,6 +245,11 @@ const sentences: Sentences = {
   recipe_input_not_ingredient:
     "Only a card marked Ingredient can go into a recipe.",
   recipe_cycle: "This recipe would contain its own card through other recipes.",
+  price_amount: "A price is zero or more, with up to two decimals.",
+  price_needs_product:
+    "Only a card marked Product has an external price. Mark it first.",
+  price_needs_recipe:
+    "An internal price is for an ingredient made by its recipe. Mark the card Ingredient and add a recipe first.",
 };
 
 const words: ListWords = {

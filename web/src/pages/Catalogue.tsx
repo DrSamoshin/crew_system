@@ -483,15 +483,16 @@ function Mark({
 /**
  * Add a card, with org.catalog.edit: name, category, unit and the marks; it says what a sale will
  * take with the marks chosen. The recipe and the prices are added on the card, which opens once the
- * card is added. With `editing` the same form changes that card, and a mark taken off first asks
- * which prices end today (CatalogueEnding); with none to end it saves at once.
+ * card is added. With `editing` the same form changes that card, titled "Change the card": the unit
+ * is locked once the card was used, and a mark taken off first asks which prices end today
+ * (CatalogueEnding); with none to end it saves at once.
  */
 export function CardDialog({
   orgId,
   categories,
   filtered = "",
   editing,
-  hasRecipe = false,
+  unitLocked = false,
   onClose,
   onAdded,
 }: {
@@ -501,8 +502,8 @@ export function CardDialog({
   filtered?: string;
   // The card being changed; none to add one.
   editing?: Product;
-  // Whether the card being changed has a recipe, which it keeps.
-  hasRecipe?: boolean;
+  // The card being changed was used, so its unit is fixed.
+  unitLocked?: boolean;
   onClose: () => void;
   onAdded?: (p: Product) => void;
 }) {
@@ -560,7 +561,8 @@ export function CardDialog({
       endingPrices(orgId, editing?.id ?? "", {
         ingredient,
         product,
-        recipe: hasRecipe,
+        // Only a mark taken off ends a price; the recipe is not changed here.
+        recipe: true,
       }),
     onSuccess: (list) => (list.length === 0 ? add.mutate() : setEndings(list)),
   });
@@ -654,6 +656,7 @@ export function CardDialog({
                   }))}
                   value={unit}
                   onChange={setUnit}
+                  disabled={unitLocked}
                 />
               </div>
             </div>

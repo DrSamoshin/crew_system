@@ -641,7 +641,7 @@ export function CatalogueCard() {
             (c) => !c.hidden || c.id === p.category_id,
           )}
           editing={p}
-          hasRecipe={recipe !== undefined}
+          unitLocked={!unused}
           onClose={() => setChanging(false)}
         />
       )}

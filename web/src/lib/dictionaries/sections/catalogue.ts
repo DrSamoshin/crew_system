@@ -93,11 +93,10 @@ export const catalogueEn = {
   // Changing a card (#846).
   editCard: "Change the card",
   edit: "Edit",
-  save: "Save",
   ending: {
     title: "These prices end today",
     at: "{kind} at {point}",
-    note: "From today they are empty; giving the mark or the recipe back brings no price back",
+    note: "From today they are empty; giving the mark back brings no price back",
     confirm: "Save and end them",
   },
   card: {
@@ -315,11 +314,10 @@ export const catalogueRu: typeof catalogueEn = {
   addedOnCard: "Рецепт и цены добавляются на карточке",
   editCard: "Изменить карточку",
   edit: "Изменить",
-  save: "Сохранить",
   ending: {
     title: "Эти цены заканчиваются сегодня",
     at: "{kind} в точке {point}",
-    note: "С сегодняшнего дня они пустые; если вернуть отметку или рецепт, цена не вернётся",
+    note: "С сегодняшнего дня они пустые; если вернуть отметку, цена не вернётся",
     confirm: "Сохранить и завершить",
   },
   card: {

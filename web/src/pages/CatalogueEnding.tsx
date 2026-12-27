@@ -7,15 +7,15 @@ import { refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
 
-// Taking a mark or the recipe off a card ends the prices that need it from today (the catalogue
-// feature): before such a change is saved the screen asks which prices end and at which points,
+// Taking a mark off a card ends the prices that need it from today (the catalogue feature): before
+// such a change is saved the screen asks which prices end and at which points,
 // a price where the reader has no prices.view named without its figure. With no price to end the
 // change is saved without asking. See docs/web/catalogue.md#a-card and
 // docs/operations/catalog/product.md#changing-a-card.
 
 export type Ending = components["schemas"]["EndingPrice"];
 
-/** The prices in force a card would lose with these marks and with or without its recipe. */
+/** The prices in force a card would lose with these marks. */
 export async function endingPrices(
   orgId: string,
   productId: string,

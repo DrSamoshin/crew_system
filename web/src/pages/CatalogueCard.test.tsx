@@ -730,7 +730,10 @@ function stubEdit(endings: unknown[]) {
         }
       : path === "/v1/orgs/{org_id}/products/{product_id}/ending-prices"
         ? { data: endings, error: undefined, response: new Response() }
-        : base?.(path as never, init as never)) as never);
+        : (base as unknown as (p: string, i: unknown) => unknown)(
+            path,
+            init,
+          )) as never);
   return get;
 }
 
@@ -830,8 +833,8 @@ test("with no price to end, or no mark taken off, the card saves without asking"
   ).toBeNull();
 });
 
-test("removing the recipe asks which internal prices end, then saves it with no lines", async () => {
-  stubEdit([
+test("removing the recipe asks nothing and ends no price: it saves with no lines", async () => {
+  const get = stubEdit([
     {
       point_id: "pA",
       point_name: "Kitchen Žirmūnai",
@@ -852,14 +855,8 @@ test("removing the recipe asks which internal prices end, then saves it with no 
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Remove Flour, type 550" }),
   );
+  within(dialog).getByText("Without ingredients the recipe is removed");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  const confirm = await screen.findByRole("dialog", {
-    name: "These prices end today",
-  });
-  within(confirm).getByText("Internal price at Kitchen Žirmūnai");
-  fireEvent.click(
-    within(confirm).getByRole("button", { name: "Save and end them" }),
-  );
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/products/{product_id}/recipe",
@@ -869,35 +866,46 @@ test("removing the recipe asks which internal prices end, then saves it with no 
       },
     ),
   );
-});
-
-test("removing the recipe with no price to end saves at once", async () => {
-  stubEdit([]);
-  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
-    data: {},
-    error: undefined,
-    response: new Response(),
-  })) as never);
-  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
-  const [edit] = await screen.findAllByRole("button", { name: "Edit recipe" });
-  fireEvent.click(edit as HTMLElement);
-  const dialog = screen.getByRole("dialog", { name: "Recipe of Croissant" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Remove Eggs" }));
-  fireEvent.click(
-    within(dialog).getByRole("button", { name: "Remove Flour, type 550" }),
-  );
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/products/{product_id}/recipe",
-      expect.objectContaining({ body: { lines: [] } }),
-    ),
-  );
   expect(
     screen.queryByRole("dialog", { name: "These prices end today" }),
   ).toBeNull();
+  expect(get).not.toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/products/{product_id}/ending-prices",
+    expect.anything(),
+  );
 });
 
+test("Edit locks the unit of a card that was used, and leaves it free on one used nowhere", async () => {
+  stubEdit([]);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  expect(
+    (within(dialog).getByRole("radio", { name: "Pieces" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  within(dialog).getByText("The unit does not change once the card was used");
+  cleanup();
+  stub({
+    product: { ...ingredients[2], category_name: "Dairy" },
+    on_hand: "0.0000",
+    on_hand_points: 0,
+    goes_into: [],
+    sale: "not_sold",
+    points: [],
+  });
+  renderAt("/orgs/o1/catalogue/i3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Milk 3.5%" });
+  const [again] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(again as HTMLElement);
+  const second = screen.getByRole("dialog", { name: "Change the card" });
+  expect(
+    (within(second).getByRole("radio", { name: "Grams" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+});
 test("once the change is saved the Prices part shows the ended price as empty", async () => {
   const get = stubEdit(ending);
   vi.spyOn(client, "PUT").mockImplementation((async () => ({
@@ -928,7 +936,10 @@ test("once the change is saved the Prices part shows the ended price as empty", 
   get.mockImplementation((async (path: string, init: unknown) =>
     path === "/v1/orgs/{org_id}/products/{product_id}"
       ? { data: ended, error: undefined, response: new Response() }
-      : base?.(path as never, init as never)) as never);
+      : (base as unknown as (p: string, i: unknown) => unknown)(
+          path,
+          init,
+        )) as never);
   fireEvent.click(
     within(confirm).getByRole("button", { name: "Save and end them" }),
   );

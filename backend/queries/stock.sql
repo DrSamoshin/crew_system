@@ -16,3 +16,13 @@ FROM products p
 JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
 ORDER BY LOWER(p.name), p.id;
+
+-- name: InsertStockMovement :one
+-- A movement, append-only (#777): every change to a balance writes one. See
+-- docs/operations/stock/stock-movements.md.
+INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, user_id, inventory_id,
+                             cancels_id, occurred_on, created_at)
+VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @amount::numeric,
+        sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid, @occurred_on,
+        @now)
+RETURNING id;

@@ -384,7 +384,14 @@ func loadRecipes(ctx context.Context, q *db.Queries, id pgtype.UUID) (map[pgtype
 // in stock of the card and of every card on the way, and the internal prices in force of the inputs.
 func pricesAt(ctx context.Context, q *db.Queries, recipes map[pgtype.UUID]*node, id, pointID pgtype.UUID,
 	day pgtype.Date) (*calc, error) {
-	ids := []pgtype.UUID{id}
+	return pricesOf(ctx, q, recipes, []pgtype.UUID{id}, pointID, day)
+}
+
+// pricesOf is pricesAt for several cards: the last prices and the prices in stock of the cards and of
+// every input on the way, and the internal prices in force of the inputs.
+func pricesOf(ctx context.Context, q *db.Queries, recipes map[pgtype.UUID]*node, own []pgtype.UUID,
+	pointID pgtype.UUID, day pgtype.Date) (*calc, error) {
+	ids := append([]pgtype.UUID{}, own...)
 	units := map[pgtype.UUID]string{}
 	for _, n := range recipes {
 		for _, l := range n.lines {
@@ -410,7 +417,8 @@ func pricesAt(ctx context.Context, q *db.Queries, recipes map[pgtype.UUID]*node,
 			}
 		}
 	}
-	in, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: ids[1:], Day: day})
+	in, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: ids[len(own):],
+		Day: day})
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: read the internal prices: %w", err)
 	}

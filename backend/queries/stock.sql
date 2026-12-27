@@ -12,7 +12,9 @@ ORDER BY LOWER(name), id;
 -- name: StockCards :many
 -- The organisation's shown ingredients: what can be in stock, with its category and unit, by name in
 -- any letter case.
-SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit
+SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit,
+       (p.recipe_yield IS NOT NULL AND EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id))::boolean
+           AS has_recipe
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.is_stored AND p.is_active

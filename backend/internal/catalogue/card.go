@@ -149,6 +149,9 @@ type calc struct {
 	stock map[pgtype.UUID]decimal.Decimal
 	// internal is the internal price in force at the point today, per base unit.
 	internal map[pgtype.UUID]decimal.Decimal
+	// madeHere says the card last came to the point from an order to stock of that point (#847): it
+	// costs the point its material cost by the recipe today.
+	madeHere bool
 }
 
 // unitPrice is what a base unit of an ingredient costs in a calculation at the point. Only what the
@@ -278,6 +281,8 @@ func (c *calc) figures(id pgtype.UUID, base string, hour *decimal.Decimal) Point
 		}
 	}
 	switch last, ok := c.last[id]; {
+	case c.madeHere && material != nil:
+		out.CostsPoint = out.MaterialCost
 	case ok:
 		out.CostsPoint = money(last.Mul(f))
 	case material != nil:
@@ -477,6 +482,20 @@ func pricePoints(ctx context.Context, q *db.Queries, s *access.Subject, now time
 	return out, nil
 }
 
+// CardOption changes what ReadCard answers.
+type CardOption func(*cardOptions)
+
+type cardOptions struct {
+	ordersToStock bool
+}
+
+// WithOrdersToStock is the orders_to_stock feature (#847): a card that last came to a point from an
+// order to stock of that point costs the point its material cost by the recipe today, not the price of
+// its last batch. See docs/operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation.
+func WithOrdersToStock() CardOption {
+	return func(o *cardOptions) { o.ordersToStock = true }
+}
+
 // ReadCard opens a card: its details — category, unit, marks, how much is on hand at all points and at
 // how many, which recipes it goes into and what a sale takes — its recipe, each ingredient priced at
 // the chosen point with the material cost of one, and, for each point the reader sees prices at, what
@@ -487,7 +506,11 @@ func pricePoints(ctx context.Context, q *db.Queries, s *access.Subject, now time
 // there are quantities only. It needs org.catalog.view. See docs/web/catalogue.md#a-card and
 // docs/operations/catalog/pricing.md.
 func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID pgtype.UUID, now time.Time,
-	hourOf HourOf) (Card, error) {
+	hourOf HourOf, options ...CardOption) (Card, error) {
+	var opts cardOptions
+	for _, o := range options {
+		o(&opts)
+	}
 	if err := canRead(s); err != nil {
 		return Card{}, err
 	}
@@ -587,6 +610,11 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		c, err := pricesAt(ctx, q, recipes, id, o.id, day)
 		if err != nil {
 			return Card{}, err
+		}
+		if opts.ordersToStock {
+			if c.madeHere, err = q.LastCameMade(ctx, db.LastCameMadeParams{PointID: o.id, ProductID: id}); err != nil {
+				return Card{}, fmt.Errorf("catalogue: read how the card last came: %w", err)
+			}
 		}
 		var hour *decimal.Decimal
 		if p.RecipeYield != "" {

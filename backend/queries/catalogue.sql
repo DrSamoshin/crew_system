@@ -208,3 +208,66 @@ FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
 ORDER BY last_in_at DESC, created_at DESC, id
 LIMIT 1;
+
+-- name: ProductCard :one
+-- A card of the organisation as the list answers it (#770): its category, marks, unit, how much its
+-- recipe makes and at how many points an external price is in force today, as in Products, with the
+-- minutes its recipe takes.
+SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
+       COALESCE(p.recipe_yield::text, '')::text AS recipe_yield,
+       COALESCE(p.recipe_minutes::text, '')::text AS recipe_minutes, p.is_active,
+       (SELECT count(*) FROM points pt
+        WHERE pt.org_id = p.org_id
+          AND pt.opens_on <= timezone(pt.timezone, @now::timestamptz)::date
+          AND (pt.closes_on IS NULL OR pt.closes_on > timezone(pt.timezone, @now::timestamptz)::date)
+          AND (SELECT pp.price FROM product_point_prices pp
+               WHERE pp.product_id = p.id AND pp.point_id = pt.id AND pp.kind = 'external'
+                 AND pp.starts_on <= timezone(pt.timezone, @now::timestamptz)::date
+               ORDER BY pp.starts_on DESC LIMIT 1) IS NOT NULL)::bigint AS points_sold
+FROM products p
+JOIN product_categories c ON c.id = p.category_id
+WHERE p.org_id = @org_id AND p.id = @id;
+
+-- name: ProductOnHand :one
+-- How much of a card is on hand at all points together, in its base unit, and at how many points
+-- its balance is not zero.
+SELECT COALESCE(sum(quantity), 0)::text AS quantity,
+       (SELECT count(*) FROM (SELECT point_id FROM stock_balances b2 WHERE b2.product_id = @product_id
+                              GROUP BY point_id HAVING sum(b2.quantity) <> 0) held)::bigint AS points
+FROM stock_balances
+WHERE product_id = @product_id;
+
+-- name: ProductGoesInto :many
+-- The cards whose recipe takes the card, by name in any letter case.
+SELECT p.id, p.name
+FROM recipe_lines l
+JOIN products p ON p.id = l.product_id
+WHERE l.input_product_id = $1
+ORDER BY LOWER(p.name), p.id;
+
+-- name: RecipeTree :many
+-- Every line of the card's recipe and of the recipes of its inputs, at any depth: the output with how
+-- much its recipe makes and the minutes it takes, the input with its name and unit, and the quantity
+-- for the whole yield.
+WITH RECURSIVE tree (product_id) AS (
+    SELECT @product_id::uuid
+    UNION
+    SELECT l.input_product_id FROM recipe_lines l JOIN tree t ON l.product_id = t.product_id
+)
+SELECT l.product_id, o.name AS product_name, o.recipe_yield::text AS recipe_yield,
+       COALESCE(o.recipe_minutes::text, '')::text AS recipe_minutes,
+       l.input_product_id, i.name AS input_name, i.base_unit AS input_base_unit,
+       l.quantity::text AS quantity
+FROM tree t
+JOIN recipe_lines l ON l.product_id = t.product_id
+JOIN products o ON o.id = l.product_id
+JOIN products i ON i.id = l.input_product_id
+ORDER BY l.product_id, LOWER(i.name), l.id;
+
+-- name: LastPrices :many
+-- The last price at a point of each of the cards that the point ever had: the unit price of the batch
+-- goods last came into, as in LastPrice.
+SELECT DISTINCT ON (product_id) product_id, unit_price::text AS unit_price
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = ANY(@ids::uuid[])
+ORDER BY product_id, last_in_at DESC, created_at DESC, id;

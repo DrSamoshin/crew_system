@@ -191,3 +191,17 @@ func (s *Subject) PointsWith(right Right) (all bool, points []pgtype.UUID, g Gra
 	}
 	return false, points, Grant{}
 }
+
+// Calculation is a subject holding only the given organisation rights in the organisation, and no
+// user, employee, point or platform role. It reads the sources of a figure the system calculates and
+// shows to a reader who may not read those sources: the hour of a point in a production price is
+// taken from the month report after distribution, which a reader with prices.view sees without
+// costs.view or payroll.view. Nothing is written with it. See
+// docs/operations/catalog/pricing.md#the-production-price-goes-by-the-time-of-making.
+func Calculation(orgID pgtype.UUID, rights ...Right) *Subject {
+	s := &Subject{OrgID: orgID, platform: rightSet{}, org: rightSet{}, points: map[pgtype.UUID]rightSet{}}
+	for _, r := range rights {
+		s.org[r] = true
+	}
+	return s
+}

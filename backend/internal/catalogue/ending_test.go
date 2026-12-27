@@ -6,8 +6,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
+
+// catalogEditor is someone holding org.catalog.edit and no right on prices.
+func catalogEditor(t *testing.T, pool *pgxpool.Pool) *access.Subject {
+	t.Helper()
+	const user = "00000000-0000-0000-0000-0000000000e5"
+	exec(t, pool, `INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, user)
+	exec(t, pool, `WITH r AS (INSERT INTO roles (id, level, org_id, name, is_owner, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', $1, 'Cook', false, now(), now()) RETURNING id),
+		rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), id, $3::text FROM r),
+		e AS (INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, 'E', now(), now()) RETURNING id)
+		INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), e.id, r.id, '2026-01-01', now(), now() FROM e, r`,
+		orgID, user, string(access.OrgCatalogEdit))
+	return subject(t, pool, user)
+}
 
 // The prices a card loses with a mark or its recipe (#845). See
 // docs/operations/catalog/product.md#changing-a-card.
@@ -67,7 +85,9 @@ func TestAMarkTakenOffEndsThePricesThatNeedIt(t *testing.T) {
 	// The Product mark taken off ends the external price at every point from its today, in one record.
 	records := count(t, pool, `SELECT count(*) FROM audit_records`)
 	d := Draft{Name: croissant.Name, CategoryID: croissant.CategoryID, BaseUnit: UnitPiece, Ingredient: true}
-	if _, err := UpdateProduct(ctx, pool, s, croissant.ID, d, now); err != nil {
+	// catalog.edit is enough: no right on prices at the points.
+	editor := catalogEditor(t, pool)
+	if _, err := UpdateProduct(ctx, pool, editor, croissant.ID, d, now); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_records`); n != records+1 {
@@ -84,17 +104,25 @@ func TestAMarkTakenOffEndsThePricesThatNeedIt(t *testing.T) {
 		so.History[1].Price != "2.50" {
 		t.Errorf("Soho = %+v %v", so, err)
 	}
-	// Giving the mark back brings no price back.
+	// Giving the mark back brings no price back; taking it off again leaves the empty price alone.
 	d.Sold = true
-	if _, err := UpdateProduct(ctx, pool, s, croissant.ID, d, now); err != nil {
+	if _, err := UpdateProduct(ctx, pool, editor, croissant.ID, d, now); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := Prices(ctx, pool, s, croissant.ID, mira, now); m.External.Price != "" {
 		t.Errorf("the mark given back = %+v", m)
 	}
+	d.Sold = false
+	if _, err := UpdateProduct(ctx, pool, editor, croissant.ID, d, now.Add(48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := Prices(ctx, pool, s, croissant.ID, mira, now.Add(48*time.Hour)); len(m.History) != 3 {
+		t.Errorf("an empty price ended again = %+v", m)
+	}
+	d.Sold = true
 	// The Ingredient mark taken off ends the internal price; today's row is corrected to none.
 	d.Ingredient = false
-	if _, err := UpdateProduct(ctx, pool, s, croissant.ID, d, now); err != nil {
+	if _, err := UpdateProduct(ctx, pool, editor, croissant.ID, d, now); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := Prices(ctx, pool, s, croissant.ID, mira, now); m.Internal == nil || m.Internal.Price != "" ||
@@ -123,8 +151,12 @@ func TestARecipeRemovedEndsTheInternalPrice(t *testing.T) {
 	if m, _ := Prices(ctx, pool, s, dough.ID, mira, now); m.Internal == nil || m.Internal.Price != "0.90" {
 		t.Errorf("a recipe changed = %+v", m)
 	}
-	if _, err := SaveRecipe(ctx, pool, s, dough.ID, RecipeDraft{}, now); err != nil {
+	records := count(t, pool, `SELECT count(*) FROM audit_records`)
+	if _, err := SaveRecipe(ctx, pool, catalogEditor(t, pool), dough.ID, RecipeDraft{}, now); err != nil {
 		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records`); n != records+1 {
+		t.Errorf("audit records: %d, want %d", n, records+1)
 	}
 	m, err := Prices(ctx, pool, s, dough.ID, mira, now)
 	if err != nil || m.Internal == nil || m.Internal.Price != "" ||

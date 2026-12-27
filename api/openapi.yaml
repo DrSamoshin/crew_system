@@ -2309,8 +2309,8 @@ paths:
         grams and millilitres never convert into each other. A recipe that
         contains its own output, directly or through other recipes, is
         refused. A recipe removed ends the internal price in force at each
-        point from its today, in the same write. It is recorded in the audit
-        log.
+        point from its today, in the same write; no point.prices.edit is
+        needed. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:

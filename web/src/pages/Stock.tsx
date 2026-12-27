@@ -99,7 +99,7 @@ function openedAt(points: readonly StockPoint[]): StockPoint[] {
   return points.filter((p) => p.stock || p.inventory);
 }
 
-export type StockTab = "stock" | "counts";
+export type StockTab = "stock" | "orders" | "counts";
 
 /**
  * Where a point opens in Stock: the tab asked for when the reader holds it there, else Balances with
@@ -115,9 +115,11 @@ export function pathOf(
       ? point.inventory
         ? "counts"
         : "stock"
-      : point.stock
-        ? "stock"
-        : "counts";
+      : tab === "orders" && point.stock && point.to_stock === true
+        ? "orders"
+        : point.stock
+          ? "stock"
+          : "counts";
   return `/orgs/${orgId}/points/${point.id}/${chosen}`;
 }
 
@@ -133,6 +135,13 @@ export function stockTabs(
     tabs.push({
       label: t.stock.tabs.balances,
       to: `/orgs/${orgId}/points/${pointId}/stock`,
+    });
+  }
+  // The orders_to_stock feature: Orders at a point that works to stock.
+  if (point?.stock === true && point.to_stock === true) {
+    tabs.push({
+      label: t.stock.tabs.orders,
+      to: `/orgs/${orgId}/points/${pointId}/orders`,
     });
   }
   if (point?.inventory === true) {

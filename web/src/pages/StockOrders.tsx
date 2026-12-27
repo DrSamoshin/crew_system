@@ -263,8 +263,15 @@ export function StockOrders() {
                     className="flex justify-between gap-3 text-small text-text-primary"
                   >
                     <span>{l.name}</span>
-                    <span className="tabular-nums">
-                      {`${quantity(l.planned, l.base_unit)} · ${made(o, l)}`}
+                    <span className="tabular-nums text-text-muted">
+                      {o.status === "open" || l.made === undefined
+                        ? fill(t.stock.orders.plannedLine, {
+                            planned: quantity(l.planned, l.base_unit),
+                          })
+                        : fill(t.stock.orders.madeLine, {
+                            made: quantity(l.made, l.base_unit),
+                            planned: quantity(l.planned, l.base_unit),
+                          })}
                     </span>
                   </span>
                 ))}
@@ -512,6 +519,7 @@ export function StockNewOrder() {
         <Input
           label={t.stock.orders.form.day}
           type="date"
+          max={new Date().toLocaleDateString("sv")}
           value={day}
           hint={t.stock.orders.form.dayHelp}
           onChange={(e) => setDay(e.target.value)}
@@ -812,7 +820,16 @@ export function StockOrder() {
 
       <div className="flex flex-col gap-3">
         <h2 className="text-h3 text-text-primary">
-          {t.stock.orders.detail.leavesFor}
+          {(() => {
+            // With one product the title follows its made quantity, as it is typed.
+            const only = o.lines.length === 1 ? o.lines[0] : undefined;
+            if (only === undefined) {
+              return t.stock.orders.detail.leavesFor;
+            }
+            return fill(t.stock.orders.detail.leavesForMade, {
+              quantity: quantity(only.made ?? only.planned, only.base_unit),
+            });
+          })()}
         </h2>
         <Table
           columns={[

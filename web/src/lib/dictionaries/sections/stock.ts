@@ -199,6 +199,8 @@ export const stockEn = {
     status: "Status",
     statuses: { open: "Open", completed: "Completed", cancelled: "Cancelled" },
     line: "{day} · {who}",
+    plannedLine: "planned {planned}",
+    madeLine: "made {made} of {planned}",
     none: "No order yet",
     noneHelp:
       "An order to stock makes products: its ingredients leave stock when it is completed.",
@@ -217,6 +219,7 @@ export const stockEn = {
       unitCost: "Material cost of 1",
       cost: "Cost",
       leavesFor: "What leaves stock",
+      leavesForMade: "What leaves stock for {quantity}",
       ingredient: "Ingredient",
       leaves: "Leaves",
       onHand: "On hand",
@@ -491,6 +494,8 @@ export const stockRu: typeof stockEn = {
     status: "Статус",
     statuses: { open: "Открыт", completed: "Завершён", cancelled: "Отменён" },
     line: "{day} · {who}",
+    plannedLine: "план {planned}",
+    madeLine: "сделано {made} из {planned}",
     none: "Заказов ещё нет",
     noneHelp:
       "Заказ на склад делает продукты: ингредиенты уходят со склада, когда он завершён.",
@@ -509,6 +514,7 @@ export const stockRu: typeof stockEn = {
       unitCost: "Себестоимость 1",
       cost: "Стоимость",
       leavesFor: "Что уходит со склада",
+      leavesForMade: "Что уходит со склада на {quantity}",
       ingredient: "Ингредиент",
       leaves: "Уходит",
       onHand: "В наличии",

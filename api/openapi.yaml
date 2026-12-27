@@ -7290,7 +7290,7 @@ components:
             $ref: "#/components/schemas/NamedCard"
         without_minutes:
           type: array
-          description: The recipes on the way that say no minutes
+          description: The recipes on the way the point prepares itself that say no minutes
           items:
             $ref: "#/components/schemas/NamedCard"
     PricedRecipeLine:
@@ -7376,12 +7376,12 @@ components:
             enum: [recipe, prices, minutes, month]
         without_minutes:
           type: array
-          description: The recipes on the way that say no minutes
+          description: The recipes on the way the point prepares itself that say no minutes
           items:
             $ref: "#/components/schemas/NamedCard"
         minutes:
           type: string
-          description: The minutes one kilogram, litre or piece takes, through its inputs' recipes, two decimals
+          description: The minutes one kilogram, litre or piece takes, through the recipes of the inputs the point prepares itself, two decimals
           example: "1.50"
         hour:
           type: string

@@ -178,8 +178,11 @@ func (c *calc) material(id pgtype.UUID, depth int) (decimal.Decimal, []Named) {
 }
 
 // minutes is how many minutes one base unit of a card with a recipe takes: its own minutes over its
-// yield, and the minutes of each input that has a recipe for as much of it as one takes — time adds
-// up through recipes. without names the recipes on the way that say no minutes.
+// yield, and the minutes of each input the point prepares itself for as much of it as one takes — time
+// adds up through recipes. An input the point has a last price for — bought, or accepted from another
+// point — is taken at that price and adds no minutes; one it never had and that has a recipe is
+// prepared by the point. without names the recipes on the way that say no minutes. See
+// docs/operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation.
 func (c *calc) minutes(id pgtype.UUID, depth int) (decimal.Decimal, []Named) {
 	n := c.recipes[id]
 	if n == nil || depth > maxDepth {
@@ -194,6 +197,9 @@ func (c *calc) minutes(id pgtype.UUID, depth int) (decimal.Decimal, []Named) {
 	}
 	for _, l := range n.lines {
 		if _, ok := c.recipes[l.input]; !ok {
+			continue
+		}
+		if _, ok := c.last[l.input]; ok {
 			continue
 		}
 		m, w := c.minutes(l.input, depth+1)

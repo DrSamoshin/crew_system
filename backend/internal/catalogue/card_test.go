@@ -134,6 +134,12 @@ func TestASemiFinishedOneIsPricedByItsRecipeAndCarriesItsTime(t *testing.T) {
 	if price, by, _ = c.unitPrice(dough, "Dough", 0); by != PricedByStock || !price.Equal(dec("0.0008")) {
 		t.Errorf("dough in stock = %s %s", price, by)
 	}
+	// Dough the point had — accepted from another point — adds no minutes, so the dough's missing minutes
+	// no longer matter: 2000 × 0.0008 / 40 = 0.04 of materials and 1.5 minutes of its own at 60 an hour.
+	f = c.figures(croissant, UnitPiece, decp("60"))
+	if f.MaterialCost != "0.04" || f.Minutes != "1.50" || f.ProductionPrice != "1.54" || len(f.WithoutMinutes) != 0 {
+		t.Errorf("croissant from dough in stock = %+v", f)
+	}
 }
 
 func TestFiguresOfACardInGramsArePerKilogram(t *testing.T) {

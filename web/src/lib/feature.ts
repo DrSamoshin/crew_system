@@ -210,8 +210,8 @@ export const STOCK = true;
 // completes them with what was made, ingredients leaving by recipe and the products entering at
 // their material cost with the internal price of the moment; a completed one may be cancelled under
 // conditions; the Orders tab of Stock and Orders on a point's card. Story #791. Declared false
-// 2026-12-27 (#792).
-export const ORDERS_TO_STOCK = false;
+// 2026-12-27 (#792); released 2026-12-27 (#802).
+export const ORDERS_TO_STOCK = true;
 
 // shipments: requests, shipments between points and deliveries to a guest — a point asks another for
 // goods and the asked point accepts or declines; a guest's request is written down by staff and

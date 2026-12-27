@@ -207,8 +207,9 @@ const Stock = true
 // stock — set on its card and when it is created; a point with "to stock" opens orders with products
 // and planned quantities and completes them with what was made, ingredients leaving by recipe and
 // the products entering at their material cost with the internal price of the moment; a completed
-// one may be cancelled under conditions. Story #791. Declared false 2026-12-27 (#792).
-const OrdersToStock = false
+// one may be cancelled under conditions. Story #791. Declared false 2026-12-27 (#792); released
+// 2026-12-27 (#802).
+const OrdersToStock = true
 
 // Shipments is the shipments flag: requests, shipments between points and deliveries to a guest —
 // a point asks another for goods and the asked point accepts or declines; a guest's request is

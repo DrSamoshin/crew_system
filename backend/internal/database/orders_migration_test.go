@@ -104,8 +104,8 @@ func TestOrderChecks(t *testing.T) {
 		peoplePointID, catalogueBreadID, "made", "-38", "-20.14", peopleUserID, orderID, made)
 	assertAccepted(t, p, false, "an unknown order", movement, "00000000-0000-0000-0000-000000000b13",
 		peoplePointID, catalogueBreadID, "made", "1", "0.5", peopleUserID, peopleOrgID, nil)
-	assertAccepted(t, p, false, "a type of a later story", movement, "00000000-0000-0000-0000-000000000b14",
-		peoplePointID, catalogueBreadID, "sale", "-1", "-0.5", nil, nil, nil)
+	assertAccepted(t, p, false, "an unknown movement type", movement, "00000000-0000-0000-0000-000000000b14",
+		peoplePointID, catalogueBreadID, "gift", "-1", "-0.5", nil, nil, nil)
 }
 
 // Up adds the two tables and the column beside existing data, on an empty database and on a seeded

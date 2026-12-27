@@ -19,6 +19,15 @@ func dec(s string) decimal.Decimal { return decimal.RequireFromString(s) }
 
 func decp(s string) *decimal.Decimal { d := dec(s); return &d }
 
+// newCalc is a calculation with the recipes and no prices yet.
+func newCalc(recipes map[pgtype.UUID]*node) *calc {
+	return &calc{recipes: recipes, last: map[pgtype.UUID]decimal.Decimal{}, stock: map[pgtype.UUID]decimal.Decimal{},
+		internal: map[pgtype.UUID]decimal.Decimal{}}
+}
+
+// had says the point had a card, last at the price, in a batch with no internal price.
+func (c *calc) had(id pgtype.UUID, price string) { c.last[id], c.stock[id] = dec(price), dec(price) }
+
 // The croissant of the mock-up: 40 pieces in 60 minutes from flour, butter, milk, eggs, sugar, yeast
 // and a box each, priced at a kitchen. 21.05 for 40 is 0.53 a piece; 1.5 minutes at 18.00 an hour add
 // 0.45, so the production price is 0.98.
@@ -39,10 +48,10 @@ func croissantCalc() (*calc, pgtype.UUID) {
 		{8, "Box", "40", "0.05"},
 	}
 	n := &node{name: "Croissant", yield: dec("40"), minutes: decp("60")}
-	c := &calc{recipes: map[pgtype.UUID]*node{croissant: n}, last: map[pgtype.UUID]decimal.Decimal{}}
+	c := newCalc(map[pgtype.UUID]*node{croissant: n})
 	for _, l := range lines {
 		n.lines = append(n.lines, edge{input: cardID(l.n), name: l.name, quantity: dec(l.quantity)})
-		c.last[cardID(l.n)] = dec(l.price)
+		c.had(cardID(l.n), l.price)
 	}
 	return c, croissant
 }
@@ -81,8 +90,10 @@ func TestTheProductionPriceIsTheMaterialCostAndTheTimeAtTheHourOfThePoint(t *tes
 
 func TestABoughtIngredientThePointNeverHadLeavesNoMaterialCost(t *testing.T) {
 	c, croissant := croissantCalc()
-	delete(c.last, cardID(3))
-	delete(c.last, cardID(2))
+	for _, id := range []pgtype.UUID{cardID(2), cardID(3)} {
+		delete(c.last, id)
+		delete(c.stock, id)
+	}
 	f := c.figures(croissant, UnitPiece, decp("18"))
 	if f.MaterialCost != "" || f.CostsPoint != "" || f.ProductionPrice != "" ||
 		len(f.ProductionMissing) != 1 || f.ProductionMissing[0] != MissingPrices {
@@ -101,44 +112,60 @@ func TestABoughtIngredientThePointNeverHadLeavesNoMaterialCost(t *testing.T) {
 	}
 }
 
-func TestASemiFinishedOneIsPricedByItsRecipeAndCarriesItsTime(t *testing.T) {
+func TestAnIngredientIsCountedAtItsPriceInStockAndAddsNoMinutes(t *testing.T) {
 	// Dough: 10 000 g from 6000 g of flour at 0.001 in 120 minutes. Croissants: 40 from 2000 g of dough
-	// in 60 minutes. The point never had dough: it costs 0.0006 a gram, 1.20 for the 2000 g.
+	// in 60 minutes. The point never had dough and has no internal price for it: it costs 0.0006 a gram
+	// by its recipe, 1.20 for the 2000 g.
 	croissant, dough, flour := cardID(1), cardID(2), cardID(3)
-	c := &calc{
-		recipes: map[pgtype.UUID]*node{
-			croissant: {name: "Croissant", yield: dec("40"), minutes: decp("60"),
-				lines: []edge{{input: dough, name: "Dough", quantity: dec("2000")}}},
-			dough: {name: "Dough", yield: dec("10000"), minutes: decp("120"),
-				lines: []edge{{input: flour, name: "Flour", quantity: dec("6000")}}},
-		},
-		last: map[pgtype.UUID]decimal.Decimal{flour: dec("0.001")},
-	}
+	c := newCalc(map[pgtype.UUID]*node{
+		croissant: {name: "Croissant", yield: dec("40"), minutes: decp("60"),
+			lines: []edge{{input: dough, name: "Dough", base: UnitGram, quantity: dec("2000")}}},
+		dough: {name: "Dough", yield: dec("10000"), minutes: decp("120"),
+			lines: []edge{{input: flour, name: "Flour", base: UnitGram, quantity: dec("6000")}}},
+	})
+	c.had(flour, "0.001")
 	price, by, missing := c.unitPrice(dough, "Dough", 0)
 	if by != PricedByRecipe || len(missing) != 0 || !price.Equal(dec("0.0006")) {
 		t.Fatalf("dough = %s %s %v", price, by, missing)
 	}
-	// One croissant: 0.03 of materials; 1.5 minutes of its own and 2000 / 40 × 120 / 10 000 = 0.6 of dough.
+	// One croissant: 0.03 of materials and only its own 1.5 minutes: the dough's time is never added.
 	f := c.figures(croissant, UnitPiece, decp("60"))
-	if f.MaterialCost != "0.03" || f.Minutes != "2.10" || f.ProductionPrice != "2.13" {
+	if f.MaterialCost != "0.03" || f.Minutes != "1.50" || f.ProductionPrice != "1.53" {
 		t.Errorf("croissant = %+v", f)
 	}
-	// A recipe on the way without minutes leaves no production price, and is named.
+	// The dough's recipe without minutes changes nothing.
 	c.recipes[dough].minutes = nil
 	f = c.figures(croissant, UnitPiece, decp("60"))
-	if f.ProductionPrice != "" || len(f.WithoutMinutes) != 1 || f.WithoutMinutes[0].Name != "Dough" {
+	if f.ProductionPrice != "1.53" || len(f.WithoutMinutes) != 0 || len(f.ProductionMissing) != 0 {
 		t.Errorf("without the dough's minutes = %+v", f)
 	}
-	// Once the point has dough, its last price is taken.
-	c.last[dough] = dec("0.0008")
+	// An internal price of dough in force at the point goes before its recipe: 1.00 a kilogram.
+	c.internal[dough] = dec("1").Div(dec("1000"))
+	if price, by, _ = c.unitPrice(dough, "Dough", 0); by != PricedByInternal || !price.Equal(dec("0.001")) {
+		t.Errorf("dough at its internal price = %s %s", price, by)
+	}
+	// Dough the point had — bought or accepted — is taken at its last price.
+	c.had(dough, "0.0008")
 	if price, by, _ = c.unitPrice(dough, "Dough", 0); by != PricedByStock || !price.Equal(dec("0.0008")) {
 		t.Errorf("dough in stock = %s %s", price, by)
 	}
-	// Dough the point had — accepted from another point — adds no minutes, so the dough's missing minutes
-	// no longer matter: 2000 × 0.0008 / 40 = 0.04 of materials and 1.5 minutes of its own at 60 an hour.
 	f = c.figures(croissant, UnitPiece, decp("60"))
-	if f.MaterialCost != "0.04" || f.Minutes != "1.50" || f.ProductionPrice != "1.54" || len(f.WithoutMinutes) != 0 {
+	if f.MaterialCost != "0.04" || f.Minutes != "1.50" || f.ProductionPrice != "1.54" {
 		t.Errorf("croissant from dough in stock = %+v", f)
+	}
+	// Dough the point made itself: the internal price its last batch carries, 0.0009 a gram.
+	c.stock[dough] = dec("0.0009")
+	f = c.figures(croissant, UnitPiece, decp("60"))
+	if f.MaterialCost != "0.05" || f.ProductionPrice != "1.55" {
+		t.Errorf("croissant from dough made at the point = %+v", f)
+	}
+}
+
+func TestWhatTheCardCostsThePointIsItsLastPriceNotTheInternalOne(t *testing.T) {
+	c, croissant := croissantCalc()
+	c.last[croissant], c.stock[croissant] = dec("0.70"), dec("1.10")
+	if f := c.figures(croissant, UnitPiece, decp("18")); f.CostsPoint != "0.70" || f.MaterialCost != "0.53" {
+		t.Errorf("figures = %+v", f)
 	}
 }
 
@@ -147,7 +174,8 @@ func TestFiguresOfACardInGramsArePerKilogram(t *testing.T) {
 	c := &calc{
 		recipes: map[pgtype.UUID]*node{syrup: {name: "Syrup", yield: dec("1000"), minutes: decp("30"),
 			lines: []edge{{input: sugar, name: "Sugar", quantity: dec("500")}}}},
-		last: map[pgtype.UUID]decimal.Decimal{sugar: dec("0.0011")},
+		last:  map[pgtype.UUID]decimal.Decimal{sugar: dec("0.0011")},
+		stock: map[pgtype.UUID]decimal.Decimal{sugar: dec("0.0011")},
 	}
 	// 0.55 a kilogram of materials; 30 minutes a kilogram at 12.00 add 6.00.
 	f := c.figures(syrup, UnitGram, decp("12"))
@@ -258,8 +286,9 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 		t.Fatalf("points = %+v", c.Points)
 	}
 	m, so := c.Points[0], c.Points[1]
-	if m.PointName != "Mira" || m.CostsPoint != "0.03" || m.MaterialCost != "0.03" || m.Minutes != "2.10" ||
-		m.Hour != "60.00" || m.ProductionPrice != "2.13" || m.Internal != "2.50" || m.InternalMarkup != "17" ||
+	// Only the croissant's own 1.5 minutes count: 0.03 + 1.5 × 60 / 60 = 1.53, and 2.50 is 63 % over it.
+	if m.PointName != "Mira" || m.CostsPoint != "0.03" || m.MaterialCost != "0.03" || m.Minutes != "1.50" ||
+		m.Hour != "60.00" || m.ProductionPrice != "1.53" || m.Internal != "2.50" || m.InternalMarkup != "63" ||
 		m.External != "" {
 		t.Errorf("Mira = %+v", m)
 	}
@@ -274,6 +303,25 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 	if err != nil || c.Recipe.PointID != soho || c.Recipe.MaterialCost != "" || len(c.Recipe.MissingPrices) != 1 ||
 		c.Recipe.Lines[0].Price != "" || c.Recipe.Lines[0].PricedBy != "" {
 		t.Errorf("at Soho = %+v %v", c.Recipe, err)
+	}
+	// An internal price of dough in force at Mira, 0.90 a kilogram, goes before its recipe: 1.80 for
+	// the 2000 g, 0.045 a croissant.
+	if _, err := SetPrice(ctx, pool, s, dough.ID, mira, PriceInternal, "0.90", now); err != nil {
+		t.Fatal(err)
+	}
+	c, err = ReadCard(ctx, pool, s, croissant.ID, mira, now, hourOf)
+	if err != nil || c.Recipe.Lines[0].PricedBy != PricedByInternal || c.Recipe.Lines[0].Price != "0.90" ||
+		c.Recipe.Lines[0].Cost != "1.80" || c.Points[0].ProductionPrice != "1.55" {
+		t.Errorf("dough at its internal price = %+v %+v %v", c.Recipe, c.Points, err)
+	}
+	// Dough Mira made itself: the internal price its batch carries, 1.20 a kilogram, 0.06 a croissant.
+	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, quantity,
+		last_in_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.0006, 0.0012, 500, $3, $3, $3)`,
+		mira, dough.ID, now.Add(-time.Hour))
+	c, err = ReadCard(ctx, pool, s, croissant.ID, mira, now, hourOf)
+	if err != nil || c.Recipe.Lines[0].PricedBy != PricedByStock || c.Recipe.Lines[0].Price != "1.20" ||
+		c.Recipe.MaterialCost != "0.06" || c.Points[0].ProductionPrice != "1.56" {
+		t.Errorf("dough made at Mira = %+v %+v %v", c.Recipe, c.Points, err)
 	}
 	// The flour goes into the dough, and is on hand at one point.
 	c, err = ReadCard(ctx, pool, s, flour.ID, pgtype.UUID{}, now, hourOf)

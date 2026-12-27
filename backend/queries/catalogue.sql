@@ -266,8 +266,17 @@ ORDER BY l.product_id, LOWER(i.name), l.id;
 
 -- name: LastPrices :many
 -- The last price at a point of each of the cards that the point ever had: the unit price of the batch
--- goods last came into, as in LastPrice.
-SELECT DISTINCT ON (product_id) product_id, unit_price::text AS unit_price
+-- goods last came into, as in LastPrice, and the internal price that batch carries, empty when none.
+SELECT DISTINCT ON (product_id) product_id, unit_price::text AS unit_price,
+       COALESCE(internal_price::text, '')::text AS internal_price
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = ANY(@ids::uuid[])
 ORDER BY product_id, last_in_at DESC, created_at DESC, id;
+
+-- name: InternalPricesInForce :many
+-- The internal price in force at a point on the day of each of the cards: the row with the latest
+-- starts_on not after it. Its price is empty when there is no price from that day.
+SELECT DISTINCT ON (product_id) product_id, COALESCE(price::text, '')::text AS price
+FROM product_point_prices
+WHERE point_id = @point_id AND kind = 'internal' AND product_id = ANY(@ids::uuid[]) AND starts_on <= @day
+ORDER BY product_id, starts_on DESC;

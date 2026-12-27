@@ -132,6 +132,34 @@ func TestGoodsComeInAndLeaveOldestFirst(t *testing.T) {
 	}
 }
 
+func TestASupplyAtAPriceThatHasABatchTakesTheDebt(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	point, flour := uuid(t, soho), productID(t, pool, "flour")
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
+	m := Move{PointID: point, ProductID: flour, Type: MoveOpening, Day: day("2026-12-27")}
+	// An older batch goes negative; a count's arrival makes a newer batch at 0.002.
+	if _, _, err := Take(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveInventory, Day: day("2026-12-27")},
+		dec("100"), at(0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(ctx, q, m, dec("50"), dec("0.002"), nil, at(1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := stockOf(t, pool, point, flour); got != "0.000000×-100.0000,0.002000×50.0000" {
+		t.Fatalf("before the supply: %s", got)
+	}
+	// A supply at 0.002: that batch takes the debt and the goods, and the negative one goes.
+	m.Type = MoveSupply
+	if _, err := Put(ctx, q, m, dec("300"), dec("0.002"), nil, at(2)); err != nil {
+		t.Fatal(err)
+	}
+	if got := stockOf(t, pool, point, flour); got != "0.002000×250.0000" {
+		t.Errorf("after the supply: %s", got)
+	}
+}
+
 func TestTheBatchOfTheLastPriceStaysAtZero(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
@@ -205,10 +233,11 @@ func TestNothingIsDatedBeforeTheLastCount(t *testing.T) {
 	if !errors.As(err, &counted) || !errors.Is(err, ErrBeforeCount) || counted.CountedOn.Format(time.DateOnly) != "2026-12-20" {
 		t.Fatalf("a supply before the count: %v", err)
 	}
+	m.Type = MoveInventory
 	if _, _, err := Take(ctx, q, m, dec("1"), now); !errors.Is(err, ErrBeforeCount) {
 		t.Errorf("taking out before the count: %v", err)
 	}
-	m.Day = day("2026-12-20")
+	m.Type, m.Day = MoveSupply, day("2026-12-20")
 	if _, err := Put(ctx, q, m, dec("1"), dec("0.001"), nil, now); err != nil {
 		t.Errorf("a supply on the day of the count: %v", err)
 	}

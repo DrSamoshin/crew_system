@@ -79,6 +79,12 @@ type batch struct {
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
+// dateOf is the calendar day of t as the database's dates are read: midnight UTC.
+func dateOf(t time.Time) time.Time {
+	y, mo, d := t.Date()
+	return time.Date(y, mo, d, 0, 0, 0, 0, time.UTC)
+}
+
 // numeric is a decimal as the database takes it, rounded half up to the places.
 func numeric(d decimal.Decimal, places int32) (pgtype.Numeric, error) {
 	var n pgtype.Numeric
@@ -171,6 +177,7 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 // its id. See docs/operations/stock/balances.md#a-batch.
 func Put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Decimal, internal *decimal.Decimal,
 	now time.Time) (pgtype.UUID, error) {
+	quantity, m.Day = quantity.Round(4), dateOf(m.Day)
 	if !quantity.IsPositive() {
 		return pgtype.UUID{}, fmt.Errorf("stock: goods come in above zero, not %s", quantity)
 	}
@@ -251,6 +258,7 @@ func Put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 // batch, and the movement's id. See docs/operations/stock/balances.md#deduction-walks-batches-oldest-first.
 func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 	now time.Time) ([]Taken, pgtype.UUID, error) {
+	quantity, m.Day = quantity.Round(4), dateOf(m.Day)
 	if !quantity.IsPositive() {
 		return nil, pgtype.UUID{}, fmt.Errorf("stock: goods leave above zero, not %s", quantity)
 	}
@@ -278,9 +286,11 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 		}
 		taken = append(taken, Taken{Quantity: quantity, UnitPrice: decimal.Zero})
 	} else {
+		// The batch of the last price: the latest arrival, a tie going to the batch created last, as
+		// LastPrice reads it.
 		holder := batches[0]
 		for _, b := range batches[1:] {
-			if b.lastIn.After(holder.lastIn) {
+			if !b.lastIn.Before(holder.lastIn) {
 				holder = b
 			}
 		}

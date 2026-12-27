@@ -43,6 +43,10 @@ INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price
                             created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
         @quantity::numeric, @now, @now, @now)
+-- Two first arrivals, or two first deductions, at once: the second tops up the batch the first made.
+ON CONFLICT (point_id, product_id, unit_price, internal_price)
+DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity, last_in_at = EXCLUDED.last_in_at,
+              updated_at = EXCLUDED.updated_at
 RETURNING id;
 
 -- name: TopUpBatch :exec
@@ -77,5 +81,6 @@ WHERE i.point_id = @point_id AND l.product_id = @product_id AND i.applied_at IS 
 SELECT unit_price::text AS unit_price
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
-ORDER BY last_in_at DESC, created_at DESC, id
+-- Ties go to the batch created last, as the walk keeps it (#779).
+ORDER BY last_in_at DESC, created_at DESC, id DESC
 LIMIT 1;

@@ -3,6 +3,7 @@ import { ChevronLeft, Plus, Store } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
 import { Icon } from "../components/Icon";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
@@ -176,6 +177,51 @@ function HoursEditor({
 }
 
 /** The timezones the browser knows, with `current` among them. */
+type OrderTypes = components["schemas"]["OrderTypes"];
+
+const NO_ORDER_TYPES: OrderTypes = {
+  on_site: false,
+  takeaway: false,
+  to_stock: false,
+};
+
+/**
+ * The orders a point works with (the orders_to_stock feature): on site, takeaway and to stock, each on
+ * or off; a line says the first two only mark the point until guests' orders are built. See
+ * docs/web/organisation.md#points.
+ */
+function OrderTypesField({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: OrderTypes;
+  onChange: (value: OrderTypes) => void;
+  disabled?: boolean;
+}) {
+  const t = useT();
+  const kinds = ["on_site", "takeaway", "to_stock"] as const;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-body-strong text-text-primary">
+        {t.points.orderTypes}
+      </legend>
+      <div className="flex flex-wrap gap-x-10 gap-y-3">
+        {kinds.map((k) => (
+          <Toggle
+            key={k}
+            label={t.points.orderType[k]}
+            checked={value[k]}
+            disabled={disabled}
+            onChange={(on) => onChange({ ...value, [k]: on })}
+          />
+        ))}
+      </div>
+      <p className="text-caption text-text-muted">{t.points.orderTypesHint}</p>
+    </fieldset>
+  );
+}
+
 function timezones(current: string): string[] {
   const known = Intl.supportedValuesOf("timeZone");
   return known.includes(current) ? known : [current, ...known];
@@ -218,7 +264,16 @@ function TimezoneSelect({
 }
 
 /** A new point: a drawer on a desktop, a full-screen page on a phone. */
-function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
+function NewPoint({
+  orgId,
+  orderTypes = false,
+  onClose,
+}: {
+  orgId: string;
+  // The orders_to_stock feature: the orders it works with, all off by default.
+  orderTypes?: boolean;
+  onClose: () => void;
+}) {
   const t = useT();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -228,6 +283,7 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
   const [timezone, setTimezone] = useState(browserTimezone());
   const [opensOn, setOpensOn] = useState(todayIn(browserTimezone()));
   const [hours, setHours] = useState<WeekHours>(weekdaysOpen);
+  const [types, setTypes] = useState<OrderTypes>(NO_ORDER_TYPES);
   const create = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.POST(
@@ -240,6 +296,7 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
             timezone,
             opens_on: opensOn,
             hours,
+            ...(orderTypes && { order_types: types }),
           },
         },
       );
@@ -314,6 +371,7 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
           </div>
           <HoursEditor value={hours} onChange={setHours} />
         </div>
+        {orderTypes && <OrderTypesField value={types} onChange={setTypes} />}
         {create.isError && (
           <Banner tone="error">{message(create.error)}</Banner>
         )}
@@ -327,7 +385,12 @@ function NewPoint({ orgId, onClose }: { orgId: string; onClose: () => void }) {
  * are on the card; closed points hidden behind a toggle; a new point with points.edit. See
  * docs/web/organisation.md#points.
  */
-export function DesignPoints() {
+export function DesignPoints({
+  orderTypes = false,
+}: {
+  // The orders_to_stock feature: a new point asks the orders it works with.
+  orderTypes?: boolean;
+}) {
   const t = useT();
   const { orgId = "" } = useParams();
   const navigate = useNavigate();
@@ -421,7 +484,11 @@ export function DesignPoints() {
       )}
       {body}
       {creating && (
-        <NewPoint orgId={orgId} onClose={() => setCreating(false)} />
+        <NewPoint
+          orgId={orgId}
+          orderTypes={orderTypes}
+          onClose={() => setCreating(false)}
+        />
       )}
     </section>
   );
@@ -432,10 +499,13 @@ function Details({
   orgId,
   point,
   edit,
+  orderTypes = false,
 }: {
   orgId: string;
   point: Point;
   edit: boolean;
+  // The orders_to_stock feature: the orders it works with.
+  orderTypes?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -444,6 +514,9 @@ function Details({
   const [address, setAddress] = useState(point.address ?? "");
   const [timezone, setTimezone] = useState(point.timezone ?? "");
   const [opensOn, setOpensOn] = useState(point.opens_on ?? "");
+  const [types, setTypes] = useState<OrderTypes>(
+    point.order_types ?? NO_ORDER_TYPES,
+  );
   const before = point.status === "opens";
   const save = useMutation({
     mutationFn: async () => {
@@ -456,6 +529,7 @@ function Details({
             address: address.trim(),
             timezone,
             opens_on: opensOn,
+            ...(orderTypes && { order_types: types }),
           },
         },
       );
@@ -522,6 +596,9 @@ function Details({
             />
           )}
         </div>
+        {orderTypes && (
+          <OrderTypesField value={types} onChange={setTypes} disabled={!edit} />
+        )}
         {save.isError && <Banner tone="error">{message(save.error)}</Banner>}
         {save.isSuccess && <Banner tone="success">{t.points.saved}</Banner>}
         {edit && (
@@ -768,6 +845,8 @@ type Shift = {
  */
 type InTheWay =
   | { kind: "shifts"; shifts: Shift[]; more: number }
+  | { kind: "goods"; products: { id: string; name: string }[] }
+  | { kind: "orders"; orders: { number: number; date: string }[] }
   | { kind: "costs"; costs: { id: string; name: string }[] }
   | { kind: "equipment"; equipment: { id: string; name: string }[] }
   | { kind: "closed" }
@@ -814,6 +893,31 @@ function inTheWay(error: unknown, costs: boolean, equipment = false): InTheWay {
         "params" in error && error.params ? error.params : {}
       ) as { equipment?: unknown };
       return { kind: "equipment", equipment: named(params.equipment) };
+    }
+    // The stock feature: the products the point holds; the orders_to_stock feature: its open orders.
+    if ("code" in error && error.code === "stock_after_closing") {
+      const params = (
+        "params" in error && error.params ? error.params : {}
+      ) as { products?: unknown };
+      return { kind: "goods", products: named(params.products) };
+    }
+    if ("code" in error && error.code === "orders_after_closing") {
+      const params = (
+        "params" in error && error.params ? error.params : {}
+      ) as { orders?: unknown };
+      const orders = (Array.isArray(params.orders) ? params.orders : []).map(
+        (o) => {
+          const one = (typeof o === "object" && o !== null ? o : {}) as {
+            number?: unknown;
+            date?: unknown;
+          };
+          return {
+            number: typeof one.number === "number" ? one.number : 0,
+            date: typeof one.date === "string" ? one.date : "",
+          };
+        },
+      );
+      return { kind: "orders", orders };
     }
     if ("code" in error && error.code === "shifts_after_closing") {
       const params = (
@@ -1005,6 +1109,31 @@ function ClosePoint({
             <p className="text-caption">{t.points.moveEquipment}</p>
           </Banner>
         )}
+        {blocked?.kind === "goods" && (
+          <Banner tone="error" title={t.points.goodsInTheWay}>
+            <ul className="list-disc pl-5">
+              {blocked.products.map((p, i) => (
+                <li key={i}>{p.name}</li>
+              ))}
+            </ul>
+            <p className="text-caption">{t.points.moveGoods}</p>
+          </Banner>
+        )}
+        {blocked?.kind === "orders" && (
+          <Banner tone="error" title={t.points.ordersInTheWay}>
+            <ul className="list-disc pl-5">
+              {blocked.orders.map((o, i) => (
+                <li key={i}>
+                  {fill(t.points.orderLine, {
+                    number: String(o.number),
+                    date: o.date === "" ? "" : day(o.date, locale),
+                  })}
+                </li>
+              ))}
+            </ul>
+            <p className="text-caption">{t.points.finishOrders}</p>
+          </Banner>
+        )}
         {blocked?.kind === "closed" && (
           <Banner tone="error">{t.points.alreadyClosed}</Banner>
         )}
@@ -1037,7 +1166,10 @@ export function DesignPointCard({
   namesEmployee = false,
   costs = false,
   equipment = false,
+  orderTypes = false,
 }: {
+  // The orders_to_stock feature: the orders the point works with.
+  orderTypes?: boolean;
   // The point_close_names_employee feature.
   namesEmployee?: boolean;
   // The costs feature: the card links to the point's costs, and a refused closing names them.
@@ -1133,7 +1265,13 @@ export function DesignPointCard({
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="flex flex-col gap-6">
-          <Details key={point.id} edit={edit} orgId={orgId} point={point} />
+          <Details
+            key={point.id}
+            edit={edit}
+            orgId={orgId}
+            point={point}
+            orderTypes={orderTypes}
+          />
           {edit && point.status !== "closed" && (
             <section className="flex flex-col items-start gap-2 rounded-card border border-status-danger-border bg-bg-canvas p-5">
               <h3 className="text-h3 text-text-primary">

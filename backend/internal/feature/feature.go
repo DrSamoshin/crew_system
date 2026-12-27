@@ -194,8 +194,8 @@ const PayTaxes = true
 // everything it handles, with the Ingredient and Product marks and a base unit, a card's recipe, and
 // its external and internal prices at each point with their history, the material cost and the
 // production price; the rights org.catalog and point.prices and the Catalogue screens. Story #763.
-// Declared false 2026-12-27 (#764).
-const Catalogue = false
+// Declared false 2026-12-27 (#764); released 2026-12-27 (#774).
+const Catalogue = true
 
 // Stock is the stock flag: every point's stock kept in batches by price — balances, supplies that
 // come in at what was paid and may be cancelled, deduction oldest first, correcting a batch's

@@ -196,8 +196,8 @@ export const PAY_TAXES = true;
 // the Ingredient and Product marks and a base unit, a card's recipe, and its external and internal
 // prices at each point with their history, the material cost and the production price; the
 // Catalogue screens.
-// Story #763. Declared false 2026-12-27 (#764).
-export const CATALOGUE = false;
+// Story #763. Declared false 2026-12-27 (#764); released 2026-12-27 (#774).
+export const CATALOGUE = true;
 
 // stock: every point's stock kept in batches by price — balances, supplies that come in at what was
 // paid and may be cancelled, deduction oldest first, correcting a batch's price and counts that

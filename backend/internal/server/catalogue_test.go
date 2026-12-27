@@ -31,6 +31,7 @@ func TestCatalogueAnswers404WhileOff(t *testing.T) {
 			"hidden":false}`)),
 		httptest.NewRequest(http.MethodDelete, base+"/products"+id, nil),
 		httptest.NewRequest(http.MethodGet, base+"/products"+id, nil),
+		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/ending-prices?ingredient=true&product=false&recipe=true", nil),
 		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/recipe", nil),
 		httptest.NewRequest(http.MethodPut, base+"/products"+id+"/recipe", strings.NewReader(`{"lines":[]}`)),
 		httptest.NewRequest(http.MethodGet, base+"/products"+id+"/prices"+id, nil),
@@ -259,6 +260,14 @@ func TestCatalogueOverHTTP(t *testing.T) {
 	if rec := do(http.MethodGet, "/products/"+id, ""); rec.Code != http.StatusOK ||
 		!strings.Contains(rec.Body.String(), `"sale":"not_sold"`) || strings.Contains(rec.Body.String(), `"recipe":`) {
 		t.Errorf("open the milk: %d %s", rec.Code, rec.Body)
+	}
+	// Which prices would end without the Product mark (#845): none, the external price was withdrawn.
+	if rec := do(http.MethodGet, "/products/"+latte["id"].(string)+"/ending-prices?ingredient=false&product=false&recipe=true",
+		""); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("ending prices: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/products/"+latte["id"].(string)+"/ending-prices?ingredient=false", ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("ending prices without the marks: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(http.MethodGet, "/products/00000000-0000-0000-0000-0000000000e1", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("open a card that is not there: %d %s", rec.Code, rec.Body)

@@ -235,7 +235,9 @@ func lockProduct(ctx context.Context, q *db.Queries, s *access.Subject, id pgtyp
 
 // UpdateProduct changes a card: its name, category, unit and marks, and hides it or shows it again.
 // The unit does not change once the card was used, and the Ingredient mark stays while a point holds
-// a balance of it. It needs org.catalog.edit and is recorded.
+// a balance of it. A mark taken off ends the prices that need it from each point's today, in the same
+// write: without the Product mark the external price, without the Ingredient mark the internal one.
+// It needs org.catalog.edit only and is recorded.
 // See docs/operations/catalog/product.md#changing-a-card.
 func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, d Draft,
 	now time.Time) (Product, error) {
@@ -282,6 +284,10 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if err := change.Updated("products", id, fields(Draft{Name: before.Name, CategoryID: before.CategoryID,
 			BaseUnit: before.BaseUnit, Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive}),
 			fields(d)); err != nil {
+			return err
+		}
+		if err := endPrices(ctx, q, change, id, endingKinds(d.Ingredient, d.Sold, before.RecipeYield != ""),
+			now); err != nil {
 			return err
 		}
 		updated = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,

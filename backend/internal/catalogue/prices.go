@@ -205,3 +205,136 @@ func SetPrice(ctx context.Context, conn audit.Beginner, s *access.Subject, produ
 	}
 	return out, nil
 }
+
+// Ending is a price in force that a change of a card would end, or ended: the point, the kind and
+// the price, empty where the reader does not see prices.
+type Ending struct {
+	PointID   pgtype.UUID
+	PointName string
+	Kind      string
+	Price     string
+}
+
+// ending is a price in force at a point with its row and the point's today.
+type ending struct {
+	Ending
+	rowID    pgtype.UUID
+	startsOn time.Time
+	today    time.Time
+}
+
+// endingKinds are the kinds of a price a card no longer allows with these marks and recipe: the
+// external one without the Product mark, the internal one without the Ingredient mark or the recipe.
+// See docs/operations/catalog/product.md#changing-a-card.
+func endingKinds(ingredient, sold, recipe bool) []string {
+	var kinds []string
+	if !sold {
+		kinds = append(kinds, PriceExternal)
+	}
+	if !ingredient || !recipe {
+		kinds = append(kinds, PriceInternal)
+	}
+	return kinds
+}
+
+// endingPrices are the card's prices of the kinds in force today at each point, by the point's
+// timezone; a row with no price in force is left alone.
+func endingPrices(ctx context.Context, q *db.Queries, productID pgtype.UUID, kinds []string,
+	now time.Time) ([]ending, error) {
+	if len(kinds) == 0 {
+		return nil, nil
+	}
+	points, err := q.PricedPoints(ctx, productID)
+	if err != nil {
+		return nil, fmt.Errorf("catalogue: read the points with prices: %w", err)
+	}
+	var out []ending
+	for _, p := range points {
+		loc, err := time.LoadLocation(p.Timezone)
+		if err != nil {
+			return nil, fmt.Errorf("catalogue: the point's timezone %q: %w", p.Timezone, err)
+		}
+		local := now.In(loc)
+		today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
+		for _, kind := range kinds {
+			row, err := q.ProductPointPriceInForce(ctx, db.ProductPointPriceInForceParams{ProductID: productID,
+				PointID: p.ID, Kind: kind, Day: pgtype.Date{Time: today, Valid: true}})
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("catalogue: read the price in force: %w", err)
+			}
+			if row.Price == "" {
+				continue
+			}
+			out = append(out, ending{Ending: Ending{PointID: p.ID, PointName: p.Name, Kind: kind, Price: row.Price},
+				rowID: row.ID, startsOn: row.StartsOn.Time, today: today})
+		}
+	}
+	return out, nil
+}
+
+// endPrices ends, from each point's today, the card's prices in force of the kinds: a new row with no
+// price, or today's row corrected to none. The earlier rows stay, and each is recorded in the same
+// change. See docs/operations/catalog/product.md#changing-a-card.
+func endPrices(ctx context.Context, q *db.Queries, change *audit.Change, productID pgtype.UUID, kinds []string,
+	now time.Time) error {
+	rows, err := endingPrices(ctx, q, productID, kinds, now)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.startsOn.Equal(r.today) {
+			if err := q.CorrectProductPointPrice(ctx, db.CorrectProductPointPriceParams{ID: r.rowID,
+				Now: ts(now)}); err != nil {
+				return fmt.Errorf("catalogue: end today's price: %w", err)
+			}
+			if err := change.Updated("product_point_prices", r.rowID, audit.Fields{"price": r.Price},
+				audit.Fields{"price": nil}); err != nil {
+				return err
+			}
+			continue
+		}
+		id, err := q.InsertProductPointPrice(ctx, db.InsertProductPointPriceParams{ProductID: productID,
+			PointID: r.PointID, Kind: r.Kind, StartsOn: pgtype.Date{Time: r.today, Valid: true}, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("catalogue: end the price: %w", err)
+		}
+		change.Created("product_point_prices", id, audit.Fields{"product_id": productID, "point_id": r.PointID,
+			"kind": r.Kind, "price": nil, "starts_on": r.today.Format(time.DateOnly)})
+	}
+	return nil
+}
+
+// EndingPrices answers which of a card's prices in force today would end with these marks and with or
+// without its recipe: each point and kind, by the point's name, with the figure only where the reader
+// holds point.prices.view. It needs org.catalog.view. See docs/web/catalogue.md#a-card.
+func EndingPrices(ctx context.Context, conn db.DBTX, s *access.Subject, productID pgtype.UUID,
+	ingredient, sold, recipe bool, now time.Time) ([]Ending, error) {
+	if err := canRead(s); err != nil {
+		return nil, err
+	}
+	q := db.New(conn)
+	if err := cardOf(ctx, q, s, productID); err != nil {
+		return nil, err
+	}
+	rows, err := endingPrices(ctx, q, productID, endingKinds(ingredient, sold, recipe), now)
+	if err != nil {
+		return nil, err
+	}
+	all, listed, _ := s.PointsWith(access.PointPricesView)
+	sees := map[pgtype.UUID]bool{}
+	for _, p := range listed {
+		sees[p] = true
+	}
+	out := make([]Ending, 0, len(rows))
+	for _, r := range rows {
+		e := r.Ending
+		if !all && !sees[e.PointID] {
+			e.Price = ""
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}

@@ -475,8 +475,15 @@ func TestOpenOrdersRefuseClosing(t *testing.T) {
 	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, true)
 	var named *OrdersError
 	if !errors.Is(err, ErrOrdersOpen) || !errors.As(err, &named) || len(named.Orders) != 1 || named.Orders[0].ID != id ||
-		named.Orders[0].Number != 3 || named.Orders[0].Date != "2026-12-01" {
+		named.Orders[0].Number != 3 || named.Orders[0].Date != "2026-12-01" || named.Orders[0].Type != "to_stock" {
 		t.Fatalf("closing with an open order: %v", err)
+	}
+	// Without the orders_to_stock feature the order does not count.
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false); err != nil {
+		t.Fatalf("closing without the feature: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET closes_on = NULL WHERE id = $1`, mira); err != nil {
+		t.Fatal(err)
 	}
 	// Cancelled, the order no longer refuses it.
 	if _, err := pool.Exec(ctx, `UPDATE orders SET status = 'cancelled' WHERE id = $1`, id); err != nil {

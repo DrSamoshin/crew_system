@@ -152,8 +152,11 @@ export function Catalogue() {
       ...(hidden && { hidden: true }),
     }),
   );
-  // Every shown card, for "12 of 46 cards" while a filter is on.
-  const all = useQuery({ ...list({}), enabled: filtered });
+  // Every card, hidden ones with Show hidden, for "12 of 46 cards" while a filter is on.
+  const all = useQuery({
+    ...list(hidden ? { hidden: true } : {}),
+    enabled: filtered,
+  });
   const categories = useQuery({
     queryKey: ["orgs", orgId, "product-categories"],
     queryFn: async () => {

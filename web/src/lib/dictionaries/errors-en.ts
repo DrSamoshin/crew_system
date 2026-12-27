@@ -208,6 +208,19 @@ const sentences: Sentences = {
       ] ?? say.text(o.type);
     return `${kind} has an open order at the point: number ${say.text(o.number)} of ${say.date(o.date)}. Finish or cancel it before turning the type off.`;
   },
+  supply_not_ingredient: "Only an ingredient is received into stock.",
+  supply_quantity: "A quantity is above zero, with up to four decimals.",
+  supply_unit:
+    "Enter the quantity in the card's unit, or in kilograms or litres.",
+  supply_price_one:
+    "Enter a price per kilogram, litre or piece, or a total — one of the two.",
+  supply_price: "A price or a total is zero or more, with up to two decimals.",
+  supply_future: "A supply is dated today or earlier.",
+  supply_cancelled: "This supply is already cancelled.",
+  supply_counted:
+    "The product was counted since this supply: the count has set the quantity. A wrong price is changed on its batch.",
+  stock_before_count: (p, say) =>
+    `The product was counted on ${say.date(p.date)}: nothing is dated before that day. Choose a later date.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

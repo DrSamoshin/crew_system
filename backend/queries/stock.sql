@@ -84,3 +84,64 @@ WHERE point_id = @point_id AND product_id = @product_id
 -- Ties go to the batch created last, as the walk keeps it (#779).
 ORDER BY last_in_at DESC, created_at DESC, id DESC
 LIMIT 1;
+
+-- name: StockProduct :one
+-- A card of the organisation as a supply reads it (#780): its name, unit and whether it is an
+-- ingredient.
+SELECT id, name, base_unit, is_stored
+FROM products WHERE org_id = @org_id AND id = @id;
+
+-- name: LockSupply :one
+-- A supply — its movement — at the point, with its cancellation if any, locked until the transaction
+-- ends.
+SELECT m.id, m.product_id, m.quantity::text AS quantity, m.amount::text AS amount, m.occurred_on, m.created_at,
+       m.user_id, c.created_at AS cancelled_at, c.user_id AS cancelled_by
+FROM stock_movements m
+LEFT JOIN stock_movements c ON c.cancels_id = m.id
+WHERE m.id = @id AND m.point_id = @point_id AND m.type = 'supply'
+FOR UPDATE OF m;
+
+-- name: CountedSince :one
+-- Whether the product was counted at the point since a supply: a count applied after it was entered,
+-- for its day or later.
+SELECT EXISTS (
+  SELECT 1 FROM inventories i JOIN inventory_lines l ON l.inventory_id = i.id
+  WHERE i.point_id = @point_id AND l.product_id = @product_id AND i.applied_at IS NOT NULL
+    AND i.counted_on >= @day AND i.applied_at > @since
+);
+
+-- name: PreviousArrival :one
+-- When goods last came at a price into the product's stock at the point, leaving out one movement and
+-- whatever was cancelled: the arrival before a cancelled supply. A movement's price is read from its
+-- amount: its quantity times the price, within what rounding the price to six decimals and the amount
+-- to four can move it.
+SELECT max(m.created_at)::timestamptz AS last_in
+FROM stock_movements m
+WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
+  AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in')
+  AND abs((m.quantity * sqlc.arg(unit_price)::numeric) - m.amount) <= (m.quantity * 0.0000005) + 0.00005
+  AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id);
+
+-- name: SetBatchLastIn :exec
+UPDATE stock_balances SET last_in_at = @last_in, updated_at = @now WHERE id = @id;
+
+-- name: LatestArrival :one
+-- The latest arrival of the product at the point, leaving out one movement and whatever was cancelled.
+SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount
+FROM stock_movements m
+WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
+  AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in')
+  AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT 1;
+
+-- name: SupplyCancelled :one
+-- Whether a supply has a cancelling movement, read after its row is locked.
+SELECT EXISTS (SELECT 1 FROM stock_movements WHERE cancels_id = @id);
+
+-- name: BatchesOf :many
+-- A product's batches at a point as the audit log records them.
+SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
+       quantity::text AS quantity, last_in_at
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = @product_id;

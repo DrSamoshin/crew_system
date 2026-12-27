@@ -31,6 +31,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"point_id uuid NOT NULL",
 			"product_id uuid NOT NULL",
 			"quantity numeric(14,4) NOT NULL",
+			// Added by #805 with shipments.
+			"shipment_id uuid NULL",
 			"type character varying(20) NOT NULL",
 			"user_id uuid NULL",
 		},
@@ -116,7 +118,7 @@ func TestStockMovementChecks(t *testing.T) {
 	ok(true, "the first arrival by a count", "00000000-0000-0000-0000-000000000a0a", "opening", "100", "0.849",
 		peopleUserID, stockInventoryID, nil)
 	ok(true, "by a device", "00000000-0000-0000-0000-000000000a0b", "supply", "1", "0.01", nil, nil, nil)
-	ok(false, "a type of a later story", "00000000-0000-0000-0000-000000000a0c", "sale", "-1", "-0.01", nil, nil, nil)
+	ok(false, "an unknown type", "00000000-0000-0000-0000-000000000a0c", "gift", "-1", "-0.01", nil, nil, nil)
 	ok(false, "an unknown count", "00000000-0000-0000-0000-000000000a0d", "inventory", "1", "0.01", nil,
 		peopleOrgID, nil)
 

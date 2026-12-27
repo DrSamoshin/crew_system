@@ -161,6 +161,31 @@ its takings would look like a loss. The organisation shows none either.
 used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf at the end of a month
 carry that profit already counted; the difference is small, evens out from month to month and is not corrected.
 
+## What each product earned
+
+Decided 2026-12-27, for after the block of stock: **not in the scope of the first feature until it is drawn**.
+
+The month report of a point that makes goods gains a table by product, so that the point sees what is worth making
+and what is better sold as it is. **Something prepared for the point's own use earns too**: dough that could be
+sold at 330 costs the croissants 330, not the 300 it took to make.
+
+| | Dough | Croissants |
+|---|---|---|
+| Ingredients | 200 | 380: dough 330, butter and boxes 50 |
+| Share of the point's costs, by the minutes of the recipe | 100 | 50 |
+| Production price | 300 | 430 |
+| Internal price | 330 | 500 |
+| Earned | 30 | 70 |
+
+- **A row**: the product, how much was made, how much left the stock — shipped, delivered or used in another product
+  — the production price, the price it left at, and what it earned. A delivery to a guest counts at the external
+  price
+- **The share uses the hour of the month reported**, since it is known by then; the card uses the last ended month
+- **Earned only when it left**: what lies in stock has earned nothing yet
+- **The point's profit does not change.** What dough earned is what croissants paid for it, so inside the point the two
+  cancel. The table ends with a line that joins it to the profit of the point: hours that no recipe
+  used, shortages and what was made and has not left yet
+
 ## Rights
 
 One feature, `costs`, for costs and equipment together, on the organisation and on a point, as

@@ -225,6 +225,21 @@ func TestPointOrderTypesFollowTheFlag(t *testing.T) {
 	if rec := do(off, http.MethodGet, "", ""); strings.Contains(rec.Body.String(), "order_types") {
 		t.Errorf("listed while off: %s", rec.Body)
 	}
+	var off1 []api.Point
+	_ = json.Unmarshal(do(off, http.MethodGet, "", "").Body.Bytes(), &off1)
+	if len(off1) != 1 {
+		t.Fatalf("points while off: %+v", off1)
+	}
+	rec = do(off, http.MethodPut, "/"+off1[0].Id.String(), `{"name":"Kitchen","timezone":"Europe/Vilnius",
+		"opens_on":"2026-01-01","order_types":{"on_site":true,"takeaway":true,"to_stock":true}}`)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "order_types") {
+		t.Errorf("changed while off: %d %s", rec.Code, rec.Body)
+	}
+	var onSite bool
+	if err := pool.QueryRow(ctx, `SELECT orders_on_site FROM points WHERE name = 'Kitchen'`).Scan(&onSite); err != nil ||
+		onSite {
+		t.Errorf("the types were changed while off: %v %v", onSite, err)
+	}
 
 	// On: taken when created, answered, changed on the card, an open order in the way named.
 	rec = do(on, http.MethodPost, "", strings.Replace(kitchen, "Kitchen", "Workshop", 1))

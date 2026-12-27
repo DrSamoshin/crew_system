@@ -134,6 +134,17 @@ func TestThePointsAUserMayOpenInStock(t *testing.T) {
 	if _, err := Points(ctx, pool, subject(t, pool, nobody)); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without stock or inventory: error %v, want %v", err, access.ErrNotFound)
 	}
+	// Whether a point works with "to stock" is answered without points.view (#795).
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_to_stock = true WHERE id = $1`, mira); err != nil {
+		t.Fatal(err)
+	}
+	list, err := Points(ctx, pool, subject(t, pool, keeper))
+	if err != nil || len(list) != 1 || !list[0].ToStock {
+		t.Errorf("Mira to stock for its keeper = %+v %v", list, err)
+	}
+	if list, _ := Points(ctx, pool, subject(t, pool, counter)); len(list) != 1 || list[0].ToStock {
+		t.Errorf("Soho to stock = %+v", list)
+	}
 }
 
 func TestAStockWorkerReadsNamesAndUnits(t *testing.T) {

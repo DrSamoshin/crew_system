@@ -188,8 +188,11 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		after := before
 		after.Name, after.Address, after.Timezone, after.OpensOn = d.Name, address, d.Timezone, opens
 		updated, err = reread(ctx, q, after, now)
+		if err != nil {
+			return err
+		}
 		updated.Types = types
-		return err
+		return nil
 	})
 	if err != nil {
 		return Point{}, err

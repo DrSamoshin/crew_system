@@ -36,6 +36,9 @@ type OrderTypes struct {
 	ToStock  bool
 }
 
+// kinds are the order types in a fixed order, so a refusal always names the same order first.
+var kinds = []string{OrderOnSite, OrderTakeaway, OrderToStock}
+
 // on are the types switched on, as orders.type stores them.
 func (t OrderTypes) on() map[string]bool {
 	return map[string]bool{OrderOnSite: t.OnSite, OrderTakeaway: t.Takeaway, OrderToStock: t.ToStock}
@@ -99,9 +102,9 @@ func WithOrderTypes(ctx context.Context, conn db.DBTX, list []Point) error {
 func setOrderTypes(ctx context.Context, q *db.Queries, pointID pgtype.UUID, before *OrderTypes, t OrderTypes,
 	now time.Time) (audit.Fields, audit.Fields, error) {
 	if before != nil {
-		was := before.on()
-		for kind, on := range t.on() {
-			if !was[kind] || on {
+		was, will := before.on(), t.on()
+		for _, kind := range kinds {
+			if !was[kind] || will[kind] {
 				continue
 			}
 			o, err := q.OpenOrderOfType(ctx, db.OpenOrderOfTypeParams{PointID: pointID, Type: kind})
@@ -128,11 +131,10 @@ func setOrderTypes(ctx context.Context, q *db.Queries, pointID pgtype.UUID, befo
 }
 
 // merge adds the fields of b into a.
-func merge(a, b audit.Fields) audit.Fields {
+func merge(a, b audit.Fields) {
 	for k, v := range b {
 		a[k] = v
 	}
-	return a
 }
 
 // orderTypesOf reads one point's order types.

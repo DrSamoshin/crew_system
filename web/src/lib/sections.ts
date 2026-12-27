@@ -246,7 +246,7 @@ export function sectionOf(
     case "points":
       return path[2] === "schedule"
         ? "schedule"
-        : path[2] === "stock"
+        : path[2] === "stock" || path[2] === "counts"
           ? "stock"
           : "points";
     case "settings":

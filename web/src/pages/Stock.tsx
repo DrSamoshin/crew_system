@@ -94,21 +94,68 @@ export function useStockPoints(orgId: string) {
   });
 }
 
-/** The points Balances opens at: those where the reader holds stock. */
-function balancesAt(points: readonly StockPoint[]): StockPoint[] {
-  return points.filter((p) => p.stock);
+/** The points Stock opens at: those where the reader holds stock or inventory. */
+function openedAt(points: readonly StockPoint[]): StockPoint[] {
+  return points.filter((p) => p.stock || p.inventory);
 }
 
-/** The point chosen at the top; choosing another opens its Balances. */
-function PointChooser({
+export type StockTab = "stock" | "counts";
+
+/**
+ * Where a point opens in Stock: the tab asked for when the reader holds it there, else Balances with
+ * stock, else Counts.
+ */
+export function pathOf(
+  orgId: string,
+  point: StockPoint,
+  tab: StockTab = "stock",
+): string {
+  const chosen =
+    tab === "counts"
+      ? point.inventory
+        ? "counts"
+        : "stock"
+      : point.stock
+        ? "stock"
+        : "counts";
+  return `/orgs/${orgId}/points/${point.id}/${chosen}`;
+}
+
+/** The tabs of a point in Stock: Balances with stock, Counts with inventory. */
+export function stockTabs(
+  t: Dictionary,
+  orgId: string,
+  pointId: string,
+  point: StockPoint | undefined,
+): Tab[] {
+  const tabs: Tab[] = [];
+  if (point === undefined || point.stock) {
+    tabs.push({
+      label: t.stock.tabs.balances,
+      to: `/orgs/${orgId}/points/${pointId}/stock`,
+    });
+  }
+  if (point?.inventory === true) {
+    tabs.push({
+      label: t.stock.tabs.counts,
+      to: `/orgs/${orgId}/points/${pointId}/counts`,
+    });
+  }
+  return tabs;
+}
+
+/** The point chosen at the top; choosing another opens the same tab there, when it has it. */
+export function PointChooser({
   orgId,
   points,
   pointId,
+  tab = "stock",
   className = "",
 }: {
   orgId: string;
   points: readonly StockPoint[];
   pointId: string;
+  tab?: StockTab;
   className?: string;
 }) {
   const t = useT();
@@ -119,11 +166,14 @@ function PointChooser({
       className={className}
       value={pointId}
       {...(pointId === "" && { placeholder: t.stock.choosePoint })}
-      onChange={(e) =>
-        navigate(`/orgs/${orgId}/points/${e.target.value}/stock`)
-      }
+      onChange={(e) => {
+        const chosen = points.find((p) => p.id === e.target.value);
+        if (chosen !== undefined) {
+          navigate(pathOf(orgId, chosen, tab));
+        }
+      }}
     >
-      {points.map((p) => (
+      {openedAt(points).map((p) => (
         <option key={p.id} value={p.id}>
           {p.name}
         </option>
@@ -156,10 +206,10 @@ export function StockLanding() {
       </section>
     );
   }
-  const list = balancesAt(points.data);
+  const list = openedAt(points.data);
   const only = list.length === 1 ? list[0] : undefined;
   if (only !== undefined) {
-    return <Navigate to={`/orgs/${orgId}/points/${only.id}/stock`} replace />;
+    return <Navigate to={pathOf(orgId, only)} replace />;
   }
   return (
     <section>
@@ -213,14 +263,9 @@ export function StockBalances() {
       return data ?? refused(response, error);
     },
   });
-  const list = balancesAt(points.data ?? []);
+  const list = openedAt(points.data ?? []);
   const point = list.find((p) => p.id === pointId);
-  const tabs: Tab[] = [
-    {
-      label: t.stock.tabs.balances,
-      to: `/orgs/${orgId}/points/${pointId}/stock`,
-    },
-  ];
+  const tabs = stockTabs(t, orgId, pointId, point);
 
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
@@ -264,6 +309,11 @@ export function StockBalances() {
         className={className}
       />
     );
+
+  // A point where the reader holds inventory only opens at Counts.
+  if (point !== undefined && !point.stock) {
+    return <Navigate to={pathOf(orgId, point, "counts")} replace />;
+  }
 
   let body: ReactNode;
   if (balances.isError) {

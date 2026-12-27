@@ -34,6 +34,7 @@ import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
 import { CatalogueCard } from "./pages/CatalogueCard";
 import { StockBalances, StockLanding } from "./pages/Stock";
+import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockProduct } from "./pages/StockProduct";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
@@ -321,6 +322,11 @@ export function routes(flags: Flags): RouteObject[] {
                 {
                   path: "points/:pointId/stock/:productId",
                   element: <StockProduct />,
+                },
+                { path: "points/:pointId/counts", element: <StockCounts /> },
+                {
+                  path: "points/:pointId/counts/:countId",
+                  element: <StockCount />,
                 },
               ]
             : []),

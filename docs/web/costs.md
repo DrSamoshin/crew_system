@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
 related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md]
-updated: 2026-12-26
+updated: 2026-12-27
 stable: false
 ---
 
@@ -26,7 +26,10 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
 - **By point**: labour of the point, costs, equipment, the point's total, working days, share of
   shared costs, after distribution. The rule of the distribution is named under the table
 - **Labour opens into take-home and taxes** while the month has a list of
-  [taxes on pay](../operations/staff/pay-taxes.md); the labour itself is with taxes.
+  [taxes on pay](../operations/staff/pay-taxes.md); the labour itself is with taxes. The taxes are one
+  sum: each by its name is in [Payroll](payroll.md#with-taxes). On a desktop a point's labour opens on
+  hover or focus, on a phone the parts stand under it. The organisation's labour, shared pay included,
+  is always shown in its two parts, under the month's cost. Decided 2026-12-27
 - **By category**: a row for each category with a cost that month and one for the write-off of
   equipment; a column for each point, for shared costs and a total. Labour is not in it
 - **A figure opens what it is made of**: labour the month's payroll, a category the Costs tab filtered

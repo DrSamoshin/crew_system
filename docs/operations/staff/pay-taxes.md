@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, staff, payroll, tax]
 sources: []
 related: [_index.md, pay.md, absence.md, ../economics/costs.md, ../economics/profit.md, ../organisation/organisations.md, ../access/rights-and-roles.md, ../overview/scope.md, ../schema.md, ../_todo.md, ../../first-feature.md, ../../web/payroll.md, ../../web/organisation.md, ../../web/costs.md]
-updated: 2026-12-26
+updated: 2026-12-27
 stable: false
 ---
 
@@ -89,7 +89,8 @@ and a payslip may differ. The screens say "calculated at the organisation's aver
 
 - **The month's payroll**, **an employee's calculation** and **My pay**: take-home, each tax and the
   total — see [payroll](../../web/payroll.md)
-- **The month report**: a point's labour is the total with taxes, opened into take-home and taxes — see
+- **The month report**: a point's labour is the total with taxes, opened into take-home and
+  taxes in one sum, decided 2026-12-27 — see
   [costs](../economics/costs.md#what-a-month-costs)
 - **An employee sees the taxes on their own pay**, the organisation's part among them, with no right,
   as they see the pay itself. Decided 2026-12-26

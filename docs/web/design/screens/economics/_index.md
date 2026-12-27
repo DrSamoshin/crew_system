@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../costs.md, ../../../payroll.md]
-updated: 2026-12-26
+updated: 2026-12-27
 stable: false
 ---
 

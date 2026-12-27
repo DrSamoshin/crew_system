@@ -12,11 +12,21 @@ ORDER BY LOWER(name), id;
 -- name: StockCards :many
 -- The organisation's shown ingredients: what can be in stock, with its category and unit, by name in
 -- any letter case.
-SELECT p.id, p.name, c.name AS category_name, p.base_unit
+SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
 ORDER BY LOWER(p.name), p.id;
+
+-- name: StockCategories :many
+-- The organisation's shown categories that hold a shown ingredient, by name in any letter case: what a
+-- count of one category is chosen from (#880).
+SELECT c.id, c.name
+FROM product_categories c
+WHERE c.org_id = @org_id AND c.is_active
+  AND EXISTS (SELECT 1 FROM products p
+              WHERE p.org_id = @org_id AND p.category_id = c.id AND p.is_stored AND p.is_active)
+ORDER BY LOWER(c.name), c.id;
 
 -- name: InsertStockMovement :one
 -- A movement, append-only (#777): every change to a balance writes one. See

@@ -151,7 +151,7 @@ test("a row opens the card", async () => {
   );
 });
 
-test("search, category, kind and Show hidden filter the list; the address keeps the filters", async () => {
+test("search, category, kind and Show hidden filter the list; the address keeps all but the search", async () => {
   const get = stub();
   const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
 
@@ -240,8 +240,23 @@ test("with no category the section says to create one first and opens the window
   expect(screen.queryByRole("button", { name: "Add a card" })).toBeNull();
 });
 
-test("the categories window counts cards and deletes only an empty one", async () => {
-  stub();
+test("the categories window: New, Rename, Hide, Delete an empty one after asking, Show again", async () => {
+  stub({
+    "/v1/orgs/{org_id}/product-categories": [
+      { id: "k1", name: "Dairy", hidden: false, products: 3 },
+      { id: "k2", name: "Empty", hidden: false, products: 0 },
+      { id: "k5", name: "Old", hidden: true, products: 0 },
+    ],
+  });
+  const send = (method: "POST" | "PUT" | "DELETE") =>
+    vi.spyOn(client, method).mockImplementation((async () => ({
+      data: method === "DELETE" ? undefined : categories[0],
+      error: undefined,
+      response: new Response(null, { status: method === "DELETE" ? 204 : 200 }),
+    })) as never);
+  const post = send("POST");
+  const put = send("PUT");
+  const del = send("DELETE");
   renderAt("/orgs/o1/catalogue", { catalogue: true });
   await screen.findByRole("table");
   const [open] = screen.getAllByRole("button", { name: "Categories" });
@@ -249,9 +264,79 @@ test("the categories window counts cards and deletes only an empty one", async (
   const dialog = screen.getByRole("dialog", {
     name: "Categories of the catalogue",
   });
-  expect(within(dialog).getAllByText("1 card").length).toBeGreaterThan(0);
+  within(dialog).getAllByText("3 cards");
   within(dialog).getAllByText("No cards");
-  within(dialog).getAllByRole("button", { name: "Show again" });
+
+  fireEvent.change(within(dialog).getByLabelText("New category"), {
+    target: { value: "Syrups" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/product-categories", {
+      params: { path: { org_id: "o1" } },
+      body: { name: "Syrups" },
+    }),
+  );
+
+  // A category with cards is hidden, not deleted.
+  const shown = within(dialog).getByRole("list", {
+    name: "Categories of the catalogue",
+  });
+  const dairy = within(shown).getByText("Dairy").closest("li") as HTMLElement;
+  expect(within(dairy).queryByRole("button", { name: "Delete" })).toBeNull();
+  fireEvent.click(within(dairy).getByRole("button", { name: "Hide" }));
+  const path = (id: string) => ({
+    params: { path: { org_id: "o1", product_category_id: id } },
+  });
+  const one = "/v1/orgs/{org_id}/product-categories/{product_category_id}";
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(one, {
+      ...path("k1"),
+      body: { name: "Dairy", hidden: true },
+    }),
+  );
+  fireEvent.click(within(dairy).getByRole("button", { name: "Rename" }));
+  fireEvent.change(within(dialog).getByLabelText("New name for Dairy"), {
+    target: { value: "Milk" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(one, {
+      ...path("k1"),
+      body: { name: "Milk", hidden: false },
+    }),
+  );
+
+  // An empty one is deleted after asking.
+  const empty = within(shown).getByText("Empty").closest("li") as HTMLElement;
+  fireEvent.click(within(empty).getByRole("button", { name: "Delete" }));
+  const confirm = screen.getByRole("dialog", { name: "Delete Empty?" });
+  within(confirm).getByText(
+    "The category has no cards and is deleted for good.",
+  );
+  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(del).toHaveBeenCalledWith(one, path("k2")));
+
+  const hidden = within(dialog).getByRole("list", { name: "Hidden" });
+  fireEvent.click(within(hidden).getByRole("button", { name: "Show again" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(one, {
+      ...path("k5"),
+      body: { name: "Old", hidden: false },
+    }),
+  );
+});
+
+test("with Show hidden the total counts hidden cards too", async () => {
+  const get = stub();
+  renderAt("/orgs/o1/catalogue?hidden=true", { catalogue: true });
+  await screen.findByRole("table");
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: { path: { org_id: "o1" }, query: { hidden: true } },
+    }),
+  );
+  await screen.findByText("4 of 4 cards");
 });
 
 test("Add a card says what a sale takes with the marks chosen, sends the card and opens it", async () => {

@@ -29,7 +29,8 @@ Decided 2026-12-27:
 2. **They enter what they found, without seeing what should be there.** The balance and the difference appear
    beside a product only once its quantity is entered: a figure already on the screen is copied rather than
    counted. The count is saved as it goes and can be continued on another device
-3. **They apply it**, seeing the sum of the shortages and of the surpluses. The movements are written on
+3. **They apply it**, seeing how many products were left empty and, with `prices.view`, the sum of the shortages and of
+   the surpluses. The movements are written on
    the day of the count
 
 **One person counts and applies.** There is no second person who approves: the right itself is the

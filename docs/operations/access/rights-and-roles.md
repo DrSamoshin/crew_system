@@ -83,7 +83,7 @@ Come with the first release of stock. Decided 2026-12-27:
   absent. A supply asks its price of whoever enters it, and an external price is known to everybody
 - **Counting is a feature of its own**, since it writes a shortage off with nobody on the other side. One person
   with the right counts and applies
-- **Whoever works with a point's stock reads the names and units** they need, and the names of the other points,
+- **Whoever works with a point's stock reads the names, units and categories** they need, and the names of the other points,
   without `catalog.view` or `points.view`
 - **The ingredients in the [month report](../economics/costs.md#ingredients-in-the-month-report)** are seen with `costs.view`
 

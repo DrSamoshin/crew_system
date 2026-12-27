@@ -32,6 +32,7 @@ import { DesignEquipment } from "./pages/DesignEquipment";
 import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
+import { CatalogueCard } from "./pages/CatalogueCard";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
@@ -311,7 +312,10 @@ export function routes(flags: Flags): RouteObject[] {
               ]
             : []),
           ...(flags.catalogue
-            ? [{ path: "catalogue", element: <Catalogue /> }]
+            ? [
+                { path: "catalogue", element: <Catalogue /> },
+                { path: "catalogue/:productId", element: <CatalogueCard /> },
+              ]
             : []),
           ...(flags.calendar
             ? [

@@ -1,0 +1,620 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { Icon } from "../components/Icon";
+import { Badge } from "../components/ui/Badge";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Select } from "../components/ui/Select";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import type { Dictionary } from "../lib/dictionaries/en";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
+import { useMoney } from "../lib/money";
+import { useAccess } from "../lib/queries";
+import { amountOf } from "./Catalogue";
+import { RecipeDialog } from "./CatalogueRecipe";
+import { message, refused } from "./Staff";
+
+// A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
+// priced at a chosen point with the material cost of one, the recipe dialog (CatalogueRecipe), and
+// Hide, or Delete while it was used nowhere, with org.catalog.edit. The figures are the server's
+// (GET /products/{id}); the screen lays them out. Prices at the points come with their own task.
+// See docs/web/catalogue.md#a-card.
+
+export type ProductCard = components["schemas"]["ProductCard"];
+type Unit = ProductCard["product"]["base_unit"];
+
+/** A quantity said in its unit: `6 pcs`, `300 g`, `2.4 kg`, `1.2 l`. */
+export function quantityOf(
+  quantity: string,
+  unit: Unit,
+  t: Dictionary,
+  locale: string,
+): string {
+  if (unit === "pcs") {
+    const n = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 4,
+    }).format(Number(quantity));
+    return fill(t.catalogue.card.pieces, { n });
+  }
+  return amountOf(quantity, unit, t, locale);
+}
+
+/** What a card's details say is in stock: `58 pcs at 3 points`, or None. */
+function inStock(
+  card: ProductCard,
+  t: Dictionary,
+  locale: string,
+  language: "en" | "ru",
+) {
+  if (card.on_hand_points === 0 && Number(card.on_hand) === 0) {
+    return t.catalogue.card.nothingInStock;
+  }
+  return fill(
+    pluralText(language, card.on_hand_points, t.catalogue.card.inStockAt),
+    { amount: quantityOf(card.on_hand, card.product.base_unit, t, locale) },
+  );
+}
+
+/**
+ * Whether a card looks used nowhere, so Delete is offered in place of Hide: no recipe, in no recipe,
+ * nothing in stock and no price in force. The server decides and refuses one used elsewhere.
+ */
+function looksUnused(card: ProductCard): boolean {
+  return (
+    card.recipe === undefined &&
+    card.goes_into.length === 0 &&
+    card.on_hand_points === 0 &&
+    Number(card.on_hand) === 0 &&
+    card.product.points_sold === 0 &&
+    card.points.every(
+      (p) => p.internal_price === undefined && p.external_price === undefined,
+    )
+  );
+}
+
+function Detail({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-caption text-text-muted">{label}</dt>
+      <dd className="text-body text-text-primary">{value}</dd>
+    </div>
+  );
+}
+
+export function CatalogueCard() {
+  const { orgId = "", productId = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const point = params.get("point") ?? "";
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const access = useAccess(orgId);
+  const edits = (access.data?.rights ?? []).some(
+    (r) => r.right === "org.catalog.edit",
+  );
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const card = useQuery({
+    queryKey: ["orgs", orgId, "products", productId, "card", point],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/products/{product_id}",
+        {
+          params: {
+            path: { org_id: orgId, product_id: productId },
+            query: point === "" ? {} : { point },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const reload = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ["orgs", orgId, "products"],
+    });
+  };
+  const hide = useMutation({
+    mutationFn: async (hidden: boolean) => {
+      const p = card.data?.product;
+      if (p === undefined) {
+        return;
+      }
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/products/{product_id}",
+        {
+          params: { path: { org_id: orgId, product_id: productId } },
+          body: {
+            name: p.name,
+            category_id: p.category_id,
+            base_unit: p.base_unit,
+            ingredient: p.ingredient,
+            product: p.product,
+            hidden,
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: reload,
+  });
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { error, response } = await client.DELETE(
+        "/v1/orgs/{org_id}/products/{product_id}",
+        { params: { path: { org_id: orgId, product_id: productId } } },
+      );
+      if (!response.ok) {
+        refused(response, error);
+      }
+    },
+    onSuccess: async () => {
+      setDeleting(false);
+      navigate(`/orgs/${orgId}/catalogue`);
+      await reload();
+    },
+  });
+
+  const back = (
+    <Link
+      to={`/orgs/${orgId}/catalogue`}
+      className="inline-flex items-center gap-1 self-start text-small text-accent-text"
+    >
+      <Icon icon={ChevronLeft} />
+      {t.catalogue.card.back}
+    </Link>
+  );
+  if (card.isError) {
+    return (
+      <section className="flex flex-col gap-4">
+        {back}
+        <ErrorPanel
+          title={t.catalogue.card.loadFailed}
+          onRetry={() => void card.refetch()}
+        />
+      </section>
+    );
+  }
+  const data = card.data;
+  if (data === undefined) {
+    return (
+      <section className="flex flex-col gap-4">
+        {back}
+        <SkeletonRows rows={8} />
+      </section>
+    );
+  }
+  const p = data.product;
+  const unused = looksUnused(data);
+  const recipe = data.recipe;
+  const chosen = data.points.find((f) => f.point_id === recipe?.point_id);
+  const error = hide.error ?? remove.error;
+
+  const hideButton = (wide: boolean) =>
+    !edits ? null : p.hidden ? (
+      <Button
+        large={wide}
+        className={wide ? "w-full" : undefined}
+        disabled={hide.isPending}
+        onClick={() => hide.mutate(false)}
+      >
+        {t.catalogue.card.showAgain}
+      </Button>
+    ) : unused ? (
+      <Button
+        variant="danger"
+        large={wide}
+        className={wide ? "w-full" : undefined}
+        onClick={() => setDeleting(true)}
+      >
+        {t.catalogue.card.delete}
+      </Button>
+    ) : (
+      <Button
+        large={wide}
+        className={wide ? "w-full" : undefined}
+        disabled={hide.isPending}
+        onClick={() => hide.mutate(true)}
+      >
+        {t.catalogue.card.hide}
+      </Button>
+    );
+
+  const marks = (
+    <span className="flex flex-wrap items-center gap-2">
+      {p.ingredient && <Badge>{t.catalogue.ingredient}</Badge>}
+      {p.product && <Badge tone="info">{t.catalogue.product}</Badge>}
+      {p.hidden && <Badge tone="warning">{t.catalogue.hidden}</Badge>}
+    </span>
+  );
+
+  const goesInto =
+    data.goes_into.length === 0
+      ? t.catalogue.card.goesIntoNothing
+      : data.goes_into.map((c) => c.name).join(", ");
+
+  const yieldAmount =
+    p.recipe_yield === undefined
+      ? ""
+      : quantityOf(p.recipe_yield, p.base_unit, t, locale);
+  const one = t.catalogue.card.one[p.base_unit];
+  // "For 40 pcs · 60 min".
+  const recipeBadge = [
+    fill(t.catalogue.card.forAmount, { amount: yieldAmount }),
+    ...(data.recipe_minutes === undefined
+      ? []
+      : [
+          fill(t.catalogue.card.minutes, {
+            n: new Intl.NumberFormat(locale).format(
+              Number(data.recipe_minutes),
+            ),
+          }),
+        ]),
+  ].join(" · ");
+  const pointName = chosen?.point_name ?? "";
+  const minutesOne =
+    chosen?.minutes === undefined
+      ? ""
+      : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(
+          Number(chosen.minutes),
+        );
+  const missing =
+    recipe !== undefined && recipe.missing_prices.length > 0
+      ? fill(t.catalogue.card.missingPrices, {
+          point: pointName,
+          names: recipe.missing_prices.map((m) => m.name).join(", "),
+        })
+      : undefined;
+  // "1 pc: material cost €0.53 · production price €0.98, with 1.5 min at €18.00 an hour".
+  const summary =
+    recipe?.material_cost === undefined
+      ? missing
+      : [
+          fill(t.catalogue.card.materialCost, {
+            one,
+            cost: money(recipe.material_cost),
+          }),
+          ...(chosen?.production_price === undefined
+            ? []
+            : [
+                fill(t.catalogue.card.productionPrice, {
+                  price: money(chosen.production_price),
+                  minutes: minutesOne,
+                  hour: money(chosen.hour),
+                }),
+              ]),
+        ].join(" · ");
+  const costs = recipe?.lines.map((l) => l.cost);
+  const total =
+    costs !== undefined &&
+    costs.length > 0 &&
+    costs.every((c) => c !== undefined)
+      ? (
+          costs.reduce((sum, c) => sum + Math.round(Number(c) * 100), 0) / 100
+        ).toFixed(2)
+      : undefined;
+  const priced = recipe?.point_id !== undefined;
+
+  const pointChoice = data.points.length > 0 && (
+    <Select
+      compact
+      aria-label={t.catalogue.card.costsAt}
+      className="md:w-50"
+      value={recipe?.point_id ?? ""}
+      onChange={(e) => setParams({ point: e.target.value }, { replace: true })}
+    >
+      {data.points.map((f) => (
+        <option key={f.point_id} value={f.point_id}>
+          {f.point_name}
+        </option>
+      ))}
+    </Select>
+  );
+
+  let recipeBody: ReactNode;
+  if (recipe === undefined) {
+    recipeBody = (
+      <EmptyState
+        title={t.catalogue.card.noRecipe}
+        help={t.catalogue.card.noRecipeHelp}
+        {...(edits && {
+          action: (
+            <Button variant="primary" onClick={() => setEditing(true)}>
+              {t.catalogue.card.addRecipe}
+            </Button>
+          ),
+        })}
+      />
+    );
+  } else {
+    const price = (l: (typeof recipe.lines)[number]) =>
+      l.price === undefined
+        ? "—"
+        : fill(t.catalogue.card.perUnit[l.base_unit], { price: l.price });
+    recipeBody = (
+      <>
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.catalogue.card.ingredient },
+              {
+                label: fill(t.catalogue.card.forAmount, {
+                  amount: yieldAmount,
+                }),
+                align: "right",
+              },
+              {
+                label: fill(t.catalogue.card.forOne, {
+                  unit: t.catalogue.card.oneUnit[p.base_unit],
+                }),
+                align: "right",
+              },
+              ...(priced
+                ? ([
+                    { label: t.catalogue.card.price, align: "right" },
+                    {
+                      label: fill(t.catalogue.card.costFor, {
+                        amount: yieldAmount,
+                      }),
+                      align: "right",
+                    },
+                  ] as const)
+                : []),
+            ]}
+          >
+            {recipe.lines.map((l) => (
+              <TableRow key={l.input_product_id}>
+                <TableCell>{l.input_name}</TableCell>
+                <TableCell align="right">
+                  {quantityOf(l.quantity, l.base_unit, t, locale)}
+                </TableCell>
+                <TableCell align="right">
+                  {quantityOf(l.per_one, l.base_unit, t, locale)}
+                </TableCell>
+                {priced && (
+                  <>
+                    <TableCell align="right">{price(l)}</TableCell>
+                    <TableCell align="right">{l.cost ?? "—"}</TableCell>
+                  </>
+                )}
+              </TableRow>
+            ))}
+            {priced && summary !== undefined && (
+              <tr className="h-13 bg-bg-subtle">
+                <th
+                  scope="row"
+                  colSpan={4}
+                  className="px-4 text-left text-body-strong"
+                >
+                  {summary}
+                </th>
+                <td className="px-4 text-right font-semibold tabular-nums">
+                  {total ?? ""}
+                </td>
+              </tr>
+            )}
+          </Table>
+        </div>
+        <div className="flex flex-col gap-3 md:hidden">
+          {pointChoice}
+          <ul className="flex flex-col rounded-card border border-border-default px-4">
+            {recipe.lines.map((l) => (
+              <li
+                key={l.input_product_id}
+                className="flex items-baseline justify-between gap-3 border-b border-border-default py-3 text-body"
+              >
+                <span className="flex-1 text-text-primary">{l.input_name}</span>
+                <span className="text-small text-text-secondary">
+                  {quantityOf(l.quantity, l.base_unit, t, locale)}
+                </span>
+                {priced && (
+                  <span className="w-16 text-right tabular-nums">
+                    {l.cost ?? "—"}
+                  </span>
+                )}
+              </li>
+            ))}
+            {priced && (
+              <li className="flex flex-col gap-2 py-3 text-small font-semibold text-text-primary">
+                {recipe.material_cost === undefined ? (
+                  <span>{missing}</span>
+                ) : (
+                  <span className="flex justify-between gap-3">
+                    <span>
+                      {fill(t.catalogue.card.materialCostOf, { one })}
+                    </span>
+                    <span>{money(recipe.material_cost)}</span>
+                  </span>
+                )}
+                {chosen?.production_price !== undefined && (
+                  <span className="flex justify-between gap-3">
+                    <span>
+                      {fill(t.catalogue.card.productionPriceShort, {
+                        minutes: minutesOne,
+                      })}
+                    </span>
+                    <span>{money(chosen.production_price)}</span>
+                  </span>
+                )}
+              </li>
+            )}
+          </ul>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-6 max-md:pb-6">
+      <div className="flex flex-col gap-2">
+        {back}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-h1 text-text-primary">{p.name}</h1>
+            <span className="max-md:hidden">{marks}</span>
+          </div>
+          <div className="max-md:hidden">{hideButton(false)}</div>
+        </div>
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          {marks}
+          <span className="text-small text-text-secondary">
+            {`${p.category_name} · ${t.catalogue.card.unitLower[p.base_unit]}`}
+          </span>
+        </div>
+        {p.hidden && (
+          <p className="text-caption text-text-muted">
+            {t.catalogue.card.hiddenNote}
+          </p>
+        )}
+      </div>
+      {error !== null && <Banner tone="error">{message(error)}</Banner>}
+      <dl className="grid grid-cols-5 gap-4 rounded-card border border-border-default p-5 max-md:hidden">
+        <Detail label={t.catalogue.card.category} value={p.category_name} />
+        <Detail
+          label={t.catalogue.card.unit}
+          value={t.catalogue.card.unitName[p.base_unit]}
+        />
+        <Detail
+          label={t.catalogue.card.inStock}
+          value={inStock(data, t, locale, language)}
+        />
+        <Detail label={t.catalogue.card.goesInto} value={goesInto} />
+        <Detail
+          label={t.catalogue.card.whenSold}
+          value={t.catalogue.card.sale[data.sale]}
+        />
+      </dl>
+      <dl className="grid grid-cols-2 gap-4 md:hidden">
+        <Detail
+          label={t.catalogue.card.inStock}
+          value={inStock(data, t, locale, language)}
+        />
+        <Detail
+          label={t.catalogue.card.whenSold}
+          value={t.catalogue.card.sale[data.sale]}
+        />
+        <Detail label={t.catalogue.card.goesInto} value={goesInto} />
+      </dl>
+      <section
+        aria-label={t.catalogue.card.recipe}
+        className="flex flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 className="text-h2 text-text-primary max-md:hidden">
+              {t.catalogue.card.recipe}
+            </h2>
+            {recipe !== undefined && (
+              <>
+                <span className="max-md:hidden">
+                  <Badge>{recipeBadge}</Badge>
+                </span>
+                <h2 className="text-h3 text-text-primary md:hidden">
+                  {`${fill(t.catalogue.card.recipeFor, { amount: yieldAmount })}${
+                    data.recipe_minutes === undefined
+                      ? ""
+                      : ` · ${fill(t.catalogue.card.minutes, {
+                          n: new Intl.NumberFormat(locale).format(
+                            Number(data.recipe_minutes),
+                          ),
+                        })}`
+                  }`}
+                </h2>
+              </>
+            )}
+            {recipe === undefined && (
+              <h2 className="text-h3 text-text-primary md:hidden">
+                {t.catalogue.card.recipe}
+              </h2>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            {recipe !== undefined && pointChoice !== false && (
+              <span className="flex items-center gap-2 max-md:hidden">
+                <span className="text-small text-text-secondary">
+                  {t.catalogue.card.costsAt}
+                </span>
+                {pointChoice}
+              </span>
+            )}
+            {edits && recipe !== undefined && (
+              <>
+                <Button
+                  className="max-md:hidden"
+                  onClick={() => setEditing(true)}
+                >
+                  {t.catalogue.card.editRecipe}
+                </Button>
+                <button
+                  type="button"
+                  className="text-small text-accent-text md:hidden"
+                  onClick={() => setEditing(true)}
+                >
+                  {t.catalogue.card.editRecipe}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        {recipeBody}
+      </section>
+      <div className="md:hidden">{hideButton(true)}</div>
+      {editing && (
+        <RecipeDialog
+          orgId={orgId}
+          card={data}
+          point={chosen}
+          onClose={() => setEditing(false)}
+        />
+      )}
+      {deleting && (
+        <Modal
+          kind="confirm"
+          title={fill(t.catalogue.card.deleteTitle, { name: p.name })}
+          onClose={() => setDeleting(false)}
+          footer={
+            <>
+              <Button onClick={() => setDeleting(false)}>
+                {t.catalogue.cancel}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate()}
+              >
+                {t.catalogue.card.delete}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <p className="text-body text-text-secondary">
+              {t.catalogue.card.deleteText}
+            </p>
+            {remove.error !== null && (
+              <Banner tone="error">{message(remove.error)}</Banner>
+            )}
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}

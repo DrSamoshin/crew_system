@@ -246,23 +246,17 @@ test("a supply of the day of the last count is offered; cancelled, the product i
   const moves = screen.getAllByRole("table")[1] as HTMLElement;
   fireEvent.click(within(moves).getByRole("button", { name: "Cancel" }));
   const dialog = await screen.findByRole("dialog");
-  const reads = get.mock.calls.filter(
-    ([path]) =>
-      path ===
-      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}",
-  ).length;
+  const productReads = () =>
+    (get.mock.calls as unknown as [string][]).filter(
+      (call) =>
+        call[0] ===
+        "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}",
+    ).length;
+  const reads = productReads();
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Cancel the supply" }),
   );
   await waitFor(() => expect(post).toHaveBeenCalled());
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() =>
-    expect(
-      get.mock.calls.filter(
-        ([path]) =>
-          path ===
-          "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}",
-      ).length,
-    ).toBeGreaterThan(reads),
-  );
+  await waitFor(() => expect(productReads()).toBeGreaterThan(reads));
 });

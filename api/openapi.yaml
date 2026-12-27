@@ -2523,6 +2523,120 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/supplies:
+    post:
+      operationId: enterSupply
+      summary: Records goods received at a point, one ingredient
+      description: >-
+        Needs point.stock.edit at the point. An ingredient, a quantity in its
+        unit or in kg / l, exactly one of a price per kilogram, litre or piece
+        and a total for the quantity — zero allowed — and a day: the point's
+        today when absent, not later, and not before the product's last count
+        at the point. The goods go into the batch at the price per base unit,
+        or a new one; a supply into a negative batch pays the debt at its own
+        price. It writes a supply movement and answers the supply with its own
+        figures only, no price already in stock. It is recorded in the audit
+        log. See docs/operations/supply/supply.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSupply"
+      responses:
+        "201":
+          description: The supply
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supply"
+        "400":
+          description: >-
+            The quantity is not above zero with up to four decimals, its unit is
+            neither the card's nor kg / l, there is not exactly one of a price
+            and a total, the figure is below zero or has more than two decimals,
+            or the day is after the point's today. Codes: `supply_quantity`,
+            `supply_unit`, `supply_price_one`, `supply_price`, `supply_future`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or card in the organisation, no right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The card is not an ingredient, or the day is before the product's
+            last count at the point, named with that count's day (`date`).
+            Codes: `supply_not_ingredient`, `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/supplies/{supply_id}/cancel:
+    post:
+      operationId: cancelSupply
+      summary: Cancels a supply entered by mistake
+      description: >-
+        Needs point.stock.edit at the point. The quantity leaves at the price
+        it came in at, on the supply's own day, with a supply_cancelled
+        movement naming it; what was used stays used, so the batch may go
+        below zero. A supply is cancelled once, and not once the product was
+        counted since. A cancelled supply is no longer an arrival: the last
+        price is that of the arrival before it. It is recorded in the audit
+        log. See docs/operations/supply/supply.md#a-mistake-in-a-supply.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: supply_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The supply, cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supply"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such supply at the point, no right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The supply is already cancelled, or the product was counted since.
+            Codes: `supply_cancelled`, `supply_counted`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points:
     get:
       operationId: listStockPoints
@@ -7679,6 +7793,85 @@ components:
             Per kilogram, litre or piece, zero or more, up to two decimals;
             absent — not sold here, or ships at cost
           example: "2.60"
+    NewSupply:
+      type: object
+      required: [product_id, quantity, unit]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+          description: The card's base unit, or kg for grams and l for millilitres
+        price:
+          type: string
+          description: Per kilogram, litre or piece, zero or more, up to two decimals; or total
+        total:
+          type: string
+          description: For the whole quantity, zero or more, up to two decimals; or price
+        date:
+          type: string
+          format: date
+          description: The point's day of the supply; its today when absent
+    Supply:
+      type: object
+      required:
+        [
+          id,
+          point_id,
+          product_id,
+          product_name,
+          base_unit,
+          quantity,
+          amount,
+          occurred_on,
+          entered_at,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: In the card's base unit, four decimals
+        price:
+          type: string
+          description: Per kilogram, litre or piece, four decimals; absent for none
+        amount:
+          type: string
+          description: What it cost, four decimals
+        occurred_on:
+          type: string
+          format: date
+        entered_at:
+          type: string
+          format: date-time
+        entered_by:
+          type: string
+          format: uuid
+          description: Absent when a device entered it
+        cancelled_at:
+          type: string
+          format: date-time
+          description: Absent while it is not cancelled
+        cancelled_by:
+          type: string
+          format: uuid
     StockPoint:
       type: object
       required: [id, name, stock, inventory]
@@ -9113,7 +9306,9 @@ components:
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
         the day the item was bought) for cost_before_bought, `closes_on`
         (YYYY-MM-DD, the point's closing date) for equipment_point_closing,
-        `order` (type, number and date, YYYY-MM-DD) for order_type_open_order.
+        `order` (type, number and date, YYYY-MM-DD) for order_type_open_order,
+        `date` (YYYY-MM-DD, the day of the product's last count) for
+        stock_before_count.
       enum:
         - invalid_request
         - sign_in_again
@@ -9230,6 +9425,15 @@ components:
         - equipment_after_closing
         - equipment_point_closing
         - order_type_open_order
+        - supply_not_ingredient
+        - supply_quantity
+        - supply_unit
+        - supply_price_one
+        - supply_price
+        - supply_future
+        - supply_cancelled
+        - supply_counted
+        - stock_before_count
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

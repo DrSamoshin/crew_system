@@ -1,12 +1,14 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
@@ -76,4 +78,75 @@ func (s *Server) GetStockDirectory(w http.ResponseWriter, r *http.Request, orgID
 		out.Points = append(out.Points, api.StockDirectoryPoint{Id: p.ID.Bytes, Name: p.Name})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func supplyToAPI(sp stock.Supply) api.Supply {
+	out := api.Supply{Id: sp.ID.Bytes, PointId: sp.PointID.Bytes, ProductId: sp.ProductID.Bytes,
+		ProductName: sp.ProductName, BaseUnit: api.SupplyBaseUnit(sp.BaseUnit), Quantity: sp.Quantity,
+		Amount: sp.Amount, OccurredOn: openapi_types.Date{Time: sp.OccurredOn}, EnteredAt: sp.EnteredAt}
+	if sp.Price != "" {
+		price := sp.Price
+		out.Price = &price
+	}
+	if sp.EnteredBy.Valid {
+		by := openapi_types.UUID(sp.EnteredBy.Bytes)
+		out.EnteredBy = &by
+	}
+	if sp.CancelledAt != nil {
+		at := *sp.CancelledAt
+		out.CancelledAt = &at
+		if sp.CancelledBy.Valid {
+			by := openapi_types.UUID(sp.CancelledBy.Bytes)
+			out.CancelledBy = &by
+		}
+	}
+	return out
+}
+
+// EnterSupply records goods received at a point, one ingredient.
+func (s *Server) EnterSupply(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.NewSupply
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || !body.Unit.Valid() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.SupplyDraft{ProductID: pgtype.UUID{Bytes: body.ProductId, Valid: true}, Quantity: body.Quantity,
+		Unit: string(body.Unit)}
+	if body.Price != nil {
+		d.Price = *body.Price
+	}
+	if body.Total != nil {
+		d.Total = *body.Total
+	}
+	if body.Date != nil {
+		day := body.Date.Time
+		d.Day = &day
+	}
+	got, err := stock.EnterSupply(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, d,
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, supplyToAPI(got))
+}
+
+// CancelSupply cancels a supply entered by mistake.
+func (s *Server) CancelSupply(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	supplyID openapi_types.UUID) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.CancelSupply(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: supplyID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, supplyToAPI(got))
 }

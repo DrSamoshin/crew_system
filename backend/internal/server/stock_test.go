@@ -69,3 +69,58 @@ func TestStockAndInventoryOfferedWithTheFlag(t *testing.T) {
 		t.Errorf("stock and inventory offered = %v", got)
 	}
 }
+
+// Supplies (#780): 404 while the flag is off; entered and cancelled over HTTP with it on.
+func TestSuppliesOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	var flour string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Groceries', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&flour); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock(), web)
+	do := func(h http.Handler, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target,
+			strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	body := `{"product_id":"` + flour + `","quantity":"10","unit":"kg","total":"85"}`
+	if rec := do(off, "/supplies", body); rec.Code != http.StatusNotFound {
+		t.Errorf("a supply while off: %d", rec.Code)
+	}
+	if rec := do(off, "/supplies/00000000-0000-0000-0000-0000000000ff/cancel", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("a cancellation while off: %d", rec.Code)
+	}
+	if rec := do(on, "/supplies", `{"product_id":"`+flour+`","quantity":"10","unit":"kg","total":"85","price":"8.5"}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "supply_price_one") {
+		t.Errorf("a price and a total: %d %s", rec.Code, rec.Body)
+	}
+	rec := do(on, "/supplies", body)
+	var got api.Supply
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated ||
+		got.Quantity != "10000.0000" || got.Amount != "85.0000" || got.Price == nil || *got.Price != "8.5000" ||
+		got.CancelledAt != nil {
+		t.Fatalf("a supply: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, "/supplies/"+got.Id.String()+"/cancel", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.CancelledAt == nil {
+		t.Fatalf("cancelled: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, "/supplies/"+got.Id.String()+"/cancel", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "supply_cancelled") {
+		t.Errorf("cancelled twice: %d %s", rec.Code, rec.Body)
+	}
+}

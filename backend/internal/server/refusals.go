@@ -20,6 +20,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/settings"
 	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 	"github.com/DrSamoshin/crew_system/backend/internal/staff"
+	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
 
 // refusal is a reason the API refuses a request with: the status it answers and its code.
@@ -99,6 +100,15 @@ var refusals = []refusal{
 	{points.ErrCostsRunOn, http.StatusConflict, api.ErrorCodeCostsAfterClosing},
 	{points.ErrEquipmentStands, http.StatusConflict, api.ErrorCodeEquipmentAfterClosing},
 	{points.ErrOrderOpen, http.StatusConflict, api.ErrorCodeOrderTypeOpenOrder},
+	{stock.ErrSupplyNotIngredient, http.StatusConflict, api.ErrorCodeSupplyNotIngredient},
+	{stock.ErrSupplyQuantity, http.StatusBadRequest, api.ErrorCodeSupplyQuantity},
+	{stock.ErrSupplyUnit, http.StatusBadRequest, api.ErrorCodeSupplyUnit},
+	{stock.ErrSupplyPriceOne, http.StatusBadRequest, api.ErrorCodeSupplyPriceOne},
+	{stock.ErrSupplyPrice, http.StatusBadRequest, api.ErrorCodeSupplyPrice},
+	{stock.ErrSupplyFuture, http.StatusBadRequest, api.ErrorCodeSupplyFuture},
+	{stock.ErrSupplyCancelled, http.StatusConflict, api.ErrorCodeSupplyCancelled},
+	{stock.ErrSupplyCounted, http.StatusConflict, api.ErrorCodeSupplyCounted},
+	{stock.ErrBeforeCount, http.StatusConflict, api.ErrorCodeStockBeforeCount},
 
 	{events.ErrName, http.StatusBadRequest, api.ErrorCodeEventName},
 	{events.ErrTimes, http.StatusBadRequest, api.ErrorCodeEventTimes},

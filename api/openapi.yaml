@@ -7872,6 +7872,7 @@ components:
         cancelled_by:
           type: string
           format: uuid
+          description: Who cancelled it; absent while it is not cancelled
     StockPoint:
       type: object
       required: [id, name, stock, inventory]

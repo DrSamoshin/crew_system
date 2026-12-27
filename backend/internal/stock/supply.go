@@ -145,6 +145,56 @@ func supplyOf(r db.LockSupplyRow, pointID pgtype.UUID, p db.StockProductRow) (Su
 	return out, nil
 }
 
+// makes reports whether a price per base unit makes a movement's amount for its quantity, within what
+// rounding the price to six decimals and the amount to four can move it.
+func makes(quantity, price, amount decimal.Decimal) bool {
+	slack := quantity.Mul(decimal.New(5, -7)).Add(decimal.New(5, -5))
+	return quantity.Mul(price).Sub(amount).Abs().LessThanOrEqual(slack)
+}
+
+// snapshot is a product's batches at a point as the audit log records them, by id.
+func snapshot(ctx context.Context, q *db.Queries, point, product pgtype.UUID) (map[pgtype.UUID]audit.Fields, error) {
+	rows, err := q.BatchesOf(ctx, db.BatchesOfParams{PointID: point, ProductID: product})
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the batches: %w", err)
+	}
+	out := make(map[pgtype.UUID]audit.Fields, len(rows))
+	for _, r := range rows {
+		f := audit.Fields{"point_id": point, "product_id": product, "unit_price": r.UnitPrice,
+			"internal_price": nil, "quantity": r.Quantity, "last_in_at": r.LastInAt.Time}
+		if r.InternalPrice != "" {
+			f["internal_price"] = r.InternalPrice
+		}
+		out[r.ID] = f
+	}
+	return out, nil
+}
+
+// recordBatches records in the change every batch the operation created, changed or removed.
+func recordBatches(ctx context.Context, q *db.Queries, change *audit.Change, point, product pgtype.UUID,
+	before map[pgtype.UUID]audit.Fields) error {
+	after, err := snapshot(ctx, q, point, product)
+	if err != nil {
+		return err
+	}
+	for id, a := range after {
+		b, ok := before[id]
+		if !ok {
+			change.Created("stock_balances", id, a)
+			continue
+		}
+		if err := change.Updated("stock_balances", id, b, a); err != nil {
+			return err
+		}
+	}
+	for id, b := range before {
+		if _, ok := after[id]; !ok {
+			change.Deleted("stock_balances", id, b)
+		}
+	}
+	return nil
+}
+
 // unitPrice is the price per base unit a movement came in at, read from its amount.
 func unitPrice(quantity, amount decimal.Decimal) decimal.Decimal {
 	return amount.DivRound(quantity, 6)
@@ -213,11 +263,25 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			price = paid.DivRound(quantity, 6)
 		}
 		m := Move{PointID: pointID, ProductID: d.ProductID, Type: MoveSupply, Day: day, UserID: s.UserID}
-		id, err := Put(ctx, q, m, quantity, price, nil, now)
+		before, err := snapshot(ctx, q, pointID, d.ProductID)
 		if err != nil {
 			return err
 		}
+		// Entered by its total, the supply costs exactly that; by its price, the quantity times it.
 		amount := quantity.Mul(price.Round(6)).Round(4)
+		var id pgtype.UUID
+		if byTotal {
+			amount = paid
+			id, err = PutPaid(ctx, q, m, quantity, price, paid, now)
+		} else {
+			id, err = Put(ctx, q, m, quantity, price, nil, now)
+		}
+		if err != nil {
+			return err
+		}
+		if err := recordBatches(ctx, q, change, pointID, d.ProductID, before); err != nil {
+			return err
+		}
 		change.Target("stock_movements", id)
 		change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": d.ProductID,
 			"type": MoveSupply, "quantity": quantity.StringFixed(4), "amount": amount.StringFixed(4),
@@ -262,7 +326,12 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		if err != nil {
 			return fmt.Errorf("stock: find the supply: %w", err)
 		}
-		if r.CancelledAt.Valid {
+		// Read again after the lock: a cancellation committed meanwhile is seen.
+		cancelled, err := q.SupplyCancelled(ctx, supplyID)
+		if err != nil {
+			return fmt.Errorf("stock: look for a cancellation: %w", err)
+		}
+		if r.CancelledAt.Valid || cancelled {
 			return ErrSupplyCancelled
 		}
 		p, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: r.ProductID})
@@ -287,8 +356,15 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		}
 		m := Move{PointID: pointID, ProductID: r.ProductID, Type: MoveSupplyCancelled, Day: r.OccurredOn.Time,
 			UserID: s.UserID, CancelsID: supplyID}
+		before, err := snapshot(ctx, q, pointID, r.ProductID)
+		if err != nil {
+			return err
+		}
 		id, err := takeBack(ctx, q, m, quantity, amount, now)
 		if err != nil {
+			return err
+		}
+		if err := recordBatches(ctx, q, change, pointID, r.ProductID, before); err != nil {
 			return err
 		}
 		change.Target("stock_movements", supplyID)
@@ -322,7 +398,7 @@ func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decim
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		if b.internal != nil || !quantity.Mul(b.price).Round(4).Equal(amount) {
+		if b.internal != nil || !makes(quantity, b.price, amount) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
@@ -401,7 +477,7 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		if b.internal != nil || !quantity.Mul(b.price).Round(4).Equal(amount) {
+		if b.internal != nil || !makes(quantity, b.price, amount) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {

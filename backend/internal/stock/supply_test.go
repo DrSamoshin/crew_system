@@ -3,6 +3,7 @@ package stock
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +72,63 @@ func TestASupplyIsEnteredByPriceOrTotal(t *testing.T) {
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'enterSupply'`); n != 3 {
 		t.Errorf("audit records = %d, want 3", n)
+	}
+	// The record names the batch the goods went into.
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'enterSupply'
+		AND payload::text LIKE '%stock_balances/%'`); n != 3 {
+		t.Errorf("audit records with the batch = %d, want 3", n)
+	}
+	// Each wrote a supply movement with its quantity and amount.
+	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE type = 'supply' AND quantity > 0`); n != 3 {
+		t.Errorf("supply movements = %d, want 3", n)
+	}
+}
+
+func TestASupplyByItsTotalCostsWhatWasPaid(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, keeper)
+	flour := productID(t, pool, "flour")
+	// 3 kg for 10.00: the batch at 0.003333 a gram, the supply at exactly 10.0000.
+	got, err := EnterSupply(ctx, pool, s, uuid(t, mira), SupplyDraft{ProductID: flour, Quantity: "3", Unit: "kg",
+		Total: "10.00"}, now)
+	if err != nil || got.Amount != "10.0000" || got.Price != "3.3333" {
+		t.Fatalf("by total = %+v %v", got, err)
+	}
+	if got := stockOf(t, pool, uuid(t, mira), flour); got != "0.003333×3000.0000" {
+		t.Errorf("stock = %s", got)
+	}
+	// Cancelled, it leaves from that batch with the same amount.
+	if _, err := CancelSupply(ctx, pool, s, uuid(t, mira), got.ID, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := stockOf(t, pool, uuid(t, mira), flour); got != "0.003333×0.0000" {
+		t.Errorf("stock after the cancellation = %s", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'cancelSupply'
+		AND payload::text LIKE '%stock_balances/%'`); n != 1 {
+		t.Errorf("cancellation records with the batch = %d, want 1", n)
+	}
+}
+
+func TestASupplyAnswersOnlyItsOwnFigures(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	flour := productID(t, pool, "flour")
+	// The keeper holds stock.edit and no prices.view; another batch is already in stock at 0.012.
+	if _, err := Put(ctx, db.New(pool), Move{PointID: uuid(t, mira), ProductID: flour, Type: MoveSupply,
+		Day: day("2026-12-27")}, dec("100"), dec("0.012"), nil, now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := EnterSupply(ctx, pool, subject(t, pool, keeper), uuid(t, mira), SupplyDraft{ProductID: flour,
+		Quantity: "1", Unit: "kg", Price: "9.00"}, now.Add(time.Minute))
+	if err != nil || got.Price != "9.0000" || got.Amount != "9.0000" {
+		t.Fatalf("supply = %+v %v", got, err)
+	}
+	for _, v := range []string{got.Price, got.Amount, got.Quantity} {
+		if strings.Contains(v, "12") {
+			t.Errorf("the answer carries a price already in stock: %+v", got)
+		}
 	}
 }
 

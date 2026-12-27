@@ -177,6 +177,18 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 // its id. See docs/operations/stock/balances.md#a-batch.
 func Put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Decimal, internal *decimal.Decimal,
 	now time.Time) (pgtype.UUID, error) {
+	return put(ctx, q, m, quantity, price, internal, nil, now)
+}
+
+// PutPaid is Put for goods whose amount is known as paid — a supply entered by its total: the movement
+// carries that amount, and the batch the price it makes per base unit.
+func PutPaid(ctx context.Context, q *db.Queries, m Move, quantity, price, paid decimal.Decimal,
+	now time.Time) (pgtype.UUID, error) {
+	return put(ctx, q, m, quantity, price, nil, &paid, now)
+}
+
+func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Decimal, internal, paid *decimal.Decimal,
+	now time.Time) (pgtype.UUID, error) {
 	quantity, m.Day = quantity.Round(4), dateOf(m.Day)
 	if !quantity.IsPositive() {
 		return pgtype.UUID{}, fmt.Errorf("stock: goods come in above zero, not %s", quantity)
@@ -246,7 +258,11 @@ func Put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 			return pgtype.UUID{}, fmt.Errorf("stock: create the batch: %w", err)
 		}
 	}
-	return record(ctx, q, m, quantity, quantity.Mul(price), now)
+	amount := quantity.Mul(price)
+	if paid != nil {
+		amount = *paid
+	}
+	return record(ctx, q, m, quantity, amount, now)
 }
 
 // Take takes goods out of a product's stock at a point, oldest batch first by when it was created.

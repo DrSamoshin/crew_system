@@ -27,3 +27,55 @@ VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @a
         sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid, @occurred_on,
         @now)
 RETURNING id;
+
+-- name: LockBatches :many
+-- A product's batches at a point, oldest first by when they were created — the FIFO order — locked
+-- until the transaction ends (#779). See docs/operations/stock/stock-balances.md.
+SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
+       quantity::text AS quantity, last_in_at
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = @product_id
+ORDER BY created_at, id
+FOR UPDATE;
+
+-- name: InsertBatch :one
+INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, quantity, last_in_at,
+                            created_at, updated_at)
+VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
+        @quantity::numeric, @now, @now, @now)
+RETURNING id;
+
+-- name: TopUpBatch :exec
+-- Goods come into a batch: one statement adds them and marks the arrival.
+UPDATE stock_balances
+SET quantity = quantity + @quantity::numeric, last_in_at = @now, updated_at = @now
+WHERE id = @id;
+
+-- name: RepriceBatch :exec
+-- A supply into a negative batch: it pays the debt at its own price, and the batch takes that price.
+UPDATE stock_balances
+SET unit_price = @unit_price::numeric, internal_price = sqlc.narg(internal_price)::numeric,
+    quantity = quantity + @quantity::numeric, last_in_at = @now, updated_at = @now
+WHERE id = @id;
+
+-- name: TakeFromBatch :exec
+-- Goods leave a batch: one statement takes them.
+UPDATE stock_balances SET quantity = quantity - @quantity::numeric, updated_at = @now WHERE id = @id;
+
+-- name: DeleteBatch :exec
+DELETE FROM stock_balances WHERE id = $1;
+
+-- name: LastCountDay :one
+-- The day of the product's last applied count at the point; null when it was never counted there.
+SELECT max(i.counted_on)::date AS counted_on
+FROM inventories i
+JOIN inventory_lines l ON l.inventory_id = i.id
+WHERE i.point_id = @point_id AND l.product_id = @product_id AND i.applied_at IS NOT NULL;
+
+-- name: StockLastPrice :one
+-- The last price of a product at a point: the unit price of the batch goods last came into.
+SELECT unit_price::text AS unit_price
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = @product_id
+ORDER BY last_in_at DESC, created_at DESC, id
+LIMIT 1;

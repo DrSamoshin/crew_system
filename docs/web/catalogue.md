@@ -49,8 +49,9 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 ## The recipe
 
-A dialog, on a phone a page: the quantity it is for, the minutes it takes from start to end, then ingredients with a quantity and a unit of entry. The
-material cost of one is recalculated as it is typed. It applies from now — see
+A dialog, on a phone a page: the quantity it is for, the minutes it takes from start to end, then ingredients with a
+quantity and a unit of entry. **It shows no prices and no cost**: a recipe holds none, and what one piece costs is on the
+card as soon as the recipe is saved. Decided 2026-12-27. It applies from now — see
 [recipes](../operations/catalog/recipes.md#a-change-applies-from-now).
 
 ## Mock-ups

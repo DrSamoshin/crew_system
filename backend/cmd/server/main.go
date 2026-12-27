@@ -99,6 +99,9 @@ func run() error {
 				api.WithClaude()
 				h.WithClaude()
 			}
+			if flags.Catalogue {
+				api.WithCatalogue()
+			}
 			if flags.Costs {
 				api.WithCosts()
 				if flags.CostPointsOffered {

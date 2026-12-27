@@ -56,6 +56,9 @@ type Server struct {
 	// claude turns on the claude feature: in the roles endpoints its rights are offered and given;
 	// the authorisation server's documents and /mcp are served.
 	claude bool
+	// catalogue turns on the catalogue feature: in the roles endpoints the catalog and prices rights
+	// are offered and given.
+	catalogue bool
 	// claudeClients checks the application asking to connect Claude and its return address.
 	claudeClients claude.Checker
 	// equipment turns on the equipment feature: the equipment endpoints.

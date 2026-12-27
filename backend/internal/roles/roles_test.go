@@ -499,3 +499,47 @@ func TestClaudeRightsFollowTheFlag(t *testing.T) {
 		t.Errorf("keeping a claude right with the flag off: %v", err)
 	}
 }
+
+func TestCatalogAndPricesRightsFollowTheFlag(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	// With the flag off a role is given neither a catalog nor a prices right.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Chef", Rights: []string{"org.catalog.edit"}}, now); !errors.Is(err, ErrRight) {
+		t.Errorf("a catalog right with the flag off: error %v, want %v", err, ErrRight)
+	}
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Manager", Rights: []string{"point.shifts.view"}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Manager", Rights: []string{"point.prices.view"}}, now); !errors.Is(err, ErrRight) {
+		t.Errorf("adding a prices right with the flag off: error %v, want %v", err, ErrRight)
+	}
+	// With the flag on they are given like any other right, by an author who holds them.
+	on := Draft{Name: "Manager", Rights: []string{"point.prices.edit", "point.prices.view"}, Catalogue: true}
+	u, err := Update(ctx, pool, s, r.ID, on, now)
+	if err != nil {
+		t.Fatalf("a prices right with the flag on: %v", err)
+	}
+	if !slices.Equal(u.Rights, []access.Right{access.PointPricesEdit, access.PointPricesView}) {
+		t.Errorf("rights = %v", u.Rights)
+	}
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Chef", Rights: []string{"org.catalog.edit",
+		"point.prices.view"}, Catalogue: true}, now); err != nil {
+		t.Errorf("catalog and prices rights in an organisation role with the flag on: %v", err)
+	}
+	if _, err := Create(ctx, pool, subject(t, pool, manager), LevelPoint, Draft{Name: "Pricer",
+		Rights: []string{"point.prices.view"}, Catalogue: true}, now); !errors.Is(err, ErrNotHeld) {
+		t.Errorf("a prices right the author lacks: error %v, want %v", err, ErrNotHeld)
+	}
+	// catalog is an organisation feature: a point role cannot hold it.
+	if _, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Cook", Rights: []string{"org.catalog.view"},
+		Catalogue: true}, now); err == nil {
+		t.Error("a point role was given org.catalog.view")
+	}
+	// A role that already holds a prices right keeps it with the flag off.
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Point manager",
+		Rights: []string{"point.prices.edit", "point.prices.view"}}, now); err != nil {
+		t.Errorf("keeping prices rights with the flag off: %v", err)
+	}
+}

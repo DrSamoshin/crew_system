@@ -23,7 +23,8 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		"org.absences.edit", "org.absences.view", "org.claude.view", "org.costs.edit", "org.costs.view",
+		"org.absences.edit", "org.absences.view", "org.catalog.edit", "org.catalog.view", "org.claude.view",
+		"org.costs.edit", "org.costs.view",
 		"org.events.edit", "org.events.view",
 		"org.payroll.edit", "org.payroll.view", "org.points.edit", "org.points.view",
 		"org.roles.edit", "org.roles.view", "org.settings.edit", "org.settings.view",
@@ -31,7 +32,8 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 		"platform.admins.edit", "platform.admins.view", "platform.audit.view",
 		"platform.orgs.edit", "platform.orgs.view",
 		"point.claude.view", "point.costs.edit", "point.costs.view",
-		"point.payroll.edit", "point.payroll.view", "point.shifts.edit", "point.shifts.view",
+		"point.payroll.edit", "point.payroll.view", "point.prices.edit", "point.prices.view",
+		"point.shifts.edit", "point.shifts.view",
 		"point.staff.edit", "point.staff.view",
 	}
 	if !slices.Equal(got, want) {
@@ -93,6 +95,83 @@ func TestClaudeRightsAtTheirLevels(t *testing.T) {
 		!slices.Equal(got[Point], []Right{PointClaudeView}) {
 		t.Errorf("claude features = %v, want view only at the organisation and at a point", got)
 	}
+}
+
+func TestCatalogAndPricesRightsAtTheirLevels(t *testing.T) {
+	for r, want := range map[Right]struct {
+		level   Level
+		feature string
+	}{
+		OrgCatalogView:  {Org, FeatureCatalog},
+		OrgCatalogEdit:  {Org, FeatureCatalog},
+		PointPricesView: {Point, FeaturePrices},
+		PointPricesEdit: {Point, FeaturePrices},
+	} {
+		if l, ok := LevelOf(r); !ok || l != want.level {
+			t.Errorf("level of %s = %v %v, want %v", r, l, ok, want.level)
+		}
+		if FeatureOf(r) != want.feature {
+			t.Errorf("feature of %s = %q, want %q", r, FeatureOf(r), want.feature)
+		}
+		if !slices.Contains(OwnerRights(), r) {
+			t.Errorf("Owner does not hold %s", r)
+		}
+	}
+	got := map[string][]Feature{}
+	for _, f := range Features() {
+		if f.Name == FeatureCatalog || f.Name == FeaturePrices {
+			got[f.Name] = append(got[f.Name], f)
+		}
+	}
+	if len(got[FeatureCatalog]) != 1 || got[FeatureCatalog][0].Level != Org ||
+		!slices.Equal(got[FeatureCatalog][0].Rights, []Right{OrgCatalogView, OrgCatalogEdit}) {
+		t.Errorf("catalog features = %v, want view and edit at the organisation only", got[FeatureCatalog])
+	}
+	if len(got[FeaturePrices]) != 1 || got[FeaturePrices][0].Level != Point ||
+		!slices.Equal(got[FeaturePrices][0].Rights, []Right{PointPricesView, PointPricesEdit}) {
+		t.Errorf("prices features = %v, want view and edit at a point only", got[FeaturePrices])
+	}
+	if s := (rightSet{PointPricesEdit: true}); !s.has(PointPricesView) {
+		t.Error("point.prices.edit does not grant point.prices.view")
+	}
+	if s := (rightSet{OrgCatalogView: true}); s.has(OrgCatalogEdit) {
+		t.Error("org.catalog.view grants org.catalog.edit")
+	}
+}
+
+// A point.prices right in an organisation role reaches every point of the organisation, as other
+// point.* rights do.
+func TestPricesInAnOrgRoleReachEveryPoint(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	const buyer = "00000000-0000-0000-0000-0000000000c5"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, []any{buyer}},
+		{`WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', $1, 'Buyer', now(), now()) RETURNING id),
+			rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), id, $2 FROM r),
+			e AS (INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $3, 'E', now(), now()) RETURNING id)
+			INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+			SELECT gen_random_uuid(), e.id, r.id, '2026-01-01', now(), now() FROM e, r`,
+			[]any{orgA, string(PointPricesEdit), buyer}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("%s: %v", q.sql, err)
+		}
+	}
+	s := load(t, pool, buyer, orgA)
+	later := PointResource{ID: id(t, "00000000-0000-0000-0000-00000000aa99"), OrgID: id(t, orgA)}
+	for _, p := range []PointResource{{ID: id(t, pointA1), OrgID: id(t, orgA)},
+		{ID: id(t, pointA2), OrgID: id(t, orgA)}, later} {
+		check(t, s, PointPricesEdit, p, true, false)
+		check(t, s, PointPricesView, p, true, false)
+	}
+	check(t, s, PointPricesView, PointResource{ID: id(t, pointB1), OrgID: id(t, orgB)}, false, false)
+	check(t, s, OrgCatalogView, OrgResource{ID: id(t, orgA)}, false, false)
 }
 
 func TestEditIncludesView(t *testing.T) {

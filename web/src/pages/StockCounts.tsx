@@ -48,7 +48,6 @@ import {
 // with the sums and how many were not counted; an open count may be deleted. See
 // docs/web/stock.md#counts and docs/operations/stock/inventory.md.
 
-type Count = components["schemas"]["Count"];
 type CountLine = components["schemas"]["CountLine"];
 type CountSummary = components["schemas"]["CountSummary"];
 type Unit = CountLine["base_unit"];

@@ -231,3 +231,65 @@ func (s *Server) DeleteProduct(w http.ResponseWriter, r *http.Request, orgID api
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func recipe(r catalogue.Recipe) api.Recipe {
+	out := api.Recipe{ProductId: r.ProductID.Bytes, BaseUnit: api.RecipeBaseUnit(r.BaseUnit),
+		Lines: make([]api.RecipeLine, 0, len(r.Lines))}
+	if r.Yield != "" {
+		y := r.Yield
+		out.Yield = &y
+	}
+	if r.Minutes != "" {
+		m := r.Minutes
+		out.Minutes = &m
+	}
+	for _, l := range r.Lines {
+		out.Lines = append(out.Lines, api.RecipeLine{InputProductId: l.InputID.Bytes, InputName: l.InputName,
+			BaseUnit: api.RecipeLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, PerOne: l.PerOne})
+	}
+	return out
+}
+
+// GetRecipe answers a card's recipe.
+func (s *Server) GetRecipe(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := catalogue.ReadRecipe(r.Context(), s.orgs.Pool, subject, catalogueID(productID))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, recipe(got))
+}
+
+// SaveRecipe saves a card's recipe whole.
+func (s *Server) SaveRecipe(w http.ResponseWriter, r *http.Request, orgID api.OrgId, productID api.ProductId) {
+	subject := s.catalogueSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RecipeDraft
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || body.Lines == nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := catalogue.RecipeDraft{Lines: make([]catalogue.LineDraft, 0, len(body.Lines))}
+	if body.Yield != nil {
+		d.Yield = *body.Yield
+	}
+	if body.Minutes != nil {
+		d.Minutes = *body.Minutes
+	}
+	for _, l := range body.Lines {
+		d.Lines = append(d.Lines, catalogue.LineDraft{InputID: catalogueID(l.InputProductId), Quantity: l.Quantity,
+			Unit: string(l.Unit)})
+	}
+	saved, err := catalogue.SaveRecipe(r.Context(), s.orgs.Pool, subject, catalogueID(productID), d, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, recipe(saved))
+}

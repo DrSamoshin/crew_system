@@ -231,6 +231,20 @@ const sentences: Sentences = {
     "A point still has this card in stock, so it stays an ingredient.",
   product_used:
     "This card has already been used, so it cannot be deleted. Hide it instead.",
+  recipe_yield:
+    "Say how much the recipe makes: more than zero, with up to four decimals.",
+  recipe_minutes: "Minutes are zero or more, with up to two decimals.",
+  recipe_quantity:
+    "Each ingredient needs a quantity above zero, with up to four decimals.",
+  recipe_unit:
+    "An ingredient is entered in its own unit, or in kilograms or litres. Grams and millilitres do not convert into each other.",
+  recipe_input_twice: "An ingredient is listed twice. Keep it on one line.",
+  recipe_self: "A recipe cannot take its own card.",
+  recipe_input_unknown:
+    "An ingredient is not one of the organisation's cards. Reload the page and try again.",
+  recipe_input_not_ingredient:
+    "Only a card marked Ingredient can go into a recipe.",
+  recipe_cycle: "This recipe would contain its own card through other recipes.",
 };
 
 const words: ListWords = {

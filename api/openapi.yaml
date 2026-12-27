@@ -2205,6 +2205,105 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/recipe:
+    get:
+      operationId: getRecipe
+      summary: A card's recipe
+      description: >-
+        Needs org.catalog.view. How much the recipe makes, in the card's base
+        unit, the minutes it takes from start to end, and each input for that
+        much and for one — quantity × 1 / yield, rounded half up to four
+        decimals once — in the input's base unit, by the input's name. A card
+        with no recipe answers no yield and no lines.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: The recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recipe"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    put:
+      operationId: saveRecipe
+      summary: Saves a card's recipe whole
+      description: >-
+        Needs org.catalog.edit. The quantity it is for, the minutes it takes
+        and its lines are saved together and apply from now: nothing already
+        made is touched. With no lines the recipe is removed, and the quantity
+        and minutes with it. Each input is an ingredient of the organisation,
+        on one line, entered in its base unit or in kg / l, with four decimals;
+        grams and millilitres never convert into each other. A recipe that
+        contains its own output, directly or through other recipes, is
+        refused. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecipeDraft"
+      responses:
+        "200":
+          description: The recipe as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recipe"
+        "400":
+          description: >-
+            Codes: `recipe_yield` — the quantity it is for is missing, not
+            above zero or has more than four decimals; `recipe_minutes` — the
+            minutes are below zero or have more than two decimals;
+            `recipe_quantity` — a line's quantity is not above zero or has more
+            than four decimals; `recipe_unit` — a line's unit is not the
+            input's; `recipe_input_twice` — an input is on two lines;
+            `recipe_self` — the card takes itself
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Codes: `recipe_input_unknown` — an input is not one of the
+            organisation's cards; `recipe_input_not_ingredient` — an input has
+            no Ingredient mark; `recipe_cycle` — the recipe contains its own
+            output through other recipes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/points:
     get:
       operationId: listPoints
@@ -6941,6 +7040,85 @@ components:
         hidden:
           type: boolean
           description: A hidden card is listed only on request
+    Recipe:
+      type: object
+      required: [product_id, base_unit, lines]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+          description: The card's unit, in which the yield is said
+        yield:
+          type: string
+          description: How much the recipe makes, four decimals; absent without a recipe
+          example: "40.0000"
+        minutes:
+          type: string
+          description: Minutes from start to end for the whole yield, two decimals; absent when not said
+          example: "90.00"
+        lines:
+          type: array
+          description: By the input's name; empty without a recipe
+          items:
+            $ref: "#/components/schemas/RecipeLine"
+    RecipeLine:
+      type: object
+      required: [input_product_id, input_name, base_unit, quantity, per_one]
+      properties:
+        input_product_id:
+          type: string
+          format: uuid
+        input_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+          description: The input's unit, in which both quantities are said
+        quantity:
+          type: string
+          description: For the whole yield, four decimals
+          example: "5000.0000"
+        per_one:
+          type: string
+          description: For one, quantity × 1 / yield rounded half up to four decimals
+          example: "125.0000"
+    RecipeDraft:
+      type: object
+      required: [lines]
+      properties:
+        yield:
+          type: string
+          description: >-
+            How much the recipe makes, in the card's base unit, above zero, up to
+            four decimals; needed with lines
+          example: "40"
+        minutes:
+          type: string
+          description: Minutes from start to end for the whole yield, zero or more, up to two decimals
+          example: "90"
+        lines:
+          type: array
+          description: No lines removes the recipe
+          items:
+            $ref: "#/components/schemas/RecipeLineDraft"
+    RecipeLineDraft:
+      type: object
+      required: [input_product_id, quantity, unit]
+      properties:
+        input_product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+          example: "5"
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+          description: The input's base unit, or kg for grams and l for millilitres
     VacationBalance:
       type: object
       required: [on, accrued, used, balance]
@@ -8428,6 +8606,15 @@ components:
         - product_unit_fixed
         - product_ingredient_in_stock
         - product_used
+        - recipe_yield
+        - recipe_minutes
+        - recipe_quantity
+        - recipe_unit
+        - recipe_input_twice
+        - recipe_self
+        - recipe_input_unknown
+        - recipe_input_not_ingredient
+        - recipe_cycle
     SignInCallbackForm:
       type: object
       required: [code, state]

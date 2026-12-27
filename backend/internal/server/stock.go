@@ -73,8 +73,13 @@ func (s *Server) GetStockDirectory(w http.ResponseWriter, r *http.Request, orgID
 		Categories: make([]api.StockCategory, 0, len(d.Categories)),
 		Points:     make([]api.StockDirectoryPoint, 0, len(d.Points))}
 	for _, c := range d.Cards {
-		out.Cards = append(out.Cards, api.StockCard{Id: c.ID.Bytes, Name: c.Name, CategoryId: c.CategoryID.Bytes,
-			CategoryName: c.CategoryName, BaseUnit: api.StockCardBaseUnit(c.BaseUnit)})
+		card := api.StockCard{Id: c.ID.Bytes, Name: c.Name, CategoryId: c.CategoryID.Bytes,
+			CategoryName: c.CategoryName, BaseUnit: api.StockCardBaseUnit(c.BaseUnit)}
+		if s.ordersToStock {
+			recipe := c.Recipe
+			card.Recipe = &recipe
+		}
+		out.Cards = append(out.Cards, card)
 	}
 	for _, c := range d.Categories {
 		out.Categories = append(out.Categories, api.StockCategory{Id: c.ID.Bytes, Name: c.Name})

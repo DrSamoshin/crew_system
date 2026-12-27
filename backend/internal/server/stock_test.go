@@ -180,3 +180,66 @@ func TestACountIsAppliedOverHTTP(t *testing.T) {
 		t.Errorf("applied twice: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestOrdersToStockOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	var croissant string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_to_stock, created_at,
+		updated_at) VALUES ($1, $2, 'Kitchen', 'UTC', '2026-01-01', true, now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id),
+		f AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id, category_id),
+		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, recipe_yield, created_at,
+			updated_at) SELECT gen_random_uuid(), $1, f.category_id, 'Croissant', 'pcs', true, 10, now(), now() FROM f
+			RETURNING id)
+		INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, f.id, 1000, now(), now() FROM p, f RETURNING product_id::text`,
+		costsOrgID).Scan(&croissant); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	body := `{"lines":[{"product_id":"` + croissant + `","quantity":"45","unit":"pcs"}]}`
+	if rec := do(off, http.MethodPost, "/orders", body); rec.Code != http.StatusNotFound {
+		t.Errorf("an order while orders_to_stock is off: %d", rec.Code)
+	}
+	rec := do(on, http.MethodPost, "/orders", body)
+	var o api.Order
+	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusCreated || o.Number != 1 ||
+		len(o.Ingredients) != 1 || o.Ingredients[0].Leaves != "4500.0000" {
+		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodGet, "/orders/"+o.Id.String()+"?made="+croissant+":4", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusOK ||
+		o.Ingredients[0].Leaves != "400.0000" || o.Lines[0].Made == nil {
+		t.Fatalf("with a made quantity: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders", `{"lines":[]}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "order_no_lines") {
+		t.Errorf("no line: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders/"+o.Id.String()+"/cancel", ""); rec.Code != http.StatusOK {
+		t.Errorf("cancelled: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders/"+o.Id.String()+"/cancel", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "order_not_open") {
+		t.Errorf("cancelled twice: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodGet, "/orders?status=cancelled", "")
+	var list api.OrderList
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Orders) != 1 {
+		t.Errorf("the cancelled ones: %d %s", rec.Code, rec.Body)
+	}
+}

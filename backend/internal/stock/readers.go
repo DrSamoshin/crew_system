@@ -36,6 +36,8 @@ type Card struct {
 	CategoryID   pgtype.UUID
 	CategoryName string
 	BaseUnit     string
+	// Recipe says it has a recipe, so it can be made by an order to stock.
+	Recipe bool
 }
 
 // Category is a category of the catalogue by its name only.
@@ -138,7 +140,7 @@ func ReadDirectory(ctx context.Context, conn db.DBTX, s *access.Subject, now tim
 		Points: []NamedPoint{}}
 	for _, c := range cards {
 		out.Cards = append(out.Cards, Card{ID: c.ID, Name: c.Name, CategoryID: c.CategoryID,
-			CategoryName: c.CategoryName, BaseUnit: c.BaseUnit})
+			CategoryName: c.CategoryName, BaseUnit: c.BaseUnit, Recipe: c.HasRecipe})
 	}
 	for _, c := range categories {
 		out.Categories = append(out.Categories, Category{ID: c.ID, Name: c.Name})

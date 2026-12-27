@@ -2979,6 +2979,271 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders:
+    get:
+      operationId: listOrders
+      summary: The orders to stock of a point
+      description: >-
+        Needs point.stock.view at the point; the orders_to_stock feature.
+        Newest first, of one status when asked: number, day, who opened it,
+        status, its products one under another with planned and — once it was
+        completed — made, and with point.prices.view the material cost of a
+        completed one, the amount its products came in at. An open order
+        answers no made quantity and no cost, a cancelled one what it made if
+        it was completed and no cost. See docs/web/stock.md#orders.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, completed, cancelled]
+      responses:
+        "200":
+          description: The orders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: openOrder
+      summary: Opens an order to stock
+      description: >-
+        Needs point.stock.edit at a point that works to stock; the
+        orders_to_stock feature. Lines in their order, each a shown product kept
+        in stock with a recipe and a planned quantity in its unit or in kg / l,
+        and a day: the point's today when absent, not later, and not before the
+        last count of what it makes or takes. The number is taken inside the
+        insert, per point and day. Nothing leaves stock. It answers the order as
+        getOrder does and is recorded in the audit log. See
+        docs/operations/selling/order.md#an-order-to-stock.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewOrder"
+      responses:
+        "201":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a day after today. Codes: `order_no_lines`, `order_quantity`, `supply_unit`, `order_future`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}:
+    get:
+      operationId: getOrder
+      summary: An order to stock with what leaves stock for it
+      description: >-
+        Needs point.stock.view at the point; the orders_to_stock feature. Its
+        number, day, status, who opened it and its lines. For an open order,
+        made quantities may be sent as `made` (nothing is saved), else the
+        planned ones count; the lines are worked through in their order, so what
+        an earlier line makes is there for a later one; each ingredient says
+        what leaves, what is on hand and what stays, short ones first. With
+        point.prices.view each ingredient at its price in the stock of the point
+        as docs/operations/catalog/pricing.md gives it, the material cost of one
+        kilogram, litre or piece and of each line, the total, and the
+        ingredients with no price named. For a completed or cancelled order
+        what its movements took and what its products came in at.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: made
+          in: query
+          required: false
+          description: >-
+            Made quantities of an open order, each `product_id:quantity` in the
+            product's base unit, zero or more with up to four decimals
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: >-
+            A made quantity is not zero or more with up to four decimals, or an item of `made` is not `product_id:quantity`. Codes: `order_quantity`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/lines:
+    put:
+      operationId: changeOrderLines
+      summary: Replaces the lines of an open order
+      description: >-
+        Needs point.stock.edit at the point; the orders_to_stock feature. The
+        lines are checked as when the order is opened. It answers the order and
+        is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderLinesChange"
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, or a unit neither the card's nor kg / l. Codes: `order_no_lines`, `order_quantity`, `supply_unit`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is not open, the point no longer works to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes. Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancels an open order
+      description: >-
+        Needs point.stock.edit at the point; the orders_to_stock feature. Nothing
+        was taken, so nothing returns. It answers the order and is recorded in
+        the audit log. See docs/operations/selling/statuses.md#cancellation.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The order is not open. Code `order_not_open`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies:
     post:
       operationId: enterSupply
@@ -8564,6 +8829,180 @@ components:
           type: string
           format: date-time
           description: Absent while it is open
+    OrderLineDraft:
+      type: object
+      required: [product_id, quantity, unit]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Planned, above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+    NewOrder:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          description: In the order they are worked through
+          items:
+            $ref: "#/components/schemas/OrderLineDraft"
+        date:
+          type: string
+          format: date
+          description: The point's day of the order; its today when absent
+    OrderLinesChange:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLineDraft"
+    OrderLine:
+      type: object
+      required: [product_id, name, base_unit, planned]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        planned:
+          type: string
+          description: In the base unit, four decimals
+        made:
+          type: string
+          description: >-
+            In the base unit, four decimals; for an open order the made quantity
+            sent, for a completed or cancelled one what it made, absent otherwise
+        unit_cost:
+          type: string
+          description: >-
+            The material cost of one kilogram, litre or piece, two decimals; with
+            point.prices.view, absent while an ingredient has no price
+        cost:
+          type: string
+          description: The material cost of the line, two decimals; with point.prices.view
+    OrderIngredient:
+      type: object
+      required: [product_id, name, base_unit, leaves, short]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        leaves:
+          type: string
+          description: What leaves stock, in the base unit, four decimals
+        on_hand:
+          type: string
+          description: For an open order, what is on hand before it, four decimals
+        stays:
+          type: string
+          description: For an open order, what stays after it, four decimals; may be negative
+        short:
+          type: boolean
+          description: For an open order, whether there is too little of it
+        cost:
+          type: string
+          description: Two decimals; with point.prices.view, absent for an ingredient with no price
+    Order:
+      type: object
+      required:
+        [
+          id,
+          point_id,
+          number,
+          date,
+          status,
+          created_by_name,
+          lines,
+          ingredients,
+          unpriced,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [open, completed, cancelled]
+        created_by_name:
+          type: string
+        completed_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        ingredients:
+          type: array
+          description: What leaves stock for it; for an open order short ones first
+          items:
+            $ref: "#/components/schemas/OrderIngredient"
+        cost:
+          type: string
+          description: >-
+            The total, two decimals; with point.prices.view, absent while an
+            ingredient has no price
+        unpriced:
+          type: array
+          description: The ingredients with no price at the point; with point.prices.view
+          items:
+            $ref: "#/components/schemas/NamedCard"
+    OrderSummary:
+      type: object
+      required: [id, number, date, status, created_by_name, lines]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [open, completed, cancelled]
+        created_by_name:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        material_cost:
+          type: string
+          description: For a completed order, what its products came in at, two decimals; with point.prices.view
+    OrderList:
+      type: object
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderSummary"
     NewSupply:
       type: object
       required: [product_id, quantity, unit]
@@ -8713,6 +9152,11 @@ components:
         base_unit:
           type: string
           enum: [g, ml, pcs]
+        recipe:
+          type: boolean
+          description: >-
+            It has a recipe, so it can be made by an order to stock; answered once
+            the orders_to_stock feature is on
     StockDirectoryPoint:
       type: object
       required: [id, name]
@@ -10233,6 +10677,13 @@ components:
         - count_out_of_scope
         - count_price_not_asked
         - count_price_missing
+        - order_not_to_stock
+        - order_product
+        - order_product_twice
+        - order_quantity
+        - order_no_lines
+        - order_future
+        - order_not_open
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

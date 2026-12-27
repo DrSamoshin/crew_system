@@ -242,6 +242,16 @@ const sentences: Sentences = {
         .map((c) => say.text((c as Record<string, unknown>).name))
         .join("; "),
     )}. Ship them to another point or count them to zero first.`,
+  order_not_to_stock:
+    "This point does not work to stock. Turn the type on in its settings first.",
+  order_product:
+    "Only a product kept in stock and with a recipe is made to stock.",
+  order_quantity: "A quantity is above zero, with up to four decimals.",
+  order_no_lines: "An order makes at least one product.",
+  order_future: "An order is dated today or earlier.",
+  order_not_open: "This order is no longer open.",
+  order_product_twice:
+    "A product is on one line of an order: change its quantity instead.",
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

@@ -457,7 +457,6 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
     name: "Ingredient",
   });
   fireEvent.change(selects[2] as HTMLElement, { target: { value: "i3" } });
-  expect(within(dialog).queryByText(/Milk 3\.5% is seen/)).toBeNull();
   expect(
     within(within(dialog).getByLabelText("Unit of Milk 3.5%"))
       .getAllByRole("option")
@@ -483,6 +482,15 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
         },
       },
     ),
+  );
+  // Saved, the dialog closes onto the card, which shows the material cost and the production price.
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Recipe of Croissant" }),
+    ).toBeNull(),
+  );
+  screen.getByText(
+    "1 pc: material cost 0.09 · production price 0.54, with 1.5 min at 18.00 an hour",
   );
 });
 

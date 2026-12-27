@@ -215,3 +215,25 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// ChangeBatchPrice corrects a batch's price.
+func (s *Server) ChangeBatchPrice(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	batchID openapi_types.UUID) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.ChangeBatchPriceJSONBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	b, err := stock.ChangeBatchPrice(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: batchID, Valid: true}, body.Price, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice),
+		InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
+}

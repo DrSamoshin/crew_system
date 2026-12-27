@@ -2596,6 +2596,66 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price:
+    put:
+      operationId: changeBatchPrice
+      summary: Corrects a batch's price
+      description: >-
+        Needs point.prices.edit at the point. The price per kilogram, litre or
+        piece, zero or more with two decimals. The same price leaves the batch
+        untouched; a batch of the product already at the new price absorbs
+        this one, which is removed, keeping the later arrival; otherwise the
+        price is corrected in place. No movement is written: what was already
+        taken keeps the old price. It answers the batch that holds the goods
+        and is recorded in the audit log with the old and the new price. See
+        docs/operations/stock/balances.md#changing-a-batchs-price.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: batch_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [price]
+              properties:
+                price:
+                  type: string
+                  description: Per kilogram, litre or piece, zero or more, up to two decimals
+      responses:
+        "200":
+          description: The batch that holds the goods
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockBatch"
+        "400":
+          description: The price is below zero or has more than two decimals. Code `batch_price`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such batch at the point, no prices.edit at the point,
+            or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies:
     post:
       operationId: enterSupply
@@ -9653,6 +9713,7 @@ components:
         - supply_cancelled
         - supply_counted
         - stock_before_count
+        - batch_price
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

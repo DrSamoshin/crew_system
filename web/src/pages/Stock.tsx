@@ -221,10 +221,18 @@ export function StockBalances() {
 
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
+  // A price or a sum in the interface's language, two decimals, a true minus.
+  const decimal2 = (v: string) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+      .format(Number(v))
+      .replace("-", "\u2212");
   const perUnit = (b: Balance) =>
     b.last_price === undefined
       ? ""
-      : fill(t.stock.perUnit[b.base_unit], { price: b.last_price });
+      : fill(t.stock.perUnit[b.base_unit], { price: decimal2(b.last_price) });
   const reserved = (b: Balance) =>
     Number(b.reserved) === 0 ? "" : quantity(b.reserved, b.base_unit);
   const below = (b: Balance) => Number(b.on_hand) < 0;
@@ -327,7 +335,7 @@ export function StockBalances() {
             ))}
           </Select>
           {prices && (
-            <p className="text-body-strong text-text-primary max-md:hidden md:ml-auto">
+            <p className="text-body-strong text-text-primary md:ml-auto">
               {fill(t.stock.total, { sum: money(data.sum) })}
             </p>
           )}
@@ -356,7 +364,9 @@ export function StockBalances() {
                     {prices && (
                       <>
                         <TableCell align="right">{perUnit(b)}</TableCell>
-                        <TableCell align="right">{b.sum ?? ""}</TableCell>
+                        <TableCell align="right">
+                          {b.sum === undefined ? "" : decimal2(b.sum)}
+                        </TableCell>
                       </>
                     )}
                   </TableRow>

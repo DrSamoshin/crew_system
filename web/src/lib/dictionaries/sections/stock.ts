@@ -7,7 +7,7 @@ export const stockEn = {
   choosePoint: "Choose a point",
   choosePointHelp: "Stock is kept per point: choose one at the top.",
   noPoints: "No point to open",
-  noPointsHelp: "Stock opens at the points where you hold stock or inventory.",
+  noPointsHelp: "Balances open at the points where you hold stock.",
   pointsFailed: "The points could not be loaded",
   tabs: { balances: "Balances" },
   loadFailed: "The balances could not be loaded",
@@ -85,8 +85,7 @@ export const stockRu: typeof stockEn = {
   choosePoint: "Выберите точку",
   choosePointHelp: "Склад ведётся по точкам: выберите её вверху.",
   noPoints: "Нет точки, которую можно открыть",
-  noPointsHelp:
-    "Склад открывается на точках, где у вас есть права склада или пересчёта.",
+  noPointsHelp: "Остатки открываются на точках, где у вас есть права склада.",
   pointsFailed: "Не удалось загрузить точки",
   tabs: { balances: "Остатки" },
   loadFailed: "Не удалось загрузить остатки",

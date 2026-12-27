@@ -140,6 +140,7 @@ test("one point opens at once: balances with what is below zero first and a bann
   within(row("Croissant")).getByText("0.53 / pc");
   within(row("Butter 82%")).getAllByText("9.6 kg");
   within(row("Butter 82%")).getByText("80.64");
+  within(row("Yeast, fresh")).getByText("\u22121.20");
   screen.getByText("Yeast, fresh is below zero");
   screen.getByText(en.stock.belowWhy);
   screen.getByText("In stock at cost: 226.36");
@@ -276,4 +277,32 @@ test("Add a supply: what came, how much, the price for all of it, and Add and en
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("with stock.edit and no prices.view, Add a supply gives no last price", async () => {
+  const { sum: _sum, ...rest } = balances;
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
+        products: rest.products.map(({ last_price: _p, sum: _s, ...b }) => b),
+      },
+    },
+    ["point.stock.edit"],
+  );
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  await screen.findByRole("table");
+  fireEvent.click(screen.getAllByRole("button", { name: "Add a supply" })[0]!);
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(await within(dialog).findByLabelText("What came"), {
+    target: { value: "p3" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Quantity"), {
+    target: { value: "10" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Price" }), {
+    target: { value: "85" },
+  });
+  within(dialog).getByText("8.50 per kg.");
+  expect(within(dialog).queryByText(/The last price was/)).toBeNull();
 });

@@ -127,7 +127,7 @@ export function StockCounts() {
       : String(c.counted);
   const difference = (c: CountSummary) =>
     c.applied_at === undefined
-      ? ""
+      ? "\u2014"
       : c.opening_only
         ? t.stock.counts.openingStock
         : c.difference === undefined
@@ -309,8 +309,7 @@ export function StockCounts() {
 
 /**
  * New count: the whole stock or one category, and the day — the point's today unless an earlier one
- * is chosen. The categories come from the catalogue, read with org.catalog.view; without it the whole
- * stock is counted.
+ * is chosen. The categories are the stock directory's, whatever the reader's right to the catalogue.
  */
 function NewCountDialog({
   orgId,
@@ -325,16 +324,12 @@ function NewCountDialog({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const formId = useId();
-  const access = useAccess(orgId);
-  const catalog = (access.data?.rights ?? []).some(
-    (r) => r.right === "org.catalog.view" || r.right === "org.catalog.edit",
-  );
-  const categories = useQuery({
-    queryKey: ["orgs", orgId, "product-categories"],
-    enabled: catalog,
+  // The categories come with the stock directory, read without the right to the catalogue (#881).
+  const directory = useQuery({
+    queryKey: ["orgs", orgId, "stock", "directory"],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/product-categories",
+        "/v1/orgs/{org_id}/stock/directory",
         { params: { path: { org_id: orgId } } },
       );
       return data ?? refused(response, error);
@@ -397,16 +392,13 @@ function NewCountDialog({
           label={t.stock.counts.new.scope}
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          {...(!catalog && { hint: t.stock.counts.new.wholeOnly })}
         >
           <option value="">{t.stock.counts.whole}</option>
-          {(categories.data ?? [])
-            .filter((c) => !c.hidden)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+          {(directory.data?.categories ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
         </Select>
         <Input
           label={t.stock.counts.new.day}

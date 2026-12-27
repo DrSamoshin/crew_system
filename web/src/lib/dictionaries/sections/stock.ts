@@ -132,7 +132,6 @@ export const stockEn = {
         "Today when left as it is; an earlier day for counting the end of a month the next morning",
       start: "Start the count",
       cancel: "Cancel",
-      wholeOnly: "Counting one category needs the right to see the catalogue.",
     },
     count: {
       back: "Counts",
@@ -341,8 +340,6 @@ export const stockRu: typeof stockEn = {
         "Сегодня, если не менять; более ранний день — чтобы пересчитать конец месяца следующим утром",
       start: "Начать пересчёт",
       cancel: "Отмена",
-      wholeOnly:
-        "Чтобы пересчитать одну категорию, нужно право видеть каталог.",
     },
     count: {
       back: "Пересчёты",

@@ -1,92 +1,109 @@
 ---
-title: Shipment and Receipt
+title: Shipments
 type: page
-tags: [crew_system, operations, transfers, movement, losses]
+tags: [crew_system, operations, transfers, shipments, reserve, delivery]
 sources: []
-related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md]
-updated: 2026-09-20
+related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md, requests.md, shipments.md, ../stock/balances.md, ../stock/inventory.md, ../economics/costs.md, ../overview/concept.md, ../selling/order.md]
+updated: 2026-12-27
 stable: false
 ---
 
-# Shipment and Receipt
+# Shipments
 
-## A movement is an internal sale
+**A shipment moves goods out of a point's stock** — to another point's stock, or to a guest. It is work
+between stocks and says nothing about how the goods were made. Decided 2026-12-27.
 
-An internal shipment is an [order](../selling/order.md) like any other, with another point as its
-counterparty and its own statuses — see [statuses](../selling/statuses.md).
+A point ships only to points of **its own organisation** — see [tenancy](../organisation/tenancy.md).
+Any point may ship: a kitchen to a coffee shop, a coffee shop to its neighbour, and back.
 
+## Statuses
 
-A shipment from one point to another is a **sale** from the shipper's side and a receipt of goods
-from the receiver's side. One operation, two meanings. The shipper books revenue at its price for the
-internal channel; the receiver takes the goods onto its books at that same figure, which becomes its
-cost of goods — see [pricing](../catalog/pricing.md).
+```
+ready ──► on the way ──► received
+  └──────────┴─────────► cancelled
+```
 
-A point ships only to points of **its own organisation** — see
-[tenancy](../organisation/tenancy.md).
+| Status | Meaning |
+|---|---|
+| **Ready** | Collected and waiting to be taken. The goods are [reserved](../stock/balances.md#on-hand-reserved-available) in the sender's stock |
+| **On the way** | Taken by whoever carries it. Still the sender's, still reserved |
+| **Received** | Accepted by the point, or delivered to the guest. Stock moves now |
+| **Cancelled** | The goods stay with the sender and the reserve is gone. A van that came back is this too |
 
-Marking the movement as internal matters only when the organisation consolidates. For a point it is
-an ordinary sale and carries no special handling — see
-[profit](../economics/profit.md#revenue-does-not-sum-profit-does).
+- **It is made from a request or without one.** With a request the lines are filled from it and can be
+  changed: added, removed, less or more
+- **Lines change while it is ready**, and not after it left
+- **No line is above what is available**
+- **The place to collect from is not a stock of its own.** Being ready is a status; a second stock would need
+  movements into it and counts of its own
+- **"On the way" may be skipped**: a box handed over the counter is received at once
 
-## Two steps, not one
+## What a receipt does
 
-Movement is recorded twice: **shipment** and **receipt**, with the goods in transit in between.
+Somebody at the receiving point confirms the quantity of every line, and may lower it. In that one act:
 
-A single atomic movement cannot express the situation that occurs in the first week: twenty
-croissants left the kitchen and nineteen arrived. With one step the discrepancy has nowhere to
-appear, and a lost box silently disappears from both points' economics. Recording movement in two
-steps is the whole reason it is controlled at all.
+1. The accepted quantity leaves the sender's batches, oldest first
+2. It enters the receiver's stock at the **production price** of those batches, or at their cost when they
+   have none — see [pricing](../catalog/pricing.md#the-production-price-travels-with-the-goods)
+3. **The difference is the sender's profit**, on the day of the receipt
+4. The request, when there is one, is done
 
-## The receipt closes the transaction
+A croissant with materials of 1.20 and a production price of 2.00 brings the workshop 0.80 and costs the coffee
+shop 2.00. **Profit is counted when the goods are accepted and not when they are made**: croissants nobody took
+have earned nothing. Decided 2026-12-27.
 
-A member of staff at the receiving point confirms the quantity on a tablet and may correct it. At
-that moment four things happen together: ownership transfers, the shipper recognises revenue, the
-receiver acquires the cost, and the goods leave transit.
+Until the receipt a shipment shows its sum by today's batches; the receipt settles it.
 
-From this the rest follows:
+## A shortage is the sender's
 
-- **The amount of the sale is set by the receipt.** The kitchen sold nineteen
-- **A shortage in transit is the shipper's loss.** Goods in transit belong to whoever sent them
-- **A write-off after receipt is the receiver's loss.** Ownership passed; what happens to the goods
-  afterwards is the owner's
-- **Revenue is recognised on receipt, not on dispatch**, and so is the movement of stock
+Twenty left and nineteen were accepted. The sum is for nineteen; the twentieth returns from the reserve to the
+sender's balance, where the next [count](../stock/inventory.md) finds it missing. Goods on the way belong to
+whoever sent them; what happens after the receipt is the receiver's.
 
-## No dispute procedure
+The accepted quantity is never above what was sent. When nothing arrived, the sender cancels the shipment.
 
-The receiving side can declare a shortage and the shipper carries it. That asymmetry is real and is
-answered by visibility rather than by process: a report of discrepancies **by receiving point and by
-sender**, read from the difference between what was dispatched and what was accepted, both of which
-the order keeps — see
-[orders](../selling/orders.md#an-internal-order-carries-both-quantities). A point that is short
-every week shows up within a month.
+**There is no dispute procedure.** Both quantities stay on the shipment, so a point that is short every week is
+seen within a month — see [concept](../overview/concept.md#an-opinionated-product).
 
-It is not by person. Nobody signs into a tablet, so the only name a receipt can carry is the point's
-own — see [authentication](../access/authentication.md#who-was-at-the-counter).
-An earlier draft said the report named the person who confirmed; that was written before it was
-settled that a till identifies nobody.
+## Goods going back
 
-A settlement procedure is a practice some businesses would want and this product does not offer —
-see [concept](../overview/concept.md#an-opinionated-product).
+A return from a coffee shop to the workshop is a shipment the other way, at the figure the goods cost the
+coffee shop. The workshop's profit on them stays with it, and the goods come back at that higher cost. Decided
+2026-12-27.
 
-## Confirming is an action with an owner
+## Shipments nobody received
 
-Pressing *received* moves money, so it is a right — held at the counter, because whoever is there in
-the morning has to be able to take a delivery. What the record keeps is the point that accepted it,
-not a person.
+Goods arrive, nobody confirms: the sender has no profit, the receiver has no stock, and the goods are being
+sold. So a shipment **on the way is shown first to both points**, with the days it has been waiting. An
+unconfirmed shipment will block the [month close](../economics/month-close.md) once it exists.
 
-## Shipments that nobody received
+## The van is a cost of the workshop
 
-Goods arrive, nobody confirms. The shipper has no revenue, the receiver has no stock, and the goods
-are physically being sold. A list of outstanding shipments exists for this, and an unconfirmed
-shipment is one of the conditions that block the [month close](../economics/month-close.md).
+Transport between points is an ordinary monthly [cost](../economics/costs.md) of the point that sends, and is
+not on a shipment. Decided 2026-12-26.
 
-## Stock moves on receipt, not on dispatch
+## Delivery to a guest
 
-Dispatching changes no balance. The receipt deducts at the shipper and adds at the receiver in one
-act, which follows from the goods in transit belonging to the shipper. Between the two the shipper's
-balance overstates its shelf, and a shortage in transit stays there until an inventory count finds
-it — see [movements](../stock/movements.md#a-shipment-does-not-touch-stock-the-receipt-does).
+Decided 2026-12-27: in the first release of stock, before guests' orders at a counter.
 
-It also settles what used to be an open question about a shipment crossing a period. Leaving on the
-30th and accepted on the 1st, it moves nothing in the old month and everything in the new one, so
-cost and revenue never land in different months.
+**It is a shipment whose recipient is a guest**: a cake, a bag of beans, a box of croissants. Only what is kept
+in stock is delivered this way; a cappuccino, which is made when it is sold, waits for guests' orders.
+
+- **The guest**: a name, a telephone, an address and a comment. Typed in; no account is needed
+- **The price of a line is the sale price at the sending point**, kept on the line when it is added. A product with
+  no sale price there is not offered
+- **The delivery price** is typed for each delivery and may be zero. It is income of the sending point; what the
+  courier costs is an ordinary cost
+- **It is paid before it leaves**: a delivery with no request cannot go on the way until the way it was
+  paid is recorded
+- **The sending point marks it received**, shown as "Delivered". The goods then leave stock at cost, and the
+  lines with the delivery price become the point's income on that day
+- **It is delivered whole or cancelled.** A guest who took a part and refused the rest is a change of lines before
+  it leaves or a new delivery. Money given back for a cancelled one is given back outside the system: it was never
+  counted as income
+
+## Rights
+
+`stock.edit` at the sending point makes, sends and cancels; `stock.edit` at the receiving point accepts. Both see
+the shipment with `stock.view`. Costs, production prices and sums between points need `prices.view`; what a guest
+pays is seen by whoever sees the delivery.

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, discounts, directory, channels]
 sources: []
 related: [_index.md, bearers.md, ../catalog/pricing.md, ../access/rights-and-roles.md, ../customers/loyalty.md, ../selling/order.md, discounts.md]
-updated: 2026-09-19
+updated: 2026-12-27
 stable: false
 ---
 
@@ -19,7 +19,7 @@ the directory, created by the owner.
 | Attribute | Values |
 |---|---|
 | Amount | A percentage or a sum |
-| Channel | Guest, business, internal shipment |
+| Channel | Guest, business |
 | Condition | A customer's programme, a coupon, an accumulation, or none |
 | Availability | Which rights are needed to apply it |
 
@@ -27,8 +27,7 @@ A bearer is not among them: the organisation carries every discount — see [bea
 
 ## A discount reduces a price, and nothing else
 
-The three channels each have their own price on the product at the point — see
-[pricing](../catalog/pricing.md). A discount is applied on top of the channel's price and is an
+A product has a sale price at the point — see [pricing](../catalog/pricing.md). A discount is applied to it and is an
 exception to it: a campaign, a coupon, a loyalty programme.
 
 An earlier design used a discount to express the internal shipping price, as an entry that resolved

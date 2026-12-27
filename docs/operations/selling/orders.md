@@ -3,8 +3,8 @@ title: orders, order_lines, order_attach_codes
 type: reference
 tags: [crew_system, operations, entity, selling, orders, refunds]
 sources: []
-related: [_index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md]
-updated: 2026-12-07
+related: [../points/capabilities.md, _index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -12,43 +12,30 @@ stable: false
 
 ## `orders`
 
-One document for a guest, a business and another point alike — see [order](order.md).
+One document for everything that is made: for a guest and into stock — see [order](order.md). With the first
+release of stock only `to_stock` is written; the columns of a guest's order come with guests' orders.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
-| `point_id` | `UUID NOT NULL REFERENCES points(id)` | The seller |
+| `point_id` | `UUID NOT NULL REFERENCES points(id)` | Where it is made |
 | `number` | `INTEGER NOT NULL` | Restarts each day at each point |
 | `occurred_on` | `DATE NOT NULL` | The point's business day |
-| `counterparty` | `VARCHAR(10) NOT NULL` | `guest`, `business`, `point` |
-| `counterparty_point_id` | `UUID REFERENCES points(id)` | Set only for `point` |
+| `type` | `VARCHAR(10) NOT NULL` | `on_site`, `takeaway`, `to_stock` |
+| `customer` | `VARCHAR(10) NOT NULL` | `guest`, `point` — `point` exactly for `to_stock`, and it is the point itself |
 | `customer_id` | `UUID REFERENCES users(id)` | A guest who attached themselves |
-| `status` | `VARCHAR(12) NOT NULL` | Below |
-| `dispatched_at` | `TIMESTAMPTZ` | Set when the goods leave |
-| `payment_method` | `VARCHAR(20)` | One per order. Null for `point` |
-| `total` | `NUMERIC(10,2) NOT NULL` | The sum of rounded lines, as placed |
+| `status` | `VARCHAR(12) NOT NULL` | `open`, `assembled`, `completed`, `cancelled` — see [statuses](statuses.md) |
+| `payment_method` | `VARCHAR(20)` | One per order. Null for `to_stock` |
+| `total` | `NUMERIC(10,2)` | The sum of rounded lines, as placed. Null for `to_stock` |
+| `created_by` | `UUID REFERENCES users(id)` | Null when a device did it |
 | `completed_at` | `TIMESTAMPTZ` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
 - `UNIQUE (point_id, occurred_on, number)`, and the number is taken **inside the insert** —
-  `INSERT ... SELECT coalesce(max(number),0)+1 ... RETURNING` — because two tablets at one point
+  `INSERT ... SELECT coalesce(max(number),0)+1 ... RETURNING` — because two devices at one point
   must not receive the same one
-- `CHECK` that `counterparty_point_id` is set exactly when `counterparty = 'point'`, and that
-  `payment_method` is null in that case
-
-### Five statuses, and one terminal name
-
-`open`, `assembled`, `dispatched`, `completed`, `cancelled`. Forward only — see
-[statuses](statuses.md).
-
-What completion *is* differs by counterparty — a cup handed over, a delivery signed for, a receipt
-confirmed at another point — but it is one state, because nothing in the system treats those three
-differently once they have happened. Splitting `received` from `delivered` would be two names for
-one row.
-
-**Cancellation is only legal from `open`**, and returns whatever the order deducted; after assembly
-the goods exist and undoing it is a [refund](refunds.md).
+- The type must be among the point's [order types](../points/capabilities.md) when the order is opened
 
 ## `order_lines`
 
@@ -56,22 +43,23 @@ the goods exist and undoing it is a [refund](refunds.md).
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `order_id` | `UUID NOT NULL REFERENCES orders(id)` | |
+| `position` | `INTEGER NOT NULL` | The order lines are worked through in |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | |
-| `name` | `VARCHAR(100) NOT NULL` | Snapshot |
-| `category_name` | `VARCHAR(100) NOT NULL` | Snapshot |
-| `unit_price` | `NUMERIC(10,2) NOT NULL` | Snapshot |
-| `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. For an internal order, **what was accepted** |
-| `dispatched_quantity` | `NUMERIC(14,4)` | Internal orders only: what left the shipper |
+| `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. To stock: what was planned |
+| `made_quantity` | `NUMERIC(14,4)` | To stock only: what was made, set at completion. May be zero |
+| `name` | `VARCHAR(100)` | Snapshot. A guest's only, with everything below |
+| `category_name` | `VARCHAR(100)` | Snapshot |
+| `unit_price` | `NUMERIC(10,2)` | Snapshot |
 | `discount_id` | `UUID REFERENCES discounts(id)` | |
-| `discount_amount` | `NUMERIC(10,2) NOT NULL DEFAULT 0` | The money taken off |
-| `total` | `NUMERIC(10,2) NOT NULL` | |
+| `discount_amount` | `NUMERIC(10,2)` | The money taken off |
+| `total` | `NUMERIC(10,2)` | |
 | `is_refund` | `BOOLEAN NOT NULL DEFAULT false` | |
 | `original_line_id` | `UUID REFERENCES order_lines(id)` | Set on a refund row |
 | `returned_to_stock` | `BOOLEAN` | Only on a refund row, only for a stored product |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
-**No cost.** Material cost is calculated at the month close by walking that month's movements — see
-[month-close](../economics/month-close.md#the-close-is-where-cost-is-calculated).
+**No cost.** It is on the movements the order caused — see
+[stock_movements](../stock/stock-movements.md#a-movement-knows-its-amount).
 
 ### Rounding happens once, per line
 
@@ -90,16 +78,6 @@ survives — see [refunds](refunds.md#two-totals-both-correct).
 
 `returned_to_stock` is null unless the row is a refund of a stored product; there is nothing to
 return for a cappuccino.
-
-### An internal order carries both quantities
-
-Twenty croissants leave a kitchen and nineteen arrive. `dispatched_quantity` keeps what was sent and
-`quantity` becomes what was accepted, so the shortage is a subtraction rather than a number nobody
-recorded — which is what the discrepancy report is read from, see
-[shipment-and-receipt](../transfers/shipment-and-receipt.md#no-dispute-procedure).
-
-The sale is for what was accepted. The difference stays on the shipper's balance, because stock
-moves at the receipt and only for the accepted quantity.
 
 ## `order_attach_codes`
 

@@ -4,61 +4,65 @@ type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
 related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md]
-updated: 2026-09-19
+updated: 2026-12-27
 stable: false
 ---
 
 # The Product
 
-**One entity for everything a business handles.** Flour, milk, a paper cup, a croissant, a bag of
-beans and a cappuccino are all products. What separates them is not their kind but what they are
-allowed to do.
+**One card for everything a business handles.** Flour, milk, a paper cup, a croissant, a bag of
+beans and a cappuccino are all cards of one catalogue. What separates them is not their kind but
+what they are allowed to do. Confirmed 2026-12-26.
 
 The catalogue is defined once **per organisation** — a cappuccino in two shops of one network is one
-product, not two similar ones, or the network's reports never add up. See
+card, not two similar ones, or the network's reports never add up. See
 [tenancy](../organisation/tenancy.md).
 
-## Two flags
+## Two marks
 
-| Flag | Grants |
+| Mark | Grants |
 |---|---|
-| **Stored** | A balance at a point. Can be an input to a recipe, can be shipped, appears in stock |
-| **Sold** | A price at a point. Appears on the tablet and can go into an order |
+| **Ingredient** (`is_stored`) | A balance at a point. Can go into a recipe, can be shipped, is counted |
+| **Product** (`is_sold`) | A sale price at a point. Is shown for sale and can go into a guest's order or delivery |
 
-A product with neither flag is meaningless and is refused when saved.
+A card with neither mark is refused when saved. "Ingredient" and "Product" are the words of the
+screens.
 
-## What the flags decide
+## What the marks decide
 
-The pair is not only a filter for the interface. It determines what happens when the product is
-sold:
+| Ingredient | Product | Recipe | Behaviour | Example |
+|---|---|---|---|---|
+| yes | no | no | Bought, goes into recipes | Flour, milk, a cup |
+| yes | no | yes | Prepared to stock, goes into recipes | Dough, a syrup of one's own |
+| yes | yes | no | Bought and sold; a sale takes the item itself | A can of cola |
+| yes | yes | yes | Prepared to stock, then sold or shipped; a sale takes the item itself | A workshop's croissant |
+| no | yes | yes | Has no balance; a sale runs its recipe at that moment | A cappuccino, a slice of cake |
 
-| Stored | Sold | Behaviour | Example |
-|---|---|---|---|
-| yes | no | An input to recipes only; never appears in selling | Flour, yeast |
-| yes | yes | Has a balance; a sale deducts the product itself | Croissant, a 250 g bag of beans, a bottle of cola |
-| no | yes | Has no balance; a sale runs its recipe at that moment | Cappuccino |
-| no | no | Refused | — |
+A product that is not an ingredient needs a recipe before it can be sold: without one a sale would take
+nothing from stock.
 
-The third row is the difference between explicit and implicit production, and it falls out of the
-flags rather than needing a rule of its own: a kitchen bakes croissants as a document in the morning
-because they are stored; nobody produces a cappuccino as a document, because it is not.
+**A slice of cake needs no document of cutting.** The cake is in stock; the slice is a product whose
+recipe takes a part of a cake — see [recipes](recipes.md#a-recipe-is-written-for-a-quantity). Decided
+2026-12-26.
 
-## Why one entity and not two
+## Why one card and not two
 
 Splitting products from ingredients was proposed and abandoned. The same physical thing is what a
 kitchen sells and what a coffee shop consumes: a croissant is the kitchen's product and the shop's
 input, and roasted beans are the roastery's product, the shop's input, and also the shop's product
 sold by the bag.
 
-Under two entities that thing exists twice, has two balances, and needs a conversion at every
-shipment — with a flag saying which product becomes which ingredient, and an automatic
-one-to-one recipe to carry it. All of that machinery existed to repair the split. Merged, nothing
-converts: a product moves from one point's stock to another's and keeps being itself.
+As two cards that thing exists twice, has two balances, and needs a conversion at every shipment.
+As one, nothing converts: it moves from one point's stock to another's and keeps being itself.
 
 ## Categories
 
-**Flat, and a filter rather than a structure.** Milk, coffee, cups. A product belongs to one.
+**Flat, and a filter rather than a structure.** Milk, coffee, cups. A card belongs to one. One list
+serves the stock and what is sold — see [product_categories](product-categories.md).
 
-One list serves both the stock screens and the tablet's menu. Categories holding nothing sellable
-simply do not appear on the tablet, because the *sold* flag already filters it, so the two uses do
-not need two lists.
+## Changing a card
+
+- **Hidden, not deleted, once it was used** — in a recipe, a movement, a price, a request or an order.
+  A card used nowhere is deleted
+- **The unit is fixed once the card was used**: a balance in grams cannot be read as pieces
+- **The Ingredient mark stays while any point holds a balance** of it or a shipment carries it

@@ -3,8 +3,8 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md]
-updated: 2026-12-26
+related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -42,7 +42,7 @@ and its roles are a separate set — see [Devices](#devices).
 - **Rights are `view` and `edit` per feature.** A feature is an isolated area such as stock,
   employees or economics: `point.stock.view`, `point.stock.edit`, `org.staff.edit`
 - **`edit` includes `view`.** This is the only dependency between rights
-- **There are no special actions inside a feature.** Refunding, applying an inventory difference or
+- **There are no special actions inside a feature.** Refunding or
   confirming a receipt are covered by the feature's `edit`. Control comes from the [audit log](audit.md),
   which records who did what — not from splitting a feature into finer rights
 
@@ -67,6 +67,27 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 | `payroll` | org, point | Pay of employees and payroll figures in the scope | Personal salary and hourly rate, absence amounts |
 | `costs` | org, point | Costs, equipment and what a month cost, in the scope | Entering costs and equipment; on the organisation, shared costs and categories too |
 | `claude` | org, point | Connecting [Claude](claude.md), which then reads the organisation under the user's other rights | — no `edit` exists |
+
+### Stock and the catalogue
+
+Come with the first release of stock. Decided 2026-12-27:
+
+| Feature | Levels | `view` | `edit` adds |
+|---|---|---|---|
+| `catalog` | org | Products, categories, recipes | Changing them |
+| `stock` | point | Balances and reserves, supplies, orders to stock, requests, shipments and deliveries — quantities | Entering a supply, making and completing an order, asking for goods, accepting a request, sending and receiving |
+| `inventory` | point | Counts and their differences | Counting and applying |
+| `prices` | point | Costs, batch prices, production prices, sums between points | Setting sale and production prices, correcting a batch's price |
+
+- **A barista receives goods and sees no costs**: `stock.edit` without `prices.view`. Every sum of cost is then
+  absent. A supply asks its price of whoever enters it, and a sale price is known to everybody
+- **Counting is a feature of its own**, since it writes a shortage off with nobody on the other side. One person
+  with the right counts and applies
+- **Whoever works with a point's stock reads the names and units** they need, and the names of the other points,
+  without `catalog.view` or `points.view`
+- **The ingredients in the [month report](../economics/costs.md#ingredients-in-the-month-report)** are seen with `costs.view`
+
+Constants: `org.catalog`, `point.stock`, `point.inventory`, `point.prices`, each with `view` and `edit`.
 
 **The catalogue of the first feature is complete** — every right constant there is, each with `view`
 and `edit` except `audit` and `claude`, which have `view` only. Decided 2026-12-13, `costs` added

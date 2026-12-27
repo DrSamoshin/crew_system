@@ -1,41 +1,35 @@
 ---
-title: Transfers
+title: Requests and Shipments
 type: topic-index
-tags: [crew_system, operations, transfers]
+tags: [crew_system, operations, transfers, requests, shipments, delivery]
 sources: []
-related: [../_index.md, shipment-and-receipt.md, ../selling/orders.md, ../stock/stock-movements.md, ../points/capabilities.md, ../catalog/pricing.md, ../schema.md, ../supply/_index.md]
-updated: 2026-09-20
+related: [../_index.md, shipment-and-receipt.md, ../selling/orders.md, ../stock/stock-movements.md, ../points/capabilities.md, ../catalog/pricing.md, ../schema.md, ../supply/_index.md, requests.md, shipments.md, ../selling/order.md, ../_todo.md, ../access/rights-and-roles.md, ../selling/_index.md, ../stock/_index.md]
+updated: 2026-12-27
 stable: false
 ---
 
-# Transfers
+# Requests and Shipments
 
-Goods moving from one point to another: a sale on one side, a receipt of stock on the other, and a
-loss if the two do not agree.
+Goods leaving one point's stock for another point, or for a guest. Discussed and decided 2026-12-26 and
+2026-12-27; it replaces an internal shipment as a kind of order.
+
+**An order makes, a shipment moves.** A shipment is work between stocks: it takes what already lies there,
+wherever it came from. That is why it is a document of its own and not a status of an order.
+
+```
+request ──► plan ──► order to stock ──► stock ──► shipment ──► another point's stock
+(may be absent)     (may be absent)                    └─────► a guest
+```
+
+Every step before the shipment may be absent. Croissants already baked are shipped with no order, and a
+bag of beans goes to the neighbour with no request.
 
 ## Logic
 
-- [shipment-and-receipt.md](shipment-and-receipt.md) — the two steps, what the receipt closes, and
-  who carries a shortage
+- [requests.md](requests.md) — asking for goods, accepting it, and what a workshop has to make
+- [shipment-and-receipt.md](shipment-and-receipt.md) — the reserve, the two steps, what a receipt does,
+  who carries a shortage, and delivery to a guest
 
-## No tables of its own
+## Tables
 
-An internal shipment **is an order** with another point as its counterparty, so it needs no document
-beside the one it already is:
-
-| What a transfer needs | Where it lives |
-|---|---|
-| Who sends, who receives | `orders.point_id` and `orders.counterparty_point_id` |
-| What and how much | `order_lines`, with `dispatched_quantity` beside `quantity` |
-| At what price | The `internal` channel price, snapshotted on the line |
-| Where it has got to | The order's status, and `dispatched_at` |
-| What moved | Two `stock_movements` carrying the same `order_id` |
-
-A `transfers` table was declared in an early draft of
-[stock_movements](../stock/stock-movements.md) and removed here: it would have held a sender, a
-receiver and a set of lines that the order already holds, and a second identifier for movements that
-belong to one document.
-
-This is what treating an internal movement as an order was for. It looked at the time like a tidy
-way to describe a relationship; it turns out to remove a table, a foreign key and a whole class of
-question about which of two records is authoritative.
+- [requests, request_lines, shipments, shipment_lines](shipments.md)

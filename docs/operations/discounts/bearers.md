@@ -10,7 +10,7 @@ stable: false
 
 # Who Bears a Discount
 
-**The organisation bears every discount.** A point always records the sale at the channel price, and
+**The organisation bears every discount.** A point always records the sale at the sale price, and
 the difference becomes a marketing cost one level up. No money moves; it is a redistribution inside
 the report — see [profit](../economics/profit.md).
 

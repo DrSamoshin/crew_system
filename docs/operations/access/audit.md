@@ -3,7 +3,7 @@ title: audit_records
 type: reference
 tags: [crew_system, operations, entity, access, audit]
 sources: []
-related: [claude.md, _index.md, rights-and-roles.md, employees.md, users.md, memberships.md, sessions.md, ../schema.md, ../../first-feature.md, ../../architecture.md, ../../deployment.md, ../_todo.md, authentication.md, ../../web/platform.md]
+related: [claude.md, _index.md, rights-and-roles.md, employees.md, users.md, memberships.md, sessions.md, ../schema.md, ../../first-feature.md, ../../architecture.md, ../../deployment.md, ../_todo.md, authentication.md, ../../web/platform.md, ../stock/inventory.md]
 updated: 2026-12-26
 stable: false
 ---

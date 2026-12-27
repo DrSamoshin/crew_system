@@ -3,8 +3,8 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/productions.md, stock/_index.md, access/audit.md, access/claude.md]
-updated: 2026-12-26
+related: [staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -50,12 +50,17 @@ logic that justifies it.
 | [event_participants](staff/events.md) | staff | The employees taking part in an event |
 | [products](catalog/products.md) | catalog | Everything a business handles |
 | [product_categories](catalog/product-categories.md) | catalog | A flat list, used as a filter |
-| [recipe_lines](catalog/recipe-lines.md) | catalog | What one unit of a product is made of |
-| [product_point_prices](catalog/product-point-prices.md) | catalog | What it costs at a point, per channel |
+| [recipe_lines](catalog/recipe-lines.md) | catalog | What a product is made of |
+| [product_point_prices](catalog/product-point-prices.md) | catalog | Its sale and production price at a point |
 | [stock_balances](stock/stock-balances.md) | stock | A batch: a product at a point at a price |
 | [stock_movements](stock/stock-movements.md) | stock | Every change to a balance, append-only |
-| [productions](stock/productions.md) | stock | A recipe run as a document |
-| [orders](selling/orders.md) | selling | One document for every counterparty |
+| [inventories](stock/inventories.md) | stock | A count of a point's stock |
+| [inventory_lines](stock/inventories.md#inventory_lines) | stock | What was found of one product |
+| [requests](transfers/shipments.md#requests) | transfers | Goods asked for by a point or a guest |
+| [request_lines](transfers/shipments.md#request_lines) | transfers | What was asked, and how much |
+| [shipments](transfers/shipments.md#shipments) | transfers | Goods leaving a stock for a point or a guest |
+| [shipment_lines](transfers/shipments.md#shipment_lines) | transfers | What was sent and what was accepted; open ones are the reserve |
+| [orders](selling/orders.md) | selling | Everything that is made: for a guest and into stock |
 | [order_lines](selling/orders.md) | selling | What was sold, snapshotted, refunds included |
 | [order_attach_codes](selling/orders.md) | selling | The code a till shows a guest to scan |
 | [discounts](discounts/discounts.md) | discounts | The directory a till chooses from |
@@ -70,8 +75,7 @@ logic that justifies it.
 | [acquiring_rates](economics/costs-tables.md) | economics | What selling through a method costs |
 | [periods](economics/periods.md) | economics | A month of an organisation, open or closed |
 
-**Two blocks have no tables**, both because what they describe already exists as something else: an
-internal shipment **is** an order ([transfers](transfers/_index.md#no-tables-of-its-own)), and a
+**One block has no tables**, because what it describes already exists as something else: a
 supply **is** a movement ([supply](supply/_index.md#no-tables-of-its-own)). There is no `customers`
 table either — a customer is a person, and the relationship is the orders
 ([loyalty_programmes](customers/loyalty-programmes.md#there-is-no-customers-table)).
@@ -82,7 +86,8 @@ table either — a customer is a person, and the relationship is the orders
   `(user_id, role_id)` is a `UNIQUE` constraint beside it, so the audit log names every row as
   `<table>/<id>` — see [audit](access/audit.md#the-payload). Decided 2026-12-13
 - `created_at` and `updated_at` as `TIMESTAMPTZ` on every table
-- **Money is `NUMERIC(_,2)`.** Currency is one per deployment and comes from configuration, not
+- **Money is `NUMERIC(_,2)`**, except in stock: a batch holds the price of a gram, six decimals, and a movement
+  its amount, four — see [stock_balances](stock/stock-balances.md). Currency is one per deployment and comes from configuration, not
   from a column — see [organisations](organisation/organisations.md#currency-is-an-environment-setting)
 - **Quantity is `NUMERIC(14,4)`**, carrying more decimals than money because a recipe may call for a
   fraction of a base unit — see [units](catalog/units.md)

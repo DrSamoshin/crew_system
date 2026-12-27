@@ -3,44 +3,61 @@ title: Recipes
 type: page
 tags: [crew_system, operations, catalog, recipes, production, packaging]
 sources: []
-related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/productions.md, ../stock/movements.md]
-updated: 2026-09-19
+related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md]
+updated: 2026-12-27
 stable: false
 ---
 
 # Recipes
 
-**One mechanism turns products into products.** Inputs are products; the output is a product. Baking,
-roasting, grinding, portioning and packing are the same operation with different contents, so none
-of them gets a mechanism of its own.
+**One mechanism turns ingredients into products.** Inputs are cards kept in stock; the output is a
+card. Baking, roasting, grinding, portioning and packing are the same operation with different
+contents, so none of them gets a mechanism of its own.
 
 ## When a recipe runs
 
-The output's flags decide, and nothing else does — see [products](product.md#what-the-flags-decide).
+The output's marks decide, and nothing else does — see [product](product.md#what-the-marks-decide).
 
 | The output is | The recipe runs |
 |---|---|
-| Stored | **As a production document.** The kitchen bakes two hundred croissants in the morning; inputs leave stock, the output enters it |
-| Not stored | **At the moment of sale.** Selling a cappuccino consumes beans and milk; nothing is produced in advance |
+| An ingredient, kept in stock | **When an order to stock is completed.** The kitchen bakes croissants in the morning; ingredients leave stock, croissants enter it — see [order](../selling/order.md#an-order-to-stock) |
+| Only a product | **When a guest's order is completed.** Selling a cappuccino takes beans and milk; nothing is prepared in advance |
 
-## Packing is production
+**As much is written off as was made.** Planned 60 and made 57 writes ingredients off for 57. What was
+spoilt on the way is not entered: it shows as a difference at the next
+[count](../stock/inventory.md). Decided 2026-12-27.
 
-A roastery packing 100 kg of beans into four hundred bags is a production document: input 100 kg of
-*beans*, output 400 of *beans, 250 g bag*, at 0.25 kg each. No packaging mechanism exists, because
-the recipe already is one.
+## A recipe is written for a quantity
 
-Opening a bag for the machine is the same document in reverse: one bag in, 0.25 kg of loose beans
-out. It is one extra action where a business used to have none, and it is the honest one — the bag
-really was opened.
+A dough recipe makes 40 croissants, and that is how a baker knows it: the recipe says **for how much**
+it is, and lists what goes into that much. A slice of cake is a recipe for 8 pieces that takes one
+cake. For a cappuccino the quantity is 1.
 
-## Unit conversion lives here
+What one unit takes is a division done by the system, so a third of a cake is exact rather than
+`0.3333`. Decided 2026-12-27.
 
-A recipe is where a product measured one way meets a product measured another: 0.018 kg of beans in
-a cappuccino, 0.25 kg of beans in a bag. Entry is in whatever unit is convenient and the stored
-quantity is in the product's base unit — see [units](units.md).
+## Packaging is an ingredient
+
+A cup, a lid and a bag are lines of the recipe, so they are in the material cost of the finished
+product. Decided 2026-12-26.
+
+A roastery packing beans into bags is a recipe too: a *250 g bag of beans* takes 250 g of beans and one
+empty bag. Opening a bag for the machine is the reverse recipe: 250 g of loose beans take one bag.
+
+## Semi-finished goods
+
+Dough and a syrup of one's own are ingredients with a recipe. They are prepared to stock like a
+croissant and then go into other recipes. **A recipe takes them from stock and never runs theirs**: an
+order for croissants does not make the dough by itself. Decided 2026-12-27.
+
+A recipe that contains its own output, directly or through others, is refused.
+
+## A change applies from now
+
+A recipe holds no history. What an order took is in its movements, so a change never reaches what was
+already made; an open order takes the recipe as it stands when it is completed.
 
 ## Not decided
 
-A recipe has **one output**. Processes with several — a roast that yields beans and loss, a cake cut
-into pieces of different sizes — are not modelled and have not been needed. Recorded in
-[_todo.md](../_todo.md).
+A recipe has **one output**. A process with several — a roast that yields beans and loss — is not
+modelled and has not been needed. Recorded in [_todo.md](../_todo.md).

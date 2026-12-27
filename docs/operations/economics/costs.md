@@ -3,8 +3,8 @@ title: Costs
 type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md]
-updated: 2026-12-26
+related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -116,10 +116,45 @@ labour of the point, taxes on it included — see pay
 
 - **Shared costs** are the shared part of payroll, the organisation's costs and the write-off of
   shared equipment, distributed together by working days
-- **It is the cost side of [profit](profit.md)**: revenue and the cost of goods join when selling
-  exists
+- **It is the cost side of [profit](profit.md)**: [ingredients](#ingredients-in-the-month-report) join with stock, revenue
+  with guests' orders
 - **Each line is rounded to cents and a total is the sum of its lines** — see
   [rounding](../staff/pay.md#rounding). Nothing of the report is stored
+
+## Ingredients in the month report
+
+With the first release of stock the report gains what goods cost. Decided 2026-12-27:
+
+```
+labour of the point, taxes on it included
+  plus ingredients
+  plus the point's costs
+  plus the write-off of its equipment
+= what the point costs before distribution
+```
+
+**Ingredients** are the goods that left the point's stock for good in the month, at cost:
+
+- shortages found by [counts](../stock/inventory.md), less surpluses. Until guests' orders exist this is the whole
+  consumption of a coffee shop, so a month not yet counted shows nothing used, and the report says the date of
+  the point's last count
+- goods delivered to guests
+- later, what guests' orders took
+
+Not in it: what an order to stock turned into another product, and what a shipment moved to another point — both
+are still in stock. Opening balances are not in it either.
+
+**What the point earned stands apart, under the costs**, since it is not yet the point's whole income:
+
+- **The profit on shipments** — the production price less the cost of what other points accepted
+- **Deliveries to guests** — the goods at sale prices and the delivery price
+
+No profit of a point is shown until guests' orders exist: a coffee shop with all of its costs and none of its takings
+would look like a loss.
+
+**In the organisation's total the profit on shipments is taken off the ingredients.** A coffee shop's croissant is
+used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf at the end of a month
+carry that profit already counted; the difference is small, evens out from month to month and is not corrected.
 
 ## Rights
 

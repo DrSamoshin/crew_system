@@ -3,8 +3,8 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md]
-updated: 2026-12-26
+related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -40,8 +40,8 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
     [costs](../operations/economics/costs.md#closing-a-point). Decided 2026-12-25
   - **Costs and equipment** — links to those of the point, with `costs.view` there — see
     [costs](costs.md#from-a-points-card). Added 2026-12-25
-- **What a point sells and produces** — the capability flags — is not shown in the first feature;
-  only selling needs it
+- **Which orders a point works with** — see [order types](../operations/points/capabilities.md) — is not shown yet:
+  it comes with the screens of stock
 
 ## Settings
 

@@ -10,7 +10,7 @@ stable: false
 
 # Discounts
 
-An exception to a channel's price: a campaign, a coupon, a loyalty programme. The channel price
+An exception to a sale price: a campaign, a coupon, a loyalty programme. The sale price
 itself is not a discount and lives with the product — see [pricing](../catalog/pricing.md).
 
 ## Logic

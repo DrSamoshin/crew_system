@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, selling, refunds, stock]
 sources: []
 related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md]
-updated: 2026-09-20
+updated: 2026-12-27
 stable: false
 ---
 
@@ -40,8 +40,7 @@ guest.
 
 **Goods come back at the last known price**, the same rule an
 [inventory count](../stock/inventory.md) uses. The cost of the original sale is not available at the
-moment of the refund — material cost is calculated at the month close and no line carries it — and
-recomputing it for one row would mean walking a month of movements. A convenient consequence: the
+moment of the refund: it is a sum over the whole order's movements, and no line carries it. A convenient consequence: the
 last known price is the current last batch's price, so a return tops that batch up instead of
 creating another.
 

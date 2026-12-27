@@ -3,35 +3,60 @@ title: Inventory
 type: page
 tags: [crew_system, operations, stock, inventory, rights]
 sources: []
-related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md]
-updated: 2026-09-19
+related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md, inventories.md, ../access/audit.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/costs.md]
+updated: 2026-12-27
 stable: false
 ---
 
 # Inventory
 
-## Counting is adding what is there and removing what is not
+A count of what is really there. The difference from the balance is written as a movement in or out:
+a surplus is stock arriving, a shortage is stock leaving.
 
-The count is compared against the balance, and the difference is written as a movement in or out.
-There is no separate reconciliation document: a surplus is stock arriving, a shortage is stock
-leaving.
+**Until guests' orders exist, a count is how a coffee shop's consumption is known.** What was there, plus
+what came, less what is left, is what the month used. So a point counts at the end of every month.
+Decided 2026-12-26.
 
-Both are valued at the **last known price** for that product at that point.
+## How it goes
 
-## It is a right of its own
+Decided 2026-12-27:
 
-Counting stock is something a member of staff does. **Applying the difference is not** — it is the
-one place where a shortage can be written off without leaving a trail anywhere else, so it is a
-separate right rather than part of working at a point.
+1. **Somebody with the right starts a count** at a point: the whole stock or one category, and for which
+   day — today, or an earlier one when December is counted on the morning of 1 January
+2. **They enter what they found.** The balance of that day stands beside each product, and the difference
+   beside it. The count is saved as it goes and can be continued on another device
+3. **They apply it**, seeing the sum of the shortages and of the surpluses. The movements are written on
+   the day of the count
 
-That is the difference from confirming a receipt, which staff do hold: a receipt is somebody else
-handing goods over and a discrepancy has a counterparty, while an inventory adjustment has none.
+**One person counts and applies.** There is no second person who approves: the right itself is the
+control, and the count is in the [audit log](../access/audit.md).
 
-See [rights-and-roles](../access/rights-and-roles.md).
+- **A product left empty is not touched.** Zero is entered as zero. Before applying, the screen says how
+  many were left empty
+- **One open count at a point at a time.** It may be deleted while it is not applied
+- **A balance of a past day is what the movements up to it add up to**; what happened after the day stays on
+  top
+- **An applied count is not edited.** A mistake in it is corrected by another count
+
+## What the difference costs
+
+- **A shortage** goes out by batches, oldest first, at cost — see
+  [balances](balances.md#deduction-walks-batches-oldest-first)
+- **A surplus** comes in at the last known price
+- **A product with no price at this point** asks for one. This is how opening balances are entered: the first
+  count of a new point is its opening stock
+
+An opening balance is not a surplus of the month: a product's first arrival by a count is shown in the
+report apart from the differences.
+
+## Goods in open shipments
+
+What is ready or on the way still belongs to the sender. What is **ready** stands on its shelf and is
+counted with the rest. What is **on the way** cannot be counted: the screen names the quantity and adds it
+to what was found, so a van on the road is not a shortage.
 
 ## What it is used for
 
-- clearing a negative balance, which otherwise blocks the [month close](../economics/month-close.md)
-- finding goods that left in a van and were never accepted anywhere — see
-  [movements](movements.md#a-shipment-does-not-touch-stock-the-receipt-does)
-- ordinary shrinkage
+- the consumption of a month, before guests' orders exist and beside them after
+- clearing a negative balance
+- finding what was spoilt, spilt, eaten or lost on the way

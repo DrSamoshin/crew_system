@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, scope, non-goals, boundary]
 sources: []
 related: [../staff/pay-taxes.md, _index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md, ../economics/equipment.md]
-updated: 2026-12-26
+updated: 2026-12-27
 stable: false
 ---
 
@@ -25,8 +25,8 @@ profit to exist at all.
 | **Supply** | Goods arriving from outside; corrections | [supply/](../supply/_index.md) |
 | **Economics** | Costs, variance, a point's profit, the organisation's profit, the month close | [economics/](../economics/_index.md) |
 | **Customers and loyalty** | Customer records, the discount programme, identification at the till, the customer application | [customers/](../customers/_index.md), [discounts/](../discounts/_index.md) |
-| **Catalog** | Products, recipes, units, prices per channel | [catalog/](../catalog/_index.md) |
-| **Selling** | One order for guests, businesses and other points; statuses, payment, refunds | [selling/](../selling/_index.md) |
+| **Catalog** | Products, recipes, units, prices | [catalog/](../catalog/_index.md) |
+| **Selling** | One order for guests and into stock; statuses, payment, refunds | [selling/](../selling/_index.md) |
 
 Access and permissions cut across all of them — see [access/](../access/_index.md).
 
@@ -76,14 +76,14 @@ Each of these was proposed during the design discussion and replaced by somethin
 recorded so the same proposal is not made again from first principles.
 
 **A planned cost beside the price.** A fixed per-product cost was carried so that internal shipments
-could be priced from it and variance measured against it. The channel price does both jobs, is
+could be priced from it and variance measured against it. The production price does both jobs, is
 revised from the same month report, and has to exist anyway — see
 [pricing](../catalog/pricing.md). Removed with it: a discount that resolved to a rule instead of a
 number, and a maintenance burden nobody would have carried.
 
 **A point type as an enumeration.** `coffeeshop | kitchen | warehouse` breaks on the first kitchen
 with a window for guests, and on the first coffee shop that sends a bag of beans to its neighbour.
-Replaced by capabilities the point is granted — see [capabilities](../points/capabilities.md).
+Replaced by the orders a point works with — see [order types](../points/capabilities.md).
 
 **A shift opened and closed on a device.** A shift is now an entity — one per point per day, with
 each employee's own time — but it opens and closes by nothing: it exists while people are assigned to
@@ -100,6 +100,11 @@ costs are distributed onto points — by working days, calculated when read and 
 point report keeps the exact figure before distribution beside the estimate after it. Decided
 2026-11-20, see [profit](../economics/profit.md).
 
-**A separate internal-turnover flow in a point's accounts.** A point sees a shipment to another
-point as an ordinary sale. The internal mark exists, but it is read only when the organisation
-consolidates — see [profit](../economics/profit.md#revenue-does-not-sum-profit-does).
+**An internal shipment as an order.** An order with another point as its counterparty was to carry the asking, the
+making and the moving, with three quantities on a line and statuses for each. Three things that happen at different
+times and may each be absent became three documents: a request, an order to stock and a shipment. Decided 2026-12-27 —
+see [requests and shipments](../transfers/_index.md).
+
+**A reserve and a dispatch area as things of their own.** A second stock for goods waiting for a courier would need
+movements and counts; a reserve in a table would repeat the lines of open shipments. Both are read from the shipment's
+status — see [balances](../stock/balances.md#on-hand-reserved-available).

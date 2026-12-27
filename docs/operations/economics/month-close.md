@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, period, close, report]
 sources: []
 related: [_index.md, profit.md, costs.md, variance.md, ../transfers/shipment-and-receipt.md, ../staff/timesheet.md, ../catalog/pricing.md, ../organisation/tenancy.md, ../stock/balances.md, ../stock/movements.md, ../../first-feature.md, ../points/points.md, ../../configuration.md, ../selling/refunds.md, ../selling/order.md, ../supply/supply.md, periods.md, ../stock/stock-movements.md, ../stock/inventory.md, ../stock/_index.md]
-updated: 2026-11-20
+updated: 2026-12-27
 stable: false
 ---
 
@@ -13,12 +13,12 @@ stable: false
 The month closes automatically once its conditions are met, and produces the month report. Each
 organisation closes its own month — see [tenancy](../organisation/tenancy.md).
 
-## The close is where cost is calculated
+## What the close reads
 
-The material cost of everything sold in the month is worked out at the close, by walking the month's
-stock movements in order — see [movements](../stock/movements.md). No cost is carried in an order
-line, so there is one figure and one place it comes from, and a delivery entered late is still
-counted correctly.
+The material cost of the month is the sum of the amounts its stock movements carry — see
+[movements](../stock/stock-movements.md#a-movement-knows-its-amount). The amount is written when the goods move, since
+2026-12-27; no cost is carried in an order line, so there is one figure and one place it comes from. Goods taken
+before their delivery was entered keep the last known price.
 
 Full cost — materials plus labour, the point's own costs and the cost of selling through each
 channel — is the report itself.

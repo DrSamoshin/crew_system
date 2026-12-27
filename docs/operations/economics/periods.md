@@ -41,7 +41,5 @@ recomputing it always gives the same answer, and a copy would be a second versio
 cannot drift — the objection raised against storing cost in an order line, and against a payroll
 table.
 
-The material cost of the month is part of that: calculated by walking the month's
-[movements](../stock/stock-movements.md), stable because they are append-only and the period is
-shut. If the walk ever proves too slow, a stored summary is safe **precisely because** its inputs
-cannot change — which is what separates it from every derived value this design refused to keep.
+The material cost of the month is part of that: the sum of the amounts of the month's
+[movements](../stock/stock-movements.md), stable because they are append-only and the period is shut.

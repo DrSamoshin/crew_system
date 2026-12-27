@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, operations, supply]
 sources: []
 related: [../_index.md, supply.md, ../stock/balances.md, ../stock/inventory.md, ../stock/stock-movements.md, ../transfers/_index.md]
-updated: 2026-09-20
+updated: 2026-12-27
 stable: false
 ---
 
@@ -24,6 +24,4 @@ A supply **is a movement**, of type `supply`, with no parent document — see
 together, no supplier to reference and nothing carried besides the quantity and the price, so a
 table would have one row for every movement and nothing in it.
 
-It is the thinnest block in the system on purpose, and the second after
-[transfers](../transfers/_index.md) to need no table — both for the same reason, that what they
-describe already exists as something else.
+It is the thinnest block in the system on purpose.

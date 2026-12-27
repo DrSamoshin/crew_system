@@ -3,8 +3,8 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md]
-updated: 2026-12-26
+related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -36,11 +36,12 @@ built now; the rest is under discussion.
   rest of the pay is
 - **Tax on turnover** *(2026-12-26)* — with orders, when there is a turnover to take it from; an ordinary
   cost until then
-- **Stock at every point and movement between points** — a kitchen ships an ingredient or a product
-  that becomes an ingredient or a product at another point. Already described — see
-  [stock](stock/_index.md), [transfers](transfers/_index.md) and [products](catalog/product.md).
-  Needs the catalogue first. Open: whether it can be built before selling, since a shipment is an
-  order
+- **Ingredients and stock** — discussed 2026-12-26 and described 2026-12-27: see [stock](stock/_index.md),
+  [catalogue](catalog/_index.md), [supply](supply/supply.md), [order to stock](selling/order.md#an-order-to-stock),
+  [requests and shipments](transfers/_index.md) and the [month report](economics/costs.md#ingredients-in-the-month-report).
+  Next: the screens, then the scope of [first-feature](../first-feature.md)
+- **Left for after stock**: guests' orders on site and takeaway, a guest's own request from a telephone with paying
+  online, sizes and additions to a drink, discounts, selling to businesses, a write-off by hand
 
 ## Gaps inside what is already written
 
@@ -50,10 +51,7 @@ built now; the rest is under discussion.
   whether it is recipe materials at the current stock valuation, or those plus labour and upkeep
   from the last closed month, is settled when the point's own costs are written — see
   [pricing](catalog/pricing.md)
-- **A recipe has one output, and is stated per one unit of it.** A roast yielding beans and loss, a
-  cake cut into pieces of different sizes, and a dough batch that makes forty are all unmodelled;
-  the last would need a yield on a header row that deliberately does not exist — see
-  [recipe_lines](catalog/recipe-lines.md)
+- **A recipe has one output.** A roast yielding beans and loss is unmodelled — see [recipes](catalog/recipes.md#not-decided)
 - **Nothing records who goods were bought from.** A supply carries no supplier, so the system cannot
   say where the money went or whether one roastery is cheaper than another. Deliberate — see
   [supply](supply/supply.md#there-is-no-supplier)
@@ -69,21 +67,14 @@ built now; the rest is under discussion.
   reconciliation would be an action of its own — see [timesheet](staff/timesheet.md#cash-reconciliation)
 - **A discount entry names the rights it needs**, while rights are now only `view` and `edit` per
   feature. Settled with the discounts block — see [rights-and-roles](access/rights-and-roles.md#rules-carried-over)
-- **A shipment discrepancy report by person.** The text says a receipt carries only the point's
-  name; who was working can now be read from shifts. Revisited with the transfers block — see
-  [shipment-and-receipt](transfers/shipment-and-receipt.md)
+- **How long a guest's name, telephone and address are kept** after a delivery. They are personal data of somebody
+  with no account; settled with the Privacy Policy — see [delivery](transfers/shipment-and-receipt.md#delivery-to-a-guest)
 
 ## Open questions
 
 - **Copying shifts or recurring shifts** — removed from the first feature on 2026-12-13; every assignment is arranged on its own. A recurring shift of an employee (weekdays and hours, made some weeks ahead as ordinary assignments) was designed and set aside — added when a coffee shop needs it
 
 - **A job that removes old audit records.** Records are kept for good for now; a cleanup job may come later — see [audit](access/audit.md#how-long-records-live)
-
-- **What the FIFO order is keyed on.** Batches are walked oldest first, and `updated_at` — what the
-  legacy system uses — sends a topped-up batch to the back of the queue, so the oldest stock is
-  consumed last. `created_at` keeps it in place and is closer to what the words mean. Nothing binds
-  this design to the legacy behaviour, since there is no data to migrate — see
-  [stock_balances](stock/stock-balances.md#open-what-the-fifo-order-is-keyed-on)
 
 
 - **Whether provider accounts can be linked.** Signing in with Apple after Google produces a second
@@ -102,6 +93,12 @@ built now; the rest is under discussion.
   and was simply not taken — see [loyalty](customers/loyalty.md)
 
 ## Resolved
+
+- **Stock** *(2026-12-27)* — an order makes, a shipment moves, a request asks; a point's order types replace its
+  capabilities; stock moves when an order is completed and when a shipment is accepted; the reserve is read from open
+  shipments; a movement carries its amount; batches are walked by `created_at`; a recipe is written for a quantity —
+  see [stock](stock/_index.md). Replaces an internal shipment as an order (2026-09-19) and the cost calculated at the
+  month close (2026-09-19)
 
 - **Shifts under every form of pay** *(2026-12-20)* — every working day is a shift, under any role,
   paid or not; a rate per shift joins the salary and the hourly rate, one form per role; a salary is
@@ -241,7 +238,7 @@ built now; the rest is under discussion.
   order from a kitchen for a period is the plan — see [variance](economics/variance.md)
 - **A shipment crossing a period** *(2026-09-19)* — settled by deducting stock on receipt rather than
   on dispatch: nothing moves in the old month and everything moves in the new one, so cost and
-  revenue never separate — see [movements](stock/movements.md#a-shipment-does-not-touch-stock-the-receipt-does)
+  revenue never separate — see [movements](stock/movements.md#stock-moves-when-the-work-is-finished)
 - **Whether a sale snapshots its cost** *(2026-09-19)* — it does not. Material cost is calculated at
   the month close by walking that month's movements, which is also correct when a delivery was
-  entered late — see [month-close](economics/month-close.md#the-close-is-where-cost-is-calculated)
+  entered late — see [month-close](economics/month-close.md#what-the-close-reads)

@@ -3,7 +3,7 @@ title: Concept
 type: page
 tags: [crew_system, operations, concept, economics, purpose]
 sources: []
-related: [_index.md, scope.md, ../_index.md, ../economics/_index.md, ../points/_index.md, ../organisation/tenancy.md, ../access/rights-and-roles.md, ../customers/cabinet.md, ../access/employees.md, ../staff/timesheet.md, ../economics/profit.md, ../points/point.md, ../../web/_index.md]
+related: [_index.md, scope.md, ../_index.md, ../economics/_index.md, ../points/_index.md, ../organisation/tenancy.md, ../access/rights-and-roles.md, ../customers/cabinet.md, ../access/employees.md, ../staff/timesheet.md, ../economics/profit.md, ../points/point.md, ../../web/_index.md, ../transfers/shipment-and-receipt.md]
 updated: 2026-12-07
 stable: false
 ---
@@ -37,7 +37,7 @@ records:
 | Cost of goods sold | Recipes and stock, valued at what the goods actually cost |
 | Labour | Shifts at the point, salaries charged to the point, and its part of absence pay — see [pay](../staff/pay.md) |
 | Rent, utilities, acquiring, taxes, depreciation | The point's own costs |
-| Losses | Write-offs and shortages |
+| Losses | Shortages found by counts |
 
 Two consequences follow, and both shaped the design.
 
@@ -76,7 +76,7 @@ manager instead. Those are not oversights — see [scope](scope.md#out-of-scope)
 |---|---|
 | Owner | Sees the economics of every point and of the organisation, hires, sets prices and pay |
 | Manager | Runs one or more points: schedule, timesheet, stock, receiving, the point's own costs |
-| Staff | Sells, receives shipments, writes off, counts stock; sees their own schedule and pay |
+| Staff | Sells, receives shipments, makes goods, counts stock; sees their own schedule and pay |
 | Accountant | Sees all money everywhere and changes nothing |
 | Customer | Holds a code, collects discounts, sees their purchase history |
 

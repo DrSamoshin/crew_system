@@ -3,8 +3,8 @@ title: Variance
 type: page
 tags: [crew_system, operations, economics, variance, kitchen, volume]
 sources: []
-related: [_index.md, profit.md, month-close.md, ../catalog/pricing.md, ../points/point.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../selling/statuses.md, ../catalog/_index.md]
-updated: 2026-09-19
+related: [_index.md, profit.md, month-close.md, ../catalog/pricing.md, ../points/point.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../selling/statuses.md, ../catalog/_index.md, ../transfers/requests.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -12,7 +12,7 @@ stable: false
 
 ## A producing point's profit is its variance
 
-A kitchen ships at its internal channel price — a number fixed in advance and revised from the month
+A kitchen ships at its production price — a number fixed in advance and revised from the month
 report. Its profit is therefore the difference between that price and what the work actually cost.
 
 | Result | Meaning |
@@ -47,9 +47,8 @@ such a report is wrong.
 
 ## Where the planned volume comes from
 
-Internal orders. A coffee shop orders from a kitchen, the kitchen produces against those orders, and
-the sum of them for a period is the plan — declared by the people who will sell the result rather
+[Requests](../transfers/requests.md). A coffee shop asks a kitchen for goods, the kitchen makes what is asked, and
+the sum of accepted requests for a period is the plan — declared by the people who will sell the result rather
 than guessed centrally.
 
-No separate planning entity is needed, which is why treating an internal movement as an order
-mattered beyond tidiness — see [transfers](../transfers/shipment-and-receipt.md).
+No separate planning entity is needed.

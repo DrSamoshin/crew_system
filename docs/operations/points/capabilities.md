@@ -1,27 +1,34 @@
 ---
-title: Capabilities
+title: Order Types of a Point
 type: page
-tags: [crew_system, operations, points, capabilities]
+tags: [crew_system, operations, points, orders]
 sources: []
-related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md, ../catalog/product.md, ../catalog/recipes.md, ../transfers/_index.md]
-updated: 2026-09-19
+related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md, ../catalog/product.md, ../catalog/recipes.md, ../transfers/_index.md, ../selling/order.md, ../../web/organisation.md, ../selling/orders.md]
+updated: 2026-12-27
 stable: false
 ---
 
-# Capabilities
+# Order Types of a Point
 
-A point is not typed. It is granted what it may do:
+A point is not typed. Its settings say which [orders](../selling/order.md#three-types) it works with. Decided
+2026-12-27; it replaces four capabilities.
 
-| Capability | Meaning |
+| Order type | Meaning |
 |---|---|
-| Sell to guests | The retail counter |
-| Sell to businesses | B2B, at its own discount |
-| Ship to other points | Internal shipment, at the point's price for that channel |
-| Produce by recipe | Turning ingredients into products |
+| **On site** | A guest is served here |
+| **Takeaway** | A guest takes it away |
+| **To stock** | What is made goes into the point's stock |
 
-A coffee shop usually has the first and the fourth — a cappuccino is production by recipe. A kitchen
-has the third and the fourth, and may well have the first if it has a window. A coffee shop may ship
-a bag of beans to the coffee shop down the road without becoming a different kind of point.
+A workshop usually has only the third, and may well have the first two if it has a window. A coffee shop has the
+first two, and the third when it makes its own syrup or sandwiches.
+
+- **Changing them needs `points.edit`**, as the rest of a point does
+- **Turning a type off** leaves the orders already made and refuses new ones; an open order is finished or
+  cancelled first
+- **Requests, shipments and deliveries need no setting.** Every point has a stock, and whatever lies there may be
+  sent to another point or to a guest
+
+On site and takeaway are offered once guests' orders are built.
 
 ## Why not a type
 

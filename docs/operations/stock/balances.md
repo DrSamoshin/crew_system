@@ -3,8 +3,8 @@ title: Balances and Batches
 type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
-related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md]
-updated: 2026-09-19
+related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md]
+updated: 2026-12-27
 stable: false
 ---
 
@@ -20,42 +20,56 @@ Quantity is in the product's base unit — see [units](../catalog/units.md).
 - Supplying at a price that already has a batch **tops that batch up**
 - Supplying at a new price **creates a batch**
 - Two batches of one product at one point never share a price; equal prices merge
+- **What was made at the point carries a second figure, its production price** — see
+  [pricing](../catalog/pricing.md#the-production-price-travels-with-the-goods). It is part of the batch's
+  identity too
 
 ## Deduction walks batches, oldest first
 
-1. Load the point's batches for the product, oldest first
+1. Load the point's batches for the product, oldest first — by when the batch was created
 2. Each batch contributes what it can; one consumed exactly or beyond contributes everything and its
    row is removed
 3. **The last batch takes whatever remains and is allowed to go negative**
 4. What comes back is a list of quantity and price actually taken — the basis of every cost figure
 
-The last-batch rule is why a stale count never blocks a sale, and why a negative balance is a normal
-state to find rather than a corruption.
+## On hand, reserved, available
 
-## A negative balance is allowed, and is somebody's job to clear
+Three figures of a product at a point. Decided 2026-12-27:
 
-A member of staff sells a cappuccino whose milk has not been entered yet. The sale goes through and
-the balance goes below zero. Refusing the sale is not an option — a till cannot turn a guest away
-over paperwork.
+| Figure | What it is |
+|---|---|
+| **On hand** | The sum of its batches |
+| **Reserved** | What open [shipments](../transfers/shipment-and-receipt.md) from this point hold: ready or on the way |
+| **Available** | On hand less reserved |
 
-Clearing it is a supply or an [inventory count](inventory.md), and **a negative balance blocks the
-month close**: a business that does not enter its deliveries at the prices it paid has no economics
-worth reporting. See [month-close](../economics/month-close.md).
+- **A reserve appears with the shipment** and ends when it is accepted, delivered or cancelled
+- **It is a quantity only.** What the goods cost is known when they leave, by batches
+- **Nothing more than available can be put into a shipment.** Goods that do not exist cannot be sent
+- **The reserve is calculated from the open shipments** and has no table: a second record of the same
+  quantity could disagree with the first. The stock screen shows it, and which shipments hold it
+
+## A shortage warns and never blocks making or selling
+
+A barista sells a cappuccino whose milk has not been entered yet. The sale goes through and the
+balance goes below zero: a till cannot turn a guest away over paperwork. The same holds for an
+order to stock. Whoever completes it sees what is short, or taken from a reserve, and completes it all
+the same. Decided 2026-12-27.
+
+Clearing it is a supply or a [count](inventory.md). Negative balances are shown first in the stock, and
+**a negative balance blocks the [month close](../economics/month-close.md)** once it exists.
 
 **A supply into a negative batch overwrites its price.** The negative is a debt and the supply is
 what pays it, priced at what was actually paid, whatever the old figure was.
 
-## Cost is zero only before the first supply
+## Cost is zero only before the first arrival
 
-If a product at a point has **never** had a batch, a deduction takes nothing and costs nothing.
-
-That is a condition of the first days and not a standing defect: once one batch exists, the last one
-absorbs every further deduction and keeps its price, so everything afterwards is costed at the last
-known price.
+If a product at a point has **never** had a batch, a deduction creates one at a price of zero and takes
+it below zero; the first supply then gives it its price. The report names the products that were taken
+at no price, since they make a month look cheaper than it was.
 
 ## Changing a batch's price
 
-A price entered wrongly cannot be repaired by counting: an [inventory count](inventory.md) values
+A price entered wrongly cannot be repaired by counting: a [count](inventory.md) values
 what it finds at the last known price, which is the wrong one. So a batch's price can be changed
 directly.
 
@@ -63,9 +77,9 @@ directly.
 - **A batch already exists at the new price** → its quantity absorbs this one's and this row is
   removed. Two batches at one price never coexist
 - Otherwise the price is corrected in place
+- **What was already taken from the batch keeps the old price**: movements are not rewritten
 
-It is a right of its own, of the same class as applying an inventory difference: it moves money and
-no counterparty confirms it. It is also the only way to repair a mispriced
+It needs `prices.edit`, and is the only way to repair a mispriced
 [supply](../supply/supply.md), which cannot itself be edited.
 
 ## What batches by price do not give

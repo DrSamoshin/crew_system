@@ -138,8 +138,8 @@ func TestASupplyAtAPriceThatHasABatchTakesTheDebt(t *testing.T) {
 	q := db.New(pool)
 	point, flour := uuid(t, soho), productID(t, pool, "flour")
 	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
-	m := Move{PointID: point, ProductID: flour, Type: MoveOpening, Day: day("2026-12-27")}
-	// An older batch goes negative; a count's arrival makes a newer batch at 0.002.
+	m := Move{PointID: point, ProductID: flour, Type: MoveInventory, Day: day("2026-12-27")}
+	// An older batch goes negative; a count's surplus makes a newer batch at 0.002.
 	if _, _, err := Take(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveInventory, Day: day("2026-12-27")},
 		dec("100"), at(0)); err != nil {
 		t.Fatal(err)

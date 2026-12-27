@@ -543,7 +543,8 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 			}
 			diff := found.Sub(exp)
 			line.Expected, line.Difference = exp.StringFixed(4), diff.StringFixed(4)
-			cost, known := decimal.Zero, true
+			var cost decimal.Decimal
+			known := true
 			if c.AppliedAt.Valid {
 				w := wrote[card.ID]
 				cost, line.Opening = w.amount, w.opening

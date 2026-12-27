@@ -275,6 +275,10 @@ func lockRequest(ctx context.Context, q *db.Queries, s *access.Subject, pointID,
 	if err != nil {
 		return db.LockRequestRow{}, fmt.Errorf("stock: find the request: %w", err)
 	}
+	// Read again now the request is locked: a shipment committed while waiting counts.
+	if r.HasOpenShipment, err = q.RequestHasOpenShipment(ctx, requestID); err != nil {
+		return db.LockRequestRow{}, fmt.Errorf("stock: read the request's shipment: %w", err)
+	}
 	if asking && (r.Customer != "point" || r.CustomerPointID != pointID) || !asking && r.PointID != pointID {
 		return db.LockRequestRow{}, access.ErrNotFound
 	}

@@ -24,7 +24,7 @@ import {
 } from "../lib/language";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
-import { amountOf } from "./Catalogue";
+import { amountOf, CardDialog } from "./Catalogue";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
 import { message, refused } from "../lib/errors";
@@ -118,6 +118,18 @@ export function CatalogueCard() {
       (a) => a.point_id === pointId && a.rights.includes("point.prices.edit"),
     );
   const [editing, setEditing] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const categories = useQuery({
+    queryKey: ["orgs", orgId, "product-categories"],
+    enabled: edits && changing,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/product-categories",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
   const [deleting, setDeleting] = useState(false);
 
   const card = useQuery({
@@ -485,7 +497,27 @@ export function CatalogueCard() {
             <h1 className="text-h1 text-text-primary">{p.name}</h1>
             <span className="max-md:hidden">{marks}</span>
           </div>
-          <div className="max-md:hidden">{hideButton(false)}</div>
+          <div className="flex items-center gap-3">
+            <span className="max-md:hidden">{hideButton(false)}</span>
+            {edits && (
+              <Button
+                variant="primary"
+                className="max-md:hidden"
+                onClick={() => setChanging(true)}
+              >
+                {t.catalogue.edit}
+              </Button>
+            )}
+            {edits && (
+              <button
+                type="button"
+                className="text-body text-accent-text md:hidden"
+                onClick={() => setChanging(true)}
+              >
+                {t.catalogue.edit}
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex items-center justify-between gap-3 md:hidden">
           {marks}
@@ -599,6 +631,18 @@ export function CatalogueCard() {
           orgId={orgId}
           card={data}
           onClose={() => setEditing(false)}
+        />
+      )}
+      {changing && (
+        <CardDialog
+          orgId={orgId}
+          // The card keeps a hidden category it already has.
+          categories={(categories.data ?? []).filter(
+            (c) => !c.hidden || c.id === p.category_id,
+          )}
+          editing={p}
+          unitLocked={!unused}
+          onClose={() => setChanging(false)}
         />
       )}
       {deleting && (

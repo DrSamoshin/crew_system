@@ -25,6 +25,7 @@ import {
 } from "../lib/language";
 import { useAccess } from "../lib/queries";
 import { CatalogueCategories } from "./CatalogueCategories";
+import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
 import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
@@ -412,7 +413,7 @@ export function Catalogue() {
         </div>
       )}
       {adding && (
-        <AddCard
+        <CardDialog
           orgId={orgId}
           categories={shownCategories}
           filtered={category}
@@ -482,51 +483,66 @@ function Mark({
 /**
  * Add a card, with org.catalog.edit: name, category, unit and the marks; it says what a sale will
  * take with the marks chosen. The recipe and the prices are added on the card, which opens once the
- * card is added.
+ * card is added. With `editing` the same form changes that card, titled "Change the card": the unit
+ * is locked once the card was used, and a mark taken off first asks which prices end today
+ * (CatalogueEnding); with none to end it saves at once.
  */
-function AddCard({
+export function CardDialog({
   orgId,
   categories,
-  filtered,
+  filtered = "",
+  editing,
+  unitLocked = false,
   onClose,
   onAdded,
 }: {
   orgId: string;
   categories: ProductCategory[];
   // The category the list is filtered by, offered first.
-  filtered: string;
+  filtered?: string;
+  // The card being changed; none to add one.
+  editing?: Product;
+  // The card being changed was used, so its unit is fixed.
+  unitLocked?: boolean;
   onClose: () => void;
-  onAdded: (p: Product) => void;
+  onAdded?: (p: Product) => void;
 }) {
   const t = useT();
   const formId = useId();
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(editing?.name ?? "");
   const [category, setCategory] = useState(
-    categories.some((c) => c.id === filtered) ? filtered : "",
+    editing?.category_id ??
+      (categories.some((c) => c.id === filtered) ? filtered : ""),
   );
-  const [unit, setUnit] = useState<Unit>("pcs");
-  const [ingredient, setIngredient] = useState(true);
-  const [product, setProduct] = useState(false);
+  const [unit, setUnit] = useState<Unit>(editing?.base_unit ?? "pcs");
+  const [ingredient, setIngredient] = useState(editing?.ingredient ?? true);
+  const [product, setProduct] = useState(editing?.product ?? false);
+  const [endings, setEndings] = useState<Ending[] | null>(null);
   const sale = saleOf(ingredient, product);
   const add = useMutation({
     mutationFn: async () => {
-      const { data, error, response } = await client.POST(
-        "/v1/orgs/{org_id}/products",
-        {
-          params: { path: { org_id: orgId } },
-          body: {
-            name,
-            category_id: category,
-            base_unit: unit,
-            ingredient,
-            product,
-          },
-        },
-      );
+      const body = {
+        name,
+        category_id: category,
+        base_unit: unit,
+        ingredient,
+        product,
+      };
+      const { data, error, response } =
+        editing === undefined
+          ? await client.POST("/v1/orgs/{org_id}/products", {
+              params: { path: { org_id: orgId } },
+              body,
+            })
+          : await client.PUT("/v1/orgs/{org_id}/products/{product_id}", {
+              params: { path: { org_id: orgId, product_id: editing.id } },
+              body: { ...body, hidden: editing.hidden },
+            });
       return data ?? refused(response, error);
     },
-    onSuccess: async (created) => {
+    onSuccess: async (saved) => {
+      setEndings(null);
       await queryClient.invalidateQueries({
         queryKey: ["orgs", orgId, "products"],
       });
@@ -534,13 +550,39 @@ function AddCard({
         queryKey: ["orgs", orgId, "product-categories"],
       });
       onClose();
-      onAdded(created);
+      onAdded?.(saved);
     },
+    // A refusal is read in the form.
+    onError: () => setEndings(null),
   });
+  // Asked before a mark is taken off: the prices that need it end today.
+  const ask = useMutation({
+    mutationFn: () =>
+      endingPrices(orgId, editing?.id ?? "", {
+        ingredient,
+        product,
+        // Only a mark taken off ends a price; the recipe is not changed here.
+        recipe: true,
+      }),
+    onSuccess: (list) => (list.length === 0 ? add.mutate() : setEndings(list)),
+  });
+  const losesMark =
+    editing !== undefined &&
+    ((editing.product && !product) || (editing.ingredient && !ingredient));
   const ready = name.trim() !== "" && category !== "" && sale !== "none";
+  if (endings !== null) {
+    return (
+      <EndingConfirm
+        endings={endings}
+        pending={add.isPending}
+        onCancel={() => setEndings(null)}
+        onConfirm={() => add.mutate()}
+      />
+    );
+  }
   return (
     <Modal
-      title={t.catalogue.newCard}
+      title={editing === undefined ? t.catalogue.newCard : t.catalogue.editCard}
       onClose={onClose}
       footer={
         <>
@@ -553,9 +595,9 @@ function AddCard({
             className="md:h-9"
             type="submit"
             form={formId}
-            disabled={add.isPending || !ready}
+            disabled={add.isPending || ask.isPending || !ready}
           >
-            {t.catalogue.add}
+            {editing === undefined ? t.catalogue.add : t.catalogue.save}
           </Button>
         </>
       }
@@ -565,7 +607,11 @@ function AddCard({
         className="flex flex-col gap-5"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          add.mutate();
+          if (losesMark) {
+            ask.mutate();
+          } else {
+            add.mutate();
+          }
         }}
       >
         <Input
@@ -576,6 +622,7 @@ function AddCard({
           onChange={(e) => {
             setName(e.target.value);
             add.reset();
+            ask.reset();
           }}
         />
         <div className="flex flex-col gap-1">
@@ -609,6 +656,7 @@ function AddCard({
                   }))}
                   value={unit}
                   onChange={setUnit}
+                  disabled={unitLocked}
                 />
               </div>
             </div>
@@ -643,8 +691,8 @@ function AddCard({
             </Banner>
           )}
         </div>
-        {add.error !== null && (
-          <Banner tone="error">{message(add.error)}</Banner>
+        {(add.error ?? ask.error) !== null && (
+          <Banner tone="error">{message(add.error ?? ask.error)}</Banner>
         )}
       </form>
     </Modal>

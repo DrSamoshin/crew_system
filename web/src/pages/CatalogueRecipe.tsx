@@ -113,21 +113,26 @@ export function RecipeDialog({
     baseOf.set(l.input_product_id, l.base_unit);
     names.set(l.input_product_id, l.input_name);
   }
+  const chosen = rows.filter((r) => r.input !== "");
+  // Without ingredients a recipe the card had is removed.
+  const removing = lines.length > 0 && chosen.length === 0;
   const save = useMutation({
     mutationFn: async () => {
-      const body = {
-        yield: amount.trim().replace(",", "."),
-        ...(minutes.trim() !== "" && {
-          minutes: minutes.trim().replace(",", "."),
-        }),
-        lines: rows
-          .filter((r) => r.input !== "")
-          .map((r) => ({
-            input_product_id: r.input,
-            quantity: r.quantity.trim().replace(",", "."),
-            unit: r.unit,
-          })),
-      };
+      const body = removing
+        ? { lines: [] }
+        : {
+            yield: amount.trim().replace(",", "."),
+            ...(minutes.trim() !== "" && {
+              minutes: minutes.trim().replace(",", "."),
+            }),
+            lines: rows
+              .filter((r) => r.input !== "")
+              .map((r) => ({
+                input_product_id: r.input,
+                quantity: r.quantity.trim().replace(",", "."),
+                unit: r.unit,
+              })),
+          };
       const { data, error, response } = await client.PUT(
         "/v1/orgs/{org_id}/products/{product_id}/recipe",
         { params: { path: { org_id: orgId, product_id: p.id } }, body },
@@ -146,13 +151,12 @@ export function RecipeDialog({
     setRows(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
     save.reset();
   };
-  const chosen = rows.filter((r) => r.input !== "");
-  // Removing every line would remove the recipe, which ends the internal price: not done here.
   const ready =
-    parse(amount) > 0 &&
-    chosen.length > 0 &&
-    chosen.every((r) => parse(r.quantity) > 0) &&
-    (minutes.trim() === "" || !Number.isNaN(parse(minutes)));
+    removing ||
+    (parse(amount) > 0 &&
+      chosen.length > 0 &&
+      chosen.every((r) => parse(r.quantity) > 0) &&
+      (minutes.trim() === "" || !Number.isNaN(parse(minutes))));
   const unitLabel = t.catalogue.card.entry[p.base_unit];
   const yieldLabel = fill(t.catalogue.card.forYield, {
     amount: `${amount.trim() === "" ? "…" : amount.trim()} ${unitLabel}`,
@@ -194,7 +198,7 @@ export function RecipeDialog({
               label={t.catalogue.card.recipeIsFor}
               inputMode="decimal"
               value={amount}
-              required
+              required={!removing}
               onChange={(e) => {
                 setAmount(e.target.value);
                 save.reset();
@@ -322,6 +326,11 @@ export function RecipeDialog({
             {t.catalogue.card.addIngredient}
           </button>
         </fieldset>
+        {removing && (
+          <p className="text-caption text-text-muted">
+            {t.catalogue.card.removeNote}
+          </p>
+        )}
         <Banner tone="info">{t.catalogue.card.appliesFromNow}</Banner>
         {save.error !== null && (
           <Banner tone="error">{message(save.error)}</Banner>

@@ -145,3 +145,44 @@ SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::t
        quantity::text AS quantity, last_in_at
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id;
+
+-- name: PointBalances :many
+-- Each product with a batch at the point (#781): its card, what is on hand, its cost by batches and its
+-- last price — the price of the batch of the latest arrival.
+SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
+       sum(b.quantity)::text AS on_hand, sum(b.quantity * b.unit_price)::text AS cost,
+       (SELECT l.unit_price FROM stock_balances l WHERE l.point_id = @point_id AND l.product_id = p.id
+        ORDER BY l.last_in_at DESC, l.created_at DESC, l.id DESC LIMIT 1)::text AS last_price
+FROM stock_balances b
+JOIN products p ON p.id = b.product_id
+JOIN product_categories c ON c.id = p.category_id
+WHERE b.point_id = @point_id
+GROUP BY p.id, p.name, c.name, p.base_unit, p.is_active
+ORDER BY LOWER(p.name), p.id;
+
+-- name: StockProductCard :one
+-- A card of the organisation as the stock of a point shows it, hidden or not.
+SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden
+FROM products p JOIN product_categories c ON c.id = p.category_id
+WHERE p.org_id = @org_id AND p.id = @id;
+
+-- name: ProductBatches :many
+-- A product's batches at a point, oldest first, with since when each is there.
+SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
+       quantity::text AS quantity, created_at, last_in_at
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = @product_id
+ORDER BY created_at, id;
+
+-- name: ProductMovements :many
+-- A product's movements at a point, newest first in the order they were entered, with who made each,
+-- its document, and the cancellation of a supply.
+SELECT m.id, m.type, m.quantity::text AS quantity, m.amount::text AS amount, m.occurred_on, m.created_at,
+       m.user_id, COALESCE(u.display_name, '')::text AS user_name, m.inventory_id, m.order_id, m.cancels_id,
+       c.created_at AS cancelled_at, c.user_id AS cancelled_by, COALESCE(cu.display_name, '')::text AS cancelled_by_name
+FROM stock_movements m
+LEFT JOIN users u ON u.id = m.user_id
+LEFT JOIN stock_movements c ON c.cancels_id = m.id
+LEFT JOIN users cu ON cu.id = c.user_id
+WHERE m.point_id = @point_id AND m.product_id = @product_id
+ORDER BY m.created_at DESC, m.id DESC;

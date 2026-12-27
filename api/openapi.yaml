@@ -2523,6 +2523,79 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/balances:
+    get:
+      operationId: getPointStock
+      summary: The balances of a point
+      description: >-
+        Needs point.stock.view at the point. Each product with a batch there,
+        by name with what is below zero first: its card, hidden ones included
+        without catalog.view, on hand, reserved — from open shipments, zero
+        until they exist — available, its last price per kilogram, litre or
+        piece and its sum at cost by batches; and the sum of the whole stock at
+        cost. Every price and sum is absent without point.prices.view there.
+        See docs/web/stock.md#balances.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The balances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockBalances"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no stock right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}:
+    get:
+      operationId: getProductStock
+      summary: A product at a point
+      description: >-
+        Needs point.stock.view at the point. Its balance, its batches with their
+        prices and since when each is there, the day of its last applied count,
+        and its movements newest first in the order they were entered, each
+        with who made it, its document and what was on hand after it, counted
+        back from today's balance; a cancelled supply says who cancelled it and
+        when. Every price, amount and sum is absent without point.prices.view
+        there. See docs/web/stock.md#balances.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: The product at the point
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductStock"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or card in the organisation, no stock right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies:
     post:
       operationId: enterSupply
@@ -7793,6 +7866,151 @@ components:
             Per kilogram, litre or piece, zero or more, up to two decimals;
             absent — not sold here, or ships at cost
           example: "2.60"
+    StockBalances:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockBalance"
+        sum:
+          type: string
+          description: The whole stock at cost, two decimals; absent without point.prices.view
+    StockBalance:
+      type: object
+      required:
+        [
+          product_id,
+          name,
+          category_name,
+          base_unit,
+          hidden,
+          on_hand,
+          reserved,
+          available,
+        ]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        hidden:
+          type: boolean
+        on_hand:
+          type: string
+          description: The sum of its batches in the base unit, four decimals; may be negative
+        reserved:
+          type: string
+          description: What open shipments from the point hold; zero until shipments exist
+        available:
+          type: string
+          description: On hand less reserved
+        last_price:
+          type: string
+          description: Per kilogram, litre or piece, two decimals; absent without point.prices.view or any arrival
+        sum:
+          type: string
+          description: At cost by batches, two decimals; absent without point.prices.view
+    ProductStock:
+      type: object
+      required: [balance, batches, movements]
+      properties:
+        balance:
+          $ref: "#/components/schemas/StockBalance"
+        counted_on:
+          type: string
+          format: date
+          description: The day of its last applied count at the point; absent when never counted there
+        batches:
+          type: array
+          description: Oldest first
+          items:
+            $ref: "#/components/schemas/StockBatch"
+        movements:
+          type: array
+          description: Newest first, in the order they were entered
+          items:
+            $ref: "#/components/schemas/StockMovement"
+    StockBatch:
+      type: object
+      required: [id, quantity, since]
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit_price:
+          type: string
+          description: Per kilogram, litre or piece, four decimals; absent without point.prices.view
+        internal_price:
+          type: string
+          description: Per kilogram, litre or piece, four decimals; absent without one or without point.prices.view
+        quantity:
+          type: string
+          description: In the base unit, four decimals; may be negative
+        since:
+          type: string
+          format: date-time
+          description: When the batch was created
+        sum:
+          type: string
+          description: At its price, two decimals; absent without point.prices.view
+    StockMovement:
+      type: object
+      required: [id, type, quantity, occurred_on, entered_at, on_hand_after]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: supply, supply_cancelled, inventory, opening, made, used
+        quantity:
+          type: string
+          description: Signed, in the base unit, four decimals
+        amount:
+          type: string
+          description: At cost with the same sign, two decimals; absent without point.prices.view
+        occurred_on:
+          type: string
+          format: date
+        entered_at:
+          type: string
+          format: date-time
+        user_id:
+          type: string
+          format: uuid
+          description: Absent when a device made it
+        user_name:
+          type: string
+        inventory_id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        cancels_id:
+          type: string
+          format: uuid
+          description: The movement it cancels
+        on_hand_after:
+          type: string
+          description: What was on hand after it, four decimals
+        cancelled_at:
+          type: string
+          format: date-time
+          description: For a cancelled supply, when
+        cancelled_by:
+          type: string
+          format: uuid
+        cancelled_by_name:
+          type: string
     NewSupply:
       type: object
       required: [product_id, quantity, unit]

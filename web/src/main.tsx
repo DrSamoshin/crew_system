@@ -16,12 +16,14 @@ import {
   DELETE_EMPLOYEE,
   DESIGN,
   EQUIPMENT,
+  INGREDIENTS_REPORT,
   LANDING,
   LANGUAGES,
   ME,
   ME_EMAIL,
   MONTH_REPORT,
   MY_VACATION_BALANCE,
+  ORDERS_TO_STOCK,
   ORGS,
   PAYROLL,
   PAYROLL_PARTS,
@@ -35,8 +37,10 @@ import {
   SCHEDULE_PINNED_DAYS,
   SETTINGS,
   SHIFTS,
+  SHIPMENTS,
   SIGN_IN,
   STAFF,
+  STOCK,
 } from "./lib/feature";
 import { applyDesign } from "./lib/design";
 import { installSession } from "./lib/session";
@@ -84,6 +88,10 @@ const router = createBrowserRouter(
     claude: CLAUDE,
     payTaxes: PAY_TAXES,
     catalogue: CATALOGUE,
+    stock: STOCK,
+    ordersToStock: ORDERS_TO_STOCK,
+    shipments: SHIPMENTS,
+    ingredientsReport: INGREDIENTS_REPORT,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

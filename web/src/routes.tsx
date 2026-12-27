@@ -68,6 +68,10 @@ export interface Flags {
   claude: boolean;
   payTaxes: boolean;
   catalogue: boolean;
+  stock: boolean;
+  ordersToStock: boolean;
+  shipments: boolean;
+  ingredientsReport: boolean;
   deleteEmployee: boolean;
 }
 

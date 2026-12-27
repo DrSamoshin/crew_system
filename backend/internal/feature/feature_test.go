@@ -205,3 +205,27 @@ func TestCatalogueIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().Catalogue = true, want false until the catalogue release task")
 	}
 }
+
+func TestStockIsOffInProduction(t *testing.T) {
+	if Production().Stock {
+		t.Fatal("Production().Stock = true, want false until the stock release task")
+	}
+}
+
+func TestOrdersToStockIsOffInProduction(t *testing.T) {
+	if Production().OrdersToStock {
+		t.Fatal("Production().OrdersToStock = true, want false until the orders_to_stock release task")
+	}
+}
+
+func TestShipmentsIsOffInProduction(t *testing.T) {
+	if Production().Shipments {
+		t.Fatal("Production().Shipments = true, want false until the shipments release task")
+	}
+}
+
+func TestIngredientsReportIsOffInProduction(t *testing.T) {
+	if Production().IngredientsReport {
+		t.Fatal("Production().IngredientsReport = true, want false until the ingredients_report release task")
+	}
+}

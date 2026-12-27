@@ -102,6 +102,10 @@ and `edit` except `audit` and `claude`, which have `view` only. Decided 2026-12-
 A `point.*` right in an organisation role reaches every point of the organisation, so there is no
 `org.shifts`. **A new right appears only with the documentation of the feature that needs it.**
 
+**The task that adds a right also gives it to those who hold every right**: a migration writes it to the
+platform Administrator and to the Owner of every existing organisation, or nobody could grant it. Roles an
+organisation set up itself are not changed. Decided 2026-12-27.
+
 - **Giving a role and setting pay are different rights.** A manager who arranges people need not
   decide what they are paid — see [memberships](memberships.md#writing-an-assignment-checks-the-assigner)
 - **`payroll` at a point** shows the labour of that point and the pay of employees whose roles reach

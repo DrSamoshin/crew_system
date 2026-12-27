@@ -187,3 +187,16 @@ LEFT JOIN stock_movements c ON c.cancels_id = m.id
 LEFT JOIN users cu ON cu.id = c.user_id
 WHERE m.point_id = @point_id AND m.product_id = @product_id
 ORDER BY m.created_at DESC, m.id DESC;
+
+-- name: BatchAtPoint :one
+-- A batch at the point, with its product (#782).
+SELECT id, product_id FROM stock_balances WHERE id = @id AND point_id = @point_id;
+
+-- name: SetBatchPrice :exec
+UPDATE stock_balances SET unit_price = @unit_price::numeric, updated_at = @now WHERE id = @id;
+
+-- name: AbsorbBatch :exec
+-- A batch takes another's quantity, keeping the later of the two arrivals.
+UPDATE stock_balances
+SET quantity = quantity + @quantity::numeric, last_in_at = GREATEST(last_in_at, @last_in), updated_at = @now
+WHERE id = @id;

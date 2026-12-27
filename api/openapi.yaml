@@ -2656,6 +2656,279 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/counts:
+    get:
+      operationId: listCounts
+      summary: The counts of a point
+      description: >-
+        Needs point.inventory.view at the point. Newest first: day, the whole
+        stock or a category, who started it, how many products were counted of
+        how many in its scope, open or applied, and for an applied one the sum
+        of its differences and of its openings (with point.prices.view; a count
+        of openings only says so); and the day the point was last counted. See
+        docs/web/stock.md#counts.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: startCount
+      summary: Starts a count at a point
+      description: >-
+        Needs point.inventory.edit at the point. Of the whole stock or of one
+        category, for a day: the point's today when absent, not later, and not
+        before the last applied count of a product in it. A point has one open
+        count at a time. It is recorded in the audit log. See
+        docs/operations/stock/inventory.md#how-it-goes.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCount"
+      responses:
+        "201":
+          description: The count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Count"
+        "400":
+          description: >-
+            The day is after the point's today. Code `count_future`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or category, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The point has an open count, or the day is before the last count of a product in it, named with its day (`date`). Codes: `count_open`, `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}:
+    get:
+      operationId: getCount
+      summary: A count with its products
+      description: >-
+        Needs point.inventory.view at the point. Every active ingredient of its
+        scope, by name, those the point never had included, each saying whether
+        it has a price at the point; what was found, when, the unit price typed
+        for one with no price, and — only beside a quantity entered — what
+        should be there and the difference: for a count of the same day the
+        balance when the quantity was entered, for an earlier day what the
+        movements add up to by its end.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: count_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Count"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such count at the point, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteCount
+      summary: Deletes a count that is not applied
+      description: >-
+        Needs point.inventory.edit at the point. The count goes with what was
+        entered in it. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: count_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such count at the point, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The count is applied. Code `count_applied`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}/lines/{product_id}:
+    put:
+      operationId: saveCountLine
+      summary: Saves what was found of a product
+      description: >-
+        Needs point.inventory.edit at the point. The quantity found, zero or
+        more, in the card's unit or in kg / l, saved as it is entered with
+        when; a product with no price at the point may take a unit price per
+        kilogram, litre or piece — whoever counts types it and is answered no
+        other price — and one with a price takes none. It answers the line with
+        what should be there and the difference. It is recorded in the audit
+        log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: count_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CountLineDraft"
+      responses:
+        "200":
+          description: The line
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountLine"
+        "400":
+          description: >-
+            The quantity is below zero or has more than four decimals, its unit is neither the card's nor kg / l, or the unit price is below zero or has more than two decimals. Codes: `count_quantity`, `supply_unit`, `supply_price`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such count at the point, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The count is applied, the product is not an active ingredient of its scope, or it has a price at the point and a unit price was typed. Codes: `count_applied`, `count_out_of_scope`, `count_price_not_asked`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: clearCountLine
+      summary: Leaves a product not counted
+      description: >-
+        Needs point.inventory.edit at the point. What was entered for the
+        product goes, and it is not touched when the count is applied. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: count_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "204":
+          description: Cleared
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such count at the point, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The count is applied. Code `count_applied`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies:
     post:
       operationId: enterSupply
@@ -8071,6 +8344,140 @@ components:
           format: uuid
         cancelled_by_name:
           type: string
+    NewCount:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+          description: One category; absent for the whole stock
+        counted_on:
+          type: string
+          format: date
+          description: The point's day the count is for; its today when absent
+    Count:
+      type: object
+      required: [id, point_id, counted_on, created_by_name, lines]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+          description: Absent for the whole stock
+        category_name:
+          type: string
+        counted_on:
+          type: string
+          format: date
+        created_by_name:
+          type: string
+        applied_at:
+          type: string
+          format: date-time
+          description: Absent while it is open
+        lines:
+          type: array
+          description: Every active ingredient of its scope, by name
+          items:
+            $ref: "#/components/schemas/CountLine"
+    CountLine:
+      type: object
+      required: [product_id, name, category_name, base_unit, has_price]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        has_price:
+          type: boolean
+          description: Whether the product has a price at the point; one without asks for it
+        counted:
+          type: string
+          description: What was found in the base unit, four decimals; absent — not counted
+        counted_at:
+          type: string
+          format: date-time
+        unit_price:
+          type: string
+          description: The unit price typed for a product with none, per kilogram, litre or piece, two decimals
+        expected:
+          type: string
+          description: What should be there, four decimals; only beside a quantity entered
+        difference:
+          type: string
+          description: Found less expected, four decimals; only beside a quantity entered
+    CountLineDraft:
+      type: object
+      required: [counted, unit]
+      properties:
+        counted:
+          type: string
+          description: Zero or more, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+        unit_price:
+          type: string
+          description: Per kilogram, litre or piece, for a product with no price at the point
+    CountList:
+      type: object
+      required: [counts]
+      properties:
+        counts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CountSummary"
+        last_counted_on:
+          type: string
+          format: date
+          description: The day of the point's last applied count; absent when never counted
+    CountSummary:
+      type: object
+      required: [id, counted_on, created_by_name, counted, of, opening_only]
+      properties:
+        id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        counted_on:
+          type: string
+          format: date
+        created_by_name:
+          type: string
+        counted:
+          type: integer
+          description: How many products were counted
+        of:
+          type: integer
+          description: How many active ingredients its scope holds
+        difference:
+          type: string
+          description: For an applied count, the sum of its differences at cost, two decimals; with point.prices.view
+        opening:
+          type: string
+          description: For an applied count, its opening stock at cost, two decimals; with point.prices.view
+        opening_only:
+          type: boolean
+          description: An applied count holding nothing but openings — "Opening stock"
+        applied_at:
+          type: string
+          format: date-time
+          description: Absent while it is open
     NewSupply:
       type: object
       required: [product_id, quantity, unit]
@@ -9714,6 +10121,12 @@ components:
         - supply_counted
         - stock_before_count
         - batch_price
+        - count_future
+        - count_open
+        - count_applied
+        - count_quantity
+        - count_out_of_scope
+        - count_price_not_asked
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

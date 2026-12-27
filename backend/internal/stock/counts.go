@@ -1,0 +1,559 @@
+package stock
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// Counts (#783, the stock feature): an open count of a point with point.inventory.view to read it and
+// point.inventory.edit to start, fill and delete it. Whoever counts enters what they found without
+// seeing what should be there: it is answered only beside a quantity entered. Applying it is #784.
+// See docs/operations/stock/inventory.md and inventories.md.
+
+// The operationIds of a count's writes, recorded as their actions.
+const (
+	ActionStartCount     = "startCount"
+	ActionDeleteCount    = "deleteCount"
+	ActionSaveCountLine  = "saveCountLine"
+	ActionClearCountLine = "clearCountLine"
+)
+
+var (
+	// ErrCountFuture is returned for a count dated after the point's today.
+	ErrCountFuture = errors.New("stock: a count is for today or an earlier day")
+	// ErrCountOpen is returned for a second open count at a point.
+	ErrCountOpen = errors.New("stock: the point has an open count; finish or delete it first")
+	// ErrCountApplied is returned for changing or deleting an applied count: it is not edited.
+	ErrCountApplied = errors.New("stock: the count is applied; it is not edited")
+	// ErrCountQuantity is returned for a quantity found that is below zero or has more than four
+	// decimals.
+	ErrCountQuantity = errors.New("stock: a quantity found is zero or more with up to four decimals")
+	// ErrCountOutOfScope is returned for a line of a product that is not an active ingredient of the
+	// count's scope.
+	ErrCountOutOfScope = errors.New("stock: the product is not among the count's ingredients")
+	// ErrCountPriceNotAsked is returned for a unit price of a product that has a price at the point:
+	// only one with none asks for it.
+	ErrCountPriceNotAsked = errors.New("stock: the product has a price at the point; none is typed")
+)
+
+// CountLine is a product of a count: its card, whether it has a price at the point, and once a
+// quantity is entered, the quantity in the base unit, when, the unit price typed for a product with
+// none (per kilogram, litre or piece), what should be there and the difference.
+type CountLine struct {
+	ProductID    pgtype.UUID
+	Name         string
+	CategoryName string
+	BaseUnit     string
+	HasPrice     bool
+	Counted      string
+	CountedAt    *time.Time
+	UnitPrice    string
+	Expected     string
+	Difference   string
+}
+
+// Count is a count of a point: its day and scope, who started it, whether it is applied, and its lines
+// — every active ingredient of its scope, by name.
+type Count struct {
+	ID            pgtype.UUID
+	PointID       pgtype.UUID
+	CategoryID    pgtype.UUID
+	CategoryName  string
+	CountedOn     time.Time
+	CreatedByName string
+	AppliedAt     *time.Time
+	Lines         []CountLine
+}
+
+// CountSummary is a count as the list of a point shows it: its day and scope, who started it, how many
+// products were counted of how many, and for an applied one the sum of its differences and of its
+// openings — both empty without point.prices.view; OpeningOnly when it holds nothing but openings.
+type CountSummary struct {
+	ID            pgtype.UUID
+	CategoryID    pgtype.UUID
+	CategoryName  string
+	CountedOn     time.Time
+	CreatedByName string
+	Counted       int64
+	Of            int64
+	Difference    string
+	Opening       string
+	OpeningOnly   bool
+	AppliedAt     *time.Time
+}
+
+// CountList is the counts of a point, newest first, and the day it was last counted.
+type CountList struct {
+	Counts        []CountSummary
+	LastCountedOn *time.Time
+}
+
+// LineDraft is a line as it is entered: what was found, in the unit given, and a unit price per
+// kilogram, litre or piece for a product with no price at the point.
+type LineDraft struct {
+	Counted   string
+	Unit      string
+	UnitPrice string
+}
+
+func optionalUUID(id pgtype.UUID) any {
+	if !id.Valid {
+		return nil
+	}
+	return id
+}
+
+// StartCount starts a count at a point: of the whole stock or of one category, for a day — the point's
+// today when nil, not later, and not before the last applied count of a product in it. A point has one
+// open count at a time. It needs point.inventory.edit at the point and is recorded. See
+// docs/operations/stock/inventory.md#how-it-goes.
+func StartCount(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, categoryID pgtype.UUID,
+	day *time.Time, now time.Time) (Count, error) {
+	g, err := s.Can(access.PointInventoryEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return Count{}, err
+	}
+	op := audit.Operation{Action: ActionStartCount, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "category_id": optionalUUID(categoryID),
+			"counted_on": day}}
+	var out Count
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		today, err := pointToday(ctx, q, s, pointID, now)
+		if err != nil {
+			return err
+		}
+		if categoryID.Valid {
+			if _, err := q.CategoryOfOrg(ctx, db.CategoryOfOrgParams{OrgID: s.OrgID, ID: categoryID}); errors.Is(err, pgx.ErrNoRows) {
+				return access.ErrNotFound
+			} else if err != nil {
+				return fmt.Errorf("stock: find the category: %w", err)
+			}
+		}
+		on := today
+		if day != nil {
+			on = dateOf(*day)
+		}
+		if on.After(today) {
+			return ErrCountFuture
+		}
+		last, err := q.LastCountInScope(ctx, db.LastCountInScopeParams{PointID: pointID, CategoryID: categoryID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("stock: read the last count: %w", err)
+		}
+		if last.Valid && on.Before(last.Time) {
+			return &CountedError{CountedOn: last.Time}
+		}
+		if _, err := q.OpenCountOfPoint(ctx, pointID); err == nil {
+			return ErrCountOpen
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("stock: look for an open count: %w", err)
+		}
+		id, err := q.InsertCount(ctx, db.InsertCountParams{PointID: pointID, CategoryID: categoryID,
+			CountedOn: pgtype.Date{Time: on, Valid: true}, CreatedBy: s.UserID, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("stock: start the count: %w", err)
+		}
+		change.Target("inventories", id)
+		change.Created("inventories", id, audit.Fields{"point_id": pointID, "category_id": optionalUUID(categoryID),
+			"counted_on": on.Format(time.DateOnly), "created_by": s.UserID})
+		out, err = readCount(ctx, q, s, pointID, id)
+		return err
+	})
+	if err != nil {
+		return Count{}, err
+	}
+	return out, nil
+}
+
+// lockOpenCount finds and locks a count of the point that is still open.
+func lockOpenCount(ctx context.Context, q *db.Queries, pointID, countID pgtype.UUID) (db.LockCountRow, error) {
+	c, err := q.LockCount(ctx, db.LockCountParams{ID: countID, PointID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.LockCountRow{}, access.ErrNotFound
+	}
+	if err != nil {
+		return db.LockCountRow{}, fmt.Errorf("stock: find the count: %w", err)
+	}
+	if c.AppliedAt.Valid {
+		return db.LockCountRow{}, ErrCountApplied
+	}
+	return c, nil
+}
+
+// DeleteCount deletes a count that is not applied, with what was entered in it. It needs
+// point.inventory.edit at the point and is recorded.
+func DeleteCount(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, countID pgtype.UUID,
+	now time.Time) error {
+	g, err := s.Can(access.PointInventoryEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return err
+	}
+	op := audit.Operation{Action: ActionDeleteCount, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "count_id": countID}}
+	return audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+			return err
+		}
+		c, err := lockOpenCount(ctx, q, pointID, countID)
+		if err != nil {
+			return err
+		}
+		lines, err := q.CountLines(ctx, countID)
+		if err != nil {
+			return fmt.Errorf("stock: read the lines: %w", err)
+		}
+		if err := q.DeleteCountLines(ctx, countID); err != nil {
+			return fmt.Errorf("stock: remove the lines: %w", err)
+		}
+		if err := q.DeleteCount(ctx, countID); err != nil {
+			return fmt.Errorf("stock: delete the count: %w", err)
+		}
+		change.Target("inventories", countID)
+		for _, l := range lines {
+			change.Deleted("inventory_lines", l.ID, audit.Fields{"inventory_id": countID, "product_id": l.ProductID,
+				"counted": l.Counted})
+		}
+		change.Deleted("inventories", countID, audit.Fields{"point_id": pointID,
+			"category_id": optionalUUID(c.CategoryID), "counted_on": c.CountedOn.Time.Format(time.DateOnly),
+			"created_by": c.CreatedBy})
+		return nil
+	})
+}
+
+// SaveCountLine saves what was found of a product, in its unit or in kg / l, as it is entered, with
+// when; a product with no price at the point may take a unit price per kilogram, litre or piece, and
+// one with a price takes none. It answers the line, with what should be there and the difference. It
+// needs point.inventory.edit at the point and is recorded. See
+// docs/operations/stock/inventory.md#what-the-difference-costs.
+func SaveCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, countID,
+	productID pgtype.UUID, d LineDraft, now time.Time) (CountLine, error) {
+	g, err := s.Can(access.PointInventoryEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return CountLine{}, err
+	}
+	found, ok := number(d.Counted, 4, 10, false)
+	if !ok {
+		return CountLine{}, ErrCountQuantity
+	}
+	var price *decimal.Decimal
+	if d.UnitPrice != "" {
+		p, ok := number(d.UnitPrice, 2, 10, false)
+		if !ok {
+			return CountLine{}, ErrSupplyPrice
+		}
+		price = &p
+	}
+	op := audit.Operation{Action: ActionSaveCountLine, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "count_id": countID, "product_id": productID,
+			"counted": d.Counted, "unit": d.Unit, "unit_price": d.UnitPrice}}
+	var out CountLine
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+			return err
+		}
+		c, err := lockOpenCount(ctx, q, pointID, countID)
+		if err != nil {
+			return err
+		}
+		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, CategoryID: c.CategoryID})
+		if err != nil {
+			return fmt.Errorf("stock: read the count's ingredients: %w", err)
+		}
+		var card *db.CountScopeRow
+		for i := range scope {
+			if scope[i].ID == productID {
+				card = &scope[i]
+			}
+		}
+		if card == nil {
+			return ErrCountOutOfScope
+		}
+		f, ok := factor(d.Unit, card.BaseUnit)
+		if !ok {
+			return ErrSupplyUnit
+		}
+		quantity := found.Mul(f)
+		if quantity.GreaterThanOrEqual(decimal.New(1, 10)) {
+			return ErrCountQuantity
+		}
+		_, priced, err := LastPrice(ctx, q, pointID, productID)
+		if err != nil {
+			return err
+		}
+		if priced && price != nil {
+			return ErrCountPriceNotAsked
+		}
+		qn, err := numeric(quantity, 4)
+		if err != nil {
+			return err
+		}
+		var pn pgtype.Numeric
+		unit := ""
+		if price != nil {
+			u := price.DivRound(perPriceUnit(card.BaseUnit), 6)
+			if pn, err = numeric(u, 6); err != nil {
+				return err
+			}
+			unit = u.StringFixed(6)
+		}
+		before, err := q.CountLines(ctx, countID)
+		if err != nil {
+			return fmt.Errorf("stock: read the lines: %w", err)
+		}
+		id, err := q.UpsertCountLine(ctx, db.UpsertCountLineParams{InventoryID: countID, ProductID: productID,
+			Counted: qn, UnitPrice: pn, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("stock: save the line: %w", err)
+		}
+		after := audit.Fields{"inventory_id": countID, "product_id": productID, "counted": quantity.StringFixed(4),
+			"counted_at": now, "unit_price": orNil(unit)}
+		change.Target("inventories", countID)
+		recorded := false
+		for _, l := range before {
+			if l.ID == id {
+				recorded = true
+				if err := change.Updated("inventory_lines", id, audit.Fields{"counted": l.Counted,
+					"counted_at": l.CountedAt.Time, "unit_price": orNil(l.UnitPrice)}, after); err != nil {
+					return err
+				}
+			}
+		}
+		if !recorded {
+			change.Created("inventory_lines", id, after)
+		}
+		count, err := readCount(ctx, q, s, pointID, countID)
+		if err != nil {
+			return err
+		}
+		for _, l := range count.Lines {
+			if l.ProductID == productID {
+				out = l
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return CountLine{}, err
+	}
+	return out, nil
+}
+
+// orNil is a figure read as text for the audit log: nil when it is empty.
+func orNil(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// ClearCountLine leaves a product not counted again: its line goes. It needs point.inventory.edit at
+// the point and is recorded.
+func ClearCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, countID,
+	productID pgtype.UUID, now time.Time) error {
+	g, err := s.Can(access.PointInventoryEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return err
+	}
+	op := audit.Operation{Action: ActionClearCountLine, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "count_id": countID, "product_id": productID}}
+	return audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+			return err
+		}
+		if _, err := lockOpenCount(ctx, q, pointID, countID); err != nil {
+			return err
+		}
+		lines, err := q.CountLines(ctx, countID)
+		if err != nil {
+			return fmt.Errorf("stock: read the lines: %w", err)
+		}
+		change.Target("inventories", countID)
+		for _, l := range lines {
+			if l.ProductID == productID {
+				change.Deleted("inventory_lines", l.ID, audit.Fields{"inventory_id": countID, "product_id": productID,
+					"counted": l.Counted, "unit_price": orNil(l.UnitPrice)})
+			}
+		}
+		if err := q.DeleteCountLine(ctx, db.DeleteCountLineParams{InventoryID: countID, ProductID: productID}); err != nil {
+			return fmt.Errorf("stock: clear the line: %w", err)
+		}
+		return nil
+	})
+}
+
+// expected is what should be there of a product for a line entered at a moment: for a count of the
+// same day the balance at that moment, for an earlier day what the movements up to its end add up to.
+func expected(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, on time.Time,
+	countedAt time.Time, loc *time.Location) (decimal.Decimal, error) {
+	params := db.MovementsUpToParams{PointID: pointID, ProductID: productID}
+	if dateOf(countedAt.In(loc)).Equal(on) {
+		params.Until = ts(countedAt)
+	} else {
+		params.Day = pgtype.Date{Time: on, Valid: true}
+	}
+	sum, err := q.MovementsUpTo(ctx, params)
+	if err != nil {
+		return decimal.Zero, fmt.Errorf("stock: add the movements up: %w", err)
+	}
+	return parseDec(sum)
+}
+
+// ReadCount answers a count of a point: its day, scope and lines — every active ingredient of its
+// scope, by name, each saying whether it has a price at the point; what should be there and the
+// difference only beside a quantity entered. It needs point.inventory.view at the point. See
+// docs/operations/stock/inventory.md#how-it-goes.
+func ReadCount(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, countID pgtype.UUID,
+	now time.Time) (Count, error) {
+	if _, err := s.Can(access.PointInventoryView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+		return Count{}, err
+	}
+	q := db.New(conn)
+	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+		return Count{}, err
+	}
+	return readCount(ctx, q, s, pointID, countID)
+}
+
+// readCount reads a count with its lines. Inside a write the count is already locked; outside one the
+// lock ends with the statement.
+func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, countID pgtype.UUID) (Count, error) {
+	c, err := q.LockCount(ctx, db.LockCountParams{ID: countID, PointID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Count{}, access.ErrNotFound
+	}
+	if err != nil {
+		return Count{}, fmt.Errorf("stock: find the count: %w", err)
+	}
+	p, err := q.GetPoint(ctx, db.GetPointParams{OrgID: s.OrgID, ID: pointID})
+	if err != nil {
+		return Count{}, fmt.Errorf("stock: find the point: %w", err)
+	}
+	loc, err := time.LoadLocation(p.Timezone)
+	if err != nil {
+		return Count{}, fmt.Errorf("stock: the point's timezone %q: %w", p.Timezone, err)
+	}
+	out := Count{ID: c.ID, PointID: pointID, CategoryID: c.CategoryID, CategoryName: c.CategoryName,
+		CountedOn: c.CountedOn.Time, CreatedByName: c.CreatedByName, Lines: []CountLine{}}
+	if c.AppliedAt.Valid {
+		at := c.AppliedAt.Time
+		out.AppliedAt = &at
+	}
+	scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, CategoryID: c.CategoryID})
+	if err != nil {
+		return Count{}, fmt.Errorf("stock: read the count's ingredients: %w", err)
+	}
+	lines, err := q.CountLines(ctx, countID)
+	if err != nil {
+		return Count{}, fmt.Errorf("stock: read the lines: %w", err)
+	}
+	byProduct := make(map[pgtype.UUID]db.CountLinesRow, len(lines))
+	for _, l := range lines {
+		byProduct[l.ProductID] = l
+	}
+	for _, card := range scope {
+		_, priced, err := LastPrice(ctx, q, pointID, card.ID)
+		if err != nil {
+			return Count{}, err
+		}
+		line := CountLine{ProductID: card.ID, Name: card.Name, CategoryName: card.CategoryName, BaseUnit: card.BaseUnit,
+			HasPrice: priced}
+		if l, ok := byProduct[card.ID]; ok {
+			found, err := parseDec(l.Counted)
+			if err != nil {
+				return Count{}, err
+			}
+			at := l.CountedAt.Time
+			line.Counted, line.CountedAt = found.StringFixed(4), &at
+			if l.UnitPrice != "" {
+				u, err := parseDec(l.UnitPrice)
+				if err != nil {
+					return Count{}, err
+				}
+				line.UnitPrice = u.Mul(perPriceUnit(card.BaseUnit)).Round(2).StringFixed(2)
+			}
+			var exp decimal.Decimal
+			if l.Expected != "" {
+				exp, err = parseDec(l.Expected)
+			} else {
+				exp, err = expected(ctx, q, pointID, card.ID, out.CountedOn, at, loc)
+			}
+			if err != nil {
+				return Count{}, err
+			}
+			line.Expected, line.Difference = exp.StringFixed(4), found.Sub(exp).StringFixed(4)
+		}
+		out.Lines = append(out.Lines, line)
+	}
+	return out, nil
+}
+
+// Counts lists the counts of a point, newest first: day, scope, who started each, how many products
+// were counted of how many in its scope, and for an applied one the sum of its differences — or, for
+// a count of openings only, its opening stock — with point.prices.view; and the day the point was last
+// counted. It needs point.inventory.view at the point. See docs/web/stock.md#counts.
+func Counts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, now time.Time) (CountList, error) {
+	if _, err := s.Can(access.PointInventoryView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+		return CountList{}, err
+	}
+	q := db.New(conn)
+	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+		return CountList{}, err
+	}
+	prices, err := holds(s, access.PointPricesView, pointID)
+	if err != nil {
+		return CountList{}, err
+	}
+	rows, err := q.PointCounts(ctx, pointID)
+	if err != nil {
+		return CountList{}, fmt.Errorf("stock: read the counts: %w", err)
+	}
+	out := CountList{Counts: make([]CountSummary, 0, len(rows))}
+	for _, r := range rows {
+		of, err := q.ScopeSize(ctx, db.ScopeSizeParams{OrgID: s.OrgID, CategoryID: r.CategoryID})
+		if err != nil {
+			return CountList{}, fmt.Errorf("stock: count the ingredients: %w", err)
+		}
+		c := CountSummary{ID: r.ID, CategoryID: r.CategoryID, CategoryName: r.CategoryName, CountedOn: r.CountedOn.Time,
+			CreatedByName: r.CreatedByName, Counted: r.Counted, Of: of}
+		if r.AppliedAt.Valid {
+			at := r.AppliedAt.Time
+			c.AppliedAt = &at
+			c.OpeningOnly = r.Openings > 0 && r.Differences == 0
+			if prices {
+				diff, err := parseDec(r.Difference)
+				if err != nil {
+					return CountList{}, err
+				}
+				opening, err := parseDec(r.Opening)
+				if err != nil {
+					return CountList{}, err
+				}
+				c.Difference, c.Opening = diff.Round(2).StringFixed(2), opening.Round(2).StringFixed(2)
+			}
+		}
+		out.Counts = append(out.Counts, c)
+	}
+	last, err := q.LastCountOfPoint(ctx, pointID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return CountList{}, fmt.Errorf("stock: read the last count: %w", err)
+	}
+	if last.Valid {
+		d := last.Time
+		out.LastCountedOn = &d
+	}
+	return out, nil
+}

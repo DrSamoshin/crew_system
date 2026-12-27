@@ -67,7 +67,13 @@ serves the stock and what is sold — see [product_categories](product-categorie
 - **The unit is fixed once the card was used**: a balance in grams cannot be read as pieces
 - **The Ingredient mark stays while any point holds a balance** of it or a shipment carries it
 - **A mark taken off ends the prices that need it, from today.** Without the Product mark the external price ends at
-  every point; without the Ingredient mark, or without the recipe, the internal one does. It is a new row with no
+  every point; without the Ingredient mark the internal one does. It is a new row with no
   price, so the history stays, and giving the mark back does not bring a price back. Before saving, the screen names
   the points and the prices that end; the whole change is one write. Whoever changes the card needs
   `catalog.edit` only. Decided 2026-12-27
+- **A change of the recipe never changes a price.** With a line less, the material cost and the production price go
+  down and the markup goes up; the internal and the external price stay until somebody changes them. **Removing the
+  recipe is the same**: no price ends and nothing is asked. There is nothing left to calculate from, so the material
+  cost, the production price and the markup over them are absent, and what the thing costs a point is its last price
+  there, when it has one. Nothing can be made by an order any more, so no ingredients are written off; what lies in stock
+  is sold and shipped as before. Decided 2026-12-27

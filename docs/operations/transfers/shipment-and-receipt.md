@@ -52,7 +52,9 @@ A croissant with materials of 1.20 and an internal price of 2.00 brings the work
 shop 2.00. **Profit is counted when the goods are accepted and not when they are made**: croissants nobody took
 have earned nothing. Decided 2026-12-27.
 
-Until the receipt a shipment shows its sum by today's batches; the receipt settles it.
+Until the receipt a shipment shows what the receiver will pay: the internal price, or the cost where a batch has none,
+by today's batches; the receipt settles it. It is shown when receiving, per line and in total, and follows the quantities
+received.
 
 ## A shortage is the sender's
 

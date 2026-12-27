@@ -24,10 +24,12 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 
 - **A row**: the product with its category, on hand, reserved, available, the [last price](../operations/stock/balances.md#the-last-price) of a
   kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
+- **Search by name and a category**, over the loaded list; a phone has the search only
 - **What is below zero stands first**, and a banner names it
 - **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which shipments reserve it, its
   movements. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
-  the product was not counted since
+  the product was not counted since. A batch says since when it is there; each movement says what was on hand after it, counted
+  back from today's balance in the order movements were entered
 - **Add a supply**: what came, how much and in which unit, the price for all of it or per unit, the date — today by
   default. It shows what is there now, the price per unit it comes to and the last one. "Add and enter another"
   keeps the form open for the next line of a delivery
@@ -40,6 +42,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   available and what is left to make. **Start an order** opens an order to stock with these quantities
 - **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Make a
   shipment, Record payment for a guest. Open ones first, done and declined behind a switch
+- **One's own new request** has Change and Cancel; an accepted one with no shipment has Decline beside Make a shipment. A
+  request with a shipment shows the status of that shipment and no step
 - **New request**: who asks — this point or a guest — which point is asked, for which day, products with what is left
   here, a comment. For a guest also the fields of a [delivery](#delivery-to-a-guest)
 
@@ -47,10 +51,16 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 
 `/orgs/{org_id}/points/{point_id}/orders`
 
-Shown at a point with the order type "to stock". The list: number, day, what, planned and made, status.
+Shown at a point with the order type "to stock". The list: number, day, who opened it, what, planned and made, status, with a filter All, Open,
+Completed, Cancelled. An order of several products has them one under another in its row. With `prices.view` a completed
+one shows its material cost, the amount its products came in at.
 
 - **An order**: products with the planned and the made quantity, and what leaves stock for the made one, with what
   is on hand and what stays. What is short is first, in red, with a warning; Complete stays enabled
+- **Costs on an order**, with `prices.view`: of each ingredient, of one piece and in total. An open order shows an estimate at the
+  prices of its ingredients, a completed one what its products came in at
+- **A new order** has the same layout: the day, products with planned and made quantities, and two buttons, Open the order and
+  Complete the order. It has no mock-up of its own
 - **Complete the order** asks nothing more: the figures are already seen
 - **Cancel** is on an open order, and on a completed one while it is still
   [possible](../operations/selling/order.md#cancelling-a-completed-order-to-stock); the refusal names what is in the way
@@ -63,10 +73,13 @@ Shown at a point with the order type "to stock". The list: number, day, what, pl
 
 - **The list, in and out**: from whom or to whom, by a request or not, what, the status, since when, the next step —
   Send for a ready one, Receive for one coming here, Delivered for a guest's. One on the way for more than a day is
-  first, with a banner
+  first, with a banner. Filters: Open, Received, Cancelled, and In and out, In, Out. A shipment by a request says the day it is
+  needed
+- **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready, Cancel, confirmed,
+  and Record payment on an unpaid delivery, which stands in place of Send until it is paid
 - **New shipment**: to which point, products and quantities, never above what is available
 - **Receive**: what was sent and what came, filled with what was sent. Less than sent is a warning that the rest
-  stays with the sender
+  stays with the sender. With `prices.view` each line and the total say what the point pays, for what it receives
 - **Cancel** is on a shipment of one's own, while it is not received
 
 ### Delivery to a guest
@@ -79,7 +92,8 @@ to pay and how it was paid. With "Not yet" it is created and cannot be sent — 
 
 `/orgs/{org_id}/points/{point_id}/counts`
 
-The list: day, the whole stock or a category, who, the sum of the difference, open or applied.
+The list: day, the whole stock or a category, who, how many products were counted of how many, the sum of the difference or
+"Opening stock", open or applied. A count says when the point was last counted.
 
 - **New count**: the whole stock or a category, and the day — today or an earlier one
 - **A count**: each product with a field for what was found. What should be there, the difference and its cost

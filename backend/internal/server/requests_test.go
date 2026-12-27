@@ -47,7 +47,44 @@ func TestRequestsOverHTTP(t *testing.T) {
 	if rec := do(off, http.MethodGet, asking, "/requests", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the list while shipments is off: %d", rec.Code)
 	}
-	rec := do(on, http.MethodPost, asking, "/requests", body)
+	// A guest's request (#807): written down at the asked point, priced, and accepted only once paid.
+	if rec := do(off, http.MethodGet, asked, "/guest-products", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("the guest's products while shipments is off: %d", rec.Code)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'external', 2.60, '2026-01-01', now(), now())`,
+		croissant, asked); err != nil {
+		t.Fatal(err)
+	}
+	var offered api.GuestProductList
+	rec := do(on, http.MethodGet, asked, "/guest-products", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &offered); err != nil || rec.Code != http.StatusOK ||
+		len(offered.Products) != 1 || offered.Products[0].Price != "2.60" {
+		t.Errorf("the guest's products: %d %s", rec.Code, rec.Body)
+	}
+	guestBody := `{"guest_name":"Anna","guest_phone":"+100","guest_address":"Main st 1","delivery_price":"5",` +
+		`"needed_on":"2026-12-28","lines":[{"product_id":"` + croissant + `","quantity":"3","unit":"pcs"}]}`
+	if rec := do(off, http.MethodPost, asked, "/guest-requests", guestBody); rec.Code != http.StatusNotFound {
+		t.Errorf("a guest's request while shipments is off: %d", rec.Code)
+	}
+	rec = do(on, http.MethodPost, asked, "/guest-requests", guestBody)
+	var g api.Request
+	if err := json.Unmarshal(rec.Body.Bytes(), &g); err != nil || rec.Code != http.StatusCreated || g.Sum == nil ||
+		*g.Sum != "12.80" || g.Paid == nil || *g.Paid || len(g.Lines) != 1 || g.Lines[0].Amount == nil {
+		t.Fatalf("a guest's request: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/accept", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "request_unpaid") {
+		t.Errorf("accepted unpaid: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/payment", `{"payment_method":"card"}`); rec.Code != http.StatusOK {
+		t.Errorf("paid: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/accept", ""); rec.Code != http.StatusOK {
+		t.Errorf("accepted once paid: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = do(on, http.MethodPost, asking, "/requests", body)
 	var q api.Request
 	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil || rec.Code != http.StatusCreated ||
 		q.Status != api.RequestStatusNew || q.Direction != api.From || q.Point.Name != "Workshop" ||
@@ -89,12 +126,13 @@ func TestRequestsOverHTTP(t *testing.T) {
 	}
 	var list api.RequestList
 	rec = do(on, http.MethodGet, asked, "/requests", "")
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Requests) != 0 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Requests) != 1 ||
+		list.Requests[0].Customer != api.RequestCustomerGuest {
 		t.Errorf("the open ones: %d %s", rec.Code, rec.Body)
 	}
 	rec = do(on, http.MethodGet, asked, "/requests?closed=true", "")
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Requests) != 1 ||
-		list.Requests[0].Direction != api.To {
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Requests) != 2 ||
+		list.Requests[1].Direction != api.To {
 		t.Errorf("with the closed ones: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -66,6 +66,8 @@ var (
 	// ErrRequestNotDeclinable is returned for declining a request that is done, declined or cancelled,
 	// or accepted with an open shipment.
 	ErrRequestNotDeclinable = errors.New("stock: the request can no longer be declined")
+	// ErrRequestUnpaid is returned for accepting a guest's request that is not paid (#807).
+	ErrRequestUnpaid = errors.New("stock: a guest's request is accepted only once paid")
 	// ErrRequestDeclineReason is returned for a reason over 300 characters.
 	ErrRequestDeclineReason = errors.New("stock: a reason has up to 300 characters")
 )
@@ -90,6 +92,10 @@ type RequestLine struct {
 	Name      string
 	BaseUnit  string
 	Quantity  string
+	// A guest's only (#807): the external price of a kilogram, litre or piece when the line was added,
+	// and what the line is worth.
+	UnitPrice string
+	Amount    string
 }
 
 // Request is a request as a point reads it: whether it is to the point or from it, the asked point,
@@ -105,13 +111,20 @@ type Request struct {
 	CustomerPointName string
 	GuestName         string
 	Paid              bool
-	NeededOn          time.Time
-	Comment           string
-	Lines             []RequestLine
-	Status            string
-	DeclineReason     string
-	HasOpenShipment   bool
-	CreatedAt         time.Time
+	// A guest's only (#807): the telephone, the address, the delivery price, how it was paid — empty
+	// until paid — and the sum to pay: the lines with the delivery price.
+	GuestPhone      string
+	GuestAddress    string
+	DeliveryPrice   string
+	PaymentMethod   string
+	Sum             string
+	NeededOn        time.Time
+	Comment         string
+	Lines           []RequestLine
+	Status          string
+	DeclineReason   string
+	HasOpenShipment bool
+	CreatedAt       time.Time
 }
 
 // requestLines checks the lines of a request: each a shown product of the organisation kept in stock,
@@ -166,21 +179,30 @@ func checkComment(comment string) error {
 // textOf is a text that is null when empty.
 func textOf(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
-// writeRequestLines writes a request's lines and records them.
+// writeRequestLines writes a request's lines and records them; a guest's with their prices, nil for a
+// point's.
 func writeRequestLines(ctx context.Context, q *db.Queries, change *audit.Change, requestID pgtype.UUID,
-	lines []RequestLineDraft, quantities []decimal.Decimal, now time.Time) error {
+	lines []RequestLineDraft, quantities []decimal.Decimal, prices map[pgtype.UUID]decimal.Decimal, now time.Time) error {
 	for i, l := range lines {
 		qn, err := numeric(quantities[i], 4)
 		if err != nil {
 			return err
 		}
-		id, err := q.InsertRequestLine(ctx, db.InsertRequestLineParams{RequestID: requestID, ProductID: l.ProductID,
-			Quantity: qn, Now: ts(now)})
+		params := db.InsertRequestLineParams{RequestID: requestID, ProductID: l.ProductID, Quantity: qn, Now: ts(now)}
+		fields := audit.Fields{"request_id": requestID, "product_id": l.ProductID,
+			"quantity": quantities[i].StringFixed(4)}
+		if prices != nil {
+			price := prices[l.ProductID]
+			if params.UnitPrice, err = numeric(price, 2); err != nil {
+				return err
+			}
+			fields["unit_price"] = price.StringFixed(2)
+		}
+		id, err := q.InsertRequestLine(ctx, params)
 		if err != nil {
 			return fmt.Errorf("stock: write the line: %w", err)
 		}
-		change.Created("request_lines", id, audit.Fields{"request_id": requestID, "product_id": l.ProductID,
-			"quantity": quantities[i].StringFixed(4)})
+		change.Created("request_lines", id, fields)
 	}
 	return nil
 }
@@ -252,7 +274,7 @@ func CreateRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			created["comment"] = d.Comment
 		}
 		change.Created("requests", id, created)
-		if err := writeRequestLines(ctx, q, change, id, d.Lines, quantities, now); err != nil {
+		if err := writeRequestLines(ctx, q, change, id, d.Lines, quantities, nil, now); err != nil {
 			return err
 		}
 		out, err = readRequest(ctx, q, pointID, id)
@@ -264,8 +286,9 @@ func CreateRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 	return out, nil
 }
 
-// lockRequest finds and locks a request of the organisation in which the point plays its part: the
-// asking point when asking, else the asked point. Any other request is not found.
+// lockRequest finds and locks a request of the organisation in which the point plays its part: when
+// asking, the asking point, or for a guest's request the asked point that wrote it down (#807); else
+// the asked point. Any other request is not found.
 func lockRequest(ctx context.Context, q *db.Queries, s *access.Subject, pointID, requestID pgtype.UUID,
 	asking bool) (db.LockRequestRow, error) {
 	r, err := q.LockRequest(ctx, db.LockRequestParams{ID: requestID, OrgID: s.OrgID})
@@ -275,7 +298,8 @@ func lockRequest(ctx context.Context, q *db.Queries, s *access.Subject, pointID,
 	if err != nil {
 		return db.LockRequestRow{}, fmt.Errorf("stock: find the request: %w", err)
 	}
-	if asking && (r.Customer != "point" || r.CustomerPointID != pointID) || !asking && r.PointID != pointID {
+	asker := r.Customer == "point" && r.CustomerPointID == pointID || r.Customer == "guest" && r.PointID == pointID
+	if asking && !asker || !asking && r.PointID != pointID {
 		return db.LockRequestRow{}, access.ErrNotFound
 	}
 	return r, nil
@@ -302,6 +326,9 @@ func ChangeRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		r, err := lockRequest(ctx, q, s, pointID, requestID, true)
 		if err != nil {
 			return err
+		}
+		if r.Customer != "point" {
+			return access.ErrNotFound
 		}
 		if r.Status != RequestNew {
 			return ErrRequestNotNew
@@ -335,7 +362,7 @@ func ChangeRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			change.Deleted("request_lines", l.ID, audit.Fields{"request_id": requestID, "product_id": l.ProductID,
 				"quantity": l.Quantity})
 		}
-		if err := writeRequestLines(ctx, q, change, requestID, d.Lines, quantities, now); err != nil {
+		if err := writeRequestLines(ctx, q, change, requestID, d.Lines, quantities, nil, now); err != nil {
 			return err
 		}
 		out, err = readRequest(ctx, q, pointID, requestID)
@@ -396,8 +423,7 @@ func setRequestStatus(ctx context.Context, conn audit.Beginner, s *access.Subjec
 	return out, nil
 }
 
-// onlyNew allows a request that is new. A guest's request is accepted only once paid; nothing writes
-// one down before #807, which adds that refusal.
+// onlyNew allows a request that is new.
 func onlyNew(r db.LockRequestRow) error {
 	if r.Status != RequestNew {
 		return ErrRequestNotNew
@@ -405,8 +431,8 @@ func onlyNew(r db.LockRequestRow) error {
 	return nil
 }
 
-// CancelRequest cancels a new request the point asked. It needs point.stock.edit at the asking point and
-// is recorded.
+// CancelRequest cancels a new request the point asked, or a guest's it wrote down. It needs
+// point.stock.edit at that point and is recorded.
 func CancelRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
 	now time.Time) (Request, error) {
 	return setRequestStatus(ctx, conn, s, ActionCancelRequest, pointID, requestID, true, RequestCancelled, "",
@@ -414,11 +440,20 @@ func CancelRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 }
 
 // AcceptRequest accepts a new request asked of the point: it takes it into work, and what was asked is not
-// changed any more. It needs point.stock.edit at the asked point and is recorded.
+// changed any more; a guest's only once paid (#807). It needs point.stock.edit at the asked point and is
+// recorded.
 func AcceptRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
 	now time.Time) (Request, error) {
 	return setRequestStatus(ctx, conn, s, ActionAcceptRequest, pointID, requestID, false, RequestAccepted, "",
-		onlyNew, now)
+		func(r db.LockRequestRow) error {
+			if err := onlyNew(r); err != nil {
+				return err
+			}
+			if r.Customer == "guest" && r.PaymentMethod == "" {
+				return ErrRequestUnpaid
+			}
+			return nil
+		}, now)
 }
 
 // DeclineRequest declines a request asked of the point, with an optional reason of up to 300 characters:
@@ -487,7 +522,8 @@ func requestsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, closed 
 		ids = append(ids, r.ID)
 		out = append(out, Request{ID: r.ID, Direction: direction, PointID: r.PointID, PointName: r.PointName,
 			Customer: r.Customer, CustomerPointID: r.CustomerPointID, CustomerPointName: r.CustomerPointName,
-			GuestName: r.GuestName, Paid: r.Paid, NeededOn: r.NeededOn.Time, Comment: r.Comment, Lines: []RequestLine{},
+			GuestName: r.GuestName, Paid: r.Paid, GuestPhone: r.GuestPhone, GuestAddress: r.GuestAddress,
+			PaymentMethod: r.PaymentMethod, NeededOn: r.NeededOn.Time, Comment: r.Comment, Lines: []RequestLine{},
 			Status: r.Status, DeclineReason: r.DeclineReason, HasOpenShipment: r.HasOpenShipment,
 			CreatedAt: r.CreatedAt.Time})
 	}
@@ -504,8 +540,35 @@ func requestsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, closed 
 			return nil, err
 		}
 		i := at[l.RequestID]
-		out[i].Lines = append(out[i].Lines, RequestLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit,
-			Quantity: quantity.StringFixed(4)})
+		line := RequestLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit, Quantity: quantity.StringFixed(4)}
+		if l.UnitPrice != "" {
+			price, err := parseDec(l.UnitPrice)
+			if err != nil {
+				return nil, err
+			}
+			line.UnitPrice, line.Amount = price.StringFixed(2), lineWorth(price, quantity, l.BaseUnit).StringFixed(2)
+		}
+		out[i].Lines = append(out[i].Lines, line)
+	}
+	for i, r := range rows {
+		if r.Customer != "guest" {
+			continue
+		}
+		delivery, err := parseDec(r.DeliveryPrice)
+		if err != nil {
+			return nil, err
+		}
+		sum := delivery
+		for _, l := range out[i].Lines {
+			if l.Amount != "" {
+				a, err := parseDec(l.Amount)
+				if err != nil {
+					return nil, err
+				}
+				sum = sum.Add(a)
+			}
+		}
+		out[i].DeliveryPrice, out[i].Sum = delivery.StringFixed(2), sum.StringFixed(2)
 	}
 	return out, nil
 }

@@ -42,8 +42,8 @@ built now; the rest is under discussion.
   Drawn 2026-12-27: [catalogue](../web/catalogue.md), [stock](../web/stock.md). Gone through with the owner
   the same day. In the scope of [first-feature](../first-feature.md)
   since that day
-- **What each product earned in the month report** *(2026-12-27)* — described in
-  [costs](economics/costs.md#what-each-product-earned); next: mock-ups, then the scope
+- **The benefit of each product in the month report** *(2026-12-27)* — described in
+  [costs](economics/costs.md#the-benefit-of-each-product); next: mock-ups, then the scope
 - **Left for after stock**: guests' orders on site and takeaway, a guest's own request from a telephone with paying
   online, additions to a drink, discounts, selling to businesses, a write-off by hand,
   paying the courier at the door

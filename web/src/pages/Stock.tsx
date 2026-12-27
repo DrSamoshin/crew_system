@@ -567,9 +567,9 @@ function SupplyDialog({
 
   const save = useMutation({
     // `next` keeps the form open for the next line of a delivery.
-    mutationFn: async (_next: boolean) => {
+    mutationFn: async (next: boolean) => {
       if (card === undefined || chosenUnit === undefined) {
-        return;
+        return next;
       }
       const value = price.trim().replace(",", ".");
       const { data, error, response } = await client.POST(
@@ -585,9 +585,12 @@ function SupplyDialog({
           },
         },
       );
-      return data ?? refused(response, error);
+      if (data === undefined) {
+        refused(response, error);
+      }
+      return next;
     },
-    onSuccess: async (_data, next) => {
+    onSuccess: async (next) => {
       await queryClient.invalidateQueries({
         queryKey: ["orgs", orgId, "stock", "points", pointId],
       });

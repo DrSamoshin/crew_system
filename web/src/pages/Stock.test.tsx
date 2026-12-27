@@ -86,6 +86,22 @@ const directory = {
   points: [{ id: "m1", name: "Kitchen" }],
 };
 
+/** The balances as someone without point.prices.view reads them. */
+function withoutPrices() {
+  return {
+    products: balances.products.map((b) => ({
+      product_id: b.product_id,
+      name: b.name,
+      category_name: b.category_name,
+      base_unit: b.base_unit,
+      hidden: b.hidden,
+      on_hand: b.on_hand,
+      reserved: b.reserved,
+      available: b.available,
+    })),
+  };
+}
+
 function stub(
   answers: Record<string, unknown> = {},
   rights = ["point.stock.edit", "point.prices.view"],
@@ -169,12 +185,9 @@ test("one point opens at once: balances with what is below zero first and a bann
 });
 
 test("without prices.view the price and cost columns and the total are absent; without stock.edit no supply", async () => {
-  const { sum: _sum, ...rest } = balances;
   stub(
     {
-      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
-        products: rest.products.map(({ last_price: _p, sum: _s, ...b }) => b),
-      },
+      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withoutPrices(),
     },
     ["point.stock.view"],
   );
@@ -215,7 +228,9 @@ test("Add a supply: what came, how much, the price for all of it, and Add and en
   renderAt("/orgs/o1/points/m1/stock", { stock: true });
 
   await screen.findByRole("table");
-  fireEvent.click(screen.getAllByRole("button", { name: "Add a supply" })[0]!);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
+  );
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(await within(dialog).findByLabelText("What came"), {
     target: { value: "p3" },
@@ -280,19 +295,18 @@ test("Add a supply: what came, how much, the price for all of it, and Add and en
 });
 
 test("with stock.edit and no prices.view, Add a supply gives no last price", async () => {
-  const { sum: _sum, ...rest } = balances;
   stub(
     {
-      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
-        products: rest.products.map(({ last_price: _p, sum: _s, ...b }) => b),
-      },
+      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withoutPrices(),
     },
     ["point.stock.edit"],
   );
   renderAt("/orgs/o1/points/m1/stock", { stock: true });
 
   await screen.findByRole("table");
-  fireEvent.click(screen.getAllByRole("button", { name: "Add a supply" })[0]!);
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
+  );
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(await within(dialog).findByLabelText("What came"), {
     target: { value: "p3" },

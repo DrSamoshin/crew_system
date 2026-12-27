@@ -300,3 +300,26 @@ WHERE org_id = @org_id AND is_stored AND is_active
 
 -- name: CategoryOfOrg :one
 SELECT id, name FROM product_categories WHERE org_id = @org_id AND id = @id;
+
+-- name: StockLastBatch :one
+-- The batch of the last price of a product at a point, with its internal price: a count's surplus comes
+-- into it (#784).
+SELECT unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price
+FROM stock_balances
+WHERE point_id = @point_id AND product_id = @product_id AND last_in_at > '0001-01-02'
+ORDER BY last_in_at DESC, created_at DESC, id DESC
+LIMIT 1;
+
+-- name: SetCountLineExpected :exec
+-- What should have been there, kept on a line when its count is applied.
+UPDATE inventory_lines SET expected = @expected::numeric, updated_at = @now WHERE id = @id;
+
+-- name: MarkCountApplied :exec
+UPDATE inventories SET applied_by = @applied_by, applied_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: CountMovements :many
+-- What an applied count wrote, by product and type: the cost of its differences and openings.
+SELECT product_id, type, sum(amount)::text AS amount
+FROM stock_movements
+WHERE inventory_id = $1
+GROUP BY product_id, type;

@@ -2825,6 +2825,56 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}/apply:
+    post:
+      operationId: applyCount
+      summary: Applies an open count
+      description: >-
+        Needs point.inventory.edit at the point, and no right to prices. On
+        each line with a quantity what should be there is kept and the
+        difference is written on the count's day: a shortage goes out by
+        batches, oldest first; a surplus comes in at the last price; a
+        product with no price at the point comes in at the price typed on its
+        line, as an opening. A line that agrees writes nothing; a product left
+        empty is not touched. Applied, the count is not edited. It is recorded
+        in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: count_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The applied count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Count"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such count at the point, no inventory right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The count is applied, or a product with no price at the point has more than should be there and no price on its line, named with their ids and names (`products`). Codes: `count_applied`, `count_price_missing`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}/lines/{product_id}:
     put:
       operationId: saveCountLine
@@ -8357,7 +8407,7 @@ components:
           description: The point's day the count is for; its today when absent
     Count:
       type: object
-      required: [id, point_id, counted_on, created_by_name, lines]
+      required: [id, point_id, counted_on, created_by_name, lines, not_counted]
       properties:
         id:
           type: string
@@ -8385,9 +8435,30 @@ components:
           description: Every active stored card of its scope, by name
           items:
             $ref: "#/components/schemas/CountLine"
+        not_counted:
+          type: integer
+          description: How many products of its scope were left empty
+        shortage:
+          type: string
+          description: >-
+            The sum of the shortages at cost, above zero, two decimals; with
+            point.prices.view. For an open count an estimate
+        surplus:
+          type: string
+          description: >-
+            The sum of the surpluses at cost, openings left out, two decimals;
+            with point.prices.view. For an open count an estimate
+        difference:
+          type: string
+          description: Surpluses less shortages, openings left out, two decimals; with point.prices.view
+        opening:
+          type: string
+          description: >-
+            The opening stock at cost, two decimals; with point.prices.view. For
+            an open count an estimate, an opening with no price typed left out
     CountLine:
       type: object
-      required: [product_id, name, category_name, base_unit, has_price]
+      required: [product_id, name, category_name, base_unit, has_price, opening]
       properties:
         product_id:
           type: string
@@ -8417,6 +8488,16 @@ components:
         difference:
           type: string
           description: Found less expected, four decimals; only beside a quantity entered
+        cost:
+          type: string
+          description: >-
+            What the difference costs, signed, two decimals; only beside a
+            quantity entered, with point.prices.view. For an applied count what
+            it wrote, for an open one an estimate; absent for an opening with no
+            price typed
+        opening:
+          type: boolean
+          description: The product's first arrival at the point by this count
     CountLineDraft:
       type: object
       required: [counted, unit]
@@ -10127,6 +10208,7 @@ components:
         - count_quantity
         - count_out_of_scope
         - count_price_not_asked
+        - count_price_missing
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

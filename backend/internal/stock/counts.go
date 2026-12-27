@@ -18,7 +18,7 @@ import (
 
 // Counts (#783, the stock feature): an open count of a point with point.inventory.view to read it and
 // point.inventory.edit to start, fill and delete it. Whoever counts enters what they found without
-// seeing what should be there: it is answered only beside a quantity entered. Applying it is #784.
+// seeing what should be there: it is answered only beside a quantity entered. Applying it is in apply.go (#784).
 // See docs/operations/stock/inventory.md and inventories.md.
 
 // The operationIds of a count's writes, recorded as their actions.
@@ -61,6 +61,11 @@ type CountLine struct {
 	UnitPrice    string
 	Expected     string
 	Difference   string
+	// Cost is what the difference costs, signed, two decimals, with point.prices.view: for an applied
+	// count what it wrote, for an open one an estimate; empty for an opening with no price typed.
+	Cost string
+	// Opening is a product's first arrival at the point by this count.
+	Opening bool
 }
 
 // Count is a count of a point: its day and scope, who started it, whether it is applied, and its lines
@@ -74,6 +79,15 @@ type Count struct {
 	CreatedByName string
 	AppliedAt     *time.Time
 	Lines         []CountLine
+	// NotCounted is how many products of its scope were left empty.
+	NotCounted int
+	// The sums at cost, two decimals, with point.prices.view: the shortages and the surpluses, both
+	// above zero, their difference, openings left out of all three, and the opening stock apart. For
+	// an open count they are an estimate, an opening with no price typed left out.
+	Shortage   string
+	Surplus    string
+	Difference string
+	Opening    string
 }
 
 // CountSummary is a count as the list of a point shows it: its day and scope, who started it, how many
@@ -470,6 +484,33 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 	for _, l := range lines {
 		byProduct[l.ProductID] = l
 	}
+	prices, err := holds(s, access.PointPricesView, pointID)
+	if err != nil {
+		return Count{}, err
+	}
+	// What an applied count wrote, by product.
+	type written struct {
+		amount  decimal.Decimal
+		opening bool
+	}
+	wrote := map[pgtype.UUID]written{}
+	if c.AppliedAt.Valid {
+		moves, err := q.CountMovements(ctx, countID)
+		if err != nil {
+			return Count{}, fmt.Errorf("stock: read what the count wrote: %w", err)
+		}
+		for _, m := range moves {
+			a, err := parseDec(m.Amount)
+			if err != nil {
+				return Count{}, err
+			}
+			w := wrote[m.ProductID]
+			w.amount = w.amount.Add(a)
+			w.opening = w.opening || m.Type == MoveOpening
+			wrote[m.ProductID] = w
+		}
+	}
+	shortage, surplus, opening := decimal.Zero, decimal.Zero, decimal.Zero
 	for _, card := range scope {
 		_, priced, err := LastPrice(ctx, q, pointID, card.ID)
 		if err != nil {
@@ -500,11 +541,64 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 			if err != nil {
 				return Count{}, err
 			}
-			line.Expected, line.Difference = exp.StringFixed(4), found.Sub(exp).StringFixed(4)
+			diff := found.Sub(exp)
+			line.Expected, line.Difference = exp.StringFixed(4), diff.StringFixed(4)
+			var cost decimal.Decimal
+			known := true
+			if c.AppliedAt.Valid {
+				w := wrote[card.ID]
+				cost, line.Opening = w.amount, w.opening
+			} else if cost, known, line.Opening, err = estimate(ctx, q, pointID, card.ID, diff, priced, l.UnitPrice); err != nil {
+				return Count{}, err
+			}
+			switch {
+			case line.Opening:
+				opening = opening.Add(cost)
+			case cost.IsNegative():
+				shortage = shortage.Sub(cost)
+			default:
+				surplus = surplus.Add(cost)
+			}
+			if prices && known {
+				line.Cost = cost.Round(2).StringFixed(2)
+			}
+		} else {
+			out.NotCounted++
 		}
 		out.Lines = append(out.Lines, line)
 	}
+	if prices {
+		out.Shortage, out.Surplus = shortage.Round(2).StringFixed(2), surplus.Round(2).StringFixed(2)
+		out.Difference = surplus.Sub(shortage).Round(2).StringFixed(2)
+		out.Opening = opening.Round(2).StringFixed(2)
+	}
 	return out, nil
+}
+
+// estimate is what a difference of an open count would cost: a shortage by batches, oldest first, a
+// surplus at the last price, and for a product with no price at the point, at the price typed on its
+// line, as an opening; known is false for an opening with no price typed.
+func estimate(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, diff decimal.Decimal, priced bool,
+	typed string) (cost decimal.Decimal, known, opening bool, err error) {
+	switch {
+	case diff.IsZero():
+		return decimal.Zero, true, false, nil
+	case diff.IsNegative():
+		batches, err := q.ProductBatches(ctx, db.ProductBatchesParams{PointID: pointID, ProductID: productID})
+		if err != nil {
+			return decimal.Zero, false, false, fmt.Errorf("stock: read the batches: %w", err)
+		}
+		taken, err := walkCost(batches, diff.Neg())
+		return taken.Neg(), err == nil, false, err
+	case priced:
+		last, _, err := LastPrice(ctx, q, pointID, productID)
+		return diff.Mul(last), err == nil, false, err
+	case typed == "":
+		return decimal.Zero, false, true, nil
+	default:
+		price, err := parseDec(typed)
+		return diff.Mul(price), err == nil, true, err
+	}
 }
 
 // Counts lists the counts of a point, newest first: day, scope, who started each, how many products

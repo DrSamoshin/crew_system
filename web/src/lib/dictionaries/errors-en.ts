@@ -230,6 +230,12 @@ const sentences: Sentences = {
   count_out_of_scope: "This product is not among the ingredients of the count.",
   count_price_not_asked:
     "This product has a price at the point; no price is typed for it.",
+  count_price_missing: (p, say) =>
+    `Products with no price at the point have more than should be there: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Type their prices per kilogram, litre or piece first.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

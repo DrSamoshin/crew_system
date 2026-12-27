@@ -440,7 +440,7 @@ func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decim
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, fmt.Errorf("stock: find the arrival before: %w", err)
 	}
-	lastIn := time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+	lastIn := noArrival
 	if prev.Valid {
 		lastIn = prev.Time
 	}

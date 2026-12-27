@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -166,9 +167,8 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		total = total.Add(cost)
 	}
 	// What is below zero stands first; the rest stays by name.
-	sort.SliceStable(out.Products, func(a, b int) bool {
-		return out.Products[a].OnHand[0] == '-' && out.Products[b].OnHand[0] != '-'
-	})
+	negative := func(i int) bool { return strings.HasPrefix(out.Products[i].OnHand, "-") }
+	sort.SliceStable(out.Products, func(a, b int) bool { return negative(a) && !negative(b) })
 	if prices {
 		out.Sum = total.Round(2).StringFixed(2)
 	}
@@ -218,7 +218,8 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 		onHand, cost = onHand.Add(qty), cost.Add(qty.Mul(price))
 		// The batch of the latest arrival holds the last price; the rows come oldest first, so a tie
 		// goes to the one created last.
-		if !hasLast || !r.LastInAt.Time.Before(lastIn) {
+		arrived := r.LastInAt.Time.After(noArrival)
+		if arrived && (!hasLast || !r.LastInAt.Time.Before(lastIn)) {
 			last, lastIn, hasLast = price, r.LastInAt.Time, true
 		}
 		b := BatchRow{ID: r.ID, Quantity: qty.StringFixed(4), Since: r.CreatedAt.Time}

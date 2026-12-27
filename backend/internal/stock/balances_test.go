@@ -75,7 +75,8 @@ func TestTheBalancesOfAPoint(t *testing.T) {
 		t.Errorf("flour = %+v", f)
 	}
 	c := got.Products[0]
-	if c.OnHand != "-2.0000" || !c.Card.Hidden || c.LastPrice != "0.00" || c.Sum != "0.00" {
+	// Nothing came in: no last price.
+	if c.OnHand != "-2.0000" || !c.Card.Hidden || c.LastPrice != "" || c.Sum != "0.00" {
 		t.Errorf("the hidden cup below zero = %+v", c)
 	}
 	if got.Sum != "6.60" {
@@ -128,9 +129,14 @@ func TestAProductAtAPoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 1000 in, 500 in, 300 out, 1000 back out: 200 on hand.
-	if got.OnHand != "200.0000" || got.CountedOn != nil || len(got.Batches) == 0 || got.Batches[0].UnitPrice == "" {
-		t.Errorf("balance = %+v, batches %+v", got.Balance, got.Batches)
+	// 1000 in, 500 in, 300 out, 1000 back out: 200 on hand; the last price is the supply left, 1.20.
+	if got.OnHand != "200.0000" || got.Reserved != "0.0000" || got.Available != "200.0000" ||
+		got.LastPrice != "1.20" || got.CountedOn != nil || got.Card.CategoryName != "Bakery" || got.Card.BaseUnit != "g" {
+		t.Errorf("balance = %+v", got.Balance)
+	}
+	if len(got.Batches) != 2 || got.Batches[0].UnitPrice != "1.0000" || !got.Batches[0].Since.Equal(now) ||
+		got.Batches[1].Quantity != "500.0000" || !got.Batches[1].Since.Equal(now.Add(time.Minute)) {
+		t.Errorf("batches = %+v", got.Batches)
 	}
 	var kinds, after []string
 	for _, m := range got.Movements {
@@ -145,7 +151,8 @@ func TestAProductAtAPoint(t *testing.T) {
 		}
 	}
 	cancelled := got.Movements[3]
-	if cancelled.CancelledAt == nil || cancelled.CancelledBy != k.UserID || cancelled.Amount != "1.00" ||
+	if cancelled.CancelledAt == nil || cancelled.CancelledBy != k.UserID || cancelled.CancelledByName != "U" ||
+		cancelled.Amount != "1.00" || cancelled.UserName != "U" || cancelled.UserID != k.UserID ||
 		got.Movements[0].CancelsID != first.ID {
 		t.Errorf("the cancelled supply = %+v", cancelled)
 	}
@@ -167,5 +174,26 @@ func TestAProductAtAPoint(t *testing.T) {
 		if m.Amount != "" {
 			t.Errorf("a movement without prices = %+v", m)
 		}
+	}
+}
+
+func TestAProductAtAPointNamesItsLastCountAndAHiddenCard(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	point, cup := uuid(t, mira), productID(t, pool, "Old cup")
+	if _, err := pool.Exec(ctx, `WITH i AS (INSERT INTO inventories (id, point_id, counted_on, created_by, applied_by,
+			applied_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, '2026-12-20', $3, $3, now(), now(), now())
+			RETURNING id)
+		INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, created_at, updated_at)
+		SELECT gen_random_uuid(), i.id, $2, 0, now(), now(), now() FROM i`, point, cup, keeper); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ProductAtPoint(ctx, pool, subject(t, pool, keeper), point, cup, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CountedOn == nil || got.CountedOn.Format(time.DateOnly) != "2026-12-20" || !got.Card.Hidden ||
+		got.Card.Name != "Old cup" || got.OnHand != "0.0000" {
+		t.Errorf("the hidden cup = %+v counted %v", got.Balance, got.CountedOn)
 	}
 }

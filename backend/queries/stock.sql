@@ -80,7 +80,7 @@ WHERE i.point_id = @point_id AND l.product_id = @product_id AND i.applied_at IS 
 -- The last price of a product at a point: the unit price of the batch goods last came into.
 SELECT unit_price::text AS unit_price
 FROM stock_balances
-WHERE point_id = @point_id AND product_id = @product_id
+WHERE point_id = @point_id AND product_id = @product_id AND last_in_at > '0001-01-02'
 -- Ties go to the batch created last, as the walk keeps it (#779).
 ORDER BY last_in_at DESC, created_at DESC, id DESC
 LIMIT 1;
@@ -151,8 +151,9 @@ WHERE point_id = @point_id AND product_id = @product_id;
 -- last price — the price of the batch of the latest arrival.
 SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
        sum(b.quantity)::text AS on_hand, sum(b.quantity * b.unit_price)::text AS cost,
-       (SELECT l.unit_price FROM stock_balances l WHERE l.point_id = @point_id AND l.product_id = p.id
-        ORDER BY l.last_in_at DESC, l.created_at DESC, l.id DESC LIMIT 1)::text AS last_price
+       COALESCE((SELECT l.unit_price FROM stock_balances l
+                 WHERE l.point_id = @point_id AND l.product_id = p.id AND l.last_in_at > '0001-01-02'
+                 ORDER BY l.last_in_at DESC, l.created_at DESC, l.id DESC LIMIT 1)::text, '')::text AS last_price
 FROM stock_balances b
 JOIN products p ON p.id = b.product_id
 JOIN product_categories c ON c.id = p.category_id

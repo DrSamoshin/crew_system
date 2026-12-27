@@ -298,7 +298,7 @@ func TestWhatCancellingACompletedOrderRefuses(t *testing.T) {
 	second := open()
 	if _, err := pool.Exec(ctx, `WITH i AS (INSERT INTO inventories (id, point_id, counted_on, created_by, applied_by,
 			applied_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, '2026-12-27', $3, $3,
-			now() + interval '1 hour', now(), now()) RETURNING id)
+			'2026-12-27 13:00:00+00', now(), now()) RETURNING id)
 		INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, created_at, updated_at)
 		SELECT gen_random_uuid(), i.id, $2, 0, now(), now(), now() FROM i`, mira, productID(t, pool, "flour"),
 		keeper); err != nil {

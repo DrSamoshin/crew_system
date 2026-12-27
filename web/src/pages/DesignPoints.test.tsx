@@ -518,3 +518,138 @@ test("with equipment and costs.view the card links to the point's equipment; wit
     screen.queryByRole("link", { name: "Equipment of the point" }),
   ).toBeNull();
 });
+
+test("with orders_to_stock a new point asks the orders it works with, all off by default", async () => {
+  stub(edit);
+  const post = stubPost(201, { ...uzupio, id: "p9" });
+  renderAt("/orgs/o1/points", { ordersToStock: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "New point" }));
+  const dialog = screen.getByRole("dialog", { name: "New point" });
+  for (const name of ["On site", "Takeaway", "To stock"]) {
+    expect(
+      within(dialog).getByRole("switch", { name }).getAttribute("aria-checked"),
+    ).toBe("false");
+  }
+  within(dialog).getByText(
+    "On site and takeaway only mark the point until guests' orders are built",
+  );
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Kitchen" },
+  });
+  fireEvent.click(within(dialog).getByRole("switch", { name: "To stock" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create point" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const [, init] = post.mock.calls[0] as unknown as [
+    string,
+    { body: { order_types: object } },
+  ];
+  expect(init.body.order_types).toEqual({
+    on_site: false,
+    takeaway: false,
+    to_stock: true,
+  });
+});
+
+test("with orders_to_stock the card changes the orders the point works with; without it there are none", async () => {
+  stub(edit, [
+    {
+      ...gedimino,
+      order_types: { on_site: true, takeaway: true, to_stock: false },
+    },
+  ]);
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: gedimino,
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/p1", { ordersToStock: true });
+
+  const toStock = await screen.findByRole("switch", { name: "To stock" });
+  expect(
+    screen
+      .getByRole("switch", { name: "On site" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  fireEvent.click(toStock);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [, init] = put.mock.calls[0] as unknown as [
+    string,
+    { body: { order_types: object } },
+  ];
+  expect(init.body.order_types).toEqual({
+    on_site: true,
+    takeaway: true,
+    to_stock: true,
+  });
+  cleanup();
+
+  stub(edit);
+  renderAt("/orgs/o1/points/p1");
+  await screen.findByRole("button", { name: "Save" });
+  expect(screen.queryByRole("switch", { name: "To stock" })).toBeNull();
+});
+
+test("a refused closing names the goods held and the open orders", async () => {
+  stub(edit);
+  const post = stubPost(409, {
+    code: "stock_after_closing",
+    params: {
+      products: [
+        { id: "x1", name: "Flour" },
+        { id: "x2", name: "Milk" },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/points/p1", { ordersToStock: true });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  let dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
+  let block = await within(dialog).findByRole("alert");
+  within(block).getByText("The point holds goods");
+  within(block).getByText("Flour");
+  within(block).getByText("Milk");
+  cleanup();
+  post.mockRestore();
+
+  stub(edit);
+  stubPost(409, {
+    code: "orders_after_closing",
+    params: {
+      orders: [{ id: "o9", type: "to_stock", number: 3, date: "2026-12-01" }],
+    },
+  });
+  renderAt("/orgs/o1/points/p1", { ordersToStock: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Close point…" }));
+  dialog = screen.getByRole("dialog", { name: "Close Gedimino 12?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close point" }));
+  block = await within(dialog).findByRole("alert");
+  within(block).getByText("The point has open orders");
+  within(block).getByText("Order 3 of 1 Dec 2026");
+});
+
+test("turning a type off while it has an open order is refused with the order named", async () => {
+  stub(edit, [
+    {
+      ...gedimino,
+      order_types: { on_site: false, takeaway: false, to_stock: true },
+    },
+  ]);
+  vi.spyOn(client, "PUT").mockResolvedValue({
+    data: undefined,
+    error: {
+      code: "order_type_open_order",
+      params: { order: { type: "to_stock", number: 3, date: "2026-12-01" } },
+    },
+    response: new Response(null, { status: 409 }),
+  } as never);
+  renderAt("/orgs/o1/points/p1", { ordersToStock: true });
+
+  fireEvent.click(await screen.findByRole("switch", { name: "To stock" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText(
+    /To stock has an open order at the point: number 3 of/,
+  );
+});

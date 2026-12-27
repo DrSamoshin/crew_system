@@ -42,6 +42,9 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   external price, each with its markup in percent over the production price, or over the cost while there is none.
   Change opens the prices of that point; a change is a new row from today, and the earlier prices are listed there.
   An empty price means that the product is not sold, or ships at cost
+- **Taking off a mark, or the recipe, while prices need it** asks first: which prices end today and at which points — see
+  [changing a card](../operations/catalog/product.md#changing-a-card). Without `prices.view` at a point its price is
+  named without the figure
 - **Hide**, or Delete while it was used nowhere
 
 ## The recipe

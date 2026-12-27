@@ -87,7 +87,8 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
         OR EXISTS (SELECT 1 FROM product_point_prices pp WHERE pp.product_id = p.id)
         OR EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id)
         OR EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = p.id)
-        OR EXISTS (SELECT 1 FROM inventory_lines l WHERE l.product_id = p.id))::boolean AS used,
+        OR EXISTS (SELECT 1 FROM inventory_lines l WHERE l.product_id = p.id)
+        OR EXISTS (SELECT 1 FROM order_lines l WHERE l.product_id = p.id))::boolean AS used,
        EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id
                GROUP BY b.point_id HAVING sum(b.quantity) <> 0)::boolean AS in_stock
 FROM products p

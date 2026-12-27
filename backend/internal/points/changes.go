@@ -48,6 +48,9 @@ var (
 	// ErrStockHeld is returned for closing a point while a balance there is not zero; the products are
 	// named (StockError).
 	ErrStockHeld = errors.New("points: the point holds goods; ship them to another point or count them to zero first")
+	// ErrOrdersOpen is returned for closing a point while it has an open order; they are named
+	// (OrdersError).
+	ErrOrdersOpen = errors.New("points: the point has open orders; complete or cancel them first")
 	// ErrScheduled is returned for a closing date with shifts on or after it; they are named.
 	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
@@ -357,10 +360,11 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // named; nothing is ended by itself. With equipment (the equipment feature) the recurring costs naming
 // an item whose last place is the point count among them, and items in use standing at the point on
 // the closing date or after refuse it too, each named; nothing is moved by itself. With stock (the stock
-// feature) a balance at the point that is not zero refuses it, each product named. See
+// feature) a balance at the point that is not zero refuses it, each product named; with orders (the
+// orders_to_stock feature) an open order of it does, each named. See
 // docs/operations/points/points.md#rules and docs/operations/economics/costs.md#closing-a-point.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
-	now time.Time, namesEmployee, costs, equipment, stock bool) (Point, error) {
+	now time.Time, namesEmployee, costs, equipment, stock, orders bool) (Point, error) {
 	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return Point{}, err
@@ -439,6 +443,21 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 				e := &EquipmentError{}
 				for _, r := range items {
 					e.Equipment = append(e.Equipment, NamedItem{ID: uuidString(r.ID), Name: r.Name})
+				}
+				return e
+			}
+		}
+		if orders {
+			// No order is left open: each is named.
+			open, err := q.OpenOrdersOfPoint(ctx, pointID)
+			if err != nil {
+				return fmt.Errorf("points: read the open orders: %w", err)
+			}
+			if len(open) > 0 {
+				e := &OrdersError{}
+				for _, r := range open {
+					e.Orders = append(e.Orders, NamedOrder{ID: uuidString(r.ID), Type: r.Type, Number: r.Number,
+						Date: r.OccurredOn.Time.Format(time.DateOnly)})
 				}
 				return e
 			}
@@ -545,6 +564,33 @@ func (e *StockError) Unwrap() error { return ErrStockHeld }
 
 // Params are the error's parameters for the answer with a code: the products held.
 func (e *StockError) Params() map[string]any { return map[string]any{"products": e.Products} }
+
+// NamedOrder is an order in the way of closing a point: its id, type, number and day.
+type NamedOrder struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Number int32  `json:"number"`
+	Date   string `json:"date"`
+}
+
+// OrdersError refuses closing a point while it has open orders, naming every one. errors.Is sees
+// ErrOrdersOpen. See docs/operations/points/points.md#rules.
+type OrdersError struct {
+	Orders []NamedOrder
+}
+
+func (e *OrdersError) Error() string {
+	names := make([]string, 0, len(e.Orders))
+	for _, o := range e.Orders {
+		names = append(names, fmt.Sprintf("%s %d of %s", o.Type, o.Number, o.Date))
+	}
+	return fmt.Sprintf("%s: %s", ErrOrdersOpen, strings.Join(names, "; "))
+}
+
+func (e *OrdersError) Unwrap() error { return ErrOrdersOpen }
+
+// Params are the error's parameters for the answer with a code: the orders in the way.
+func (e *OrdersError) Params() map[string]any { return map[string]any{"orders": e.Orders} }
 
 func uuidString(id pgtype.UUID) string {
 	b := id.Bytes

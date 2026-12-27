@@ -42,6 +42,8 @@ A baker makes sixty croissants. Decided 2026-12-27:
 - **Only a product kept in stock and with a recipe** can be in it
 - **A shortage of ingredients warns and does not block** — see
   [balances](../stock/balances.md#a-shortage-warns-and-never-blocks-making-or-selling)
+- **What leaves stock is shown at the price of each ingredient**: of its supply, or the internal price of what the
+  point prepared itself — see [pricing](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation)
 - **Lines are worked through in their order**, so dough made in the first line can go into croissants of the
   second
 - **It has a day**, today by default, as a [supply](../supply/supply.md) does

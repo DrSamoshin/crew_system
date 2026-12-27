@@ -72,6 +72,14 @@ makes dough. Decided 2026-12-27:
   one has no price: the material cost and the production price are absent, and the screen names the ingredients that
   have none
 
+**This is the price of an ingredient wherever a reader sees one**: on the card, and in an order to stock among what
+leaves the stock. What was bought has the price of its supply; what the workshop prepared has the internal price given
+to it, since other ingredients, labour, rent and time are in it.
+
+**The month report keeps to what was spent.** A batch holds both figures, and a movement takes the cost of the
+bought ingredients: wages and rent are lines of the report already, and would be counted a second time through the
+internal price of dough used at the same point. Decided 2026-12-27.
+
 **What a thing costs a point** depends on how it last came there. Decided 2026-12-27:
 
 - **By a shipment, a supply or the opening count**: its last price there, 1.10 for a croissant a coffee shop

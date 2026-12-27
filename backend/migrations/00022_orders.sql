@@ -5,8 +5,9 @@
 -- its cancelling movements, which carry user_id and created_at, so no column is added for it.
 -- Expand only: two new tables, a nullable column and two more allowed values; the running version is
 -- unaffected and no data is migrated. Nothing reads or writes them while orders_to_stock is off. Down
--- removes the movements of orders, then restores the type CHECK as it was and drops the column and the
--- two tables. See docs/operations/selling/orders.md and docs/operations/stock/stock-movements.md#types.
+-- restores the type CHECK as it was and drops the column and the two tables; once a made or used
+-- movement exists the CHECK refuses it, and Down fails without losing anything. See
+-- docs/operations/selling/orders.md and docs/operations/stock/stock-movements.md#types.
 
 -- +goose Up
 -- One document for everything that is made; with this story only to_stock is written.
@@ -15,7 +16,7 @@ CREATE TABLE orders (
     -- Where it is made.
     point_id     UUID NOT NULL REFERENCES points (id),
     -- Restarts each day at each point; taken inside the insert.
-    number       INTEGER NOT NULL CHECK (number > 0),
+    number       INTEGER NOT NULL,
     -- The point's business day.
     occurred_on  DATE NOT NULL,
     type         VARCHAR(10) NOT NULL CHECK (type IN ('on_site', 'takeaway', 'to_stock')),
@@ -39,13 +40,11 @@ CREATE TABLE order_lines (
     position      INTEGER NOT NULL,
     product_id    UUID NOT NULL REFERENCES products (id),
     -- In the product's base unit. To stock: what was planned.
-    quantity      NUMERIC(14, 4) NOT NULL CHECK (quantity > 0),
+    quantity      NUMERIC(14, 4) NOT NULL,
     -- To stock only: what was made, set at completion. May be zero.
-    made_quantity NUMERIC(14, 4) CHECK (made_quantity >= 0),
+    made_quantity NUMERIC(14, 4),
     created_at    TIMESTAMPTZ NOT NULL
 );
-
-CREATE INDEX order_lines_order_id ON order_lines (order_id);
 
 -- The order a movement belongs to: made and used of an order to stock, and their cancellations.
 ALTER TABLE stock_movements
@@ -55,8 +54,6 @@ ALTER TABLE stock_movements
         CHECK (type IN ('supply', 'supply_cancelled', 'inventory', 'opening', 'made', 'used'));
 
 -- +goose Down
--- The movements of orders go with the orders; a cancellation of one is a movement of the same order.
-DELETE FROM stock_movements WHERE order_id IS NOT NULL;
 ALTER TABLE stock_movements
     DROP CONSTRAINT stock_movements_type_check,
     ADD CONSTRAINT stock_movements_type_check

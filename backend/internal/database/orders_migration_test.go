@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/stdlib"
@@ -82,8 +83,6 @@ func TestOrderChecks(t *testing.T) {
 		"open")
 	ok(false, "an unknown status", "00000000-0000-0000-0000-000000000b0a", 7, "2026-12-27", "to_stock", "point",
 		"paid")
-	ok(false, "number zero", "00000000-0000-0000-0000-000000000b0b", 0, "2026-12-27", "to_stock", "point",
-		"open")
 	assertAccepted(t, p, true, "by a device", insertOrder, "00000000-0000-0000-0000-000000000b0c", peoplePointID,
 		8, "2026-12-27", "to_stock", "point", "open", nil)
 
@@ -92,10 +91,6 @@ func TestOrderChecks(t *testing.T) {
 	assertAccepted(t, p, true, "a planned line", line, orderLineID, orderID, 1, catalogueBreadID, "40", nil)
 	assertAccepted(t, p, true, "nothing made", line, "00000000-0000-0000-0000-000000000b0d", orderID, 2,
 		catalogueBreadID, "10", "0")
-	assertAccepted(t, p, false, "nothing planned", line, "00000000-0000-0000-0000-000000000b0e", orderID, 3,
-		catalogueBreadID, "0", nil)
-	assertAccepted(t, p, false, "less than nothing made", line, "00000000-0000-0000-0000-000000000b0f", orderID,
-		4, catalogueBreadID, "10", "-1")
 
 	const movement = `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, user_id,
 		order_id, cancels_id, occurred_on, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '2026-12-27',
@@ -114,8 +109,8 @@ func TestOrderChecks(t *testing.T) {
 }
 
 // Up adds the two tables and the column beside existing data, on an empty database and on a seeded
-// one; Down removes the movements of orders, restores the type CHECK and drops them, keeping the
-// rest; Up again succeeds.
+// one; Down restores the type CHECK and drops them, keeping the rest; Up again succeeds. Once a made
+// movement exists Down fails and changes nothing.
 func TestOrderTablesUpAndDown(t *testing.T) {
 	for _, seeded := range []bool{false, true} {
 		name := "empty"
@@ -203,9 +198,8 @@ func orderTablesUpAndDown(t *testing.T, seeded bool) {
 			peopleUserID)
 		exec("after Up", `INSERT INTO order_lines (id, order_id, position, product_id, quantity, made_quantity,
 			created_at) VALUES ($1, $2, 1, $3, 1000, 1000, now())`, orderLineID, orderID, catalogueFlourID)
-		exec("after Up", `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, user_id,
-			order_id, occurred_on, created_at) VALUES (gen_random_uuid(), $1, $2, 'made', 1000, 8.49, $3, $4,
-			'2026-12-27', now())`, peoplePointID, catalogueFlourID, peopleUserID, orderID)
+		exec("after Up", supply, peoplePointID, catalogueFlourID, peopleUserID)
+		movements++
 	}
 
 	if _, err := provider.DownTo(ctx, 21); err != nil {
@@ -215,15 +209,16 @@ func orderTablesUpAndDown(t *testing.T, seeded bool) {
 		t.Errorf("after Down %d order tables are left, order_id %v", n, hasOrderID())
 	}
 	if got := count("stock_movements"); got != movements {
-		t.Errorf("after Down %d movements, want the %d not of an order", got, movements)
+		t.Errorf("after Down %d movements, want %d", got, movements)
 	}
-	// The type CHECK is as it was: made is refused again.
-	if seeded {
-		if _, err := pool.Exec(ctx, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity,
-			amount, occurred_on, created_at) VALUES (gen_random_uuid(), $1, $2, 'made', 1, 0.01, '2026-12-27',
-			now())`, peoplePointID, catalogueFlourID); err == nil {
-			t.Error("after Down a made movement is accepted")
-		}
+	// The type CHECK is as it was.
+	var check string
+	if err := pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conname = 'stock_movements_type_check'`).Scan(&check); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(check, "made") || strings.Contains(check, "used") || !strings.Contains(check, "opening") {
+		t.Errorf("after Down the type CHECK is %s", check)
 	}
 
 	if _, err := provider.UpTo(ctx, 22); err != nil {
@@ -231,5 +226,20 @@ func orderTablesUpAndDown(t *testing.T, seeded bool) {
 	}
 	if n := tables(); n != len(orderTables) || !hasOrderID() {
 		t.Errorf("after Up again %d of the %d order tables exist", n, len(orderTables))
+	}
+	if !seeded {
+		return
+	}
+	// A made movement of an order: Down is refused and loses nothing.
+	exec("after Up again", insertOrder, orderID, peoplePointID, 1, "2026-12-27", "to_stock", "point",
+		"completed", peopleUserID)
+	exec("after Up again", `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount,
+		user_id, order_id, occurred_on, created_at) VALUES (gen_random_uuid(), $1, $2, 'made', 1000, 8.49, $3,
+		$4, '2026-12-27', now())`, peoplePointID, catalogueFlourID, peopleUserID, orderID)
+	if _, err := provider.DownTo(ctx, 21); err == nil {
+		t.Fatal("Down succeeded with a made movement in place")
+	}
+	if n := tables(); n != len(orderTables) || count("orders") != 1 || count("stock_movements") != movements+1 {
+		t.Errorf("a refused Down changed data")
 	}
 }

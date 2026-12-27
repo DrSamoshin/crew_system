@@ -49,27 +49,28 @@ materials of 0.53 its production price is 1.53.
 - **It is a figure of a point**: the same recipe costs more where an hour costs more
 - **Whoever holds `prices.view` at the point sees it with the minutes and the hour**, without `costs.view` or
   `payroll.view`: the hour is a sum of pay, rent, equipment and shared costs. Decided 2026-12-27
-- **Time adds up through recipes** for what the point prepares itself: a croissant carries the time of its
-  dough — see [what an ingredient costs](#what-an-ingredient-costs-in-a-calculation)
+- **Only the recipe's own minutes count.** The time of dough is in the internal price of dough — see
+  [what an ingredient costs](#what-an-ingredient-costs-in-a-calculation)
 - **Things made side by side each carry their full time**, so together they may show more than the point
   cost. The figure informs and is not summed
-- **Without minutes in the recipe, or in the recipe of something prepared for it, or a month of the point to take the hour from, there is no production
+- **Without minutes in the recipe, or a month of the point to take the hour from, there is no production
   price**, and the screen says which is missing. A thing without a recipe has none either: a can of cola is what it
   was bought at
 
 ## What an ingredient costs in a calculation
 
-Material cost and production price are figures of a point. Each ingredient of the recipe is taken by how it
-came there. Decided 2026-12-27:
+Material cost and production price are figures of a point. **Only what the recipe names is counted, each
+ingredient at its price in the stock of the point.** The recipe of an ingredient is not opened: a croissant whose
+recipe has dough takes dough, and one whose recipe has flour and butter takes those, whether or not the point also
+makes dough. Decided 2026-12-27:
 
-- **Bought**: its [last price](../stock/balances.md#the-last-price) there
-- **Prepared by the point itself** — dough, a syrup: by its own recipe, the ingredients in it at their last prices,
-  and its minutes are added to those of the product
-- **Accepted from another point**: the price it was accepted at, and no minutes. That price already holds the other
-  point's making, which would otherwise be counted twice
-- **Never had, with a recipe**: as prepared by the point itself
-- **Never had, and bought**: there is no price. The material cost and the production price are absent, and the
-  screen names the ingredients that have none
+- **Bought, or accepted from another point**: its [last price](../stock/balances.md#the-last-price) there
+- **Made by the point itself** — dough, a syrup: the internal price its last batch carries, since that price already
+  holds the work on it; the last price when the batch carries none
+- **Its minutes are never added** to those of the product: they are inside the internal price
+- **Never had by the point**: its internal price in force there, else its own material cost by its recipe. A bought
+  one has no price: the material cost and the production price are absent, and the screen names the ingredients that
+  have none
 
 **What a thing costs a point** depends on how it last came there. Decided 2026-12-27:
 

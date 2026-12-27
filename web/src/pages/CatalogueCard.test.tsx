@@ -175,7 +175,9 @@ test("the card: details and the recipe priced at the chosen point, with the mate
   }
   screen.getAllByText("No recipe");
   screen.getByText("For 40 pcs · 60 min");
-  const table = screen.getByRole("table");
+  const table = within(
+    screen.getByRole("region", { name: "Recipe" }),
+  ).getByRole("table");
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
   for (const v of ["2.4 kg", "60 g", "0.90 / kg", "2.16"]) {
@@ -239,7 +241,9 @@ test("another point is chosen in the address and the card read there; a missing 
       },
     ),
   );
-  const table = await screen.findByRole("table");
+  const table = await within(
+    await screen.findByRole("region", { name: "Recipe" }),
+  ).findByRole("table");
   await within(table).findByText("No price at Gedimino 12: Flour, type 550");
   expect(
     within(
@@ -268,7 +272,9 @@ test("without prices there are quantities only, and no Hide without catalog.edit
     ["org.catalog.view"],
   );
   renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
-  const table = await screen.findByRole("table");
+  const table = await within(
+    await screen.findByRole("region", { name: "Recipe" }),
+  ).findByRole("table");
   expect(
     within(table)
       .getAllByRole("columnheader")
@@ -524,4 +530,158 @@ test("units of entry and numbers as typed", () => {
   expect(entryUnits("pcs")).toEqual(["pcs"]);
   expect(parse("1,5")).toBe(1.5);
   expect(Number.isNaN(parse("1e2"))).toBe(true);
+});
+
+const kitchenPrices = {
+  product_id: "p3",
+  point_id: "pA",
+  today: "2026-12-28",
+  internal: { kind: "internal", price: "1.10", starts_on: "2026-11-03" },
+  history: [
+    { kind: "internal", price: "1.10", starts_on: "2026-11-03" },
+    { kind: "internal", price: "1.00", starts_on: "2026-09-01" },
+  ],
+};
+
+function stubPrices(
+  rights = ["org.catalog.edit", "org.catalog.view", "point.prices.edit"],
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: rights.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/products/{product_id}": croissant,
+    "/v1/orgs/{org_id}/products": ingredients,
+    "/v1/orgs/{org_id}/products/{product_id}/prices/{point_id}": kitchenPrices,
+  });
+}
+
+test("Prices: a row for each point with the production price, its minutes and hour or why there is none, and the prices with markups", async () => {
+  stubPrices();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const section = await screen.findByRole("region", { name: "Prices" });
+  const table = within(section).getByRole("table");
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  const kitchen = row("Kitchen Žirmūnai");
+  for (const v of [
+    "0.09",
+    "0.54",
+    "1.5 min at 18.00 an hour",
+    "1.10",
+    "+104%",
+    "Not sold here",
+  ]) {
+    within(kitchen).getAllByText(v);
+  }
+  // Every reason a figure is missing, the missing prices named.
+  const gedimino = row("Gedimino 12");
+  for (const v of ["1.10", "Ships at cost", "2.60", "+136%"]) {
+    within(gedimino).getByText(v);
+  }
+  within(gedimino).getByText("No price: Flour, type 550 · No ended month yet");
+  // A phone card names the production price, or why there is none.
+  screen.getByText("0.54 · 1.5 min at 18.00 an hour");
+  within(kitchen).getByRole("button", {
+    name: "Change the prices at Kitchen Žirmūnai",
+  });
+});
+
+test("without point.prices.edit there is no Change; without prices at any point no Prices", async () => {
+  stubPrices(["org.catalog.view"]);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const section = await screen.findByRole("region", { name: "Prices" });
+  expect(
+    within(section).queryAllByRole("button", { name: /Change the prices/ }),
+  ).toHaveLength(0);
+  cleanup();
+  stub({ ...croissant, points: [] }, ["org.catalog.view"]);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(screen.queryByRole("region", { name: "Prices" })).toBeNull();
+});
+
+test("Change opens the prices of the point: the markup as typed, from today, the earlier ones, and sends the changed kind", async () => {
+  stubPrices();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: kitchenPrices,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const section = await screen.findByRole("region", { name: "Prices" });
+  const [change] = within(section).getAllByRole("button", {
+    name: "Change the prices at Kitchen Žirmūnai",
+  });
+  fireEvent.click(change as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Prices at Kitchen Žirmūnai",
+  });
+  const internal = (await within(dialog).findByLabelText(
+    "Internal price",
+  )) as HTMLInputElement;
+  expect(internal.value).toBe("1.10");
+  within(dialog).getByText("+104% over the production price");
+  within(dialog).getByText("Empty: guests are not offered it");
+  within(dialog).getByText("In force from today, 28 Dec 2026");
+  within(dialog).getByText("Internal price before");
+  within(dialog).getByText("3 Nov 2026");
+  within(dialog).getByText(/^1 Sept? 2026$/);
+  const save = within(dialog).getByRole("button", {
+    name: "Save",
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.change(internal, { target: { value: "1.005" } });
+  within(dialog).getByText("A price is zero or more, with up to two decimals.");
+  expect(save.disabled).toBe(true);
+  fireEvent.change(internal, { target: { value: "1,15" } });
+  within(dialog).getByText("+113% over the production price");
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}/prices/{point_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p3", point_id: "pA" } },
+        body: { kind: "internal", price: "1.15" },
+      },
+    ),
+  );
+  expect(put).toHaveBeenCalledTimes(1);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Prices at Kitchen Žirmūnai" }),
+    ).toBeNull(),
+  );
+});
+
+test("an emptied price is sent with no price: not sold here, or ships at cost", async () => {
+  stubPrices();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: kitchenPrices,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  const section = await screen.findByRole("region", { name: "Prices" });
+  const [change] = within(section).getAllByRole("button", {
+    name: "Change the prices at Kitchen Žirmūnai",
+  });
+  fireEvent.click(change as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Prices at Kitchen Žirmūnai",
+  });
+  const internal = await within(dialog).findByLabelText("Internal price");
+  fireEvent.change(internal, { target: { value: "" } });
+  within(dialog).getByText("Empty: it ships at cost");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}/prices/{point_id}",
+      expect.objectContaining({ body: { kind: "internal" } }),
+    ),
+  );
 });

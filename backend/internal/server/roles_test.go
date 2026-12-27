@@ -149,7 +149,7 @@ func TestRightsCatalogueAndRemovingOverHTTP(t *testing.T) {
 		t.Errorf("features = %+v, want 7 organisation features, then 3 point features", features)
 	}
 	for _, f := range features {
-		if f.Feature == "costs" || f.Feature == "claude" {
+		if f.Feature == "costs" || f.Feature == "claude" || f.Feature == "catalog" || f.Feature == "prices" {
 			t.Errorf("%s is offered while its flag is off: %+v", f.Feature, f)
 		}
 	}
@@ -354,5 +354,43 @@ func TestClaudeOfferedWithTheFlag(t *testing.T) {
 	if strings.Join(got[api.RightsFeatureLevelOrg], ",") != "org.claude.view" ||
 		strings.Join(got[api.RightsFeatureLevelPoint], ",") != "point.claude.view" {
 		t.Errorf("claude offered = %v, want view only at the organisation and at a point", got)
+	}
+}
+
+func TestCatalogAndPricesOfferedWithTheFlag(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + rolesOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithCatalogue(), web)
+	r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+rolesOrgID+"/rights", nil)
+	r.Header.Set("Authorization", "Bearer "+bearer)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	var features []api.RightsFeature
+	if err := json.NewDecoder(rec.Body).Decode(&features); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("catalogue: %d %v", rec.Code, err)
+	}
+	got := map[string]string{}
+	for _, f := range features {
+		if f.Feature == "catalog" || f.Feature == "prices" {
+			got[f.Feature+"@"+string(f.Level)] = strings.Join(f.Rights, ",")
+		}
+	}
+	want := map[string]string{"catalog@org": "org.catalog.view,org.catalog.edit",
+		"prices@point": "point.prices.view,point.prices.edit"}
+	if len(got) != len(want) || got["catalog@org"] != want["catalog@org"] || got["prices@point"] != want["prices@point"] {
+		t.Errorf("catalog and prices offered = %v, want %v", got, want)
 	}
 }

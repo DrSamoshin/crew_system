@@ -40,6 +40,14 @@ func (s *Server) WithCosts() *Server {
 	return s
 }
 
+// WithCatalogue turns on the catalogue feature in the roles endpoints: the rights catalogue offers
+// the catalog and prices rights and a role can be given them. They are given only while the
+// catalogue flag is on. See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+func (s *Server) WithCatalogue() *Server {
+	s.catalogue = true
+	return s
+}
+
 // rolesSubject returns the subject for the roles endpoints: 404 while the feature is off.
 func (s *Server) rolesSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.roles {
@@ -132,6 +140,7 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	d.OneWay = s.payOneWay
 	d.Costs = s.costs
 	d.Claude = s.claude
+	d.Catalogue = s.catalogue
 	created, err := roles.Create(r.Context(), s.orgs.Pool, subject, string(body.Level), d, s.orgs.Now())
 	if err != nil {
 		roleFailed(w, r, err)
@@ -155,6 +164,7 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	d.OneWay = s.payOneWay
 	d.Costs = s.costs
 	d.Claude = s.claude
+	d.Catalogue = s.catalogue
 	updated, err := roles.Update(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -206,6 +216,9 @@ func (s *Server) ListRightsCatalogue(w http.ResponseWriter, r *http.Request, org
 		}
 		if f.Name == access.FeatureClaude && !s.claude {
 			continue // not offered while the claude flag is off
+		}
+		if (f.Name == access.FeatureCatalog || f.Name == access.FeaturePrices) && !s.catalogue {
+			continue // not offered while the catalogue flag is off
 		}
 		rights := make([]string, 0, len(f.Rights))
 		for _, right := range f.Rights {

@@ -28,8 +28,8 @@ const (
 // Right is a constant of the catalogue: `<level>.<feature>.<view|edit>`.
 type Right string
 
-// The catalogue of the first feature: every right there is. Each feature has view and edit,
-// except audit and claude, which have view only. A new right appears only with the documentation of the
+// The catalogue: every right there is — the first feature's, then catalog and prices of the stock
+// block. Each feature has view and edit, except audit and claude, which have view only. A new right appears only with the documentation of the
 // feature that needs it.
 const (
 	PlatformOrgsView   Right = "platform.orgs.view"
@@ -55,6 +55,8 @@ const (
 	OrgCostsView     Right = "org.costs.view"
 	OrgCostsEdit     Right = "org.costs.edit"
 	OrgClaudeView    Right = "org.claude.view"
+	OrgCatalogView   Right = "org.catalog.view"
+	OrgCatalogEdit   Right = "org.catalog.edit"
 	PointStaffView   Right = "point.staff.view"
 	PointStaffEdit   Right = "point.staff.edit"
 	PointShiftsView  Right = "point.shifts.view"
@@ -64,6 +66,8 @@ const (
 	PointCostsView   Right = "point.costs.view"
 	PointCostsEdit   Right = "point.costs.edit"
 	PointClaudeView  Right = "point.claude.view"
+	PointPricesView  Right = "point.prices.view"
+	PointPricesEdit  Right = "point.prices.edit"
 )
 
 // FeatureCosts is the costs feature of the catalogue: costs, equipment and what a month cost, in
@@ -76,6 +80,17 @@ const FeatureCosts = "costs"
 // only while the claude flag is on.
 // See docs/operations/access/rights-and-roles.md#features-of-the-first-release.
 const FeatureClaude = "claude"
+
+// FeatureCatalog is the catalog feature of the catalogue: products, categories and recipes, at the
+// organisation. Its rights are offered only while the catalogue flag is on.
+// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+const FeatureCatalog = "catalog"
+
+// FeaturePrices is the prices feature of the catalogue: costs, batch prices, internal prices and
+// sums between points, at a point; edit sets external and internal prices and corrects a batch's
+// price. Its rights are offered only while the catalogue flag is on.
+// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+const FeaturePrices = "prices"
 
 // catalogue is every right and the level it acts on.
 var catalogue = map[Right]Level{
@@ -101,6 +116,8 @@ var catalogue = map[Right]Level{
 	OrgCostsView:       Org,
 	OrgCostsEdit:       Org,
 	OrgClaudeView:      Org,
+	OrgCatalogView:     Org,
+	OrgCatalogEdit:     Org,
 	PointStaffView:     Point,
 	PointStaffEdit:     Point,
 	PointShiftsView:    Point,
@@ -110,6 +127,8 @@ var catalogue = map[Right]Level{
 	PointCostsView:     Point,
 	PointCostsEdit:     Point,
 	PointClaudeView:    Point,
+	PointPricesView:    Point,
+	PointPricesEdit:    Point,
 }
 
 // Catalogue returns every right of the catalogue.

@@ -169,7 +169,10 @@ func SetPrice(ctx context.Context, conn audit.Beginner, s *access.Subject, produ
 		if kind == PriceExternal && !card.IsSold {
 			return ErrPriceNeedsProduct
 		}
-		if kind == PriceInternal && (!card.IsStored || card.RecipeYield == "") {
+		// An internal price left in force on a card without a recipe may still be ended by hand; a new
+		// one needs the recipe. See docs/operations/catalog/product-point-prices.md.
+		endsLeftOver := stored == nil && card.IsStored && card.RecipeYield == ""
+		if kind == PriceInternal && (!card.IsStored || card.RecipeYield == "") && !endsLeftOver {
 			return ErrPriceNeedsRecipe
 		}
 		before, err := q.ProductPointPriceOn(ctx, db.ProductPointPriceOnParams{ProductID: productID,
@@ -223,15 +226,15 @@ type ending struct {
 	today    time.Time
 }
 
-// endingKinds are the kinds of a price a card no longer allows with these marks and recipe: the
-// external one without the Product mark, the internal one without the Ingredient mark or the recipe.
-// See docs/operations/catalog/product.md#changing-a-card.
-func endingKinds(ingredient, sold, recipe bool) []string {
+// endingKinds are the kinds of a price a card no longer allows with these marks: the external one
+// without the Product mark, the internal one without the Ingredient mark. A change of the recipe, its
+// removal included, ends no price. See docs/operations/catalog/product.md#changing-a-card.
+func endingKinds(ingredient, sold bool) []string {
 	var kinds []string
 	if !sold {
 		kinds = append(kinds, PriceExternal)
 	}
-	if !ingredient || !recipe {
+	if !ingredient {
 		kinds = append(kinds, PriceInternal)
 	}
 	return kinds
@@ -307,11 +310,12 @@ func endPrices(ctx context.Context, q *db.Queries, change *audit.Change, product
 	return nil
 }
 
-// EndingPrices answers which of a card's prices in force today would end with these marks and with or
-// without its recipe: each point and kind, by the point's name, with the figure only where the reader
-// holds point.prices.view. It needs org.catalog.view. See docs/web/catalogue.md#a-card.
+// EndingPrices answers which of a card's prices in force today would end with these marks: each point
+// and kind, by the point's name, with the figure only where the reader holds point.prices.view. The
+// recipe takes no part: removing it ends no price. It needs org.catalog.view. See
+// docs/web/catalogue.md#a-card.
 func EndingPrices(ctx context.Context, conn db.DBTX, s *access.Subject, productID pgtype.UUID,
-	ingredient, sold, recipe bool, now time.Time) ([]Ending, error) {
+	ingredient, sold bool, now time.Time) ([]Ending, error) {
 	if err := canRead(s); err != nil {
 		return nil, err
 	}
@@ -319,7 +323,7 @@ func EndingPrices(ctx context.Context, conn db.DBTX, s *access.Subject, productI
 	if err := cardOf(ctx, q, s, productID); err != nil {
 		return nil, err
 	}
-	rows, err := endingPrices(ctx, q, productID, endingKinds(ingredient, sold, recipe), now)
+	rows, err := endingPrices(ctx, q, productID, endingKinds(ingredient, sold), now)
 	if err != nil {
 		return nil, err
 	}

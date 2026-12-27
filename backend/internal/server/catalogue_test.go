@@ -266,6 +266,10 @@ func TestCatalogueOverHTTP(t *testing.T) {
 		""); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Errorf("ending prices: %d %s", rec.Code, rec.Body)
 	}
+	if rec := do(http.MethodGet, "/products/"+latte["id"].(string)+"/ending-prices?ingredient=true&product=true&recipe=false",
+		""); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("ending prices without the recipe: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(http.MethodGet, "/products/"+latte["id"].(string)+"/ending-prices?ingredient=false", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("ending prices without the marks: %d %s", rec.Code, rec.Body)
 	}

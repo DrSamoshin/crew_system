@@ -173,8 +173,8 @@ type line struct {
 // — and applies from now: nothing already made is touched. With no lines the recipe is removed, and
 // the quantity and minutes with it. Every input is an ingredient of the organisation, on one line,
 // in its own unit or in kg / l, and no recipe contains its own output, directly or through others.
-// A recipe removed ends the internal price at each point from its today. It needs org.catalog.edit
-// only and is recorded. See docs/operations/catalog/recipes.md.
+// A change of the recipe, its removal included, changes no price. It needs org.catalog.edit and is
+// recorded. See docs/operations/catalog/recipes.md and docs/operations/catalog/product.md#changing-a-card.
 func SaveRecipe(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, d RecipeDraft,
 	now time.Time) (Recipe, error) {
 	g, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
@@ -315,13 +315,6 @@ func SaveRecipe(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 		if err := change.Updated("products", id, audit.Fields{"recipe_yield": orNil(current.RecipeYield),
 			"recipe_minutes": orNil(current.RecipeMinutes)}, after); err != nil {
 			return err
-		}
-		// A recipe removed ends the internal price, which needs it, from each point's today. See
-		// docs/operations/catalog/product.md#changing-a-card.
-		if yield == nil {
-			if err := endPrices(ctx, q, change, id, []string{PriceInternal}, now); err != nil {
-				return err
-			}
 		}
 		saved, err = readRecipe(ctx, q, s, id)
 		return err

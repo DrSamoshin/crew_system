@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
@@ -27,7 +29,7 @@ func catalogEditor(t *testing.T, pool *pgxpool.Pool) *access.Subject {
 	return subject(t, pool, user)
 }
 
-// The prices a card loses with a mark or its recipe (#845). See
+// The prices a card loses with a mark (#845); a recipe ends none (#862). See
 // docs/operations/catalog/product.md#changing-a-card.
 
 func TestAMarkTakenOffEndsThePricesThatNeedIt(t *testing.T) {
@@ -56,7 +58,7 @@ func TestAMarkTakenOffEndsThePricesThatNeedIt(t *testing.T) {
 
 	// Asked beforehand: every price in force that would end, by the point's name; the figures only
 	// where the reader sees prices.
-	got, err := EndingPrices(ctx, pool, s, croissant.ID, false, false, true, now)
+	got, err := EndingPrices(ctx, pool, s, croissant.ID, false, false, now)
 	if err != nil || len(got) != 3 {
 		t.Fatalf("ending = %+v %v", got, err)
 	}
@@ -67,18 +69,14 @@ func TestAMarkTakenOffEndsThePricesThatNeedIt(t *testing.T) {
 			t.Errorf("ending[%d] = %+v, want %+v", i, got[i], w)
 		}
 	}
-	if got, err := EndingPrices(ctx, pool, subject(t, pool, viewer), croissant.ID, false, false, true, now); err != nil ||
+	if got, err := EndingPrices(ctx, pool, subject(t, pool, viewer), croissant.ID, false, false, now); err != nil ||
 		len(got) != 3 || got[0].Price != "" || got[0].PointName != "Mira" {
 		t.Errorf("ending for a viewer = %+v %v", got, err)
 	}
-	if got, err := EndingPrices(ctx, pool, s, croissant.ID, true, true, true, now); err != nil || len(got) != 0 {
+	if got, err := EndingPrices(ctx, pool, s, croissant.ID, true, true, now); err != nil || len(got) != 0 {
 		t.Errorf("nothing taken off = %+v %v", got, err)
 	}
-	if got, err := EndingPrices(ctx, pool, s, croissant.ID, true, true, false, now); err != nil || len(got) != 1 ||
-		got[0].Kind != PriceInternal {
-		t.Errorf("without the recipe = %+v %v", got, err)
-	}
-	if _, err := EndingPrices(ctx, pool, subject(t, pool, nobody), croissant.ID, true, false, true, now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := EndingPrices(ctx, pool, subject(t, pool, nobody), croissant.ID, true, false, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without catalog.view: %v", err)
 	}
 
@@ -131,7 +129,7 @@ func TestAMarkTakenOffEndsThePricesThatNeedIt(t *testing.T) {
 	}
 }
 
-func TestARecipeRemovedEndsTheInternalPrice(t *testing.T) {
+func TestARecipeRemovedEndsNoPrice(t *testing.T) {
 	pool, s, cards := recipeCards(t)
 	ctx := context.Background()
 	dough := cards["Dough"]
@@ -151,17 +149,54 @@ func TestARecipeRemovedEndsTheInternalPrice(t *testing.T) {
 	if m, _ := Prices(ctx, pool, s, dough.ID, mira, now); m.Internal == nil || m.Internal.Price != "0.90" {
 		t.Errorf("a recipe changed = %+v", m)
 	}
+	// Removed, the recipe ends no price either (#862): one record, no row of a price.
 	records := count(t, pool, `SELECT count(*) FROM audit_records`)
+	rows := count(t, pool, `SELECT count(*) FROM product_point_prices`)
 	if _, err := SaveRecipe(ctx, pool, catalogEditor(t, pool), dough.ID, RecipeDraft{}, now); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_records`); n != records+1 {
 		t.Errorf("audit records: %d, want %d", n, records+1)
 	}
+	if n := count(t, pool, `SELECT count(*) FROM product_point_prices`); n != rows {
+		t.Errorf("price rows: %d, want %d", n, rows)
+	}
+	// Nor is it asked about: only the marks are.
+	if got, err := EndingPrices(ctx, pool, s, dough.ID, true, false, now); err != nil || len(got) != 0 {
+		t.Errorf("ending with the marks kept = %+v %v", got, err)
+	}
 	m, err := Prices(ctx, pool, s, dough.ID, mira, now)
-	if err != nil || m.Internal == nil || m.Internal.Price != "" ||
-		m.Internal.StartsOn.Format(time.DateOnly) != "2026-12-28" || len(m.History) != 2 ||
-		m.History[1].Price != "0.90" {
+	if err != nil || m.Internal == nil || m.Internal.Price != "0.90" || len(m.History) != 1 {
 		t.Errorf("the recipe removed = %+v %v", m, err)
+	}
+	// The price left in force may be ended by hand; a new one needs the recipe.
+	if got, err := SetPrice(ctx, pool, s, dough.ID, mira, PriceInternal, "", now); err != nil ||
+		got.Internal == nil || got.Internal.Price != "" {
+		t.Errorf("ended by hand = %+v %v", got, err)
+	}
+	if _, err := SetPrice(ctx, pool, s, dough.ID, mira, PriceInternal, "1.00", now); !errors.Is(err, ErrPriceNeedsRecipe) {
+		t.Errorf("a new internal price without a recipe: %v, want %v", err, ErrPriceNeedsRecipe)
+	}
+	// Without a recipe there is no material cost and no production price; what it costs the point is
+	// its last price there.
+	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.0008, 1000, $3, $3, $3)`, mira, dough.ID,
+		now.Add(-time.Hour))
+	none := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
+		return decimal.Zero, false, nil
+	}
+	c, err := ReadCard(ctx, pool, s, dough.ID, mira, now, none)
+	if err != nil || c.Recipe != nil || len(c.Points) == 0 {
+		t.Fatalf("card = %+v %v", c, err)
+	}
+	f := c.Points[0]
+	if f.PointName != "Mira" || f.MaterialCost != "" || f.ProductionPrice != "" || f.CostsPoint != "0.80" ||
+		f.InternalMarkup != "" {
+		t.Errorf("Mira = %+v", f)
+	}
+	// Soho never had it: nothing to count a markup from.
+	if len(c.Points) < 2 || c.Points[1].PointName != "Soho" || c.Points[1].CostsPoint != "" ||
+		c.Points[1].InternalMarkup != "" || c.Points[1].ExternalMarkup != "" {
+		t.Errorf("Soho = %+v", c.Points)
 	}
 }

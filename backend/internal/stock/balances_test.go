@@ -23,7 +23,7 @@ func pricer(t *testing.T, pool *pgxpool.Pool) *access.Subject {
 		`WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
 			VALUES (gen_random_uuid(), 'org', '` + orgID + `', 'Pricer', now(), now()) RETURNING id),
 		rr AS (INSERT INTO role_rights (id, role_id, "right")
-			SELECT gen_random_uuid(), r.id, v.right FROM r, (VALUES ('point.stock.view'), ('point.prices.view')) AS v (right)),
+			SELECT gen_random_uuid(), r.id, v.name FROM r, (VALUES ('point.stock.view'), ('point.prices.view')) AS v (name)),
 		e AS (INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
 			VALUES (gen_random_uuid(), '` + orgID + `', '` + user + `', 'Rita', now(), now()) RETURNING id)
 		INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)

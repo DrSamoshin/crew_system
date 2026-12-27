@@ -79,3 +79,23 @@ UPDATE order_lines SET made_quantity = @made::numeric WHERE id = @id;
 
 -- name: MarkOrderCompleted :exec
 UPDATE orders SET status = 'completed', completed_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: OrderMovementRows :many
+-- The movements of a completed order, its cancellations left out, in the order they were written.
+SELECT id, product_id, type, quantity::text AS quantity, amount::text AS amount
+FROM stock_movements
+WHERE order_id = $1 AND cancels_id IS NULL
+ORDER BY created_at, id;
+
+-- name: OrderCancellation :one
+-- When a completed order was cancelled and by whom: its first cancelling movement.
+SELECT m.created_at, COALESCE(u.display_name, '')::text AS cancelled_by_name
+FROM stock_movements m
+LEFT JOIN users u ON u.id = m.user_id
+WHERE m.order_id = $1 AND m.cancels_id IS NOT NULL
+ORDER BY m.created_at, m.id
+LIMIT 1;
+
+-- name: ReturnToBatch :exec
+-- Goods put back into a batch without making them an arrival: what a cancelled order took.
+UPDATE stock_balances SET quantity = quantity + @quantity::numeric, updated_at = @now WHERE id = @id;

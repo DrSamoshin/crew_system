@@ -256,6 +256,18 @@ const sentences: Sentences = {
   order_not_open: "Этот заказ уже не открыт.",
   order_product_twice:
     "Продукт стоит в заказе одной строкой: измените её количество.",
+  order_counted: (p, say) =>
+    `После заказа пересчитаны: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Остаток задал пересчёт; неверное количество исправляют пересчётом.`,
+  order_made_gone: (p, say) =>
+    `Сделанного по заказу уже нет целиком: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Сначала отмените открытую отгрузку или исправьте количество пересчётом.`,
   equipment_point_closing: (p, say) =>
     `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 

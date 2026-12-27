@@ -252,6 +252,18 @@ const sentences: Sentences = {
   order_not_open: "This order is no longer open.",
   order_product_twice:
     "A product is on one line of an order: change its quantity instead.",
+  order_counted: (p, say) =>
+    `Counted since the order: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. The count has set the balance; a wrong quantity is corrected by a count.`,
+  order_made_gone: (p, say) =>
+    `What the order made is not all here any more: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Cancel an open shipment first, or correct the quantity by a count.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 

@@ -390,6 +390,13 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 // supply's amount; when it is gone, a batch at that price goes negative.
 func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
 	now time.Time) (pgtype.UUID, error) {
+	return takeBackOf(ctx, q, m, quantity, amount, false, now)
+}
+
+// takeBackOf is takeBack; with made it takes back goods an order made, whose batch may carry an
+// internal price (#798).
+func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal, made bool,
+	now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -398,7 +405,7 @@ func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decim
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		if b.internal != nil || !makes(quantity, b.price, amount) {
+		if (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
@@ -447,7 +454,7 @@ func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decim
 	if err := q.SetBatchLastIn(ctx, db.SetBatchLastInParams{ID: batchID, LastIn: ts(lastIn), Now: ts(now)}); err != nil {
 		return pgtype.UUID{}, fmt.Errorf("stock: set the batch's last arrival: %w", err)
 	}
-	if err := restoreLastArrival(ctx, q, m, batches, now); err != nil {
+	if err := restoreLastArrival(ctx, q, m, batches, made, now); err != nil {
 		return pgtype.UUID{}, err
 	}
 	return record(ctx, q, m, quantity.Neg(), amount.Neg(), now)
@@ -456,7 +463,7 @@ func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decim
 // restoreLastArrival makes the arrival before a cancelled supply the last one again: its batch holds
 // the last price. A batch emptied and removed since comes back at zero, as the walk would have kept it.
 // See docs/operations/stock/balances.md#the-last-price.
-func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []batch, now time.Time) error {
+func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []batch, made bool, now time.Time) error {
 	a, err := q.LatestArrival(ctx, db.LatestArrivalParams{PointID: m.PointID, ProductID: m.ProductID,
 		Excluded: m.CancelsID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -477,7 +484,7 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		if b.internal != nil || !makes(quantity, b.price, amount) {
+		if (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {

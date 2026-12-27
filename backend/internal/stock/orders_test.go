@@ -291,8 +291,12 @@ func TestACompletedOrderAnswersWhatItsMovementsMoved(t *testing.T) {
 		got.Ingredients[0].OnHand != "" {
 		t.Errorf("the completed order = %+v %v", got, err)
 	}
-	if _, err := CancelOrder(ctx, pool, s, point, o.ID, now); !errors.Is(err, ErrOrderNotOpen) {
-		t.Errorf("a completed order cancelled as an open one: %v", err)
+	// Nothing it made is in stock here: it cannot be cancelled.
+	if got.Cancellable {
+		t.Error("a completed order whose products are gone is cancellable")
+	}
+	if _, err := CancelOrder(ctx, pool, s, point, o.ID, now); !errors.Is(err, ErrOrderMadeGone) {
+		t.Errorf("cancelling a completed order whose products are gone: %v", err)
 	}
 	// Cancelled after completion: what it made, and no cost.
 	if _, err := pool.Exec(ctx, `UPDATE orders SET status = 'cancelled' WHERE id = $1`, o.ID); err != nil {

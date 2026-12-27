@@ -196,3 +196,116 @@ func TestAnOrderIsOpenedAndCompletedInOneStep(t *testing.T) {
 		t.Errorf("audit records of the completed opening = %d, want 1", n)
 	}
 }
+
+// Cancelling a completed order (#798). See
+// docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
+
+func onHandOf(t *testing.T, pool *pgxpool.Pool, product pgtype.UUID) string {
+	t.Helper()
+	var v string
+	if err := pool.QueryRow(context.Background(), `SELECT COALESCE(sum(quantity), 0)::text FROM stock_balances
+		WHERE point_id = $1 AND product_id = $2`, mira, product).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestACompletedOrderIsCancelled(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	dough, bun, sugar := bakery(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit")
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	for i, price := range []string{"0.001", "0.002"} {
+		if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-26")},
+			dec("1000"), dec(price), nil, now.Add(time.Duration(i-3)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, err := OpenCompletedOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: dough, Quantity: "1.5", Unit: "kg"},
+		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, []OrderLineDraft{{ProductID: dough, Quantity: "1.5", Unit: "kg"},
+		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, now); err != nil || !got.Cancellable {
+		t.Fatalf("a completed order with everything here = %+v %v", got, err)
+	}
+	cancelled, err := CancelOrder(ctx, pool, s, point, o.ID, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.Status != OrderCancelled || cancelled.CancelledAt == nil || cancelled.CancelledByName != "Tomas" ||
+		cancelled.Cancellable {
+		t.Errorf("cancelled = %+v", cancelled)
+	}
+	// The buns and the dough leave, the flour and the sugar come back, all on the order's day.
+	for product, want := range map[pgtype.UUID]string{bun: "0.0000", dough: "0.0000", flour: "2000.0000", sugar: "0.0000"} {
+		if got := onHandOf(t, pool, product); got != want {
+			t.Errorf("%s on hand = %s, want %s", uuidText(product), got, want)
+		}
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE order_id = '`+uuidText(o.ID)+`'
+		AND cancels_id IS NOT NULL AND occurred_on = '2026-12-27'`); n != 5 {
+		t.Errorf("cancelling movements = %d, want 5", n)
+	}
+	// What it made is no longer an arrival.
+	if _, ok, err := LastPrice(ctx, q, point, bun); err != nil || ok {
+		t.Errorf("the buns' last price after the cancellation: %v %v", ok, err)
+	}
+	list, err := Orders(ctx, pool, s, point, OrderCancelled, now)
+	if err != nil || len(list) != 1 || list[0].CancelledByName != "Tomas" || list[0].Lines[1].Made != "10.0000" {
+		t.Errorf("the cancelled ones = %+v %v", list, err)
+	}
+	if _, err := CancelOrder(ctx, pool, s, point, o.ID, now); !errors.Is(err, ErrOrderNotOpen) {
+		t.Errorf("cancelled twice: %v", err)
+	}
+}
+
+func TestWhatCancellingACompletedOrderRefuses(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	toStock(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit")
+	point, croissant := uuid(t, mira), productID(t, pool, "Croissant")
+	open := func() Order {
+		t.Helper()
+		o, err := OpenCompletedOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: croissant, Quantity: "10",
+			Unit: "pcs"}}, []OrderLineDraft{{ProductID: croissant, Quantity: "10", Unit: "pcs"}}, nil, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	// Five croissants sold since: what it made is not all here.
+	o := open()
+	if _, _, err := Take(ctx, q, Move{PointID: point, ProductID: croissant, Type: MoveInventory, Day: day("2026-12-27")},
+		dec("5"), now); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, now); err != nil || got.Cancellable {
+		t.Errorf("with croissants gone = %+v %v", got, err)
+	}
+	_, err := CancelOrder(ctx, pool, s, point, o.ID, now)
+	var named *OrderProductsError
+	if !errors.Is(err, ErrOrderMadeGone) || !errors.As(err, &named) || len(named.Products) != 1 ||
+		named.Products[0].Name != "Croissant" {
+		t.Errorf("croissants gone: %v", err)
+	}
+	// The flour counted after another order: the count has set the balance.
+	second := open()
+	if _, err := pool.Exec(ctx, `WITH i AS (INSERT INTO inventories (id, point_id, counted_on, created_by, applied_by,
+			applied_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, '2026-12-27', $3, $3,
+			now() + interval '1 hour', now(), now()) RETURNING id)
+		INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, created_at, updated_at)
+		SELECT gen_random_uuid(), i.id, $2, 0, now(), now(), now() FROM i`, mira, productID(t, pool, "flour"),
+		keeper); err != nil {
+		t.Fatal(err)
+	}
+	_, err = CancelOrder(ctx, pool, s, point, second.ID, now)
+	if !errors.Is(err, ErrOrderCounted) || !errors.As(err, &named) || named.Products[0].Name != "flour" {
+		t.Errorf("flour counted since: %v", err)
+	}
+}

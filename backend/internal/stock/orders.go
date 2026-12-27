@@ -107,6 +107,11 @@ type Order struct {
 	Unpriced      []catalogue.Named
 	// Short names, in the answer of completing it, the ingredients that went short (#797).
 	Short []catalogue.Named
+	// Cancellable says a completed order may still be cancelled (#798); cancelling checks again.
+	Cancellable bool
+	// CancelledAt and CancelledByName say when a completed order was cancelled and by whom.
+	CancelledAt     *time.Time
+	CancelledByName string
 }
 
 // OrderSummary is an order as the list shows it: number, day, who opened it, status, its products
@@ -119,6 +124,9 @@ type OrderSummary struct {
 	CreatedByName string
 	Lines         []OrderLine
 	MaterialCost  string
+	// CancelledAt and CancelledByName say when a completed order was cancelled and by whom (#798).
+	CancelledAt     *time.Time
+	CancelledByName string
 }
 
 // ordersAt finds the point, refuses one that does not work to stock, and answers its today.
@@ -405,8 +413,11 @@ func ChangeOrderLines(ctx context.Context, conn audit.Beginner, s *access.Subjec
 	return out, nil
 }
 
-// CancelOrder cancels an open order; nothing was taken, so nothing returns. It needs point.stock.edit
-// and is recorded. See docs/operations/selling/statuses.md#cancellation.
+// CancelOrder cancels an order: an open one, which took nothing, so nothing returns; or a completed one
+// (#798), whose products leave and whose ingredients come back at the figures and on the day it moved
+// them, refused when something of it was counted since or what it made is not all there any more. It
+// needs point.stock.edit and is recorded. See docs/operations/selling/statuses.md#cancellation and
+// docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
 func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	now time.Time) (Order, error) {
 	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
@@ -421,16 +432,29 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
 			return err
 		}
-		if _, err := lockOpenOrder(ctx, q, pointID, orderID); err != nil {
-			return err
+		o, err := q.LockOrder(ctx, db.LockOrderParams{ID: orderID, PointID: pointID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotFound
 		}
-		if err := q.SetOrderStatus(ctx, db.SetOrderStatusParams{Status: OrderCancelled, Now: ts(now), ID: orderID}); err != nil {
-			return fmt.Errorf("stock: cancel the order: %w", err)
+		if err != nil {
+			return fmt.Errorf("stock: find the order: %w", err)
 		}
 		change.Target("orders", orderID)
-		if err := change.Updated("orders", orderID, audit.Fields{"status": OrderOpen},
-			audit.Fields{"status": OrderCancelled}); err != nil {
-			return err
+		switch o.Status {
+		case OrderOpen:
+			if err := q.SetOrderStatus(ctx, db.SetOrderStatusParams{Status: OrderCancelled, Now: ts(now), ID: orderID}); err != nil {
+				return fmt.Errorf("stock: cancel the order: %w", err)
+			}
+			if err := change.Updated("orders", orderID, audit.Fields{"status": OrderOpen},
+				audit.Fields{"status": OrderCancelled}); err != nil {
+				return err
+			}
+		case OrderCompleted:
+			if err := cancelCompleted(ctx, q, s, change, pointID, o, now); err != nil {
+				return err
+			}
+		default:
+			return ErrOrderNotOpen
 		}
 		out, err = readOrder(ctx, q, s, pointID, orderID, nil)
 		return err
@@ -485,6 +509,15 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 				line.Made = made.StringFixed(4)
 			}
 			o.Lines = append(o.Lines, line)
+		}
+		if r.Status == OrderCancelled {
+			at, by, ok, err := cancellation(ctx, q, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				o.CancelledAt, o.CancelledByName = &at, by
+			}
 		}
 		if prices && r.Status == OrderCompleted {
 			moves, err := q.OrderMovements(ctx, r.ID)
@@ -567,6 +600,27 @@ func readOrder(ctx context.Context, q *db.Queries, s *access.Subject, pointID, o
 	}
 	if o.Status == OrderOpen {
 		return estimateOrder(ctx, q, out, lines, pointID, o.OccurredOn, sent, prices)
+	}
+	switch o.Status {
+	case OrderCompleted:
+		rows, err := q.OrderMovementRows(ctx, orderID)
+		if err != nil {
+			return Order{}, fmt.Errorf("stock: read the order's movements: %w", err)
+		}
+		block := cancelBlock(ctx, q, s, pointID, o, rows)
+		var named *OrderProductsError
+		if block != nil && !errors.As(block, &named) {
+			return Order{}, block
+		}
+		out.Cancellable = block == nil
+	case OrderCancelled:
+		at, by, ok, err := cancellation(ctx, q, orderID)
+		if err != nil {
+			return Order{}, err
+		}
+		if ok {
+			out.CancelledAt, out.CancelledByName = &at, by
+		}
 	}
 	// A cancelled order answers what it made and took, and no cost.
 	return wroteOrder(ctx, q, s, out, lines, prices && o.Status == OrderCompleted)

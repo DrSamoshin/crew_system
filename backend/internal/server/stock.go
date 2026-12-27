@@ -242,13 +242,16 @@ func (s *Server) ChangeBatchPrice(w http.ResponseWriter, r *http.Request, orgID 
 func countLineToAPI(l stock.CountLine) api.CountLine {
 	return api.CountLine{ProductId: l.ProductID.Bytes, Name: l.Name, CategoryName: l.CategoryName,
 		BaseUnit: api.CountLineBaseUnit(l.BaseUnit), HasPrice: l.HasPrice, Counted: opt(l.Counted),
-		CountedAt: l.CountedAt, UnitPrice: opt(l.UnitPrice), Expected: opt(l.Expected), Difference: opt(l.Difference)}
+		CountedAt: l.CountedAt, UnitPrice: opt(l.UnitPrice), Expected: opt(l.Expected), Difference: opt(l.Difference),
+		Cost: opt(l.Cost), Opening: l.Opening}
 }
 
 func countToAPI(c stock.Count) api.Count {
 	out := api.Count{Id: c.ID.Bytes, PointId: c.PointID.Bytes, CategoryId: optUUID(c.CategoryID),
 		CategoryName: opt(c.CategoryName), CountedOn: openapi_types.Date{Time: c.CountedOn},
-		CreatedByName: c.CreatedByName, AppliedAt: c.AppliedAt, Lines: make([]api.CountLine, 0, len(c.Lines))}
+		CreatedByName: c.CreatedByName, AppliedAt: c.AppliedAt, Lines: make([]api.CountLine, 0, len(c.Lines)),
+		NotCounted: c.NotCounted, Shortage: opt(c.Shortage), Surplus: opt(c.Surplus), Difference: opt(c.Difference),
+		Opening: opt(c.Opening)}
 	for _, l := range c.Lines {
 		out.Lines = append(out.Lines, countLineToAPI(l))
 	}
@@ -319,6 +322,22 @@ func (s *Server) GetCount(w http.ResponseWriter, r *http.Request, orgID api.OrgI
 		pgtype.UUID{Bytes: countID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, countToAPI(got))
+}
+
+// ApplyCount applies an open count.
+func (s *Server) ApplyCount(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	countID openapi_types.UUID) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ApplyCount(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: countID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, countToAPI(got))

@@ -124,3 +124,59 @@ func TestSuppliesOverHTTP(t *testing.T) {
 		t.Errorf("cancelled twice: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestACountIsAppliedOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	var flour string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Groceries', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&flour); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(on, http.MethodPost, "/counts", `{}`)
+	var c api.Count
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("a count: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodPost, "/counts/"+c.Id.String()+"/apply", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("applied while off: %d", rec.Code)
+	}
+	line := "/counts/" + c.Id.String() + "/lines/" + flour
+	if rec := do(on, http.MethodPut, line, `{"counted":"2","unit":"kg"}`); rec.Code != http.StatusOK {
+		t.Fatalf("a line: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, "/counts/"+c.Id.String()+"/apply", "")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "count_price_missing") ||
+		!strings.Contains(rec.Body.String(), "Flour") {
+		t.Errorf("no price: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPut, line, `{"counted":"2","unit":"kg","unit_price":"1.20"}`); rec.Code != http.StatusOK {
+		t.Fatalf("a line with a price: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, "/counts/"+c.Id.String()+"/apply", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil || rec.Code != http.StatusOK || c.AppliedAt == nil ||
+		c.Opening == nil || *c.Opening != "2.40" || c.NotCounted != 0 || len(c.Lines) != 1 || !c.Lines[0].Opening {
+		t.Fatalf("applied: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/counts/"+c.Id.String()+"/apply", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "count_applied") {
+		t.Errorf("applied twice: %d %s", rec.Code, rec.Body)
+	}
+}

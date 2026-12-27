@@ -234,6 +234,12 @@ const sentences: Sentences = {
   count_out_of_scope: "Этого продукта нет среди ингредиентов пересчёта.",
   count_price_not_asked:
     "У этого продукта есть цена на точке; цену для него не вводят.",
+  count_price_missing: (p, say) =>
+    `У продуктов без цены на точке найдено больше, чем должно быть: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Сначала введите их цены за килограмм, литр или штуку.`,
   equipment_point_closing: (p, say) =>
     `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 

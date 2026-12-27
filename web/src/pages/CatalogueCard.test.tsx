@@ -890,9 +890,11 @@ test("once the change is saved the Prices part shows the ended price as empty", 
   const base = get.getMockImplementation();
   const ended = {
     ...croissant,
-    points: croissant.points.map(
-      ({ external_price: _e, external_markup: _m, ...f }) => f,
-    ),
+    points: croissant.points.map((f) => ({
+      ...f,
+      external_price: undefined,
+      external_markup: undefined,
+    })),
   };
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);

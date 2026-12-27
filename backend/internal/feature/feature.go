@@ -197,6 +197,12 @@ const PayTaxes = true
 // Declared false 2026-12-27 (#764).
 const Catalogue = false
 
+// Stock is the stock flag: every point's stock kept in batches by price — balances, supplies that
+// come in at what was paid and may be cancelled, deduction oldest first, correcting a batch's
+// price and counts that write their differences; the rights point.stock and point.inventory and
+// the Stock screens. Story #775. Declared false 2026-12-27 (#776).
+const Stock = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -233,6 +239,7 @@ type Flags struct {
 	Claude                  bool
 	PayTaxes                bool
 	Catalogue               bool
+	Stock                   bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -272,5 +279,6 @@ func Production() Flags {
 		Claude:                  Claude,
 		PayTaxes:                PayTaxes,
 		Catalogue:               Catalogue,
+		Stock:                   Stock,
 	}
 }

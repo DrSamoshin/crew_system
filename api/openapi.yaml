@@ -2308,9 +2308,8 @@ paths:
         on one line, entered in its base unit or in kg / l, with four decimals;
         grams and millilitres never convert into each other. A recipe that
         contains its own output, directly or through other recipes, is
-        refused. A recipe removed ends the internal price in force at each
-        point from its today, in the same write; no point.prices.edit is
-        needed. It is recorded in the audit log.
+        refused. A change of the recipe, its removal included, changes no
+        price. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -2367,14 +2366,15 @@ paths:
   /v1/orgs/{org_id}/products/{product_id}/ending-prices:
     get:
       operationId: listEndingPrices
-      summary: Which of a card's prices would end with these marks and recipe
+      summary: Which of a card's prices would end with these marks
       description: >-
-        Needs org.catalog.view. Taking a mark or the recipe off a card ends,
-        from each point's today, the prices that need it: the external price
-        without the Product mark, the internal one without the Ingredient mark
-        or the recipe. For the marks and the recipe given, it answers each price
-        in force today that would end, by the point's name; the figure only at
-        points where the reader holds point.prices.view.
+        Needs org.catalog.view. Taking a mark off a card ends, from each
+        point's today, the prices that need it: the external price without the
+        Product mark, the internal one without the Ingredient mark. A change of
+        the recipe, its removal included, ends no price. For the marks given,
+        it answers each price in force today that would end, by the point's
+        name; the figure only at points where the reader holds
+        point.prices.view.
       security:
         - bearer: []
       parameters:
@@ -2395,7 +2395,9 @@ paths:
         - name: recipe
           in: query
           required: true
-          description: Whether the card keeps its recipe
+          description: >-
+            Whether the card keeps its recipe; it takes no part, as removing
+            the recipe ends no price
           schema:
             type: boolean
       responses:
@@ -2471,7 +2473,8 @@ paths:
         price is per kilogram, litre or piece, by the card's unit, with two
         decimals; no price means not sold here, or ships at cost. An external
         price needs the Product mark; an internal one the Ingredient mark and a
-        recipe. It is recorded in the audit log.
+        recipe, though one left in force on a card without a recipe may be
+        ended with no price. It is recorded in the audit log.
       security:
         - bearer: []
       parameters:

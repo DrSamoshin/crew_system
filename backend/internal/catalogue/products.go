@@ -286,7 +286,7 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			fields(d)); err != nil {
 			return err
 		}
-		if err := endPrices(ctx, q, change, id, endingKinds(d.Ingredient, d.Sold, before.RecipeYield != ""),
+		if err := endPrices(ctx, q, change, id, endingKinds(d.Ingredient, d.Sold),
 			now); err != nil {
 			return err
 		}

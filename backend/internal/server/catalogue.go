@@ -454,7 +454,7 @@ func (s *Server) ListEndingPrices(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	got, err := catalogue.EndingPrices(r.Context(), s.orgs.Pool, subject, catalogueID(productID), params.Ingredient,
-		params.Product, params.Recipe, s.orgs.Now())
+		params.Product, s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
 		return

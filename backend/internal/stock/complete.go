@@ -29,7 +29,8 @@ const ActionCompleteOrder = "completeOrder"
 // units, on its day; it answers the ingredients that went short. fresh says the order was opened in the
 // same write: its rows are then recorded once, as created, by whoever opened it.
 func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
-	o db.LockOrderRow, made map[pgtype.UUID]decimal.Decimal, fresh bool, now time.Time) ([]catalogue.Named, error) {
+	o db.LockOrderRow, made map[pgtype.UUID]decimal.Decimal, fresh bool, today time.Time,
+	now time.Time) ([]catalogue.Named, error) {
 	lines, err := q.OrderLines(ctx, o.ID)
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the lines: %w", err)
@@ -54,8 +55,9 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 	if err != nil {
 		return nil, err
 	}
+	// The internal price of the moment the goods are made: in force at the point today.
 	internal, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: products,
-		Day: o.OccurredOn})
+		Day: pgtype.Date{Time: today, Valid: true}})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the internal prices: %w", err)
 	}
@@ -64,7 +66,7 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 		internalOf[r.ProductID] = r.Price
 	}
 	day := o.OccurredOn.Time
-	short := map[pgtype.UUID]catalogue.Named{}
+	usedNames := map[pgtype.UUID]string{}
 	change.Target("orders", o.ID)
 	for _, l := range lines {
 		quantity := made[l.ProductID]
@@ -86,7 +88,11 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 			continue
 		}
 		// The ingredients of the made quantity, oldest batches first, at what those batches cost.
-		recipe, _ := making.Recipe(l.ProductID)
+		recipe, ok := making.Recipe(l.ProductID)
+		if !ok {
+			// Its recipe was removed since the order was opened: nothing can be made by it.
+			return nil, ErrOrderProduct
+		}
 		cost := decimal.Zero
 		for _, r := range recipe {
 			need := r.PerUnit.Mul(quantity).Round(4)
@@ -113,15 +119,7 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 			change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": r.Input,
 				"type": MoveUsed, "quantity": need.Neg().StringFixed(4), "amount": amount.Neg().Round(4).StringFixed(4),
 				"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": o.ID})
-			left, err := q.OnHandOf(ctx, db.OnHandOfParams{PointID: pointID, Ids: []pgtype.UUID{r.Input}})
-			if err != nil {
-				return nil, fmt.Errorf("stock: read what is left: %w", err)
-			}
-			for _, h := range left {
-				if v, err := parseDec(h.OnHand); err == nil && v.IsNegative() {
-					short[r.Input] = catalogue.Named{ID: r.Input, Name: r.Name}
-				}
-			}
+			usedNames[r.Input] = r.Name
 		}
 		// The product enters at what its ingredients cost, with the internal price in force.
 		var in *decimal.Decimal
@@ -159,9 +157,24 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 			return nil, err
 		}
 	}
-	out := make([]catalogue.Named, 0, len(short))
-	for _, n := range short {
-		out = append(out, n)
+	// What went short: an ingredient below zero once every line is made.
+	ids := make([]pgtype.UUID, 0, len(usedNames))
+	for id := range usedNames {
+		ids = append(ids, id)
+	}
+	left, err := q.OnHandOf(ctx, db.OnHandOfParams{PointID: pointID, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what is left: %w", err)
+	}
+	out := make([]catalogue.Named, 0)
+	for _, h := range left {
+		v, err := parseDec(h.OnHand)
+		if err != nil {
+			return nil, err
+		}
+		if v.IsNegative() {
+			out = append(out, catalogue.Named{ID: h.ProductID, Name: usedNames[h.ProductID]})
+		}
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out, nil
@@ -214,7 +227,8 @@ func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 	var out Order
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
-		if _, err := ordersAt(ctx, q, s, pointID, now); err != nil {
+		today, err := ordersAt(ctx, q, s, pointID, now)
+		if err != nil {
 			return err
 		}
 		o, err := lockOpenOrder(ctx, q, pointID, orderID)
@@ -225,7 +239,7 @@ func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if err != nil {
 			return err
 		}
-		short, err := completeOrder(ctx, q, s, change, pointID, o, made, false, now)
+		short, err := completeOrder(ctx, q, s, change, pointID, o, made, false, today, now)
 		if err != nil {
 			return err
 		}

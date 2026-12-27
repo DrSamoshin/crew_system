@@ -307,7 +307,7 @@ func openOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, poin
 			if err != nil {
 				return err
 			}
-			if short, err = completeOrder(ctx, q, s, change, pointID, o, quantities, true, now); err != nil {
+			if short, err = completeOrder(ctx, q, s, change, pointID, o, quantities, true, today, now); err != nil {
 				return err
 			}
 			// Recorded once, as it stands at the end of the write.

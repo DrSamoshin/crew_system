@@ -98,3 +98,13 @@ FROM orders
 WHERE point_id = @point_id AND type = @type AND status IN ('open', 'assembled')
 ORDER BY occurred_on, number
 LIMIT 1;
+
+-- name: BalancesAtPoint :many
+-- The products whose balance at the point is not zero, by name: they refuse closing it (#785).
+SELECT p.id, p.name
+FROM stock_balances b
+JOIN products p ON p.id = b.product_id
+WHERE b.point_id = @point_id
+GROUP BY p.id, p.name
+HAVING sum(b.quantity) <> 0
+ORDER BY p.name, p.id;

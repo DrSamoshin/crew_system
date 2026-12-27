@@ -481,6 +481,8 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 	sugar := add("Sugar", UnitGram, true, false)
 	salt := add("Salt", UnitGram, true, false)
 	spare := add("Spare", UnitGram, true, false)
+	yeast := add("Yeast", UnitGram, true, false)
+	oats := add("Oats", UnitGram, true, false)
 
 	// Bread is made of flour: both are used.
 	exec(t, pool, `UPDATE products SET recipe_yield = 10 WHERE id = $1`, bread.ID)
@@ -491,8 +493,17 @@ func TestACardUsedIsHiddenAndKeepsItsUnit(t *testing.T) {
 		updated_at) VALUES (gen_random_uuid(), $1, $2, 'internal', 1, '2026-12-01', now(), now())`, sugar.ID, vilnius)
 	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at,
 		updated_at) VALUES (gen_random_uuid(), $1, $2, 0.001, 0, now(), now(), now())`, vilnius, salt.ID)
+	// Yeast only a movement: a card with a movement is used, whatever is left of its batches (#785).
+	exec(t, pool, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, occurred_on,
+		created_at) VALUES (gen_random_uuid(), $1, $2, 'supply', 10, 0, '2026-12-01', now())`, vilnius, yeast.ID)
+	// Oats only a line of an open count.
+	exec(t, pool, `WITH u AS (SELECT user_id FROM employees WHERE org_id = $3 LIMIT 1),
+		i AS (INSERT INTO inventories (id, point_id, counted_on, created_by, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, '2026-12-01', u.user_id, now(), now() FROM u RETURNING id)
+		INSERT INTO inventory_lines (id, inventory_id, product_id, counted, counted_at, created_at, updated_at)
+		SELECT gen_random_uuid(), i.id, $2, 1, now(), now(), now() FROM i`, vilnius, oats.ID, orgID)
 
-	for _, p := range []Product{flour, bread, sugar, salt} {
+	for _, p := range []Product{flour, bread, sugar, salt, yeast, oats} {
 		if err := DeleteProduct(ctx, pool, s, p.ID); !errors.Is(err, ErrUsed) {
 			t.Errorf("deleting %s, used: error %v, want %v", p.Name, err, ErrUsed)
 		}

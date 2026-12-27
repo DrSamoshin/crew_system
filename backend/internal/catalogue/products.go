@@ -271,8 +271,8 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if d.BaseUnit != before.BaseUnit && before.Used {
 			return ErrUnitFixed
 		}
-		// A balance is a batch whose quantity is not zero, a negative one included: it would be lost
-		// with the mark. See docs/operations/catalog/product.md#changing-a-card.
+		// A balance is a point's batches of the card adding up to anything but zero, below zero
+		// included: it would be lost with the mark. See docs/operations/catalog/product.md#changing-a-card.
 		if before.IsStored && !d.Ingredient && before.InStock {
 			return ErrIngredientInStock
 		}

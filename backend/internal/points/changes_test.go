@@ -166,13 +166,13 @@ func TestClosingAPoint(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	s := load(t, pool, editor)
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-13"), now, false, false, false); !errors.Is(err, ErrPast) {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-13"), now, false, false, false, false); !errors.Is(err, ErrPast) {
 		t.Errorf("from yesterday: error %v, want %v", err, ErrPast)
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, harbour), day("2027-03-01"), now, false, false, false); !errors.Is(err, ErrNotAfterOpening) {
+	if _, err := Close(ctx, pool, s, uuid(t, harbour), day("2027-03-01"), now, false, false, false, false); !errors.Is(err, ErrNotAfterOpening) {
 		t.Errorf("on its opening date: error %v, want %v", err, ErrNotAfterOpening)
 	}
-	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now, false, false, false); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Close(ctx, pool, load(t, pool, viewer), uuid(t, mira), day("2026-12-20"), now, false, false, false, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without org.points.edit: error %v, want %v", err, access.ErrNotFound)
 	}
 	// A shift on or after the closing date is in the way, and named.
@@ -193,13 +193,13 @@ func TestClosingAPoint(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false)
 	if !errors.Is(err, ErrScheduled) || !strings.Contains(err.Error(), "on 2026-12-20") ||
 		strings.Contains(err.Error(), "Vera") {
 		t.Errorf("a shift on the closing date: error %v, want it named without the employee", err)
 	}
 	// With point_close_names_employee the employee is named too.
-	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, true, false, false)
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, true, false, false, false)
 	var named interface{ Params() map[string]any }
 	if !errors.Is(err, ErrScheduled) || !strings.Contains(err.Error(), "on 2026-12-20, 10:00–14:00, Vera") ||
 		!errors.As(err, &named) {
@@ -213,7 +213,7 @@ func TestClosingAPoint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now, false, false, false)
+	p, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-14"), now, false, false, false, false)
 	if err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestClosingAPoint(t *testing.T) {
 		t.Errorf("point = %+v, want closed since today", p)
 	}
 	// A closed point does not reopen.
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2027-01-01"), now, false, false, false); !errors.Is(err, ErrClosed) {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2027-01-01"), now, false, false, false, false); !errors.Is(err, ErrClosed) {
 		t.Errorf("closing again: error %v, want %v", err, ErrClosed)
 	}
 }
@@ -251,14 +251,14 @@ func TestRecurringCostsThatRunOnRefuseClosing(t *testing.T) {
 	cost("Repair", "one_off", nil, nil)
 
 	// Without the costs feature closing behaves as before: the costs do not count.
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false); err != nil {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false); err != nil {
 		t.Fatalf("closing without the feature: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE points SET closes_on = NULL WHERE id = $1`, mira); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false, false)
 	var named interface{ Params() map[string]any }
 	if !errors.Is(err, ErrCostsRunOn) || !errors.As(err, &named) {
 		t.Fatalf("recurring costs running on: error %v, want %v", err, ErrCostsRunOn)
@@ -286,7 +286,7 @@ func TestRecurringCostsThatRunOnRefuseClosing(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE costs SET ends_on = '2026-12-19' WHERE id IN ($1, $2)`, lease, cleaning); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false); err != nil {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false, false); err != nil {
 		t.Errorf("closing with the costs ended: %v", err)
 	}
 }
@@ -351,12 +351,12 @@ func TestEquipmentThatStandsRefusesClosing(t *testing.T) {
 	}
 
 	// Without the equipment feature closing behaves as with costs alone.
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false); err != nil {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, false, false); err != nil {
 		t.Fatalf("closing without the feature: %v", err)
 	}
 	reopen()
 
-	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true, false)
 	var costs *CostsError
 	if !errors.As(err, &costs) || len(costs.Costs) != 1 || costs.Costs[0].ID != service {
 		t.Fatalf("a cost naming an item whose last place is the point: %v", err)
@@ -365,7 +365,7 @@ func TestEquipmentThatStandsRefusesClosing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true)
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true, false)
 	var named *EquipmentError
 	if !errors.Is(err, ErrEquipmentStands) || !errors.As(err, &named) {
 		t.Fatalf("equipment standing there: error %v, want %v", err, ErrEquipmentStands)
@@ -402,7 +402,57 @@ func TestEquipmentThatStandsRefusesClosing(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE equipment_points SET ends_on = NULL WHERE equipment_id = $1`, oven); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true); err != nil {
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, true, true, false); err != nil {
 		t.Errorf("closing with the equipment gone: %v", err)
+	}
+}
+
+func TestGoodsAtAPointRefuseClosing(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	s := load(t, pool, editor)
+	var flour, milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Groceries', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id::text`,
+		orgID).Scan(&flour); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at,
+		updated_at) SELECT gen_random_uuid(), org_id, category_id, 'Milk', 'ml', true, now(), now() FROM products
+		WHERE id = $1 RETURNING id::text`, flour).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	batch := func(product string, price, quantity float64) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity,
+			last_in_at, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now(), now())`,
+			mira, product, price, quantity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Flour is held, milk is below zero; an empty batch is no balance.
+	batch(flour, 0.001, 500)
+	batch(milk, 0.002, -5)
+	batch(milk, 0.003, 0)
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, true)
+	var named *StockError
+	if !errors.Is(err, ErrStockHeld) || !errors.As(err, &named) || len(named.Products) != 2 ||
+		named.Products[0].Name != "Flour" || named.Products[1].ID != milk {
+		t.Fatalf("closing with goods: %v", err)
+	}
+	// Batches of milk adding up to zero are no balance.
+	if _, err := pool.Exec(ctx, `UPDATE stock_balances SET quantity = CASE WHEN unit_price = 0.002 THEN -250 ELSE 250 END
+		WHERE product_id = $1`, milk); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, true)
+	if !errors.As(err, &named) || len(named.Products) != 1 || named.Products[0].Name != "Flour" {
+		t.Fatalf("milk adds up to zero: %v", err)
+	}
+	// Without the stock feature the goods do not count.
+	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false); err != nil {
+		t.Errorf("closing without the feature: %v", err)
 	}
 }

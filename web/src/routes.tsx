@@ -69,6 +69,7 @@ export interface Flags {
   payTaxes: boolean;
   catalogue: boolean;
   stock: boolean;
+  ordersToStock: boolean;
   deleteEmployee: boolean;
 }
 

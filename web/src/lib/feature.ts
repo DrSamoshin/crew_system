@@ -203,3 +203,11 @@ export const CATALOGUE = false;
 // paid and may be cancelled, deduction oldest first, correcting a batch's price and counts that
 // write their differences; the Stock screens. Story #775. Declared false 2026-12-27 (#776).
 export const STOCK = false;
+
+// orders_to_stock: a point's three order types — on site, takeaway, to stock — set on its card and
+// when it is created; a point with "to stock" opens orders with products and planned quantities and
+// completes them with what was made, ingredients leaving by recipe and the products entering at
+// their material cost with the internal price of the moment; a completed one may be cancelled under
+// conditions; the Orders tab of Stock and Orders on a point's card. Story #791. Declared false
+// 2026-12-27 (#792).
+export const ORDERS_TO_STOCK = false;

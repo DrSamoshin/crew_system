@@ -203,6 +203,13 @@ const Catalogue = false
 // the Stock screens. Story #775. Declared false 2026-12-27 (#776).
 const Stock = false
 
+// OrdersToStock is the orders_to_stock flag: a point's three order types — on site, takeaway, to
+// stock — set on its card and when it is created; a point with "to stock" opens orders with products
+// and planned quantities and completes them with what was made, ingredients leaving by recipe and
+// the products entering at their material cost with the internal price of the moment; a completed
+// one may be cancelled under conditions. Story #791. Declared false 2026-12-27 (#792).
+const OrdersToStock = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -240,6 +247,7 @@ type Flags struct {
 	PayTaxes                bool
 	Catalogue               bool
 	Stock                   bool
+	OrdersToStock           bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -280,5 +288,6 @@ func Production() Flags {
 		PayTaxes:                PayTaxes,
 		Catalogue:               Catalogue,
 		Stock:                   Stock,
+		OrdersToStock:           OrdersToStock,
 	}
 }

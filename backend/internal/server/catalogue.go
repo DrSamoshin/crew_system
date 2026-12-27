@@ -437,8 +437,12 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	hourOf := func(ctx context.Context, pointID pgtype.UUID, year int, month time.Month) (decimal.Decimal, bool, error) {
 		return report.Hour(ctx, s.orgs.Pool, subject.OrgID, pointID, year, month, s.payTaxes)
 	}
+	var options []catalogue.CardOption
+	if s.ordersToStock {
+		options = append(options, catalogue.WithOrdersToStock())
+	}
 	got, err := catalogue.ReadCard(r.Context(), s.orgs.Pool, subject, catalogueID(productID), point, s.orgs.Now(),
-		hourOf)
+		hourOf, options...)
 	if err != nil {
 		fail(w, r, err)
 		return

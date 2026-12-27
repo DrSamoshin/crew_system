@@ -413,3 +413,92 @@ func TestOnlyThePointsWithThePricesRightAreOffered(t *testing.T) {
 		t.Errorf("manager at Soho: %v", err)
 	}
 }
+
+func TestACardMadeHereCostsThePointItsMaterialCost(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	bakery, err := CreateCategory(ctx, pool, s, "Bakery", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flour, err := CreateProduct(ctx, pool, s, Draft{Name: "Flour", CategoryID: bakery.ID, BaseUnit: UnitGram,
+		Ingredient: true}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	croissant, err := CreateProduct(ctx, pool, s, Draft{Name: "Croissant", CategoryID: bakery.ID, BaseUnit: UnitPiece,
+		Ingredient: true, Sold: true}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ten croissants take a kilogram of flour at 0.002 a gram: 0.20 a croissant.
+	exec(t, pool, `UPDATE products SET recipe_yield = 10 WHERE id = $1`, croissant.ID)
+	exec(t, pool, `INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 1000, now(), now())`, croissant.ID, flour.ID)
+	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, $2, 0.002, 5000, $3, $3, $3)`, vilnius, flour.ID, now.Add(-5*time.Hour))
+	// The croissants' batch came at 0.50 by an order to stock of Mira.
+	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, $2, 0.5, 10, $3, $3, $3)`, vilnius, croissant.ID, now.Add(-4*time.Hour))
+	move := func(kind, quantity string, at time.Duration) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount,
+			occurred_on, created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, 0, '2026-12-01', $5) RETURNING id::text`,
+			vilnius, croissant.ID, kind, quantity, now.Add(at)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	made := move("made", "10", -4*time.Hour)
+	hourOf := func(context.Context, pgtype.UUID, int, time.Month) (decimal.Decimal, bool, error) {
+		return decimal.Zero, false, nil
+	}
+	costs := func(options ...CardOption) string {
+		t.Helper()
+		c, err := ReadCard(ctx, pool, s, croissant.ID, uuid(t, vilnius), now, hourOf, options...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range c.Points {
+			if p.PointID == uuid(t, vilnius) {
+				return p.CostsPoint
+			}
+		}
+		return ""
+	}
+	// With the feature off, as before: its last price.
+	if got := costs(); got != "0.50" {
+		t.Errorf("without the feature = %s", got)
+	}
+	if got := costs(WithOrdersToStock()); got != "0.20" {
+		t.Errorf("made here = %s, want its material cost", got)
+	}
+	// A surplus found by a count does not change which way it came.
+	move("inventory", "2", -3*time.Hour)
+	if got := costs(WithOrdersToStock()); got != "0.20" {
+		t.Errorf("after a count's surplus = %s", got)
+	}
+	// A supply since: its last price.
+	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, $2, 0.4, 5, $3, $3, $3)`, vilnius, croissant.ID, now.Add(-2*time.Hour))
+	supply := move("supply", "5", -2*time.Hour)
+	if got := costs(WithOrdersToStock()); got != "0.40" {
+		t.Errorf("after a supply = %s", got)
+	}
+	// The supply cancelled is no arrival: the order before it decides.
+	exec(t, pool, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, cancels_id, occurred_on,
+		created_at) VALUES (gen_random_uuid(), $1, $2, 'supply_cancelled', -5, 0, $3, '2026-12-01', $4)`,
+		vilnius, croissant.ID, supply, now.Add(-time.Hour))
+	if got := costs(WithOrdersToStock()); got != "0.20" {
+		t.Errorf("after the supply was cancelled = %s", got)
+	}
+	// The order cancelled too: no arrival is left that it made, so its last price.
+	exec(t, pool, `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, cancels_id, occurred_on,
+		created_at) VALUES (gen_random_uuid(), $1, $2, 'made', -10, 0, $3, '2026-12-01', $4)`,
+		vilnius, croissant.ID, made, now.Add(-30*time.Minute))
+	if got := costs(WithOrdersToStock()); got != "0.40" {
+		t.Errorf("after the order was cancelled = %s", got)
+	}
+}

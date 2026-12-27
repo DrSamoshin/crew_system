@@ -291,3 +291,16 @@ FROM product_point_prices pp
 JOIN points p ON p.id = pp.point_id
 WHERE pp.product_id = @product_id
 ORDER BY p.name, p.id;
+
+-- name: LastCameMade :one
+-- Whether a card last came to a point from an order to stock of that point (#847): its latest arrival
+-- there that was not cancelled, a count's surplus left out, is what an order made.
+SELECT COALESCE((
+  SELECT m.type = 'made'
+  FROM stock_movements m
+  WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.quantity > 0 AND m.cancels_id IS NULL
+    AND m.type IN ('supply', 'opening', 'made', 'transfer_in')
+    AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)
+  ORDER BY m.created_at DESC, m.id DESC
+  LIMIT 1
+), false)::boolean AS made;

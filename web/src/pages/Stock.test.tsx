@@ -1,0 +1,322 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { client } from "../lib/client";
+import { en } from "../lib/dictionaries/en";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+import { decimalOf, holdsAt, quantityOf } from "./Stock";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Owner"],
+};
+
+const kitchen = { id: "m1", name: "Kitchen", stock: true, inventory: true };
+const soho = { id: "m2", name: "Soho", stock: true, inventory: false };
+
+const balances = {
+  sum: "226.36",
+  products: [
+    {
+      product_id: "p1",
+      name: "Yeast, fresh",
+      category_name: "Groceries",
+      base_unit: "g",
+      hidden: false,
+      on_hand: "-200.0000",
+      reserved: "0.0000",
+      available: "-200.0000",
+      last_price: "6.00",
+      sum: "-1.20",
+    },
+    {
+      product_id: "p2",
+      name: "Croissant",
+      category_name: "Bakery",
+      base_unit: "pcs",
+      hidden: false,
+      on_hand: "40.0000",
+      reserved: "30.0000",
+      available: "10.0000",
+      last_price: "0.53",
+      sum: "21.05",
+    },
+    {
+      product_id: "p3",
+      name: "Butter 82%",
+      category_name: "Dairy",
+      base_unit: "g",
+      hidden: false,
+      on_hand: "9600.0000",
+      reserved: "0.0000",
+      available: "9600.0000",
+      last_price: "8.40",
+      sum: "80.64",
+    },
+  ],
+};
+
+const directory = {
+  cards: [
+    { id: "p3", name: "Butter 82%", category_name: "Dairy", base_unit: "g" },
+    { id: "p4", name: "Eggs", category_name: "Dairy", base_unit: "pcs" },
+  ],
+  points: [{ id: "m1", name: "Kitchen" }],
+};
+
+/** The balances as someone without point.prices.view reads them. */
+function withoutPrices() {
+  return {
+    products: balances.products.map((b) => ({
+      product_id: b.product_id,
+      name: b.name,
+      category_name: b.category_name,
+      base_unit: b.base_unit,
+      hidden: b.hidden,
+      on_hand: b.on_hand,
+      reserved: b.reserved,
+      available: b.available,
+    })),
+  };
+}
+
+function stub(
+  answers: Record<string, unknown> = {},
+  rights = ["point.stock.edit", "point.prices.view"],
+) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [],
+      points: [{ point_id: "m1", point_name: "Kitchen", rights }],
+    },
+    "/v1/orgs/{org_id}/stock/points": [kitchen],
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": balances,
+    "/v1/orgs/{org_id}/stock/directory": directory,
+    ...answers,
+  });
+}
+
+test("a quantity reads in kg, l and pieces; a decimal takes a comma", () => {
+  expect(quantityOf("-200.0000", "g", en, "en", "en-GB")).toBe("\u2212200 g");
+  expect(quantityOf("9600.0000", "g", en, "en", "en-GB")).toBe("9.6 kg");
+  expect(quantityOf("12000", "ml", en, "en", "en-GB")).toBe("12 l");
+  expect(quantityOf("1", "pcs", en, "en", "en-GB")).toBe("1 pc");
+  expect(quantityOf("40", "pcs", en, "en", "en-GB")).toBe("40 pcs");
+  expect(decimalOf("8,5", 2)).toBe(8.5);
+  expect(decimalOf("8.555", 2)).toBeUndefined();
+  expect(decimalOf("-1", 2)).toBeUndefined();
+  const access = {
+    rights: [],
+    points: [{ point_id: "m1", point_name: "K", rights: ["point.stock.edit"] }],
+  };
+  expect(holdsAt(access as never, "m1", "point.stock.edit")).toBe(true);
+  expect(holdsAt(access as never, "m2", "point.stock.edit")).toBe(false);
+});
+
+test("one point opens at once: balances with what is below zero first and a banner", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/stock", { stock: true });
+
+  const table = await screen.findByRole("table");
+  expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/stock");
+  const rows = within(table).getAllByRole("row");
+  expect(within(rows[1] as HTMLElement).getByText("Yeast, fresh")).toBeTruthy();
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  expect(within(row("Yeast, fresh")).getAllByText("\u2212200 g")).toHaveLength(
+    2,
+  );
+  within(row("Yeast, fresh")).getByText("6.00 / kg");
+  within(row("Croissant")).getByText("30 pcs");
+  within(row("Croissant")).getByText("0.53 / pc");
+  within(row("Butter 82%")).getAllByText("9.6 kg");
+  within(row("Butter 82%")).getByText("80.64");
+  within(row("Yeast, fresh")).getByText("\u22121.20");
+  screen.getByText("Yeast, fresh is below zero");
+  screen.getByText(en.stock.belowWhy);
+  screen.getByText("In stock at cost: 226.36");
+  // The phone's line names what is reserved.
+  screen.getByText("40 pcs on hand · 30 pcs reserved");
+  // The section stands in the menu, with its tab.
+  expect(screen.getAllByRole("link", { name: "Stock" }).length).toBeGreaterThan(
+    0,
+  );
+  screen.getByRole("link", { name: "Balances" });
+
+  // Search and category filter the loaded list.
+  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
+    target: { value: "butt" },
+  });
+  expect(within(table).queryByText("Croissant")).toBeNull();
+  within(table).getByText("Butter 82%");
+  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
+    target: { value: "" },
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: "Category" }), {
+    target: { value: "Bakery" },
+  });
+  expect(within(table).queryByText("Butter 82%")).toBeNull();
+  within(table).getByText("Croissant");
+});
+
+test("without prices.view the price and cost columns and the total are absent; without stock.edit no supply", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withoutPrices(),
+    },
+    ["point.stock.view"],
+  );
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  const table = await screen.findByRole("table");
+  expect(within(table).queryByText("Price")).toBeNull();
+  expect(within(table).queryByText("At cost")).toBeNull();
+  expect(screen.queryByText(/In stock at cost/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add a supply" })).toBeNull();
+});
+
+test("several points ask which; the feature off shows no Stock", async () => {
+  stub({ "/v1/orgs/{org_id}/stock/points": [kitchen, soho] });
+  const router = renderAt("/orgs/o1/stock", { stock: true });
+
+  await screen.findByText(en.stock.choosePointHelp);
+  fireEvent.change(screen.getByRole("combobox", { name: "Point" }), {
+    target: { value: "m2" },
+  });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/stock"),
+  );
+  cleanup();
+
+  stub();
+  renderAt("/orgs/o1/points/m1/stock", { stock: false });
+  await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+});
+
+test("Add a supply: what came, how much, the price for all of it, and Add and enter another", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: { id: "s1" },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  await screen.findByRole("table");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(await within(dialog).findByLabelText("What came"), {
+    target: { value: "p3" },
+  });
+  within(dialog).getByText("Now 9.6 kg at Kitchen");
+  fireEvent.change(within(dialog).getByLabelText("Quantity"), {
+    target: { value: "10" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Price" }), {
+    target: { value: "85" },
+  });
+  within(dialog).getByText("8.50 per kg. The last price was 8.40");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Add and enter another" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/supplies",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: { product_id: "p3", quantity: "10", unit: "kg", total: "85" },
+      },
+    ),
+  );
+  // It stays open for the next line, emptied.
+  await within(dialog).findByText("Butter 82% added");
+  expect(
+    (within(dialog).getByLabelText("Quantity") as HTMLInputElement).value,
+  ).toBe("");
+
+  // Per piece, on another day, and Add closes it.
+  fireEvent.change(within(dialog).getByLabelText("What came"), {
+    target: { value: "p4" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Quantity"), {
+    target: { value: "90" },
+  });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Per pc" }));
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Price" }), {
+    target: { value: "0,22" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Date"), {
+    target: { value: "2026-12-26" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/supplies",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          product_id: "p4",
+          quantity: "90",
+          unit: "pcs",
+          price: "0.22",
+          date: "2026-12-26",
+        },
+      },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("with stock.edit and no prices.view, Add a supply gives no last price", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withoutPrices(),
+    },
+    ["point.stock.edit"],
+  );
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  await screen.findByRole("table");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(await within(dialog).findByLabelText("What came"), {
+    target: { value: "p3" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Quantity"), {
+    target: { value: "10" },
+  });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Price" }), {
+    target: { value: "85" },
+  });
+  within(dialog).getByText("8.50 per kg.");
+  expect(within(dialog).queryByText(/The last price was/)).toBeNull();
+});

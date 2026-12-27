@@ -3,6 +3,7 @@ import { calendarRu } from "./sections/calendar";
 import { claudeRu } from "./sections/claude";
 import { costsRu } from "./sections/costs";
 import { catalogueRu } from "./sections/catalogue";
+import { stockRu } from "./sections/stock";
 import { reportRu } from "./sections/report";
 import { equipmentRu } from "./sections/equipment";
 import { payrollRu } from "./sections/payroll";
@@ -142,6 +143,7 @@ export const ru: Dictionary = {
     mine: "Моё",
     schedule: "Расписание",
     employees: "Сотрудники",
+    stock: "Склад",
     catalogue: "Каталог",
     economics: "Экономика",
     points: "Точки",
@@ -346,6 +348,7 @@ export const ru: Dictionary = {
   payroll: payrollRu,
   costs: costsRu,
   catalogue: catalogueRu,
+  stock: stockRu,
   report: reportRu,
   equipment: equipmentRu,
   claude: claudeRu,

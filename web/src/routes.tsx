@@ -67,6 +67,7 @@ export interface Flags {
   costPointsOffered: boolean;
   claude: boolean;
   payTaxes: boolean;
+  catalogue: boolean;
   deleteEmployee: boolean;
 }
 

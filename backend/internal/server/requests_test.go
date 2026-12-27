@@ -56,7 +56,7 @@ func TestRequestsOverHTTP(t *testing.T) {
 		t.Fatalf("a request: %d %s", rec.Code, rec.Body)
 	}
 	id := q.Id.String()
-	if rec := do(on, http.MethodPost, asking, "/requests", `{"point_id":"`+asking+`","needed_on":"2026-12-28","lines":[]}`); rec.Code != http.StatusBadRequest ||
+	if rec := do(on, http.MethodPost, asking, "/requests", `{"point_id":"`+asked+`","needed_on":"2026-12-28","lines":[]}`); rec.Code != http.StatusBadRequest ||
 		!strings.Contains(rec.Body.String(), "request_no_lines") {
 		t.Errorf("no line: %d %s", rec.Code, rec.Body)
 	}

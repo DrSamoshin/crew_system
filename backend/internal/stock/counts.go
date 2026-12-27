@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 
@@ -161,6 +162,11 @@ func StartCount(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 		}
 		id, err := q.InsertCount(ctx, db.InsertCountParams{PointID: pointID, CategoryID: categoryID,
 			CountedOn: pgtype.Date{Time: on, Valid: true}, CreatedBy: s.UserID, Now: ts(now)})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.ConstraintName == "inventories_open_point_key" {
+			// Another count was started meanwhile.
+			return ErrCountOpen
+		}
 		if err != nil {
 			return fmt.Errorf("stock: start the count: %w", err)
 		}
@@ -223,7 +229,7 @@ func DeleteCount(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		change.Target("inventories", countID)
 		for _, l := range lines {
 			change.Deleted("inventory_lines", l.ID, audit.Fields{"inventory_id": countID, "product_id": l.ProductID,
-				"counted": l.Counted})
+				"counted": l.Counted, "counted_at": l.CountedAt.Time, "unit_price": orNil(l.UnitPrice)})
 		}
 		change.Deleted("inventories", countID, audit.Fields{"point_id": pointID,
 			"category_id": optionalUUID(c.CategoryID), "counted_on": c.CountedOn.Time.Format(time.DateOnly),
@@ -385,7 +391,7 @@ func ClearCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		for _, l := range lines {
 			if l.ProductID == productID {
 				change.Deleted("inventory_lines", l.ID, audit.Fields{"inventory_id": countID, "product_id": productID,
-					"counted": l.Counted, "unit_price": orNil(l.UnitPrice)})
+					"counted": l.Counted, "counted_at": l.CountedAt.Time, "unit_price": orNil(l.UnitPrice)})
 			}
 		}
 		if err := q.DeleteCountLine(ctx, db.DeleteCountLineParams{InventoryID: countID, ProductID: productID}); err != nil {

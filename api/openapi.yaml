@@ -2749,7 +2749,7 @@ paths:
       operationId: getCount
       summary: A count with its products
       description: >-
-        Needs point.inventory.view at the point. Every active ingredient of its
+        Needs point.inventory.view at the point. Every active stored card of its
         scope, by name, those the point never had included, each saying whether
         it has a price at the point; what was found, when, the unit price typed
         for one with no price, and — only beside a quantity entered — what
@@ -8382,7 +8382,7 @@ components:
           description: Absent while it is open
         lines:
           type: array
-          description: Every active ingredient of its scope, by name
+          description: Every active stored card of its scope, by name
           items:
             $ref: "#/components/schemas/CountLine"
     CountLine:
@@ -8464,7 +8464,7 @@ components:
           description: How many products were counted
         of:
           type: integer
-          description: How many active ingredients its scope holds
+          description: How many active stored cards its scope holds today
         difference:
           type: string
           description: For an applied count, the sum of its differences at cost, two decimals; with point.prices.view

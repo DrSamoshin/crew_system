@@ -149,9 +149,21 @@ func TestARecipeRemovedEndsNoPrice(t *testing.T) {
 	if m, _ := Prices(ctx, pool, s, dough.ID, mira, now); m.Internal == nil || m.Internal.Price != "0.90" {
 		t.Errorf("a recipe changed = %+v", m)
 	}
-	// Removed, the recipe ends no price either (#862).
+	// Removed, the recipe ends no price either (#862): one record, no row of a price.
+	records := count(t, pool, `SELECT count(*) FROM audit_records`)
+	rows := count(t, pool, `SELECT count(*) FROM product_point_prices`)
 	if _, err := SaveRecipe(ctx, pool, catalogEditor(t, pool), dough.ID, RecipeDraft{}, now); err != nil {
 		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records`); n != records+1 {
+		t.Errorf("audit records: %d, want %d", n, records+1)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM product_point_prices`); n != rows {
+		t.Errorf("price rows: %d, want %d", n, rows)
+	}
+	// Nor is it asked about: only the marks are.
+	if got, err := EndingPrices(ctx, pool, s, dough.ID, true, false, now); err != nil || len(got) != 0 {
+		t.Errorf("ending with the marks kept = %+v %v", got, err)
 	}
 	m, err := Prices(ctx, pool, s, dough.ID, mira, now)
 	if err != nil || m.Internal == nil || m.Internal.Price != "0.90" || len(m.History) != 1 {
@@ -178,7 +190,13 @@ func TestARecipeRemovedEndsNoPrice(t *testing.T) {
 		t.Fatalf("card = %+v %v", c, err)
 	}
 	f := c.Points[0]
-	if f.PointName != "Mira" || f.MaterialCost != "" || f.ProductionPrice != "" || f.CostsPoint != "0.80" {
+	if f.PointName != "Mira" || f.MaterialCost != "" || f.ProductionPrice != "" || f.CostsPoint != "0.80" ||
+		f.InternalMarkup != "" {
 		t.Errorf("Mira = %+v", f)
+	}
+	// Soho never had it: nothing to count a markup from.
+	if len(c.Points) < 2 || c.Points[1].PointName != "Soho" || c.Points[1].CostsPoint != "" ||
+		c.Points[1].InternalMarkup != "" || c.Points[1].ExternalMarkup != "" {
+		t.Errorf("Soho = %+v", c.Points)
 	}
 }

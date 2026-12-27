@@ -171,7 +171,8 @@ func SetPrice(ctx context.Context, conn audit.Beginner, s *access.Subject, produ
 		}
 		// An internal price left in force on a card without a recipe may still be ended by hand; a new
 		// one needs the recipe. See docs/operations/catalog/product-point-prices.md.
-		if kind == PriceInternal && stored != nil && (!card.IsStored || card.RecipeYield == "") {
+		endsLeftOver := stored == nil && card.IsStored && card.RecipeYield == ""
+		if kind == PriceInternal && (!card.IsStored || card.RecipeYield == "") && !endsLeftOver {
 			return ErrPriceNeedsRecipe
 		}
 		before, err := q.ProductPointPriceOn(ctx, db.ProductPointPriceOnParams{ProductID: productID,

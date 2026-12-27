@@ -79,6 +79,10 @@ type batch struct {
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
+// noArrival is the last arrival of a batch nothing came into: one a deduction created, or one whose
+// only arrival was cancelled. Such a batch holds no last price.
+var noArrival = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+
 // dateOf is the calendar day of t as the database's dates are read: midnight UTC.
 func dateOf(t time.Time) time.Time {
 	y, mo, d := t.Date()
@@ -296,9 +300,14 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 		if err != nil {
 			return nil, pgtype.UUID{}, err
 		}
-		if _, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
-			UnitPrice: zero, Quantity: neg, Now: ts(now)}); err != nil {
+		id, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
+			UnitPrice: zero, Quantity: neg, Now: ts(now)})
+		if err != nil {
 			return nil, pgtype.UUID{}, fmt.Errorf("stock: create the batch: %w", err)
+		}
+		// Nothing came in: the batch holds no last price until the first arrival.
+		if err := q.SetBatchLastIn(ctx, db.SetBatchLastInParams{ID: id, LastIn: ts(noArrival), Now: ts(now)}); err != nil {
+			return nil, pgtype.UUID{}, fmt.Errorf("stock: mark the batch as no arrival: %w", err)
 		}
 		taken = append(taken, Taken{Quantity: quantity, UnitPrice: decimal.Zero})
 	} else {

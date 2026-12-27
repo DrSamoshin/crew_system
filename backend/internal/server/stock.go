@@ -150,3 +150,68 @@ func (s *Server) CancelSupply(w http.ResponseWriter, r *http.Request, orgID api.
 	}
 	writeJSON(w, http.StatusOK, supplyToAPI(got))
 }
+
+func optUUID(id pgtype.UUID) *openapi_types.UUID {
+	if !id.Valid {
+		return nil
+	}
+	u := openapi_types.UUID(id.Bytes)
+	return &u
+}
+
+func balanceToAPI(b stock.Balance) api.StockBalance {
+	return api.StockBalance{ProductId: b.Card.ID.Bytes, Name: b.Card.Name, CategoryName: b.Card.CategoryName,
+		BaseUnit: api.StockBalanceBaseUnit(b.Card.BaseUnit), Hidden: b.Card.Hidden, OnHand: b.OnHand,
+		Reserved: b.Reserved, Available: b.Available, LastPrice: opt(b.LastPrice), Sum: opt(b.Sum)}
+}
+
+// GetPointStock answers the balances of a point.
+func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.PointStock(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.StockBalances{Products: make([]api.StockBalance, 0, len(got.Products)), Sum: opt(got.Sum)}
+	for _, b := range got.Products {
+		out.Products = append(out.Products, balanceToAPI(b))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetProductStock answers a product at a point.
+func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	productID api.ProductId) {
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ProductAtPoint(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: productID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.ProductStock{Balance: balanceToAPI(got.Balance), Batches: make([]api.StockBatch, 0, len(got.Batches)),
+		Movements: make([]api.StockMovement, 0, len(got.Movements))}
+	if got.CountedOn != nil {
+		out.CountedOn = &openapi_types.Date{Time: *got.CountedOn}
+	}
+	for _, b := range got.Batches {
+		out.Batches = append(out.Batches, api.StockBatch{Id: b.ID.Bytes, UnitPrice: opt(b.UnitPrice),
+			InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
+	}
+	for _, m := range got.Movements {
+		out.Movements = append(out.Movements, api.StockMovement{Id: m.ID.Bytes, Type: m.Type, Quantity: m.Quantity,
+			Amount: opt(m.Amount), OccurredOn: openapi_types.Date{Time: m.OccurredOn}, EnteredAt: m.EnteredAt,
+			UserId: optUUID(m.UserID), UserName: opt(m.UserName), InventoryId: optUUID(m.InventoryID),
+			OrderId: optUUID(m.OrderID), CancelsId: optUUID(m.CancelsID), OnHandAfter: m.OnHandAfter,
+			CancelledAt: m.CancelledAt, CancelledBy: optUUID(m.CancelledBy), CancelledByName: opt(m.CancelledByName)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

@@ -572,22 +572,3 @@ test("a completed order to ship names its shipment and what left stock for it (#
   );
   expect(screen.queryByRole("button", { name: "+ Add a product" })).toBe(null);
 });
-
-test("at a point that only ships there is no new order to stock and no type to choose (#930)", async () => {
-  stub({
-    "/v1/orgs/{org_id}/stock/points": [
-      { ...kitchen, to_stock: false, shipment: true },
-    ],
-    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": shipOrder,
-  });
-  const router = renderAt("/orgs/o1/points/m1/orders/s4", {
-    stock: true,
-    ordersToStock: true,
-    shipments: true,
-  });
-  await screen.findByRole("heading", { name: /Order 4 for Gedimino 12/ });
-  expect(screen.queryByRole("combobox", { name: "Type" })).toBe(null);
-  await router.navigate("/orgs/o1/points/m1/orders");
-  await screen.findByRole("table");
-  expect(screen.queryByRole("button", { name: "New order" })).toBe(null);
-});

@@ -160,11 +160,11 @@ export function pathOf(
 }
 
 /**
- * Whether a point of Stock has Orders: it works to stock, or — answered only with the shipments feature —
- * has the order type Shipment (#930).
+ * Whether a point of Stock has Orders: it works to stock. The stock points answer no Shipment type yet, so a
+ * point that only ships has no Orders here.
  */
 export function hasOrders(point: StockPoint): boolean {
-  return point.stock && (point.to_stock === true || point.shipment === true);
+  return point.stock && point.to_stock === true;
 }
 
 /**

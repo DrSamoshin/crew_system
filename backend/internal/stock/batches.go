@@ -28,6 +28,8 @@ const (
 	MoveOpening         = "opening"
 	MoveTransferOut     = "transfer_out"
 	MoveTransferIn      = "transfer_in"
+	// MoveSale is a delivery to a guest leaving the sender's stock at cost (#810).
+	MoveSale = "sale"
 )
 
 // ErrBeforeCount is returned for a movement dated before the product's last applied count at the
@@ -62,7 +64,7 @@ type Move struct {
 	InventoryID pgtype.UUID
 	CancelsID   pgtype.UUID
 	OrderID     pgtype.UUID
-	// ShipmentID is the shipment of a transfer_out or transfer_in (#809).
+	// ShipmentID is the shipment of a transfer_out or transfer_in (#809), or of a sale delivered to a guest (#810).
 	ShipmentID pgtype.UUID
 }
 

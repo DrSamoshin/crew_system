@@ -3728,9 +3728,19 @@ paths:
         quantities above zero in their unit or in kg / l, none above what is
         available: on hand less what open shipments hold. Putting goods in
         locks the product's batches at the point. It is ready, and its goods
-        are reserved; nothing moves until it is received. It answers the
+        are reserved; nothing moves until it is received. With `guest` it is a
+        delivery to a guest (#810): the guest's name, telephone and address, a
+        comment and a typed delivery price, zero allowed; each line at the
+        point's external price in force today, kept on the line — a product
+        with none is not offered; paid when `payment_method` is given. By an
+        accepted guest's request asked of the sender, which is paid, its
+        guest, comment, lines, line prices, delivery price and payment are
+        copied as asked, whatever the external price is now; no lines,
+        `point_id`, `guest` or comment are given with it, and it is refused while a line
+        is above what is available. It answers the
         shipment and is recorded in the audit log. See
-        docs/operations/transfers/shipment-and-receipt.md#statuses.
+        docs/operations/transfers/shipment-and-receipt.md#statuses and
+        docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
       security:
         - bearer: []
       parameters:
@@ -3751,7 +3761,7 @@ paths:
                 $ref: "#/components/schemas/Shipment"
         "400":
           description: >-
-            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a comment over 500 characters. Codes: `shipment_no_lines`, `shipment_quantity`, `supply_unit`, `request_comment`
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a comment over 500 characters; for a guest, an empty or too long name, telephone or address, a delivery price not zero or more with up to two decimals, or a way of paying other than cash, card or transfer. Codes: `shipment_no_lines`, `shipment_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`, `request_payment_method`
           content:
             application/json:
               schema:
@@ -3768,7 +3778,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The receiver is not another point of the organisation that is not closed; the request is not an accepted one of a point asked of the sender with no open shipment; a product is not kept in stock or is on two lines; or a line is above what is available. Codes: `shipment_point`, `shipment_request`, `shipment_product`, `shipment_product_twice`, `shipment_available`
+            The receiver is not another point of the organisation that is not closed; the request is not an accepted one asked of the sender with no open shipment, or a guest's is given with lines, a point, a guest or a comment; a product is not kept in stock, is on two lines or, to a guest, has no external price at the point; or a line is above what is available. Codes: `shipment_point`, `shipment_request`, `shipment_product`, `shipment_product_twice`, `request_no_price`, `shipment_available`
           content:
             application/json:
               schema:
@@ -3843,8 +3853,10 @@ paths:
         Needs point.stock.edit at the sending point, the one in the path; the
         shipments feature. The lines are replaced — added, removed, less or
         more — while it is ready, checked as when it is made: none above what
-        is available besides what this shipment holds. It answers the shipment
-        and is recorded in the audit log.
+        is available besides what this shipment holds. Of a delivery to a
+        guest only while it is unpaid: a line of a product already on it keeps
+        its price, a line added now is priced now; once paid its lines are
+        kept (#810). It answers the shipment and is recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -3883,7 +3895,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The shipment is not ready, a product is not kept in stock or is on two lines, or a line is above what is available. Codes: `shipment_not_ready`, `shipment_product`, `shipment_product_twice`, `shipment_available`
+            The shipment is not ready, it is a delivery that is paid, a product is not kept in stock, is on two lines or, to a guest, has no external price at the point, or a line is above what is available. Codes: `shipment_not_ready`, `delivery_paid`, `shipment_product`, `shipment_product_twice`, `request_no_price`, `shipment_available`
           content:
             application/json:
               schema:
@@ -3898,7 +3910,51 @@ paths:
         Needs point.stock.edit at the sending point, the one in the path; the
         shipments feature. A ready shipment is on the way: still the sender's,
         still reserved, and its lines no longer change. On the way may be
-        skipped: a ready shipment may be received at once. It answers the
+        skipped: a ready shipment may be received at once. A delivery to a
+        guest is not sent until the way it was paid is recorded (#810). It
+        answers the shipment and is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no shipment of the point, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The shipment is not ready, or it is a delivery that is not paid. Codes: `shipment_not_ready`, `delivery_unpaid`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/cancel:
+    post:
+      operationId: cancelShipment
+      summary: Cancels a shipment
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. While it is not received: the goods stay with the
+        sender and the reserve is gone; its request, when there is one, stays
+        accepted. A delivery to a guest is cancelled, as a whole, only while it
+        is ready, its request staying accepted and paid (#810). It answers the
         shipment and is recorded in the audit log.
       security:
         - bearer: []
@@ -3925,22 +3981,143 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The shipment is not ready. Codes: `shipment_not_ready`
+            The shipment is received or cancelled, or it is a delivery that has left. Codes: `shipment_not_open`, `delivery_left`
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/cancel:
-    post:
-      operationId: cancelShipment
-      summary: Cancels a shipment
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/guest:
+    put:
+      operationId: changeDeliveryGuest
+      summary: Corrects the guest of a ready delivery
       description: >-
         Needs point.stock.edit at the sending point, the one in the path; the
-        shipments feature. While it is not received: the goods stay with the
-        sender and the reserve is gone; its request, when there is one, stays
-        accepted. It answers the shipment and is recorded in the audit log.
+        shipments feature. The guest's name, telephone and address and the
+        comment of a delivery to a guest are replaced while it is ready, and
+        not after it left. The delivery price changes only while it is unpaid:
+        once paid, a delivery price other than its own is refused, so what is
+        paid is always what is brought. It answers the shipment and is
+        recorded in the audit log. See
+        docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryGuest"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "400":
+          description: >-
+            An empty or too long name, telephone or address, a delivery price not zero or more with up to two decimals, or a comment over 500 characters. Codes: `request_guest`, `request_delivery_price`, `request_comment`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no delivery to a guest the point
+            sends, no stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The delivery is not ready, or it is paid and the delivery price is another. Codes: `shipment_not_ready`, `delivery_paid`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/payment:
+    post:
+      operationId: recordDeliveryPayment
+      summary: Records how a delivery to a guest was paid
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. Cash, card or transfer, while the delivery is ready
+        and unpaid; a payment is recorded once. Until then it is neither sent
+        nor delivered; once paid its lines, their prices and the delivery price
+        are kept. It answers the shipment and is recorded in the audit log.
+        See docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestPayment"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "400":
+          description: >-
+            A way of paying other than cash, card or transfer. Codes: `request_payment_method`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no delivery to a guest the point
+            sends, no stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The delivery is not ready, or it is paid already. Codes: `shipment_not_ready`, `delivery_paid`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/deliver:
+    post:
+      operationId: deliverShipment
+      summary: Marks a delivery to a guest delivered
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. A paid delivery to a guest, ready or on the way, is
+        received, shown as Delivered, whole: accepted equals sent on every
+        line. In one act its goods leave the point's batches oldest first at
+        cost (`sale`, on the point's day), and its lines — unit_price ×
+        quantity in kilograms, litres or pieces, rounded half up to cents —
+        with the delivery price become the point's income on that day; its
+        request, when there is one, is done; received_on is the point's day.
+        A cancelled delivery is never income. It answers the shipment and is
+        recorded in the audit log. See
+        docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
       security:
         - bearer: []
       parameters:
@@ -3958,15 +4135,15 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, or no shipment of the point, no stock
-            right at the point, or the feature is not released
+            Not found — no such point, or no delivery to a guest the point
+            sends, no stock right at the point, or the feature is not released
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The shipment is received or cancelled. Codes: `shipment_not_open`
+            The delivery is received or cancelled, it is not paid, or the day is before the product's last count at the point. Codes: `shipment_not_open`, `delivery_unpaid`, `stock_before_count`
           content:
             application/json:
               schema:
@@ -10194,6 +10371,52 @@ components:
           description: Filled from the request's lines when absent
           items:
             $ref: "#/components/schemas/ShipmentLineDraft"
+        guest:
+          $ref: "#/components/schemas/NewDeliveryGuest"
+    NewDeliveryGuest:
+      type: object
+      description: >-
+        A delivery to a guest without a request (#810): who, the delivery
+        price, and how it was paid when it is
+      required: [name, phone, address, delivery_price]
+      properties:
+        name:
+          type: string
+          description: Up to 100 characters
+        phone:
+          type: string
+          description: Up to 30 characters
+        address:
+          type: string
+          description: Up to 300 characters
+        delivery_price:
+          type: string
+          description: Zero or more, up to two decimals
+        payment_method:
+          type: string
+          description: >-
+            How it was paid — cash, card or transfer; absent while unpaid. A
+            plain string, so another value answers request_payment_method
+    DeliveryGuest:
+      type: object
+      required: [name, phone, address, delivery_price]
+      properties:
+        name:
+          type: string
+          description: Up to 100 characters
+        phone:
+          type: string
+          description: Up to 30 characters
+        address:
+          type: string
+          description: Up to 300 characters
+        delivery_price:
+          type: string
+          description: >-
+            Zero or more, up to two decimals; once paid only its own
+        comment:
+          type: string
+          description: Up to 500 characters
     ShipmentLinesChange:
       type: object
       required: [lines]
@@ -10231,6 +10454,16 @@ components:
             Once received, with point.prices.view at the point reading it, the
             sum the receipt settled for the line, from its transfer_in
             movements, two decimals: the same at both points; getShipment only
+        unit_price:
+          type: string
+          description: >-
+            A delivery to a guest only: the external price of a kilogram, litre
+            or piece kept on the line when it was added, two decimals
+        amount:
+          type: string
+          description: >-
+            A delivery to a guest only: unit_price × quantity in kilograms,
+            litres or pieces, rounded half up to cents
     Shipment:
       type: object
       required:
@@ -10253,6 +10486,27 @@ components:
         guest_name:
           type: string
           description: A guest's delivery only
+        guest_phone:
+          type: string
+          description: A guest's delivery only
+        guest_address:
+          type: string
+          description: A guest's delivery only
+        delivery_price:
+          type: string
+          description: A guest's delivery only, two decimals
+        paid:
+          type: boolean
+          description: A guest's delivery only — whether the way it was paid is recorded
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+          description: A guest's delivery only, once paid
+        sum:
+          type: string
+          description: >-
+            A guest's delivery only: what the guest pays, the lines with the
+            delivery price, two decimals; seen by whoever sees the delivery
         request_id:
           type: string
           format: uuid
@@ -12366,6 +12620,9 @@ components:
         - shipment_not_open
         - shipment_accepted
         - shipment_nothing_accepted
+        - delivery_paid
+        - delivery_unpaid
+        - delivery_left
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

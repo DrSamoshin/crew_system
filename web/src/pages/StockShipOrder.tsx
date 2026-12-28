@@ -333,9 +333,7 @@ export function ShipOrder({
           {back}
           <h1 className="flex items-center gap-3 text-h1 text-text-primary">
             {fill(s.title, { number: String(o.number), who })}
-            <Badge tone={TONES[o.status]}>
-              {t.stock.orders.statuses[o.status]}
-            </Badge>
+            <OrderBadge order={o} />
           </h1>
           <p className="text-small text-text-secondary">
             {fill(o.request_id === undefined ? s.subtitle : s.subtitleRequest, {
@@ -1235,5 +1233,27 @@ function RefundDialog({
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * An order's status; a completed order to ship refunded whole reads Refunded, in part Partly refunded, as
+ * the answer reads them from its refund rows (#943).
+ */
+export function OrderBadge({
+  order: o,
+}: {
+  order: Pick<Order, "status" | "refunded">;
+}) {
+  const t = useT();
+  if (o.status === "completed" && o.refunded !== undefined) {
+    return (
+      <Badge tone={o.refunded === "refunded" ? "neutral" : "warning"}>
+        {t.stock.orders.refundedStatuses[o.refunded]}
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone={TONES[o.status]}>{t.stock.orders.statuses[o.status]}</Badge>
   );
 }

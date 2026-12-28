@@ -426,6 +426,10 @@ export const stockEn = {
     materialCost: "Material cost",
     status: "Status",
     statuses: { open: "Open", completed: "Completed", cancelled: "Cancelled" },
+    refundedStatuses: {
+      refunded: "Refunded",
+      partly_refunded: "Partly refunded",
+    },
     line: "{day} · {who}",
     forLine: "For {who} · {line}",
     kind: "Which type",
@@ -1080,6 +1084,10 @@ export const stockRu: typeof stockEn = {
     materialCost: "Материальная себестоимость",
     status: "Статус",
     statuses: { open: "Открыт", completed: "Завершён", cancelled: "Отменён" },
+    refundedStatuses: {
+      refunded: "Возвращён",
+      partly_refunded: "Частично возвращён",
+    },
     line: "{day} · {who}",
     forLine: "Для {who} · {line}",
     kind: "Какой тип",

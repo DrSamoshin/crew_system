@@ -1069,3 +1069,82 @@ test("the system's refund for a shortage and a delivery price given back are lis
   within(refunds).getByText("5 pcs");
   within(refunds).getByText("The delivery price was given back on 3 Dec 2026");
 });
+
+test("a completed order refunded in part or whole reads Partly refunded or Refunded, in the list and on the order (#943)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders": {
+      orders: [
+        {
+          id: "s4",
+          number: 4,
+          date: "2026-12-01",
+          status: "completed",
+          refunded: "partly_refunded",
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Gedimino 12",
+          created_by_name: "Tomas",
+          lines: [croissant({ planned: "30.0000" })],
+        },
+        {
+          id: "s6",
+          number: 6,
+          date: "2026-12-01",
+          status: "completed",
+          refunded: "refunded",
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Zirmunai",
+          created_by_name: "Tomas",
+          lines: [croissant({ planned: "5.0000" })],
+        },
+        {
+          id: "s7",
+          number: 7,
+          date: "2026-12-01",
+          status: "cancelled",
+          refunded: "refunded",
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Antakalnis",
+          created_by_name: "Tomas",
+          lines: [croissant({ planned: "5.0000" })],
+        },
+        {
+          id: "s5",
+          number: 5,
+          date: "2026-12-01",
+          status: "completed",
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Pilies 4",
+          created_by_name: "Tomas",
+          lines: [croissant({ planned: "10.0000" })],
+        },
+      ],
+    },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": {
+      ...notAccepted,
+      refunded: "refunded",
+    },
+  });
+  const router = renderAt("/orgs/o1/points/m1/orders", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  const table = await screen.findByRole("table");
+  const row = (text: string) =>
+    within(table).getByText(text).closest("tr") as HTMLElement;
+  within(row("For Gedimino 12 · 1 Dec · Tomas")).getByText("Partly refunded");
+  within(row("For Pilies 4 · 1 Dec · Tomas")).getByText("Completed");
+  within(row("For Zirmunai · 1 Dec · Tomas")).getByText("Refunded");
+  // Only a completed order reads as refunded.
+  within(row("For Antakalnis · 1 Dec · Tomas")).getByText("Cancelled");
+
+  await router.navigate("/orgs/o1/points/m1/orders/s4");
+  const heading = await screen.findByRole("heading", {
+    name: /Order 4 for Mantas/,
+  });
+  within(heading).getByText("Refunded");
+});

@@ -40,7 +40,7 @@ func TestOrderShipmentChecks(t *testing.T) {
 	}
 	id := func(n string) string { return "00000000-0000-0000-0000-000000000f" + n }
 
-	// Requests: a wish, never paid. The old columns and statuses stay until the contract migration.
+	// Requests: a wish, never paid; done and not accepted are gone with the contract of #945.
 	req := func(want bool, what, rid, customer string, cpoint, name any, status string) {
 		t.Helper()
 		assertAccepted(t, p, want, what, insertWish, rid, peoplePointID, customer, cpoint, name, status,
@@ -50,6 +50,8 @@ func TestOrderShipmentChecks(t *testing.T) {
 	req(true, "a guest's request accepted", id("01"), "guest", nil, "Ana", "accepted")
 	req(true, "a request declined", id("02"), "point", shipmentOtherPointID, nil, "declined")
 	req(true, "a request cancelled", id("03"), "guest", nil, "Ana", "cancelled")
+	req(false, "a request done", id("04"), "point", shipmentOtherPointID, nil, "done")
+	req(false, "a request not accepted", id("05"), "guest", nil, "Ana", "not_accepted")
 	req(false, "a point asking itself", id("06"), "point", peoplePointID, nil, "new")
 	req(false, "a point's request with a guest's name", id("07"), "point", shipmentOtherPointID, "Ana", "new")
 	req(false, "a guest's request naming a point", id("08"), "guest", shipmentOtherPointID, "Ana", "new")
@@ -137,10 +139,8 @@ func TestOrderShipmentChecks(t *testing.T) {
 	}
 	ship(true, "the shipment of an order", shipmentID, shipToPoint, "ready")
 	ship(false, "a second shipment of the order", id("40"), shipToPoint, "ready")
-	ship(true, "a shipment of no order, as the old code writes", id("41"), nil, "ready")
+	ship(false, "a shipment of no order, since the contract of #945", id("41"), nil, "ready")
 	ship(false, "a shipment of an unknown order", id("42"), peopleOrgID, "ready")
-	// shipments_not_accepted_guest_check of 00024 reads customer, null here, so it lets this pass; the
-	// contract migration drops it with the column.
 	ship(true, "a guest's delivery not accepted", id("43"), shipToGuest, "not_accepted")
 	ship(true, "the guest's order shipped again", id("44"), shipToGuest, "on_the_way")
 	if _, err := p.Exec(ctx, `UPDATE shipments SET status = 'cancelled' WHERE id = $1`, shipmentID); err != nil {

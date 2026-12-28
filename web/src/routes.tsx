@@ -33,10 +33,11 @@ import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
 import { CatalogueCard } from "./pages/CatalogueCard";
-import { StockBalances, StockLanding } from "./pages/Stock";
+import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
 import { StockProduct } from "./pages/StockProduct";
+import { StockRequests } from "./pages/StockRequests";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
@@ -319,32 +320,52 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.stock
             ? [
-                { path: "stock", element: <StockLanding /> },
-                { path: "points/:pointId/stock", element: <StockBalances /> },
                 {
-                  path: "points/:pointId/stock/:productId",
-                  element: <StockProduct />,
-                },
-                { path: "points/:pointId/counts", element: <StockCounts /> },
-                ...(flags.ordersToStock
-                  ? [
-                      {
-                        path: "points/:pointId/orders",
-                        element: <StockOrders />,
-                      },
-                      {
-                        path: "points/:pointId/orders/new",
-                        element: <StockNewOrder />,
-                      },
-                      {
-                        path: "points/:pointId/orders/:orderId",
-                        element: <StockOrder />,
-                      },
-                    ]
-                  : []),
-                {
-                  path: "points/:pointId/counts/:countId",
-                  element: <StockCount />,
+                  // The shipments feature reaches the tabs of every Stock page (#813).
+                  element: <ShipmentsScope on={flags.shipments} />,
+                  children: [
+                    { path: "stock", element: <StockLanding /> },
+                    {
+                      path: "points/:pointId/stock",
+                      element: <StockBalances />,
+                    },
+                    {
+                      path: "points/:pointId/stock/:productId",
+                      element: <StockProduct />,
+                    },
+                    {
+                      path: "points/:pointId/counts",
+                      element: <StockCounts />,
+                    },
+                    ...(flags.ordersToStock
+                      ? [
+                          {
+                            path: "points/:pointId/orders",
+                            element: <StockOrders />,
+                          },
+                          {
+                            path: "points/:pointId/orders/new",
+                            element: <StockNewOrder />,
+                          },
+                          {
+                            path: "points/:pointId/orders/:orderId",
+                            element: <StockOrder />,
+                          },
+                        ]
+                      : []),
+                    {
+                      path: "points/:pointId/counts/:countId",
+                      element: <StockCount />,
+                    },
+                    ...(flags.shipments
+                      ? [
+                          {
+                            path: "points/:pointId/requests",
+                            element: <StockRequests />,
+                          },
+                        ]
+                      : []),
+                  ],
                 },
               ]
             : []),

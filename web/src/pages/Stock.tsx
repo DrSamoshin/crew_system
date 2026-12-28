@@ -1,6 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router";
+import {
+  createContext,
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useId,
+  useState,
+} from "react";
+import {
+  Navigate,
+  Outlet,
+  useNavigate,
+  useOutletContext,
+  useParams,
+} from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -99,7 +112,28 @@ function openedAt(points: readonly StockPoint[]): StockPoint[] {
   return points.filter((p) => p.stock || p.inventory);
 }
 
-export type StockTab = "stock" | "orders" | "counts";
+const ShipmentsOn = createContext(false);
+
+/**
+ * The Stock pages under it show Requests while the shipments feature is on (#813): it reaches the tabs
+ * of every page of the section.
+ */
+export function ShipmentsScope({ on }: { on: boolean }) {
+  // The frame's context — the section and its tabs — passes through to the pages.
+  const context: unknown = useOutletContext();
+  return (
+    <ShipmentsOn.Provider value={on}>
+      <Outlet context={context} />
+    </ShipmentsOn.Provider>
+  );
+}
+
+/** Whether the shipments feature is on for the Stock pages. */
+export function useShipments(): boolean {
+  return useContext(ShipmentsOn);
+}
+
+export type StockTab = "stock" | "requests" | "orders" | "counts";
 
 /**
  * Where a point opens in Stock: the tab asked for when the reader holds it there, else Balances with
@@ -117,24 +151,36 @@ export function pathOf(
         : "stock"
       : tab === "orders" && point.stock && point.to_stock === true
         ? "orders"
-        : point.stock
-          ? "stock"
-          : "counts";
+        : tab === "requests" && point.stock
+          ? "requests"
+          : point.stock
+            ? "stock"
+            : "counts";
   return `/orgs/${orgId}/points/${point.id}/${chosen}`;
 }
 
-/** The tabs of a point in Stock: Balances with stock, Counts with inventory. */
+/**
+ * The tabs of a point in Stock: Balances with stock, Requests with stock while the shipments feature is
+ * on, Counts with inventory.
+ */
 export function stockTabs(
   t: Dictionary,
   orgId: string,
   pointId: string,
   point: StockPoint | undefined,
+  requests = false,
 ): Tab[] {
   const tabs: Tab[] = [];
   if (point === undefined || point.stock) {
     tabs.push({
       label: t.stock.tabs.balances,
       to: `/orgs/${orgId}/points/${pointId}/stock`,
+    });
+  }
+  if (requests && point?.stock === true) {
+    tabs.push({
+      label: t.stock.tabs.requests,
+      to: `/orgs/${orgId}/points/${pointId}/requests`,
     });
   }
   // The orders_to_stock feature: Orders at a point that works to stock.
@@ -274,7 +320,7 @@ export function StockBalances() {
   });
   const list = openedAt(points.data ?? []);
   const point = list.find((p) => p.id === pointId);
-  const tabs = stockTabs(t, orgId, pointId, point);
+  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
 
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);

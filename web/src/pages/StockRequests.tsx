@@ -1,0 +1,1092 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Minus, Plus, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router";
+
+import type { components } from "../api/schema";
+import { SectionHeader } from "../components/DesignFrame";
+import { Icon } from "../components/Icon";
+import { Badge, type BadgeTone } from "../components/ui/Badge";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
+import { Input } from "../components/ui/Input";
+import { Segmented } from "../components/ui/Segmented";
+import { Select } from "../components/ui/Select";
+import { ErrorPanel, SkeletonRows } from "../components/ui/States";
+import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import { message, refused } from "../lib/errors";
+import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { useAccess } from "../lib/queries";
+import {
+  decimalOf,
+  holdsAt,
+  pathOf,
+  PointChooser,
+  quantityOf,
+  stockTabs,
+  useShipments,
+  useStockPoints,
+} from "./Stock";
+import { entryOf, entryUnit } from "./StockCounts";
+import type { StartedLines } from "./StockOrders";
+
+// The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: at a point that
+// works to stock, To make for a chosen day — each product asked by the accepted requests with no
+// shipment yet, by whom, what is available and what is left; a product with no recipe is missing, and
+// Start an order opens a new order with what is left of the products with a recipe. Then the requests
+// to the point and from it, open first, done, declined and cancelled behind a switch, each with its
+// next step: Accept and Decline, Make a shipment, Change and Cancel. A request with a shipment shows
+// the shipment's status. New request asks another point for goods. A guest's request and its payment
+// come with #814. See docs/web/stock.md#requests.
+
+type Request = components["schemas"]["Request"];
+type RequestLine = components["schemas"]["RequestLine"];
+type ToMakeProduct = components["schemas"]["ToMakeProduct"];
+type Status = Request["status"];
+type Unit = RequestLine["base_unit"];
+type Filter = "open" | "closed";
+type Draft = { product: string; quantity: string };
+
+const TONES: Record<Status, BadgeTone> = {
+  new: "info",
+  accepted: "positive",
+  done: "neutral",
+  declined: "danger",
+  cancelled: "neutral",
+};
+
+/** A day of the API (YYYY-MM-DD) as a date. */
+function dayOf(day: string): Date {
+  return new Date(`${day}T00:00:00Z`);
+}
+
+/** A day n days after today on this device, as the API takes it. */
+function dayFromToday(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toLocaleDateString("sv");
+}
+
+/** A quantity typed in kg, l or pieces as the API takes it, a comma taken as the point. */
+function typed(v: string): string {
+  return v.trim().replace(",", ".");
+}
+
+function useRequestsAccess(orgId: string, pointId: string) {
+  const access = useAccess(orgId);
+  return { edits: holdsAt(access.data, pointId, "point.stock.edit") };
+}
+
+/** The stock directory: the organisation's shown ingredients and its points not closed today. */
+function useDirectory(orgId: string) {
+  return useQuery({
+    queryKey: ["orgs", orgId, "stock", "directory"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/directory",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+}
+
+/** `.../points/{point_id}/requests`: To make and the requests of the chosen point. */
+export function StockRequests() {
+  const { orgId = "", pointId = "" } = useParams();
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const queryClient = useQueryClient();
+  const points = useStockPoints(orgId);
+  const { edits } = useRequestsAccess(orgId, pointId);
+  const [filter, setFilter] = useState<Filter>("open");
+  const [asking, setAsking] = useState(false);
+  const [changing, setChanging] = useState<Request | undefined>();
+  const [declining, setDeclining] = useState<Request | undefined>();
+  const [cancelling, setCancelling] = useState<Request | undefined>();
+  const requests = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "requests", filter],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/requests",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId },
+            query: filter === "closed" ? { closed: true } : {},
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  // The open shipments of the point: a request with one shows its status.
+  const shipments = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "shipments", "open"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId },
+            query: { status: "open" },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey: ["orgs", orgId, "stock", "points", pointId],
+    });
+  const step = useMutation({
+    mutationFn: async ({
+      r,
+      action,
+    }: {
+      r: Request;
+      action: "accept" | "ship";
+    }) => {
+      const path = { org_id: orgId, point_id: pointId };
+      const { data, error, response } =
+        action === "accept"
+          ? await client.POST(
+              "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
+              { params: { path: { ...path, request_id: r.id } } },
+            )
+          : await client.POST(
+              "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
+              { params: { path }, body: { request_id: r.id } },
+            );
+      return data ?? refused(response, error);
+    },
+    onSuccess: refresh,
+  });
+  const list = points.data ?? [];
+  const point = list.find((p) => p.id === pointId);
+  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
+  if (point !== undefined && !point.stock) {
+    return <Navigate to={pathOf(orgId, point)} replace />;
+  }
+  const quantity = (q: string, unit: Unit) =>
+    quantityOf(q, unit, t, language, locale);
+  const shortDay = (day: string) =>
+    new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(dayOf(day));
+  const shipmentOf = new Map(
+    (shipments.data?.shipments ?? [])
+      .filter((s) => s.request_id !== undefined)
+      .map((s) => [s.request_id as string, s.status]),
+  );
+
+  const who = (r: Request) =>
+    r.direction === "from"
+      ? {
+          title: r.point.name,
+          secondary: t.stock.requests.askedOf,
+        }
+      : r.customer === "guest"
+        ? { title: r.guest_name ?? "", secondary: t.stock.requests.guest }
+        : {
+            title: r.customer_point?.name ?? "",
+            secondary: t.stock.requests.pointCustomer,
+          };
+  const what = (r: Request) =>
+    r.lines
+      .map((l) => {
+        const asked = `${l.name} ${quantity(l.quantity, l.base_unit)}`;
+        return r.status === "done" &&
+          l.came !== undefined &&
+          Number(l.came) !== Number(l.quantity)
+          ? fill(t.stock.requests.came, {
+              asked,
+              came: quantity(l.came, l.base_unit),
+            })
+          : asked;
+      })
+      .join(", ");
+  const note = (r: Request): ReactNode => {
+    if (r.status === "declined" && r.decline_reason !== undefined) {
+      return (
+        <span className="text-caption text-text-muted">
+          {fill(t.stock.requests.reason, { reason: r.decline_reason })}
+        </span>
+      );
+    }
+    if (r.customer === "guest" && r.status === "new" && r.paid === false) {
+      return (
+        <span className="text-caption text-status-absence-text">
+          {t.stock.requests.notPaid}
+        </span>
+      );
+    }
+    return null;
+  };
+  const status = (r: Request) => {
+    const shipment = shipmentOf.get(r.id);
+    if (r.has_open_shipment) {
+      return (
+        <Badge tone="info">
+          {shipment === undefined
+            ? t.stock.requests.withShipment
+            : t.stock.requests.shipmentStatuses[shipment]}
+        </Badge>
+      );
+    }
+    return (
+      <Badge tone={TONES[r.status]}>
+        {t.stock.requests.statuses[r.status]}
+      </Badge>
+    );
+  };
+  const link = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      className="text-small text-accent-text hover:underline disabled:text-text-muted"
+      disabled={step.isPending}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+  const steps = (r: Request): ReactNode[] => {
+    if (!edits || r.has_open_shipment) {
+      return [];
+    }
+    if (r.direction === "to" && r.status === "new") {
+      if (r.customer === "guest" && r.paid === false) {
+        return [];
+      }
+      return [
+        link(t.stock.requests.accept, () =>
+          step.mutate({ r, action: "accept" }),
+        ),
+        link(t.stock.requests.decline, () => setDeclining(r)),
+      ];
+    }
+    // A guest's accepted request becomes a delivery, which comes with #814 and #816.
+    if (
+      r.direction === "to" &&
+      r.status === "accepted" &&
+      r.customer === "point"
+    ) {
+      return [
+        link(t.stock.requests.makeShipment, () =>
+          step.mutate({ r, action: "ship" }),
+        ),
+        link(t.stock.requests.decline, () => setDeclining(r)),
+      ];
+    }
+    if (r.direction === "from" && r.status === "new") {
+      return [
+        link(t.stock.requests.change, () => setChanging(r)),
+        link(t.stock.requests.cancel, () => setCancelling(r)),
+      ];
+    }
+    return [];
+  };
+  const stepsOf = (r: Request) => {
+    const all = steps(r);
+    return all.length === 0 ? null : (
+      <span className="inline-flex items-center gap-2">
+        {all.map((s, i) => (
+          <span key={i} className="inline-flex items-center gap-2">
+            {i > 0 && <span className="text-text-muted">·</span>}
+            {s}
+          </span>
+        ))}
+      </span>
+    );
+  };
+  const newRequest = (wide: boolean) => (
+    <Button
+      variant="primary"
+      large={wide}
+      className={wide ? "w-full" : undefined}
+      onClick={() => setAsking(true)}
+    >
+      {t.stock.requests.newRequest}
+    </Button>
+  );
+
+  const data = requests.data;
+  const shown = (data?.requests ?? []).filter((r) =>
+    filter === "open"
+      ? r.status === "new" || r.status === "accepted"
+      : r.status !== "new" && r.status !== "accepted",
+  );
+  let body: ReactNode;
+  if (requests.isError) {
+    body = (
+      <ErrorPanel
+        title={t.stock.requests.loadFailed}
+        onRetry={() => void requests.refetch()}
+      />
+    );
+  } else if (data === undefined) {
+    body = <SkeletonRows rows={5} />;
+  } else if (shown.length === 0) {
+    body = (
+      <EmptyState
+        title={
+          filter === "open"
+            ? t.stock.requests.none
+            : t.stock.requests.noneClosed
+        }
+        help={t.stock.requests.noneHelp}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.stock.requests.from },
+              { label: t.stock.requests.for },
+              { label: t.stock.requests.what },
+              { label: t.stock.requests.status },
+              { label: "", align: "right" },
+            ]}
+          >
+            {shown.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell>
+                  <RowTitle {...who(r)} />
+                </TableCell>
+                <TableCell>{shortDay(r.needed_on)}</TableCell>
+                <TableCell>
+                  <span className="flex flex-col">
+                    <span>{what(r)}</span>
+                    {note(r)}
+                  </span>
+                </TableCell>
+                <TableCell>{status(r)}</TableCell>
+                <TableCell align="right">{stepsOf(r)}</TableCell>
+              </TableRow>
+            ))}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {shown.map((r) => (
+            <li
+              key={r.id}
+              className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+            >
+              <span className="flex items-center justify-between gap-3">
+                <span className="text-body-strong text-text-primary">
+                  {who(r).title}
+                </span>
+                {status(r)}
+              </span>
+              <span className="text-caption text-text-muted">
+                {r.direction === "to" && r.customer === "point"
+                  ? shortDay(r.needed_on)
+                  : fill(t.stock.requests.cardLine, {
+                      who: who(r).secondary,
+                      day: shortDay(r.needed_on),
+                    })}
+              </span>
+              <span className="text-small text-text-primary">{what(r)}</span>
+              {note(r)}
+              {stepsOf(r)}
+            </li>
+          ))}
+        </ul>
+        <p className="text-caption text-text-muted">
+          {t.stock.requests.footnote}
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <section className={edits ? "max-md:pb-20" : undefined}>
+      <SectionHeader
+        tabs={tabs}
+        action={
+          <div className="flex items-center gap-3 max-md:hidden">
+            {list.length > 0 && (
+              <PointChooser
+                orgId={orgId}
+                points={list}
+                pointId={pointId}
+                tab="requests"
+                className="w-62"
+              />
+            )}
+            {edits && newRequest(false)}
+          </div>
+        }
+      />
+      <div className="flex flex-col gap-6">
+        {list.length > 0 && (
+          <div className="md:hidden">
+            <PointChooser
+              orgId={orgId}
+              points={list}
+              pointId={pointId}
+              tab="requests"
+              className="w-full"
+            />
+          </div>
+        )}
+        {point?.to_stock === true && <ToMake orgId={orgId} pointId={pointId} />}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h2 className="text-h3 text-text-primary max-md:hidden">
+              {t.stock.requests.title}
+            </h2>
+            <div className="*:w-full *:*:flex-1 md:*:w-auto">
+              <Segmented
+                label={t.stock.requests.filter}
+                options={[
+                  { value: "open", label: t.stock.requests.filters.open },
+                  { value: "closed", label: t.stock.requests.filters.closed },
+                ]}
+                value={filter}
+                onChange={setFilter}
+              />
+            </div>
+          </div>
+          {step.error !== null && (
+            <Banner tone="error">{message(step.error)}</Banner>
+          )}
+          {body}
+        </div>
+      </div>
+      {edits && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+          {newRequest(true)}
+        </div>
+      )}
+      {(asking || changing !== undefined) && (
+        <RequestDialog
+          orgId={orgId}
+          pointId={pointId}
+          pointName={point?.name ?? ""}
+          {...(changing !== undefined && { request: changing })}
+          onClose={() => {
+            setAsking(false);
+            setChanging(undefined);
+          }}
+          onDone={() => {
+            setAsking(false);
+            setChanging(undefined);
+            void refresh();
+          }}
+        />
+      )}
+      {declining !== undefined && (
+        <DeclineDialog
+          orgId={orgId}
+          pointId={pointId}
+          request={declining}
+          onClose={() => setDeclining(undefined)}
+          onDone={() => {
+            setDeclining(undefined);
+            void refresh();
+          }}
+        />
+      )}
+      {cancelling !== undefined && (
+        <CancelDialog
+          orgId={orgId}
+          pointId={pointId}
+          request={cancelling}
+          onClose={() => setCancelling(undefined)}
+          onDone={() => {
+            setCancelling(undefined);
+            void refresh();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** To make for a chosen day, at a point that works to stock; Start an order with what is left. */
+function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const [day, setDay] = useState(dayFromToday(0));
+  const plan = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "to-make", day],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/to-make",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId },
+            query: { date: day },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const quantity = (q: string, unit: Unit) =>
+    quantityOf(q, unit, t, language, locale);
+  const dayLabel = (d: string) =>
+    new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(dayOf(d));
+  const byWhom = (p: ToMakeProduct) =>
+    p.requests
+      .map((r) =>
+        fill(t.stock.requests.toMake.byWhomLine, {
+          who: r.customer_point?.name ?? r.guest_name ?? "",
+          n: entryOf(r.quantity, p.base_unit, locale),
+        }),
+      )
+      .join(" · ");
+  const left = (p: ToMakeProduct): ReactNode =>
+    p.missing ? (
+      <span className="text-status-absence-text">
+        {t.stock.requests.toMake.missing}
+      </span>
+    ) : Number(p.to_make) > 0 ? (
+      <span className="text-body-strong text-text-primary">
+        {quantity(p.to_make, p.base_unit)}
+      </span>
+    ) : (
+      <span className="text-status-positive-text">
+        {t.stock.requests.toMake.enough}
+      </span>
+    );
+  const products = plan.data?.products ?? [];
+  const toOrder: StartedLines = products
+    .filter((p) => !p.missing && Number(p.to_make) > 0)
+    .map((p) => ({
+      product: p.product_id,
+      planned: entryOf(p.to_make, p.base_unit, "en"),
+    }));
+  const start = () =>
+    navigate(`/orgs/${orgId}/points/${pointId}/orders/new`, {
+      state: { lines: toOrder },
+    });
+  const days = Array.from({ length: 7 }, (_, i) => dayFromToday(i));
+  const chooser = (
+    <Select
+      aria-label={t.stock.requests.toMake.day}
+      className="w-52 max-md:w-full"
+      value={day}
+      onChange={(e) => setDay(e.target.value)}
+    >
+      {days.map((d) => (
+        <option key={d} value={d}>
+          {fill(t.stock.requests.toMake.forDay, { day: dayLabel(d) })}
+        </option>
+      ))}
+    </Select>
+  );
+
+  let body: ReactNode;
+  if (plan.isError) {
+    body = (
+      <ErrorPanel
+        title={t.stock.requests.toMake.loadFailed}
+        onRetry={() => void plan.refetch()}
+      />
+    );
+  } else if (plan.data === undefined) {
+    body = <SkeletonRows rows={2} />;
+  } else if (products.length === 0) {
+    body = (
+      <p className="text-small text-text-muted">
+        {t.stock.requests.toMake.nothing}
+      </p>
+    );
+  } else {
+    body = (
+      <>
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.stock.requests.toMake.product },
+              { label: t.stock.requests.toMake.asked, align: "right" },
+              { label: t.stock.requests.toMake.byWhom },
+              { label: t.stock.requests.toMake.available, align: "right" },
+              { label: t.stock.requests.toMake.toMake, align: "right" },
+            ]}
+          >
+            {products.map((p) => (
+              <TableRow key={p.product_id}>
+                <TableCell>{p.name}</TableCell>
+                <TableCell align="right">
+                  {quantity(p.asked, p.base_unit)}
+                </TableCell>
+                <TableCell>{byWhom(p)}</TableCell>
+                <TableCell align="right">
+                  {quantity(p.available, p.base_unit)}
+                </TableCell>
+                <TableCell align="right">{left(p)}</TableCell>
+              </TableRow>
+            ))}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {products.map((p) => (
+            <li key={p.product_id} className="flex justify-between gap-3">
+              <span className="flex flex-col">
+                <span className="text-body text-text-primary">{p.name}</span>
+                <span className="text-caption text-text-muted">
+                  {fill(t.stock.requests.toMake.phoneLine, {
+                    asked: quantity(p.asked, p.base_unit),
+                    available: quantity(p.available, p.base_unit),
+                  })}
+                </span>
+              </span>
+              {left(p)}
+            </li>
+          ))}
+        </ul>
+        <p className="text-caption text-text-muted max-md:hidden">
+          {t.stock.requests.toMake.footnote}
+        </p>
+      </>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 max-md:rounded-card max-md:border max-md:border-accent-border max-md:bg-accent-subtle max-md:p-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+          <h2 className="text-h3 text-text-primary">
+            {t.stock.requests.toMake.title}
+          </h2>
+          {chooser}
+        </div>
+        <Button
+          className="max-md:hidden"
+          disabled={toOrder.length === 0}
+          onClick={start}
+        >
+          {t.stock.requests.toMake.start}
+        </Button>
+      </div>
+      {body}
+      <button
+        type="button"
+        className="self-start text-small text-accent-text disabled:text-text-muted md:hidden"
+        disabled={toOrder.length === 0}
+        onClick={start}
+      >
+        {t.stock.requests.toMake.start}
+      </button>
+    </div>
+  );
+}
+
+/** Whether lines are ready to be sent: each a product, once, and a quantity above zero. */
+function ready(lines: Draft[]): boolean {
+  return (
+    lines.length > 0 &&
+    lines.every(
+      (l) => l.product !== "" && Number(decimalOf(l.quantity, 4) ?? 0) > 0,
+    ) &&
+    new Set(lines.map((l) => l.product)).size === lines.length
+  );
+}
+
+/** New request, or Change on one's own new request: the asked point, the day, products and a comment. */
+function RequestDialog({
+  orgId,
+  pointId,
+  pointName,
+  request,
+  onClose,
+  onDone,
+}: {
+  orgId: string;
+  pointId: string;
+  pointName: string;
+  request?: Request;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const directory = useDirectory(orgId);
+  // What is left here: the available quantity of each product at this point.
+  const balances = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/balances",
+        { params: { path: { org_id: orgId, point_id: pointId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
+  const [asked, setAsked] = useState(request?.point.id ?? "");
+  const [day, setDay] = useState(request?.needed_on ?? dayFromToday(1));
+  const [comment, setComment] = useState(request?.comment ?? "");
+  const [lines, setLines] = useState<Draft[]>(
+    request !== undefined
+      ? request.lines.map((l) => ({
+          product: l.product_id,
+          quantity: entryOf(l.quantity, l.base_unit, locale),
+        }))
+      : [{ product: "", quantity: "" }],
+  );
+  const cards = directory.data?.cards ?? [];
+  const points = (directory.data?.points ?? []).filter((p) => p.id !== pointId);
+  const unitOf = (product: string): Unit =>
+    cards.find((c) => c.id === product)?.base_unit ?? "pcs";
+  const leftHere = (product: string) => {
+    const b = balances.data?.products.find((p) => p.product_id === product);
+    return quantityOf(
+      b?.available ?? "0",
+      unitOf(product),
+      t,
+      language,
+      locale,
+    );
+  };
+  const set = (i: number, change: Partial<Draft>) =>
+    setLines(lines.map((l, j) => (j === i ? { ...l, ...change } : l)));
+  const step = (i: number, by: number) => {
+    const n = Number(decimalOf(lines[i]?.quantity ?? "", 4) ?? 0) + by;
+    set(i, { quantity: String(Math.max(n, 0)) });
+  };
+  const save = useMutation({
+    mutationFn: async () => {
+      const body = {
+        needed_on: day,
+        ...(comment.trim() !== "" && { comment: comment.trim() }),
+        lines: lines.map((l) => ({
+          product_id: l.product,
+          quantity: typed(l.quantity),
+          unit: entryUnit(unitOf(l.product)),
+        })),
+      };
+      const path = { org_id: orgId, point_id: pointId };
+      const { data, error, response } =
+        request === undefined
+          ? await client.POST(
+              "/v1/orgs/{org_id}/stock/points/{point_id}/requests",
+              { params: { path }, body: { ...body, point_id: asked } },
+            )
+          : await client.PUT(
+              "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}",
+              { params: { path: { ...path, request_id: request.id } }, body },
+            );
+      return data ?? refused(response, error);
+    },
+    onSuccess: onDone,
+  });
+  const ok =
+    (request !== undefined || asked !== "") && day !== "" && ready(lines);
+  return (
+    <Modal
+      title={
+        request === undefined
+          ? t.stock.requests.form.title
+          : t.stock.requests.form.editTitle
+      }
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {t.stock.requests.form.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9"
+            disabled={!ok || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {request === undefined
+              ? t.stock.requests.form.ask
+              : t.stock.requests.form.save}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {/* Who asks: this point; a guest comes with #814. */}
+        <div className="*:w-full *:*:flex-1">
+          <Segmented
+            label={t.stock.requests.form.whoAsks}
+            options={[{ value: "point", label: pointName }]}
+            value="point"
+            onChange={() => undefined}
+          />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {request === undefined ? (
+            <Select
+              label={t.stock.requests.form.askedPoint}
+              placeholder={t.stock.requests.form.choosePoint}
+              value={asked}
+              onChange={(e) => setAsked(e.target.value)}
+            >
+              {points.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Input
+              label={t.stock.requests.form.askedPoint}
+              value={request.point.name}
+              locked
+              readOnly
+            />
+          )}
+          <Input
+            label={t.stock.requests.form.day}
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-[1fr_auto] gap-3 md:grid-cols-[1fr_6rem_6rem_auto]">
+            <span className="text-body-strong text-text-primary">
+              {t.stock.requests.form.what}
+            </span>
+            <span className="text-caption text-text-muted max-md:hidden">
+              {t.stock.requests.form.hereNow}
+            </span>
+          </div>
+          {lines.map((l, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-card border border-border-default p-3 md:grid-cols-[1fr_6rem_6rem_auto] md:border-0 md:p-0"
+            >
+              <div className="col-span-2 md:col-span-1">
+                <Select
+                  aria-label={fill(t.stock.requests.form.productN, {
+                    n: String(i + 1),
+                  })}
+                  placeholder={t.stock.requests.form.chooseProduct}
+                  value={l.product}
+                  onChange={(e) => set(i, { product: e.target.value })}
+                >
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <span className="text-caption text-text-muted">
+                {l.product !== "" && (
+                  <>
+                    <span className="md:hidden">
+                      {fill(t.stock.requests.form.leftHere, {
+                        left: leftHere(l.product),
+                      })}
+                    </span>
+                    <span className="max-md:hidden">
+                      {fill(t.stock.requests.form.left, {
+                        left: leftHere(l.product),
+                      })}
+                    </span>
+                  </>
+                )}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  className="md:hidden"
+                  aria-label={t.stock.requests.form.less}
+                  onClick={() => step(i, -1)}
+                >
+                  <Icon icon={Minus} />
+                </Button>
+                <Input
+                  aria-label={fill(t.stock.requests.form.quantityN, {
+                    n: String(i + 1),
+                    unit: entryUnit(unitOf(l.product)),
+                  })}
+                  inputMode="decimal"
+                  maxLength={20}
+                  className="w-24"
+                  value={l.quantity}
+                  onChange={(e) => set(i, { quantity: e.target.value })}
+                />
+                <Button
+                  className="md:hidden"
+                  aria-label={t.stock.requests.form.more}
+                  onClick={() => step(i, 1)}
+                >
+                  <Icon icon={Plus} />
+                </Button>
+              </div>
+              <button
+                type="button"
+                aria-label={fill(t.stock.requests.form.remove, {
+                  n: String(i + 1),
+                })}
+                className="text-text-muted hover:text-text-primary disabled:opacity-40 max-md:hidden"
+                disabled={lines.length === 1}
+                onClick={() => setLines(lines.filter((_, j) => j !== i))}
+              >
+                <Icon icon={X} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="self-start text-small text-accent-text"
+            onClick={() => setLines([...lines, { product: "", quantity: "" }])}
+          >
+            {t.stock.requests.form.addProduct}
+          </button>
+        </div>
+        <Input
+          label={t.stock.requests.form.comment}
+          maxLength={500}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+        />
+        {save.error !== null && (
+          <Banner tone="error">{message(save.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** Decline, with an optional reason of up to 300 characters. */
+function DeclineDialog({
+  orgId,
+  pointId,
+  request,
+  onClose,
+  onDone,
+}: {
+  orgId: string;
+  pointId: string;
+  request: Request;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const [reason, setReason] = useState("");
+  const decline = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/decline",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, request_id: request.id },
+          },
+          body: reason.trim() === "" ? {} : { reason: reason.trim() },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: onDone,
+  });
+  return (
+    <Modal
+      kind="confirm"
+      title={t.stock.requests.declineTitle}
+      context={request.customer_point?.name ?? request.guest_name ?? ""}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t.stock.requests.keep}</Button>
+          <Button
+            variant="danger"
+            disabled={decline.isPending}
+            onClick={() => decline.mutate()}
+          >
+            {t.stock.requests.decline}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Input
+          label={t.stock.requests.declineReason}
+          hint={t.stock.requests.declineHelp}
+          maxLength={300}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        {decline.error !== null && (
+          <Banner tone="error">{message(decline.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** Cancel one's own new request, confirmed. */
+function CancelDialog({
+  orgId,
+  pointId,
+  request,
+  onClose,
+  onDone,
+}: {
+  orgId: string;
+  pointId: string;
+  request: Request;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const cancel = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/cancel",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, request_id: request.id },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: onDone,
+  });
+  return (
+    <Modal
+      kind="confirm"
+      title={t.stock.requests.cancelTitle}
+      context={request.point.name}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t.stock.requests.keep}</Button>
+          <Button
+            variant="danger"
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            {t.stock.requests.cancelConfirm}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-body text-text-secondary">
+          {t.stock.requests.cancelHelp}
+        </p>
+        {cancel.error !== null && (
+          <Banner tone="error">{message(cancel.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}

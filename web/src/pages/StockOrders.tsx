@@ -46,7 +46,7 @@ import {
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
 import { NewShipOrder } from "./StockNewShipOrder";
-import { ShipOrder } from "./StockShipOrder";
+import { OrderBadge, ShipOrder } from "./StockShipOrder";
 
 // The Orders tab of Stock (the orders_to_stock feature), built from the mock-ups, at a point that works
 // to stock: the list with a filter All / Open / Completed / Cancelled — number, day, who opened it,
@@ -265,9 +265,7 @@ export function StockOrders() {
                 </TableCell>
                 {prices && <TableCell align="right">{cost(o)}</TableCell>}
                 <TableCell>
-                  <Badge tone={TONES[o.status]}>
-                    {t.stock.orders.statuses[o.status]}
-                  </Badge>
+                  <OrderBadge order={o} />
                 </TableCell>
               </TableRow>
             ))}
@@ -290,9 +288,7 @@ export function StockOrders() {
                       number: String(o.number),
                     })}
                   </span>
-                  <Badge tone={TONES[o.status]}>
-                    {t.stock.orders.statuses[o.status]}
-                  </Badge>
+                  <OrderBadge order={o} />
                 </span>
                 <span className="text-caption text-text-muted">
                   {secondary(o)}

@@ -19,14 +19,24 @@ what came back.
 **The refundable count is the original minus what has already been returned.** An order every line
 of which has been fully returned is refunded.
 
-## After something happens to a shipment
+## Any completed order, whole or in part
 
-A completed order is paid for and stays income whatever happens on the road. If a guest did not take a delivery, or a van came
-back, the loss is the point's or the customer's as they agree, and **a refund is made by hand when money is given back**.
-Decided 2026-12-28. Whoever makes it chooses for each line how many, and whether the goods came back or are lost; the
-delivery price is given back whole or not at all. Money itself moves outside the system.
+**A refund is made of a completed order, and no reason is asked.** A delivery not taken, a complaint a day later or a mistake at
+the counter are one and the same act. Decided 2026-12-28, as in crew_operations.
 
-A line is not refunded while its shipment is open: the shipment ends first.
+- **By line and quantity**: one cake of two, or everything. An order may be refunded several times, until nothing is left of it
+- **For each line it is chosen whether the goods came back** into stock or are lost; lost is the default
+- **The delivery price** is given back whole or not at all
+- **An order refunded whole is shown as Refunded**, one refunded in part as Partly refunded. Neither is a status that somebody
+  sets: both are read from its refund rows
+- Money itself moves outside the system
+
+### An order with a shipment
+
+- **While its shipment is open the order is not refunded**: the shipment ends first, received, cancelled or not accepted
+- **Shipped again, it holds what was not refunded.** One refunded whole is not shipped again
+- **What another point has received is not refunded by hand**: the goods are in its stock, and come back by an order the other
+  way — see [goods going back](../transfers/shipment-and-receipt.md#goods-going-back)
 
 ### Accepted fewer than sent
 

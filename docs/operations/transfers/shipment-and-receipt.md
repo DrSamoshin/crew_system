@@ -36,8 +36,8 @@ ready ──► on the way ──► received
 
 - **It holds exactly what the order holds** and its lines are never changed
 - **It moves no money.** Whatever happens to it, the order stays income until a
-  [refund](../selling/refunds.md#after-something-happens-to-a-shipment) is made
-- **Cancelled or not accepted, it may be made again** from the same completed order, once the goods are there to go; or the
+  [refund](../selling/refunds.md#any-completed-order-whole-or-in-part) is made
+- **Cancelled or not accepted, it may be made again** from the same completed order, with what was not refunded; or the
   order is refunded, and the goods come back into stock or are lost
 - **The goods are out of the sender's stock** from the completing of the order, also while they are still on its shelf
 - **"On the way" may be skipped**: a box handed over the counter is received at once
@@ -102,7 +102,7 @@ kept in stock is delivered this way; a cappuccino, which is made when it is sold
   courier. A guest who changes their mind before that has the order changed
 - **It is delivered whole or not at all.** The sending point marks it received, shown as "Delivered"
 - **A guest who did not take it** closes the shipment as not accepted. What next is arranged with the guest: it is brought
-  again, or money is given back and a [refund](../selling/refunds.md#after-something-happens-to-a-shipment) is made. Until then
+  again, or money is given back and a [refund](../selling/refunds.md#any-completed-order-whole-or-in-part) is made. Until then
   the income stands. Decided 2026-12-28
 
 ## Rights

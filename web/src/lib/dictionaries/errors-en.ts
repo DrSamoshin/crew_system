@@ -270,6 +270,23 @@ const sentences: Sentences = {
     "A product with no external price at this point is not offered to a guest.",
   request_payment_method: "A guest pays in cash, by card or by transfer.",
   request_unpaid: "A guest's request is accepted only once it is paid.",
+  shipment_no_lines: "A shipment carries at least one product.",
+  shipment_quantity: "A quantity is above zero, with up to four decimals.",
+  shipment_product: "Only a product kept in stock is shipped.",
+  shipment_product_twice:
+    "A product is on one line of a shipment: change its quantity instead.",
+  shipment_available:
+    "A line is above what is available here: on hand less what open shipments hold.",
+  shipment_point:
+    "Goods are shipped to another point of the organisation that is not closed.",
+  shipment_request:
+    "A shipment is made from an accepted request asked of this point that has no open shipment.",
+  shipment_not_ready: "This shipment is no longer ready: it has left.",
+  shipment_not_open: "This shipment is already received or cancelled.",
+  shipment_accepted:
+    "Every line is confirmed once, with zero or more and never more than was sent.",
+  shipment_nothing_accepted:
+    "Nothing is accepted: when nothing arrived, the sender cancels the shipment.",
   order_not_open: "This order is no longer open.",
   order_product_twice:
     "A product is on one line of an order: change its quantity instead.",

@@ -96,6 +96,8 @@ type RequestLine struct {
 	// and what the line is worth.
 	UnitPrice string
 	Amount    string
+	// Came is, for a done request, what came of the product on its shipment (#887).
+	Came string
 }
 
 // Request is a request as a point reads it: whether it is to the point or from it, the asked point,
@@ -297,6 +299,10 @@ func lockRequest(ctx context.Context, q *db.Queries, s *access.Subject, pointID,
 	}
 	if err != nil {
 		return db.LockRequestRow{}, fmt.Errorf("stock: find the request: %w", err)
+	}
+	// Read again now the request is locked: a shipment committed while waiting counts.
+	if r.HasOpenShipment, err = q.RequestHasOpenShipment(ctx, requestID); err != nil {
+		return db.LockRequestRow{}, fmt.Errorf("stock: read the request's shipment: %w", err)
 	}
 	asker := r.Customer == "point" && r.CustomerPointID == pointID || r.Customer == "guest" && r.PointID == pointID
 	if asking && !asker || !asking && r.PointID != pointID {
@@ -569,6 +575,35 @@ func requestsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, closed 
 			}
 		}
 		out[i].DeliveryPrice, out[i].Sum = delivery.StringFixed(2), sum.StringFixed(2)
+	}
+	// A done request says, per line, what came on its shipment: nothing when the line was not on it.
+	var done []pgtype.UUID
+	for _, r := range out {
+		if r.Status == RequestDone {
+			done = append(done, r.ID)
+		}
+	}
+	if len(done) == 0 {
+		return out, nil
+	}
+	cameRows, err := q.RequestsCame(ctx, done)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what came: %w", err)
+	}
+	type key struct{ request, product pgtype.UUID }
+	came := map[key]decimal.Decimal{}
+	for _, c := range cameRows {
+		if came[key{c.RequestID, c.ProductID}], err = parseDec(c.Came); err != nil {
+			return nil, err
+		}
+	}
+	for i := range out {
+		if out[i].Status != RequestDone {
+			continue
+		}
+		for j, l := range out[i].Lines {
+			out[i].Lines[j].Came = came[key{out[i].ID, l.ProductID}].StringFixed(4)
+		}
 	}
 	return out, nil
 }

@@ -99,3 +99,7 @@ JOIN LATERAL (
 ) x ON x.price IS NOT NULL
 WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
 ORDER BY LOWER(p.name), p.id;
+-- name: RequestHasOpenShipment :one
+-- Whether a shipment of the request is ready or on the way. Read in its own statement once the request is locked,
+-- so it sees a shipment committed while the lock was awaited.
+SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id = $1 AND status IN ('ready', 'on_the_way'))::boolean;

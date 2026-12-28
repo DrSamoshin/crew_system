@@ -53,7 +53,7 @@ func requestToAPI(q stock.Request) api.Request {
 	for _, l := range q.Lines {
 		out.Lines = append(out.Lines, api.RequestLine{ProductId: l.ProductID.Bytes, Name: l.Name,
 			BaseUnit: api.RequestLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, UnitPrice: opt(l.UnitPrice),
-			Amount: opt(l.Amount)})
+			Amount: opt(l.Amount), Came: opt(l.Came)})
 	}
 	return out
 }

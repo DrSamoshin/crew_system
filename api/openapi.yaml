@@ -3610,6 +3610,376 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments:
+    get:
+      operationId: listShipments
+      summary: The shipments of a point, out and in
+      description: >-
+        Needs point.stock.view at the point; the shipments feature. Out of the
+        point and into it, as `direction` asks — both when absent — and of one
+        status group when asked: open (ready or on the way), received or
+        cancelled. Each says to or from whom, by a request or not with the day
+        the request needs it, what, the status and since when: the day it was
+        made, sent, received or cancelled. One on the way for more than a day
+        stands first, the longest waiting first, with the days it has waited;
+        the rest newest first. No sum. See docs/web/stock.md#shipments and
+        docs/operations/transfers/shipment-and-receipt.md#shipments-nobody-received.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, received, cancelled]
+        - name: direction
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [in, out, both]
+      responses:
+        "200":
+          description: The shipments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createShipment
+      summary: Makes a shipment to another point
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. By an accepted request of a point asked of the
+        sender with no open shipment — to that point, filled from the request's
+        lines when none are given — or without one, to another point of the
+        organisation that is not closed; a point_id other than the request's is
+        refused. Lines are products kept in stock with
+        quantities above zero in their unit or in kg / l, none above what is
+        available: on hand less what open shipments hold. Putting goods in
+        locks the product's batches at the point. It is ready, and its goods
+        are reserved; nothing moves until it is received. It answers the
+        shipment and is recorded in the audit log. See
+        docs/operations/transfers/shipment-and-receipt.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewShipment"
+      responses:
+        "201":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a comment over 500 characters. Codes: `shipment_no_lines`, `shipment_quantity`, `supply_unit`, `request_comment`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The receiver is not another point of the organisation that is not closed; the request is not an accepted one of a point asked of the sender with no open shipment; a product is not kept in stock or is on two lines; or a line is above what is available. Codes: `shipment_point`, `shipment_request`, `shipment_product`, `shipment_product_twice`, `shipment_available`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}:
+    get:
+      operationId: getShipment
+      summary: A shipment of a point with its lines
+      description: >-
+        Needs point.stock.view at the point, the sender or the receiver; the
+        shipments feature. As listShipments answers it, with its lines: what
+        was sent and, once received, what was accepted, and with
+        point.prices.view at the point the sum the receipt settled per line and
+        in total, the same at both points. Before the receipt, to
+        the receiving point with point.prices.view there, what it would pay per
+        line and in total: for the quantities sent as `accepted` (nothing is
+        saved), else what was sent, by the sender's batches today oldest
+        first, each part at its internal price or its cost where a batch has
+        none. See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+        - name: accepted
+          in: query
+          required: false
+          description: >-
+            Quantities to be accepted, each `product_id:quantity` in the
+            product's base unit, zero or more with up to four decimals, never
+            above what was sent
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "400":
+          description: >-
+            An item of `accepted` is not `product_id:quantity`, or a quantity is not zero or more with up to four decimals or is above what was sent. Codes: `invalid_request`, `shipment_accepted`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no shipment of the point, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/lines:
+    put:
+      operationId: changeShipmentLines
+      summary: Changes the lines of a ready shipment
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. The lines are replaced — added, removed, less or
+        more — while it is ready, checked as when it is made: none above what
+        is available besides what this shipment holds. It answers the shipment
+        and is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShipmentLinesChange"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, or a unit neither the card's nor kg / l. Codes: `shipment_no_lines`, `shipment_quantity`, `supply_unit`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no shipment of the point, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The shipment is not ready, a product is not kept in stock or is on two lines, or a line is above what is available. Codes: `shipment_not_ready`, `shipment_product`, `shipment_product_twice`, `shipment_available`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/send:
+    post:
+      operationId: sendShipment
+      summary: Sends a ready shipment
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. A ready shipment is on the way: still the sender's,
+        still reserved, and its lines no longer change. On the way may be
+        skipped: a ready shipment may be received at once. It answers the
+        shipment and is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no shipment of the point, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The shipment is not ready. Codes: `shipment_not_ready`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/cancel:
+    post:
+      operationId: cancelShipment
+      summary: Cancels a shipment
+      description: >-
+        Needs point.stock.edit at the sending point, the one in the path; the
+        shipments feature. While it is not received: the goods stay with the
+        sender and the reserve is gone; its request, when there is one, stays
+        accepted. It answers the shipment and is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no shipment of the point, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The shipment is received or cancelled. Codes: `shipment_not_open`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/receive:
+    post:
+      operationId: receiveShipment
+      summary: Receives a shipment
+      description: >-
+        Needs point.stock.edit at the receiving point, the one in the path; the
+        shipments feature. A shipment to the point that is ready or on the way
+        — on the way may be skipped. Every line's accepted quantity is given,
+        zero or more and never above what was sent; what is not accepted stays
+        with the sender; when nothing arrived the sender cancels it instead. In
+        one act the accepted quantity leaves the sender's batches oldest first
+        (transfer_out, on the sender's day) and enters the receiver's at the
+        internal price of those batches, or at their cost where they have none
+        (transfer_in, on the receiver's day), as ordinary stock; the request,
+        when there is one, is done; received_on is the sender's day. The
+        sender's profit — what entered less what left — is never answered on
+        the shipment. It answers the shipment and is recorded in the audit
+        log. See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ShipmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShipmentLinesChange"
+      responses:
+        "200":
+          description: The shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shipment"
+        "400":
+          description: >-
+            Not every line given once, a quantity not zero or more with up to four decimals or above what was sent, or a unit neither the card's nor kg / l. Codes: `shipment_accepted`, `supply_unit`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no shipment to the point, no stock
+            right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The shipment is received or cancelled, or nothing is accepted. Codes: `shipment_not_open`, `shipment_nothing_accepted`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/guest-products:
     get:
       operationId: listGuestProducts
@@ -7190,6 +7560,13 @@ components:
       schema:
         type: string
         format: uuid
+    ShipmentId:
+      name: shipment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EmployeeRoleId:
       name: employee_role_id
       in: path
@@ -9165,6 +9542,13 @@ components:
           type: string
           format: date
           description: The day of its last applied count at the point; absent when never counted there
+        reserving:
+          type: array
+          description: >-
+            The open shipments that hold it — ready or on the way — oldest
+            first; with the shipments feature only
+          items:
+            $ref: "#/components/schemas/ReservingShipment"
         batches:
           type: array
           description: Oldest first
@@ -9490,6 +9874,11 @@ components:
           description: >-
             A guest's request only: unit_price × quantity in kilograms, litres
             or pieces, rounded half up to cents
+        came:
+          type: string
+          description: >-
+            A done request only: what came of the product on its shipment, in
+            the base unit, four decimals; zero when the line was not on it
     Request:
       type: object
       required:
@@ -9574,6 +9963,162 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Request"
+    ShipmentLineDraft:
+      type: object
+      required: [product_id, quantity, unit]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+    NewShipment:
+      type: object
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: The receiving point, without a request
+        request_id:
+          type: string
+          format: uuid
+          description: The accepted request it is made from; its point receives it
+        comment:
+          type: string
+          description: Up to 500 characters
+        lines:
+          type: array
+          description: Filled from the request's lines when absent
+          items:
+            $ref: "#/components/schemas/ShipmentLineDraft"
+    ShipmentLinesChange:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShipmentLineDraft"
+    ShipmentLine:
+      type: object
+      required: [product_id, name, base_unit, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: What was sent, in the base unit, four decimals
+        accepted:
+          type: string
+          description: What was accepted, once received, four decimals
+        pays:
+          type: string
+          description: >-
+            Before the receipt, to the receiver with point.prices.view, what it
+            would pay for the line, two decimals
+        settled:
+          type: string
+          description: >-
+            Once received, with point.prices.view at the point reading it, the
+            sum the receipt settled for the line, from its transfer_in
+            movements, two decimals: the same at both points; getShipment only
+    Shipment:
+      type: object
+      required:
+        [id, direction, point, customer, lines, status, since, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum: [out, in]
+          description: "`out` — the point read sends it; `in` — it receives it"
+        point:
+          $ref: "#/components/schemas/NamedCard"
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point:
+          $ref: "#/components/schemas/NamedCard"
+        guest_name:
+          type: string
+          description: A guest's delivery only
+        request_id:
+          type: string
+          format: uuid
+          description: The request it was made from; absent when nobody asked
+        needed_on:
+          type: string
+          format: date
+          description: The day the request needs it
+        comment:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShipmentLine"
+        status:
+          type: string
+          enum: [ready, on_the_way, received, cancelled]
+        since:
+          type: string
+          format: date
+          description: >-
+            The sender's day it was made, sent, received or cancelled, as its
+            status says
+        days_waiting:
+          type: integer
+          description: On the way for more than a day — the whole days it has waited
+        pays:
+          type: string
+          description: The total of the lines' pays, when they are answered
+        settled:
+          type: string
+          description: >-
+            The total of the lines' settled, when they are answered. No answer
+            carries the sender's cost or profit: they are in the month report
+        created_at:
+          type: string
+          format: date-time
+    ShipmentList:
+      type: object
+      required: [shipments]
+      properties:
+        shipments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Shipment"
+    ReservingShipment:
+      type: object
+      required: [shipment_id, status, customer, quantity]
+      properties:
+        shipment_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ready, on_the_way]
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point_name:
+          type: string
+        guest_name:
+          type: string
+        quantity:
+          type: string
+          description: What it holds, in the base unit, four decimals
     GuestRequestChange:
       type: object
       required:
@@ -11595,6 +12140,17 @@ components:
         - request_no_price
         - request_payment_method
         - request_unpaid
+        - shipment_no_lines
+        - shipment_quantity
+        - shipment_product
+        - shipment_product_twice
+        - shipment_available
+        - shipment_point
+        - shipment_request
+        - shipment_not_ready
+        - shipment_not_open
+        - shipment_accepted
+        - shipment_nothing_accepted
         - claude_unknown_application
         - claude_unknown_return_address
         - claude_authorisation_request

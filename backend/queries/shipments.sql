@@ -1,0 +1,128 @@
+-- Shipments between points and the reserve (#808, story #803). See docs/operations/transfers/shipment-and-receipt.md
+-- and shipments.md.
+
+-- name: LockProductBatches :many
+-- The batches of a product at a point, locked until the transaction ends, so two shipments never reserve the same
+-- goods; with what is on hand. In the FIFO order, as every walk locks them, so two never wait on each other.
+SELECT id, quantity::text AS quantity FROM stock_balances
+WHERE point_id = @point_id AND product_id = @product_id
+ORDER BY created_at, id
+FOR UPDATE;
+
+-- name: ReservedAt :many
+-- What the open shipments of a point — ready or on the way — hold of each product, leaving one shipment out when
+-- given: the reserve. No table holds it.
+SELECT l.product_id, sum(l.quantity)::text AS reserved
+FROM shipment_lines l
+JOIN shipments s ON s.id = l.shipment_id
+WHERE s.point_id = @point_id AND s.status IN ('ready', 'on_the_way')
+  AND (sqlc.narg(except_id)::uuid IS NULL OR s.id <> sqlc.narg(except_id)::uuid)
+GROUP BY l.product_id;
+
+-- name: ReservingShipments :many
+-- The open shipments of a point that hold a product, oldest first, with the receiving point or the guest.
+SELECT s.id, s.status, s.customer, COALESCE(cp.name, '')::text AS customer_point_name,
+       COALESCE(s.guest_name, '')::text AS guest_name, l.quantity::text AS quantity, s.created_at
+FROM shipment_lines l
+JOIN shipments s ON s.id = l.shipment_id
+LEFT JOIN points cp ON cp.id = s.customer_point_id
+WHERE s.point_id = @point_id AND l.product_id = @product_id AND s.status IN ('ready', 'on_the_way')
+ORDER BY s.created_at, s.id;
+
+-- name: InsertShipment :one
+-- A shipment to another point, ready, by a request or not.
+INSERT INTO shipments (id, point_id, request_id, customer, customer_point_id, comment, status, created_by, created_at,
+                       updated_at)
+VALUES (gen_random_uuid(), @point_id, sqlc.narg(request_id), 'point', @customer_point_id, sqlc.narg(comment), 'ready',
+        @created_by, @now, @now)
+RETURNING id;
+
+-- name: InsertShipmentLine :one
+INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at, updated_at)
+VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, @now, @now)
+RETURNING id;
+
+-- name: DeleteShipmentLines :exec
+DELETE FROM shipment_lines WHERE shipment_id = $1;
+
+-- name: LockShipment :one
+-- A shipment of the organisation, locked until the transaction ends.
+SELECT s.id, s.point_id, s.request_id, s.customer, s.customer_point_id, s.status, s.dispatched_at
+FROM shipments s
+JOIN points p ON p.id = s.point_id
+WHERE s.id = @id AND p.org_id = @org_id
+FOR UPDATE OF s;
+
+-- name: SendShipment :exec
+UPDATE shipments SET status = 'on_the_way', dispatched_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: CancelShipment :exec
+UPDATE shipments SET status = 'cancelled', updated_at = @now WHERE id = @id;
+
+-- name: PointShipments :many
+-- The shipments of a point, out and in, with the names of both points and the request's day; of one status group
+-- and one direction when asked; only one when its id is given. The list is ordered by the caller.
+SELECT s.id, s.point_id, sp.name AS point_name, s.request_id, r.needed_on, s.customer, s.customer_point_id,
+       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(s.guest_name, '')::text AS guest_name,
+       COALESCE(s.comment, '')::text AS comment, s.status, s.dispatched_at, s.received_on, s.created_at, s.updated_at,
+       sp.timezone AS point_timezone
+FROM shipments s
+JOIN points sp ON sp.id = s.point_id
+LEFT JOIN points cp ON cp.id = s.customer_point_id
+LEFT JOIN requests r ON r.id = s.request_id
+WHERE (s.point_id = @point_id AND @outgoing::boolean OR s.customer_point_id = @point_id AND @incoming::boolean)
+  AND (sqlc.narg(status)::text IS NULL
+       OR sqlc.narg(status)::text = 'open' AND s.status IN ('ready', 'on_the_way')
+       OR s.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(id)::uuid IS NULL OR s.id = sqlc.narg(id)::uuid)
+ORDER BY s.created_at DESC, s.id;
+
+-- name: ShipmentLines :many
+-- What shipments carry, with each product's name and unit, by name.
+SELECT l.id, l.shipment_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.accepted_quantity::text, '')::text AS accepted_quantity
+FROM shipment_lines l
+JOIN products p ON p.id = l.product_id
+WHERE l.shipment_id = ANY(@ids::uuid[])
+ORDER BY l.shipment_id, p.name, l.id;
+
+-- name: StoredCard :one
+-- A card of the organisation as a shipment reads it: its name and unit and whether it is kept in stock.
+SELECT id, name, base_unit, is_stored FROM products WHERE org_id = @org_id AND id = @id;
+
+-- name: ReceiveShipment :exec
+-- A shipment received (#809): received_on is the sender's day.
+UPDATE shipments SET status = 'received', received_on = @received_on, received_by = @received_by, updated_at = @now
+WHERE id = @id;
+
+-- name: SetShipmentLineAccepted :exec
+UPDATE shipment_lines SET accepted_quantity = @accepted::numeric, updated_at = @now WHERE id = @id;
+
+-- name: SenderProfit :many
+-- What each received shipment of a point brought it between two of its days (#809): what entered the receivers
+-- less what left the point, by the shipments' movements. The month report reads it; a shipment never answers it.
+SELECT s.id, s.received_on,
+       (SELECT COALESCE(sum(m.amount), 0) FROM stock_movements m WHERE m.shipment_id = s.id AND m.type = 'transfer_in')::text
+           AS entered,
+       (SELECT COALESCE(-sum(m.amount), 0) FROM stock_movements m WHERE m.shipment_id = s.id AND m.type = 'transfer_out')::text
+           AS left_at_cost
+FROM shipments s
+WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'point'
+  AND s.received_on BETWEEN @from_day AND @to_day
+ORDER BY s.received_on, s.id;
+
+-- name: ShipmentSettled :many
+-- What a received shipment's receipt settled, per product: the amounts of its transfer_in movements (#887), the same
+-- figure at both points. Never the sender's cost.
+SELECT product_id, sum(amount)::text AS amount
+FROM stock_movements
+WHERE shipment_id = @shipment_id AND type = 'transfer_in'
+GROUP BY product_id;
+
+-- name: RequestsCame :many
+-- What came of each product on the received shipments of requests (#887).
+SELECT s.request_id, l.product_id, COALESCE(sum(l.accepted_quantity), 0)::text AS came
+FROM shipments s
+JOIN shipment_lines l ON l.shipment_id = s.id
+WHERE s.request_id = ANY(@ids::uuid[]) AND s.status = 'received'
+GROUP BY s.request_id, l.product_id;

@@ -9782,7 +9782,12 @@ components:
           description: The sum of its batches in the base unit, four decimals; may be negative
         reserved:
           type: string
-          description: What open shipments from the point hold; zero until shipments exist
+          description: >-
+            What the open orders of the point reserve — what they take from
+            stock and, by recipe, the ingredients of what they have to make —
+            with the shipments feature; without it what open shipments from
+            the point hold, zero until shipments exist. See
+            docs/operations/stock/balances.md#on-hand-reserved-available
         available:
           type: string
           description: On hand less reserved
@@ -9805,10 +9810,12 @@ components:
         reserving:
           type: array
           description: >-
-            The open shipments that hold it — ready or on the way — oldest
-            first; with the shipments feature only
+            Who reserves it: the open orders of the point that take it from
+            stock or make something of it, oldest first, one row per order and
+            use; with the shipments feature only. See
+            docs/operations/stock/balances.md#on-hand-reserved-available
           items:
-            $ref: "#/components/schemas/ReservingShipment"
+            $ref: "#/components/schemas/ReservingOrder"
         batches:
           type: array
           description: Oldest first
@@ -10573,26 +10580,42 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Shipment"
-    ReservingShipment:
+    ReservingOrder:
       type: object
-      required: [shipment_id, status, customer, quantity]
+      required: [order_id, number, type, customer, use, since, quantity]
       properties:
-        shipment_id:
+        order_id:
           type: string
           format: uuid
-        status:
+        number:
+          type: integer
+        type:
           type: string
-          enum: [ready, on_the_way]
+          enum: [on_site, takeaway, shipment, to_stock]
         customer:
           type: string
           enum: [point, guest]
+          description: For whom; point for an order to stock, the point itself
         customer_point_name:
           type: string
+          description: Of an order to ship for another point
         guest_name:
           type: string
+          description: Of an order for a guest
+        use:
+          type: string
+          enum: [takes, makes]
+          description: Whether it takes the product from stock or makes something of it
+        making:
+          type: string
+          description: With makes, the name of the product it makes
+        since:
+          type: string
+          format: date-time
+          description: When the order was opened
         quantity:
           type: string
-          description: What it holds, in the base unit, four decimals
+          description: What it reserves, in the base unit, four decimals
     GuestRequestChange:
       type: object
       required:

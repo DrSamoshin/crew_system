@@ -1,9 +1,11 @@
 package stock
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -146,7 +148,8 @@ func checkShipPoint(ctx context.Context, q *db.Queries, s *access.Subject, point
 	return nil
 }
 
-// available answers what is available of each product at the point: on hand less the reserve.
+// available answers what is available of each product at the point: on hand less the reserve, never
+// below zero.
 func available(ctx context.Context, q *db.Queries, pointID pgtype.UUID, products []pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
 	rows, err := q.OnHandOf(ctx, db.OnHandOfParams{PointID: pointID, Ids: products})
 	if err != nil {
@@ -223,6 +226,15 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 		}
 		out = append(out, line)
 		products = append(products, card.ID)
+	}
+	// Ready goods are taken only while available: their batches stay locked until the order is written,
+	// locked in the order of the products' ids, as every other walk locks them.
+	locking := append([]pgtype.UUID{}, products...)
+	sort.Slice(locking, func(a, b int) bool { return bytes.Compare(locking[a].Bytes[:], locking[b].Bytes[:]) < 0 })
+	for _, p := range locking {
+		if _, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: p}); err != nil {
+			return nil, fmt.Errorf("stock: lock the batches: %w", err)
+		}
 	}
 	avail, err := available(ctx, q, pointID, products)
 	if err != nil {

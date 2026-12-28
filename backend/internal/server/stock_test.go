@@ -310,7 +310,7 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 	}
 	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"2"`, 1)); rec.Code !=
 		http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"order_from_stock"`) ||
-		!strings.Contains(rec.Body.String(), `"available":"1000.0000"`) {
+		!strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
 		t.Errorf("more than is available: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, other, point, 1)); rec.Code !=
@@ -340,5 +340,21 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 	}
 	if rec := do(on, http.MethodGet, "/orders?type=lunch", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown type: %d", rec.Code)
+	}
+
+	// The reserve (#923): with the feature the order takes 400 g of the flour, and says so; without it nothing.
+	rec = do(on, http.MethodGet, "/products/"+flour, "")
+	var page api.ProductStock
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK ||
+		page.Balance.Reserved != "400.0000" || page.Balance.Available != "600.0000" || page.Reserving == nil ||
+		len(*page.Reserving) != 1 || (*page.Reserving)[0].Use != api.Takes ||
+		(*page.Reserving)[0].Number != o.Number {
+		t.Errorf("the flour with the feature: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(off, http.MethodGet, "/products/"+flour, "")
+	page = api.ProductStock{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK ||
+		page.Balance.Reserved != "0.0000" || page.Reserving != nil {
+		t.Errorf("the flour without the feature: %d %s", rec.Code, rec.Body)
 	}
 }

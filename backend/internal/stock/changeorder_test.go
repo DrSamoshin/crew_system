@@ -135,6 +135,25 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 		t.Errorf("back to ship = %+v %v", got, err)
 	}
 
+	// To a type the point does not work with, or to ship for nobody: refused.
+	exec(`UPDATE points SET orders_to_stock = false WHERE id = $1`, mira)
+	if _, err := ChangeOrder(ctx, pool, s, point, o.ID, OrderChangeDraft{Type: OrderTypeToStock, Ship: ShipOrderDraft{
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}}, now); !errors.Is(err,
+		ErrOrderNotToStock) {
+		t.Errorf("to stock at a point that does not work to stock: %v", err)
+	}
+	exec(`UPDATE points SET orders_to_stock = true WHERE id = $1`, mira)
+	if _, err := ship(ShipOrderDraft{NeededOn: needed, Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1",
+		Unit: "pcs"}}}); !errors.Is(err, ErrOrderCustomer) {
+		t.Errorf("to ship for nobody: %v", err)
+	}
+	exec(`UPDATE points SET orders_shipment = false WHERE id = $1`, mira)
+	if _, err := ship(ShipOrderDraft{CustomerPointID: soho, NeededOn: needed, Lines: []ShipLineDraft{
+		{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}); !errors.Is(err, ErrOrderNotShipment) {
+		t.Errorf("to ship at a point that does not ship: %v", err)
+	}
+	exec(`UPDATE points SET orders_shipment = true WHERE id = $1`, mira)
+
 	// Cancelled it frees its reserve and moves nothing; without the feature it is not found.
 	if _, err := CancelOrder(ctx, pool, s, point, o.ID, false, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("cancelled without the feature: %v", err)
@@ -164,5 +183,26 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'`); n != 4 {
 		t.Errorf("audit records of changes = %d, want 4", n)
+	}
+	// The change of the prices records the old price of the line it replaced; the cancellation is recorded.
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'
+		AND payload::text LIKE '%"unit_price": "2.60"%' AND payload::text LIKE '%"unit_price": "2.00"%'`); n != 1 {
+		t.Errorf("audit records with the old and the new price = %d, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'cancelOrder'
+		AND payload::text LIKE '%"cancelled"%'`); n != 1 {
+		t.Errorf("audit records of the cancellation = %d, want 1", n)
+	}
+
+	// A completed order to ship is not cancelled: what went wrong after it is a refund.
+	done, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE orders SET status = 'completed', completed_at = now(), completed_on = occurred_on WHERE id = $1`,
+		done.ID)
+	if _, err := CancelOrder(ctx, pool, s, point, done.ID, true, now); !errors.Is(err, ErrOrderNotOpen) {
+		t.Errorf("a completed order to ship cancelled: %v", err)
 	}
 }

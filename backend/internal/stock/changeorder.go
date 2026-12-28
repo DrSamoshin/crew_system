@@ -41,6 +41,9 @@ func ChangeOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	}
 	request := shipDraftOf(pointID, d.Ship)
 	request["order_id"], request["type"] = orderID, d.Type
+	if d.Ship.NeededOn.IsZero() {
+		delete(request, "needed_on")
+	}
 	op := audit.Operation{Action: ActionChangeOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		PointID: pointID, Request: request}
 	var out Order
@@ -84,6 +87,9 @@ func ChangeOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 				"quantity": l.Quantity}
 			if l.FromStock != "" {
 				fields["from_stock"] = l.FromStock
+			}
+			if l.UnitPrice != "" {
+				fields["unit_price"], fields["total"] = fixed2(l.UnitPrice), fixed2(l.Total)
 			}
 			change.Deleted("order_lines", l.ID, fields)
 		}

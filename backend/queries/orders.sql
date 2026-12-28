@@ -75,12 +75,12 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.type = ANY(@types::text[]);
 -- name: InsertShipmentOrder :one
 -- An order to ship, open, its number taken inside the insert as InsertOrder takes it (#938).
 INSERT INTO orders (id, point_id, number, occurred_on, type, customer, customer_point_id, guest_name, guest_phone,
-                    guest_address, delivery_price, needed_on, comment, total, status, created_by, created_at,
-                    updated_at)
+                    guest_address, delivery_price, needed_on, comment, total, request_id, status, created_by,
+                    created_at, updated_at)
 SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, 'shipment', @customer,
        sqlc.narg(customer_point_id), sqlc.narg(guest_name), sqlc.narg(guest_phone), sqlc.narg(guest_address),
-       sqlc.narg(delivery_price)::numeric, @needed_on, sqlc.narg(comment), sqlc.narg(total)::numeric, 'open',
-       sqlc.narg(created_by), @now, @now
+       sqlc.narg(delivery_price)::numeric, @needed_on, sqlc.narg(comment), sqlc.narg(total)::numeric,
+       sqlc.narg(request_id), 'open', sqlc.narg(created_by), @now, @now
 FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
 

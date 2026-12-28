@@ -198,7 +198,6 @@ export const stockEn = {
     statuses: {
       new: "New",
       accepted: "Accepted",
-      done: "Done",
       declined: "Declined",
       cancelled: "Cancelled",
     },
@@ -215,8 +214,6 @@ export const stockEn = {
     cardLine: "{who} · {day}",
     came: "{asked}, {came} came",
     reason: "Declined: {reason}",
-    notPaid: "Not paid: cannot be accepted yet",
-    withShipment: "Shipment made",
     accept: "Accept",
     decline: "Decline",
     change: "Change",
@@ -590,7 +587,6 @@ export const stockRu: typeof stockEn = {
     statuses: {
       new: "Новый",
       accepted: "Принят",
-      done: "Выполнен",
       declined: "Отклонён",
       cancelled: "Отменён",
     },
@@ -607,8 +603,6 @@ export const stockRu: typeof stockEn = {
     cardLine: "{who} · {day}",
     came: "{asked}, пришло {came}",
     reason: "Отклонён: {reason}",
-    notPaid: "Не оплачен: пока его нельзя принять",
-    withShipment: "Отгрузка сделана",
     accept: "Принять",
     decline: "Отклонить",
     change: "Изменить",

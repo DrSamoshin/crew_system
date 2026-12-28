@@ -56,7 +56,6 @@ const request = (extra: object) => ({
   needed_on: "2026-12-02",
   lines: [croissant("30.0000")],
   status: "new",
-  has_open_shipment: false,
   created_at: "2026-12-01T08:00:00Z",
   ...extra,
 });
@@ -67,6 +66,7 @@ const open = {
     request({
       id: "q2",
       status: "accepted",
+      order: { id: "o3", number: 3, status: "cancelled" },
       customer_point: { id: "p4", name: "Pilies" },
     }),
     request({
@@ -78,7 +78,8 @@ const open = {
     request({
       id: "q4",
       status: "accepted",
-      has_open_shipment: true,
+      order: { id: "o4", number: 4, status: "completed" },
+      shipment: { id: "s9", status: "on_the_way" },
       customer_point: { id: "v1", name: "Vokieciu" },
     }),
     request({
@@ -86,7 +87,6 @@ const open = {
       customer: "guest",
       customer_point: undefined,
       guest_name: "Ruta",
-      paid: false,
     }),
   ],
 };
@@ -96,7 +96,9 @@ const closed = {
     ...open.requests,
     request({
       id: "q6",
-      status: "done",
+      status: "accepted",
+      order: { id: "o6", number: 6, status: "completed" },
+      shipment: { id: "s6", status: "received" },
       lines: [croissant("30.0000", { came: "25.0000" })],
     }),
     request({ id: "q7", status: "declined", decline_reason: "No flour" }),
@@ -163,21 +165,6 @@ function stub(rights = ["point.stock.edit"]) {
     },
     "/v1/orgs/{org_id}/stock/points": [kitchen],
     "/v1/orgs/{org_id}/stock/points/{point_id}/to-make": plan,
-    "/v1/orgs/{org_id}/stock/points/{point_id}/shipments": {
-      shipments: [
-        {
-          id: "s9",
-          direction: "out",
-          point: { id: "m1", name: "Kitchen" },
-          customer: "point",
-          request_id: "q4",
-          lines: [],
-          status: "on_the_way",
-          since: "2026-12-01",
-          created_at: "2026-12-01T08:00:00Z",
-        },
-      ],
-    },
     "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
       products: [
         {
@@ -310,7 +297,7 @@ test("the requests: from whom, day, what, status and the next step", async () =>
     within(list).getByText(name).closest("tr") as HTMLElement;
   within(row("Gedimino")).getByText("New");
   within(row("Gedimino")).getByRole("button", { name: "Accept" });
-  // No shipment is made by hand (#911): an accepted request is declined or waits for its order.
+  // No shipment is made by hand (#911): an accepted request whose order was cancelled is declined (#924).
   within(row("Pilies")).getByRole("button", { name: "Decline" });
   expect(
     within(row("Pilies")).queryByRole("button", { name: "Make a shipment" }),
@@ -319,8 +306,8 @@ test("the requests: from whom, day, what, status and the next step", async () =>
   within(row("Soho")).getByRole("button", { name: "Change" });
   within(row("Vokieciu")).getByText("On the way");
   expect(within(row("Vokieciu")).queryByRole("button")).toBeNull();
-  within(row("Ruta")).getByText("Not paid: cannot be accepted yet");
-  expect(within(row("Ruta")).queryByRole("button")).toBeNull();
+  // A guest's request asks nothing about payment (#924).
+  within(row("Ruta")).getByRole("button", { name: "Accept" });
 
   fireEvent.click(
     within(row("Gedimino")).getByRole("button", { name: "Accept" }),

@@ -37,10 +37,10 @@ import type { StartedLines } from "./StockOrders";
 // works to stock, To make for a chosen day — each product asked by the accepted requests with no
 // shipment yet, by whom, what is available and what is left; a product with no recipe is missing, and
 // Start an order opens a new order with what is left of the products with a recipe. Then the requests
-// to the point and from it, open first, done, declined and cancelled behind a switch, each with its
-// next step: Accept and Decline, Change and Cancel; no shipment is made by hand since #911. A request with a
-// shipment shows the shipment's status. New request asks another point for goods. A guest's request and its payment
-// come with #814. See docs/web/stock.md#requests.
+// to the point and from it, open first, received, not accepted, declined and cancelled behind a switch, each
+// with its next step: Accept and Decline, Change and Cancel; accepting opens the request's order (#924), and
+// one whose order was cancelled can be declined. A request with a shipment shows the shipment's status. New
+// request asks another point for goods. See docs/web/stock.md#requests.
 
 type Request = components["schemas"]["Request"];
 type RequestLine = components["schemas"]["RequestLine"];
@@ -53,7 +53,6 @@ type Draft = { product: string; quantity: string };
 const TONES: Record<Status, BadgeTone> = {
   new: "info",
   accepted: "positive",
-  done: "neutral",
   declined: "danger",
   cancelled: "neutral",
 };
@@ -123,22 +122,6 @@ export function StockRequests() {
       return data ?? refused(response, error);
     },
   });
-  // The open shipments of the point: a request with one shows its status.
-  const shipments = useQuery({
-    queryKey: ["orgs", orgId, "stock", "points", pointId, "shipments", "open"],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
-        {
-          params: {
-            path: { org_id: orgId, point_id: pointId },
-            query: { status: "open" },
-          },
-        },
-      );
-      return data ?? refused(response, error);
-    },
-  });
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
@@ -169,12 +152,6 @@ export function StockRequests() {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(day));
-  const shipmentOf = new Map(
-    (shipments.data?.shipments ?? [])
-      .filter((s) => s.request_id !== undefined)
-      .map((s) => [s.request_id as string, s.status]),
-  );
-
   const who = (r: Request) =>
     r.direction === "from"
       ? {
@@ -191,9 +168,7 @@ export function StockRequests() {
     r.lines
       .map((l) => {
         const asked = `${l.name} ${quantity(l.quantity, l.base_unit)}`;
-        return r.status === "done" &&
-          l.came !== undefined &&
-          Number(l.came) !== Number(l.quantity)
+        return l.came !== undefined && Number(l.came) !== Number(l.quantity)
           ? fill(t.stock.requests.came, {
               asked,
               came: quantity(l.came, l.base_unit),
@@ -209,23 +184,14 @@ export function StockRequests() {
         </span>
       );
     }
-    if (r.customer === "guest" && r.status === "new" && r.paid === false) {
-      return (
-        <span className="text-caption text-status-absence-text">
-          {t.stock.requests.notPaid}
-        </span>
-      );
-    }
     return null;
   };
   const status = (r: Request) => {
-    const shipment = shipmentOf.get(r.id);
-    if (r.has_open_shipment) {
+    // Accepted, a request follows its order and then the order's shipment (#924).
+    if (r.shipment !== undefined) {
       return (
         <Badge tone="info">
-          {shipment === undefined
-            ? t.stock.requests.withShipment
-            : t.stock.requests.shipmentStatuses[shipment]}
+          {t.stock.requests.shipmentStatuses[r.shipment.status]}
         </Badge>
       );
     }
@@ -246,13 +212,11 @@ export function StockRequests() {
     </button>
   );
   const steps = (r: Request): ReactNode[] => {
-    if (!edits || r.has_open_shipment) {
+    // A request with a live order is followed through its order (#924).
+    if (!edits || (r.order !== undefined && r.order.status !== "cancelled")) {
       return [];
     }
     if (r.direction === "to" && r.status === "new") {
-      if (r.customer === "guest" && r.paid === false) {
-        return [];
-      }
       return [
         link(t.stock.requests.accept, () =>
           step.mutate({ r, action: "accept" }),
@@ -260,12 +224,8 @@ export function StockRequests() {
         link(t.stock.requests.decline, () => setDeclining(r)),
       ];
     }
-    // A shipment follows the request's order once it is completed (#911): no shipment is made by hand.
-    if (
-      r.direction === "to" &&
-      r.status === "accepted" &&
-      r.customer === "point"
-    ) {
+    // An accepted one whose order was cancelled can still be declined (#924).
+    if (r.direction === "to" && r.status === "accepted") {
       return [link(t.stock.requests.decline, () => setDeclining(r))];
     }
     if (r.direction === "from" && r.status === "new") {
@@ -301,10 +261,13 @@ export function StockRequests() {
   );
 
   const data = requests.data;
+  // Received and not accepted ones are closed with the declined and cancelled (#924).
+  const isOpen = (r: Request) =>
+    (r.status === "new" || r.status === "accepted") &&
+    r.shipment?.status !== "received" &&
+    r.shipment?.status !== "not_accepted";
   const shown = (data?.requests ?? []).filter((r) =>
-    filter === "open"
-      ? r.status === "new" || r.status === "accepted"
-      : r.status !== "new" && r.status !== "accepted",
+    filter === "open" ? isOpen(r) : !isOpen(r),
   );
   let body: ReactNode;
   if (requests.isError) {

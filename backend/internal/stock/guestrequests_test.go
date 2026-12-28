@@ -4,15 +4,22 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
-// A guest's request and its payment (#807). See docs/operations/transfers/requests.md#a-guests-request.
+// A guest's request (#807, #924): a wish, never paid; accepting it opens a guest's order. See
+// docs/operations/transfers/requests.md#a-guests-request.
 
-func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
+func TestAGuestsRequestIsWrittenDownPricedAndAccepted(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
+	toStock(t, pool)
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, soho); err != nil {
+		t.Fatal(err)
+	}
 	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit")
 	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
 	point := uuid(t, soho)
@@ -47,7 +54,7 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Customer != "guest" || r.Status != RequestNew || r.Direction != RequestTo || r.Paid || r.PaymentMethod != "" ||
+	if r.Customer != "guest" || r.Status != RequestNew || r.Direction != RequestTo || r.OrderID.Valid ||
 		r.GuestName != "Anna" || r.GuestPhone != "+100" || r.GuestAddress != "Main st 1" || r.DeliveryPrice != "5.00" ||
 		r.Comment != "Ring twice" || r.Sum != "12.80" {
 		t.Errorf("the request = %+v", r)
@@ -66,7 +73,6 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 		"no address":     {func(d *GuestDraft) { d.Address = "" }, ErrRequestGuest},
 		"below zero":     {func(d *GuestDraft) { d.DeliveryPrice = "-1" }, ErrRequestDeliveryPrice},
 		"three decimals": {func(d *GuestDraft) { d.DeliveryPrice = "1.001" }, ErrRequestDeliveryPrice},
-		"another way":    {func(d *GuestDraft) { d.PaymentMethod = "cheque" }, ErrRequestPaymentMethod},
 		"no line":        {func(d *GuestDraft) { d.Lines = nil }, ErrRequestNoLines},
 		"not kept":       {func(d *GuestDraft) { d.Lines[0].ProductID = productID(t, pool, "Cappuccino") }, ErrRequestProduct},
 		"hidden":         {func(d *GuestDraft) { d.Lines[0].ProductID = productID(t, pool, "Old cup") }, ErrRequestProduct},
@@ -79,16 +85,18 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
+	// Only at a point with the order type Shipment, and only with prices there.
+	if _, err := CreateGuestRequest(ctx, pool, s, uuid(t, mira), d, now); !errors.Is(err, ErrOrderNotShipment) {
+		t.Errorf("written down at a point that does not ship: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, mira); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := CreateGuestRequest(ctx, pool, s, uuid(t, mira), d, now); !errors.Is(err, ErrRequestNoPrice) {
 		t.Errorf("a product with no external price at the point: %v", err)
 	}
 	if _, err := CreateGuestRequest(ctx, pool, reader, point, d, now); err == nil {
 		t.Error("written down with stock.view")
-	}
-
-	// Unpaid it is not accepted.
-	if _, err := AcceptRequest(ctx, pool, s, point, r.ID, now); !errors.Is(err, ErrRequestUnpaid) {
-		t.Errorf("accepted unpaid: %v", err)
 	}
 
 	// Changed while new: a line already on it keeps its price, a line added now is priced now; 125 g at
@@ -126,49 +134,38 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 		t.Errorf("changed at another point: %v", err)
 	}
 
-	// Paid, then accepted; then neither changed nor paid again.
-	if _, err := RecordRequestPayment(ctx, pool, s, point, r.ID, "cheque", now); !errors.Is(err, ErrRequestPaymentMethod) {
-		t.Errorf("paid by cheque: %v", err)
+	// Accepted, it opens the guest's order: the name, telephone, address, the lines at the prices of the request
+	// and the delivery price; nothing about payment until the order is completed.
+	if _, err := Put(ctx, db.New(pool), Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("1000"), dec("0.001"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
 	}
-	paid, err := RecordRequestPayment(ctx, pool, s, point, r.ID, "card", now)
-	if err != nil || !paid.Paid || paid.PaymentMethod != "card" {
-		t.Fatalf("paid = %+v %v", paid, err)
+	accepted, err := AcceptRequest(ctx, pool, s, point, r.ID, now)
+	if err != nil || accepted.Status != RequestAccepted || !accepted.OrderID.Valid {
+		t.Fatalf("accepted = %+v %v", accepted, err)
 	}
-	// What is paid is always what was asked: a paid request is neither changed, cancelled nor paid again.
-	if _, err := ChangeGuestRequest(ctx, pool, s, point, r.ID, d, now); !errors.Is(err, ErrRequestPaid) {
-		t.Errorf("changed once paid: %v", err)
-	}
-	if _, err := RecordRequestPayment(ctx, pool, s, point, r.ID, "cash", now); !errors.Is(err, ErrRequestPaid) {
-		t.Errorf("paid again: %v", err)
-	}
-	if _, err := CancelRequest(ctx, pool, s, point, r.ID, now); !errors.Is(err, ErrRequestPaid) {
-		t.Errorf("cancelled once paid: %v", err)
-	}
-	if got, err := AcceptRequest(ctx, pool, s, point, r.ID, now); err != nil || got.Status != RequestAccepted {
-		t.Fatalf("accepted = %+v %v", got, err)
+	order, err := ReadOrder(ctx, pool, s, point, accepted.OrderID, nil, true, now)
+	if err != nil || order.Customer != CustomerGuest || order.GuestName != "Anna" || order.GuestPhone != "+100" ||
+		order.GuestAddress != "Main st 1" || order.DeliveryPrice != "4.50" || order.Brings != "15.08" ||
+		len(order.Lines) != 2 || order.Lines[0].UnitPrice != "2.60" || order.Lines[1].UnitPrice != "1.40" ||
+		order.Lines[1].FromStock != "125.0000" || order.PaymentMethod != "" {
+		t.Errorf("the guest's order = %+v %v", order, err)
 	}
 	if _, err := ChangeGuestRequest(ctx, pool, s, point, r.ID, d, now); !errors.Is(err, ErrRequestNotNew) {
 		t.Errorf("changed once accepted: %v", err)
 	}
-	if _, err := RecordRequestPayment(ctx, pool, s, point, r.ID, "cash", now); !errors.Is(err, ErrRequestNotNew) {
-		t.Errorf("paid once accepted: %v", err)
+	if _, err := CancelRequest(ctx, pool, s, point, r.ID, now); !errors.Is(err, ErrRequestNotNew) {
+		t.Errorf("cancelled once accepted: %v", err)
 	}
 
-	// Paid when written down: not cancelled, but the point may decline it.
-	d.PaymentMethod = "cash"
+	// A new one is declined by the point, or cancelled by anyone with stock.edit at the point that wrote it down.
 	second, err := CreateGuestRequest(ctx, pool, s, point, d, now)
-	if err != nil || !second.Paid || second.PaymentMethod != "cash" {
-		t.Fatalf("paid when written down = %+v %v", second, err)
-	}
-	if _, err := CancelRequest(ctx, pool, s, point, second.ID, now); !errors.Is(err, ErrRequestPaid) {
-		t.Errorf("cancelled paid: %v", err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if got, err := DeclineRequest(ctx, pool, s, point, second.ID, "No courier", now); err != nil || got.Status != RequestDeclined {
-		t.Errorf("declined paid = %+v %v", got, err)
+		t.Errorf("declined = %+v %v", got, err)
 	}
-
-	// Unpaid, it is cancelled by anyone with stock.edit at the point that wrote it down.
-	d.PaymentMethod = ""
 	third, err := CreateGuestRequest(ctx, pool, s, point, d, now)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +177,7 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 
 	// Every write is recorded.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('createGuestRequest',
-		'changeGuestRequest', 'recordRequestPayment', 'acceptRequest', 'cancelRequest', 'declineRequest')`); n != 9 {
-		t.Errorf("%d audit records, want 9", n)
+		'changeGuestRequest', 'acceptRequest', 'cancelRequest', 'declineRequest')`); n != 8 {
+		t.Errorf("%d audit records, want 8", n)
 	}
 }

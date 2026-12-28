@@ -17,8 +17,9 @@ func TestToMakeOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)
 	ctx := context.Background()
 	const asking, asked = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
-	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
-		VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', now(), now()), ($2, $3, 'Workshop', 'UTC', '2026-01-01', now(), now())`,
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_shipment, created_at, updated_at)
+		VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', false, now(), now()),
+			($2, $3, 'Workshop', 'UTC', '2026-01-01', true, now(), now())`,
 		asking, asked, costsOrgID); err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +29,12 @@ func TestToMakeOverHTTP(t *testing.T) {
 		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
 		SELECT gen_random_uuid(), $1, c.id, 'Croissant', 'pcs', true, now(), now() FROM c RETURNING id::text`,
 		costsOrgID).Scan(&croissant); err != nil {
+		t.Fatal(err)
+	}
+	// Croissants have no recipe yet, so they come from stock: 30 on the shelf, all reserved by the request's
+	// order once accepted (#924).
+	if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, quantity, unit_price, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 30, 1.2, now(), now(), now())`, asked, croissant); err != nil {
 		t.Fatal(err)
 	}
 	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock(), web)

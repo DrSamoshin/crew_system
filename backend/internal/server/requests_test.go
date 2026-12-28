@@ -11,15 +11,15 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
-// Requests between points over HTTP (#806): answered with the shipments feature, 404 without it.
+// Requests between points over HTTP (#806, #924): answered with the shipments feature, 404 without it.
 
 func TestRequestsOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)
 	ctx := context.Background()
 	const asking, asked = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
-	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
-		VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', now(), now()), ($2, $3, 'Workshop', 'UTC', '2026-01-01', now(), now())`,
-		asking, asked, costsOrgID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_shipment, created_at,
+		updated_at) VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', false, now(), now()),
+		($2, $3, 'Workshop', 'UTC', '2026-01-01', true, now(), now())`, asking, asked, costsOrgID); err != nil {
 		t.Fatal(err)
 	}
 	var croissant string
@@ -31,7 +31,12 @@ func TestRequestsOverHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock(), web)
-	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithShipments(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock().
+		WithShipments(), web)
+	if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, quantity, unit_price, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 40, 1.2, now(), now(), now())`, asked, croissant); err != nil {
+		t.Fatal(err)
+	}
 	do := func(h http.Handler, method, point, target, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -47,7 +52,7 @@ func TestRequestsOverHTTP(t *testing.T) {
 	if rec := do(off, http.MethodGet, asking, "/requests", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the list while shipments is off: %d", rec.Code)
 	}
-	// A guest's request (#807): written down at the asked point, priced, and accepted only once paid.
+	// A guest's request (#807): written down at the asked point, priced, never paid; accepting it opens its order.
 	if rec := do(off, http.MethodGet, asked, "/guest-products", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the guest's products while shipments is off: %d", rec.Code)
 	}
@@ -70,29 +75,24 @@ func TestRequestsOverHTTP(t *testing.T) {
 	rec = do(on, http.MethodPost, asked, "/guest-requests", guestBody)
 	var g api.Request
 	if err := json.Unmarshal(rec.Body.Bytes(), &g); err != nil || rec.Code != http.StatusCreated || g.Sum == nil ||
-		*g.Sum != "12.80" || g.Paid == nil || *g.Paid || len(g.Lines) != 1 || g.Lines[0].Amount == nil {
+		*g.Sum != "12.80" || len(g.Lines) != 1 || g.Lines[0].Amount == nil {
 		t.Fatalf("a guest's request: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/accept", ""); rec.Code != http.StatusConflict ||
-		!strings.Contains(rec.Body.String(), "request_unpaid") {
-		t.Errorf("accepted unpaid: %d %s", rec.Code, rec.Body)
+	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/payment", `{"payment_method":"card"}`); rec.Code ==
+		http.StatusOK {
+		t.Errorf("a request paid: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/payment", `{"payment_method":"card"}`); rec.Code != http.StatusOK {
-		t.Errorf("paid: %d %s", rec.Code, rec.Body)
-	}
-	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/payment", `{"payment_method":"cash"}`); rec.Code != http.StatusConflict ||
-		!strings.Contains(rec.Body.String(), "request_paid") {
-		t.Errorf("paid again: %d %s", rec.Code, rec.Body)
-	}
-	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/accept", ""); rec.Code != http.StatusOK {
-		t.Errorf("accepted once paid: %d %s", rec.Code, rec.Body)
+	rec = do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/accept", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &g); err != nil || rec.Code != http.StatusOK || g.Order == nil ||
+		g.Order.Status != api.RequestOrderStatusOpen {
+		t.Errorf("accepted: %d %s", rec.Code, rec.Body)
 	}
 
 	rec = do(on, http.MethodPost, asking, "/requests", body)
 	var q api.Request
 	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil || rec.Code != http.StatusCreated ||
 		q.Status != api.RequestStatusNew || q.Direction != api.From || q.Point.Name != "Workshop" ||
-		q.CustomerPoint == nil || q.CustomerPoint.Name != "Mira" || q.Paid != nil || len(q.Lines) != 1 ||
+		q.CustomerPoint == nil || q.CustomerPoint.Name != "Mira" || q.Order != nil || len(q.Lines) != 1 ||
 		q.Lines[0].Quantity != "30.0000" {
 		t.Fatalf("a request: %d %s", rec.Code, rec.Body)
 	}
@@ -111,8 +111,33 @@ func TestRequestsOverHTTP(t *testing.T) {
 	if rec := do(on, http.MethodPost, asking, "/requests/"+id+"/accept", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("accepted by the asking point: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(on, http.MethodPost, asked, "/requests/"+id+"/accept", ""); rec.Code != http.StatusOK {
+	rec = do(on, http.MethodPost, asked, "/requests/"+id+"/accept", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil || rec.Code != http.StatusOK || q.Order == nil {
 		t.Fatalf("accepted: %d %s", rec.Code, rec.Body)
+	}
+	orderID := q.Order.Id.String()
+	// While its order is live it is not declined nor given another; once the order is cancelled, it gets one again.
+	if rec := do(on, http.MethodPost, asked, "/requests/"+id+"/decline", `{}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "request_not_declinable") {
+		t.Errorf("declined with a live order: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, asked, "/requests/"+id+"/order", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "request_ordered") {
+		t.Errorf("a second order: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, asked, "/orders/"+orderID+"/cancel", ""); rec.Code != http.StatusOK {
+		t.Fatalf("its order cancelled: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodPost, asked, "/requests/"+id+"/order", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("an order opened while off: %d", rec.Code)
+	}
+	rec = do(on, http.MethodPost, asked, "/requests/"+id+"/order", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &q); err != nil || rec.Code != http.StatusOK || q.Order == nil ||
+		q.Order.Id.String() == orderID || q.Order.Status != api.RequestOrderStatusOpen {
+		t.Fatalf("a new order: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, asked, "/orders/"+q.Order.Id.String()+"/cancel", ""); rec.Code != http.StatusOK {
+		t.Fatalf("the new order cancelled: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(on, http.MethodPut, asking, "/requests/"+id, `{"needed_on":"2026-12-29","lines":[{"product_id":"`+
 		croissant+`","quantity":"1","unit":"pcs"}]}`); rec.Code != http.StatusConflict ||

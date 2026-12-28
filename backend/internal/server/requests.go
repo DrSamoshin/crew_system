@@ -37,18 +37,20 @@ func requestToAPI(q stock.Request) api.Request {
 		Point: api.NamedCard{Id: q.PointID.Bytes, Name: q.PointName}, Customer: api.RequestCustomer(q.Customer),
 		NeededOn: openapi_types.Date{Time: q.NeededOn}, Comment: opt(q.Comment),
 		Lines: make([]api.RequestLine, 0, len(q.Lines)), Status: api.RequestStatus(q.Status),
-		DeclineReason: opt(q.DeclineReason), HasOpenShipment: q.HasOpenShipment, CreatedAt: q.CreatedAt}
+		DeclineReason: opt(q.DeclineReason), CreatedAt: q.CreatedAt}
 	if q.Customer == "point" {
 		out.CustomerPoint = &api.NamedCard{Id: q.CustomerPointID.Bytes, Name: q.CustomerPointName}
 	} else {
-		paid := q.Paid
-		out.GuestName, out.Paid = opt(q.GuestName), &paid
+		out.GuestName = opt(q.GuestName)
 		out.GuestPhone, out.GuestAddress = opt(q.GuestPhone), opt(q.GuestAddress)
 		out.DeliveryPrice, out.Sum = opt(q.DeliveryPrice), opt(q.Sum)
-		if q.PaymentMethod != "" {
-			method := api.RequestPaymentMethod(q.PaymentMethod)
-			out.PaymentMethod = &method
-		}
+	}
+	if q.OrderID.Valid {
+		out.Order = &api.RequestOrder{Id: q.OrderID.Bytes, Number: int(q.OrderNumber),
+			Status: api.RequestOrderStatus(q.OrderStatus)}
+	}
+	if q.ShipmentID.Valid {
+		out.Shipment = &api.RequestShipment{Id: q.ShipmentID.Bytes, Status: api.RequestShipmentStatus(q.ShipmentStatus)}
 	}
 	for _, l := range q.Lines {
 		out.Lines = append(out.Lines, api.RequestLine{ProductId: l.ProductID.Bytes, Name: l.Name,
@@ -236,7 +238,7 @@ func (s *Server) CreateGuestRequest(w http.ResponseWriter, r *http.Request, orgI
 	}
 	got, err := stock.CreateGuestRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		stock.GuestDraft{Name: body.GuestName, Phone: body.GuestPhone, Address: body.GuestAddress,
-			DeliveryPrice: body.DeliveryPrice, PaymentMethod: deref(body.PaymentMethod), NeededOn: body.NeededOn.Time,
+			DeliveryPrice: body.DeliveryPrice, NeededOn: body.NeededOn.Time,
 			Comment: deref(body.Comment), Lines: lines}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
@@ -275,20 +277,15 @@ func (s *Server) ChangeGuestRequest(w http.ResponseWriter, r *http.Request, orgI
 	writeJSON(w, http.StatusOK, requestToAPI(got))
 }
 
-// RecordRequestPayment records how a new guest's request was paid (#807).
-func (s *Server) RecordRequestPayment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+// OpenRequestOrder opens a new order for an accepted request whose order was cancelled (#924).
+func (s *Server) OpenRequestOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	requestID api.RequestId) {
 	subject := s.requestsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
-	var body api.RequestPayment
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	got, err := stock.RecordRequestPayment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: requestID, Valid: true}, body.PaymentMethod, s.orgs.Now())
+	got, err := stock.OpenRequestOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: requestID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return

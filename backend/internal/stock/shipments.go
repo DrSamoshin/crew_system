@@ -149,33 +149,6 @@ type Shipment struct {
 	dispatchedAt time.Time
 }
 
-// Reserving is an open shipment that holds a product at a point: to whom, its status and how much.
-type Reserving struct {
-	ShipmentID        pgtype.UUID
-	Status            string
-	Customer          string
-	CustomerPointName string
-	GuestName         string
-	Quantity          string
-}
-
-// reservedAt answers what the open shipments of a point hold of each product, one left out when given.
-func reservedAt(ctx context.Context, q *db.Queries, pointID, except pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
-	rows, err := q.ReservedAt(ctx, db.ReservedAtParams{PointID: pointID, ExceptID: except})
-	if err != nil {
-		return nil, fmt.Errorf("stock: read the reserve: %w", err)
-	}
-	out := make(map[pgtype.UUID]decimal.Decimal, len(rows))
-	for _, r := range rows {
-		d, err := parseDec(r.Reserved)
-		if err != nil {
-			return nil, err
-		}
-		out[r.ProductID] = d
-	}
-	return out, nil
-}
-
 // shipmentLines checks the lines of a shipment: each a product of the organisation kept in stock, on one
 // line, its quantity above zero in its unit or in kg / l. It answers the quantities in base units.
 func shipmentLines(ctx context.Context, q *db.Queries, s *access.Subject, lines []ShipmentLineDraft) ([]decimal.Decimal, error) {
@@ -911,23 +884,5 @@ func shipmentsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, status
 		}
 		return wa && !wb
 	})
-	return out, nil
-}
-
-// reservingAt answers the open shipments of a point that hold a product.
-func reservingAt(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID) ([]Reserving, error) {
-	rows, err := q.ReservingShipments(ctx, db.ReservingShipmentsParams{PointID: pointID, ProductID: productID})
-	if err != nil {
-		return nil, fmt.Errorf("stock: read the reserving shipments: %w", err)
-	}
-	out := make([]Reserving, 0, len(rows))
-	for _, r := range rows {
-		quantity, err := parseDec(r.Quantity)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, Reserving{ShipmentID: r.ID, Status: r.Status, Customer: r.Customer,
-			CustomerPointName: r.CustomerPointName, GuestName: r.GuestName, Quantity: quantity.StringFixed(4)})
-	}
 	return out, nil
 }

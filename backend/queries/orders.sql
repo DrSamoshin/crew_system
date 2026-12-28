@@ -145,3 +145,17 @@ LIMIT 1;
 -- name: ReturnToBatch :exec
 -- Goods put back into a batch without making them an arrival: what a cancelled order took.
 UPDATE stock_balances SET quantity = quantity + @quantity::numeric, updated_at = @now WHERE id = @id;
+
+-- name: OpenOrderLinesAt :many
+-- The lines of the open orders of a point, oldest order first and each in its order, with for whom: what the
+-- reserve is read from (#923). See docs/operations/stock/balances.md#on-hand-reserved-available.
+SELECT o.id AS order_id, o.number, o.type, o.customer, o.occurred_on, o.created_at,
+       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
+       l.position, l.product_id, p.name AS product_name, l.quantity::text AS quantity,
+       COALESCE(l.from_stock::text, '')::text AS from_stock
+FROM orders o
+JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
+JOIN products p ON p.id = l.product_id
+LEFT JOIN points cp ON cp.id = o.customer_point_id
+WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled')
+ORDER BY o.created_at, o.id, l.position;

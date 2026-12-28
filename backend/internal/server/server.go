@@ -12,6 +12,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/claude"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
 
 // Pinger reports whether the database answers.
@@ -160,7 +161,18 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	mux.HandleFunc("/v1/", notFound)
 	s.claudeRoutes(mux)
 	mux.Handle("/", web)
+	if s.shipments {
+		return noFraming(orderReserve(mux))
+	}
 	return noFraming(mux)
+}
+
+// orderReserve marks every request while the shipments feature is on: the reserve of stock is read from
+// open orders (#923). See stock.WithOrderReserve.
+func orderReserve(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(stock.WithOrderReserve(r.Context())))
+	})
 }
 
 // noFraming sets the headers that keep every page of the site out of another site's frame:

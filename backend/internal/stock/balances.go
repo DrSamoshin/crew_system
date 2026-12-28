@@ -85,7 +85,7 @@ type MovementRow struct {
 type ProductStock struct {
 	Balance
 	CountedOn *time.Time
-	// Reserving are the open shipments that hold it (#808).
+	// Reserving is who reserves it: open orders with the shipments feature (#923), else open shipments (#808).
 	Reserving []Reserving
 	Batches   []BatchRow
 	Movements []MovementRow

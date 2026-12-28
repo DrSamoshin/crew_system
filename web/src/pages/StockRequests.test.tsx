@@ -215,8 +215,9 @@ function stub(rights = ["point.stock.edit"], point: object = kitchen) {
       ],
       categories: [],
       points: [
-        { id: "m1", name: "Kitchen" },
-        { id: "s1", name: "Soho" },
+        { id: "m1", name: "Kitchen", shipment: true },
+        { id: "s1", name: "Soho", shipment: true },
+        { id: "z1", name: "Zarasai", shipment: false },
       ],
     },
   };
@@ -410,6 +411,8 @@ test("a new request: the asked point, the day, products with what is left here, 
   const dialog = await screen.findByRole("dialog");
   await within(dialog).findByRole("option", { name: "Soho" });
   expect(within(dialog).queryByRole("option", { name: "Kitchen" })).toBeNull();
+  // Only a point that ships is asked (#972).
+  expect(within(dialog).queryByRole("option", { name: "Zarasai" })).toBeNull();
   fireEvent.change(within(dialog).getByLabelText("Ask"), {
     target: { value: "s1" },
   });
@@ -586,6 +589,9 @@ test("a guest's request: name, telephone, address, products at external prices, 
   );
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("radio", { name: "A guest" }));
+  // A guest asks this point first, as it ships, and never a point that does not (#972).
+  await within(dialog).findByRole("option", { name: "Kitchen" });
+  expect(within(dialog).queryByRole("option", { name: "Zarasai" })).toBeNull();
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Egle" },
   });
@@ -677,5 +683,38 @@ test("a guest's new request is changed with the same form (#814)", async () => {
         },
       },
     ),
+  );
+});
+
+test("To make is not asked for at a point that neither works to stock nor ships (#972)", async () => {
+  const get = stub(["point.stock.edit"], { ...kitchen, to_stock: false });
+  const base = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (path: string, init: unknown) => {
+    if (path === "/v1/orgs/{org_id}/stock/directory") {
+      return {
+        data: {
+          cards: [],
+          categories: [],
+          points: [{ id: "m1", name: "Kitchen", shipment: false }],
+        },
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    return base(path, init);
+  }) as never);
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findAllByText("Gedimino");
+  expect(screen.queryByRole("heading", { name: "To make" })).toBeNull();
+  expect(get).not.toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/stock/points/{point_id}/to-make",
+    expect.anything(),
   );
 });

@@ -29,6 +29,7 @@ import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
+  hasOrders,
   holdsAt,
   pathOf,
   PointChooser,
@@ -434,7 +435,9 @@ export function StockRequests() {
             />
           </div>
         )}
-        {point !== undefined && <ToMake orgId={orgId} pointId={pointId} />}
+        {point !== undefined && hasOrders(point) && (
+          <ToMake orgId={orgId} pointId={pointId} />
+        )}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <h2 className="text-h3 text-text-primary max-md:hidden">
@@ -749,7 +752,15 @@ function RequestDialog({
   const guest = who === "guest";
   // A guest's request is written down at the point that is asked, this one at first (#814).
   const [asked, setAsked] = useState(request?.point.id ?? "");
-  const [guestAsked, setGuestAsked] = useState(request?.point.id ?? pointId);
+  const [guestPicked, setGuestPicked] = useState(request?.point.id ?? "");
+  const guestAsked =
+    guestPicked !== ""
+      ? guestPicked
+      : (directory.data?.points ?? []).some(
+            (p) => p.id === pointId && p.shipment === true,
+          )
+        ? pointId
+        : "";
   const askedId = guest ? guestAsked : asked;
   // What is left here, or for a guest what is available at the asked point.
   const balancesAt = guest ? guestAsked : pointId;
@@ -811,7 +822,10 @@ function RequestDialog({
       ]
     : (directory.data?.cards ?? []);
   const allPoints = directory.data?.points ?? [];
-  const points = allPoints.filter((p) => p.id !== pointId);
+  // Only a point that ships is asked (#972); a guest's request asks this point first when it ships.
+  const shipping = allPoints.filter((p) => p.shipment === true);
+  const points = shipping.filter((p) => p.id !== pointId);
+  const thisShips = shipping.some((p) => p.id === pointId);
   const unitOf = (product: string): Unit =>
     cards.find((c) => c.id === product)?.base_unit ??
     request?.lines.find((l) => l.product_id === product)?.base_unit ??
@@ -1005,13 +1019,17 @@ function RequestDialog({
           ) : guest ? (
             <Select
               label={f.askedPoint}
+              placeholder={f.choosePoint}
               value={guestAsked}
               onChange={(e) => {
-                setGuestAsked(e.target.value);
+                setGuestPicked(e.target.value);
                 setLines([{ product: "", quantity: "" }]);
               }}
             >
-              {[{ id: pointId, name: pointName }, ...points].map((p) => (
+              {[
+                ...(thisShips ? [{ id: pointId, name: pointName }] : []),
+                ...points,
+              ].map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

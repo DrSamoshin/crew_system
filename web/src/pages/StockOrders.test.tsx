@@ -1148,3 +1148,25 @@ test("a completed order refunded in part or whole reads Partly refunded or Refun
   });
   within(heading).getByText("Refunded");
 });
+
+test("Orders is shown at a point that only ships, with New order (#972)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points": [{ ...kitchen, to_stock: false }],
+  });
+  renderAt("/orgs/o1/points/m1/orders", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("link", { name: "Orders" });
+  await screen.findAllByRole("button", { name: "New order" });
+  cleanup();
+
+  // Without the shipments feature such a point has no Orders.
+  stub({
+    "/v1/orgs/{org_id}/stock/points": [{ ...kitchen, to_stock: false }],
+  });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, ordersToStock: true });
+  await screen.findByRole("link", { name: "Balances" });
+  expect(screen.queryByRole("link", { name: "Orders" })).toBeNull();
+});

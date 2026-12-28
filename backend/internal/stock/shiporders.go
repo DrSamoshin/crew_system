@@ -455,6 +455,18 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		return Order{}, err
 	}
 	toMake := map[pgtype.UUID]decimal.Decimal{}
+	hasRecipe := map[pgtype.UUID]bool{}
+	ids := make([]pgtype.UUID, 0, len(lines))
+	for _, l := range lines {
+		ids = append(ids, l.ProductID)
+	}
+	making, err := catalogue.MakingAt(ctx, q, ids, pointID, pgtype.Date{Time: day, Valid: true})
+	if err != nil {
+		return Order{}, err
+	}
+	for _, id := range ids {
+		_, hasRecipe[id] = making.Recipe(id)
+	}
 	planned := make([]db.OrderLinesRow, 0, len(lines))
 	for _, l := range lines {
 		quantity, err := parseDec(l.Quantity)
@@ -486,7 +498,11 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 	for i, l := range lines {
 		quantity, _ := parseDec(l.Quantity)
 		line := &out.Lines[i]
-		line.Planned, line.Made, line.UnitCost = quantity.StringFixed(4), "", ""
+		line.Planned, line.Made = quantity.StringFixed(4), ""
+		if !hasRecipe[l.ProductID] {
+			// Nothing of it is made: no cost of making.
+			line.UnitCost, line.Cost = "", ""
+		}
 		line.FromStock = quantity.Sub(toMake[l.ProductID]).StringFixed(4)
 		line.ToMake = toMake[l.ProductID].StringFixed(4)
 		if a, ok := asked[l.ProductID]; ok {
@@ -494,9 +510,6 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		}
 		if l.UnitPrice != "" {
 			line.UnitPrice, line.Total = fixed2(l.UnitPrice), fixed2(l.Total)
-		}
-		if !prices {
-			line.Cost = ""
 		}
 	}
 	if err := brings(ctx, q, &out, lines, pointID, day, prices); err != nil {
@@ -602,18 +615,73 @@ func brings(ctx context.Context, q *db.Queries, out *Order, lines []db.OrderLine
 		if err != nil {
 			return err
 		}
+		fromStock := decimal.Zero
+		if l.FromStock != "" {
+			if fromStock, err = parseDec(l.FromStock); err != nil {
+				return err
+			}
+		}
+		// What is taken from stock goes at the internal price its batches carry, or at their cost.
+		taken, err := batchWorth(ctx, q, pointID, l.ProductID, fromStock)
+		if err != nil {
+			return err
+		}
+		total = total.Add(taken)
+		// What is made comes in at the internal price of the moment, or at its material cost.
+		toMake := quantity.Sub(fromStock)
+		if !toMake.IsPositive() {
+			continue
+		}
 		if price, ok := internal[l.ProductID]; ok {
-			total = total.Add(lineWorth(price, quantity, l.BaseUnit))
+			total = total.Add(price.Mul(toMake).Div(perPriceUnit(l.BaseUnit)))
 			continue
 		}
 		unit, missing := making.Material(l.ProductID)
 		if _, hasRecipe := making.Recipe(l.ProductID); !hasRecipe || len(missing) > 0 {
 			return nil
 		}
-		total = total.Add(unit.Mul(quantity).Round(2))
+		total = total.Add(unit.Mul(toMake))
 	}
 	out.Brings = total.Round(2).StringFixed(2)
 	return nil
+}
+
+// batchWorth is what a quantity taken from a product's stock at the point is worth between points: its
+// batches oldest first, each at the internal price it carries or else at its cost, the last batch's price
+// for what they do not cover. See docs/operations/catalog/pricing.md#the-internal-price-travels-with-the-goods.
+func batchWorth(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, quantity decimal.Decimal) (decimal.Decimal, error) {
+	if !quantity.IsPositive() {
+		return decimal.Zero, nil
+	}
+	rows, err := q.ProductBatches(ctx, db.ProductBatchesParams{PointID: pointID, ProductID: productID})
+	if err != nil {
+		return decimal.Zero, fmt.Errorf("stock: read the batches: %w", err)
+	}
+	worth, left, last := decimal.Zero, quantity, decimal.Zero
+	for _, b := range rows {
+		price := b.UnitPrice
+		if b.InternalPrice != "" {
+			price = b.InternalPrice
+		}
+		p, err := parseDec(price)
+		if err != nil {
+			return decimal.Zero, err
+		}
+		last = p
+		have, err := parseDec(b.Quantity)
+		if err != nil {
+			return decimal.Zero, err
+		}
+		if !have.IsPositive() || !left.IsPositive() {
+			continue
+		}
+		take := decimal.Min(have, left)
+		worth, left = worth.Add(take.Mul(p)), left.Sub(take)
+	}
+	if left.IsPositive() {
+		worth = worth.Add(left.Mul(last))
+	}
+	return worth, nil
 }
 
 // fixed2 is a stored sum with two decimals.

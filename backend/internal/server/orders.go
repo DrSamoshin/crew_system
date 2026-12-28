@@ -155,8 +155,7 @@ func (s *Server) OpenOrder(w http.ResponseWriter, r *http.Request, orgID api.Org
 		s.openShipmentOrder(w, r, subject, pointID, body)
 		return
 	}
-	if body.Type != nil && *body.Type != api.NewOrderTypeToStock || body.NeededOn != nil ||
-		body.CustomerPointId != nil || body.Guest != nil || body.Comment != nil {
+	if body.Type != nil && *body.Type != api.NewOrderTypeToStock {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}

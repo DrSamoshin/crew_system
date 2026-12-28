@@ -74,9 +74,14 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 	if len(o.Ingredients) != 1 || o.Ingredients[0].Leaves != "2000.0000" || !o.Ingredients[0].Short {
 		t.Errorf("the ingredients = %+v", o.Ingredients)
 	}
-	// What it brings: the internal prices, 30 × 0.50 and half a kilogram at 3.00.
-	if o.Brings != "16.50" {
-		t.Errorf("a point's order brings %q, want 16.50", o.Brings)
+	// What it brings: from stock at the cost of its batches, which carry no internal price — 10 croissants and
+	// 500 g of flour at 0.002 — and what is made at the internal price, 20 × 0.50; flour's internal price
+	// counts for nothing, it is all from stock.
+	if o.Brings != "11.02" {
+		t.Errorf("a point's order brings %q, want 11.02", o.Brings)
+	}
+	if o.Lines[0].UnitCost == "" || o.Lines[1].Cost != "" || o.Lines[1].UnitCost != "" {
+		t.Errorf("the costs of the lines = %+v", o.Lines)
 	}
 	// Nothing left stock.
 	if got := stockOf(t, pool, point, croissant); got != "0.002000×10.0000" {
@@ -191,7 +196,7 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 	list, err := Orders(ctx, pool, s, point, "", "", true, now)
 	if err != nil || len(list) != 3 || list[0].Type != OrderTypeToStock || list[1].Type != OrderTypeShipment ||
 		list[1].Brings != "17.10" || list[1].GuestName != "Ana" || list[2].CustomerPointName != "Soho" ||
-		list[2].Brings != "16.50" || list[2].Lines[0].Asked != "25.0000" || list[2].Lines[0].ToMake != "20.0000" ||
+		list[2].Brings != "11.02" || list[2].Lines[0].Asked != "25.0000" || list[2].Lines[0].ToMake != "20.0000" ||
 		list[2].NeededOn == nil {
 		t.Errorf("the list = %+v %v", list, err)
 	}

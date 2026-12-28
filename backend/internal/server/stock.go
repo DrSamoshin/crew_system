@@ -264,14 +264,14 @@ func (s *Server) ChangeBatchPrice(w http.ResponseWriter, r *http.Request, orgID 
 		InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
 }
 
-// countLineToAPI maps a line of a count; what was on the way only with the shipments feature (#812).
+// countLineToAPI maps a line of a count; what was ready to go only with the shipments feature (#940).
 func countLineToAPI(l stock.CountLine, shipments bool) api.CountLine {
 	out := api.CountLine{ProductId: l.ProductID.Bytes, Name: l.Name, CategoryName: l.CategoryName,
 		BaseUnit: api.CountLineBaseUnit(l.BaseUnit), HasPrice: l.HasPrice, Counted: opt(l.Counted),
 		CountedAt: l.CountedAt, UnitPrice: opt(l.UnitPrice), Expected: opt(l.Expected), Difference: opt(l.Difference),
 		Cost: opt(l.Cost), Opening: l.Opening}
 	if shipments {
-		out.OnTheWay = opt(l.OnTheWay)
+		out.Ready = opt(l.Ready)
 	}
 	return out
 }

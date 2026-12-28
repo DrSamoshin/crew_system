@@ -373,9 +373,10 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // an item whose last place is the point count among them, and items in use standing at the point on
 // the closing date or after refuse it too, each named; nothing is moved by itself. With stock (the stock
 // feature) a balance at the point that is not zero refuses it, each product named; with orders (the
-// orders_to_stock feature) an open order of it does, each named; with shipments (the shipments feature) a
-// new or accepted request asked of it or by it, and a ready or on-the-way shipment out of it or into it,
-// do, each named (#812). See
+// orders_to_stock feature) or shipments an open order of it does, each named; with shipments (the
+// shipments feature) a new request asked of it or by it, or an accepted one whose live order has not got
+// as far as a shipment that ended, and a ready or on-the-way shipment out of it or into it, do, each named
+// (#812, #940). See
 // docs/operations/points/points.md#rules and docs/operations/economics/costs.md#closing-a-point.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
 	now time.Time, namesEmployee, costs, equipment, stock, orders, shipments bool) (Point, error) {
@@ -461,8 +462,8 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 				return e
 			}
 		}
-		if orders {
-			// No order is left open: each is named.
+		if orders || shipments {
+			// No order is left open, to stock or to ship (#940): each is named.
 			open, err := q.OpenOrdersOfPoint(ctx, pointID)
 			if err != nil {
 				return fmt.Errorf("points: read the open orders: %w", err)

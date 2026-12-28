@@ -494,45 +494,95 @@ func TestOpenOrdersRefuseClosing(t *testing.T) {
 	}
 }
 
-// Open requests and shipments refuse closing a point (#812). See docs/operations/points/points.md#rules.
+// Open requests and shipments refuse closing a point (#812): a new request, an accepted one whose live
+// order has not got as far as an ended shipment, and a shipment ready or on the way, made by hand or the
+// road of an order (#940). See docs/operations/points/points.md#rules.
 func TestOpenRequestsAndShipmentsRefuseClosing(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	s := load(t, pool, editor)
-	var request, guest, shipment string
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var request, guest, shipment, road string
+	order := func(number int, status, requestID string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+			customer_point_id, needed_on, request_id, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2,
+			'2026-12-19', 'shipment', 'point', $3, $4, '2026-12-21', NULLIF($5, '')::uuid, $6, now(), now())
+			RETURNING id::text`, harbour, number, status, mira, requestID, editor).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
 	if err := pool.QueryRow(ctx, `INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on, status,
 		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, '2026-12-21', 'accepted', $3, now(),
 		now()) RETURNING id::text`, harbour, mira, editor).Scan(&request); err != nil {
 		t.Fatal(err)
 	}
+	live := order(1, "open", request)
+	// Accepted, its order cancelled: it waits for a new order or a decline, and does not refuse it.
+	var waiting string
+	if err := pool.QueryRow(ctx, `INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on, status,
+		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, '2026-12-23', 'accepted', $3, now(),
+		now()) RETURNING id::text`, harbour, mira, editor).Scan(&waiting); err != nil {
+		t.Fatal(err)
+	}
+	order(2, "cancelled", waiting)
 	if err := pool.QueryRow(ctx, `INSERT INTO requests (id, point_id, customer, guest_name, guest_phone, guest_address,
 		delivery_price, needed_on, status, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'guest', 'Anna',
 		'+100', 'Main st 1', 0, '2026-12-22', 'new', $2, now(), now()) RETURNING id::text`, mira, editor).Scan(&guest); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on, status,
-		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, '2026-12-20', 'done', $3, now(), now())`,
-		harbour, mira, editor); err != nil {
-		t.Fatal(err)
-	}
+	exec(`INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on, status,
+		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, '2026-12-20', 'declined', $3, now(), now())`,
+		harbour, mira, editor)
 	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, customer, customer_point_id, status, dispatched_at,
 		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, 'on_the_way', now(), $3, now(), now())
 		RETURNING id::text`, harbour, mira, editor).Scan(&shipment); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO shipments (id, point_id, customer, customer_point_id, status, created_by,
+	exec(`INSERT INTO shipments (id, point_id, customer, customer_point_id, status, created_by,
 		created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, 'cancelled', $3, now(), now())`,
-		mira, harbour, editor); err != nil {
+		mira, harbour, editor)
+
+	// An open order to ship to the point refuses it with the shipments feature alone, named (#940).
+	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false, true)
+	var orders *OrdersError
+	if !errors.Is(err, ErrOrdersOpen) || !errors.As(err, &orders) || len(orders.Orders) != 1 || orders.Orders[0].ID != live ||
+		orders.Orders[0].Type != "shipment" {
+		t.Fatalf("closing with an order to it open: %v", err)
+	}
+
+	// Completed, its shipment ready: the request and the shipment refuse it; whom the shipment goes to is the
+	// order's.
+	exec(`UPDATE orders SET status = 'completed' WHERE id = $1`, live)
+	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, order_id, status, created_by, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, $2, 'ready', $3, now() + interval '1 second', now())
+		RETURNING id::text`, harbour, live, editor).Scan(&road); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false, true)
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false, true)
 	var named *TransfersError
 	if !errors.Is(err, ErrTransfersOpen) || !errors.As(err, &named) || len(named.Requests) != 2 ||
 		named.Requests[0].ID != request || named.Requests[0].Other != "Harbour" || named.Requests[0].Status != "accepted" ||
 		named.Requests[0].NeededOn != "2026-12-21" || named.Requests[1].ID != guest || named.Requests[1].Other != "Anna" ||
-		len(named.Shipments) != 1 || named.Shipments[0].ID != shipment || named.Shipments[0].Other != "Harbour" ||
-		named.Shipments[0].Status != "on_the_way" {
+		len(named.Shipments) != 2 || named.Shipments[0].ID != shipment || named.Shipments[0].Other != "Harbour" ||
+		named.Shipments[0].Status != "on_the_way" || named.Shipments[1].ID != road || named.Shipments[1].Other != "Harbour" ||
+		named.Shipments[1].Status != "ready" {
 		t.Fatalf("closing with open requests and shipments: %v %+v", err, named)
+	}
+
+	// Received, the request has got as far as it goes: only the guest's and the van are left.
+	exec(`UPDATE shipments SET status = 'received', received_on = '2026-12-19' WHERE id = $1`, road)
+	_, err = Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false, true)
+	if !errors.As(err, &named) || len(named.Requests) != 1 || named.Requests[0].ID != guest || len(named.Shipments) != 1 ||
+		named.Shipments[0].ID != shipment {
+		t.Fatalf("closing once received: %v %+v", err, named)
 	}
 	// Without the shipments feature they do not count.
 	if _, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false, false); err != nil {

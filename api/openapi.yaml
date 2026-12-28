@@ -9935,12 +9935,20 @@ components:
           description: The product's first arrival at the point by this count
         on_the_way:
           type: string
+          deprecated: true
           description: >-
-            With the shipments feature, what shipments of the point carried of
-            it on the way — when the quantity was entered, else at the end of
-            the count's day — in the base unit, four decimals; absent when
-            nothing was. It cannot be counted: it is added to what was found,
-            and expected is the balance less it
+            Not answered any more (#940): what is on the way left the stock
+            when its order was completed, and a count does not name it. See
+            ready
+        ready:
+          type: string
+          description: >-
+            With the shipments feature, what the shipments of the point's
+            orders held of it ready to go — when the quantity was entered, else
+            at the end of the count's day — in the base unit, four decimals;
+            absent when nothing was. It left stock when its order was completed
+            and stands on the shelf: it is not to be counted, and expected is
+            the balance, already without it (#940)
     CountLineDraft:
       type: object
       required: [counted, unit]

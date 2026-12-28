@@ -43,10 +43,17 @@ func requestToAPI(q stock.Request) api.Request {
 	} else {
 		paid := q.Paid
 		out.GuestName, out.Paid = opt(q.GuestName), &paid
+		out.GuestPhone, out.GuestAddress = opt(q.GuestPhone), opt(q.GuestAddress)
+		out.DeliveryPrice, out.Sum = opt(q.DeliveryPrice), opt(q.Sum)
+		if q.PaymentMethod != "" {
+			method := api.RequestPaymentMethod(q.PaymentMethod)
+			out.PaymentMethod = &method
+		}
 	}
 	for _, l := range q.Lines {
 		out.Lines = append(out.Lines, api.RequestLine{ProductId: l.ProductID.Bytes, Name: l.Name,
-			BaseUnit: api.RequestLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, Came: opt(l.Came)})
+			BaseUnit: api.RequestLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, UnitPrice: opt(l.UnitPrice),
+			Amount: opt(l.Amount), Came: opt(l.Came)})
 	}
 	return out
 }
@@ -184,6 +191,104 @@ func (s *Server) DeclineRequest(w http.ResponseWriter, r *http.Request, orgID ap
 	}
 	got, err := stock.DeclineRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: requestID, Valid: true}, deref(body.Reason), s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, requestToAPI(got))
+}
+
+// ListGuestProducts answers what a guest is offered at a point, with its external prices (#807).
+func (s *Server) ListGuestProducts(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.requestsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.GuestProducts(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.GuestProductList{Products: make([]api.GuestProduct, 0, len(got))}
+	for _, p := range got {
+		out.Products = append(out.Products, api.GuestProduct{Id: p.ID.Bytes, Name: p.Name,
+			BaseUnit: api.GuestProductBaseUnit(p.BaseUnit), Price: p.Price})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// CreateGuestRequest writes down a guest's request for delivery at the point that is asked (#807).
+func (s *Server) CreateGuestRequest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.requestsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.NewGuestRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	lines, ok := requestDraft(body.Lines)
+	if !ok {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.CreateGuestRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		stock.GuestDraft{Name: body.GuestName, Phone: body.GuestPhone, Address: body.GuestAddress,
+			DeliveryPrice: body.DeliveryPrice, PaymentMethod: deref(body.PaymentMethod), NeededOn: body.NeededOn.Time,
+			Comment: deref(body.Comment), Lines: lines}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, requestToAPI(got))
+}
+
+// ChangeGuestRequest replaces the guest, the delivery price, the day, the comment and the lines of a new
+// guest's request (#807).
+func (s *Server) ChangeGuestRequest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	requestID api.RequestId) {
+	subject := s.requestsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.GuestRequestChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	lines, ok := requestDraft(body.Lines)
+	if !ok {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.ChangeGuestRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: requestID, Valid: true},
+		stock.GuestDraft{Name: body.GuestName, Phone: body.GuestPhone, Address: body.GuestAddress,
+			DeliveryPrice: body.DeliveryPrice, NeededOn: body.NeededOn.Time, Comment: deref(body.Comment), Lines: lines},
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, requestToAPI(got))
+}
+
+// RecordRequestPayment records how a new guest's request was paid (#807).
+func (s *Server) RecordRequestPayment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	requestID api.RequestId) {
+	subject := s.requestsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RequestPayment
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.RecordRequestPayment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: requestID, Valid: true}, body.PaymentMethod, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return

@@ -120,7 +120,7 @@ func TestToMakeOverHTTP(t *testing.T) {
 	}
 	g, m := (*o.Offered)[0], (*o.Offered)[1]
 	if g.Customer != api.OfferedShipmentCustomerGuest || g.Guest == nil || g.Guest.Name != "Anna" || g.Guest.Phone != "+100" ||
-		g.Guest.Address != "Main st 1" || g.Guest.DeliveryPrice != "5.00" || g.Guest.PaymentMethod != api.Cash ||
+		g.Guest.Address != "Main st 1" || g.Guest.DeliveryPrice != "5.00" || g.Guest.PaymentMethod != api.OfferedGuestPaymentMethodCash ||
 		g.CustomerPoint != nil || len(g.Lines) != 1 || g.Lines[0].Quantity != "2.0000" || g.Lines[0].UnitPrice == nil ||
 		*g.Lines[0].UnitPrice != "3.50" {
 		t.Errorf("the guest's delivery: %+v", g)

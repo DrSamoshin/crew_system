@@ -262,6 +262,16 @@ const sentences: Sentences = {
   request_not_declinable:
     "This request can no longer be declined: it is done, declined or cancelled, or a shipment of it is ready or on the way.",
   request_decline_reason: "A reason has up to 300 characters.",
+  request_guest:
+    "A guest's request has a name (up to 100 characters), a telephone (up to 30) and an address (up to 300).",
+  request_delivery_price:
+    "A delivery price is zero or more, with up to two decimals.",
+  request_no_price:
+    "A product with no external price at this point is not offered to a guest.",
+  request_payment_method: "A guest pays in cash, by card or by transfer.",
+  request_unpaid: "A guest's request is accepted only once it is paid.",
+  request_paid:
+    "This guest's request is paid, so it is not changed or cancelled. Write down anything else as a new request.",
   shipment_no_lines: "A shipment carries at least one product.",
   shipment_quantity: "A quantity is above zero, with up to four decimals.",
   shipment_product: "Only a product kept in stock is shipped.",

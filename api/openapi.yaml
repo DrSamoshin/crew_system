@@ -3477,9 +3477,11 @@ paths:
       operationId: cancelRequest
       summary: Cancels a new request
       description: >-
-        Needs point.stock.edit at the asking point, the one in the path; the
-        shipments feature. Only while the request is new. It answers the
-        request and is recorded in the audit log. See
+        Needs point.stock.edit at the asking point, the one in the path — for a
+        guest's request the point that wrote it down; the shipments feature.
+        Only while the request is new, and a guest's only while it is unpaid:
+        a paid one is declined by the point instead. It answers the request
+        and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
         - bearer: []
@@ -3498,15 +3500,15 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: >-
-            Not found — no such point, or no request the point asked, no stock
-            right at the point, or the feature is not released
+            Not found — no such point, or no request the point asked or wrote
+            down, no stock right at the point, or the feature is not released
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more. Codes: `request_not_new`
+            The request is not new any more, or it is a guest's that is paid. Codes: `request_not_new`, `request_paid`
           content:
             application/json:
               schema:
@@ -3519,8 +3521,9 @@ paths:
       summary: Accepts a request
       description: >-
         Needs point.stock.edit at the asked point, the one in the path; the
-        shipments feature. Only a new request; the point takes it into work and
-        what was asked is not changed any more. It answers the request and is
+        shipments feature. Only a new request, and a guest's only once paid; the
+        point takes it into work and what was asked is not changed any more.
+        It answers the request and is
         recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
@@ -3548,7 +3551,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more. Codes: `request_not_new`
+            The request is not new any more, or it is a guest's not yet paid. Codes: `request_not_new`, `request_unpaid`
           content:
             application/json:
               schema:
@@ -4027,6 +4030,215 @@ paths:
         "409":
           description: >-
             The shipment is received or cancelled, or nothing is accepted. Codes: `shipment_not_open`, `shipment_nothing_accepted`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/guest-products:
+    get:
+      operationId: listGuestProducts
+      summary: What a guest is offered at a point
+      description: >-
+        Needs point.stock.edit at the point; the shipments feature; neither
+        catalog.view nor prices.view: an external price is known to everybody.
+        The shown products kept in stock with an external price in force at
+        the point today, by name, each with that price of a kilogram, litre or
+        piece. A product with no external price there is not offered. See
+        docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest
+        and docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The products
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestProductList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock.edit at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/guest-requests:
+    post:
+      operationId: createGuestRequest
+      summary: Writes down a guest's request for delivery
+      description: >-
+        Needs point.stock.edit at the point that is asked, the one in the path;
+        the shipments feature. The guest's name, telephone and address, a
+        comment, the delivery price — zero allowed — the point's day it is
+        needed, and lines, each a shown product kept in stock with a quantity,
+        priced at the point's external price today; a product with no external
+        price there is refused. The way it was paid — cash, card or transfer —
+        may be given now or recorded later with recordRequestPayment. It is new
+        and is accepted only once paid. It answers the request with the sum to
+        pay and is recorded in the audit log. See
+        docs/operations/transfers/requests.md#a-guests-request.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewGuestRequest"
+      responses:
+        "201":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, an empty or too long name (100), telephone (30) or address (300), a delivery price not zero or more with up to two decimals, or a way of paying other than cash, card or transfer. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`, `request_payment_method`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_product`, `request_product_twice`, `request_no_price`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/guest-requests/{request_id}:
+    put:
+      operationId: changeGuestRequest
+      summary: Changes a new guest's request
+      description: >-
+        Needs point.stock.edit at the point that wrote it down, the one in the
+        path; the shipments feature. The guest, the delivery price, the day,
+        the comment and the lines are replaced, checked as when it is written
+        down, while the request is new and unpaid. A line of a product already on it keeps
+        the price it was added at; a line added now is priced at the point's
+        external price today. The way it was paid is recorded with
+        recordRequestPayment. It answers the request and is recorded in the
+        audit log. See docs/operations/transfers/requests.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuestRequestChange"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          description: >-
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, an empty or too long name, telephone or address, or a delivery price not zero or more with up to two decimals. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no guest's request the point wrote
+            down, no stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is not new any more or is paid, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_not_new`, `request_paid`, `request_product`, `request_product_twice`, `request_no_price`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/payment:
+    post:
+      operationId: recordRequestPayment
+      summary: Records how a guest's request was paid
+      description: >-
+        Needs point.stock.edit at the point that wrote it down, the one in the
+        path; the shipments feature. Cash, card or transfer, while the request
+        is new and unpaid; a payment is recorded once. Once paid it may be
+        accepted, and it is neither changed nor cancelled.
+        It answers the request and is recorded in the audit log. See
+        docs/operations/transfers/requests.md#a-guests-request.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestPayment"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "400":
+          description: >-
+            A way of paying other than cash, card or transfer. Codes: `request_payment_method`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no guest's request the point wrote
+            down, no stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is not new any more, or it is paid already. Codes: `request_not_new`, `request_paid`
           content:
             application/json:
               schema:
@@ -9722,6 +9934,16 @@ components:
         quantity:
           type: string
           description: What was asked, in the base unit, four decimals
+        unit_price:
+          type: string
+          description: >-
+            A guest's request only: the external price of a kilogram, litre or
+            piece when the line was added, two decimals
+        amount:
+          type: string
+          description: >-
+            A guest's request only: unit_price × quantity in kilograms, litres
+            or pieces, rounded half up to cents
         came:
           type: string
           description: >-
@@ -9763,6 +9985,24 @@ components:
         paid:
           type: boolean
           description: A guest's request only — whether the way it was paid is recorded
+        guest_phone:
+          type: string
+          description: A guest's request only
+        guest_address:
+          type: string
+          description: A guest's request only
+        delivery_price:
+          type: string
+          description: A guest's request only, two decimals
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+          description: A guest's request only, once paid
+        sum:
+          type: string
+          description: >-
+            A guest's request only: the sum to pay, the lines with the delivery
+            price, two decimals
         needed_on:
           type: string
           format: date
@@ -10078,6 +10318,113 @@ components:
         quantity:
           type: string
           description: What it holds, in the base unit, four decimals
+    GuestRequestChange:
+      type: object
+      required:
+        [
+          guest_name,
+          guest_phone,
+          guest_address,
+          delivery_price,
+          needed_on,
+          lines,
+        ]
+      properties:
+        guest_name:
+          type: string
+          description: Up to 100 characters
+        guest_phone:
+          type: string
+          description: Up to 30 characters
+        guest_address:
+          type: string
+          description: Up to 300 characters
+        delivery_price:
+          type: string
+          description: Zero or more, up to two decimals
+        needed_on:
+          type: string
+          format: date
+          description: The point's day it is needed
+        comment:
+          type: string
+          description: Up to 500 characters; absent or empty clears it
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLineDraft"
+    NewGuestRequest:
+      type: object
+      required:
+        [
+          guest_name,
+          guest_phone,
+          guest_address,
+          delivery_price,
+          needed_on,
+          lines,
+        ]
+      properties:
+        guest_name:
+          type: string
+          description: Up to 100 characters
+        guest_phone:
+          type: string
+          description: Up to 30 characters
+        guest_address:
+          type: string
+          description: Up to 300 characters
+        delivery_price:
+          type: string
+          description: Zero or more, up to two decimals
+        needed_on:
+          type: string
+          format: date
+          description: The point's day it is needed
+        comment:
+          type: string
+          description: Up to 500 characters
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLineDraft"
+        payment_method:
+          type: string
+          description: >-
+            How it was paid — cash, card or transfer; absent while unpaid. A
+            plain string, so another value answers request_payment_method
+    RequestPayment:
+      type: object
+      required: [payment_method]
+      properties:
+        payment_method:
+          type: string
+          description: >-
+            cash, card or transfer. A plain string, so another value answers
+            request_payment_method
+    GuestProduct:
+      type: object
+      required: [id, name, base_unit, price]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        price:
+          type: string
+          description: The external price of a kilogram, litre or piece, two decimals
+    GuestProductList:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/GuestProduct"
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -12002,6 +12349,12 @@ components:
         - request_not_new
         - request_not_declinable
         - request_decline_reason
+        - request_guest
+        - request_delivery_price
+        - request_no_price
+        - request_payment_method
+        - request_unpaid
+        - request_paid
         - shipment_no_lines
         - shipment_quantity
         - shipment_product

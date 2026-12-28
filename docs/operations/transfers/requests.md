@@ -39,7 +39,8 @@ new ──► accepted
 | **Cancelled** | Not needed any more | The asking side, while it is new |
 
 - **Accepting opens the order** with what was asked, of the type Shipment, to whoever asked; the order is then changed as
-  any other
+  any other. A product without a recipe that is not all available does not stop it: the order says what is
+  [missing](../selling/order.md#an-open-order). Decided 2026-12-28
 - **One request, one order.** What is still needed is asked again. If its open order was cancelled, the request is still
   accepted and may get a new order, or be declined
 - **What was asked stays as it was asked.** Asked for 30, sent 25: both are seen
@@ -65,7 +66,8 @@ The plan of a workshop is calculated, not entered: **the sum of what is to make 
 
 Two coffee shops asked for 55 croissants, ten were on the shelf and are reserved in the first order: make 45. The plan shows
 which order each part comes from, so the baker bakes 45 at once and completes the orders one by one. It opens the orders and
-starts none. A product with no recipe that is not all in stock is shown as missing: it has to be bought.
+starts none. What is [missing](../selling/order.md#an-open-order) of a product without a recipe is shown as missing, not as to make: it
+has to be bought.
 
 This is also where a month's planned volume comes from — see
 [variance](../economics/variance.md#where-the-planned-volume-comes-from).

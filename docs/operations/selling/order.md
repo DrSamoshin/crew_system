@@ -52,7 +52,10 @@ A coffee shop asks for 30 croissants and 2 cheesecakes; the workshop has 10 croi
 - **A shortage of ingredients warns and does not block**: the order is opened, and the shortage says what to buy
 - **It may be changed until it is completed**: products, quantities, the type and to whom; or cancelled, and a new one
   written. Nothing has left stock, so nothing returns
-- **A product without a recipe** can only come from stock
+- **A product without a recipe is never made.** An order to ship may hold more of it than is available: the rest is
+  **missing** and has to be bought, and the order is opened all the same. Six bottles of syrup are available and ten were
+  asked for: six are reserved, four are missing. Once they are bought, whoever runs the order takes them from stock as any
+  goods, or changes the order to six. Decided 2026-12-28
 
 ## Completing an order
 
@@ -72,7 +75,7 @@ One act, on one day, the point's day of the act:
 - **Made fewer than hoped**: the order is changed to what there is, then completed. **Made more**: the rest is an order to
   stock of its own, and the next order takes it from there
 - **What it takes from stock has to be there.** While it is not, an order that hands over cannot be completed: goods that do
-  not exist cannot be given
+  not exist cannot be given. The same while a product without a recipe is [missing](#an-open-order)
 - **Lines are worked through in their order**, so dough made in the first line can go into croissants of the second
 - **What leaves stock is shown at the price of each ingredient**: of its supply, or the internal price of what the point
   prepared itself — see [pricing](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation)

@@ -60,8 +60,9 @@ status, with the filters All, Open, Completed, Cancelled, and All types, Shipmen
 them one under another in its row. With `prices.view` a completed one shows its material cost.
 
 - **An order** has its type and for whom at the top, both changed while it is open. Each line of one to ship: what was asked when it
-  came from a request, the quantity, how much is from stock and what is left to make. A line of one to stock: the planned and
-  the made quantity
+  came from a request, the quantity, how much is from stock and what is left to make. For a product without a
+  recipe the rest is not to make but missing, in red: "4 missing, to buy". A line of one to stock: the planned and the made
+  quantity
 - **What leaves stock** to make the rest, with what is on hand and what stays. What is short is first, in red, with a warning;
   Complete stays enabled
 - **Costs on an order**, with `prices.view`: of each ingredient, of one piece and in total. An open order shows an estimate at the
@@ -69,6 +70,7 @@ them one under another in its row. With `prices.view` a completed one shows its 
   everybody; for a point the sum at internal prices, with `prices.view`
 - **Complete the order** of one to stock or for a point asks nothing more. **For a guest it asks how it was paid**, with the sum:
   cash, card or transfer. It is disabled, with the reason, while a line that is taken from stock is not all there
+  or a product without a recipe is missing
 - **A completed order to ship** names its shipment and its status. It has **Ship again** when the
   shipment was cancelled or not accepted and something is not refunded, and **Refund** once the shipment has ended, except for
   what another point received

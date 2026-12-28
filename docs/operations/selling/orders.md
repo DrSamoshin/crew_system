@@ -57,7 +57,7 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
 | `position` | `INTEGER NOT NULL` | The order lines are worked through in |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. To stock: what was planned |
-| `from_stock` | `NUMERIC(14,4)` | How much of `quantity` is taken from stock; the rest is to make. Null for `to_stock`, which makes all of it |
+| `from_stock` | `NUMERIC(14,4)` | How much of `quantity` is taken from stock; the rest is to make, or missing when the product has no recipe. Null for `to_stock`, which makes all of it |
 | `made_quantity` | `NUMERIC(14,4)` | To stock only: what was made, set at completion. May be zero |
 | `name` | `VARCHAR(100)` | Snapshot. A guest's only, with everything down to `discount_amount` |
 | `category_name` | `VARCHAR(100)` | Snapshot |

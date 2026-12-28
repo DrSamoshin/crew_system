@@ -42,7 +42,7 @@ UPDATE stock_balances SET quantity = quantity - $1, updated_at = now()
 WHERE id = $2 RETURNING quantity
 ```
 
-Putting goods into a shipment locks the product's batches at the point for the same reason: two shipments
+Putting goods into a shipment, or taking them from stock into an order for a request, locks the product's batches at the point for the same reason: two shipments
 must not reserve the same last box.
 
 ## The FIFO order is keyed on `created_at`

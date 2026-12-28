@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../stock.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -30,6 +30,8 @@ Balances, a supply, counts, requests, orders to stock, shipments, delivery to a 
 | [stock new request phone](stock-new-request-phone.png) | [stock](../../../stock.md#requests) |
 | [stock new shipment desktop](stock-new-shipment-desktop.png) | [stock](../../../stock.md#shipments) |
 | [stock new shipment phone](stock-new-shipment-phone.png) | [stock](../../../stock.md#shipments) |
+| [stock order for a request desktop](stock-order-for-a-request-desktop.png) | [stock](../../../stock.md#orders) |
+| [stock order for a request phone](stock-order-for-a-request-phone.png) | [stock](../../../stock.md#orders) |
 | [stock order to stock desktop](stock-order-to-stock-desktop.png) | [stock](../../../stock.md#orders) |
 | [stock order to stock phone](stock-order-to-stock-phone.png) | [stock](../../../stock.md#orders) |
 | [stock orders desktop](stock-orders-desktop.png) | [stock](../../../stock.md#orders) |
@@ -44,5 +46,3 @@ Balances, a supply, counts, requests, orders to stock, shipments, delivery to a 
 | [stock requests phone](stock-requests-phone.png) | [stock](../../../stock.md#requests) |
 | [stock shipments desktop](stock-shipments-desktop.png) | [stock](../../../stock.md#shipments) |
 | [stock shipments phone](stock-shipments-phone.png) | [stock](../../../stock.md#shipments) |
-| [stock shipments to make desktop](stock-shipments-to-make-desktop.png) | [stock](../../../stock.md#orders) |
-| [stock shipments to make phone](stock-shipments-to-make-phone.png) | [stock](../../../stock.md#orders) |

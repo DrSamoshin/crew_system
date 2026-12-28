@@ -29,10 +29,10 @@ workshop usually has only the third; a coffee shop that makes its own syrup has 
 
 ## An order to stock
 
-A baker makes sixty croissants. Decided 2026-12-27:
+A baker makes sixty croissants, for stock or for somebody who asked. **An order for a request** adds to the rules here its
+own, see [below](#an-order-for-a-request). Decided 2026-12-27:
 
-1. **It is opened** with products and planned quantities: by hand, or from
-   [what the point has to make](../transfers/requests.md#what-a-point-has-to-make). Nothing leaves stock
+1. **It is opened** by hand with products and planned quantities. Nothing leaves stock
 2. **It is completed** with the quantity really made, line by line. The ingredients of that quantity leave stock,
    and the products enter it at their material cost, with the internal price of the moment
 
@@ -47,8 +47,35 @@ A baker makes sixty croissants. Decided 2026-12-27:
 - **Lines are worked through in their order**, so dough made in the first line can go into croissants of the
   second
 - **It has a day**, today by default, as a [supply](../supply/supply.md) does
-- **After it, the system offers shipments** for accepted requests
 - **A completed one is not edited but may be cancelled** and entered again
+
+### An order for a request
+
+**One request, one order, one shipment.** Three coffee shops that ask are three orders and three shipments. Decided
+2026-12-28; it replaces an order tied to no request, after which shipments were offered.
+
+A coffee shop asks for 30 croissants and 2 cheesecakes; the workshop has 10 croissants and 2 cheesecakes.
+
+1. **Accepting the [request](../transfers/requests.md) opens the order** with what was asked. What is available is taken
+   **from stock** and is [reserved](../stock/balances.md#on-hand-reserved-available) at once: 10 croissants, 2 cheesecakes.
+   The rest is **to make**: 20 croissants
+2. **Until it is completed it may be changed**: quantities, products, and how much of a line is from stock, never above what
+   is available. The request stays as it was asked. Made fewer than hoped: the order is changed to what there is
+3. **It is completed as it stands.** What was to make is made by its recipes, as in any order to stock, and
+   [a shipment](../transfers/shipment-and-receipt.md) is made with exactly what the order holds, ready and reserved
+
+- **The shipment is always the order**: no line is added, taken off or changed in it
+- **More was baked than is in the order**: the rest is an order to stock of its own, tied to no request
+- **Everything is in stock**: there is nothing to make, and the order is completed at once
+- **A product without a recipe** can only come from stock. While it is not all there, the order cannot be completed: a
+  supply is entered, or the line is made smaller
+- **A guest's order is the request**: it is paid for, so its products and quantities are not changed. It is completed when all
+  of it is there, or the request is declined
+- **It has the day it was opened; its movements have the day it is completed**, since it may be opened today for tomorrow
+- **It is not cancelled by itself while open**: declining the request cancels it and frees the reserve. A completed one is
+  cancelled as [any other](#cancelling-a-completed-order-to-stock), once its shipment is cancelled, and the request, still
+  accepted, may get a new order
+- **Its shipment was cancelled and the goods are still there**: the shipment is made again from the same completed order
 
 ### Cancelling a completed order to stock
 

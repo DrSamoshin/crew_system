@@ -24,6 +24,7 @@ release of stock only `to_stock` is written; the columns of a guest's order come
 | `type` | `VARCHAR(10) NOT NULL` | `on_site`, `takeaway`, `to_stock` |
 | `customer` | `VARCHAR(10) NOT NULL` | `guest`, `point` — `point` exactly for `to_stock`, and it is the point itself |
 | `customer_id` | `UUID REFERENCES users(id)` | A guest who attached themselves |
+| `request_id` | `UUID REFERENCES requests(id)` | An [order for a request](order.md#an-order-for-a-request); null for any other. One that is not cancelled per request |
 | `status` | `VARCHAR(12) NOT NULL` | `open`, `assembled`, `completed`, `cancelled` — see [statuses](statuses.md) |
 | `payment_method` | `VARCHAR(20)` | One per order. Null for `to_stock` |
 | `total` | `NUMERIC(10,2)` | The sum of rounded lines, as placed. Null for `to_stock` |
@@ -46,6 +47,7 @@ release of stock only `to_stock` is written; the columns of a guest's order come
 | `position` | `INTEGER NOT NULL` | The order lines are worked through in |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. To stock: what was planned |
+| `from_stock` | `NUMERIC(14,4)` | Of an order for a request: how much of `quantity` is taken from stock and reserved; the rest is to make |
 | `made_quantity` | `NUMERIC(14,4)` | To stock only: what was made, set at completion. May be zero |
 | `name` | `VARCHAR(100)` | Snapshot. A guest's only, with everything below |
 | `category_name` | `VARCHAR(100)` | Snapshot |

@@ -40,14 +40,15 @@ Three figures of a product at a point. Decided 2026-12-27:
 | Figure | What it is |
 |---|---|
 | **On hand** | The sum of its batches |
-| **Reserved** | What open [shipments](../transfers/shipment-and-receipt.md) from this point hold: ready or on the way |
+| **Reserved** | What open [shipments](../transfers/shipment-and-receipt.md) from this point hold, ready or on the way, and what open [orders for a request](../selling/order.md#an-order-for-a-request) take from stock |
 | **Available** | On hand less reserved |
 
-- **A reserve appears with the shipment** and ends when it is accepted, delivered or cancelled
+- **A reserve appears with the order for a request**, passes to its shipment when the order is completed, and ends when the
+  shipment is accepted, delivered or cancelled. A shipment without an order reserves from the start
 - **It is a quantity only.** What the goods cost is known when they leave, by batches
 - **Nothing more than available can be put into a shipment.** Goods that do not exist cannot be sent
-- **The reserve is calculated from the open shipments** and has no table: a second record of the same
-  quantity could disagree with the first. The stock screen shows it, and which shipments hold it
+- **The reserve is calculated from the open orders and shipments** and has no table of its own: a second record of the same
+  quantity could disagree with the first. The stock screen shows it, and which orders and shipments hold it
 
 ## A shortage warns and never blocks making or selling
 

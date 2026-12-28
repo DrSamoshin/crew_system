@@ -26,7 +26,7 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
 - **Search by name and a category**, over the loaded list; a phone has the search only
 - **What is below zero stands first**, and a banner names it
-- **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which shipments reserve it, its
+- **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which orders and shipments reserve it, its
   movements. "Reserved by" stands first, with to whom, the status, since when and the quantity; a row opens the shipment, and
   the section is absent when nothing is reserved. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
   the product was not counted since. A batch says since when it is there; each movement says what was on hand after it, counted
@@ -39,12 +39,12 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 
 `/orgs/{org_id}/points/{point_id}/requests`
 
-- **To make**, above the list at a point that makes goods: for a chosen day each product asked, by whom, what is
-  available and what is left to make. **Start an order** opens an order to stock with these quantities
-- **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Make a
-  shipment, Record payment for a guest. Open ones first; done, declined, cancelled and not accepted behind a switch. A done one shows what was asked
+- **To make**, above the list at a point that works to stock: for a chosen day each product, how much was ordered, from which
+  orders, how much of it is from stock and what is left to make. A row opens the orders it comes from
+- **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Open the
+  order once accepted, Record payment for a guest. A point that does not work to stock has Make a shipment there. Open ones first; done, declined, cancelled and not accepted behind a switch. A done one shows what was asked
   and, on a line where it differs, what came: "30, 25 came". A declined one shows its reason. None of them has a step
-- **One's own new request** has Change and Cancel, a guest's only until it is paid; an accepted one with no shipment has Decline beside Make a shipment. A
+- **One's own new request** has Change and Cancel, a guest's only until it is paid; an accepted one with no shipment has Decline beside its step. A
   request with a shipment shows the status of that shipment and no step
 - **New request**: who asks — this point or a guest — which point is asked, for which day, products with what is left
   here, a comment. For a guest also the fields of a [delivery](#delivery-to-a-guest)
@@ -61,14 +61,15 @@ one shows its material cost, the amount its products came in at.
   is on hand and what stays. What is short is first, in red, with a warning; Complete stays enabled
 - **Costs on an order**, with `prices.view`: of each ingredient, of one piece and in total. An open order shows an estimate at the
   prices of its ingredients, a completed one what its products came in at
+- **An order for a request** says for whom and for which day. Each line has what was asked, the quantity in the order, how much is
+  from stock and what is left to make; the quantity and the part from stock are changed until it is completed, a guest's are
+  not. Complete the order makes the shipment, and says so; it is disabled, with the reason, while a line that cannot be made
+  is not all in stock, or a guest's is not whole. The list shows for whom it is, and a filter For requests, To stock
 - **A new order** has the same layout: the day, products with planned and made quantities, and two buttons, Open the order and
   Complete the order. It has no mock-up of its own
 - **Complete the order** asks nothing more: the figures are already seen
 - **Cancel** is on an open order, and on a completed one while it is still
   [possible](../operations/selling/order.md#cancelling-a-completed-order-to-stock); the refusal names what is in the way
-- **Then the shipments are offered**: one for each accepted request that waits for these goods, filled as far as
-  they are available, each with a tick and quantities that can be changed. No product is added here; it is added in the
-  drawer of the shipment while it is ready. "Not now" leaves the requests accepted
 
 ## Shipments
 
@@ -78,7 +79,7 @@ one shows its material cost, the amount its products came in at.
   Send for a ready one, Receive for one coming here, Delivered and Not accepted for a guest's, the second confirmed. One on the way for more than a day is
   first, with a banner. Filters: Open, Received, Cancelled — with those not accepted — and In and out, In, Out. A shipment by a request says the day it is
   needed
-- **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready — of a paid delivery only the name,
+- **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready unless they come from an order — of a paid delivery only the name,
   the telephone, the address and the comment — Cancel, confirmed,
   and Record payment on an unpaid delivery, which stands in place of Send until it is paid
 - **A received one** shows what came, with what was sent beside a line where it is less; Since is then the day it was received
@@ -129,6 +130,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock new request phone](design/screens/stock/stock-new-request-phone.png)
 - [stock new shipment desktop](design/screens/stock/stock-new-shipment-desktop.png)
 - [stock new shipment phone](design/screens/stock/stock-new-shipment-phone.png)
+- [stock order for a request desktop](design/screens/stock/stock-order-for-a-request-desktop.png)
+- [stock order for a request phone](design/screens/stock/stock-order-for-a-request-phone.png)
 - [stock order to stock desktop](design/screens/stock/stock-order-to-stock-desktop.png)
 - [stock order to stock phone](design/screens/stock/stock-order-to-stock-phone.png)
 - [stock orders desktop](design/screens/stock/stock-orders-desktop.png)
@@ -143,5 +146,3 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock requests phone](design/screens/stock/stock-requests-phone.png)
 - [stock shipments desktop](design/screens/stock/stock-shipments-desktop.png)
 - [stock shipments phone](design/screens/stock/stock-shipments-phone.png)
-- [stock shipments to make desktop](design/screens/stock/stock-shipments-to-make-desktop.png)
-- [stock shipments to make phone](design/screens/stock/stock-shipments-to-make-phone.png)

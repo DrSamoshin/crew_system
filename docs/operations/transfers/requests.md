@@ -36,14 +36,16 @@ new ──► accepted ──► done
 | **New** | Asked. The customer's side may still change it | The asking point; for a guest, whoever wrote it down |
 | **Accepted** | The point takes it into work. It is not changed any more | The asked point |
 | **Done** | Its shipment was accepted or delivered | The system |
-| **Declined** | It will not be done, with a reason when there is one. An accepted one too, while it has no open shipment | The asked point |
+| **Declined** | It will not be done, with a reason when there is one. An accepted one too, while it has no open shipment; its open order is cancelled with it | The asked point |
 | **Not accepted** | The guest did not take the delivery. It is closed and goes back to no plan | The system, with the [delivery](shipment-and-receipt.md#delivery-to-a-guest) |
 | **Cancelled** | Not needed any more | The asking side, while it is new |
 
-**What was asked stays as it was asked.** The shipment holds what is really sent, and may have more, less or
+**What was asked stays as it was asked.** The order and its shipment hold what is really sent, and may have more, less or
 other lines. Asked for 30, sent 25: both are seen.
 
-**One request, one shipment.** There are no partial shipments: when 25 came of 30, the request is done, and
+**One request, one [order](../selling/order.md#an-order-for-a-request), one shipment.** Accepting it opens the order. At a
+point that does not work [to stock](../points/capabilities.md) there is nothing to make and no order: a shipment is made from the
+request, with what the point sends. Decided 2026-12-28. There are no partial shipments: when 25 came of 30, the request is done, and
 what is still needed is asked again.
 
 ## A guest's request
@@ -67,23 +69,12 @@ the counter comes with guests' orders: paid, it becomes an order and not a shipm
 
 ## What a point has to make
 
-The plan of a workshop is calculated, not entered. For every product and day:
+The plan of a workshop is calculated, not entered: **the sum of what is to make in its open
+[orders](../selling/order.md#an-order-for-a-request)**, for every product and the day it is needed. Decided 2026-12-28.
 
-```
-to make = accepted requests with no shipment yet  −  available in stock
-```
-
-Seventy asked by three coffee shops and ten available: make sixty. The plan shows what comes from which
-request, and starts an [order to stock](../selling/order.md#an-order-to-stock) with these quantities; they can
-be changed. **One order may cover many requests**, and is tied to none of them. A product with no recipe is
-shown as missing: it has to be bought.
-
-**When the order is completed, the system offers the shipments**: one for each accepted request that has no shipment,
-holds a product of this order and is needed by the day of the order or earlier. All of its lines are filled from what is
-available, those the order did not make included. When goods are short, the request needed earlier is filled first, and of
-two for one day the one accepted earlier. Decided 2026-12-27. **A guest's request is offered only when all of it is
-available**; until then it is left out, stays accepted, and the goods go to the next request that can be filled. Decided
-2026-12-28. Making them reserves the goods.
+Two coffee shops asked for 55 croissants, ten were on the shelf and are reserved in the first order: make 45. The plan shows
+which order each part comes from, so the baker bakes 45 at once and completes the orders one by one. It opens the orders and
+starts none. A product with no recipe that is not all in stock is shown as missing: it has to be bought.
 
 This is also where a month's planned volume comes from — see
 [variance](../economics/variance.md#where-the-planned-volume-comes-from).

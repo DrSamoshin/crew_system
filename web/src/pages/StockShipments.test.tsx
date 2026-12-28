@@ -217,7 +217,7 @@ test("a row opens the shipment: its lines, its order, Cancel confirmed (#815)", 
   );
 });
 
-test("an incoming shipment opens its order at the sending point and has no Cancel; Receive takes what was sent (#815)", async () => {
+test("an incoming shipment opens its order at the sending point and has no Cancel; Receive is filled with what was sent (#815, #888)", async () => {
   stub();
   const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
   renderAt("/orgs/o1/points/g1/shipments", flags);
@@ -240,15 +240,15 @@ test("an incoming shipment opens its order at the sending point and has no Cance
   fireEvent.click(
     within(row("From Kitchen")).getByRole("button", { name: "Receive" }),
   );
-  const confirm = await screen.findByRole("dialog");
-  fireEvent.click(within(confirm).getByRole("button", { name: "Receive" }));
+  const receiving = await screen.findByRole("dialog");
+  fireEvent.click(within(receiving).getByRole("button", { name: "Receive" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/receive",
       {
         params: { path: { org_id: "o1", point_id: "g1", shipment_id: "h1" } },
         body: {
-          lines: [{ product_id: "p1", quantity: "12.0000", unit: "pcs" }],
+          lines: [{ product_id: "p1", quantity: "12", unit: "pcs" }],
         },
       },
     ),
@@ -374,4 +374,148 @@ test("without stock.edit there is no step (#815)", async () => {
   await screen.findAllByText("To Pilies");
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Receive" })).toBeNull();
+});
+
+test("Receive: what came, less than sent warns, and with prices.view what the point pays follows the quantities (#888)", async () => {
+  const get = stub(["point.stock.edit", "point.prices.view"]);
+  const base = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (
+    path: string,
+    init: { params?: { query?: { accepted?: string[] } } },
+  ) => {
+    if (
+      path ===
+      "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}"
+    ) {
+      const asked = init.params?.query?.accepted?.[0]?.split(":")[1];
+      const n = asked === undefined ? 12 : Number(asked);
+      const pays = (n * 1.1).toFixed(2);
+      return {
+        data: shipment({
+          id: "h1",
+          lines: [{ ...croissant("12.0000"), pays }],
+          pays,
+        }),
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    return base(path, init);
+  }) as never);
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
+  renderAt("/orgs/o1/points/g1/shipments", flags);
+  await screen.findAllByText("From Kitchen");
+  fireEvent.click(
+    within(row("From Kitchen")).getByRole("button", { name: "Receive" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  within(dialog).getByText("To Gedimino · on the way since 30 Nov");
+  const [table] = within(dialog).getAllByRole("table") as [HTMLElement];
+  await within(table).findByText("1.10");
+  expect((await within(table).findAllByText("13.20")).length).toBe(2);
+  const field = within(table).getByRole("textbox", {
+    name: "Croissant received",
+  });
+  expect((field as HTMLInputElement).value).toBe("12");
+  fireEvent.change(field, { target: { value: "11" } });
+  expect((await within(table).findAllByText("12.10")).length).toBe(2);
+  within(dialog).getByText("Missing: Croissant 1 pc");
+  within(dialog).getByText(
+    "Gedimino does not pay for it: 1.10 is refunded, and Kitchen bears the loss",
+  );
+  expect(within(dialog).getAllByText(/12\.10/).length).toBeGreaterThan(2);
+  within(table).getByText("Costs Gedimino");
+
+  // More than was sent is not received.
+  fireEvent.change(field, { target: { value: "13" } });
+  expect(
+    within(dialog).getByRole("button", { name: "Receive" }),
+  ).toHaveProperty("disabled", true);
+  fireEvent.change(field, { target: { value: "11" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Receive" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}/receive",
+      {
+        params: { path: { org_id: "o1", point_id: "g1", shipment_id: "h1" } },
+        body: {
+          lines: [{ product_id: "p1", quantity: "11", unit: "pcs" }],
+        },
+      },
+    ),
+  );
+});
+
+test("a received one shows what came beside what was sent, and its drawer both quantities with the settled sum (#888)", async () => {
+  const received = shipment({
+    id: "h9",
+    status: "received",
+    since: "2026-12-02",
+    lines: [{ ...croissant("30.0000"), accepted: "25.0000" }],
+  });
+  const get = stub(["point.stock.edit", "point.prices.view"]);
+  const base = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (path: string, init: unknown) => {
+    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/shipments") {
+      return {
+        data: { shipments: [received] },
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    if (
+      path ===
+      "/v1/orgs/{org_id}/stock/points/{point_id}/shipments/{shipment_id}"
+    ) {
+      return {
+        data: {
+          ...received,
+          lines: [{ ...received.lines[0], settled: "27.50" }],
+          settled: "27.50",
+        },
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    return base(path, init);
+  }) as never);
+  renderAt("/orgs/o1/points/g1/shipments", flags);
+  await screen.findAllByText("From Kitchen");
+  within(row("From Kitchen")).getByText("Croissant 25 pcs of 30 pcs");
+  within(row("From Kitchen")).getByText("2 Dec");
+  expect(within(row("From Kitchen")).queryByRole("button")).toBeNull();
+
+  fireEvent.click(row("From Kitchen"));
+  const drawer = await screen.findByRole("dialog");
+  within(drawer).getByText("30 pcs");
+  within(drawer).getByText("25 pcs");
+  expect((await within(drawer).findAllByText("27.50")).length).toBe(2);
+});
+
+test("Receive without prices.view: no price, no sum, a warning without money (#888)", async () => {
+  stub();
+  renderAt("/orgs/o1/points/g1/shipments", flags);
+  await screen.findAllByText("From Kitchen");
+  fireEvent.click(
+    within(row("From Kitchen")).getByRole("button", { name: "Receive" }),
+  );
+  const dialog = await screen.findByRole("dialog");
+  const [table] = within(dialog).getAllByRole("table") as [HTMLElement];
+  expect(within(table).queryByText("Price")).toBeNull();
+  expect(within(table).queryByText("Sum")).toBeNull();
+  fireEvent.change(
+    within(table).getByRole("textbox", { name: "Croissant received" }),
+    { target: { value: "10" } },
+  );
+  within(dialog).getByText(
+    "Gedimino does not pay for it: it is refunded, and Kitchen bears the loss",
+  );
+  // The phone line says what was sent and what is missing.
+  within(dialog).getByText("sent 12 pcs · 2 pcs missing");
 });

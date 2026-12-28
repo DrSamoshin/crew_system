@@ -37,9 +37,18 @@ VALUES (gen_random_uuid(), @point_id, sqlc.narg(request_id), 'point', @customer_
         @created_by, @now, @now)
 RETURNING id;
 
+-- name: InsertGuestShipment :one
+-- A delivery to a guest, ready, by a guest's request or not (#810); paid when the way it was paid is given.
+INSERT INTO shipments (id, point_id, request_id, customer, guest_name, guest_phone, guest_address, delivery_price,
+                       payment_method, comment, status, created_by, created_at, updated_at)
+VALUES (gen_random_uuid(), @point_id, sqlc.narg(request_id), 'guest', @guest_name, @guest_phone, @guest_address,
+        @delivery_price::numeric, sqlc.narg(payment_method), sqlc.narg(comment), 'ready', @created_by, @now, @now)
+RETURNING id;
+
 -- name: InsertShipmentLine :one
-INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at, updated_at)
-VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, @now, @now)
+-- A line; a guest's carries the external price when it was added (#810).
+INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, unit_price, created_at, updated_at)
+VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, sqlc.narg(unit_price)::numeric, @now, @now)
 RETURNING id;
 
 -- name: DeleteShipmentLines :exec
@@ -47,7 +56,10 @@ DELETE FROM shipment_lines WHERE shipment_id = $1;
 
 -- name: LockShipment :one
 -- A shipment of the organisation, locked until the transaction ends.
-SELECT s.id, s.point_id, s.request_id, s.customer, s.customer_point_id, s.status, s.dispatched_at
+SELECT s.id, s.point_id, s.request_id, s.customer, s.customer_point_id, s.status, s.dispatched_at,
+       COALESCE(s.guest_name, '')::text AS guest_name, COALESCE(s.guest_phone, '')::text AS guest_phone,
+       COALESCE(s.guest_address, '')::text AS guest_address, COALESCE(s.delivery_price::text, '')::text AS delivery_price,
+       COALESCE(s.payment_method, '')::text AS payment_method, COALESCE(s.comment, '')::text AS comment
 FROM shipments s
 JOIN points p ON p.id = s.point_id
 WHERE s.id = @id AND p.org_id = @org_id
@@ -59,11 +71,24 @@ UPDATE shipments SET status = 'on_the_way', dispatched_at = @now, updated_at = @
 -- name: CancelShipment :exec
 UPDATE shipments SET status = 'cancelled', updated_at = @now WHERE id = @id;
 
+-- name: SetShipmentPayment :exec
+-- How a delivery to a guest was paid (#810), recorded once.
+UPDATE shipments SET payment_method = @payment_method, updated_at = @now WHERE id = @id;
+
+-- name: UpdateShipmentGuest :exec
+-- The guest, the comment and the delivery price of a ready delivery (#810).
+UPDATE shipments
+SET guest_name = @guest_name, guest_phone = @guest_phone, guest_address = @guest_address,
+    delivery_price = @delivery_price::numeric, comment = sqlc.narg(comment), updated_at = @now
+WHERE id = @id;
+
 -- name: PointShipments :many
 -- The shipments of a point, out and in, with the names of both points and the request's day; of one status group
 -- and one direction when asked; only one when its id is given. The list is ordered by the caller.
 SELECT s.id, s.point_id, sp.name AS point_name, s.request_id, r.needed_on, s.customer, s.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(s.guest_name, '')::text AS guest_name,
+       COALESCE(s.guest_phone, '')::text AS guest_phone, COALESCE(s.guest_address, '')::text AS guest_address,
+       COALESCE(s.delivery_price::text, '')::text AS delivery_price, COALESCE(s.payment_method, '')::text AS payment_method,
        COALESCE(s.comment, '')::text AS comment, s.status, s.dispatched_at, s.received_on, s.created_at, s.updated_at,
        sp.timezone AS point_timezone
 FROM shipments s
@@ -80,7 +105,8 @@ ORDER BY s.created_at DESC, s.id;
 -- name: ShipmentLines :many
 -- What shipments carry, with each product's name and unit, by name.
 SELECT l.id, l.shipment_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
-       COALESCE(l.accepted_quantity::text, '')::text AS accepted_quantity
+       COALESCE(l.accepted_quantity::text, '')::text AS accepted_quantity,
+       COALESCE(l.unit_price::text, '')::text AS unit_price
 FROM shipment_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.shipment_id = ANY(@ids::uuid[])
@@ -110,6 +136,19 @@ FROM shipments s
 WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'point'
   AND s.received_on BETWEEN @from_day AND @to_day
 ORDER BY s.received_on, s.id;
+
+-- name: DeliveryIncome :many
+-- What each delivered delivery of a point brought it between two of its days (#810): its lines, unit_price × quantity
+-- with the price of a kilogram, litre or piece, and its delivery price; on the day it was delivered. A cancelled or not
+-- accepted delivery is never income. It is there for the month report.
+SELECT s.id, s.received_on, s.delivery_price::text AS delivery_price, l.quantity::text AS quantity,
+       l.unit_price::text AS unit_price, p.base_unit
+FROM shipments s
+JOIN shipment_lines l ON l.shipment_id = s.id
+JOIN products p ON p.id = l.product_id
+WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'guest'
+  AND s.received_on BETWEEN @from_day AND @to_day
+ORDER BY s.received_on, s.id, l.id;
 
 -- name: ShipmentSettled :many
 -- What a received shipment's receipt settled, per product: the amounts of its transfer_in movements (#887), the same

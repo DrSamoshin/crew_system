@@ -66,8 +66,8 @@ var (
 	// ErrShipmentPoint is returned when the receiver is not another point of the organisation that is
 	// not closed.
 	ErrShipmentPoint = errors.New("stock: goods are shipped to another point of the organisation that is not closed")
-	// ErrShipmentRequest is returned for a request that is not an accepted one of a point, asked of the
-	// sender, with no open shipment.
+	// ErrShipmentRequest is returned for a request that is not an accepted one asked of the sender, or a
+	// guest's given with lines, a point, a guest or a comment (#810), or one with an open shipment.
 	ErrShipmentRequest = errors.New("stock: a shipment is made from an accepted request asked of the point")
 	// ErrShipmentNotReady is returned for changing or sending a shipment that is not ready.
 	ErrShipmentNotReady = errors.New("stock: the shipment is not ready")
@@ -83,10 +83,13 @@ type ShipmentLineDraft struct {
 }
 
 // ShipmentDraft is a new shipment: to a point, or by a request asked of the sender, whose receiver it
-// takes and whose lines fill it when none are given; and a comment.
+// takes and whose lines fill it when none are given; or to a guest (#810) — Guest's name, telephone,
+// address, delivery price and the way it was paid, empty while unpaid; its Comment is not read — and a
+// comment.
 type ShipmentDraft struct {
 	ToPointID pgtype.UUID
 	RequestID pgtype.UUID
+	Guest     *GuestDraft
 	Comment   string
 	Lines     []ShipmentLineDraft
 }
@@ -105,6 +108,10 @@ type ShipmentLine struct {
 	// Settled is, once received and with point.prices.view at the point reading it, the sum the receipt
 	// settled for the line (#887): the same figure at both points.
 	Settled string
+	// UnitPrice is, on a delivery to a guest, the external price of a kilogram, litre or piece kept on the
+	// line, and Amount what the line is worth (#810).
+	UnitPrice string
+	Amount    string
 }
 
 // Shipment is a shipment as a point reads it: out of it or into it, the sender, the receiving point or
@@ -119,13 +126,21 @@ type Shipment struct {
 	CustomerPointID   pgtype.UUID
 	CustomerPointName string
 	GuestName         string
-	RequestID         pgtype.UUID
-	NeededOn          *time.Time
-	Comment           string
-	Lines             []ShipmentLine
-	Status            string
-	Since             time.Time
-	DaysWaiting       int
+	// GuestPhone, GuestAddress, DeliveryPrice, PaymentMethod, Paid and Sum — the lines with the delivery
+	// price — are a delivery to a guest's (#810).
+	GuestPhone    string
+	GuestAddress  string
+	DeliveryPrice string
+	PaymentMethod string
+	Paid          bool
+	Sum           string
+	RequestID     pgtype.UUID
+	NeededOn      *time.Time
+	Comment       string
+	Lines         []ShipmentLine
+	Status        string
+	Since         time.Time
+	DaysWaiting   int
 	// Pays is the total of the lines' Pays.
 	Pays string
 	// Settled is the total of the lines' Settled.
@@ -242,23 +257,43 @@ func checkAvailable(ctx context.Context, q *db.Queries, pointID, except pgtype.U
 	return nil
 }
 
-// writeShipmentLines writes a shipment's lines and records them.
+// writeShipmentLines writes a shipment's lines and records them; a delivery's with the price of each
+// product in prices (#810), nil between points.
 func writeShipmentLines(ctx context.Context, q *db.Queries, change *audit.Change, shipmentID pgtype.UUID,
-	lines []ShipmentLineDraft, quantities []decimal.Decimal, now time.Time) error {
+	lines []ShipmentLineDraft, quantities []decimal.Decimal, prices map[pgtype.UUID]decimal.Decimal, now time.Time) error {
 	for i, l := range lines {
 		qn, err := numeric(quantities[i], 4)
 		if err != nil {
 			return err
 		}
+		created := audit.Fields{"shipment_id": shipmentID, "product_id": l.ProductID,
+			"quantity": quantities[i].StringFixed(4)}
+		var up pgtype.Numeric
+		if price, ok := prices[l.ProductID]; ok {
+			if up, err = numeric(price, 2); err != nil {
+				return err
+			}
+			created["unit_price"] = price.StringFixed(2)
+		}
 		id, err := q.InsertShipmentLine(ctx, db.InsertShipmentLineParams{ShipmentID: shipmentID, ProductID: l.ProductID,
-			Quantity: qn, Now: ts(now)})
+			Quantity: qn, UnitPrice: up, Now: ts(now)})
 		if err != nil {
 			return fmt.Errorf("stock: write the line: %w", err)
 		}
-		change.Created("shipment_lines", id, audit.Fields{"shipment_id": shipmentID, "product_id": l.ProductID,
-			"quantity": quantities[i].StringFixed(4)})
+		change.Created("shipment_lines", id, created)
 	}
 	return nil
+}
+
+// deliveryPrices answers the price of each product of a delivery's lines: kept for those in kept, else the
+// external price in force at the point on the day, refusing a product with none (#810).
+func deliveryPrices(ctx context.Context, q *db.Queries, pointID pgtype.UUID, day time.Time, lines []ShipmentLineDraft,
+	kept map[pgtype.UUID]decimal.Decimal) (map[pgtype.UUID]decimal.Decimal, error) {
+	asked := make([]RequestLineDraft, 0, len(lines))
+	for _, l := range lines {
+		asked = append(asked, RequestLineDraft{ProductID: l.ProductID})
+	}
+	return guestPrices(ctx, q, pointID, day, asked, kept)
 }
 
 // shipmentDraftsOf is the lines as the audit log records the request.
@@ -283,8 +318,16 @@ func CreateShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 	request := map[string]any{"point_id": pointID, "comment": d.Comment}
 	if d.RequestID.Valid {
 		request["request_id"] = d.RequestID
-	} else {
+	} else if d.Guest == nil {
 		request["to_point_id"] = d.ToPointID
+	}
+	if d.Guest != nil {
+		guest := map[string]any{"guest_name": d.Guest.Name, "guest_phone": d.Guest.Phone,
+			"guest_address": d.Guest.Address, "delivery_price": d.Guest.DeliveryPrice}
+		if d.Guest.PaymentMethod != "" {
+			guest["payment_method"] = d.Guest.PaymentMethod
+		}
+		request["guest"] = guest
 	}
 	if d.Lines != nil {
 		request["lines"] = shipmentDraftsOf(d.Lines)
@@ -294,7 +337,8 @@ func CreateShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 	var out Shipment
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
-		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+		today, err := pointToday(ctx, q, s, pointID, now)
+		if err != nil {
 			return err
 		}
 		if err := checkComment(d.Comment); err != nil {
@@ -302,6 +346,8 @@ func CreateShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		}
 		to := d.ToPointID
 		lines := d.Lines
+		var guest *guestFields
+		var prices map[pgtype.UUID]decimal.Decimal
 		if d.RequestID.Valid {
 			r, err := q.LockRequest(ctx, db.LockRequestParams{ID: d.RequestID, OrgID: s.OrgID})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -314,14 +360,44 @@ func CreateShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 			if r.HasOpenShipment, err = q.RequestHasOpenShipment(ctx, d.RequestID); err != nil {
 				return fmt.Errorf("stock: read the request's shipment: %w", err)
 			}
-			if d.ToPointID.Valid && d.ToPointID != r.CustomerPointID {
-				return ErrShipmentPoint
-			}
-			if r.PointID != pointID || r.Customer != "point" || r.Status != RequestAccepted || r.HasOpenShipment {
+			if r.PointID != pointID || r.Status != RequestAccepted || r.HasOpenShipment {
 				return ErrShipmentRequest
 			}
+			if r.Customer == "guest" {
+				// A paid request: its guest, lines and prices are copied as asked, nothing given besides.
+				if d.ToPointID.Valid || d.Guest != nil || d.Lines != nil || d.Comment != "" || r.PaymentMethod == "" {
+					return ErrShipmentRequest
+				}
+				comment := r.Comment
+				delivery, err := parseDec(r.DeliveryPrice)
+				if err != nil {
+					return err
+				}
+				guest = &guestFields{name: r.GuestName, phone: r.GuestPhone, address: r.GuestAddress,
+					delivery: delivery, payment: r.PaymentMethod, comment: comment}
+				asked, err := q.RequestLines(ctx, []pgtype.UUID{d.RequestID})
+				if err != nil {
+					return fmt.Errorf("stock: read the request's lines: %w", err)
+				}
+				lines, prices = make([]ShipmentLineDraft, 0, len(asked)), map[pgtype.UUID]decimal.Decimal{}
+				for _, l := range asked {
+					quantity, err := parseDec(l.Quantity)
+					if err != nil {
+						return err
+					}
+					if prices[l.ProductID], err = parseDec(l.UnitPrice); err != nil {
+						return err
+					}
+					lines = append(lines, ShipmentLineDraft{ProductID: l.ProductID, Quantity: quantity.StringFixed(4),
+						Unit: l.BaseUnit})
+				}
+			} else if d.Guest != nil {
+				return ErrShipmentRequest
+			} else if d.ToPointID.Valid && d.ToPointID != r.CustomerPointID {
+				return ErrShipmentPoint
+			}
 			to = r.CustomerPointID
-			if lines == nil {
+			if guest == nil && lines == nil {
 				asked, err := q.RequestLines(ctx, []pgtype.UUID{d.RequestID})
 				if err != nil {
 					return fmt.Errorf("stock: read the request's lines: %w", err)
@@ -336,6 +412,21 @@ func CreateShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 						Unit: l.BaseUnit})
 				}
 			}
+		} else if d.Guest != nil {
+			if d.ToPointID.Valid {
+				return ErrShipmentPoint
+			}
+			g := *d.Guest
+			g.Comment = d.Comment
+			delivery, err := checkGuest(g)
+			if err != nil {
+				return err
+			}
+			if g.PaymentMethod != "" && !paymentMethods[g.PaymentMethod] {
+				return ErrRequestPaymentMethod
+			}
+			guest = &guestFields{name: g.Name, phone: g.Phone, address: g.Address, delivery: delivery,
+				payment: g.PaymentMethod, comment: d.Comment}
 		} else if err := checkReceiver(ctx, q, s, pointID, to, now); err != nil {
 			return err
 		}
@@ -343,25 +434,55 @@ func CreateShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		if err != nil {
 			return err
 		}
+		if guest != nil && prices == nil {
+			if prices, err = deliveryPrices(ctx, q, pointID, today, lines, nil); err != nil {
+				return err
+			}
+		}
 		if err := checkAvailable(ctx, q, pointID, pgtype.UUID{}, lines, quantities); err != nil {
 			return err
 		}
-		id, err := q.InsertShipment(ctx, db.InsertShipmentParams{PointID: pointID, RequestID: d.RequestID,
-			CustomerPointID: to, Comment: textOf(d.Comment), CreatedBy: s.UserID, Now: ts(now)})
-		if err != nil {
-			return fmt.Errorf("stock: write the shipment: %w", err)
+		var id pgtype.UUID
+		var created audit.Fields
+		if guest != nil {
+			dp, err := numeric(guest.delivery, 2)
+			if err != nil {
+				return err
+			}
+			id, err = q.InsertGuestShipment(ctx, db.InsertGuestShipmentParams{PointID: pointID, RequestID: d.RequestID,
+				GuestName: textOf(guest.name), GuestPhone: textOf(guest.phone), GuestAddress: textOf(guest.address),
+				DeliveryPrice: dp, PaymentMethod: textOf(guest.payment), Comment: textOf(guest.comment),
+				CreatedBy: s.UserID, Now: ts(now)})
+			if err != nil {
+				return fmt.Errorf("stock: write the delivery: %w", err)
+			}
+			created = audit.Fields{"point_id": pointID, "customer": "guest", "guest_name": guest.name,
+				"guest_phone": guest.phone, "guest_address": guest.address,
+				"delivery_price": guest.delivery.StringFixed(2), "status": ShipmentReady, "created_by": s.UserID}
+			if guest.payment != "" {
+				created["payment_method"] = guest.payment
+			}
+			if guest.comment != "" {
+				created["comment"] = guest.comment
+			}
+		} else {
+			id, err = q.InsertShipment(ctx, db.InsertShipmentParams{PointID: pointID, RequestID: d.RequestID,
+				CustomerPointID: to, Comment: textOf(d.Comment), CreatedBy: s.UserID, Now: ts(now)})
+			if err != nil {
+				return fmt.Errorf("stock: write the shipment: %w", err)
+			}
+			created = audit.Fields{"point_id": pointID, "customer": "point", "customer_point_id": to,
+				"status": ShipmentReady, "created_by": s.UserID}
+			if d.Comment != "" {
+				created["comment"] = d.Comment
+			}
 		}
 		change.Target("shipments", id)
-		created := audit.Fields{"point_id": pointID, "customer": "point", "customer_point_id": to,
-			"status": ShipmentReady, "created_by": s.UserID}
 		if d.RequestID.Valid {
 			created["request_id"] = d.RequestID
 		}
-		if d.Comment != "" {
-			created["comment"] = d.Comment
-		}
 		change.Created("shipments", id, created)
-		if err := writeShipmentLines(ctx, q, change, id, lines, quantities, now); err != nil {
+		if err := writeShipmentLines(ctx, q, change, id, lines, quantities, prices, now); err != nil {
 			return err
 		}
 		out, err = readShipment(ctx, q, pointID, id, now)
@@ -426,7 +547,8 @@ func ChangeShipmentLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 	var out Shipment
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
-		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+		today, err := pointToday(ctx, q, s, pointID, now)
+		if err != nil {
 			return err
 		}
 		sh, err := lockShipment(ctx, q, s, pointID, shipmentID)
@@ -436,26 +558,49 @@ func ChangeShipmentLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 		if sh.Status != ShipmentReady {
 			return ErrShipmentNotReady
 		}
+		// What is paid is always what is brought: a paid delivery keeps its lines (#810).
+		if sh.Customer == "guest" && sh.PaymentMethod != "" {
+			return ErrDeliveryPaid
+		}
 		quantities, err := shipmentLines(ctx, q, s, lines)
 		if err != nil {
-			return err
-		}
-		if err := checkAvailable(ctx, q, pointID, shipmentID, lines, quantities); err != nil {
 			return err
 		}
 		before, err := q.ShipmentLines(ctx, []pgtype.UUID{shipmentID})
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
 		}
+		var prices map[pgtype.UUID]decimal.Decimal
+		if sh.Customer == "guest" {
+			// A line of a product already on it keeps its price; a line added now is priced now.
+			kept := map[pgtype.UUID]decimal.Decimal{}
+			for _, l := range before {
+				if l.UnitPrice == "" {
+					continue
+				}
+				if kept[l.ProductID], err = parseDec(l.UnitPrice); err != nil {
+					return err
+				}
+			}
+			if prices, err = deliveryPrices(ctx, q, pointID, today, lines, kept); err != nil {
+				return err
+			}
+		}
+		if err := checkAvailable(ctx, q, pointID, shipmentID, lines, quantities); err != nil {
+			return err
+		}
 		if err := q.DeleteShipmentLines(ctx, shipmentID); err != nil {
 			return fmt.Errorf("stock: remove the lines: %w", err)
 		}
 		change.Target("shipments", shipmentID)
 		for _, l := range before {
-			change.Deleted("shipment_lines", l.ID, audit.Fields{"shipment_id": shipmentID, "product_id": l.ProductID,
-				"quantity": l.Quantity})
+			deleted := audit.Fields{"shipment_id": shipmentID, "product_id": l.ProductID, "quantity": l.Quantity}
+			if l.UnitPrice != "" {
+				deleted["unit_price"] = l.UnitPrice
+			}
+			change.Deleted("shipment_lines", l.ID, deleted)
 		}
-		if err := writeShipmentLines(ctx, q, change, shipmentID, lines, quantities, now); err != nil {
+		if err := writeShipmentLines(ctx, q, change, shipmentID, lines, quantities, prices, now); err != nil {
 			return err
 		}
 		out, err = readShipment(ctx, q, pointID, shipmentID, now)
@@ -468,13 +613,17 @@ func ChangeShipmentLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 }
 
 // SendShipment sends a ready shipment the point sends: it is on the way, still the sender's and still
-// reserved. It needs point.stock.edit at the sender and is recorded.
+// reserved; a delivery to a guest only once paid. It needs point.stock.edit at the sender and is recorded.
 func SendShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
 	return moveShipment(ctx, conn, s, ActionSendShipment, pointID, shipmentID, now,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Status != ShipmentReady {
 				return ErrShipmentNotReady
+			}
+			// A delivery is paid before it leaves, always (#810).
+			if sh.Customer == "guest" && sh.PaymentMethod == "" {
+				return ErrDeliveryUnpaid
 			}
 			if err := q.SendShipment(ctx, db.SendShipmentParams{Now: ts(now), ID: shipmentID}); err != nil {
 				return fmt.Errorf("stock: send the shipment: %w", err)
@@ -484,8 +633,9 @@ func SendShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		})
 }
 
-// CancelShipment cancels a shipment the point sends while it is not received: the goods stay with the
-// sender and the reserve is gone; its request, when there is one, stays accepted. It needs
+// CancelShipment cancels a shipment the point sends while it is not received, a delivery to a guest only
+// while it is ready: the goods stay with the sender and the reserve is gone; its request, when there is
+// one, stays accepted — a guest's paid. It needs
 // point.stock.edit at the sender and is recorded.
 func CancelShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
@@ -493,6 +643,10 @@ func CancelShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay {
 				return ErrShipmentNotOpen
+			}
+			// A delivery is cancelled, as a whole, only before it leaves (#810).
+			if sh.Customer == "guest" && sh.Status != ShipmentReady {
+				return ErrDeliveryLeft
 			}
 			if err := q.CancelShipment(ctx, db.CancelShipmentParams{Now: ts(now), ID: shipmentID}); err != nil {
 				return fmt.Errorf("stock: cancel the shipment: %w", err)
@@ -663,6 +817,11 @@ func shipmentsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, status
 			Customer: r.Customer, CustomerPointID: r.CustomerPointID, CustomerPointName: r.CustomerPointName,
 			GuestName: r.GuestName, RequestID: r.RequestID, Comment: r.Comment, Lines: []ShipmentLine{},
 			Status: r.Status, CreatedAt: r.CreatedAt.Time}
+		if r.Customer == "guest" {
+			sh.GuestPhone, sh.GuestAddress = r.GuestPhone, r.GuestAddress
+			sh.PaymentMethod, sh.Paid = r.PaymentMethod, r.PaymentMethod != ""
+			sh.DeliveryPrice = r.DeliveryPrice
+		}
 		if r.PointID != pointID {
 			sh.Direction = ShipmentIn
 		}
@@ -711,9 +870,38 @@ func shipmentsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, status
 				}
 				line.Accepted = accepted.StringFixed(4)
 			}
+			if l.UnitPrice != "" {
+				price, err := parseDec(l.UnitPrice)
+				if err != nil {
+					return nil, err
+				}
+				line.UnitPrice, line.Amount = price.StringFixed(2), lineWorth(price, quantity, l.BaseUnit).StringFixed(2)
+			}
 			i := at[l.ShipmentID]
 			out[i].Lines = append(out[i].Lines, line)
 		}
+	}
+	// What a guest pays: the lines with the delivery price, seen by whoever sees the delivery.
+	for i := range out {
+		if out[i].Customer != "guest" {
+			continue
+		}
+		delivery, err := parseDec(out[i].DeliveryPrice)
+		if err != nil {
+			return nil, err
+		}
+		sum := delivery
+		for _, l := range out[i].Lines {
+			if l.Amount == "" {
+				continue
+			}
+			a, err := parseDec(l.Amount)
+			if err != nil {
+				return nil, err
+			}
+			sum = sum.Add(a)
+		}
+		out[i].DeliveryPrice, out[i].Sum = delivery.StringFixed(2), sum.StringFixed(2)
 	}
 	// One on the way for more than a day stands first, the longest waiting first; the rest keep their order.
 	sort.SliceStable(out, func(a, b int) bool {

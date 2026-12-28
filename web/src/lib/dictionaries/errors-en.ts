@@ -289,6 +289,11 @@ const sentences: Sentences = {
     "Every line is confirmed once, with zero or more and never more than was sent.",
   shipment_nothing_accepted:
     "Nothing is accepted: when nothing arrived, the sender cancels the shipment.",
+  delivery_paid:
+    "This delivery is paid, so its products, prices and delivery price are kept. Anything more is a new delivery.",
+  delivery_unpaid:
+    "A delivery leaves and is delivered only once the way it was paid is recorded.",
+  delivery_left: "This delivery has left: it is no longer cancelled.",
   order_not_open: "This order is no longer open.",
   order_product_twice:
     "A product is on one line of an order: change its quantity instead.",

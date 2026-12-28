@@ -190,7 +190,12 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "points",
-                  element: <DesignPoints orderTypes={flags.ordersToStock} />,
+                  element: (
+                    <DesignPoints
+                      orderTypes={flags.ordersToStock}
+                      shipments={flags.shipments}
+                    />
+                  ),
                 },
                 {
                   path: "points/:pointId",
@@ -200,6 +205,7 @@ export function routes(flags: Flags): RouteObject[] {
                       costs={flags.costs}
                       equipment={flags.costs && flags.equipment}
                       orderTypes={flags.ordersToStock}
+                      shipments={flags.shipments}
                     />
                   ),
                 },

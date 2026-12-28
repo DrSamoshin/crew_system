@@ -244,6 +244,19 @@ const sentences: Sentences = {
     )}. Ship them to another point or count them to zero first.`,
   order_not_to_stock:
     "This point does not work to stock. Turn the type on in its settings first.",
+  order_not_shipment:
+    "This point does not ship. Turn the order type Shipment on in its settings first.",
+  order_customer:
+    "An order to ship is for another open point of the organisation, or for a guest with a name (up to 100 characters), a telephone (up to 30) and an address (up to 300).",
+  order_from_stock: (p, say) =>
+    `Not that much is available: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.available)})`;
+        })
+        .join("; "),
+    )}. Take less from stock and make the rest; a product without a recipe comes from stock only.`,
   order_product:
     "Only a product kept in stock and with a recipe is made to stock.",
   order_quantity: "A quantity is above zero, with up to four decimals.",

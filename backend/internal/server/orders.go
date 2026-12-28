@@ -29,7 +29,16 @@ func (s *Server) ordersSubject(w http.ResponseWriter, r *http.Request, orgID api
 
 func orderLineToAPI(l stock.OrderLine) api.OrderLine {
 	return api.OrderLine{ProductId: l.ProductID.Bytes, Name: l.Name, BaseUnit: api.OrderLineBaseUnit(l.BaseUnit),
-		Planned: l.Planned, Made: opt(l.Made), UnitCost: opt(l.UnitCost), Cost: opt(l.Cost)}
+		Planned: l.Planned, Made: opt(l.Made), UnitCost: opt(l.UnitCost), Cost: opt(l.Cost), Asked: opt(l.Asked),
+		FromStock: opt(l.FromStock), ToMake: opt(l.ToMake), UnitPrice: opt(l.UnitPrice), Total: opt(l.Total)}
+}
+
+// optDate is a day, absent when not set.
+func optDate(d *time.Time) *openapi_types.Date {
+	if d == nil {
+		return nil
+	}
+	return &openapi_types.Date{Time: *d}
 }
 
 func orderToAPI(o stock.Order) api.Order {
@@ -39,6 +48,15 @@ func orderToAPI(o stock.Order) api.Order {
 		Ingredients: make([]api.OrderIngredient, 0, len(o.Ingredients)), Cost: opt(o.Cost),
 		Unpriced: make([]api.NamedCard, 0, len(o.Unpriced)), Cancellable: o.Cancellable,
 		CancelledAt: o.CancelledAt, CancelledByName: opt(o.CancelledByName)}
+	// Of the shipments feature (#938): set by stock only while it is on.
+	if o.Type != "" {
+		kind, customer := api.OrderType(o.Type), api.OrderCustomer(o.Customer)
+		out.Type, out.Customer = &kind, &customer
+	}
+	out.CustomerPointId, out.CustomerPointName = optUUID(o.CustomerPointID), opt(o.CustomerPointName)
+	out.GuestName, out.GuestPhone, out.GuestAddress = opt(o.GuestName), opt(o.GuestPhone), opt(o.GuestAddress)
+	out.DeliveryPrice, out.NeededOn, out.Comment = opt(o.DeliveryPrice), optDate(o.NeededOn), opt(o.Comment)
+	out.RequestId, out.Brings = optUUID(o.RequestID), opt(o.Brings)
 	for _, l := range o.Lines {
 		out.Lines = append(out.Lines, orderLineToAPI(l))
 	}
@@ -87,8 +105,16 @@ func (s *Server) ListOrders(w http.ResponseWriter, r *http.Request, orgID api.Or
 		}
 		status = string(*params.Status)
 	}
+	kind := ""
+	if params.Type != nil {
+		if !params.Type.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		kind = string(*params.Type)
+	}
 	got, err := stock.Orders(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, status,
-		s.orgs.Now())
+		kind, s.shipments, s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -99,6 +125,13 @@ func (s *Server) ListOrders(w http.ResponseWriter, r *http.Request, orgID api.Or
 			Status: api.OrderSummaryStatus(o.Status), CreatedByName: o.CreatedByName,
 			Lines: make([]api.OrderLine, 0, len(o.Lines)), MaterialCost: opt(o.MaterialCost),
 			CancelledAt: o.CancelledAt, CancelledByName: opt(o.CancelledByName)}
+		if o.Type != "" {
+			kind, customer := api.OrderSummaryType(o.Type), api.OrderSummaryCustomer(o.Customer)
+			sum.Type, sum.Customer = &kind, &customer
+		}
+		sum.CustomerPointId, sum.CustomerPointName = optUUID(o.CustomerPointID), opt(o.CustomerPointName)
+		sum.GuestName, sum.NeededOn, sum.RequestId = opt(o.GuestName), optDate(o.NeededOn), optUUID(o.RequestID)
+		sum.Brings = opt(o.Brings)
 		for _, l := range o.Lines {
 			sum.Lines = append(sum.Lines, orderLineToAPI(l))
 		}
@@ -115,6 +148,15 @@ func (s *Server) OpenOrder(w http.ResponseWriter, r *http.Request, orgID api.Org
 	}
 	var body api.NewOrder
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	if body.Type != nil && *body.Type == api.NewOrderTypeShipment {
+		s.openShipmentOrder(w, r, subject, pointID, body)
+		return
+	}
+	if body.Type != nil && *body.Type != api.NewOrderTypeToStock || body.NeededOn != nil ||
+		body.CustomerPointId != nil || body.Guest != nil || body.Comment != nil {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
@@ -169,7 +211,7 @@ func (s *Server) GetOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgI
 		}
 	}
 	got, err := stock.ReadOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: orderID, Valid: true}, made, s.orgs.Now())
+		pgtype.UUID{Bytes: orderID, Valid: true}, made, s.shipments, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
@@ -243,4 +285,44 @@ func (s *Server) CompleteOrder(w http.ResponseWriter, r *http.Request, orgID api
 		return
 	}
 	writeJSON(w, http.StatusOK, s.withOffers(r, subject, got))
+}
+
+// openShipmentOrder opens an order to ship (#938): only with the shipments feature; the day needed is
+// required, a date or made is not taken.
+func (s *Server) openShipmentOrder(w http.ResponseWriter, r *http.Request, subject *access.Subject,
+	pointID api.PointId, body api.NewOrder) {
+	if !s.shipments || body.NeededOn == nil || body.Date != nil || body.Made != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.ShipOrderDraft{NeededOn: body.NeededOn.Time, Lines: make([]stock.ShipLineDraft, 0, len(body.Lines))}
+	for _, l := range body.Lines {
+		if !l.Unit.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		line := stock.ShipLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true}, Quantity: l.Quantity,
+			Unit: string(l.Unit)}
+		if l.FromStock != nil {
+			line.FromStock = *l.FromStock
+		}
+		d.Lines = append(d.Lines, line)
+	}
+	if body.CustomerPointId != nil {
+		d.CustomerPointID = pgtype.UUID{Bytes: *body.CustomerPointId, Valid: true}
+	}
+	if body.Guest != nil {
+		d.Guest = &stock.Guest{Name: body.Guest.Name, Phone: body.Guest.Phone, Address: body.Guest.Address,
+			DeliveryPrice: body.Guest.DeliveryPrice}
+	}
+	if body.Comment != nil {
+		d.Comment = *body.Comment
+	}
+	got, err := stock.OpenShipmentOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		d, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, orderToAPI(got))
 }

@@ -30,26 +30,69 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'to_stock'
 FOR UPDATE OF o;
 
 -- name: OrderLines :many
--- The lines of an order in their order, with each product's name and unit.
+-- The lines of an order in their order, with each product's name and unit; refund rows left out. Of an
+-- order to ship what is taken from stock and, for a guest, the price and total (#938).
 SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
-       COALESCE(l.made_quantity::text, '')::text AS made_quantity
+       COALESCE(l.made_quantity::text, '')::text AS made_quantity,
+       COALESCE(l.from_stock::text, '')::text AS from_stock,
+       COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total
 FROM order_lines l
 JOIN products p ON p.id = l.product_id
-WHERE l.order_id = $1
+WHERE l.order_id = $1 AND NOT l.is_refund
 ORDER BY l.position;
 
 -- name: SetOrderStatus :exec
 UPDATE orders SET status = @status, updated_at = @now WHERE id = @id;
 
 -- name: PointOrders :many
--- The orders to stock of a point, newest first, with who opened them; of one status when asked.
-SELECT o.id, o.number, o.occurred_on, o.status, COALESCE(u.display_name, '')::text AS created_by_name,
-       o.completed_at
+-- The orders of a point of the types given, newest first, with who opened them and for whom; of one status
+-- when asked.
+SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
+       COALESCE(u.display_name, '')::text AS created_by_name, o.completed_at, o.customer_point_id,
+       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
+       o.needed_on, o.request_id, COALESCE(o.total::text, '')::text AS total
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
-WHERE o.point_id = @point_id AND o.type = 'to_stock'
+LEFT JOIN points cp ON cp.id = o.customer_point_id
+WHERE o.point_id = @point_id AND o.type = ANY(@types::text[])
   AND (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
 ORDER BY o.occurred_on DESC, o.number DESC;
+
+-- name: GetOrder :one
+-- An order of the point of any of the types given, with who opened it and for whom (#938).
+SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
+       COALESCE(u.display_name, '')::text AS created_by_name, o.completed_at, o.customer_point_id,
+       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
+       COALESCE(o.guest_phone, '')::text AS guest_phone, COALESCE(o.guest_address, '')::text AS guest_address,
+       COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
+       COALESCE(o.comment, '')::text AS comment, o.request_id, COALESCE(o.total::text, '')::text AS total
+FROM orders o
+LEFT JOIN users u ON u.id = o.created_by
+LEFT JOIN points cp ON cp.id = o.customer_point_id
+WHERE o.id = @id AND o.point_id = @point_id AND o.type = ANY(@types::text[]);
+
+-- name: InsertShipmentOrder :one
+-- An order to ship, open, its number taken inside the insert as InsertOrder takes it (#938).
+INSERT INTO orders (id, point_id, number, occurred_on, type, customer, customer_point_id, guest_name, guest_phone,
+                    guest_address, delivery_price, needed_on, comment, total, status, created_by, created_at,
+                    updated_at)
+SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, 'shipment', @customer,
+       sqlc.narg(customer_point_id), sqlc.narg(guest_name), sqlc.narg(guest_phone), sqlc.narg(guest_address),
+       sqlc.narg(delivery_price)::numeric, @needed_on, sqlc.narg(comment), sqlc.narg(total)::numeric, 'open',
+       sqlc.narg(created_by), @now, @now
+FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
+RETURNING id, number;
+
+-- name: InsertShipmentOrderLine :one
+-- A line of an order to ship: what is taken from stock, and for a guest the external price and total (#938).
+INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, unit_price, total, created_at)
+VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric,
+        sqlc.narg(unit_price)::numeric, sqlc.narg(total)::numeric, @now)
+RETURNING id;
+
+-- name: RequestLineQuantities :many
+-- What a request asked for, by product: what an order from it shows as asked (#938).
+SELECT product_id, quantity::text AS quantity FROM request_lines WHERE request_id = $1;
 
 -- name: OrderMovements :many
 -- What an order's movements moved, by product and type, its cancellations left out: the ingredients it

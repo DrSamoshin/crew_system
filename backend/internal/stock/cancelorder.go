@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -58,8 +59,8 @@ func namedProduct(id pgtype.UUID, name string) NamedProduct {
 }
 
 // cancelBlock says why a completed order cannot be cancelled, or nil: a product or ingredient of it
-// counted since it was completed, for its day or later; or a product it made of which less is left,
-// once its ingredients come back, than it made.
+// counted since it was completed, for its day or later; or a product it made of which less is
+// available — on hand less what open shipments hold — once its ingredients come back, than it made.
 func cancelBlock(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, o db.LockOrderRow,
 	rows []db.OrderMovementRowsRow) error {
 	names := map[pgtype.UUID]string{}
@@ -114,6 +115,14 @@ func cancelBlock(ctx context.Context, q *db.Queries, s *access.Subject, pointID 
 		if have[h.ProductID], err = parseDec(h.OnHand); err != nil {
 			return err
 		}
+	}
+	// What open shipments hold is not available (#812): an open shipment is cancelled first.
+	reserved, err := reservedAt(ctx, q, pointID, pgtype.UUID{})
+	if err != nil {
+		return err
+	}
+	for id, r := range reserved {
+		have[id] = have[id].Sub(r)
 	}
 	var gone []NamedProduct
 	for _, r := range rows {
@@ -187,6 +196,19 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 	rows, err := q.OrderMovementRows(ctx, o.ID)
 	if err != nil {
 		return fmt.Errorf("stock: read the order's movements: %w", err)
+	}
+	// Lock what it made, in the order a shipment locks it, so none reserves it while it is cancelled.
+	var made []pgtype.UUID
+	for _, r := range rows {
+		if r.Type == MoveMade {
+			made = append(made, r.ProductID)
+		}
+	}
+	sort.Slice(made, func(a, b int) bool { return bytes.Compare(made[a].Bytes[:], made[b].Bytes[:]) < 0 })
+	for _, id := range made {
+		if _, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: id}); err != nil {
+			return fmt.Errorf("stock: lock the batches: %w", err)
+		}
 	}
 	if err := cancelBlock(ctx, q, s, pointID, o, rows); err != nil {
 		return err

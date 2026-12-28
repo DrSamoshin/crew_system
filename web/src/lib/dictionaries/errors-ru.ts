@@ -309,6 +309,19 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Завершите или отмените их, прежде чем закрывать точку.`,
+  transfers_after_closing: (p, say) =>
+    `У точки есть открытые запросы или отгрузки: ${say.listed(
+      [
+        ...(Array.isArray(p.requests) ? p.requests : []).map((o) => {
+          const r = o as Record<string, unknown>;
+          return `запрос с «${say.text(r.other)}» на ${say.date(r.needed_on)}`;
+        }),
+        ...(Array.isArray(p.shipments) ? p.shipments : []).map((o) => {
+          const r = o as Record<string, unknown>;
+          return `отгрузка с «${say.text(r.other)}»`;
+        }),
+      ].join("; "),
+    )}. Завершите, отклоните или отмените их, прежде чем закрывать точку.`,
   equipment_point_closing: (p, say) =>
     `Дата закрытия точки — ${say.date(p.closes_on)}: оборудование не остаётся на ней после её последнего дня. Выберите другую точку или общее.`,
 
@@ -338,6 +351,8 @@ const sentences: Sentences = {
     "Эта карточка уже использовалась, поэтому её единицу нельзя изменить.",
   product_ingredient_in_stock:
     "На точке ещё есть остаток этой карточки, поэтому она остаётся ингредиентом.",
+  product_ingredient_shipped:
+    "Эту карточку везёт открытая отгрузка, поэтому она остаётся ингредиентом.",
   product_used:
     "Эта карточка уже использовалась, поэтому её нельзя удалить. Скройте её.",
   recipe_yield:

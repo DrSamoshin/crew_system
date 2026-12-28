@@ -48,6 +48,9 @@ var (
 	// ErrIngredientInStock is returned for removing the Ingredient mark while a point holds a balance
 	// of the card.
 	ErrIngredientInStock = errors.New("catalogue: a point holds a balance of the card")
+	// ErrIngredientShipped is returned for removing the Ingredient mark while an open shipment — ready
+	// or on the way — carries the card (#812).
+	ErrIngredientShipped = errors.New("catalogue: an open shipment carries the card")
 	// ErrUsed is returned for deleting a card that was used: nothing changes, and it can be hidden
 	// instead.
 	ErrUsed = errors.New("catalogue: the card was used")
@@ -275,6 +278,9 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		// included: it would be lost with the mark. See docs/operations/catalog/product.md#changing-a-card.
 		if before.IsStored && !d.Ingredient && before.InStock {
 			return ErrIngredientInStock
+		}
+		if before.IsStored && !d.Ingredient && before.Shipped {
+			return ErrIngredientShipped
 		}
 		if err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, CategoryID: d.CategoryID, Name: d.Name,
 			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsActive: !d.Hidden, Now: ts(now)}); err != nil {

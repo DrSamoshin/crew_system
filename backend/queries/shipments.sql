@@ -126,3 +126,22 @@ FROM shipments s
 JOIN shipment_lines l ON l.shipment_id = s.id
 WHERE s.request_id = ANY(@ids::uuid[]) AND s.status = 'received'
 GROUP BY s.request_id, l.product_id;
+
+-- name: OnTheWayAt :one
+-- What shipments of a point carried of a product on the way at a moment, for a count of the same day, or at the end
+-- of a day of the point, for an earlier one (#812): sent by then and not yet received or cancelled. A shipment is
+-- received or cancelled when it was last updated: nothing may change it after that, or this reads it wrong. Received on a day of the sender,
+-- the day its movements stand on.
+SELECT COALESCE(sum(l.quantity), 0)::text AS quantity
+FROM shipment_lines l
+JOIN shipments s ON s.id = l.shipment_id
+JOIN points p ON p.id = s.point_id
+WHERE s.point_id = @point_id AND l.product_id = @product_id AND s.dispatched_at IS NOT NULL
+  AND (sqlc.narg(until)::timestamptz IS NULL
+       OR s.dispatched_at <= sqlc.narg(until)::timestamptz
+          AND (s.status = 'on_the_way' OR s.updated_at > sqlc.narg(until)::timestamptz))
+  AND (sqlc.narg(day)::date IS NULL
+       OR timezone(p.timezone, s.dispatched_at)::date <= sqlc.narg(day)::date
+          AND (s.status = 'on_the_way'
+               OR s.status = 'received' AND s.received_on > sqlc.narg(day)::date
+               OR s.status = 'cancelled' AND timezone(p.timezone, s.updated_at)::date > sqlc.narg(day)::date));

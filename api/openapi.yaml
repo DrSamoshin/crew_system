@@ -3004,6 +3004,17 @@ paths:
           schema:
             type: string
             enum: [open, completed, cancelled]
+        - name: type
+          in: query
+          required: false
+          description: >-
+            Of one type; all types when absent. With the shipments feature
+            orders to ship are listed too, with for whom, the day needed, per
+            line what was asked, from stock and to make, and what it brings;
+            without it shipment lists none
+          schema:
+            type: string
+            enum: [to_stock, shipment]
       responses:
         "200":
           description: The orders
@@ -3035,6 +3046,16 @@ paths:
         insert, per point and day. Nothing leaves stock. It answers the order as
         getOrder does and is recorded in the audit log. See
         docs/operations/selling/order.md#an-order-to-stock.
+        With type shipment and the shipments feature (#938) it opens an order
+        to ship at a point with the order type Shipment, on its today: for
+        another open point of the organisation (customer_point_id) or for a
+        guest (guest), exactly one, the day it is needed, a comment and lines
+        of shown products kept in stock, each with what is from stock — all
+        that is available when absent, never above what is available or the
+        quantity, all of it for a product without a recipe. A guest's line
+        keeps the external price at the point today. date and made are not
+        taken. An ingredient short is a warning in the answer, not a refusal.
+        See docs/operations/selling/order.md#from-a-request-or-without-one.
       security:
         - bearer: []
       parameters:
@@ -3055,7 +3076,7 @@ paths:
                 $ref: "#/components/schemas/Order"
         "400":
           description: >-
-            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a day after today. Codes: `order_no_lines`, `order_quantity`, `supply_unit`, `order_future`
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, or a day after today. Codes: `order_no_lines`, `order_quantity`, `supply_unit`, `order_future`. For an order to ship also: for whom is not another open point of the organisation or a guest with a name, telephone and address, a delivery price not zero or more with up to two decimals, or a comment over 500 characters. Codes: `order_customer`, `request_delivery_price`, `request_comment`; the shipments feature off, the day needed missing, or a date or made given: `invalid_request`
           content:
             application/json:
               schema:
@@ -3072,7 +3093,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, or a product without a recipe not all from stock, each named with what is available (`products`). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`
           content:
             application/json:
               schema:
@@ -10694,10 +10715,49 @@ components:
         unit:
           type: string
           enum: [g, kg, ml, l, pcs]
+        from_stock:
+          type: string
+          description: >-
+            Of an order to ship: how much of the quantity is from stock, zero or
+            more, in the unit given; all that is available, up to the quantity,
+            when absent
+    OrderGuest:
+      type: object
+      required: [name, phone, address, delivery_price]
+      properties:
+        name:
+          type: string
+          description: Up to 100 characters
+        phone:
+          type: string
+          description: Up to 30 characters
+        address:
+          type: string
+          description: Up to 300 characters
+        delivery_price:
+          type: string
+          description: Zero or more, up to two decimals
     NewOrder:
       type: object
       required: [lines]
       properties:
+        type:
+          type: string
+          enum: [to_stock, shipment]
+          description: to_stock when absent; shipment with the shipments feature
+        needed_on:
+          type: string
+          format: date
+          description: The day an order to ship is needed; required for one
+        customer_point_id:
+          type: string
+          format: uuid
+          description: Of an order to ship, the point it is for
+        guest:
+          $ref: "#/components/schemas/OrderGuest"
+        comment:
+          type: string
+          description: Of an order to ship, up to 500 characters
         lines:
           type: array
           description: In the order they are worked through
@@ -10759,6 +10819,25 @@ components:
         cost:
           type: string
           description: The material cost of the line, two decimals; with point.prices.view
+        asked:
+          type: string
+          description: >-
+            Of an order to ship from a request, what the request asked of the
+            product, in the base unit, four decimals
+        from_stock:
+          type: string
+          description: Of an order to ship, how much of planned is from stock, four decimals
+        to_make:
+          type: string
+          description: Of an order to ship, what is left to make, four decimals
+        unit_price:
+          type: string
+          description: >-
+            Of an order to ship for a guest, the external price of a kilogram,
+            litre or piece when the line was added, two decimals
+        total:
+          type: string
+          description: Of an order to ship for a guest, the line's total, two decimals
     OrderIngredient:
       type: object
       required: [product_id, name, base_unit, leaves, short]
@@ -10855,6 +10934,47 @@ components:
         cancelled_by_name:
           type: string
           description: Who cancelled a completed order
+        type:
+          type: string
+          enum: [to_stock, shipment]
+          description: With the shipments feature
+        customer:
+          type: string
+          enum: [point, guest]
+          description: With the shipments feature; point for an order to stock
+        customer_point_id:
+          type: string
+          format: uuid
+          description: Of an order to ship for a point
+        customer_point_name:
+          type: string
+        guest_name:
+          type: string
+          description: Of an order to ship for a guest
+        guest_phone:
+          type: string
+        guest_address:
+          type: string
+        delivery_price:
+          type: string
+          description: Two decimals
+        needed_on:
+          type: string
+          format: date
+          description: Of an order to ship, the day it is needed
+        comment:
+          type: string
+        request_id:
+          type: string
+          format: uuid
+          description: The request an order to ship came from
+        brings:
+          type: string
+          description: >-
+            Of an order to ship, what it brings, two decimals: for a guest the
+            sum to pay, with the delivery price; for a point, with
+            point.prices.view, the sum at internal prices — a product with
+            none at its material cost — absent while one has neither
         offered:
           type: array
           description: >-
@@ -10898,6 +11018,32 @@ components:
         cancelled_by_name:
           type: string
           description: Who cancelled a completed order
+        type:
+          type: string
+          enum: [to_stock, shipment]
+          description: With the shipments feature
+        customer:
+          type: string
+          enum: [point, guest]
+          description: With the shipments feature; point for an order to stock
+        customer_point_id:
+          type: string
+          format: uuid
+          description: Of an order to ship for a point
+        customer_point_name:
+          type: string
+        guest_name:
+          type: string
+          description: Of an order to ship for a guest
+        needed_on:
+          type: string
+          format: date
+        request_id:
+          type: string
+          format: uuid
+        brings:
+          type: string
+          description: As on Order
     OrderList:
       type: object
       required: [orders]
@@ -12453,7 +12599,8 @@ components:
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
-        stock_after_closing, count_price_missing, order_counted and order_made_gone, `last_day` (YYYY-MM-DD, the day before the
+        stock_after_closing, count_price_missing, order_counted and order_made_gone, `products` (each
+        with id, name and available) for order_from_stock, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
@@ -12602,6 +12749,9 @@ components:
         - count_price_not_asked
         - count_price_missing
         - order_not_to_stock
+        - order_not_shipment
+        - order_customer
+        - order_from_stock
         - order_product
         - order_product_twice
         - order_quantity

@@ -65,16 +65,16 @@ func TestAnOrderToStockOpensAndIsRead(t *testing.T) {
 		t.Errorf("flour = %s", got)
 	}
 	// Made quantities sent with the request count instead, and nothing is saved.
-	got, err := ReadOrder(ctx, pool, s, point, o.ID, map[pgtype.UUID]string{croissant: "4"}, now)
+	got, err := ReadOrder(ctx, pool, s, point, o.ID, map[pgtype.UUID]string{croissant: "4"}, false, now)
 	if err != nil || got.Lines[0].Made != "4.0000" || got.Ingredients[0].Leaves != "400.0000" ||
 		got.Ingredients[0].Stays != "600.0000" || got.Ingredients[0].Short || got.Cost != "0.80" {
 		t.Errorf("for 4 made = %+v %v", got, err)
 	}
-	if _, err := ReadOrder(ctx, pool, s, point, o.ID, map[pgtype.UUID]string{croissant: "-1"}, now); !errors.Is(err, ErrOrderQuantity) {
+	if _, err := ReadOrder(ctx, pool, s, point, o.ID, map[pgtype.UUID]string{croissant: "-1"}, false, now); !errors.Is(err, ErrOrderQuantity) {
 		t.Errorf("a made quantity below zero: %v", err)
 	}
 	// Without prices.view no cost.
-	if got, err := ReadOrder(ctx, pool, reader, point, o.ID, nil, now); err != nil || got.Cost != "" ||
+	if got, err := ReadOrder(ctx, pool, reader, point, o.ID, nil, false, now); err != nil || got.Cost != "" ||
 		got.Lines[0].Cost != "" || got.Ingredients[0].Cost != "" || got.Ingredients[0].Leaves != "4500.0000" {
 		t.Errorf("without prices.view = %+v %v", got, err)
 	}
@@ -140,12 +140,12 @@ func TestAnOrderToStockOpensAndIsRead(t *testing.T) {
 	}
 
 	// The list, newest first, and by status.
-	list, err := Orders(ctx, pool, reader, point, "", now)
+	list, err := Orders(ctx, pool, reader, point, "", "", false, now)
 	if err != nil || len(list) != 3 || list[0].Number != 2 || list[1].Status != OrderCancelled ||
 		list[1].Lines[0].Planned != "2.0000" || list[2].Day.Format(time.DateOnly) != "2026-12-26" {
 		t.Errorf("the list = %+v %v", list, err)
 	}
-	if open, err := Orders(ctx, pool, reader, point, OrderOpen, now); err != nil || len(open) != 2 {
+	if open, err := Orders(ctx, pool, reader, point, OrderOpen, "", false, now); err != nil || len(open) != 2 {
 		t.Errorf("the open ones = %+v %v", open, err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('openOrder', 'changeOrderLines',
@@ -280,11 +280,11 @@ func TestACompletedOrderAnswersWhatItsMovementsMoved(t *testing.T) {
 		(gen_random_uuid(), $1, $3, 'made', 40, 8, $4, '2026-12-27', now())`, point, flour, croissant, o.ID); err != nil {
 		t.Fatal(err)
 	}
-	list, err := Orders(ctx, pool, s, point, OrderCompleted, now)
+	list, err := Orders(ctx, pool, s, point, OrderCompleted, "", false, now)
 	if err != nil || len(list) != 1 || list[0].MaterialCost != "8.00" || list[0].Lines[0].Made != "40.0000" {
 		t.Errorf("the completed ones = %+v %v", list, err)
 	}
-	got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, now)
+	got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, false, now)
 	if err != nil || got.Status != OrderCompleted || got.CompletedAt == nil || got.Lines[0].Made != "40.0000" ||
 		got.Lines[0].Cost != "8.00" || got.Lines[0].UnitCost != "0.20" || got.Cost != "8.00" ||
 		len(got.Ingredients) != 1 || got.Ingredients[0].Leaves != "4000.0000" || got.Ingredients[0].Cost != "8.00" ||
@@ -302,11 +302,11 @@ func TestACompletedOrderAnswersWhatItsMovementsMoved(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE orders SET status = 'cancelled' WHERE id = $1`, o.ID); err != nil {
 		t.Fatal(err)
 	}
-	list, err = Orders(ctx, pool, s, point, OrderCancelled, now)
+	list, err = Orders(ctx, pool, s, point, OrderCancelled, "", false, now)
 	if err != nil || len(list) != 1 || list[0].MaterialCost != "" || list[0].Lines[0].Made != "40.0000" {
 		t.Errorf("the cancelled ones = %+v %v", list, err)
 	}
-	got, err = ReadOrder(ctx, pool, s, point, o.ID, nil, now)
+	got, err = ReadOrder(ctx, pool, s, point, o.ID, nil, false, now)
 	if err != nil || got.Cost != "" || got.Lines[0].Cost != "" || got.Ingredients[0].Leaves != "4000.0000" ||
 		got.Ingredients[0].Cost != "" {
 		t.Errorf("the cancelled order = %+v %v", got, err)

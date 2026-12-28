@@ -258,3 +258,87 @@ func TestOrdersToStockOverHTTP(t *testing.T) {
 		t.Errorf("the cancelled ones: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Orders to ship (#938): refused while the shipments feature is off; opened, read and listed by type with it.
+func TestOrdersToShipOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point, other = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
+	var flour string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_to_stock,
+		orders_shipment, created_at, updated_at) VALUES ($1, $3, 'Kitchen', 'UTC', '2026-01-01', true, true, now(), now()),
+		($2, $3, 'Corner', 'UTC', '2026-01-01', false, false, now(), now())`, point, other, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&flour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.002, 1000, now(), now(), now())`, point,
+		flour); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock().
+		WithShipments(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	body := `{"type":"shipment","customer_point_id":"` + other + `","needed_on":"2027-01-05","comment":"Gate",
+		"lines":[{"product_id":"` + flour + `","quantity":"0.4","unit":"kg"}]}`
+	if rec := do(off, http.MethodPost, "/orders", body); rec.Code != http.StatusBadRequest {
+		t.Errorf("an order to ship while shipments is off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"needed_on":"2027-01-05",`, "", 1)); rec.Code !=
+		http.StatusBadRequest {
+		t.Errorf("without the day needed: %d %s", rec.Code, rec.Body)
+	}
+	rec := do(on, http.MethodPost, "/orders", body)
+	var o api.Order
+	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusCreated || o.Type == nil ||
+		*o.Type != api.OrderTypeShipment || o.CustomerPointName == nil || *o.CustomerPointName != "Corner" ||
+		o.NeededOn == nil || len(o.Lines) != 1 || o.Lines[0].FromStock == nil || *o.Lines[0].FromStock != "400.0000" {
+		t.Fatalf("an order to ship: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"2"`, 1)); rec.Code !=
+		http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"order_from_stock"`) ||
+		!strings.Contains(rec.Body.String(), `"available":"1000.0000"`) {
+		t.Errorf("more than is available: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, other, point, 1)); rec.Code !=
+		http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"order_customer"`) {
+		t.Errorf("for the point itself: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodGet, "/orders/"+o.Id.String(), ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"type":"shipment"`) {
+		t.Errorf("read: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodGet, "/orders/"+o.Id.String(), ""); rec.Code != http.StatusNotFound {
+		t.Errorf("read while shipments is off: %d %s", rec.Code, rec.Body)
+	}
+	var list api.OrderList
+	rec = do(on, http.MethodGet, "/orders?type=shipment", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Orders) != 1 {
+		t.Errorf("orders to ship: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodGet, "/orders?type=to_stock", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Orders) != 0 {
+		t.Errorf("orders to stock: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(off, http.MethodGet, "/orders", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Orders) != 0 ||
+		strings.Contains(rec.Body.String(), "type") {
+		t.Errorf("listed while shipments is off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodGet, "/orders?type=lunch", ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unknown type: %d", rec.Code)
+	}
+}

@@ -75,6 +75,14 @@ type OrderLine struct {
 	Made      string
 	UnitCost  string
 	Cost      string
+	// Of an order to ship (#938): what was asked when it came from a request, how much is from stock and
+	// what is left to make, in the base unit; for a guest the external price of a kilogram, litre or piece
+	// and the line's total.
+	Asked     string
+	FromStock string
+	ToMake    string
+	UnitPrice string
+	Total     string
 }
 
 // OrderIngredient is what leaves stock of an ingredient for the order: how much; for an open order
@@ -112,6 +120,20 @@ type Order struct {
 	// CancelledAt and CancelledByName say when a completed order was cancelled and by whom.
 	CancelledAt     *time.Time
 	CancelledByName string
+	// Type is to_stock or shipment, Customer point or guest (#938); an order to ship says for whom, the
+	// day needed, the comment, the request it came from and what it brings (see brings).
+	Type              string
+	Customer          string
+	CustomerPointID   pgtype.UUID
+	CustomerPointName string
+	GuestName         string
+	GuestPhone        string
+	GuestAddress      string
+	DeliveryPrice     string
+	NeededOn          *time.Time
+	Comment           string
+	RequestID         pgtype.UUID
+	Brings            string
 }
 
 // OrderSummary is an order as the list shows it: number, day, who opened it, status, its products
@@ -127,6 +149,15 @@ type OrderSummary struct {
 	// CancelledAt and CancelledByName say when a completed order was cancelled and by whom (#798).
 	CancelledAt     *time.Time
 	CancelledByName string
+	// Of an order to ship (#938): for whom, the day needed, the request it came from and what it brings.
+	Type              string
+	Customer          string
+	CustomerPointID   pgtype.UUID
+	CustomerPointName string
+	GuestName         string
+	NeededOn          *time.Time
+	RequestID         pgtype.UUID
+	Brings            string
 }
 
 // ordersAt finds the point, refuses one that does not work to stock, and answers its today.
@@ -466,25 +497,35 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	return out, nil
 }
 
-// Orders lists the orders to stock of a point, newest first, of one status when asked: number, day,
+// Orders lists the orders of a point, newest first, of one status and one type when asked: number, day,
 // who opened it, status, its products with planned and — for one that was completed — made, and with
-// point.prices.view the material cost of a completed one: the amount its products came in at. It
-// needs point.stock.view. See docs/web/stock.md#orders.
-func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status string,
-	now time.Time) ([]OrderSummary, error) {
+// point.prices.view the material cost of a completed one: the amount its products came in at. With
+// shipments (the shipments feature, #938) orders to ship too, with for whom, the day needed, per line what
+// was asked, from stock and to make, and what it brings; without it orders to stock only. It needs
+// point.stock.view. See docs/web/stock.md#orders.
+func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, status, kind string,
+	shipments bool, now time.Time) ([]OrderSummary, error) {
 	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
 		return nil, err
 	}
 	q := db.New(conn)
-	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+	today, err := pointToday(ctx, q, s, pointID, now)
+	if err != nil {
 		return nil, err
 	}
 	prices, err := holds(s, access.PointPricesView, pointID)
 	if err != nil {
 		return nil, err
 	}
+	types := orderTypes(shipments)
+	if kind != "" {
+		types = []string{kind}
+		if kind == OrderTypeShipment && !shipments {
+			types = []string{}
+		}
+	}
 	filter := pgtype.Text{String: status, Valid: status != ""}
-	rows, err := q.PointOrders(ctx, db.PointOrdersParams{PointID: pointID, Status: filter})
+	rows, err := q.PointOrders(ctx, db.PointOrdersParams{PointID: pointID, Types: types, Status: filter})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the orders: %w", err)
 	}
@@ -495,6 +536,16 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 		lines, err := q.OrderLines(ctx, r.ID)
 		if err != nil {
 			return nil, fmt.Errorf("stock: read the lines: %w", err)
+		}
+		if r.Type == OrderTypeShipment {
+			if o, err = shipmentSummary(ctx, q, o, r, lines, pointID, today, prices); err != nil {
+				return nil, err
+			}
+			out = append(out, o)
+			continue
+		}
+		if shipments {
+			o.Type, o.Customer = r.Type, r.Customer
 		}
 		for _, l := range lines {
 			planned, err := parseDec(l.Quantity)
@@ -549,14 +600,30 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 // price in the stock of the point as pricing.md gives it, the cost of one piece and of each line, and
 // the ingredients with no price named. For a completed or cancelled order what its movements took, at
 // their amounts. It needs point.stock.view. See docs/web/stock.md#orders.
+//
+// With shipments (the shipments feature, #938) an order to ship is read too (readShipmentOrder), and an
+// order to stock answers its type.
 func ReadOrder(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, orderID pgtype.UUID,
-	made map[pgtype.UUID]string, now time.Time) (Order, error) {
+	made map[pgtype.UUID]string, shipments bool, now time.Time) (Order, error) {
 	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
 		return Order{}, err
 	}
 	q := db.New(conn)
-	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+	today, err := pointToday(ctx, q, s, pointID, now)
+	if err != nil {
 		return Order{}, err
+	}
+	if shipments {
+		head, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: orderTypes(true)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Order{}, access.ErrNotFound
+		}
+		if err != nil {
+			return Order{}, fmt.Errorf("stock: find the order: %w", err)
+		}
+		if head.Type == OrderTypeShipment {
+			return readShipmentOrder(ctx, q, s, pointID, orderID, today)
+		}
 	}
 	sent := map[pgtype.UUID]decimal.Decimal{}
 	for id, v := range made {
@@ -566,7 +633,11 @@ func ReadOrder(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, or
 		}
 		sent[id] = n
 	}
-	return readOrder(ctx, q, s, pointID, orderID, sent)
+	out, err := readOrder(ctx, q, s, pointID, orderID, sent)
+	if err == nil && shipments {
+		out.Type, out.Customer = OrderTypeToStock, CustomerPoint
+	}
+	return out, err
 }
 
 // MoveMade and MoveUsed are the movements of a completed order to stock: what it made and what it took.

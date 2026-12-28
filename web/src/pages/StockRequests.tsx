@@ -34,9 +34,9 @@ import { entryOf, entryUnit } from "./StockCounts";
 import type { StartedLines } from "./StockOrders";
 
 // The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: at a point that
-// works to stock, To make for a chosen day — each product asked by the accepted requests with no
-// shipment yet, by whom, what is available and what is left; a product with no recipe is missing, and
-// Start an order opens a new order with what is left of the products with a recipe. Then the requests
+// works to stock, To make for a chosen day — from the open orders (#928), each product with what is ordered,
+// for whom, what is from stock, what is to make and what of a product without a recipe is to buy — and Start
+// an order opens a new order with what is to make. Then the requests
 // to the point and from it, open first, received, not accepted, declined and cancelled behind a switch, each
 // with its next step: Accept and Decline, Change and Cancel; accepting opens the request's order (#924), and
 // one whose order was cancelled can be declined. A request with a shipment shows the shipment's status. New
@@ -459,7 +459,7 @@ export function StockRequests() {
   );
 }
 
-/** To make for a chosen day, at a point that works to stock; Start an order with what is left. */
+/** To make for a chosen day, at a point that works to stock, from its open orders (#928); Start an order with what is left. */
 function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   const t = useT();
   const locale = useLocale();
@@ -490,19 +490,26 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(d));
+  // The open orders it comes from (#928): for whom, or to stock.
   const byWhom = (p: ToMakeProduct) =>
-    p.requests
-      .map((r) =>
+    p.orders
+      .map((o) =>
         fill(t.stock.requests.toMake.byWhomLine, {
-          who: r.customer_point?.name ?? r.guest_name ?? "",
-          n: entryOf(r.quantity, p.base_unit, locale),
+          who:
+            o.type === "to_stock"
+              ? t.stock.requests.toMake.toStock
+              : (o.customer_point?.name ?? o.guest_name ?? ""),
+          n: entryOf(o.quantity, p.base_unit, locale),
         }),
       )
       .join(" · ");
+  // What is missing of a product without a recipe is bought, not made.
   const left = (p: ToMakeProduct): ReactNode =>
-    p.missing ? (
+    Number(p.missing) > 0 ? (
       <span className="text-status-absence-text">
-        {t.stock.requests.toMake.missing}
+        {fill(t.stock.requests.toMake.missing, {
+          n: quantity(p.missing, p.base_unit),
+        })}
       </span>
     ) : Number(p.to_make) > 0 ? (
       <span className="text-body-strong text-text-primary">
@@ -515,7 +522,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
     );
   const products = plan.data?.products ?? [];
   const toOrder: StartedLines = products
-    .filter((p) => !p.missing && Number(p.to_make) > 0)
+    .filter((p) => Number(p.to_make) > 0)
     .map((p) => ({
       product: p.product_id,
       planned: entryOf(p.to_make, p.base_unit, "en"),
@@ -573,11 +580,11 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
               <TableRow key={p.product_id}>
                 <TableCell>{p.name}</TableCell>
                 <TableCell align="right">
-                  {quantity(p.asked, p.base_unit)}
+                  {quantity(p.quantity, p.base_unit)}
                 </TableCell>
                 <TableCell>{byWhom(p)}</TableCell>
                 <TableCell align="right">
-                  {quantity(p.available, p.base_unit)}
+                  {quantity(p.from_stock, p.base_unit)}
                 </TableCell>
                 <TableCell align="right">{left(p)}</TableCell>
               </TableRow>
@@ -591,8 +598,8 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
                 <span className="text-body text-text-primary">{p.name}</span>
                 <span className="text-caption text-text-muted">
                   {fill(t.stock.requests.toMake.phoneLine, {
-                    asked: quantity(p.asked, p.base_unit),
-                    available: quantity(p.available, p.base_unit),
+                    asked: quantity(p.quantity, p.base_unit),
+                    available: quantity(p.from_stock, p.base_unit),
                   })}
                 </span>
               </span>

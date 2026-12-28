@@ -3770,17 +3770,17 @@ paths:
   /v1/orgs/{org_id}/stock/points/{point_id}/to-make:
     get:
       operationId: getToMake
-      summary: What a point that works to stock has to make for a day
+      summary: What a point has to make for a day
       description: >-
-        Needs point.stock.view at the point; the shipments feature. Calculated,
-        never entered: for the day — the point's today when not given — each
-        product asked by the accepted requests needed that day that have no
-        shipment yet, by name, with the requests it comes from (a point's name,
-        or a guest's), what is asked in all, what is available (on hand less
-        the reserve) and what is left to make (asked less available, never
-        below zero), in the base unit. A product with no recipe is `missing`:
-        it is bought, not made. An order to stock is opened from it with
-        openOrder. See
+        Needs point.stock.view at the point; the shipments feature. At a point
+        with the order type Shipment or To stock. Calculated, never entered,
+        from the point's open orders (#928): for the day — the point's today
+        when not given — each product of the orders to ship needed that day
+        and the orders to stock of that day, by name, with what they hold in
+        all, the part from stock, what is to make, and what is missing of a
+        product without a recipe — to buy, not to make — in the base unit;
+        and the orders it comes from: number, type, for whom and how much. It
+        opens no order and starts none. See
         docs/operations/transfers/requests.md#what-a-point-has-to-make.
       security:
         - bearer: []
@@ -3813,7 +3813,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock. Code: `order_not_to_stock`
+            The point has neither the order type Shipment nor To stock. Code:
+            `to_make_point`
           content:
             application/json:
               schema:
@@ -10199,11 +10200,11 @@ components:
           product_id,
           name,
           base_unit,
-          asked,
-          available,
+          quantity,
+          from_stock,
           to_make,
           missing,
-          requests,
+          orders,
         ]
       properties:
         product_id:
@@ -10214,32 +10215,40 @@ components:
         base_unit:
           type: string
           enum: [g, ml, pcs]
-        asked:
+        quantity:
           type: string
-          description: In the base unit, four decimals
-        available:
+          description: What the open orders hold in all, in the base unit, four decimals
+        from_stock:
           type: string
-          description: On hand less the reserve, in the base unit, four decimals
+          description: The part of it from stock, four decimals; none for an order to stock
         to_make:
           type: string
-          description: Asked less available, never below zero, four decimals
+          description: What is to make, four decimals; none for a product without a recipe
         missing:
-          type: boolean
-          description: It has no recipe; it is bought, not made
-        requests:
+          type: string
+          description: >-
+            Of a product without a recipe, what is not from stock: it is bought,
+            not made; four decimals
+        orders:
           type: array
           items:
-            $ref: "#/components/schemas/ToMakeRequest"
-    ToMakeRequest:
+            $ref: "#/components/schemas/ToMakeOrder"
+    ToMakeOrder:
       type: object
-      required: [request_id, customer, quantity]
+      required: [order_id, number, type, quantity, from_stock, to_make, missing]
       properties:
-        request_id:
+        order_id:
           type: string
           format: uuid
+        number:
+          type: integer
+        type:
+          type: string
+          enum: [shipment, to_stock]
         customer:
           type: string
           enum: [point, guest]
+          description: For whom an order to ship is; absent for an order to stock
         customer_point:
           $ref: "#/components/schemas/NamedCard"
         guest_name:
@@ -10247,6 +10256,15 @@ components:
         quantity:
           type: string
           description: In the base unit, four decimals
+        from_stock:
+          type: string
+          description: Four decimals
+        to_make:
+          type: string
+          description: Four decimals
+        missing:
+          type: string
+          description: Four decimals
     RequestList:
       type: object
       required: [requests]
@@ -12652,6 +12670,7 @@ components:
         - order_from_stock
         - order_not_on_hand
         - order_missing
+        - to_make_point
         - order_product
         - order_product_twice
         - order_quantity

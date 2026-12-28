@@ -1,0 +1,753 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, X } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router";
+
+import type { components } from "../api/schema";
+import { Icon } from "../components/Icon";
+import { Badge, type BadgeTone } from "../components/ui/Badge";
+import { Banner } from "../components/ui/Banner";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Dialog";
+import { Select } from "../components/ui/Select";
+import { Table, TableCell, TableRow } from "../components/ui/Table";
+import { client } from "../lib/client";
+import { message, refused } from "../lib/errors";
+import { formatDate } from "../lib/format";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
+import { useMoney } from "../lib/money";
+import { decimalOf, quantityOf, useStockPoints } from "./Stock";
+import { entryOf, entryUnit } from "./StockCounts";
+
+// An order to ship on the Orders tab (#930, the shipments feature), built from the mock-ups "stock order for
+// a request": its type and for whom at the top, changed while it is open; each line what was asked when it
+// came from a request, the quantity, how much is from stock and what is left to make — or, of a product
+// without a recipe, missing, to buy; what leaves stock to make the rest, the short first in red; what it
+// brings; Complete, disabled with the reason while something is missing; a completed one names its shipment.
+// Completing a guest's order, which asks how it was paid, is #816. See docs/web/stock.md#orders.
+
+type Order = components["schemas"]["Order"];
+type OrderLine = components["schemas"]["OrderLine"];
+type Unit = OrderLine["base_unit"];
+type Draft = { product: string; quantity: string; fromStock: string };
+
+const TONES: Record<Order["status"], BadgeTone> = {
+  open: "info",
+  completed: "positive",
+  cancelled: "neutral",
+};
+
+/** A day of the API (YYYY-MM-DD) as a date. */
+function dayOf(day: string): Date {
+  return new Date(`${day}T00:00:00Z`);
+}
+
+/** A typed decimal, with a comma as a point. */
+function typed(v: string): string {
+  return v.trim().replace(",", ".");
+}
+
+export function ShipOrder({
+  orgId,
+  pointId,
+  order: o,
+  edits,
+  prices,
+  reload,
+}: {
+  orgId: string;
+  pointId: string;
+  order: Order;
+  edits: boolean;
+  prices: boolean;
+  reload: () => Promise<unknown>;
+}) {
+  const t = useT();
+  const s = t.stock.orders.ship;
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const queryClient = useQueryClient();
+  const points = useStockPoints(orgId);
+  const [drafts, setDrafts] = useState<Draft[] | undefined>(undefined);
+  const [cancelling, setCancelling] = useState(false);
+  const [adding, setAdding] = useState(false);
+  // The stock cards a line may be added from, only while the order can be changed.
+  const cards = useQuery({
+    queryKey: ["orgs", orgId, "stock", "directory"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/directory",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+    enabled: edits && o.status === "open",
+  });
+  const isOpen = o.status === "open";
+  const quantity = (q: string, unit: Unit) =>
+    quantityOf(q, unit, t, language, locale);
+  const lines: Draft[] =
+    drafts ??
+    o.lines.map((l) => ({
+      product: l.product_id,
+      quantity: entryOf(l.planned, l.base_unit, locale),
+      fromStock: entryOf(l.from_stock ?? "0", l.base_unit, locale),
+    }));
+  const lineOf = (product: string) =>
+    o.lines.find((l) => l.product_id === product);
+  const cardOf = (product: string) =>
+    (cards.data?.cards ?? []).find((c) => c.id === product);
+  const unitOf = (product: string): Unit =>
+    lineOf(product)?.base_unit ?? cardOf(product)?.base_unit ?? "pcs";
+  const nameOf = (product: string) =>
+    lineOf(product)?.name ?? cardOf(product)?.name ?? "";
+  const who = o.customer_point_name ?? o.guest_name ?? "";
+  const point = (points.data ?? []).find((p) => p.id === pointId);
+  const pointName = point?.name ?? "";
+  // The types of those the point works with: To stock only where the point works to stock.
+  const types = point?.to_stock === true;
+  // The other open points that take goods, for whom it may be.
+  const others = (points.data ?? []).filter((p) => p.id !== pointId);
+
+  const change = useMutation({
+    mutationFn: async (to: {
+      type?: "shipment" | "to_stock";
+      customerPointId?: string;
+      lines?: Draft[];
+    }) => {
+      const kind = to.type ?? "shipment";
+      const body = {
+        type: kind,
+        lines: (to.lines ?? lines).map((d) => {
+          const unit = entryUnit(unitOf(d.product));
+          return kind === "to_stock"
+            ? { product_id: d.product, quantity: typed(d.quantity), unit }
+            : {
+                product_id: d.product,
+                quantity: typed(d.quantity),
+                unit,
+                from_stock: typed(d.fromStock),
+              };
+        }),
+        ...(kind === "shipment" && {
+          needed_on: o.needed_on,
+          comment: o.comment,
+          ...(o.customer === "guest"
+            ? {
+                guest: {
+                  name: o.guest_name ?? "",
+                  phone: o.guest_phone ?? "",
+                  address: o.guest_address ?? "",
+                  delivery_price: o.delivery_price ?? "0",
+                },
+              }
+            : { customer_point_id: to.customerPointId ?? o.customer_point_id }),
+        }),
+      };
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, order_id: o.id },
+          },
+          body,
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      setDrafts(undefined);
+      await reload();
+    },
+  });
+  const complete = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, order_id: o.id },
+          },
+          body: {},
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: reload,
+  });
+  const cancel = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/cancel",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, order_id: o.id },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      setCancelling(false);
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+    },
+  });
+
+  const missing = o.lines.filter((l) => Number(l.missing ?? "0") > 0);
+  const short = o.ingredients.filter((i) => i.short);
+  const toMake = o.lines.filter((l) => Number(l.to_make ?? "0") > 0);
+  const dirty = drafts !== undefined;
+  const valid = lines.every(
+    (d) =>
+      d.product !== "" &&
+      decimalOf(d.quantity, 4) !== undefined &&
+      Number(typed(d.quantity)) > 0 &&
+      decimalOf(d.fromStock, 4) !== undefined,
+  );
+  // Completing a guest's order asks how it was paid: #816.
+  const completes = edits && isOpen && o.customer === "point";
+  const reason =
+    missing.length > 0
+      ? fill(s.missingReason, { names: missing.map((l) => l.name).join(", ") })
+      : dirty
+        ? s.saveFirst
+        : undefined;
+  const set = (i: number, field: "quantity" | "fromStock", v: string) =>
+    setDrafts(lines.map((d, j) => (j === i ? { ...d, [field]: v } : d)));
+  const remove = (i: number) => setDrafts(lines.filter((_, j) => j !== i));
+  const offered = (cards.data?.cards ?? []).filter(
+    (c) => !lines.some((d) => d.product === c.id),
+  );
+  const add = (product: string) => {
+    setDrafts([...lines, { product, quantity: "", fromStock: "0" }]);
+    setAdding(false);
+  };
+  const left = (l: OrderLine | undefined) => {
+    if (l === undefined) {
+      return "";
+    }
+    if (Number(l.missing ?? "0") > 0) {
+      return (
+        <span className="text-status-missed-text">
+          {fill(s.toBuy, {
+            quantity: quantity(l.missing ?? "0", l.base_unit),
+          })}
+        </span>
+      );
+    }
+    if (Number(l.to_make ?? "0") > 0) {
+      return (
+        <span className="text-body-strong">
+          {quantity(l.to_make ?? "0", l.base_unit)}
+        </span>
+      );
+    }
+    return <span className="text-status-positive-text">{s.allInStock}</span>;
+  };
+  // The cost of one kilogram, litre or piece of each line.
+  const perUnit = o.lines.flatMap((l) =>
+    l.unit_cost === undefined
+      ? []
+      : [
+          fill(s.perUnit, {
+            name: l.name,
+            cost: money(l.unit_cost),
+            unit: t.stock.orders.ship.units[l.base_unit],
+          }),
+        ],
+  );
+  const brings = () => {
+    if (o.brings === undefined) {
+      return undefined;
+    }
+    const what = o.lines
+      .map((l) => `${quantity(l.planned, l.base_unit)} ${l.name}`)
+      .join(", ");
+    if (!isOpen) {
+      return fill(s.brought, { sum: money(o.brings) });
+    }
+    return fill(o.customer === "guest" ? s.bringsGuest : s.brings, {
+      sum: money(o.brings),
+      what,
+    });
+  };
+
+  const back = (
+    <Link
+      to={`/orgs/${orgId}/points/${pointId}/orders`}
+      className="inline-flex items-center gap-1 self-start text-small text-accent-text"
+    >
+      <Icon icon={ChevronLeft} />
+      {t.stock.orders.detail.back}
+    </Link>
+  );
+
+  return (
+    <section className="flex flex-col gap-6">
+      <div className="flex items-start justify-between gap-4 max-md:flex-col">
+        <div className="flex flex-col gap-1">
+          {back}
+          <h1 className="flex items-center gap-3 text-h1 text-text-primary">
+            {fill(s.title, { number: String(o.number), who })}
+            <Badge tone={TONES[o.status]}>
+              {t.stock.orders.statuses[o.status]}
+            </Badge>
+          </h1>
+          <p className="text-small text-text-secondary">
+            {fill(o.request_id === undefined ? s.subtitle : s.subtitleRequest, {
+              point: pointName,
+              day:
+                o.needed_on === undefined
+                  ? ""
+                  : formatDate(dayOf(o.needed_on), locale, "UTC"),
+            })}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {edits && isOpen && (
+            <Button
+              variant="secondary"
+              className="max-md:hidden"
+              onClick={() => setCancelling(true)}
+            >
+              {s.cancel}
+            </Button>
+          )}
+          {edits && isOpen && types && (
+            <Select
+              aria-label={s.type}
+              className="w-40"
+              value="shipment"
+              disabled={change.isPending}
+              onChange={(e) =>
+                change.mutate({ type: e.target.value as "to_stock" })
+              }
+            >
+              <option value="shipment">{s.types.shipment}</option>
+              <option value="to_stock">{s.types.to_stock}</option>
+            </Select>
+          )}
+          {edits && isOpen && o.customer === "point" && (
+            <Select
+              aria-label={s.forWhom}
+              className="w-40"
+              value={o.customer_point_id ?? ""}
+              disabled={change.isPending}
+              onChange={(e) =>
+                change.mutate({ customerPointId: e.target.value })
+              }
+            >
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          {completes && (
+            <Button
+              variant="primary"
+              className="max-md:hidden"
+              disabled={reason !== undefined || complete.isPending}
+              onClick={() => complete.mutate()}
+            >
+              {s.complete}
+            </Button>
+          )}
+        </div>
+      </div>
+      {completes && reason !== undefined && (
+        <p className="text-small text-status-missed-text">{reason}</p>
+      )}
+      {[change.error, complete.error].map(
+        (e, i) =>
+          e !== null && (
+            <Banner key={i} tone="error">
+              {message(e)}
+            </Banner>
+          ),
+      )}
+      {!isOpen && o.shipment_status !== undefined && (
+        <Banner tone="info">
+          {fill(s.shipment, {
+            who,
+            status: t.stock.requests.shipmentStatuses[o.shipment_status],
+          })}
+        </Banner>
+      )}
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-h3 text-text-primary">{s.whatIsInTheOrder}</h2>
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.stock.orders.detail.product },
+              { label: s.asked, align: "right" },
+              { label: s.inTheOrder, align: "right" },
+              { label: s.fromStock, align: "right" },
+              { label: s.toMake, align: "right" },
+              ...(edits && isOpen ? [{ label: "" }] : []),
+            ]}
+          >
+            {lines.map((d, i) => {
+              const l = lineOf(d.product);
+              const unit = unitOf(d.product);
+              const field = (
+                which: "quantity" | "fromStock",
+                label: string,
+              ) => (
+                <input
+                  aria-label={fill(label, { name: nameOf(d.product) })}
+                  inputMode="decimal"
+                  maxLength={20}
+                  className="h-9 w-28 rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums"
+                  value={d[which]}
+                  onChange={(e) => set(i, which, e.target.value)}
+                />
+              );
+              return (
+                <TableRow key={d.product}>
+                  <TableCell>{nameOf(d.product)}</TableCell>
+                  <TableCell align="right">
+                    {l?.asked === undefined ? "" : quantity(l.asked, unit)}
+                  </TableCell>
+                  <TableCell align="right">
+                    {edits && isOpen
+                      ? field("quantity", s.quantityLabel)
+                      : l === undefined
+                        ? ""
+                        : quantity(l.planned, unit)}
+                  </TableCell>
+                  <TableCell align="right">
+                    {edits && isOpen
+                      ? field("fromStock", s.fromStockLabel)
+                      : quantity(l?.from_stock ?? "0", unit)}
+                  </TableCell>
+                  <TableCell align="right">{left(l)}</TableCell>
+                  {edits && isOpen && (
+                    <TableCell align="right">
+                      {lines.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={fill(s.remove, {
+                            name: nameOf(d.product),
+                          })}
+                          className="text-text-muted hover:text-text-primary"
+                          onClick={() => remove(i)}
+                        >
+                          <Icon icon={X} />
+                        </button>
+                      )}
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {lines.map((d, i) => {
+            const l = lineOf(d.product);
+            const unit = unitOf(d.product);
+            return (
+              <li
+                key={d.product}
+                className="flex flex-col gap-3 rounded-card border border-border-default bg-bg-canvas p-4"
+              >
+                <span className="flex justify-between gap-3">
+                  <span className="text-body-strong text-text-primary">
+                    {nameOf(d.product)}
+                  </span>
+                  {l?.asked !== undefined && (
+                    <span className="text-caption text-text-muted">
+                      {fill(s.askedLine, { quantity: quantity(l.asked, unit) })}
+                    </span>
+                  )}
+                </span>
+                <span className="grid grid-cols-3 items-end gap-3">
+                  {(["quantity", "fromStock"] as const).map((which) => (
+                    <label key={which} className="flex flex-col gap-1">
+                      <span className="text-caption text-text-muted">
+                        {which === "quantity" ? s.inTheOrder : s.fromStock}
+                      </span>
+                      {edits && isOpen ? (
+                        <input
+                          inputMode="decimal"
+                          maxLength={20}
+                          className="h-11 rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums"
+                          value={d[which]}
+                          onChange={(e) => set(i, which, e.target.value)}
+                        />
+                      ) : (
+                        <span className="text-body tabular-nums">
+                          {which === "quantity"
+                            ? quantity(l?.planned ?? "0", unit)
+                            : quantity(l?.from_stock ?? "0", unit)}
+                        </span>
+                      )}
+                    </label>
+                  ))}
+                  <span className="flex flex-col items-end gap-1">
+                    <span className="text-caption text-text-muted">
+                      {s.toMake}
+                    </span>
+                    <span className="flex h-11 items-center">{left(l)}</span>
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {edits &&
+          isOpen &&
+          (adding ? (
+            <Select
+              aria-label={s.addProduct}
+              className="w-62"
+              placeholder={t.stock.orders.form.choose}
+              value=""
+              onChange={(e) => add(e.target.value)}
+            >
+              {offered.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <button
+              type="button"
+              className="self-start text-small text-accent-text"
+              onClick={() => setAdding(true)}
+            >
+              {s.addProduct}
+            </button>
+          ))}
+        <div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-start">
+          {edits && isOpen && dirty ? (
+            <div className="flex gap-3">
+              <Button
+                onClick={() => {
+                  setDrafts(undefined);
+                  setAdding(false);
+                }}
+              >
+                {s.discard}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!valid || change.isPending}
+                onClick={() => change.mutate({ lines })}
+              >
+                {s.save}
+              </Button>
+            </div>
+          ) : (
+            <span />
+          )}
+          {isOpen && (
+            <p className="text-caption text-text-muted">{s.reserved}</p>
+          )}
+        </div>
+      </div>
+
+      {(isOpen ? toMake.length > 0 : o.status === "completed") &&
+        o.ingredients.length > 0 && (
+          <div className="flex flex-col gap-3">
+            <h2 className="text-h3 text-text-primary">
+              {isOpen ? s.leavesToMake : s.left}
+            </h2>
+            <div className="max-md:hidden">
+              <Table
+                columns={[
+                  { label: t.stock.orders.detail.ingredient },
+                  { label: t.stock.orders.detail.leaves, align: "right" },
+                  ...(isOpen
+                    ? [
+                        {
+                          label: t.stock.orders.detail.onHand,
+                          align: "right" as const,
+                        },
+                        {
+                          label: t.stock.orders.detail.stays,
+                          align: "right" as const,
+                        },
+                      ]
+                    : []),
+                  ...(prices
+                    ? [
+                        {
+                          label: t.stock.orders.detail.cost,
+                          align: "right" as const,
+                        },
+                      ]
+                    : []),
+                ]}
+              >
+                {[...short, ...o.ingredients.filter((i) => !i.short)].map(
+                  (i) => {
+                    const red = (text: string) =>
+                      i.short ? (
+                        <span className="text-status-missed-text">{text}</span>
+                      ) : (
+                        text
+                      );
+                    return (
+                      <TableRow key={i.product_id}>
+                        <TableCell>{i.name}</TableCell>
+                        <TableCell align="right">
+                          {quantity(i.leaves, i.base_unit)}
+                        </TableCell>
+                        {isOpen && (
+                          <>
+                            <TableCell align="right">
+                              {red(quantity(i.on_hand ?? "0", i.base_unit))}
+                            </TableCell>
+                            <TableCell align="right">
+                              {red(quantity(i.stays ?? "0", i.base_unit))}
+                            </TableCell>
+                          </>
+                        )}
+                        {prices && (
+                          <TableCell align="right">
+                            {i.cost === undefined ? "" : money(i.cost)}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  },
+                )}
+                {prices && o.cost !== undefined && (
+                  <tr className="h-13 bg-bg-subtle">
+                    <td className="px-4 text-body-strong">
+                      {t.stock.orders.detail.total}
+                    </td>
+                    <td colSpan={isOpen ? 3 : 1} />
+                    <td className="px-4 text-right text-body-strong tabular-nums">
+                      {money(o.cost)}
+                    </td>
+                  </tr>
+                )}
+              </Table>
+            </div>
+            <ul className="flex flex-col divide-y divide-border-default rounded-card border border-border-default bg-bg-canvas px-4 md:hidden">
+              {[...short, ...o.ingredients.filter((i) => !i.short)].map((i) => (
+                <li
+                  key={i.product_id}
+                  className="grid grid-cols-3 items-center gap-3 py-3 text-body"
+                >
+                  <span className="text-text-primary">{i.name}</span>
+                  <span className="text-right tabular-nums">
+                    {quantity(i.leaves, i.base_unit)}
+                  </span>
+                  <span
+                    className={`text-right text-caption ${i.short ? "text-status-missed-text" : "text-text-muted"}`}
+                  >
+                    {!isOpen
+                      ? prices && i.cost !== undefined
+                        ? money(i.cost)
+                        : ""
+                      : i.short
+                        ? s.short
+                        : fill(s.stays, {
+                            quantity: quantity(i.stays ?? "0", i.base_unit),
+                          })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {prices && perUnit.length > 0 && (
+              <p className="text-small text-text-secondary">
+                {[
+                  ...(o.cost === undefined
+                    ? []
+                    : [fill(t.stock.orders.ship.cost, { sum: money(o.cost) })]),
+                  ...perUnit,
+                ].join(" \u00b7 ")}
+              </p>
+            )}
+            {isOpen && short.length > 0 && (
+              <Banner tone="warning">
+                {fill(
+                  pluralText(
+                    language,
+                    short.length,
+                    t.stock.orders.detail.short,
+                  ),
+                  { names: short.map((i) => i.name).join(", ") },
+                )}
+              </Banner>
+            )}
+            {prices && o.unpriced.length > 0 && (
+              <Banner tone="info">
+                {fill(t.stock.orders.detail.unpriced, {
+                  names: o.unpriced.map((n) => n.name).join(", "),
+                })}
+              </Banner>
+            )}
+          </div>
+        )}
+
+      {brings() !== undefined && <Banner tone="info">{brings()}</Banner>}
+
+      {edits && isOpen && (
+        <div className="flex flex-col gap-3 md:hidden">
+          {completes && (
+            <Button
+              variant="primary"
+              large
+              className="w-full"
+              disabled={reason !== undefined || complete.isPending}
+              onClick={() => complete.mutate()}
+            >
+              {s.complete}
+            </Button>
+          )}
+          <Button large className="w-full" onClick={() => setCancelling(true)}>
+            {s.cancel}
+          </Button>
+        </div>
+      )}
+
+      {cancelling && (
+        <Modal
+          kind="confirm"
+          title={fill(t.stock.orders.detail.cancelTitle, {
+            number: String(o.number),
+          })}
+          onClose={() => setCancelling(false)}
+          footer={
+            <>
+              <Button onClick={() => setCancelling(false)}>
+                {t.stock.orders.detail.keep}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={cancel.isPending}
+                onClick={() => cancel.mutate()}
+              >
+                {t.stock.orders.detail.cancelConfirm}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <p className="text-body text-text-secondary">{s.cancelText}</p>
+            {cancel.error !== null && (
+              <Banner tone="error">{message(cancel.error)}</Banner>
+            )}
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}

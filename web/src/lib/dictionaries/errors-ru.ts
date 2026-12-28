@@ -302,7 +302,8 @@ const sentences: Sentences = {
   shipment_not_on_the_way:
     "Отметить «Не принято» можно только доставку в пути.",
   shipment_not_ready: "Эта отгрузка уже не готова: она уехала.",
-  shipment_not_open: "Эта отгрузка уже принята или отменена.",
+  shipment_not_open:
+    "Эта отгрузка уже принята, отменена или не принята гостем.",
   shipment_accepted:
     "Каждую строку подтверждают один раз: ноль или больше и не больше, чем отправили.",
   shipment_nothing_accepted:

@@ -317,7 +317,7 @@ test("the requests: from whom, day, what, status and the next step", async () =>
   ).toBeNull();
   within(row("Soho")).getByText("Asked by this point");
   within(row("Soho")).getByRole("button", { name: "Change" });
-  within(row("Vokieciu")).getByText("Shipment made");
+  within(row("Vokieciu")).getByText("On the way");
   expect(within(row("Vokieciu")).queryByRole("button")).toBeNull();
   within(row("Ruta")).getByText("Not paid: cannot be accepted yet");
   expect(within(row("Ruta")).queryByRole("button")).toBeNull();

@@ -50,12 +50,13 @@ const (
 const ShipmentOpen = "open"
 
 var (
-	// ErrShipmentNotReady is returned for changing or sending a shipment that is not ready.
+	// ErrShipmentNotReady is returned for sending a shipment, or correcting a delivery's guest, that is not ready.
 	ErrShipmentNotReady = errors.New("stock: the shipment is not ready")
 	// ErrShipmentNotOnTheWay is returned for marking not accepted a delivery that is not on the way (#911).
 	ErrShipmentNotOnTheWay = errors.New("stock: only a delivery on the way is not accepted")
-	// ErrShipmentNotOpen is returned for cancelling a shipment that is received or cancelled.
-	ErrShipmentNotOpen = errors.New("stock: the shipment is received or cancelled")
+	// ErrShipmentNotOpen is returned for cancelling or delivering a shipment that is received, cancelled or not
+	// accepted.
+	ErrShipmentNotOpen = errors.New("stock: the shipment is received, cancelled or not accepted")
 )
 
 // ShipmentLineDraft is a line as it is entered, received: a product and a quantity in its unit or in kg / l.

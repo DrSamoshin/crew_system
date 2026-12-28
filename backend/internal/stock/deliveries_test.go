@@ -109,21 +109,29 @@ func TestADeliveryIsCorrectedDeliveredOrNotAccepted(t *testing.T) {
 		t.Errorf("cancelled once delivered: %v", err)
 	}
 	// Only a guest's delivery is delivered or not accepted.
-	if _, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
-		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}},
-		now); err != nil {
-		t.Fatal(err)
-	}
-	list, err := Shipments(ctx, pool, s, point, "", ShipmentBoth, now)
+	toPoint, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sh := range list {
-		if sh.Customer == CustomerPoint {
-			if _, err := DeliverShipment(ctx, pool, s, point, sh.ID, now); !errors.Is(err, access.ErrNotFound) {
-				t.Errorf("a shipment to a point delivered: %v", err)
-			}
-		}
+	shipped, err := CompleteOrder(ctx, pool, s, point, toPoint.ID, nil, "", true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SendShipment(ctx, pool, s, point, shipped.ShipmentID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeliverShipment(ctx, pool, s, point, shipped.ShipmentID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("a shipment to a point delivered: %v", err)
+	}
+	if _, err := NotAcceptShipment(ctx, pool, s, point, shipped.ShipmentID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("a shipment to a point not accepted: %v", err)
+	}
+	// The not accepted one is listed with the cancelled ones, since the day it was closed.
+	closed, err := Shipments(ctx, pool, s, point, ShipmentCancelled, ShipmentBoth, now)
+	if err != nil || len(closed) != 1 || closed[0].ID != d.ID || closed[0].Status != ShipmentNotAccepted ||
+		closed[0].Since.Format("2006-01-02") != "2026-12-27" {
+		t.Errorf("the cancelled ones = %+v %v", closed, err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('changeDeliveryGuest',
 		'notAcceptShipment', 'deliverShipment')`); n != 3 {

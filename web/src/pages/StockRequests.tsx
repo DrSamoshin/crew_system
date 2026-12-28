@@ -38,7 +38,8 @@ import type { StartedLines } from "./StockOrders";
 // shipment yet, by whom, what is available and what is left; a product with no recipe is missing, and
 // Start an order opens a new order with what is left of the products with a recipe. Then the requests
 // to the point and from it, open first, done, declined and cancelled behind a switch, each with its
-// next step: Accept and Decline, Change and Cancel; no shipment is made by hand since #911. New request asks another point for goods. A guest's request and its payment
+// next step: Accept and Decline, Change and Cancel; no shipment is made by hand since #911. A request with a
+// shipment shows the shipment's status. New request asks another point for goods. A guest's request and its payment
 // come with #814. See docs/web/stock.md#requests.
 
 type Request = components["schemas"]["Request"];
@@ -122,6 +123,22 @@ export function StockRequests() {
       return data ?? refused(response, error);
     },
   });
+  // The open shipments of the point: a request with one shows its status.
+  const shipments = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "shipments", "open"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId },
+            query: { status: "open" },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+  });
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
@@ -152,6 +169,11 @@ export function StockRequests() {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(day));
+  const shipmentOf = new Map(
+    (shipments.data?.shipments ?? [])
+      .filter((s) => s.request_id !== undefined)
+      .map((s) => [s.request_id as string, s.status]),
+  );
 
   const who = (r: Request) =>
     r.direction === "from"
@@ -197,8 +219,15 @@ export function StockRequests() {
     return null;
   };
   const status = (r: Request) => {
+    const shipment = shipmentOf.get(r.id);
     if (r.has_open_shipment) {
-      return <Badge tone="info">{t.stock.requests.withShipment}</Badge>;
+      return (
+        <Badge tone="info">
+          {shipment === undefined
+            ? t.stock.requests.withShipment
+            : t.stock.requests.shipmentStatuses[shipment]}
+        </Badge>
+      );
     }
     return (
       <Badge tone={TONES[r.status]}>

@@ -297,7 +297,8 @@ const sentences: Sentences = {
   shipment_not_on_the_way:
     "Only a delivery on the way can be marked not accepted.",
   shipment_not_ready: "This shipment is no longer ready: it has left.",
-  shipment_not_open: "This shipment is already received or cancelled.",
+  shipment_not_open:
+    "This shipment is already received, cancelled or not accepted.",
   shipment_accepted:
     "Every line is confirmed once, with zero or more and never more than was sent.",
   shipment_nothing_accepted:

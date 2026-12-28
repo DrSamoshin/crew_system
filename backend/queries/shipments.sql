@@ -158,13 +158,15 @@ UPDATE shipment_lines SET accepted_quantity = @accepted::numeric, updated_at = @
 -- name: SenderProfit :many
 -- What each received shipment of a point brought it between two of its days (#809): what entered the receivers
 -- less what left the point, by the shipments' movements. The month report reads it; a shipment never answers it.
+-- Only a shipment made by hand before orders (#939): the road of an order brings its income when the order is
+-- completed.
 SELECT s.id, s.received_on,
        (SELECT COALESCE(sum(m.amount), 0) FROM stock_movements m WHERE m.shipment_id = s.id AND m.type = 'transfer_in')::text
            AS entered,
        (SELECT COALESCE(-sum(m.amount), 0) FROM stock_movements m WHERE m.shipment_id = s.id AND m.type = 'transfer_out')::text
            AS left_at_cost
 FROM shipments s
-WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'point'
+WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'point' AND s.order_id IS NULL
   AND s.received_on BETWEEN @from_day AND @to_day
 ORDER BY s.received_on, s.id;
 

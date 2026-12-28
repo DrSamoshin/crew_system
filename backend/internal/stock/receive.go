@@ -18,14 +18,21 @@ import (
 )
 
 // Receiving a shipment (#809, the shipments feature): the receiving point confirms the quantity of every
-// line, never above what was sent, with point.stock.edit there, and stock moves in that one act. The
-// accepted quantity leaves the sender's batches oldest first (transfer_out, on the sender's day) and
-// enters the receiver's at the internal price of those batches, or at their cost when they have none
-// (transfer_in, on the receiver's day), as ordinary stock with no internal price of its own: shipped on,
-// it goes at what it cost. What was not accepted stays with the sender. The request, when there is one,
-// is done. The difference between what entered and what left is the sender's profit on the day of the
-// receipt: SenderProfit reads it for the month report, and a shipment never answers it. See
-// docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
+// line, never above what was sent, with point.stock.edit there, and stock moves in that one act.
+//
+// The road of an order (#939): its goods left the sender when the order was completed. The accepted
+// quantity enters the receiver's stock (transfer_in, on the receiver's day) at its share of the order
+// line's total — the internal price of the batches it took, or their cost — as ordinary stock with no
+// internal price of its own. For what is missing the system writes a refund row on the order: the missing
+// quantity at its share of the line's sum, not returned, dated the sender's day of the receipt; nothing
+// returns to the sender's stock. See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does
+// and docs/operations/selling/refunds.md#accepted-fewer-than-sent.
+//
+// A shipment made by hand before orders: the accepted quantity leaves the sender's batches oldest first
+// (transfer_out, on the sender's day) and enters the receiver's at the internal price of those batches,
+// or at their cost when they have none. What was not accepted stays with the sender. The difference
+// between what entered and what left is the sender's profit on the day of the receipt: SenderProfit reads
+// it for the month report, and a shipment never answers it.
 
 // ActionReceiveShipment is the operationId of receiving a shipment, recorded as its action.
 const ActionReceiveShipment = "receiveShipment"
@@ -137,6 +144,12 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 			return ErrShipmentNothingAccepted
 		}
 		change.Target("shipments", shipmentID)
+		var shares map[pgtype.UUID]orderShare
+		if sh.OrderID.Valid {
+			if shares, err = orderSharesOf(ctx, q, sh.OrderID); err != nil {
+				return err
+			}
+		}
 		// In one order of products, so two receipts never wait on each other.
 		sort.Slice(sent, func(a, b int) bool {
 			return bytes.Compare(sent[a].ProductID.Bytes[:], sent[b].ProductID.Bytes[:]) < 0
@@ -154,6 +167,21 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 			if err := change.Updated("shipment_lines", l.ID, audit.Fields{"accepted_quantity": nil},
 				audit.Fields{"accepted_quantity": a.StringFixed(4)}); err != nil {
 				return err
+			}
+			if sh.OrderID.Valid {
+				sentQty, err := parseDec(l.Quantity)
+				if err != nil {
+					return err
+				}
+				share, ok := shares[l.ProductID]
+				if !ok {
+					return fmt.Errorf("stock: the shipment's %s is not on its order", namedProduct(l.ProductID, "").ID)
+				}
+				if err := receiveOrderLine(ctx, q, s, change, pointID, shipmentID, sh.OrderID, l.ProductID, share,
+					sentQty, a, senderDay, receiverDay, now); err != nil {
+					return err
+				}
+				continue
 			}
 			if !a.IsPositive() {
 				continue
@@ -179,6 +207,97 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 		return Shipment{}, err
 	}
 	return out, nil
+}
+
+// orderShare is an order line as its shipment is received: what it held and the sum it was completed at.
+type orderShare struct {
+	lineID   pgtype.UUID
+	quantity decimal.Decimal
+	total    decimal.Decimal
+}
+
+// of is a quantity's share of the line's sum, two decimals.
+func (o orderShare) of(quantity decimal.Decimal) decimal.Decimal {
+	if !o.quantity.IsPositive() {
+		return decimal.Zero
+	}
+	return o.total.Mul(quantity).Div(o.quantity).Round(2)
+}
+
+// orderSharesOf answers the lines of an order by product, refund rows left out.
+func orderSharesOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map[pgtype.UUID]orderShare, error) {
+	lines, err := q.OrderLines(ctx, orderID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the order's lines: %w", err)
+	}
+	out := make(map[pgtype.UUID]orderShare, len(lines))
+	for _, l := range lines {
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return nil, err
+		}
+		total := decimal.Zero
+		if l.Total != "" {
+			if total, err = parseDec(l.Total); err != nil {
+				return nil, err
+			}
+		}
+		out[l.ProductID] = orderShare{lineID: l.ID, quantity: quantity, total: total}
+	}
+	return out, nil
+}
+
+// receiveOrderLine receives one line of an order's shipment: what was accepted enters the receiver's stock at
+// its share of the order line's sum, and for what is missing a refund row is written on the order, not
+// returned, at the rest of the sum of what was sent.
+func receiveOrderLine(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, receiverID,
+	shipmentID, orderID, productID pgtype.UUID, share orderShare, sent, accepted decimal.Decimal, senderDay, receiverDay,
+	now time.Time) error {
+	pays := share.of(accepted)
+	if accepted.IsPositive() {
+		if _, err := lockBatches(ctx, q, receiverID, productID); err != nil {
+			return err
+		}
+		before, err := snapshot(ctx, q, receiverID, productID)
+		if err != nil {
+			return err
+		}
+		in := Move{PointID: receiverID, ProductID: productID, Type: MoveTransferIn, Day: receiverDay, UserID: s.UserID,
+			ShipmentID: shipmentID}
+		id, err := PutPaid(ctx, q, in, accepted, pays.Div(accepted).Round(6), pays, now)
+		if err != nil {
+			return err
+		}
+		change.Created("stock_movements", id, audit.Fields{"point_id": receiverID, "product_id": productID,
+			"type": MoveTransferIn, "quantity": accepted.StringFixed(4), "amount": pays.StringFixed(4),
+			"occurred_on": receiverDay.Format(time.DateOnly), "user_id": s.UserID, "shipment_id": shipmentID})
+		if err := recordBatches(ctx, q, change, receiverID, productID, before); err != nil {
+			return err
+		}
+	}
+	missing := sent.Sub(accepted)
+	if !missing.IsPositive() {
+		return nil
+	}
+	refund := share.of(sent).Sub(pays)
+	mn, err := numeric(missing, 4)
+	if err != nil {
+		return err
+	}
+	tn, err := numeric(refund, 2)
+	if err != nil {
+		return err
+	}
+	id, err := q.InsertRefundLine(ctx, db.InsertRefundLineParams{Quantity: mn, Total: tn,
+		ReturnedToStock: pgtype.Bool{Bool: false, Valid: true}, RefundedOn: pgtype.Date{Time: senderDay, Valid: true},
+		Now: ts(now), OriginalID: share.lineID})
+	if err != nil {
+		return fmt.Errorf("stock: write the refund: %w", err)
+	}
+	change.Created("order_lines", id, audit.Fields{"order_id": orderID, "product_id": productID, "quantity": missing.StringFixed(4),
+		"total": refund.StringFixed(2), "is_refund": true, "original_line_id": share.lineID, "returned_to_stock": false,
+		"refunded_on": senderDay.Format(time.DateOnly)})
+	return nil
 }
 
 // transfer moves an accepted quantity of a product: out of the sender's batches oldest first at cost, and

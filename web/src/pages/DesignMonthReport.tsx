@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
+import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Segmented } from "../components/ui/Segmented";
@@ -28,7 +29,11 @@ import { refused } from "./Staff";
 // by category. The figures are the server's; the screen lays them out and adds up its total rows, and
 // a figure opens what it is made of. The rule's payroll part is the shared costs less their costs and
 // write-off. The server decides what the reader sees: a reader of one point that point only, and
-// without payroll.view no labour. See docs/web/costs.md#month-report and docs/web/design.md.
+// without payroll.view no labour. With the ingredients_report feature (#824) By point gains Ingredients
+// between labour and costs, with each point's last count and the products taken at no price, and under it
+// what the points earned so far — shipped at internal prices, their cost, the profit on shipments,
+// deliveries to guests — with the profit of a point that only makes goods; these figures open nothing.
+// See docs/web/costs.md#month-report and docs/web/design.md.
 
 type MonthReport = components["schemas"]["MonthReport"];
 type ReportPoint = components["schemas"]["MonthReportPoint"];
@@ -124,7 +129,13 @@ function sharedParts(data: MonthReport) {
  * feature), while the month has a list, labour is with taxes and opens into take-home and taxes. See
  * docs/web/costs.md#month-report.
  */
-export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
+export function DesignMonthReport({
+  taxes = false,
+  ingredients = false,
+}: {
+  taxes?: boolean;
+  ingredients?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -201,6 +212,45 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
     const ownLabel = labour
       ? t.report.pointsOwn
       : t.report.pointsOwnWithoutLabour;
+    // Ingredients and what the points earned, as the server answers them with the feature (#824).
+    const withIngredients =
+      ingredients && data.points.some((p) => p.ingredients !== undefined);
+    const shipmentProfit = data.totals.shipment_profit;
+    const takenOff =
+      withIngredients &&
+      shipmentProfit !== undefined &&
+      Number(shipmentProfit) !== 0;
+    const shortDay = (day: string) =>
+      new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }).format(new Date(`${day}T00:00:00Z`));
+    // The last counts, points counted on the same day together: "A and B on 30 Nov, C not counted yet".
+    const countsLine = () => {
+      const days = new Map<string, string[]>();
+      const never: string[] = [];
+      for (const p of data.points) {
+        if (p.last_count === undefined) {
+          never.push(p.point_name);
+        } else {
+          days.set(p.last_count, [
+            ...(days.get(p.last_count) ?? []),
+            p.point_name,
+          ]);
+        }
+      }
+      const and = (names: string[]) =>
+        new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
+      return [
+        ...[...days.entries()].map(([day, names]) =>
+          fill(t.report.countedOn, { point: and(names), day: shortDay(day) }),
+        ),
+        ...(never.length === 0
+          ? []
+          : [fill(t.report.notCountedYet, { point: and(never) })]),
+      ].join(", ");
+    };
     const ownNote = pluralText(
       language,
       data.points.length,
@@ -217,23 +267,36 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
             label={monthCostLabel}
             amount={money(data.totals.total)}
             note={
-              taxed ? (
-                <>
-                  <span className="block">
-                    {t.report.monthCostNoteWithTaxes}
-                  </span>
+              <>
+                <span className="block">
+                  {withIngredients
+                    ? taxed
+                      ? t.report.monthCostNoteWithTaxesAndIngredients
+                      : labour
+                        ? t.report.monthCostNoteWithIngredients
+                        : t.report.monthCostNoteWithoutLabourWithIngredients
+                    : taxed
+                      ? t.report.monthCostNoteWithTaxes
+                      : labour
+                        ? t.report.monthCostNote
+                        : t.report.monthCostNoteWithoutLabour}
+                </span>
+                {taxed && (
                   <span className="block">
                     {fill(t.report.orgLabourOpened, {
                       takeHome: money(data.totals.labour_take_home),
                       taxes: money(data.totals.labour_taxes),
                     })}
                   </span>
-                </>
-              ) : labour ? (
-                t.report.monthCostNote
-              ) : (
-                t.report.monthCostNoteWithoutLabour
-              )
+                )}
+                {takenOff && (
+                  <span className="block">
+                    {fill(t.report.shipmentProfitTakenOff, {
+                      amount: money(shipmentProfit),
+                    })}
+                  </span>
+                )}
+              </>
             }
           />
           <Figure
@@ -264,6 +327,14 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
               <span className="tabular-nums">{money(data.totals.shared)}</span>
             </span>
           )}
+          {takenOff && (
+            <span className="flex justify-between text-small text-text-secondary">
+              {t.report.shipmentProfit}
+              <span className="tabular-nums">
+                {money((-Number(shipmentProfit)).toFixed(2))}
+              </span>
+            </span>
+          )}
           {taxed && (
             <span className="text-caption text-text-muted">
               {fill(t.report.orgLabourOpened, {
@@ -280,6 +351,7 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
     // point, equipment the Equipment tab.
     const heads = [
       ...(labour ? [labourLabel] : []),
+      ...(withIngredients ? [t.report.ingredients] : []),
       t.report.costs,
       t.report.equipment,
       t.report.pointsTotal,
@@ -314,6 +386,7 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
             ),
           ]
         : []),
+      ...(withIngredients ? [money(p.ingredients ?? "0")] : []),
       <Opens key="c" to={costsOf(p.point_id)} amount={p.costs} money={money} />,
       <Opens key="e" to={equipmentOf} amount={p.write_off} money={money} />,
       money(p.before),
@@ -329,6 +402,9 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
     ];
     const totalCells: ReactNode[] = [
       ...(labour ? [money(sum(data.points.map((p) => p.labour)))] : []),
+      ...(withIngredients
+        ? [money(sum(data.points.map((p) => p.ingredients)))]
+        : []),
       money(sum(data.points.map((p) => p.costs))),
       money(sum(data.points.map((p) => p.write_off))),
       money(data.totals.own),
@@ -390,6 +466,172 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
         </table>
       </div>
     );
+    // What a point earned on its card: green, with the profit of a workshop under it.
+    const nothing = (v: string | undefined) =>
+      v === undefined || Number(v) === 0;
+    const signed = (v: string) =>
+      Number(v) < 0 ? "text-status-missed-text" : "";
+    // A workshop's profit shows even when it earned nothing in the month.
+    const earnedOf = (p: ReportPoint): ReactNode => {
+      if (!withIngredients) {
+        return null;
+      }
+      const earns = p.earned !== undefined && !nothing(p.earned);
+      if (!earns && p.profit_before === undefined) {
+        return null;
+      }
+      const shipments = !nothing(p.shipment_profit);
+      const deliveries = !nothing(p.deliveries);
+      return (
+        <div className="flex flex-col gap-0.5 text-small">
+          {earns && (
+            <span className="text-status-positive-text">
+              {shipments && deliveries
+                ? fill(t.report.earnedBoth, {
+                    shipments: money(p.shipment_profit),
+                    deliveries: money(p.deliveries),
+                  })
+                : shipments
+                  ? fill(t.report.earnedShipments, {
+                      amount: money(p.shipment_profit),
+                    })
+                  : fill(t.report.earnedDeliveries, {
+                      amount: money(p.deliveries),
+                    })}
+            </span>
+          )}
+          {p.profit_before !== undefined && (
+            <span className="flex justify-between text-body-strong text-text-primary">
+              {t.report.profit}
+              <span className={`tabular-nums ${signed(p.profit_before)}`}>
+                {money(p.profit_before)}
+              </span>
+            </span>
+          )}
+          {p.profit_after !== undefined && (
+            <span className="flex justify-between text-body-strong text-text-primary">
+              {t.report.profitAfter}
+              <span className={`tabular-nums ${signed(p.profit_after)}`}>
+                {money(p.profit_after)}
+              </span>
+            </span>
+          )}
+        </div>
+      );
+    };
+    // What the points earned so far, under By point (#824): it is not yet the points' whole income.
+    const showsEarned =
+      withIngredients && data.points.some((p) => p.earned !== undefined);
+    const profits = data.points.some((p) => p.profit_before !== undefined);
+    const afters = data.points.some((p) => p.profit_after !== undefined);
+    const dash = (v: string | undefined) =>
+      nothing(v) ? <span className="text-text-muted">—</span> : money(v);
+    const earnedHeads = [
+      t.report.shipped,
+      t.report.shippedCost,
+      t.report.shipmentProfit,
+      t.report.deliveries,
+      t.report.earned,
+      ...(profits ? [t.report.profit] : []),
+      ...(afters ? [t.report.afterDistribution] : []),
+    ];
+    const earnedTable = !showsEarned ? null : (
+      <section className="flex flex-col gap-3 max-md:hidden">
+        <div className="flex items-center gap-3">
+          <h2 className="text-h3 text-text-primary">{t.report.earnedTitle}</h2>
+          <Badge tone="warning">{t.report.earnedBadge}</Badge>
+        </div>
+        <div className="overflow-x-auto rounded-card border border-border-default">
+          <table className="w-full border-collapse text-small text-text-primary">
+            <thead className="bg-bg-subtle">
+              <tr>
+                <th scope="col" className={`${th} text-left`}>
+                  {t.report.point}
+                </th>
+                {earnedHeads.map((h) => (
+                  <th key={h} scope="col" className={`${th} text-right`}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.points.map((p) => (
+                <tr
+                  key={p.point_id}
+                  className="h-11 border-b border-border-default"
+                >
+                  <th scope="row" className="px-4 text-left font-normal">
+                    {p.point_name}
+                  </th>
+                  <td className="px-4 text-right tabular-nums">
+                    {dash(p.shipped)}
+                  </td>
+                  <td className="px-4 text-right tabular-nums">
+                    {dash(p.shipped_cost)}
+                  </td>
+                  <td className="px-4 text-right tabular-nums">
+                    {dash(p.shipment_profit)}
+                  </td>
+                  <td className="px-4 text-right tabular-nums">
+                    {dash(p.deliveries)}
+                  </td>
+                  <td className="px-4 text-right font-semibold tabular-nums">
+                    {dash(p.earned)}
+                  </td>
+                  {profits && (
+                    <td
+                      className={`px-4 text-right tabular-nums ${p.profit_before === undefined ? "" : signed(p.profit_before)}`}
+                    >
+                      {p.profit_before === undefined ? (
+                        <span className="text-text-muted">—</span>
+                      ) : (
+                        money(p.profit_before)
+                      )}
+                    </td>
+                  )}
+                  {afters && (
+                    <td
+                      className={`px-4 text-right tabular-nums ${p.profit_after === undefined ? "" : signed(p.profit_after)}`}
+                    >
+                      {p.profit_after === undefined ? (
+                        <span className="text-text-muted">—</span>
+                      ) : (
+                        money(p.profit_after)
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-bg-subtle">
+              <tr className="h-11">
+                <th scope="row" className="px-4 text-left font-normal">
+                  {t.report.total}
+                </th>
+                {[
+                  data.points.map((p) => p.shipped),
+                  data.points.map((p) => p.shipped_cost),
+                  data.points.map((p) => p.shipment_profit),
+                  data.points.map((p) => p.deliveries),
+                  data.points.map((p) => p.earned),
+                ].map((amounts, i) => (
+                  <td
+                    key={i}
+                    className="px-4 text-right font-semibold tabular-nums"
+                  >
+                    {money(sum(amounts))}
+                  </td>
+                ))}
+                {profits && <td />}
+                {afters && <td />}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="text-caption text-text-muted">{t.report.earnedNote}</p>
+      </section>
+    );
     const pointCards = (
       <ul className="flex flex-col gap-3">
         {data.points.map((p) => (
@@ -434,6 +676,20 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
                   </dd>
                 </div>
               )}
+              {withIngredients && (
+                <div className="flex justify-between">
+                  <dt>
+                    {p.last_count === undefined
+                      ? t.report.ingredientsNotCounted
+                      : fill(t.report.ingredientsCounted, {
+                          day: shortDay(p.last_count),
+                        })}
+                  </dt>
+                  <dd className="tabular-nums">
+                    {money(p.ingredients ?? "0")}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt>{t.report.costs}</dt>
                 <dd className="tabular-nums">
@@ -463,6 +719,14 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
                 </div>
               )}
             </dl>
+            {withIngredients && (p.no_price ?? []).length > 0 && (
+              <p className="text-caption text-text-muted">
+                {fill(t.report.noPriceCard, {
+                  names: (p.no_price ?? []).map((n) => n.name).join(", "),
+                })}
+              </p>
+            )}
+            {earnedOf(p)}
           </li>
         ))}
       </ul>
@@ -632,6 +896,31 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
           </div>
           <div className="max-md:hidden">{byPointTable}</div>
           <div className="md:hidden">{pointCards}</div>
+          {showsEarned &&
+            !data.points.every((p) => p.profit_before !== undefined) && (
+              <p className="text-caption text-text-muted md:hidden">
+                {t.report.earnedNoteShort}
+              </p>
+            )}
+          {withIngredients && (
+            <div className="flex flex-col gap-1 text-caption text-text-muted max-md:hidden">
+              <p>
+                {fill(t.report.ingredientsNote, {
+                  counts: countsLine(),
+                })}
+              </p>
+              {data.points
+                .filter((p) => (p.no_price ?? []).length > 0)
+                .map((p) => (
+                  <p key={p.point_id}>
+                    {fill(t.report.noPrice, {
+                      point: p.point_name,
+                      names: (p.no_price ?? []).map((n) => n.name).join(", "),
+                    })}
+                  </p>
+                ))}
+            </div>
+          )}
           {rule !== undefined && (
             <>
               <p className="text-caption text-text-muted max-md:hidden">
@@ -643,6 +932,7 @@ export function DesignMonthReport({ taxes = false }: { taxes?: boolean }) {
             </>
           )}
         </section>
+        {earnedTable}
         <section
           className={`flex flex-col gap-3 ${view === "categories" ? "" : "max-md:hidden"}`}
         >

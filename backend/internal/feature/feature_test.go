@@ -218,9 +218,9 @@ func TestOrdersToStockIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestShipmentsIsOffInProduction(t *testing.T) {
-	if Production().Shipments {
-		t.Fatal("Production().Shipments = true, want false until the shipments release task")
+func TestShipmentsIsOnInProduction(t *testing.T) {
+	if !Production().Shipments {
+		t.Fatal("Production().Shipments = false, want true since the shipments release task #818")
 	}
 }
 

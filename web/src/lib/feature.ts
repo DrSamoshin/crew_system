@@ -213,13 +213,14 @@ export const STOCK = true;
 // 2026-12-27 (#792); released 2026-12-27 (#802).
 export const ORDERS_TO_STOCK = true;
 
-// shipments: requests, shipments between points and deliveries to a guest — a point asks another for
-// goods and the asked point accepts or declines; a guest's request is written down by staff and
-// accepted once paid; a point with "to stock" sees what it has to make, and after an order the
-// shipments are offered; a shipment reserves goods while ready or on the way and stock moves when the
-// receiver accepts it; a delivery to a guest is paid before it leaves; Requests with To make,
-// Shipments and delivery to a guest. Story #803. Declared false 2026-12-27 (#804).
-export const SHIPMENTS = false;
+// shipments: requests, orders to ship, shipments between points and deliveries to a guest — a point
+// asks another for goods and the asked point accepts, which opens an order to ship, or declines; a
+// guest's request is written down by staff and nothing is paid on it; open orders reserve what they
+// take and To make reads them; completing an order makes its shipment, and a guest's order is paid
+// when it is completed; the receiver accepts what came at the order's sum; an order is shipped again
+// or refunded; Requests with To make, orders to ship, Shipments and delivery to a guest. Story #803.
+// Declared false 2026-12-27 (#804); released 2026-12-28 (#818).
+export const SHIPMENTS = true;
 
 // ingredients_report: ingredients and a workshop's profit in the month report — Ingredients, goods
 // that left a point's stock for good at cost (count differences and deliveries to guests), between

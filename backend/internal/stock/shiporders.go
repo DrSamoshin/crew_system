@@ -514,7 +514,31 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		}
 		if l.UnitPrice != "" {
 			line.UnitPrice, line.Total = fixed2(l.UnitPrice), fixed2(l.Total)
+		} else if l.Total != "" && prices {
+			// Between points, once completed: the internal price of the batches it took (#926).
+			line.Total = fixed2(l.Total)
 		}
+	}
+	if o.Status != OrderOpen {
+		// Completed (#926): its shipment and status, and with prices.view what its goods cost as they left.
+		sh, err := q.ShipmentOfOrder(ctx, orderID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Order{}, fmt.Errorf("stock: read the order's shipment: %w", err)
+		}
+		if err == nil {
+			out.ShipmentID, out.ShipmentStatus = sh.ID, sh.Status
+		}
+		if prices {
+			cost, err := q.OrderLeftStock(ctx, orderID)
+			if err != nil {
+				return Order{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)
+			}
+			out.Cost = fixed2(cost)
+		}
+		if o.Total != "" && (o.Customer == CustomerGuest || prices) {
+			out.Brings = fixed2(o.Total)
+		}
+		return out, nil
 	}
 	if err := brings(ctx, q, &out, lines, pointID, day, prices); err != nil {
 		return Order{}, err
@@ -528,7 +552,7 @@ func orderHead(o db.GetOrderRow) Order {
 		Customer: o.Customer, CreatedByName: o.CreatedByName, Lines: []OrderLine{}, Ingredients: []OrderIngredient{},
 		Unpriced: []catalogue.Named{}, CustomerPointID: o.CustomerPointID, CustomerPointName: o.CustomerPointName,
 		GuestName: o.GuestName, GuestPhone: o.GuestPhone, GuestAddress: o.GuestAddress, Comment: o.Comment,
-		RequestID: o.RequestID}
+		RequestID: o.RequestID, PaymentMethod: o.PaymentMethod}
 	if o.DeliveryPrice != "" {
 		out.DeliveryPrice = fixed2(o.DeliveryPrice)
 	}
@@ -734,6 +758,13 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		o.Lines = append(o.Lines, line)
 	}
 	head := Order{Customer: r.Customer}
+	if r.Status != OrderOpen {
+		// Completed (#926): what it brought is stored; between points seen with prices.view.
+		if r.Total != "" && (r.Customer == CustomerGuest || prices) {
+			o.Brings = fixed2(r.Total)
+		}
+		return o, nil
+	}
 	if r.Customer == CustomerGuest {
 		// A guest's stored total already holds the delivery price.
 		if r.Total != "" {

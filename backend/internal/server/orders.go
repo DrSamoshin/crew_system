@@ -57,6 +57,14 @@ func orderToAPI(o stock.Order) api.Order {
 	out.GuestName, out.GuestPhone, out.GuestAddress = opt(o.GuestName), opt(o.GuestPhone), opt(o.GuestAddress)
 	out.DeliveryPrice, out.NeededOn, out.Comment = opt(o.DeliveryPrice), optDate(o.NeededOn), opt(o.Comment)
 	out.RequestId, out.Brings = optUUID(o.RequestID), opt(o.Brings)
+	if o.PaymentMethod != "" {
+		pm := api.OrderPaymentMethod(o.PaymentMethod)
+		out.PaymentMethod = &pm
+	}
+	if o.ShipmentID.Valid {
+		status := api.OrderShipmentStatus(o.ShipmentStatus)
+		out.ShipmentId, out.ShipmentStatus = optUUID(o.ShipmentID), &status
+	}
 	for _, l := range o.Lines {
 		out.Lines = append(out.Lines, orderLineToAPI(l))
 	}
@@ -187,7 +195,7 @@ func (s *Server) OpenOrder(w http.ResponseWriter, r *http.Request, orgID api.Org
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.withOffers(r, subject, got))
+	writeJSON(w, http.StatusCreated, orderToAPI(got))
 }
 
 // GetOrder answers an order to stock with what leaves stock for it.
@@ -272,18 +280,29 @@ func (s *Server) CompleteOrder(w http.ResponseWriter, r *http.Request, orgID api
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	made, ok := orderDrafts(body.Made)
-	if !ok {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
+	var made []stock.OrderLineDraft
+	if body.Made != nil {
+		var ok bool
+		if made, ok = orderDrafts(*body.Made); !ok {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+	}
+	payment := ""
+	if body.PaymentMethod != nil {
+		if !s.shipments || !body.PaymentMethod.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		payment = string(*body.PaymentMethod)
 	}
 	got, err := stock.CompleteOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: orderID, Valid: true}, made, s.orgs.Now())
+		pgtype.UUID{Bytes: orderID, Valid: true}, made, payment, s.shipments, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.withOffers(r, subject, got))
+	writeJSON(w, http.StatusOK, orderToAPI(got))
 }
 
 // openShipmentOrder opens an order to ship (#938): only with the shipments feature; the day needed is

@@ -134,6 +134,10 @@ type Order struct {
 	Comment           string
 	RequestID         pgtype.UUID
 	Brings            string
+	// Of a completed order to ship (#926): how a guest paid, and its shipment with its status.
+	PaymentMethod  string
+	ShipmentID     pgtype.UUID
+	ShipmentStatus string
 }
 
 // OrderSummary is an order as the list shows it: number, day, who opened it, status, its products

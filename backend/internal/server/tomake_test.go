@@ -102,32 +102,11 @@ func TestToMakeOverHTTP(t *testing.T) {
 	}
 	order := `{"lines":[{"product_id":"` + croissant + `","quantity":"20","unit":"pcs"}],` +
 		`"made":[{"product_id":"` + croissant + `","quantity":"20","unit":"pcs"}]}`
-	rec = do(off, http.MethodPost, asked, "/orders", order)
-	var o api.Order
-	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusCreated || o.Offered != nil {
-		t.Errorf("completed while shipments is off: %d %s", rec.Code, rec.Body)
-	}
-	if rec := do(on, http.MethodPost, asked, "/orders", `{"lines":[{"product_id":"`+croissant+`","quantity":"20","unit":"pcs"}]}`); rec.Code != http.StatusCreated ||
-		strings.Contains(rec.Body.String(), `"offered"`) {
-		t.Errorf("only opened: %d %s", rec.Code, rec.Body)
-	}
-	// Twenty made while off and twenty more now: two to the guest, thirty of thirty to Mira.
-	rec = do(on, http.MethodPost, asked, "/orders", order)
-	o = api.Order{}
-	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusCreated || o.Offered == nil ||
-		len(*o.Offered) != 2 {
-		t.Fatalf("completed: %d %s", rec.Code, rec.Body)
-	}
-	g, m := (*o.Offered)[0], (*o.Offered)[1]
-	if g.Customer != api.OfferedShipmentCustomerGuest || g.Guest == nil || g.Guest.Name != "Anna" || g.Guest.Phone != "+100" ||
-		g.Guest.Address != "Main st 1" || g.Guest.DeliveryPrice != "5.00" || g.Guest.PaymentMethod != api.OfferedGuestPaymentMethodCash ||
-		g.CustomerPoint != nil || len(g.Lines) != 1 || g.Lines[0].Quantity != "2.0000" || g.Lines[0].UnitPrice == nil ||
-		*g.Lines[0].UnitPrice != "3.50" {
-		t.Errorf("the guest's delivery: %+v", g)
-	}
-	if m.RequestId != q.Id || m.Customer != api.OfferedShipmentCustomerPoint || m.CustomerPoint == nil ||
-		m.CustomerPoint.Name != "Mira" || m.Guest != nil || len(m.Lines) != 1 || m.Lines[0].Asked != "30.0000" ||
-		m.Lines[0].Quantity != "30.0000" || m.Lines[0].UnitPrice != nil {
-		t.Errorf("Mira's shipment: %+v", m)
+	// Completed with and without the feature, no shipment is offered any more (#926).
+	for _, h := range []http.Handler{off, on} {
+		if rec := do(h, http.MethodPost, asked, "/orders", order); rec.Code != http.StatusCreated ||
+			strings.Contains(rec.Body.String(), `"offered"`) {
+			t.Errorf("completed: %d %s", rec.Code, rec.Body)
+		}
 	}
 }

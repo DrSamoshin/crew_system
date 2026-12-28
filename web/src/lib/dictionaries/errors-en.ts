@@ -257,6 +257,15 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Take less from stock and make the rest; a product without a recipe comes from stock only.`,
+  order_not_on_hand: (p, say) =>
+    `What the order takes from stock is not all here: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.from_stock)}, ${say.text(r.on_hand)} here)`;
+        })
+        .join("; "),
+    )}. Take less from stock and make the rest, or wait for the goods.`,
   order_product:
     "Only a product kept in stock and with a recipe is made to stock.",
   order_quantity: "A quantity is above zero, with up to four decimals.",

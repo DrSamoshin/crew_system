@@ -15,7 +15,7 @@ import (
 // What a point has to make and the shipments offered after an order (#811). See
 // docs/operations/transfers/requests.md#what-a-point-has-to-make.
 
-func TestWhatAPointHasToMakeAndTheShipmentsOffered(t *testing.T) {
+func TestWhatAPointHasToMake(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 	q := db.New(pool)
@@ -100,41 +100,12 @@ func TestWhatAPointHasToMakeAndTheShipmentsOffered(t *testing.T) {
 		t.Errorf("read at a point that does not work to stock: %v", err)
 	}
 
-	// Sixty made: seventy on hand, four reserved. The guest's request was needed earliest, then the two of today
-	// in the order they were accepted; tomorrow's is not offered.
-	o, err := OpenCompletedOrder(ctx, pool, s, workshop, []OrderLineDraft{{ProductID: croissant, Quantity: "64", Unit: "pcs"}},
-		[]OrderLineDraft{{ProductID: croissant, Quantity: "60", Unit: "pcs"}}, nil, now)
-	if err != nil {
+	// Sixty made: seventy on hand, four reserved.
+	if _, err := OpenCompletedOrder(ctx, pool, s, workshop, []OrderLineDraft{{ProductID: croissant, Quantity: "64", Unit: "pcs"}},
+		[]OrderLineDraft{{ProductID: croissant, Quantity: "60", Unit: "pcs"}}, nil, now); err != nil {
 		t.Fatal(err)
 	}
-	offered, err := OfferShipments(ctx, pool, s, o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(offered) != 3 {
-		t.Fatalf("offered = %+v", offered)
-	}
-	g, one, two := offered[0], offered[1], offered[2]
-	if g.RequestID != guest || g.Customer != "guest" || g.GuestName != "Anna" || g.GuestPhone != "+100" ||
-		g.GuestAddress != "Main st 1" || g.DeliveryPrice != "5.00" || g.PaymentMethod != "card" ||
-		len(g.Lines) != 1 || g.Lines[0].Quantity != "2.0000" || g.Lines[0].UnitPrice != "3.50" {
-		t.Errorf("the guest's delivery = %+v", g)
-	}
-	if one.RequestID != first.ID || one.Customer != "point" || one.CustomerPointName != "Soho" || one.GuestName != "" ||
-		len(one.Lines) != 1 || one.Lines[0].Quantity != "30.0000" || one.Lines[0].UnitPrice != "" {
-		t.Errorf("the first request's shipment = %+v", one)
-	}
-	// Short: thirty-four croissants are left of forty; the flour the order did not make is filled too.
-	if two.RequestID != second.ID || len(two.Lines) != 2 || two.Lines[0].ProductID != croissant ||
-		two.Lines[0].Asked != "40.0000" || two.Lines[0].Quantity != "34.0000" || two.Lines[1].ProductID != flour ||
-		two.Lines[1].Quantity != "500.0000" {
-		t.Errorf("the second request's shipment = %+v", two)
-	}
-	if _, err := OfferShipments(ctx, pool, reader, o); err == nil {
-		t.Error("offered with stock.view")
-	}
-
-	// Making one reserves the goods: it is no longer in the plan nor offered again.
+	// Making one reserves the goods: it is no longer in the plan.
 	if _, err := CreateShipment(ctx, pool, s, workshop, ShipmentDraft{RequestID: first.ID}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +113,5 @@ func TestWhatAPointHasToMakeAndTheShipmentsOffered(t *testing.T) {
 	if err != nil || len(plan.Products[0].Requests) != 1 || plan.Products[0].Available != "36.0000" ||
 		plan.Products[0].ToMake != "4.0000" {
 		t.Errorf("the plan after a shipment = %+v %v", plan, err)
-	}
-	offered, err = OfferShipments(ctx, pool, s, o)
-	if err != nil || len(offered) != 2 || offered[1].RequestID != second.ID || offered[1].Lines[0].Quantity != "34.0000" {
-		t.Errorf("offered after a shipment = %+v %v", offered, err)
 	}
 }

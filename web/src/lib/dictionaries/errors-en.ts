@@ -257,6 +257,8 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Take less from stock and make the rest.`,
+  to_make_point:
+    "Only a point that ships or works to stock has a plan of what to make.",
   order_missing: (p, say) =>
     `A product without a recipe is missing: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])

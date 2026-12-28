@@ -261,6 +261,8 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Возьмите со склада меньше, а остальное сделайте.`,
+  to_make_point:
+    "План того, что сделать, есть только у точки с отгрузками или работой на склад.",
   order_missing: (p, say) =>
     `Продукта без рецепта не хватает: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])

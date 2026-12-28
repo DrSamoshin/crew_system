@@ -60,13 +60,11 @@ func TestToMakeOverHTTP(t *testing.T) {
 	if rec := do(off, http.MethodGet, asked, "/to-make?date=2030-01-02", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the plan while shipments is off: %d", rec.Code)
 	}
-	if rec := do(on, http.MethodGet, asked, "/to-make?date=2030-01-02", ""); rec.Code != http.StatusConflict ||
-		!strings.Contains(rec.Body.String(), "order_not_to_stock") {
-		t.Errorf("the plan of a point that does not work to stock: %d %s", rec.Code, rec.Body)
+	if rec := do(on, http.MethodGet, asking, "/to-make?date=2030-01-02", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "to_make_point") {
+		t.Errorf("the plan of a point that neither ships nor works to stock: %d %s", rec.Code, rec.Body)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE points SET orders_to_stock = true WHERE id = $1`, asked); err != nil {
-		t.Fatal(err)
-	}
+	// From the request's order (#928): 30 croissants, all from stock.
 	rec = do(on, http.MethodGet, asked, "/to-make?date=2030-01-02", "")
 	var plan api.ToMake
 	if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil || rec.Code != http.StatusOK ||
@@ -74,14 +72,17 @@ func TestToMakeOverHTTP(t *testing.T) {
 		t.Fatalf("the plan: %d %s", rec.Code, rec.Body)
 	}
 	p := plan.Products[0]
-	if p.Name != "Croissant" || p.Asked != "30.0000" || p.Available != "0.0000" || p.ToMake != "30.0000" || !p.Missing ||
-		len(p.Requests) != 1 || p.Requests[0].RequestId != q.Id || p.Requests[0].CustomerPoint == nil ||
-		p.Requests[0].CustomerPoint.Name != "Mira" || p.Requests[0].Customer != api.ToMakeRequestCustomerPoint {
+	if p.Name != "Croissant" || p.Quantity != "30.0000" || p.FromStock != "30.0000" || p.ToMake != "0.0000" ||
+		p.Missing != "0.0000" || len(p.Orders) != 1 || p.Orders[0].Type != api.ToMakeOrderTypeShipment ||
+		p.Orders[0].CustomerPoint == nil || p.Orders[0].CustomerPoint.Name != "Mira" || p.Orders[0].Number != 1 {
 		t.Errorf("croissants: %+v", p)
 	}
 	if rec := do(on, http.MethodGet, asked, "/to-make?date=2030-01-03", ""); rec.Code != http.StatusOK ||
 		!strings.Contains(rec.Body.String(), `"products":[]`) {
 		t.Errorf("another day: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_to_stock = true WHERE id = $1`, asked); err != nil {
+		t.Fatal(err)
 	}
 
 	// Requests waiting for an order: once offered shipments when an order was completed, no more (#926).

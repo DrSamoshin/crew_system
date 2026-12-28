@@ -121,6 +121,7 @@ var refusals = []refusal{
 	{stock.ErrCountPriceNotAsked, http.StatusConflict, api.ErrorCodeCountPriceNotAsked},
 	{stock.ErrCountPriceMissing, http.StatusConflict, api.ErrorCodeCountPriceMissing},
 	{stock.ErrOrderNotToStock, http.StatusConflict, api.ErrorCodeOrderNotToStock},
+	{stock.ErrToMakePoint, http.StatusConflict, api.ErrorCodeToMakePoint},
 	{stock.ErrOrderNotShipment, http.StatusConflict, api.ErrorCodeOrderNotShipment},
 	{stock.ErrOrderCustomer, http.StatusBadRequest, api.ErrorCodeOrderCustomer},
 	{stock.ErrOrderFromStock, http.StatusConflict, api.ErrorCodeOrderFromStock},

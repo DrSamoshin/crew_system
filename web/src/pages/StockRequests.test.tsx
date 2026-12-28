@@ -112,22 +112,30 @@ const plan = {
       product_id: "p1",
       name: "Croissant",
       base_unit: "pcs",
-      asked: "55.0000",
-      available: "10.0000",
+      quantity: "55.0000",
+      from_stock: "10.0000",
       to_make: "45.0000",
-      missing: false,
-      requests: [
+      missing: "0.0000",
+      orders: [
         {
-          request_id: "q1",
+          order_id: "o1",
+          number: 1,
+          type: "shipment",
           customer: "point",
           customer_point: { id: "g1", name: "Gedimino" },
           quantity: "30.0000",
+          from_stock: "10.0000",
+          to_make: "20.0000",
+          missing: "0.0000",
         },
         {
-          request_id: "q2",
-          customer: "point",
-          customer_point: { id: "p4", name: "Pilies" },
+          order_id: "o2",
+          number: 2,
+          type: "to_stock",
           quantity: "25.0000",
+          from_stock: "0.0000",
+          to_make: "25.0000",
+          missing: "0.0000",
         },
       ],
     },
@@ -135,21 +143,21 @@ const plan = {
       product_id: "c1",
       name: "Cheesecake",
       base_unit: "pcs",
-      asked: "2.0000",
-      available: "2.0000",
+      quantity: "2.0000",
+      from_stock: "2.0000",
       to_make: "0.0000",
-      missing: false,
-      requests: [],
+      missing: "0.0000",
+      orders: [],
     },
     {
       product_id: "b1",
       name: "Butter",
       base_unit: "g",
-      asked: "500.0000",
-      available: "0.0000",
-      to_make: "500.0000",
-      missing: true,
-      requests: [],
+      quantity: "500.0000",
+      from_stock: "0.0000",
+      to_make: "0.0000",
+      missing: "500.0000",
+      orders: [],
     },
   ],
 };
@@ -252,7 +260,7 @@ test("Requests is a tab only with the shipments feature", async () => {
   await screen.findByRole("link", { name: "Requests" });
 });
 
-test("To make: asked, by whom, available and what is left; Start an order fills a new order", async () => {
+test("To make: from the open orders, for whom, from stock, to make and to buy; Start an order fills a new order", async () => {
   stub();
   const router = renderAt("/orgs/o1/points/m1/requests", {
     stock: true,
@@ -260,14 +268,15 @@ test("To make: asked, by whom, available and what is left; Start an order fills 
     shipments: true,
   });
 
-  await screen.findByText("Gedimino: 30 · Pilies: 25");
+  await screen.findByText("Gedimino: 30 · To stock: 25");
   const [toMake] = screen.getAllByRole("table") as [HTMLElement];
   const row = (name: string) =>
     within(toMake).getByText(name).closest("tr") as HTMLElement;
   within(row("Croissant")).getByText("55 pcs");
+  within(row("Croissant")).getByText("10 pcs");
   within(row("Croissant")).getByText("45 pcs");
   within(row("Cheesecake")).getByText("Enough");
-  within(row("Butter")).getByText("No recipe: to buy");
+  within(row("Butter")).getByText("To buy: 500 g");
 
   fireEvent.click(
     screen.getAllByRole("button", { name: "Start an order" })[0] as HTMLElement,
@@ -413,7 +422,7 @@ test("without stock.edit there is no step and no New request", async () => {
   expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New request" })).toBeNull();
   // To make is shown to a reader with stock.view alone.
-  await screen.findByText("Gedimino: 30 · Pilies: 25");
+  await screen.findByText("Gedimino: 30 · To stock: 25");
 });
 
 test("one's own new request is cancelled, confirmed", async () => {

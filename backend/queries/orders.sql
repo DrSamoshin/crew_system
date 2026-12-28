@@ -225,3 +225,19 @@ SELECT gen_random_uuid(), l.order_id, l.position, l.product_id, @quantity::numer
 FROM order_lines l
 WHERE l.id = @original_id
 RETURNING id;
+
+-- name: ToMakeOrderLines :many
+-- The lines of the open orders of a point for a day (#928): to ship by the day they are needed, to stock by their
+-- own day; with for whom, the product's name and unit, and what is from stock. By product name, then the order
+-- opened first.
+SELECT o.id AS order_id, o.number, o.type, o.customer, o.customer_point_id,
+       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
+       l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.from_stock::text, '')::text AS from_stock
+FROM orders o
+JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
+JOIN products p ON p.id = l.product_id
+LEFT JOIN points cp ON cp.id = o.customer_point_id
+WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled')
+  AND (o.type = 'shipment' AND o.needed_on = @day OR o.type = 'to_stock' AND o.occurred_on = @day)
+ORDER BY p.name, p.id, o.created_at, o.number, o.id;

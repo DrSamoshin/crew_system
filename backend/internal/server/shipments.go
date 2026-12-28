@@ -13,15 +13,16 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
 
-// Shipments between points (#808) and deliveries to a guest (#810): list, read, make, change, send and
-// cancel them; a delivery's guest corrected, its payment recorded and it delivered; while the stock and
-// shipments features are on.
+// Shipments between points (#808) and deliveries to a guest (#810), since #911 the road of a completed order:
+// list, read, send and cancel them; a delivery's guest corrected, and it delivered or not accepted; while the
+// stock and shipments features are on.
 
 func shipmentToAPI(sh stock.Shipment) api.Shipment {
 	out := api.Shipment{Id: sh.ID.Bytes, Direction: api.ShipmentDirection(sh.Direction),
 		Point: api.NamedCard{Id: sh.PointID.Bytes, Name: sh.PointName}, Customer: api.ShipmentCustomer(sh.Customer),
-		GuestName: opt(sh.GuestName), RequestId: optUUID(sh.RequestID), Comment: opt(sh.Comment),
-		Lines: make([]api.ShipmentLine, 0, len(sh.Lines)), Status: api.ShipmentStatus(sh.Status),
+		GuestName: opt(sh.GuestName), RequestId: optUUID(sh.RequestID), OrderId: optUUID(sh.OrderID),
+		Comment: opt(sh.Comment),
+		Lines:   make([]api.ShipmentLine, 0, len(sh.Lines)), Status: api.ShipmentStatus(sh.Status),
 		Since: openapi_types.Date{Time: sh.Since}, CreatedAt: sh.CreatedAt}
 	if sh.Customer == "point" {
 		out.CustomerPoint = &api.NamedCard{Id: sh.CustomerPointID.Bytes, Name: sh.CustomerPointName}
@@ -34,6 +35,10 @@ func shipmentToAPI(sh stock.Shipment) api.Shipment {
 			method := api.ShipmentPaymentMethod(sh.PaymentMethod)
 			out.PaymentMethod = &method
 		}
+	}
+	if sh.OrderID.Valid {
+		number := int(sh.OrderNumber)
+		out.OrderNumber = &number
 	}
 	if sh.NeededOn != nil {
 		out.NeededOn = &openapi_types.Date{Time: *sh.NeededOn}
@@ -128,71 +133,6 @@ func (s *Server) GetShipment(w http.ResponseWriter, r *http.Request, orgID api.O
 	writeJSON(w, http.StatusOK, shipmentToAPI(got))
 }
 
-// CreateShipment makes a shipment to another point, or a delivery to a guest.
-func (s *Server) CreateShipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	var body api.NewShipment
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	d := stock.ShipmentDraft{Comment: deref(body.Comment)}
-	if body.RequestId != nil {
-		d.RequestID = pgtype.UUID{Bytes: *body.RequestId, Valid: true}
-	}
-	if body.PointId != nil {
-		d.ToPointID = pgtype.UUID{Bytes: *body.PointId, Valid: true}
-	}
-	if body.Guest != nil {
-		d.Guest = &stock.GuestDraft{Name: body.Guest.Name, Phone: body.Guest.Phone, Address: body.Guest.Address,
-			DeliveryPrice: body.Guest.DeliveryPrice, PaymentMethod: deref(body.Guest.PaymentMethod)}
-	}
-	if body.Lines != nil {
-		lines, ok := shipmentDrafts(*body.Lines)
-		if !ok {
-			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-			return
-		}
-		d.Lines = lines
-	}
-	got, err := stock.CreateShipment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, d,
-		s.orgs.Now())
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, shipmentToAPI(got))
-}
-
-// ChangeShipmentLines replaces the lines of a ready shipment.
-func (s *Server) ChangeShipmentLines(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
-	shipmentID api.ShipmentId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	var body api.ShipmentLinesChange
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	lines, ok := shipmentDrafts(body.Lines)
-	if !ok {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	got, err := stock.ChangeShipmentLines(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: shipmentID, Valid: true}, lines, s.orgs.Now())
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, shipmentToAPI(got))
-}
-
 // SendShipment sends a ready shipment.
 func (s *Server) SendShipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	shipmentID api.ShipmentId) {
@@ -251,8 +191,7 @@ func (s *Server) ReceiveShipment(w http.ResponseWriter, r *http.Request, orgID a
 	writeJSON(w, http.StatusOK, shipmentToAPI(got))
 }
 
-// ChangeDeliveryGuest corrects the guest, the comment and, while unpaid, the delivery price of a ready
-// delivery (#810).
+// ChangeDeliveryGuest corrects the guest and the comment of a ready delivery, on its order (#911).
 func (s *Server) ChangeDeliveryGuest(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	shipmentID api.ShipmentId) {
 	subject := s.requestsSubject(w, r, orgID)
@@ -264,8 +203,7 @@ func (s *Server) ChangeDeliveryGuest(w http.ResponseWriter, r *http.Request, org
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	d := stock.GuestDraft{Name: body.Name, Phone: body.Phone, Address: body.Address, DeliveryPrice: body.DeliveryPrice,
-		Comment: deref(body.Comment)}
+	d := stock.GuestDraft{Name: body.Name, Phone: body.Phone, Address: body.Address, Comment: deref(body.Comment)}
 	got, err := stock.ChangeDeliveryGuest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: shipmentID, Valid: true}, d, s.orgs.Now())
 	if err != nil {
@@ -275,28 +213,7 @@ func (s *Server) ChangeDeliveryGuest(w http.ResponseWriter, r *http.Request, org
 	writeJSON(w, http.StatusOK, shipmentToAPI(got))
 }
 
-// RecordDeliveryPayment records how a ready delivery was paid (#810).
-func (s *Server) RecordDeliveryPayment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
-	shipmentID api.ShipmentId) {
-	subject := s.requestsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	var body api.RequestPayment
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
-		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-		return
-	}
-	got, err := stock.RecordDeliveryPayment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: shipmentID, Valid: true}, body.PaymentMethod, s.orgs.Now())
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, shipmentToAPI(got))
-}
-
-// DeliverShipment marks a paid delivery delivered (#810).
+// DeliverShipment marks a delivery delivered (#810); it moves nothing since #911.
 func (s *Server) DeliverShipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	shipmentID api.ShipmentId) {
 	subject := s.requestsSubject(w, r, orgID)
@@ -304,6 +221,22 @@ func (s *Server) DeliverShipment(w http.ResponseWriter, r *http.Request, orgID a
 		return
 	}
 	got, err := stock.DeliverShipment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: shipmentID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, shipmentToAPI(got))
+}
+
+// NotAcceptShipment marks a delivery on the way not accepted (#911).
+func (s *Server) NotAcceptShipment(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	shipmentID api.ShipmentId) {
+	subject := s.requestsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.NotAcceptShipment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: shipmentID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)

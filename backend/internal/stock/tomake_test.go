@@ -65,7 +65,7 @@ func TestWhatAPointHasToMake(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Four croissants already reserved by a shipment nobody asked for.
-	if _, err := CreateShipment(ctx, pool, s, workshop, ShipmentDraft{ToPointID: shop,
+	if _, err := handShipment(ctx, pool, s, workshop, handDraft{ToPointID: shop,
 		Lines: []ShipmentLineDraft{{ProductID: croissant, Quantity: "4", Unit: "pcs"}}}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestWhatAPointHasToMake(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Making one reserves the goods: it is no longer in the plan.
-	if _, err := CreateShipment(ctx, pool, s, workshop, ShipmentDraft{RequestID: first.ID}, now); err != nil {
+	if _, err := handShipment(ctx, pool, s, workshop, handDraft{RequestID: first.ID}, now); err != nil {
 		t.Fatal(err)
 	}
 	plan, err = ReadToMake(ctx, pool, reader, workshop, nil, now)

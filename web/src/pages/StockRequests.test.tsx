@@ -310,10 +310,14 @@ test("the requests: from whom, day, what, status and the next step", async () =>
     within(list).getByText(name).closest("tr") as HTMLElement;
   within(row("Gedimino")).getByText("New");
   within(row("Gedimino")).getByRole("button", { name: "Accept" });
-  within(row("Pilies")).getByRole("button", { name: "Make a shipment" });
+  // No shipment is made by hand (#911): an accepted request is declined or waits for its order.
+  within(row("Pilies")).getByRole("button", { name: "Decline" });
+  expect(
+    within(row("Pilies")).queryByRole("button", { name: "Make a shipment" }),
+  ).toBeNull();
   within(row("Soho")).getByText("Asked by this point");
   within(row("Soho")).getByRole("button", { name: "Change" });
-  within(row("Vokieciu")).getByText("On the way");
+  within(row("Vokieciu")).getByText("Shipment made");
   expect(within(row("Vokieciu")).queryByRole("button")).toBeNull();
   within(row("Ruta")).getByText("Not paid: cannot be accepted yet");
   expect(within(row("Ruta")).queryByRole("button")).toBeNull();
@@ -325,18 +329,6 @@ test("the requests: from whom, day, what, status and the next step", async () =>
     expect(post).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
       { params: { path: { org_id: "o1", point_id: "m1", request_id: "q1" } } },
-    ),
-  );
-  fireEvent.click(
-    within(row("Pilies")).getByRole("button", { name: "Make a shipment" }),
-  );
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
-      {
-        params: { path: { org_id: "o1", point_id: "m1" } },
-        body: { request_id: "q2" },
-      },
     ),
   );
 

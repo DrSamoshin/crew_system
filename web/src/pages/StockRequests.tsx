@@ -38,8 +38,7 @@ import type { StartedLines } from "./StockOrders";
 // shipment yet, by whom, what is available and what is left; a product with no recipe is missing, and
 // Start an order opens a new order with what is left of the products with a recipe. Then the requests
 // to the point and from it, open first, done, declined and cancelled behind a switch, each with its
-// next step: Accept and Decline, Make a shipment, Change and Cancel. A request with a shipment shows
-// the shipment's status. New request asks another point for goods. A guest's request and its payment
+// next step: Accept and Decline, Change and Cancel; no shipment is made by hand since #911. New request asks another point for goods. A guest's request and its payment
 // come with #814. See docs/web/stock.md#requests.
 
 type Request = components["schemas"]["Request"];
@@ -123,45 +122,17 @@ export function StockRequests() {
       return data ?? refused(response, error);
     },
   });
-  // The open shipments of the point: a request with one shows its status.
-  const shipments = useQuery({
-    queryKey: ["orgs", orgId, "stock", "points", pointId, "shipments", "open"],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
-        {
-          params: {
-            path: { org_id: orgId, point_id: pointId },
-            query: { status: "open" },
-          },
-        },
-      );
-      return data ?? refused(response, error);
-    },
-  });
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
     });
   const step = useMutation({
-    mutationFn: async ({
-      r,
-      action,
-    }: {
-      r: Request;
-      action: "accept" | "ship";
-    }) => {
+    mutationFn: async ({ r }: { r: Request; action: "accept" }) => {
       const path = { org_id: orgId, point_id: pointId };
-      const { data, error, response } =
-        action === "accept"
-          ? await client.POST(
-              "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
-              { params: { path: { ...path, request_id: r.id } } },
-            )
-          : await client.POST(
-              "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",
-              { params: { path }, body: { request_id: r.id } },
-            );
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
+        { params: { path: { ...path, request_id: r.id } } },
+      );
       return data ?? refused(response, error);
     },
     onSuccess: refresh,
@@ -181,11 +152,6 @@ export function StockRequests() {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(day));
-  const shipmentOf = new Map(
-    (shipments.data?.shipments ?? [])
-      .filter((s) => s.request_id !== undefined)
-      .map((s) => [s.request_id as string, s.status]),
-  );
 
   const who = (r: Request) =>
     r.direction === "from"
@@ -231,15 +197,8 @@ export function StockRequests() {
     return null;
   };
   const status = (r: Request) => {
-    const shipment = shipmentOf.get(r.id);
     if (r.has_open_shipment) {
-      return (
-        <Badge tone="info">
-          {shipment === undefined
-            ? t.stock.requests.withShipment
-            : t.stock.requests.shipmentStatuses[shipment]}
-        </Badge>
-      );
+      return <Badge tone="info">{t.stock.requests.withShipment}</Badge>;
     }
     return (
       <Badge tone={TONES[r.status]}>
@@ -272,18 +231,13 @@ export function StockRequests() {
         link(t.stock.requests.decline, () => setDeclining(r)),
       ];
     }
-    // A guest's accepted request becomes a delivery, which comes with #814 and #816.
+    // A shipment follows the request's order once it is completed (#911): no shipment is made by hand.
     if (
       r.direction === "to" &&
       r.status === "accepted" &&
       r.customer === "point"
     ) {
-      return [
-        link(t.stock.requests.makeShipment, () =>
-          step.mutate({ r, action: "ship" }),
-        ),
-        link(t.stock.requests.decline, () => setDeclining(r)),
-      ];
+      return [link(t.stock.requests.decline, () => setDeclining(r))];
     }
     if (r.direction === "from" && r.status === "new") {
       return [

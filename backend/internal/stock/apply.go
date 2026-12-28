@@ -142,7 +142,7 @@ func ApplyCount(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 			if err != nil {
 				return err
 			}
-			exp, err := expected(ctx, q, pointID, l.ProductID, c.CountedOn.Time, l.CountedAt.Time, loc)
+			exp, _, err := expected(ctx, q, pointID, l.ProductID, c.CountedOn.Time, l.CountedAt.Time, loc)
 			if err != nil {
 				return err
 			}

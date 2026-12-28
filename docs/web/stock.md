@@ -43,7 +43,7 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Make a
   shipment, Record payment for a guest. Open ones first; done, declined and cancelled behind a switch. A done one shows what was asked
   and, on a line where it differs, what came: "30, 25 came". A declined one shows its reason. None of them has a step
-- **One's own new request** has Change and Cancel; an accepted one with no shipment has Decline beside Make a shipment. A
+- **One's own new request** has Change and Cancel, a guest's only until it is paid; an accepted one with no shipment has Decline beside Make a shipment. A
   request with a shipment shows the status of that shipment and no step
 - **New request**: who asks — this point or a guest — which point is asked, for which day, products with what is left
   here, a comment. For a guest also the fields of a [delivery](#delivery-to-a-guest)
@@ -76,7 +76,8 @@ one shows its material cost, the amount its products came in at.
   Send for a ready one, Receive for one coming here, Delivered for a guest's. One on the way for more than a day is
   first, with a banner. Filters: Open, Received, Cancelled, and In and out, In, Out. A shipment by a request says the day it is
   needed
-- **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready, Cancel, confirmed,
+- **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready — of a paid delivery only the name,
+  the telephone, the address and the comment — Cancel, confirmed,
   and Record payment on an unpaid delivery, which stands in place of Send until it is paid
 - **A received one** shows what came, with what was sent beside a line where it is less; Since is then the day it was received
   or cancelled. In its drawer each line has both quantities and, with `prices.view` at the point looking, the sum the receipt

@@ -146,7 +146,7 @@ func (s *Server) OpenOrder(w http.ResponseWriter, r *http.Request, orgID api.Org
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, orderToAPI(got))
+	writeJSON(w, http.StatusCreated, s.withOffers(r, subject, got))
 }
 
 // GetOrder answers an order to stock with what leaves stock for it.
@@ -242,5 +242,5 @@ func (s *Server) CompleteOrder(w http.ResponseWriter, r *http.Request, orgID api
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, orderToAPI(got))
+	writeJSON(w, http.StatusOK, s.withOffers(r, subject, got))
 }

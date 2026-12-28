@@ -103,3 +103,46 @@ ORDER BY LOWER(p.name), p.id;
 -- Whether a shipment of the request is ready or on the way. Read in its own statement once the request is locked,
 -- so it sees a shipment committed while the lock was awaited.
 SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id = $1 AND status IN ('ready', 'on_the_way'))::boolean;
+
+-- What a point has to make and the shipments offered after an order (#811, story #803). See
+-- docs/operations/transfers/requests.md#what-a-point-has-to-make.
+
+-- name: ToMakeLines :many
+-- Each product asked by the accepted requests of a point needed on a day that have no shipment yet: by whom and
+-- how much, with the product's name and unit and whether it has a recipe; by product name, then the request
+-- accepted earlier first. An accepted request is never changed, so it was last updated when it was accepted.
+SELECT r.id AS request_id, r.customer, COALESCE(cp.name, '')::text AS customer_point_name, r.customer_point_id,
+       COALESCE(r.guest_name, '')::text AS guest_name, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+       (p.recipe_yield IS NOT NULL AND EXISTS (SELECT 1 FROM recipe_lines rl WHERE rl.product_id = p.id))::boolean
+           AS has_recipe
+FROM requests r
+JOIN request_lines l ON l.request_id = r.id
+JOIN products p ON p.id = l.product_id
+LEFT JOIN points cp ON cp.id = r.customer_point_id
+WHERE r.point_id = @point_id AND r.status = 'accepted' AND r.needed_on = @day
+  AND NOT EXISTS (SELECT 1 FROM shipments s WHERE s.request_id = r.id AND s.status <> 'cancelled')
+ORDER BY p.name, p.id, r.updated_at, r.id;
+
+-- name: WaitingRequests :many
+-- The accepted requests asked of a point with no shipment yet, needed by a day or earlier, that hold one of the
+-- products: the request needed earlier first, and of two for one day the one accepted earlier. With a guest's
+-- fields, which a delivery copies.
+SELECT r.id, r.customer, r.customer_point_id, COALESCE(cp.name, '')::text AS customer_point_name,
+       COALESCE(r.guest_name, '')::text AS guest_name, COALESCE(r.guest_phone, '')::text AS guest_phone,
+       COALESCE(r.guest_address, '')::text AS guest_address, COALESCE(r.delivery_price::text, '')::text AS delivery_price,
+       COALESCE(r.payment_method, '')::text AS payment_method, r.needed_on, COALESCE(r.comment, '')::text AS comment
+FROM requests r
+LEFT JOIN points cp ON cp.id = r.customer_point_id
+WHERE r.point_id = @point_id AND r.status = 'accepted' AND r.needed_on <= @day
+  AND NOT EXISTS (SELECT 1 FROM shipments s WHERE s.request_id = r.id AND s.status <> 'cancelled')
+  AND EXISTS (SELECT 1 FROM request_lines l WHERE l.request_id = r.id AND l.product_id = ANY(@products::uuid[]))
+ORDER BY r.needed_on, r.updated_at, r.id;
+
+-- name: WaitingRequestLines :many
+-- What requests ask for, with each product's name and unit and a guest's external price, by name.
+SELECT l.request_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.unit_price::text, '')::text AS unit_price
+FROM request_lines l
+JOIN products p ON p.id = l.product_id
+WHERE l.request_id = ANY(@ids::uuid[])
+ORDER BY l.request_id, p.name, l.id;

@@ -32,7 +32,7 @@ ready ──► on the way ──► received
 
 - **It is made from a request or without one.** With a request the lines are filled from it and can be
   changed: added, removed, less or more
-- **Lines change while it is ready**, and not after it left
+- **Lines change while it is ready**, and not after it left; those of a [paid delivery](#delivery-to-a-guest) never do
 - **No line is above what is available**
 - **The place to collect from is not a stock of its own.** Being ready is a status; a second stock would need
   movements into it and counts of its own
@@ -102,8 +102,11 @@ in stock is delivered this way; a cappuccino, which is made when it is sold, wai
   recorded, and nobody pays the courier. Confirmed 2026-12-27
 - **The sending point marks it received**, shown as "Delivered". The goods then leave stock at cost, and the
   lines with the delivery price become the point's income on that day
-- **It is delivered whole or cancelled.** A guest who took a part and refused the rest is a change of lines before
-  it leaves or a new delivery. Money given back for a cancelled one is given back outside the system: it was never
+- **A paid delivery keeps its lines and its prices**, the delivery price included, so what is paid is always what is
+  brought. The name, the telephone, the address and the comment are corrected until it leaves. Anything more is a new
+  delivery or request. Decided 2026-12-28
+- **It is delivered whole or cancelled.** What is refused on the spot cancels the whole of it,
+  and what the guest does want is a new delivery. Money given back for a cancelled one is given back outside the system: it was never
   counted as income
 
 ## Rights

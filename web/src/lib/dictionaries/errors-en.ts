@@ -311,6 +311,19 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Complete or cancel them before closing it.`,
+  transfers_after_closing: (p, say) =>
+    `The point has open requests or shipments: ${say.listed(
+      [
+        ...(Array.isArray(p.requests) ? p.requests : []).map((o) => {
+          const r = o as Record<string, unknown>;
+          return `a request with ${say.text(r.other)} for ${say.date(r.needed_on)}`;
+        }),
+        ...(Array.isArray(p.shipments) ? p.shipments : []).map((o) => {
+          const r = o as Record<string, unknown>;
+          return `a shipment with ${say.text(r.other)}`;
+        }),
+      ].join("; "),
+    )}. Settle, decline or cancel them before closing it.`,
   equipment_point_closing: (p, say) =>
     `The point's closing date is ${say.date(p.closes_on)}: equipment is not left standing there after its last day. Choose another point or shared.`,
 
@@ -340,6 +353,8 @@ const sentences: Sentences = {
     "This card has already been used, so its unit cannot change.",
   product_ingredient_in_stock:
     "A point still has this card in stock, so it stays an ingredient.",
+  product_ingredient_shipped:
+    "An open shipment carries this card, so it stays an ingredient.",
   product_used:
     "This card has already been used, so it cannot be deleted. Hide it instead.",
   recipe_yield:

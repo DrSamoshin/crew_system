@@ -80,7 +80,8 @@ SELECT EXISTS (
 
 -- name: LockProduct :one
 -- The card of the organisation, locked until the transaction ends, with its category's name and
--- whether it was used: in a recipe, as its output or an input, in a price or in stock.
+-- whether it was used: in a recipe, as its output or an input, in a price, in stock, in an order or a request
+-- (#812); whether a point holds a balance of it, and whether an open shipment carries it.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
        (EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id OR l.input_product_id = p.id)
@@ -88,9 +89,12 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
         OR EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id)
         OR EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = p.id)
         OR EXISTS (SELECT 1 FROM inventory_lines l WHERE l.product_id = p.id)
-        OR EXISTS (SELECT 1 FROM order_lines l WHERE l.product_id = p.id))::boolean AS used,
+        OR EXISTS (SELECT 1 FROM order_lines l WHERE l.product_id = p.id)
+        OR EXISTS (SELECT 1 FROM request_lines l WHERE l.product_id = p.id))::boolean AS used,
        EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id
-               GROUP BY b.point_id HAVING sum(b.quantity) <> 0)::boolean AS in_stock
+               GROUP BY b.point_id HAVING sum(b.quantity) <> 0)::boolean AS in_stock,
+       EXISTS (SELECT 1 FROM shipment_lines l JOIN shipments s ON s.id = l.shipment_id
+               WHERE l.product_id = p.id AND s.status IN ('ready', 'on_the_way'))::boolean AS shipped
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.id = @id

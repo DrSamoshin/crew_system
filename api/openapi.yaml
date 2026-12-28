@@ -2223,7 +2223,9 @@ paths:
             `product_category_hidden`, as when created; `product_unit_fixed` —
             the card was used and its unit does not change;
             `product_ingredient_in_stock` — a point holds a balance of it, so it
-            stays an ingredient
+            stays an ingredient; `product_ingredient_shipped` — with the
+            shipments feature, an open shipment carries it, so it stays an
+            ingredient
           content:
             application/json:
               schema:
@@ -3604,6 +3606,59 @@ paths:
         "409":
           description: >-
             The request is done, declined or cancelled, or it has an open shipment. Codes: `request_not_declinable`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/to-make:
+    get:
+      operationId: getToMake
+      summary: What a point that works to stock has to make for a day
+      description: >-
+        Needs point.stock.view at the point; the shipments feature. Calculated,
+        never entered: for the day — the point's today when not given — each
+        product asked by the accepted requests needed that day that have no
+        shipment yet, by name, with the requests it comes from (a point's name,
+        or a guest's), what is asked in all, what is available (on hand less
+        the reserve) and what is left to make (asked less available, never
+        below zero), in the base unit. A product with no recipe is `missing`:
+        it is bought, not made. An order to stock is opened from it with
+        openOrder. See
+        docs/operations/transfers/requests.md#what-a-point-has-to-make.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: date
+          in: query
+          required: false
+          description: The point's day; its today when not given
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: What the point has to make
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToMake"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The point does not work to stock. Code: `order_not_to_stock`
           content:
             application/json:
               schema:
@@ -5106,10 +5161,15 @@ paths:
             at the point that is not zero refuses it, each product named with
             its id and name (`products`); once the orders_to_stock feature is
             on, an open order of the point refuses it, each named with its id,
-            type, number and date (`orders`). Codes: `point_already_closed`,
+            type, number and date (`orders`); once the shipments feature is on,
+            a new or accepted request asked of the point or by it, and a ready
+            or on-the-way shipment out of it or into it, refuse it, each named
+            with its id, status and the other side's name — a point's or a
+            guest's — and a request with the day it is needed (`requests`,
+            `shipments`). Codes: `point_already_closed`,
             `shifts_after_closing`, `costs_after_closing`,
             `equipment_after_closing`, `stock_after_closing`,
-            `orders_after_closing`
+            `orders_after_closing`, `transfers_after_closing`
           content:
             application/json:
               schema:
@@ -9736,6 +9796,14 @@ components:
         opening:
           type: boolean
           description: The product's first arrival at the point by this count
+        on_the_way:
+          type: string
+          description: >-
+            With the shipments feature, what shipments of the point carried of
+            it on the way — when the quantity was entered, else at the end of
+            the count's day — in the base unit, four decimals; absent when
+            nothing was. It cannot be counted: it is added to what was found,
+            and expected is the balance less it
     CountLineDraft:
       type: object
       required: [counted, unit]
@@ -9955,6 +10023,135 @@ components:
         created_at:
           type: string
           format: date-time
+    ToMake:
+      type: object
+      required: [date, products]
+      properties:
+        date:
+          type: string
+          format: date
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToMakeProduct"
+    ToMakeProduct:
+      type: object
+      required:
+        [
+          product_id,
+          name,
+          base_unit,
+          asked,
+          available,
+          to_make,
+          missing,
+          requests,
+        ]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        asked:
+          type: string
+          description: In the base unit, four decimals
+        available:
+          type: string
+          description: On hand less the reserve, in the base unit, four decimals
+        to_make:
+          type: string
+          description: Asked less available, never below zero, four decimals
+        missing:
+          type: boolean
+          description: It has no recipe; it is bought, not made
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToMakeRequest"
+    ToMakeRequest:
+      type: object
+      required: [request_id, customer, quantity]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point:
+          $ref: "#/components/schemas/NamedCard"
+        guest_name:
+          type: string
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+    OfferedShipment:
+      type: object
+      required: [request_id, needed_on, customer, lines]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        needed_on:
+          type: string
+          format: date
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point:
+          $ref: "#/components/schemas/NamedCard"
+        guest:
+          $ref: "#/components/schemas/OfferedGuest"
+        comment:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfferedLine"
+    OfferedGuest:
+      type: object
+      description: A delivery to a guest, copied from the request
+      required: [name, phone, address, delivery_price, payment_method]
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        delivery_price:
+          type: string
+          description: Two decimals
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+    OfferedLine:
+      type: object
+      required: [product_id, name, base_unit, asked, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        asked:
+          type: string
+          description: What the request asked, in the base unit, four decimals
+        quantity:
+          type: string
+          description: >-
+            What is offered, as far as it is available, zero when nothing is,
+            four decimals
+        unit_price:
+          type: string
+          description: A guest's only; the external price kept on the request's line
     RequestList:
       type: object
       required: [requests]
@@ -10402,6 +10599,18 @@ components:
         cancelled_by_name:
           type: string
           description: Who cancelled a completed order
+        offered:
+          type: array
+          description: >-
+            In the answer of completing it, with the shipments feature: one
+            shipment offered for each accepted request asked of the point with
+            no shipment that holds a product of the order and is needed by its
+            day or earlier — the one needed earlier first, then the one
+            accepted earlier — all its lines filled from what is available, a
+            line with nothing left available at zero. Nothing is written: a
+            shipment is made with createShipment, which reserves the goods
+          items:
+            $ref: "#/components/schemas/OfferedShipment"
     OrderSummary:
       type: object
       required: [id, number, date, status, created_by_name, lines]
@@ -11980,6 +12189,8 @@ components:
         (YYYY-MM-DD, the point's closing date) for equipment_point_closing,
         `order` (type, number and date, YYYY-MM-DD) for order_type_open_order,
         `orders` (each with id, type, number and date) for orders_after_closing,
+        `requests` (each with id, status, other and needed_on, YYYY-MM-DD) and
+        `shipments` (each with id, status and other) for transfers_after_closing,
         `date` (YYYY-MM-DD, the day of the product's last count) for
         stock_before_count.
       enum:
@@ -12098,6 +12309,7 @@ components:
         - equipment_after_closing
         - stock_after_closing
         - orders_after_closing
+        - transfers_after_closing
         - equipment_point_closing
         - order_type_open_order
         - supply_not_ingredient
@@ -12172,6 +12384,7 @@ components:
         - product_category_hidden
         - product_unit_fixed
         - product_ingredient_in_stock
+        - product_ingredient_shipped
         - product_used
         - recipe_yield
         - recipe_minutes

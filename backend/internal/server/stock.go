@@ -257,21 +257,26 @@ func (s *Server) ChangeBatchPrice(w http.ResponseWriter, r *http.Request, orgID 
 		InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
 }
 
-func countLineToAPI(l stock.CountLine) api.CountLine {
-	return api.CountLine{ProductId: l.ProductID.Bytes, Name: l.Name, CategoryName: l.CategoryName,
+// countLineToAPI maps a line of a count; what was on the way only with the shipments feature (#812).
+func countLineToAPI(l stock.CountLine, shipments bool) api.CountLine {
+	out := api.CountLine{ProductId: l.ProductID.Bytes, Name: l.Name, CategoryName: l.CategoryName,
 		BaseUnit: api.CountLineBaseUnit(l.BaseUnit), HasPrice: l.HasPrice, Counted: opt(l.Counted),
 		CountedAt: l.CountedAt, UnitPrice: opt(l.UnitPrice), Expected: opt(l.Expected), Difference: opt(l.Difference),
 		Cost: opt(l.Cost), Opening: l.Opening}
+	if shipments {
+		out.OnTheWay = opt(l.OnTheWay)
+	}
+	return out
 }
 
-func countToAPI(c stock.Count) api.Count {
+func countToAPI(c stock.Count, shipments bool) api.Count {
 	out := api.Count{Id: c.ID.Bytes, PointId: c.PointID.Bytes, CategoryId: optUUID(c.CategoryID),
 		CategoryName: opt(c.CategoryName), CountedOn: openapi_types.Date{Time: c.CountedOn},
 		CreatedByName: c.CreatedByName, AppliedAt: c.AppliedAt, Lines: make([]api.CountLine, 0, len(c.Lines)),
 		NotCounted: c.NotCounted, Shortage: opt(c.Shortage), Surplus: opt(c.Surplus), Difference: opt(c.Difference),
 		Opening: opt(c.Opening)}
 	for _, l := range c.Lines {
-		out.Lines = append(out.Lines, countLineToAPI(l))
+		out.Lines = append(out.Lines, countLineToAPI(l, shipments))
 	}
 	return out
 }
@@ -326,7 +331,7 @@ func (s *Server) StartCount(w http.ResponseWriter, r *http.Request, orgID api.Or
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, countToAPI(got))
+	writeJSON(w, http.StatusCreated, countToAPI(got, s.shipments))
 }
 
 // GetCount answers a count with its products.
@@ -342,7 +347,7 @@ func (s *Server) GetCount(w http.ResponseWriter, r *http.Request, orgID api.OrgI
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, countToAPI(got))
+	writeJSON(w, http.StatusOK, countToAPI(got, s.shipments))
 }
 
 // ApplyCount applies an open count.
@@ -358,7 +363,7 @@ func (s *Server) ApplyCount(w http.ResponseWriter, r *http.Request, orgID api.Or
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, countToAPI(got))
+	writeJSON(w, http.StatusOK, countToAPI(got, s.shipments))
 }
 
 // DeleteCount deletes a count that is not applied.
@@ -398,7 +403,7 @@ func (s *Server) SaveCountLine(w http.ResponseWriter, r *http.Request, orgID api
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, countLineToAPI(got))
+	writeJSON(w, http.StatusOK, countLineToAPI(got, s.shipments))
 }
 
 // ClearCountLine leaves a product not counted.

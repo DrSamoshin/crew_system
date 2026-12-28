@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
@@ -9,6 +9,7 @@ import { Badge, type BadgeTone } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
+import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -30,7 +31,7 @@ import { entryOf, entryUnit } from "./StockCounts";
 // came from a request, the quantity, how much is from stock and what is left to make — or, of a product
 // without a recipe, missing, to buy; what leaves stock to make the rest, the short first in red; what it
 // brings; Complete, disabled with the reason while something is missing; a completed one names its shipment.
-// Completing a guest's order, which asks how it was paid, is #816. See docs/web/stock.md#orders.
+// Completing a guest's order asks how it was paid, with the sum (#816). See docs/web/stock.md#orders.
 
 type Order = components["schemas"]["Order"];
 type OrderLine = components["schemas"]["OrderLine"];
@@ -214,7 +215,14 @@ export function ShipOrder({
       decimalOf(d.fromStock, 4) !== undefined,
   );
   // Completing a guest's order asks how it was paid: #816.
-  const completes = edits && isOpen && o.customer === "point";
+  const completes = edits && isOpen;
+  const [paying, setPaying] = useState(false);
+  // A new order whose completion was refused comes here with the reason (#816).
+  const refusedOnOpening = (useLocation().state as { refused?: string } | null)
+    ?.refused;
+  // A guest's order asks how it was paid; one for a point asks nothing more (#816).
+  const finish = () =>
+    o.customer === "guest" ? setPaying(true) : complete.mutate();
   const reason =
     missing.length > 0
       ? fill(s.missingReason, { names: missing.map((l) => l.name).join(", ") })
@@ -358,7 +366,7 @@ export function ShipOrder({
               variant="primary"
               className="max-md:hidden"
               disabled={reason !== undefined || complete.isPending}
-              onClick={() => complete.mutate()}
+              onClick={finish}
             >
               {s.complete}
             </Button>
@@ -367,6 +375,9 @@ export function ShipOrder({
       </div>
       {completes && reason !== undefined && (
         <p className="text-small text-status-missed-text">{reason}</p>
+      )}
+      {refusedOnOpening !== undefined && complete.error === null && (
+        <Banner tone="error">{refusedOnOpening}</Banner>
       )}
       {[change.error, complete.error].map(
         (e, i) =>
@@ -707,7 +718,7 @@ export function ShipOrder({
               large
               className="w-full"
               disabled={reason !== undefined || complete.isPending}
-              onClick={() => complete.mutate()}
+              onClick={finish}
             >
               {s.complete}
             </Button>
@@ -718,6 +729,18 @@ export function ShipOrder({
         </div>
       )}
 
+      {paying && (
+        <CompleteGuestDialog
+          orgId={orgId}
+          pointId={pointId}
+          order={o}
+          onClose={() => setPaying(false)}
+          onDone={async () => {
+            setPaying(false);
+            await reload();
+          }}
+        />
+      )}
       {cancelling && (
         <Modal
           kind="confirm"
@@ -749,5 +772,127 @@ export function ShipOrder({
         </Modal>
       )}
     </section>
+  );
+}
+
+/**
+ * Complete a guest's order (#816): the goods, the delivery price and what is to pay, and how it was paid —
+ * cash, card or transfer. The goods leave stock and the shipment is ready to go. See
+ * docs/web/stock.md#orders and docs/operations/selling/order.md#payment.
+ */
+export function CompleteGuestDialog({
+  orgId,
+  pointId,
+  order: o,
+  onClose,
+  onDone,
+}: {
+  orgId: string;
+  pointId: string;
+  order: Order;
+  onClose: () => void;
+  onDone: () => void | Promise<void>;
+}) {
+  const t = useT();
+  const c = t.stock.orders.completeGuest;
+  const money = useMoney();
+  const [method, setMethod] = useState<"" | "cash" | "card" | "transfer">("");
+  const locale = useLocale();
+  const plain = (v: string | undefined) =>
+    v === undefined
+      ? undefined
+      : new Intl.NumberFormat(locale, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(Number(v));
+  const delivery = o.delivery_price ?? "0";
+  const toPay = o.brings;
+  const goods =
+    toPay === undefined
+      ? undefined
+      : (
+          (Math.round(Number(toPay) * 100) -
+            Math.round(Number(delivery) * 100)) /
+          100
+        ).toFixed(2);
+  const complete = useMutation({
+    mutationFn: async () => {
+      if (method === "") {
+        return undefined;
+      }
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, order_id: o.id },
+          },
+          body: { payment_method: method },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: onDone,
+  });
+  const row = (label: string, value: string | undefined) => (
+    <div className="flex justify-between text-body text-text-primary">
+      <span>{label}</span>
+      <span className="tabular-nums">{value ?? ""}</span>
+    </div>
+  );
+  return (
+    <Modal
+      title={c.title}
+      context={fill(t.stock.orders.ship.title, {
+        number: String(o.number),
+        who: o.guest_name ?? "",
+      })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {c.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9"
+            disabled={method === "" || complete.isPending}
+            onClick={() => complete.mutate()}
+          >
+            {c.complete}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          {row(c.goods, plain(goods))}
+          {row(c.delivery, plain(delivery))}
+        </div>
+        <div className="flex justify-between border-t border-border-default pt-3 text-h3 text-text-primary">
+          <span>{c.toPay}</span>
+          <span className="tabular-nums">{money(toPay)}</span>
+        </div>
+        <span className="text-small font-semibold text-text-primary">
+          {c.how}
+        </span>
+        <div className="-mt-2 *:w-full *:*:flex-1">
+          <Segmented
+            label={c.how}
+            options={[
+              { value: "cash", label: c.methods.cash },
+              { value: "card", label: c.methods.card },
+              { value: "transfer", label: c.methods.transfer },
+            ]}
+            value={method}
+            onChange={setMethod}
+          />
+        </div>
+        <Banner tone="info">{c.ready}</Banner>
+        {complete.error !== null && (
+          <Banner tone="error">{message(complete.error)}</Banner>
+        )}
+      </div>
+    </Modal>
   );
 }

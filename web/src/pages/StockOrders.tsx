@@ -45,6 +45,7 @@ import {
   useStockPoints,
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
+import { NewShipOrder } from "./StockNewShipOrder";
 import { ShipOrder } from "./StockShipOrder";
 
 // The Orders tab of Stock (the orders_to_stock feature), built from the mock-ups, at a point that works
@@ -146,8 +147,8 @@ export function StockOrders() {
   });
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  // The new order here is to stock; one to ship is #816, so a point that only ships has no New order yet.
-  const creates = edits && point?.to_stock === true;
+  // New order: to stock, or to ship with the shipments feature (#816).
+  const creates = edits && (point?.to_stock === true || shipments);
   const tabs = stockTabs(t, orgId, pointId, point, shipments);
   if (point !== undefined && !hasOrders(point)) {
     return <Navigate to={pathOf(orgId, point)} replace />;
@@ -530,6 +531,29 @@ export function StockNewOrder() {
     ?.lines;
   const queryClient = useQueryClient();
   const cards = useMakeable(orgId);
+  const shipments = useShipments();
+  const stockPoint = useStockPoints(orgId).data?.find((p) => p.id === pointId);
+  const toStock = stockPoint?.to_stock === true;
+  // Whether the point ships: the stock directory answers it with the shipments feature.
+  const directory = useQuery({
+    queryKey: ["orgs", orgId, "stock", "directory"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/directory",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+    enabled: shipments,
+  });
+  const ships =
+    shipments &&
+    directory.data?.points.find((p) => p.id === pointId)?.shipment === true;
+  // The type first, of those the point works with (#816); lines started from To make are to stock.
+  const [kind, setKind] = useState<"shipment" | "to_stock" | undefined>();
+  const chosen =
+    kind ??
+    (ships && (!toStock || started === undefined) ? "shipment" : "to_stock");
   const [day, setDay] = useState("");
   const [lines, setLines] = useState<Draft[]>(
     started !== undefined && started.length > 0
@@ -576,43 +600,90 @@ export function StockNewOrder() {
         <Icon icon={ChevronLeft} />
         {t.stock.orders.detail.back}
       </Link>
-      <h1 className="text-h1 text-text-primary">{t.stock.orders.form.title}</h1>
-      <div className="max-w-xs">
-        <Input
-          label={t.stock.orders.form.day}
-          type="date"
-          max={new Date().toLocaleDateString("sv")}
-          value={day}
-          hint={t.stock.orders.form.dayHelp}
-          onChange={(e) => setDay(e.target.value)}
-        />
+      <div className="flex flex-col gap-1">
+        <h1 className="text-h1 text-text-primary">
+          {ships ? t.stock.orders.newShip.title : t.stock.orders.form.title}
+        </h1>
+        {stockPoint !== undefined && (
+          <p className="text-small text-text-secondary">{stockPoint.name}</p>
+        )}
       </div>
-      <LinesEditor orgId={orgId} lines={lines} onChange={setLines} withMade />
-      <p className="text-caption text-text-muted">
-        {t.stock.orders.detail.afterOpening}
-      </p>
-      {create.error !== null && (
-        <Banner tone="error">{message(create.error)}</Banner>
+      {ships && (
+        <div className="flex max-w-md flex-col gap-1.5">
+          <span className="text-small font-semibold text-text-primary">
+            {t.stock.orders.handedOver}
+          </span>
+          <div className="*:w-full *:*:flex-1">
+            <Segmented
+              label={t.stock.orders.handedOver}
+              options={[
+                {
+                  value: "shipment",
+                  label: t.stock.orders.ship.types.shipment,
+                },
+                ...(toStock
+                  ? [
+                      {
+                        value: "to_stock" as const,
+                        label: t.stock.orders.ship.types.to_stock,
+                      },
+                    ]
+                  : []),
+              ]}
+              value={chosen}
+              onChange={setKind}
+            />
+          </div>
+        </div>
       )}
-      <div className="flex flex-col gap-3 md:flex-row md:justify-end">
-        <Button
-          large
-          disabled={!ok || create.isPending}
-          onClick={() => create.mutate(false)}
-        >
-          {t.stock.orders.form.open}
-        </Button>
-        <Button
-          variant="primary"
-          large
-          disabled={!ok || create.isPending}
-          onClick={() => create.mutate(true)}
-        >
-          {t.stock.orders.form.complete}
-        </Button>
-      </div>
+      {chosen === "shipment" ? (
+        <NewShipOrder orgId={orgId} pointId={pointId} />
+      ) : (
+        toStockForm()
+      )}
     </section>
   );
+
+  function toStockForm() {
+    return (
+      <>
+        <div className="max-w-xs">
+          <Input
+            label={t.stock.orders.form.day}
+            type="date"
+            max={new Date().toLocaleDateString("sv")}
+            value={day}
+            hint={t.stock.orders.form.dayHelp}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </div>
+        <LinesEditor orgId={orgId} lines={lines} onChange={setLines} withMade />
+        <p className="text-caption text-text-muted">
+          {t.stock.orders.detail.afterOpening}
+        </p>
+        {create.error !== null && (
+          <Banner tone="error">{message(create.error)}</Banner>
+        )}
+        <div className="flex flex-col gap-3 md:flex-row md:justify-end">
+          <Button
+            large
+            disabled={!ok || create.isPending}
+            onClick={() => create.mutate(false)}
+          >
+            {t.stock.orders.form.open}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            disabled={!ok || create.isPending}
+            onClick={() => create.mutate(true)}
+          >
+            {t.stock.orders.form.complete}
+          </Button>
+        </div>
+      </>
+    );
+  }
 }
 
 /** `.../orders/{order_id}`: an order with what it makes and what leaves stock for it. */

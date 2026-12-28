@@ -147,7 +147,7 @@ function stub(
         },
       ],
       categories: [],
-      points: [],
+      points: [{ id: "m1", name: "Kitchen", shipment: true }],
     },
     ...answers,
   });
@@ -571,4 +571,315 @@ test("a completed order to ship names its shipment and what left stock for it (#
     null,
   );
   expect(screen.queryByRole("button", { name: "+ Add a product" })).toBe(null);
+});
+
+test("a new order to ship for a guest: who, the day, products at external prices, delivery; Complete asks how it was paid (#816)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/guest-products": {
+      products: [
+        { id: "p1", name: "Croissant", base_unit: "pcs", price: "2.50" },
+      ],
+    },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
+      products: [
+        {
+          product_id: "p1",
+          name: "Croissant",
+          category_name: "Bakery",
+          base_unit: "pcs",
+          hidden: false,
+          on_hand: "10.0000",
+          reserved: "0.0000",
+          available: "10.0000",
+        },
+      ],
+    },
+  });
+  const created = {
+    ...shipOrder,
+    id: "s7",
+    number: 7,
+    customer: "guest",
+    customer_point_id: undefined,
+    customer_point_name: undefined,
+    guest_name: "Mantas",
+    delivery_price: "5.00",
+    brings: "10.00",
+  };
+  const post = vi
+    .spyOn(client, "POST")
+    .mockResolvedValueOnce(ok(created))
+    .mockResolvedValue(ok({ ...created, status: "completed" }));
+  renderAt("/orgs/o1/points/m1/orders/new", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("radiogroup", { name: "How it is handed over" });
+  expect(
+    screen
+      .getByRole("radio", { name: "Shipment" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  fireEvent.click(screen.getByRole("radio", { name: "A guest" }));
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "Mantas" },
+  });
+  fireEvent.change(screen.getByLabelText("Telephone"), {
+    target: { value: "+370 1" },
+  });
+  fireEvent.change(screen.getByLabelText("Address"), {
+    target: { value: "Pilies 1" },
+  });
+  fireEvent.change(screen.getByLabelText("Needed on"), {
+    target: { value: "2026-12-30" },
+  });
+  const table = screen.getAllByRole("table")[0] as HTMLElement;
+  await within(table).findByRole("option", { name: "Croissant" });
+  fireEvent.change(within(table).getByLabelText("Product 1"), {
+    target: { value: "p1" },
+  });
+  fireEvent.change(within(table).getByLabelText("Quantity 1"), {
+    target: { value: "2" },
+  });
+  await within(table).findByText("10 pcs");
+  expect(
+    (within(table).getByLabelText("From stock 1") as HTMLInputElement).value,
+  ).toBe("2");
+  within(table).getByText("All in stock");
+  within(table).getByText("2.50");
+  expect(within(table).getAllByText("5.00").length).toBe(1);
+  fireEvent.change(screen.getByLabelText("Delivery"), {
+    target: { value: "5" },
+  });
+  screen.getByText("10.00");
+  screen.getByText(
+    "An open order reserves what is in it. How it was paid is asked when it is completed",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Complete the order" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          type: "shipment",
+          needed_on: "2026-12-30",
+          guest: {
+            name: "Mantas",
+            phone: "+370 1",
+            address: "Pilies 1",
+            delivery_price: "5",
+          },
+          lines: [{ product_id: "p1", quantity: "2", unit: "pcs" }],
+        },
+      },
+    ),
+  );
+  const dialog = await screen.findByRole("dialog");
+  within(dialog).getByText("Goods");
+  // The goods and the delivery, 5.00 each.
+  expect(within(dialog).getAllByText("5.00").length).toBe(2);
+  expect(
+    within(dialog).getByRole("button", { name: "Complete" }),
+  ).toHaveProperty("disabled", true);
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Card" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", order_id: "s7" } },
+        body: { payment_method: "card" },
+      },
+    ),
+  );
+});
+
+test("a new order to ship for a point: Complete the order asks nothing more (#816)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": { products: [] },
+    "/v1/orgs/{org_id}/stock/directory": {
+      cards: [
+        {
+          id: "p1",
+          name: "Croissant",
+          category_id: "k",
+          category_name: "Bakery",
+          base_unit: "pcs",
+          recipe: true,
+        },
+      ],
+      categories: [],
+      points: [
+        { id: "m1", name: "Kitchen", shipment: true },
+        { id: "g1", name: "Gedimino 12", shipment: true },
+      ],
+    },
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok(shipOrder));
+  const router = renderAt("/orgs/o1/points/m1/orders/new", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("option", { name: "Gedimino 12" });
+  expect(screen.queryByRole("option", { name: "Kitchen" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Point"), {
+    target: { value: "g1" },
+  });
+  const table = screen.getAllByRole("table")[0] as HTMLElement;
+  fireEvent.change(within(table).getByLabelText("Product 1"), {
+    target: { value: "p1" },
+  });
+  fireEvent.change(within(table).getByLabelText("Quantity 1"), {
+    target: { value: "20" },
+  });
+  // Nothing is here: all of it is to make.
+  within(table).getByText("20 pcs");
+  fireEvent.click(screen.getByRole("button", { name: "Complete the order" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", order_id: "s4" } },
+        body: {},
+      },
+    ),
+  );
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    body: { type: "shipment", customer_point_id: "g1" },
+  });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/orders/s4"),
+  );
+  expect(screen.queryByRole("radio", { name: "Card" })).toBeNull();
+});
+
+test("completing a guest's order to ship asks how it was paid (#816)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": {
+      ...shipOrder,
+      customer: "guest",
+      customer_point_id: undefined,
+      customer_point_name: undefined,
+      guest_name: "Mantas",
+      delivery_price: "5.00",
+      brings: "52.00",
+      lines: [shipOrder.lines[0]],
+    },
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("heading", { name: /Order 4 for Mantas/ });
+  fireEvent.click(
+    screen.getAllByRole("button", {
+      name: "Complete the order",
+    })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  within(dialog).getByText("47.00");
+  within(dialog).getByText("52.00");
+  within(dialog).getByText(
+    "The goods leave stock and the shipment is ready to go",
+  );
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Transfer" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Complete" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/complete",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", order_id: "s4" } },
+        body: { payment_method: "transfer" },
+      },
+    ),
+  );
+});
+
+test("the type of a new order is of those the point works with (#816)", async () => {
+  // A point that works to stock and does not ship: no choice, the order to stock.
+  stub({
+    "/v1/orgs/{org_id}/stock/directory": {
+      cards: [],
+      categories: [],
+      points: [{ id: "m1", name: "Kitchen", shipment: false }],
+    },
+  });
+  renderAt("/orgs/o1/points/m1/orders/new", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByLabelText("Day");
+  expect(
+    screen.queryByRole("radiogroup", { name: "How it is handed over" }),
+  ).toBeNull();
+  cleanup();
+
+  // A point that ships and works to stock: both, Shipment first; To stock opens the order to stock.
+  stub();
+  renderAt("/orgs/o1/points/m1/orders/new", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  const group = await screen.findByRole("radiogroup", {
+    name: "How it is handed over",
+  });
+  within(group).getByRole("radio", { name: "Shipment" });
+  fireEvent.click(within(group).getByRole("radio", { name: "To stock" }));
+  await screen.findByLabelText("Day");
+});
+
+test("a new order to ship waits, with the reason, while a product without a recipe is missing (#816)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": { products: [] },
+    "/v1/orgs/{org_id}/stock/directory": {
+      cards: [
+        {
+          id: "c1",
+          name: "Syrup",
+          category_id: "k",
+          category_name: "Drinks",
+          base_unit: "pcs",
+          recipe: false,
+        },
+      ],
+      categories: [],
+      points: [
+        { id: "m1", name: "Kitchen", shipment: true },
+        { id: "g1", name: "Gedimino 12", shipment: true },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/points/m1/orders/new", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("option", { name: "Gedimino 12" });
+  fireEvent.change(screen.getByLabelText("Point"), {
+    target: { value: "g1" },
+  });
+  const table = screen.getAllByRole("table")[0] as HTMLElement;
+  fireEvent.change(within(table).getByLabelText("Product 1"), {
+    target: { value: "c1" },
+  });
+  fireEvent.change(within(table).getByLabelText("Quantity 1"), {
+    target: { value: "4" },
+  });
+  within(table).getByText("4 pcs missing, to buy");
+  expect(
+    screen.getByRole("button", { name: "Complete the order" }),
+  ).toHaveProperty("disabled", true);
+  screen.getByText("Missing, to buy first: Syrup. Or order less.");
+  expect(screen.getByRole("button", { name: "Open the order" })).toHaveProperty(
+    "disabled",
+    false,
+  );
 });

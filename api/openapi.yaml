@@ -3724,7 +3724,9 @@ paths:
       description: >-
         Needs point.stock.view at the point, the sender or the receiver; the
         shipments feature. As listShipments answers it, with its lines: what
-        was sent and, once received, what was accepted. Before the receipt, to
+        was sent and, once received, what was accepted, and with
+        point.prices.view at the point the sum the receipt settled per line and
+        in total, the same at both points. Before the receipt, to
         the receiving point with point.prices.view there, what it would pay per
         line and in total: for the quantities sent as `accepted` (nothing is
         saved), else what was sent, by the sender's batches today oldest
@@ -9652,6 +9654,11 @@ components:
         quantity:
           type: string
           description: What was asked, in the base unit, four decimals
+        came:
+          type: string
+          description: >-
+            A done request only: what came of the product on its shipment, in
+            the base unit, four decimals; zero when the line was not on it
     Request:
       type: object
       required:
@@ -9781,6 +9788,12 @@ components:
           description: >-
             Before the receipt, to the receiver with point.prices.view, what it
             would pay for the line, two decimals
+        settled:
+          type: string
+          description: >-
+            Once received, with point.prices.view at the point reading it, the
+            sum the receipt settled for the line, from its transfer_in
+            movements, two decimals: the same at both points; getShipment only
     Shipment:
       type: object
       required:
@@ -9832,6 +9845,11 @@ components:
         pays:
           type: string
           description: The total of the lines' pays, when they are answered
+        settled:
+          type: string
+          description: >-
+            The total of the lines' settled, when they are answered. No answer
+            carries the sender's cost or profit: they are in the month report
         created_at:
           type: string
           format: date-time

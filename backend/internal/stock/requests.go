@@ -90,6 +90,8 @@ type RequestLine struct {
 	Name      string
 	BaseUnit  string
 	Quantity  string
+	// Came is, for a done request, what came of the product on its shipment (#887).
+	Came string
 }
 
 // Request is a request as a point reads it: whether it is to the point or from it, the asked point,
@@ -510,6 +512,35 @@ func requestsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, closed 
 		i := at[l.RequestID]
 		out[i].Lines = append(out[i].Lines, RequestLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit,
 			Quantity: quantity.StringFixed(4)})
+	}
+	// A done request says, per line, what came on its shipment: nothing when the line was not on it.
+	var done []pgtype.UUID
+	for _, r := range out {
+		if r.Status == RequestDone {
+			done = append(done, r.ID)
+		}
+	}
+	if len(done) == 0 {
+		return out, nil
+	}
+	cameRows, err := q.RequestsCame(ctx, done)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what came: %w", err)
+	}
+	type key struct{ request, product pgtype.UUID }
+	came := map[key]decimal.Decimal{}
+	for _, c := range cameRows {
+		if came[key{c.RequestID, c.ProductID}], err = parseDec(c.Came); err != nil {
+			return nil, err
+		}
+	}
+	for i := range out {
+		if out[i].Status != RequestDone {
+			continue
+		}
+		for j, l := range out[i].Lines {
+			out[i].Lines[j].Came = came[key{out[i].ID, l.ProductID}].StringFixed(4)
+		}
 	}
 	return out, nil
 }

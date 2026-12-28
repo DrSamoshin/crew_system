@@ -314,3 +314,71 @@ func TestAReceiptOfAnOrderEntersAtItsSum(t *testing.T) {
 		t.Errorf("the sender's profit from the receipt = %s %v", profit, err)
 	}
 }
+
+// How far a request has got is read from its order and shipment; received, it shows what came where it differs
+// from what was asked, and it is closed (#940). See docs/operations/transfers/requests.md#statuses.
+func TestARequestFollowsItsOrderAndShipment(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithOrderReserve(plain)
+	q := db.New(pool)
+	toStock(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view")
+	sender, receiver := uuid(t, mira), uuid(t, soho)
+	croissant := productID(t, pool, "Croissant")
+	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = true WHERE id = $1`, sender); err != nil {
+		t.Fatal(err)
+	}
+	internal := dec("2")
+	if _, err := Put(plain, q, Move{PointID: sender, ProductID: croissant, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("20"), dec("1.20"), &internal, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r, err := CreateRequest(ctx, pool, s, receiver, sender, RequestDraft{NeededOn: day("2026-12-28"),
+		Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "20", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := func(open bool, want func(Request) bool, what string) {
+		t.Helper()
+		for _, p := range []pgtype.UUID{receiver, sender} {
+			list, err := Requests(ctx, pool, s, p, !open, now)
+			if err != nil || len(list) != 1 || !want(list[0]) {
+				t.Errorf("%s at %v = %+v %v", what, p, list, err)
+			}
+		}
+	}
+	accepted, err := AcceptRequest(ctx, pool, s, sender, r.ID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Being made: its order is open, there is no shipment yet.
+	both(true, func(r Request) bool {
+		return r.OrderStatus == OrderOpen && !r.ShipmentID.Valid && r.Lines[0].Came == ""
+	}, "being made")
+	done, err := CompleteOrder(ctx, pool, s, sender, accepted.OrderID, nil, "", true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	both(true, func(r Request) bool {
+		return r.OrderStatus == OrderCompleted && r.ShipmentStatus == ShipmentReady
+	}, "ready")
+	if _, err := SendShipment(ctx, pool, s, sender, done.ShipmentID, now); err != nil {
+		t.Fatal(err)
+	}
+	both(true, func(r Request) bool { return r.ShipmentStatus == ShipmentOnTheWay }, "on the way")
+	if _, err := ReceiveShipment(ctx, pool, s, receiver, done.ShipmentID,
+		[]ShipmentLineDraft{{ProductID: croissant, Quantity: "19", Unit: "pcs"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	// Received: closed, what was asked stays as asked, and what came is shown.
+	both(false, func(r Request) bool {
+		return r.Status == RequestAccepted && r.ShipmentStatus == ShipmentReceived && r.Lines[0].Quantity == "20.0000" &&
+			r.Lines[0].Came == "19.0000"
+	}, "received")
+	for _, p := range []pgtype.UUID{receiver, sender} {
+		if list, err := Requests(ctx, pool, s, p, false, now); err != nil || len(list) != 0 {
+			t.Errorf("open at %v once received = %+v %v", p, list, err)
+		}
+	}
+}

@@ -209,3 +209,22 @@ WHERE s.point_id = @point_id AND l.product_id = @product_id AND s.dispatched_at 
           AND (s.status = 'on_the_way'
                OR s.status = 'received' AND s.received_on > sqlc.narg(day)::date
                OR s.status = 'cancelled' AND timezone(p.timezone, s.updated_at)::date > sqlc.narg(day)::date));
+
+-- name: ReadyAt :one
+-- What the shipments of the orders of a point held of a product ready to go at a moment, for a count of the same
+-- day, or at the end of a day of the point, for an earlier one (#940): made by then and not yet sent, received or
+-- cancelled. Their goods left stock when the order was completed, and still stand on the shelf. A shipment leaves
+-- ready when it is sent, or else when it was last updated.
+SELECT COALESCE(sum(l.quantity), 0)::text AS quantity
+FROM shipment_lines l
+JOIN shipments s ON s.id = l.shipment_id
+JOIN points p ON p.id = s.point_id
+WHERE s.point_id = @point_id AND l.product_id = @product_id AND s.order_id IS NOT NULL
+  AND (sqlc.narg(until)::timestamptz IS NULL
+       OR s.created_at <= sqlc.narg(until)::timestamptz
+          AND (COALESCE(s.dispatched_at, CASE WHEN s.status <> 'ready' THEN s.updated_at END) IS NULL
+               OR COALESCE(s.dispatched_at, CASE WHEN s.status <> 'ready' THEN s.updated_at END) > sqlc.narg(until)::timestamptz))
+  AND (sqlc.narg(day)::date IS NULL
+       OR timezone(p.timezone, s.created_at)::date <= sqlc.narg(day)::date
+          AND (COALESCE(s.dispatched_at, CASE WHEN s.status <> 'ready' THEN s.updated_at END) IS NULL
+               OR timezone(p.timezone, COALESCE(s.dispatched_at, CASE WHEN s.status <> 'ready' THEN s.updated_at END))::date > sqlc.narg(day)::date));

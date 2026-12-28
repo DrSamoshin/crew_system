@@ -68,8 +68,13 @@ type CountLine struct {
 	Opening bool
 	// OnTheWay is what shipments of the point carried of it on the way (#812): beside a quantity entered,
 	// when it was entered, else at the end of the count's day. It is added to what was found; empty when
-	// nothing was.
+	// nothing was. Without the shipments feature only.
 	OnTheWay string
+	// Ready is, with the shipments feature, what the shipments of the point's orders held of it ready to go
+	// (#940): beside a quantity entered, when it was entered, else at the end of the count's day. It left
+	// stock when the order was completed and stands on the shelf: it is not to be counted, and what should
+	// be there is the balance, already without it. Empty when nothing was.
+	Ready string
 }
 
 // Count is a count of a point: its day and scope, who started it, whether it is applied, and its lines
@@ -421,10 +426,11 @@ func ClearCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject,
 
 // expected is what should be there of a product for a line entered at a moment: for a count of the
 // same day the balance at that moment, for an earlier day what the movements up to its end add up to;
-// less what was on the way from the point then (#812), which cannot be counted and is added to what was
-// found. It answers both. See docs/operations/stock/inventory.md#goods-in-open-shipments.
+// without the shipments feature less what was on the way from the point then (#812), which cannot be
+// counted and is added to what was found. It answers it and what was aside then. See
+// docs/operations/stock/inventory.md#goods-in-open-shipments.
 func expected(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, on time.Time,
-	countedAt time.Time, loc *time.Location) (decimal.Decimal, decimal.Decimal, error) {
+	countedAt time.Time, loc *time.Location) (decimal.Decimal, aside, error) {
 	params := db.MovementsUpToParams{PointID: pointID, ProductID: productID}
 	if dateOf(countedAt.In(loc)).Equal(on) {
 		params.Until = ts(countedAt)
@@ -433,17 +439,50 @@ func expected(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID
 	}
 	sum, err := q.MovementsUpTo(ctx, params)
 	if err != nil {
-		return decimal.Zero, decimal.Zero, fmt.Errorf("stock: add the movements up: %w", err)
+		return decimal.Zero, aside{}, fmt.Errorf("stock: add the movements up: %w", err)
 	}
 	balance, err := parseDec(sum)
 	if err != nil {
-		return decimal.Zero, decimal.Zero, err
+		return decimal.Zero, aside{}, err
 	}
-	away, err := onTheWayAt(ctx, q, pointID, productID, params.Until, params.Day)
+	a, err := asideAt(ctx, q, pointID, productID, params.Until, params.Day)
 	if err != nil {
-		return decimal.Zero, decimal.Zero, err
+		return decimal.Zero, aside{}, err
 	}
-	return balance.Sub(away), away, nil
+	return balance.Sub(a.away), a, nil
+}
+
+// aside is what a count names under a product and does not count: without the shipments feature what
+// the point's shipments carried on the way (#812); with it what the shipments of its orders held ready to
+// go (#940), whose goods already left the balance.
+type aside struct {
+	away  decimal.Decimal
+	ready decimal.Decimal
+}
+
+// asideAt answers what was aside of a product at a moment, or at the end of a day of the point.
+func asideAt(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, until pgtype.Timestamptz,
+	day pgtype.Date) (aside, error) {
+	if !ordersReserve(ctx) {
+		away, err := onTheWayAt(ctx, q, pointID, productID, until, day)
+		return aside{away: away}, err
+	}
+	ready, err := q.ReadyAt(ctx, db.ReadyAtParams{PointID: pointID, ProductID: productID, Until: until, Day: day})
+	if err != nil {
+		return aside{}, fmt.Errorf("stock: read what is ready to go: %w", err)
+	}
+	r, err := parseDec(ready)
+	return aside{ready: r}, err
+}
+
+// set names what was aside on a line.
+func (a aside) set(line *CountLine) {
+	if a.away.IsPositive() {
+		line.OnTheWay = a.away.StringFixed(4)
+	}
+	if a.ready.IsPositive() {
+		line.Ready = a.ready.StringFixed(4)
+	}
 }
 
 // onTheWayAt answers what the point's shipments carried of a product on the way at a moment, or at the
@@ -557,9 +596,10 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 				}
 				line.UnitPrice = u.Mul(perPriceUnit(card.BaseUnit)).Round(2).StringFixed(2)
 			}
-			var exp, away decimal.Decimal
+			var exp decimal.Decimal
+			var held aside
 			if l.Expected != "" {
-				// Applied: what should be there is kept; what was on the way is read for the moment it was.
+				// Applied: what should be there is kept; what was aside is read for the moment it was.
 				if exp, err = parseDec(l.Expected); err != nil {
 					return Count{}, err
 				}
@@ -569,15 +609,13 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 				} else {
 					day = pgtype.Date{Time: out.CountedOn, Valid: true}
 				}
-				if away, err = onTheWayAt(ctx, q, pointID, card.ID, until, day); err != nil {
+				if held, err = asideAt(ctx, q, pointID, card.ID, until, day); err != nil {
 					return Count{}, err
 				}
-			} else if exp, away, err = expected(ctx, q, pointID, card.ID, out.CountedOn, at, loc); err != nil {
+			} else if exp, held, err = expected(ctx, q, pointID, card.ID, out.CountedOn, at, loc); err != nil {
 				return Count{}, err
 			}
-			if away.IsPositive() {
-				line.OnTheWay = away.StringFixed(4)
-			}
+			held.set(&line)
 			diff := found.Sub(exp)
 			line.Expected, line.Difference = exp.StringFixed(4), diff.StringFixed(4)
 			var cost decimal.Decimal
@@ -601,14 +639,12 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 			}
 		} else {
 			out.NotCounted++
-			away, err := onTheWayAt(ctx, q, pointID, card.ID, pgtype.Timestamptz{},
+			held, err := asideAt(ctx, q, pointID, card.ID, pgtype.Timestamptz{},
 				pgtype.Date{Time: out.CountedOn, Valid: true})
 			if err != nil {
 				return Count{}, err
 			}
-			if away.IsPositive() {
-				line.OnTheWay = away.StringFixed(4)
-			}
+			held.set(&line)
 		}
 		out.Lines = append(out.Lines, line)
 	}

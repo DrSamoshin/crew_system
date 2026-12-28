@@ -114,16 +114,19 @@ HAVING sum(b.quantity) <> 0
 ORDER BY p.name, p.id;
 
 -- name: OpenOrdersOfPoint :many
--- The orders of the point not yet completed or cancelled, by day and number: they refuse closing it (#799).
+-- The orders of the point, or to ship to it (#940), not yet completed or cancelled, by day and number: they refuse
+-- closing it (#799).
 SELECT id, type, number, occurred_on
 FROM orders
-WHERE point_id = $1 AND status IN ('open', 'assembled')
+WHERE (point_id = $1 OR customer_point_id = $1) AND status IN ('open', 'assembled')
 ORDER BY occurred_on, number;
 
 -- name: OpenTransfersOfPoint :many
--- The requests of the point, asked of it or by it, that are new or accepted, and its shipments, out or in, that are
--- ready or on the way, with the other side — a point or a guest — and the day a request is needed: they refuse
--- closing it (#812). Requests first, by day; then shipments, oldest first.
+-- The requests of the point, asked of it or by it, and its shipments, out or in, that are ready or on the way, with
+-- the other side — a point or a guest — and the day a request is needed: they refuse closing it (#812). A request
+-- refuses while it is new, or accepted while its live order — not cancelled — has not got as far as a received, not
+-- accepted or cancelled shipment (#940). A shipment of an order reads whom it goes to from the order. Requests
+-- first, by day; then shipments, oldest first.
 SELECT 'request'::text AS kind, r.id, r.status,
        COALESCE(CASE WHEN r.point_id = @point_id THEN COALESCE(cp.name, r.guest_name) ELSE ap.name END, '')::text
            AS other,
@@ -131,13 +134,22 @@ SELECT 'request'::text AS kind, r.id, r.status,
 FROM requests r
 JOIN points ap ON ap.id = r.point_id
 LEFT JOIN points cp ON cp.id = r.customer_point_id
-WHERE (r.point_id = @point_id OR r.customer_point_id = @point_id) AND r.status IN ('new', 'accepted')
+WHERE (r.point_id = @point_id OR r.customer_point_id = @point_id)
+  AND (r.status = 'new'
+       OR r.status = 'accepted' AND EXISTS (
+           SELECT 1 FROM orders o
+           WHERE o.request_id = r.id AND o.status <> 'cancelled'
+             AND NOT EXISTS (SELECT 1 FROM shipments es WHERE es.order_id = o.id
+                             AND es.status IN ('received', 'not_accepted', 'cancelled'))))
 UNION ALL
 SELECT 'shipment'::text, s.id, s.status,
-       COALESCE(CASE WHEN s.point_id = @point_id THEN COALESCE(cp.name, s.guest_name) ELSE sp.name END, '')::text,
+       COALESCE(CASE WHEN s.point_id = @point_id THEN COALESCE(cp.name, s.guest_name, o.guest_name) ELSE sp.name END,
+                '')::text,
        NULL::date, s.created_at
 FROM shipments s
 JOIN points sp ON sp.id = s.point_id
-LEFT JOIN points cp ON cp.id = s.customer_point_id
-WHERE (s.point_id = @point_id OR s.customer_point_id = @point_id) AND s.status IN ('ready', 'on_the_way')
+LEFT JOIN orders o ON o.id = s.order_id
+LEFT JOIN points cp ON cp.id = COALESCE(s.customer_point_id, o.customer_point_id)
+WHERE (s.point_id = @point_id OR COALESCE(s.customer_point_id, o.customer_point_id) = @point_id)
+  AND s.status IN ('ready', 'on_the_way')
 ORDER BY 1, 5, 6, 2;

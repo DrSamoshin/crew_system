@@ -107,3 +107,70 @@ func TestACompletedOrderIsNotCancelledWhileWhatItMadeIsReserved(t *testing.T) {
 		t.Errorf("cancelled once the shipment is: %+v %v", c, err)
 	}
 }
+
+// With the shipments feature a count names what is ready to go, which already left the balance, and not what
+// is on the way (#940). See docs/operations/stock/inventory.md#goods-in-open-shipments.
+func TestACountNamesWhatIsReadyToGo(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithOrderReserve(plain)
+	q := db.New(pool)
+	toStock(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Ona", "point.stock.edit", "point.inventory.edit")
+	counter := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.inventory.view")
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = true WHERE id = $1`, point); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(plain, q, Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-27")},
+		dec("1000"), dec("0.001"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	ship := func(grams string, at time.Time) pgtype.UUID {
+		t.Helper()
+		o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+			NeededOn: day("2026-12-28"), Lines: []ShipLineDraft{{ProductID: flour, Quantity: grams, Unit: "g"}}}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done, err := CompleteOrder(ctx, pool, s, point, o.ID, nil, "", true, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return done.ShipmentID
+	}
+	// A van leaves with 300 g; 200 g more stand ready on the shelf. Both left the balance at completion.
+	van := ship("300", now.Add(-40*time.Minute))
+	if _, err := SendShipment(ctx, pool, s, point, van, now.Add(-30*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	ship("200", now.Add(-20*time.Minute))
+
+	c, err := StartCount(ctx, pool, s, point, pgtype.UUID{}, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Named before anything is entered, to whoever counts; what is on the way is not.
+	read, err := ReadCount(ctx, pool, counter, point, c.ID, now)
+	if l := lineOf(read, flour); err != nil || l.Ready != "200.0000" || l.OnTheWay != "" || l.Expected != "" {
+		t.Errorf("flour before counting = %+v %v", l, err)
+	}
+	// 500 g found besides the box: what should be there is the balance, 500 g, so nothing is short.
+	line, err := SaveCountLine(ctx, pool, s, point, c.ID, flour, LineDraft{Counted: "500", Unit: "g"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line.Ready != "200.0000" || line.OnTheWay != "" || line.Expected != "500.0000" || line.Difference != "0.0000" {
+		t.Errorf("flour counted = %+v", line)
+	}
+	applied, err := ApplyCount(ctx, pool, s, point, c.ID, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineOf(applied, flour); l.Expected != "500.0000" || l.Difference != "0.0000" || l.Ready != "200.0000" {
+		t.Errorf("flour applied = %+v", l)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE type = 'inventory'`); n != 0 {
+		t.Errorf("inventory movements = %d, want none", n)
+	}
+}

@@ -184,10 +184,11 @@ func TestAnOpenOrderIsChangedAndCancelled(t *testing.T) {
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'`); n != 4 {
 		t.Errorf("audit records of changes = %d, want 4", n)
 	}
-	// The change of the prices records the old price of the line it replaced; the cancellation is recorded.
+	// The change of the prices records the old price of the line it replaced, and the change to stock the
+	// prices of the guest's lines it dropped; the cancellation is recorded.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeOrder'
-		AND payload::text LIKE '%"unit_price": "2.60"%' AND payload::text LIKE '%"unit_price": "2.00"%'`); n != 1 {
-		t.Errorf("audit records with the old and the new price = %d, want 1", n)
+		AND payload::text LIKE '%"unit_price": "2.60"%' AND payload::text LIKE '%"unit_price": "2.00"%'`); n != 2 {
+		t.Errorf("audit records with the old and the new price = %d, want 2", n)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'cancelOrder'
 		AND payload::text LIKE '%"cancelled"%'`); n != 1 {

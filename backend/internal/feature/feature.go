@@ -225,8 +225,9 @@ const Shipments = true
 // and deliveries to guests), between labour and costs, with the date of the last count and the
 // products taken at no price; under the costs, what the points earned so far and the profit of a
 // point that works to stock and does not sell to guests, before and after distribution; Claude's
-// month report answers the same. Story #819. Declared false 2026-12-27 (#820).
-const IngredientsReport = false
+// month report answers the same. Story #819. Declared false 2026-12-27 (#820); released 2026-12-28
+// (#825).
+const IngredientsReport = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

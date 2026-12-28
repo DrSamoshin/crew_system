@@ -79,9 +79,9 @@ UPDATE point_hours SET starts_on = @starts_on, updated_at = @now WHERE id = @id;
 DELETE FROM point_hours WHERE id = $1;
 
 -- name: PointOrderTypes :many
--- The order types of the points (#795): on site, takeaway, to stock. See
--- docs/operations/points/capabilities.md.
-SELECT id, orders_on_site, orders_takeaway, orders_to_stock
+-- The order types of the points (#795): on site, takeaway, to stock, and shipment (#937), read only with
+-- the shipments feature. See docs/operations/points/capabilities.md.
+SELECT id, orders_on_site, orders_takeaway, orders_to_stock, orders_shipment
 FROM points WHERE id = ANY(@ids::uuid[]);
 
 -- name: SetPointOrderTypes :exec
@@ -89,6 +89,10 @@ UPDATE points
 SET orders_on_site = @orders_on_site, orders_takeaway = @orders_takeaway, orders_to_stock = @orders_to_stock,
     updated_at = @now
 WHERE id = @id;
+
+-- name: SetPointShipment :exec
+-- The order type Shipment of a point (#937), written only with the shipments feature.
+UPDATE points SET orders_shipment = @orders_shipment, updated_at = @now WHERE id = @id;
 
 -- name: OpenOrderOfType :one
 -- The first order of the type at the point not yet completed or cancelled: in the way of turning the

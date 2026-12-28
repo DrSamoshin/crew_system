@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -269,5 +270,117 @@ func TestPointOrderTypesFollowTheFlag(t *testing.T) {
 		"order_types":{"on_site":true,"takeaway":false,"to_stock":true}}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"on_site":true`) {
 		t.Errorf("turning on site on: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The order type Shipment (#937): answered and taken with the shipments feature, neither without it; the
+// stock directory says which points may be asked for goods.
+func TestPointOrderTypeShipmentFollowsTheFlag(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + pointsOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	orgs := &Orgs{Pool: pool, Tokens: signer}
+	off := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithPoints().WithStock().WithOrdersToStock(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithPoints().WithStock().WithOrdersToStock().WithShipments(),
+		web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+pointsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	shipment := func(name string) bool {
+		t.Helper()
+		var on bool
+		if err := pool.QueryRow(ctx, `SELECT orders_shipment FROM points WHERE name = $1`, name).Scan(&on); err != nil {
+			t.Fatal(err)
+		}
+		return on
+	}
+	const point = `{"name":"%s","timezone":"Europe/Vilnius","opens_on":"2026-01-01","hours":{},
+		"order_types":{"on_site":false,"takeaway":false,"to_stock":true,"shipment":true}}`
+
+	// Off: neither taken nor answered.
+	rec := do(off, http.MethodPost, "/points", fmt.Sprintf(point, "Kitchen"))
+	if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "shipment") || shipment("Kitchen") {
+		t.Fatalf("created while off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodGet, "/points", ""); strings.Contains(rec.Body.String(), "shipment") {
+		t.Errorf("listed while off: %s", rec.Body)
+	}
+	if rec := do(off, http.MethodGet, "/stock/directory", ""); strings.Contains(rec.Body.String(), "shipment") {
+		t.Errorf("the directory while off: %s", rec.Body)
+	}
+
+	// On: taken when created, off when not given, answered, kept when a change does not give it.
+	rec = do(on, http.MethodPost, "/points", fmt.Sprintf(point, "Workshop"))
+	var created api.Point
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || rec.Code != http.StatusCreated ||
+		created.OrderTypes == nil || created.OrderTypes.Shipment == nil || !*created.OrderTypes.Shipment ||
+		!shipment("Workshop") {
+		t.Fatalf("created while on: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, "/points", `{"name":"Corner","timezone":"Europe/Vilnius","opens_on":"2026-01-01",
+		"hours":{},"order_types":{"on_site":true,"takeaway":true,"to_stock":false}}`)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"shipment":false`) {
+		t.Errorf("created without shipment: %d %s", rec.Code, rec.Body)
+	}
+	var list []api.Point
+	if err := json.Unmarshal(do(on, http.MethodGet, "/points", "").Body.Bytes(), &list); err != nil || len(list) != 3 {
+		t.Fatalf("listed while on: %+v %v", list, err)
+	}
+	for _, p := range list {
+		if p.OrderTypes == nil || p.OrderTypes.Shipment == nil || *p.OrderTypes.Shipment != (p.Name == "Workshop") {
+			t.Errorf("listed %s: %+v", p.Name, p.OrderTypes)
+		}
+	}
+	rec = do(on, http.MethodPut, "/points/"+created.Id.String(), `{"name":"Workshop","timezone":"Europe/Vilnius",
+		"opens_on":"2026-01-01","order_types":{"on_site":true,"takeaway":false,"to_stock":true}}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"shipment":true`) || !shipment("Workshop") {
+		t.Errorf("a change without shipment: %d %s", rec.Code, rec.Body)
+	}
+
+	// The directory: only the Workshop may be asked.
+	var dir api.StockDirectory
+	if err := json.Unmarshal(do(on, http.MethodGet, "/stock/directory", "").Body.Bytes(), &dir); err != nil {
+		t.Fatal(err)
+	}
+	asked := []string{}
+	for _, p := range dir.Points {
+		if p.Shipment == nil {
+			t.Errorf("the directory does not say whether %s may be asked", p.Name)
+		} else if *p.Shipment {
+			asked = append(asked, p.Name)
+		}
+	}
+	if strings.Join(asked, ",") != "Workshop" {
+		t.Errorf("points that may be asked = %v", asked)
+	}
+
+	// An open order to ship keeps it on.
+	if _, err := pool.Exec(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+		guest_name, guest_phone, guest_address, needed_on, created_at, updated_at) VALUES (gen_random_uuid(), $1, 5,
+		'2026-12-27', 'shipment', 'guest', 'open', 'Ana', '+370600', 'Mira 1', '2026-12-28', now(), now())`,
+		created.Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(on, http.MethodPut, "/points/"+created.Id.String(), `{"name":"Workshop","timezone":"Europe/Vilnius",
+		"opens_on":"2026-01-01","order_types":{"on_site":true,"takeaway":false,"to_stock":true,"shipment":false}}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"type":"shipment"`) ||
+		!strings.Contains(rec.Body.String(), `"number":5`) || !shipment("Workshop") {
+		t.Errorf("turning shipment off with an open order: %d %s", rec.Code, rec.Body)
 	}
 }

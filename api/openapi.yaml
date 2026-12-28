@@ -3424,6 +3424,127 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/ship-again:
+    post:
+      operationId: shipOrderAgain
+      summary: Ships a completed order again
+      description: >-
+        Needs point.stock.edit at the point; the shipments feature. A completed
+        order to ship whose latest shipment was cancelled or not accepted gets
+        a new ready shipment holding its lines less what was refunded; one
+        refunded whole is refused. It answers the order and is recorded in the
+        audit log (#927). See
+        docs/operations/transfers/shipment-and-receipt.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The order with its new shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order to ship, no stock right at the
+            point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is not completed or its latest shipment was not cancelled
+            or not accepted, or it is refunded whole. Codes:
+            `order_not_shipped_again`, `order_refunded_whole`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/refund:
+    post:
+      operationId: refundOrder
+      summary: Refunds a completed order to ship
+      description: >-
+        Needs point.stock.edit at the point; the shipments feature. No reason
+        is asked. For each line given how many — never above the original
+        less what was returned — and whether the goods came back into stock
+        (a refund movement at the last price) or are lost, the default; for a
+        guest also the delivery price, whole and once. Each line is a refund
+        row at its share of the line's sum, dated the point's day; it may be
+        repeated until nothing is left. Refused while the order's shipment is
+        ready or on the way, and for an order whose shipment another point
+        received; a guest's delivered one is refunded. It answers the order
+        and is recorded in the audit log (#927). See
+        docs/operations/selling/refunds.md#any-completed-order-whole-or-in-part.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundDraft"
+      responses:
+        "200":
+          description: The order with its refunds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: >-
+            Nothing is given back, a product is not on the order or is given
+            twice, a quantity is not above zero or is above what is left of the
+            line, or the delivery price is not a guest's or was given back
+            already. Codes: `order_refund`, `supply_unit`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order to ship, no stock right at the
+            point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is not completed, its shipment is ready or on the way, or
+            another point received it. Codes: `order_not_completed`,
+            `order_shipment_open`, `order_received`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/requests:
     get:
       operationId: listRequests
@@ -10901,6 +11022,82 @@ components:
           type: string
           enum: [ready, on_the_way, received, cancelled, not_accepted]
           description: The status of that shipment
+        refunds:
+          type: array
+          description: >-
+            Of a completed order to ship, its refund rows in the order they
+            were made, the system's included (#927)
+          items:
+            $ref: "#/components/schemas/OrderRefund"
+        refunded:
+          type: string
+          enum: [partly_refunded, refunded]
+          description: >-
+            How far a completed order to ship is refunded, read from its refund
+            rows: refunded when every line was given back whole; absent when
+            nothing was
+        brings_now:
+          type: string
+          description: >-
+            Beside brings, what it brings now: the sum less what was refunded,
+            the delivery price included, two decimals
+        delivery_refunded_on:
+          type: string
+          format: date
+          description: The day a guest's delivery price was given back
+    OrderRefund:
+      type: object
+      required: [id, product_id, name, base_unit, quantity, back_in_stock, date]
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+        total:
+          type: string
+          description: Its share of the line's sum, two decimals; absent when the line has none
+        back_in_stock:
+          type: boolean
+        date:
+          type: string
+          format: date
+          description: The point's day it is dated
+    RefundDraft:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefundLineDraft"
+        delivery:
+          type: boolean
+          description: For a guest, the delivery price given back, whole
+    RefundLineDraft:
+      type: object
+      required: [product_id, quantity, unit]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+        back_in_stock:
+          type: boolean
+          description: The goods came back into stock; lost when absent or false
     OrderSummary:
       type: object
       required: [id, number, date, status, created_by_name, lines]
@@ -10957,6 +11154,10 @@ components:
           format: uuid
         brings:
           type: string
+          description: As on Order
+        refunded:
+          type: string
+          enum: [partly_refunded, refunded]
           description: As on Order
     OrderList:
       type: object
@@ -12671,6 +12872,12 @@ components:
         - order_not_on_hand
         - order_missing
         - to_make_point
+        - order_not_shipped_again
+        - order_refunded_whole
+        - order_not_completed
+        - order_shipment_open
+        - order_received
+        - order_refund
         - order_product
         - order_product_twice
         - order_quantity

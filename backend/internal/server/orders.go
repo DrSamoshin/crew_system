@@ -65,6 +65,21 @@ func orderToAPI(o stock.Order) api.Order {
 		status := api.OrderShipmentStatus(o.ShipmentStatus)
 		out.ShipmentId, out.ShipmentStatus = optUUID(o.ShipmentID), &status
 	}
+	// Its refunds (#927).
+	if o.Refunds != nil {
+		refunds := make([]api.OrderRefund, 0, len(o.Refunds))
+		for _, r := range o.Refunds {
+			refunds = append(refunds, api.OrderRefund{Id: r.ID.Bytes, ProductId: r.ProductID.Bytes, Name: r.Name,
+				BaseUnit: api.OrderRefundBaseUnit(r.BaseUnit), Quantity: r.Quantity, Total: opt(r.Total),
+				BackInStock: r.BackInStock, Date: openapi_types.Date{Time: r.Day}})
+		}
+		out.Refunds = &refunds
+	}
+	if o.Refunded != "" {
+		state := api.OrderRefunded(o.Refunded)
+		out.Refunded = &state
+	}
+	out.BringsNow, out.DeliveryRefundedOn = opt(o.BringsNow), optDate(o.DeliveryRefundedOn)
 	for _, l := range o.Lines {
 		out.Lines = append(out.Lines, orderLineToAPI(l))
 	}
@@ -140,6 +155,10 @@ func (s *Server) ListOrders(w http.ResponseWriter, r *http.Request, orgID api.Or
 		sum.CustomerPointId, sum.CustomerPointName = optUUID(o.CustomerPointID), opt(o.CustomerPointName)
 		sum.GuestName, sum.NeededOn, sum.RequestId = opt(o.GuestName), optDate(o.NeededOn), optUUID(o.RequestID)
 		sum.Brings = opt(o.Brings)
+		if o.Refunded != "" {
+			state := api.OrderSummaryRefunded(o.Refunded)
+			sum.Refunded = &state
+		}
 		for _, l := range o.Lines {
 			sum.Lines = append(sum.Lines, orderLineToAPI(l))
 		}
@@ -384,6 +403,64 @@ func (s *Server) ChangeOrder(w http.ResponseWriter, r *http.Request, orgID api.O
 	got, err := stock.ChangeOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: orderID, Valid: true}, stock.OrderChangeDraft{Type: string(body.Type), Ship: d},
 		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, orderToAPI(got))
+}
+
+// shipmentsOrderSubject returns the subject for the endpoints of a completed order to ship: 404 while the
+// orders or shipments feature is off.
+func (s *Server) shipmentsOrderSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
+	if !s.shipments {
+		notFound(w, r)
+		return nil
+	}
+	return s.ordersSubject(w, r, orgID)
+}
+
+// ShipOrderAgain makes a new shipment of a completed order to ship whose shipment was cancelled or not
+// accepted (#927).
+func (s *Server) ShipOrderAgain(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.shipmentsOrderSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ShipOrderAgain(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, orderToAPI(got))
+}
+
+// RefundOrder refunds a completed order to ship by line and quantity (#927).
+func (s *Server) RefundOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.shipmentsOrderSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RefundDraft
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.RefundDraft{Lines: make([]stock.RefundLineDraft, 0, len(body.Lines))}
+	for _, l := range body.Lines {
+		if !l.Unit.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		d.Lines = append(d.Lines, stock.RefundLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true},
+			Quantity: l.Quantity, Unit: string(l.Unit), BackInStock: l.BackInStock != nil && *l.BackInStock})
+	}
+	d.Delivery = body.Delivery != nil && *body.Delivery
+	got, err := stock.RefundOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, d, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return

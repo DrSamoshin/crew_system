@@ -294,7 +294,7 @@ func TestAReceiptOfAnOrderEntersAtItsSum(t *testing.T) {
 		AND payload::text LIKE '%order_lines%'`); n != 1 {
 		t.Errorf("the refund is not in the receipt's audit record")
 	}
-	// The same sum at both points, never the sender's cost; the order still reads its line as completed.
+	// The same sum at both points, never the sender's cost.
 	for _, p := range []pgtype.UUID{receiver, sender} {
 		read, err := ReadShipment(ctx, pool, s, p, done.ShipmentID, nil, now)
 		if err != nil || read.Lines[0].Settled != "38.00" || read.Lines[1].Settled != "0.00" || read.Settled != "38.00" {
@@ -305,8 +305,10 @@ func TestAReceiptOfAnOrderEntersAtItsSum(t *testing.T) {
 			t.Errorf("without prices.view at %v = %+v %v", p, read, err)
 		}
 	}
-	if order, err := ReadOrder(ctx, pool, s, sender, o.ID, nil, true, now); err != nil || len(order.Lines) != 2 ||
-		order.Lines[0].Planned != "20.0000" {
+	// The order lists the system's refunds and nets them out (#927): 19 croissants, the flour gone, 38.00 now.
+	if order, err := ReadOrder(ctx, pool, s, sender, o.ID, nil, true, now); err != nil || len(order.Lines) != 1 ||
+		order.Lines[0].Planned != "19.0000" || len(order.Refunds) != 2 || order.Refunded != RefundedPartly ||
+		order.Brings != "41.00" || order.BringsNow != "38.00" {
 		t.Errorf("the order = %+v %v", order, err)
 	}
 	// Its profit is not read from the receipt: it came when the order was completed.

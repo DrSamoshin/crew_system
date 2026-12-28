@@ -50,7 +50,7 @@ UPDATE orders SET status = @status, updated_at = @now WHERE id = @id;
 SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
        COALESCE(u.display_name, '')::text AS created_by_name, o.completed_at, o.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
-       o.needed_on, o.request_id, COALESCE(o.total::text, '')::text AS total
+       o.needed_on, o.request_id, COALESCE(o.total::text, '')::text AS total, o.delivery_refunded_on
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 LEFT JOIN points cp ON cp.id = o.customer_point_id
@@ -66,7 +66,7 @@ SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
        COALESCE(o.guest_phone, '')::text AS guest_phone, COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
        COALESCE(o.comment, '')::text AS comment, o.request_id, COALESCE(o.total::text, '')::text AS total,
-       COALESCE(o.payment_method, '')::text AS payment_method
+       COALESCE(o.payment_method, '')::text AS payment_method, o.delivery_refunded_on
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 LEFT JOIN points cp ON cp.id = o.customer_point_id
@@ -168,7 +168,8 @@ SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status, o.request_id
        COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
        COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
-       COALESCE(o.comment, '')::text AS comment, COALESCE(o.total::text, '')::text AS total
+       COALESCE(o.comment, '')::text AS comment, COALESCE(o.total::text, '')::text AS total,
+       o.delivery_refunded_on
 FROM orders o
 WHERE o.id = @id AND o.point_id = @point_id AND o.type = ANY(@types::text[])
 FOR UPDATE OF o;
@@ -207,8 +208,10 @@ VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, @now, 
 RETURNING id;
 
 -- name: ShipmentOfOrder :one
--- The latest shipment of an order, with its status (#926).
-SELECT id, status FROM shipments WHERE order_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1;
+-- The latest shipment of an order, with its status (#926); of two made at once the open one, as an order has at
+-- most one open (#927).
+SELECT id, status FROM shipments WHERE order_id = $1
+ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC LIMIT 1;
 
 -- name: OrderLeftStock :one
 -- What a completed order's goods cost as they left stock: its transfer_out and sale movements (#926).
@@ -241,3 +244,23 @@ LEFT JOIN points cp ON cp.id = o.customer_point_id
 WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled')
   AND (o.type = 'shipment' AND o.needed_on = @day OR o.type = 'to_stock' AND o.occurred_on = @day)
 ORDER BY p.name, p.id, o.created_at, o.number, o.id;
+
+-- name: OrderRefunds :many
+-- The refund rows of an order (#927), the system's included, in the order they were made: what of which line
+-- was given back, at what sum, whether the goods came back into stock, and the day.
+SELECT l.id, l.original_line_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.total::text, '')::text AS total, COALESCE(l.returned_to_stock, false)::boolean AS returned_to_stock,
+       l.refunded_on
+FROM order_lines l
+JOIN products p ON p.id = l.product_id
+WHERE l.order_id = $1 AND l.is_refund
+ORDER BY l.created_at, l.id;
+
+-- name: OrderShipmentStatuses :many
+-- The statuses of every shipment of an order, the latest first, as ShipmentOfOrder orders them (#927).
+SELECT status FROM shipments WHERE order_id = $1
+ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC;
+
+-- name: SetDeliveryRefunded :exec
+-- A guest's delivery price given back, whole, on the point's day (#927).
+UPDATE orders SET delivery_refunded_on = @day, updated_at = @now WHERE id = @id;

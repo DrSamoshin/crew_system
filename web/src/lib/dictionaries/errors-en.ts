@@ -259,6 +259,16 @@ const sentences: Sentences = {
     )}. Take less from stock and make the rest.`,
   to_make_point:
     "Only a point that ships or works to stock has a plan of what to make.",
+  order_not_shipped_again:
+    "Only a completed order whose shipment was cancelled or not accepted is shipped again.",
+  order_refunded_whole: "The order is refunded whole: nothing is left to ship.",
+  order_not_completed: "Only a completed order is refunded.",
+  order_shipment_open:
+    "The order's shipment is ready or on the way: it is received, cancelled or not accepted first.",
+  order_received:
+    "What another point received is not refunded: it comes back by an order the other way.",
+  order_refund:
+    "Give back lines of the order, each once and never more than is left, or a guest's delivery price once.",
   order_missing: (p, say) =>
     `A product without a recipe is missing: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])

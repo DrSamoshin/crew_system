@@ -567,6 +567,46 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		if o.Total != "" && (o.Customer == CustomerGuest || prices) {
 			out.Brings = fixed2(o.Total)
 		}
+		// Its refunds (#927): both totals, and how far it is refunded.
+		refunded, rows, err := refundedOf(ctx, q, orderID)
+		if err != nil {
+			return Order{}, err
+		}
+		out.Refunds = refundsToRead(rows, out.Brings != "")
+		// Lists and responses net refunds out: a line less what was returned, gone when nothing is left.
+		if out.Lines, err = netLines(lines, out.Lines, rows); err != nil {
+			return Order{}, err
+		}
+		if o.DeliveryRefundedOn.Valid {
+			d := o.DeliveryRefundedOn.Time
+			out.DeliveryRefundedOn = &d
+		}
+		if out.Refunded, err = refundState(lines, refunded, len(rows), o.DeliveryRefundedOn.Valid); err != nil {
+			return Order{}, err
+		}
+		if out.Brings != "" {
+			stands, err := parseDec(o.Total)
+			if err != nil {
+				return Order{}, err
+			}
+			for _, r := range rows {
+				if r.Total != "" {
+					t, err := parseDec(r.Total)
+					if err != nil {
+						return Order{}, err
+					}
+					stands = stands.Sub(t)
+				}
+			}
+			if o.DeliveryRefundedOn.Valid && o.DeliveryPrice != "" {
+				d, err := parseDec(o.DeliveryPrice)
+				if err != nil {
+					return Order{}, err
+				}
+				stands = stands.Sub(d)
+			}
+			out.BringsNow = stands.StringFixed(2)
+		}
 		return out, nil
 	}
 	if err := brings(ctx, q, &out, lines, pointID, day, prices); err != nil {
@@ -799,6 +839,19 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 				return OrderSummary{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)
 			}
 			o.MaterialCost = fixed2(cost)
+		}
+		// How far it is refunded, read from its refund rows (#927).
+		if r.Status == OrderCompleted {
+			refunded, rows, err := refundedOf(ctx, q, r.ID)
+			if err != nil {
+				return OrderSummary{}, err
+			}
+			if o.Refunded, err = refundState(lines, refunded, len(rows), r.DeliveryRefundedOn.Valid); err != nil {
+				return OrderSummary{}, err
+			}
+			if o.Lines, err = netLines(lines, o.Lines, rows); err != nil {
+				return OrderSummary{}, err
+			}
 		}
 		return o, nil
 	}

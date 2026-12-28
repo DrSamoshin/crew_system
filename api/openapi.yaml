@@ -2223,7 +2223,9 @@ paths:
             `product_category_hidden`, as when created; `product_unit_fixed` —
             the card was used and its unit does not change;
             `product_ingredient_in_stock` — a point holds a balance of it, so it
-            stays an ingredient
+            stays an ingredient; `product_ingredient_shipped` — with the
+            shipments feature, an open shipment carries it, so it stays an
+            ingredient
           content:
             application/json:
               schema:
@@ -4949,10 +4951,15 @@ paths:
             at the point that is not zero refuses it, each product named with
             its id and name (`products`); once the orders_to_stock feature is
             on, an open order of the point refuses it, each named with its id,
-            type, number and date (`orders`). Codes: `point_already_closed`,
+            type, number and date (`orders`); once the shipments feature is on,
+            a new or accepted request asked of the point or by it, and a ready
+            or on-the-way shipment out of it or into it, refuse it, each named
+            with its id, status and the other side's name — a point's or a
+            guest's — and a request with the day it is needed (`requests`,
+            `shipments`). Codes: `point_already_closed`,
             `shifts_after_closing`, `costs_after_closing`,
             `equipment_after_closing`, `stock_after_closing`,
-            `orders_after_closing`
+            `orders_after_closing`, `transfers_after_closing`
           content:
             application/json:
               schema:
@@ -9579,6 +9586,14 @@ components:
         opening:
           type: boolean
           description: The product's first arrival at the point by this count
+        on_the_way:
+          type: string
+          description: >-
+            With the shipments feature, what shipments of the point carried of
+            it on the way — when the quantity was entered, else at the end of
+            the count's day — in the base unit, four decimals; absent when
+            nothing was. It cannot be counted: it is added to what was found,
+            and expected is the balance less it
     CountLineDraft:
       type: object
       required: [counted, unit]
@@ -11829,6 +11844,8 @@ components:
         (YYYY-MM-DD, the point's closing date) for equipment_point_closing,
         `order` (type, number and date, YYYY-MM-DD) for order_type_open_order,
         `orders` (each with id, type, number and date) for orders_after_closing,
+        `requests` (each with id, status, other and needed_on, YYYY-MM-DD) and
+        `shipments` (each with id, status and other) for transfers_after_closing,
         `date` (YYYY-MM-DD, the day of the product's last count) for
         stock_before_count.
       enum:
@@ -11947,6 +11964,7 @@ components:
         - equipment_after_closing
         - stock_after_closing
         - orders_after_closing
+        - transfers_after_closing
         - equipment_point_closing
         - order_type_open_order
         - supply_not_ingredient
@@ -12016,6 +12034,7 @@ components:
         - product_category_hidden
         - product_unit_fixed
         - product_ingredient_in_stock
+        - product_ingredient_shipped
         - product_used
         - recipe_yield
         - recipe_minutes

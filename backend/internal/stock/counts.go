@@ -66,6 +66,10 @@ type CountLine struct {
 	Cost string
 	// Opening is a product's first arrival at the point by this count.
 	Opening bool
+	// OnTheWay is what shipments of the point carried of it on the way (#812): beside a quantity entered,
+	// when it was entered, else at the end of the count's day. It is added to what was found; empty when
+	// nothing was.
+	OnTheWay string
 }
 
 // Count is a count of a point: its day and scope, who started it, whether it is applied, and its lines
@@ -416,9 +420,11 @@ func ClearCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject,
 }
 
 // expected is what should be there of a product for a line entered at a moment: for a count of the
-// same day the balance at that moment, for an earlier day what the movements up to its end add up to.
+// same day the balance at that moment, for an earlier day what the movements up to its end add up to;
+// less what was on the way from the point then (#812), which cannot be counted and is added to what was
+// found. It answers both. See docs/operations/stock/inventory.md#goods-in-open-shipments.
 func expected(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, on time.Time,
-	countedAt time.Time, loc *time.Location) (decimal.Decimal, error) {
+	countedAt time.Time, loc *time.Location) (decimal.Decimal, decimal.Decimal, error) {
 	params := db.MovementsUpToParams{PointID: pointID, ProductID: productID}
 	if dateOf(countedAt.In(loc)).Equal(on) {
 		params.Until = ts(countedAt)
@@ -427,9 +433,28 @@ func expected(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID
 	}
 	sum, err := q.MovementsUpTo(ctx, params)
 	if err != nil {
-		return decimal.Zero, fmt.Errorf("stock: add the movements up: %w", err)
+		return decimal.Zero, decimal.Zero, fmt.Errorf("stock: add the movements up: %w", err)
 	}
-	return parseDec(sum)
+	balance, err := parseDec(sum)
+	if err != nil {
+		return decimal.Zero, decimal.Zero, err
+	}
+	away, err := onTheWayAt(ctx, q, pointID, productID, params.Until, params.Day)
+	if err != nil {
+		return decimal.Zero, decimal.Zero, err
+	}
+	return balance.Sub(away), away, nil
+}
+
+// onTheWayAt answers what the point's shipments carried of a product on the way at a moment, or at the
+// end of a day of the point.
+func onTheWayAt(ctx context.Context, q *db.Queries, pointID, productID pgtype.UUID, until pgtype.Timestamptz,
+	day pgtype.Date) (decimal.Decimal, error) {
+	away, err := q.OnTheWayAt(ctx, db.OnTheWayAtParams{PointID: pointID, ProductID: productID, Until: until, Day: day})
+	if err != nil {
+		return decimal.Zero, fmt.Errorf("stock: read what is on the way: %w", err)
+	}
+	return parseDec(away)
 }
 
 // ReadCount answers a count of a point: its day, scope and lines — every active ingredient of its
@@ -532,14 +557,26 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 				}
 				line.UnitPrice = u.Mul(perPriceUnit(card.BaseUnit)).Round(2).StringFixed(2)
 			}
-			var exp decimal.Decimal
+			var exp, away decimal.Decimal
 			if l.Expected != "" {
-				exp, err = parseDec(l.Expected)
-			} else {
-				exp, err = expected(ctx, q, pointID, card.ID, out.CountedOn, at, loc)
-			}
-			if err != nil {
+				// Applied: what should be there is kept; what was on the way is read for the moment it was.
+				if exp, err = parseDec(l.Expected); err != nil {
+					return Count{}, err
+				}
+				until, day := pgtype.Timestamptz{}, pgtype.Date{}
+				if dateOf(at.In(loc)).Equal(out.CountedOn) {
+					until = ts(at)
+				} else {
+					day = pgtype.Date{Time: out.CountedOn, Valid: true}
+				}
+				if away, err = onTheWayAt(ctx, q, pointID, card.ID, until, day); err != nil {
+					return Count{}, err
+				}
+			} else if exp, away, err = expected(ctx, q, pointID, card.ID, out.CountedOn, at, loc); err != nil {
 				return Count{}, err
+			}
+			if away.IsPositive() {
+				line.OnTheWay = away.StringFixed(4)
 			}
 			diff := found.Sub(exp)
 			line.Expected, line.Difference = exp.StringFixed(4), diff.StringFixed(4)
@@ -564,6 +601,14 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 			}
 		} else {
 			out.NotCounted++
+			away, err := onTheWayAt(ctx, q, pointID, card.ID, pgtype.Timestamptz{},
+				pgtype.Date{Time: out.CountedOn, Valid: true})
+			if err != nil {
+				return Count{}, err
+			}
+			if away.IsPositive() {
+				line.OnTheWay = away.StringFixed(4)
+			}
 		}
 		out.Lines = append(out.Lines, line)
 	}

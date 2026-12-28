@@ -51,6 +51,9 @@ var (
 	// ErrOrdersOpen is returned for closing a point while it has an open order; they are named
 	// (OrdersError).
 	ErrOrdersOpen = errors.New("points: the point has open orders; complete or cancel them first")
+	// ErrTransfersOpen is returned for closing a point with open requests or shipments; they are named
+	// (TransfersError).
+	ErrTransfersOpen = errors.New("points: the point has open requests or shipments; settle them first")
 	// ErrScheduled is returned for a closing date with shifts on or after it; they are named.
 	ErrScheduled = errors.New("points: shifts lie on or after the closing date; remove them first")
 )
@@ -361,10 +364,12 @@ func ChangeHours(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 // an item whose last place is the point count among them, and items in use standing at the point on
 // the closing date or after refuse it too, each named; nothing is moved by itself. With stock (the stock
 // feature) a balance at the point that is not zero refuses it, each product named; with orders (the
-// orders_to_stock feature) an open order of it does, each named. See
+// orders_to_stock feature) an open order of it does, each named; with shipments (the shipments feature) a
+// new or accepted request asked of it or by it, and a ready or on-the-way shipment out of it or into it,
+// do, each named (#812). See
 // docs/operations/points/points.md#rules and docs/operations/economics/costs.md#closing-a-point.
 func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID, from time.Time,
-	now time.Time, namesEmployee, costs, equipment, stock, orders bool) (Point, error) {
+	now time.Time, namesEmployee, costs, equipment, stock, orders, shipments bool) (Point, error) {
 	g, err := s.Can(access.OrgPointsEdit, access.OrgResource{ID: s.OrgID})
 	if err != nil {
 		return Point{}, err
@@ -458,6 +463,26 @@ func Close(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID 
 				for _, r := range open {
 					e.Orders = append(e.Orders, NamedOrder{ID: uuidString(r.ID), Type: r.Type, Number: r.Number,
 						Date: r.OccurredOn.Time.Format(time.DateOnly)})
+				}
+				return e
+			}
+		}
+		if shipments {
+			// No request or shipment is left open: each is named.
+			open, err := q.OpenTransfersOfPoint(ctx, pointID)
+			if err != nil {
+				return fmt.Errorf("points: read the open requests and shipments: %w", err)
+			}
+			if len(open) > 0 {
+				e := &TransfersError{Requests: []NamedTransfer{}, Shipments: []NamedTransfer{}}
+				for _, r := range open {
+					t := NamedTransfer{ID: uuidString(r.ID), Status: r.Status, Other: r.Other}
+					if r.Kind == "request" {
+						t.NeededOn = r.NeededOn.Time.Format(time.DateOnly)
+						e.Requests = append(e.Requests, t)
+					} else {
+						e.Shipments = append(e.Shipments, t)
+					}
 				}
 				return e
 			}
@@ -591,6 +616,40 @@ func (e *OrdersError) Unwrap() error { return ErrOrdersOpen }
 
 // Params are the error's parameters for the answer with a code: the orders in the way.
 func (e *OrdersError) Params() map[string]any { return map[string]any{"orders": e.Orders} }
+
+// NamedTransfer is a request or a shipment in the way of closing a point: its id, status, the other side
+// — a point's name or a guest's — and for a request the day it is needed.
+type NamedTransfer struct {
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Other    string `json:"other"`
+	NeededOn string `json:"needed_on,omitempty"`
+}
+
+// TransfersError refuses closing a point while it has open requests or shipments, naming every one.
+// errors.Is sees ErrTransfersOpen. See docs/operations/points/points.md#rules.
+type TransfersError struct {
+	Requests  []NamedTransfer
+	Shipments []NamedTransfer
+}
+
+func (e *TransfersError) Error() string {
+	names := make([]string, 0, len(e.Requests)+len(e.Shipments))
+	for _, r := range e.Requests {
+		names = append(names, fmt.Sprintf("request %s of %s %s", r.Other, r.NeededOn, r.Status))
+	}
+	for _, sh := range e.Shipments {
+		names = append(names, fmt.Sprintf("shipment %s %s", sh.Other, sh.Status))
+	}
+	return fmt.Sprintf("%s: %s", ErrTransfersOpen, strings.Join(names, "; "))
+}
+
+func (e *TransfersError) Unwrap() error { return ErrTransfersOpen }
+
+// Params are the error's parameters for the answer with a code: the requests and shipments in the way.
+func (e *TransfersError) Params() map[string]any {
+	return map[string]any{"requests": e.Requests, "shipments": e.Shipments}
+}
 
 func uuidString(id pgtype.UUID) string {
 	b := id.Bytes

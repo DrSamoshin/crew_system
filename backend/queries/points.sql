@@ -115,3 +115,25 @@ SELECT id, type, number, occurred_on
 FROM orders
 WHERE point_id = $1 AND status IN ('open', 'assembled')
 ORDER BY occurred_on, number;
+
+-- name: OpenTransfersOfPoint :many
+-- The requests of the point, asked of it or by it, that are new or accepted, and its shipments, out or in, that are
+-- ready or on the way, with the other side — a point or a guest — and the day a request is needed: they refuse
+-- closing it (#812). Requests first, by day; then shipments, oldest first.
+SELECT 'request'::text AS kind, r.id, r.status,
+       COALESCE(CASE WHEN r.point_id = @point_id THEN COALESCE(cp.name, r.guest_name) ELSE ap.name END, '')::text
+           AS other,
+       r.needed_on, r.created_at
+FROM requests r
+JOIN points ap ON ap.id = r.point_id
+LEFT JOIN points cp ON cp.id = r.customer_point_id
+WHERE (r.point_id = @point_id OR r.customer_point_id = @point_id) AND r.status IN ('new', 'accepted')
+UNION ALL
+SELECT 'shipment'::text, s.id, s.status,
+       COALESCE(CASE WHEN s.point_id = @point_id THEN COALESCE(cp.name, s.guest_name) ELSE sp.name END, '')::text,
+       NULL::date, s.created_at
+FROM shipments s
+JOIN points sp ON sp.id = s.point_id
+LEFT JOIN points cp ON cp.id = s.customer_point_id
+WHERE (s.point_id = @point_id OR s.customer_point_id = @point_id) AND s.status IN ('ready', 'on_the_way')
+ORDER BY 1, 5, 6, 2;

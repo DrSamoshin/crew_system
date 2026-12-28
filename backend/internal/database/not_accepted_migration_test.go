@@ -11,39 +11,9 @@ import (
 )
 
 // The not_accepted status of #910: a guest's request and a guest's shipment close as not accepted,
-// a point's never. See docs/operations/transfers/shipments.md, requests.md#statuses and
+// a point's never. #936 took it from requests; what a shipment allows now is in
+// order_shipment_migration_test.go. See docs/operations/transfers/shipments.md, requests.md#statuses and
 // shipment-and-receipt.md#statuses.
-
-func TestNotAcceptedGuestOnly(t *testing.T) {
-	p := cataloguePool(t)
-	if _, err := p.Exec(context.Background(), `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at,
-		updated_at) VALUES ($1, $2, 'Kitchen', 'Europe/Vilnius', '2026-01-01', now(), now())`, shipmentOtherPointID,
-		peopleOrgID); err != nil {
-		t.Fatal(err)
-	}
-	id := func(n string) string { return "00000000-0000-0000-0000-000000000d" + n }
-	req := func(want bool, what, rid, customer string, cpoint, name, pay any, status string) {
-		t.Helper()
-		assertAccepted(t, p, want, what, insertRequest, rid, peoplePointID, customer, cpoint, name, pay, status,
-			peopleUserID)
-	}
-	req(true, "a guest's request not accepted", id("10"), "guest", nil, "Ana", "card", "not_accepted")
-	req(false, "a point's request not accepted", id("11"), "point", shipmentOtherPointID, nil, nil, "not_accepted")
-	req(true, "a point's request declined", id("12"), "point", shipmentOtherPointID, nil, nil, "declined")
-
-	ship := func(want bool, what, sid string, rid any, customer string, cpoint, name, pay any, status string) {
-		t.Helper()
-		assertAccepted(t, p, want, what, insertShipment, sid, peoplePointID, rid, customer, cpoint, name, pay,
-			status, peopleUserID)
-	}
-	ship(true, "a guest's shipment not accepted", id("20"), id("10"), "guest", nil, "Ana", "card", "not_accepted")
-	ship(false, "a point's shipment not accepted", id("21"), nil, "point", shipmentOtherPointID, nil, nil,
-		"not_accepted")
-	ship(true, "a point's shipment cancelled", id("22"), nil, "point", shipmentOtherPointID, nil, nil, "cancelled")
-	// shipments_request_key is unchanged: a not accepted shipment keeps its request.
-	ship(false, "a second shipment of a not accepted one's request", id("23"), id("10"), "guest", nil, "Ana", "card",
-		"ready")
-}
 
 // Up then Down then Up succeeds on an empty database and on one with requests and shipments, keeping
 // them; once a not_accepted row exists Down fails and changes nothing.

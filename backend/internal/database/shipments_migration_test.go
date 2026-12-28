@@ -20,35 +20,24 @@ var shipmentTables = []string{"requests", "request_lines", "shipments", "shipmen
 
 func TestShipmentTablesAsDocumented(t *testing.T) {
 	pool := migratedPool(t)
-	guest := []string{
-		"delivery_price numeric(10,2) NULL",
-		"guest_address character varying(300) NULL",
-		"guest_name character varying(100) NULL",
-		"guest_phone character varying(30) NULL",
-		"payment_method character varying(20) NULL",
-	}
-	sorted := func(cols ...[]string) []string {
-		out := []string{}
-		for _, c := range cols {
-			out = append(out, c...)
-		}
-		slices.Sort(out)
-		return out
-	}
 	want := map[string][]string{
-		"requests": sorted(guest, []string{
+		"requests": {
 			"comment character varying(500) NULL",
 			"created_at timestamp with time zone NOT NULL",
 			"created_by uuid NOT NULL",
 			"customer character varying(10) NOT NULL",
 			"customer_point_id uuid NULL",
 			"decline_reason character varying(300) NULL",
+			"delivery_price numeric(10,2) NULL",
+			"guest_address character varying(300) NULL",
+			"guest_name character varying(100) NULL",
+			"guest_phone character varying(30) NULL",
 			"id uuid NOT NULL",
 			"needed_on date NOT NULL",
 			"point_id uuid NOT NULL",
 			"status character varying(12) NOT NULL",
 			"updated_at timestamp with time zone NOT NULL",
-		}),
+		},
 		"request_lines": {
 			"created_at timestamp with time zone NOT NULL",
 			"id uuid NOT NULL",
@@ -58,21 +47,18 @@ func TestShipmentTablesAsDocumented(t *testing.T) {
 			"unit_price numeric(10,2) NULL",
 			"updated_at timestamp with time zone NOT NULL",
 		},
-		"shipments": sorted(guest, []string{
-			"comment character varying(500) NULL",
+		"shipments": {
 			"created_at timestamp with time zone NOT NULL",
 			"created_by uuid NOT NULL",
-			"customer character varying(10) NOT NULL",
-			"customer_point_id uuid NULL",
 			"dispatched_at timestamp with time zone NULL",
 			"id uuid NOT NULL",
+			"order_id uuid NOT NULL",
 			"point_id uuid NOT NULL",
 			"received_by uuid NULL",
 			"received_on date NULL",
-			"request_id uuid NULL",
 			"status character varying(12) NOT NULL",
 			"updated_at timestamp with time zone NOT NULL",
-		}),
+		},
 		"shipment_lines": {
 			"accepted_quantity numeric(14,4) NULL",
 			"created_at timestamp with time zone NOT NULL",
@@ -80,7 +66,6 @@ func TestShipmentTablesAsDocumented(t *testing.T) {
 			"product_id uuid NOT NULL",
 			"quantity numeric(14,4) NOT NULL",
 			"shipment_id uuid NOT NULL",
-			"unit_price numeric(10,2) NULL",
 			"updated_at timestamp with time zone NOT NULL",
 		},
 	}
@@ -97,6 +82,7 @@ const (
 	shipmentID           = "00000000-0000-0000-0000-000000000c03"
 )
 
+// insertRequest and insertShipment write the schema of 00023-00025, before #936 remade the tables.
 const insertRequest = `INSERT INTO requests (id, point_id, customer, customer_point_id, guest_name, payment_method,
 	needed_on, status, created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, '2026-12-28', $7, $8,
 	now(), now())`
@@ -104,79 +90,6 @@ const insertRequest = `INSERT INTO requests (id, point_id, customer, customer_po
 const insertShipment = `INSERT INTO shipments (id, point_id, request_id, customer, customer_point_id, guest_name,
 	payment_method, status, created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(),
 	now())`
-
-func TestShipmentChecks(t *testing.T) {
-	p := cataloguePool(t)
-	if _, err := p.Exec(context.Background(), `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at,
-		updated_at) VALUES ($1, $2, 'Kitchen', 'Europe/Vilnius', '2026-01-01', now(), now())`, shipmentOtherPointID,
-		peopleOrgID); err != nil {
-		t.Fatal(err)
-	}
-	id := func(n string) string { return "00000000-0000-0000-0000-000000000c" + n }
-	req := func(want bool, what, rid, customer string, cpoint, name, pay any, status string) {
-		t.Helper()
-		assertAccepted(t, p, want, what, insertRequest, rid, peoplePointID, customer, cpoint, name, pay, status,
-			peopleUserID)
-	}
-	req(true, "a point's request", requestID, "point", shipmentOtherPointID, nil, nil, "new")
-	req(false, "a point asking itself", id("10"), "point", peoplePointID, nil, nil, "new")
-	req(false, "a guest's request naming a point", id("11"), "guest", shipmentOtherPointID, "Ana", nil, "new")
-	req(false, "a point's request with a guest's name", id("12"), "point", shipmentOtherPointID, "Ana", nil, "new")
-	req(true, "a guest's request, unpaid and new", id("13"), "guest", nil, "Ana", nil, "new")
-	req(false, "a guest's request accepted unpaid", id("14"), "guest", nil, "Ana", nil, "accepted")
-	req(true, "a guest's request paid and accepted", id("15"), "guest", nil, "Ana", "card", "accepted")
-	req(false, "a guest's request done unpaid", id("18"), "guest", nil, "Ana", nil, "done")
-	req(false, "an unknown payment", id("16"), "guest", nil, "Ana", "cheque", "new")
-	req(false, "an unknown status", id("17"), "point", shipmentOtherPointID, nil, nil, "sent")
-
-	const line = `INSERT INTO request_lines (id, request_id, product_id, quantity, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, now(), now())`
-	assertAccepted(t, p, true, "a line", line, id("20"), requestID, catalogueFlourID, "1000")
-	assertAccepted(t, p, false, "the product twice", line, id("21"), requestID, catalogueFlourID, "5")
-	assertAccepted(t, p, false, "nothing asked", line, id("22"), requestID, catalogueBreadID, "0")
-
-	ship := func(want bool, what, sid string, rid any, customer string, cpoint, name, pay any, status string) {
-		t.Helper()
-		assertAccepted(t, p, want, what, insertShipment, sid, peoplePointID, rid, customer, cpoint, name, pay,
-			status, peopleUserID)
-	}
-	ship(true, "a shipment of a request", shipmentID, requestID, "point", shipmentOtherPointID, nil, nil, "ready")
-	ship(false, "a second shipment of the request", id("30"), requestID, "point", shipmentOtherPointID, nil, nil,
-		"ready")
-	ship(true, "a shipment nobody asked for", id("31"), nil, "point", shipmentOtherPointID, nil, nil, "on_the_way")
-	ship(false, "a guest's shipment on the way unpaid", id("32"), nil, "guest", nil, "Ana", nil, "on_the_way")
-	ship(true, "a guest's shipment ready unpaid", id("33"), nil, "guest", nil, "Ana", nil, "ready")
-	ship(false, "a guest's shipment received unpaid", id("36"), nil, "guest", nil, "Ana", nil, "received")
-	ship(true, "a guest's shipment paid and on the way", id("37"), nil, "guest", nil, "Ana", "cash", "on_the_way")
-	ship(false, "an unknown status", id("34"), nil, "point", shipmentOtherPointID, nil, nil, "lost")
-	if _, err := p.Exec(context.Background(), `UPDATE shipments SET status = 'cancelled' WHERE id = $1`,
-		shipmentID); err != nil {
-		t.Fatal(err)
-	}
-	ship(true, "the request shipped again once cancelled", id("35"), requestID, "point", shipmentOtherPointID,
-		nil, nil, "ready")
-
-	const sline = `INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, accepted_quantity, created_at,
-		updated_at) VALUES ($1, $2, $3, $4, $5, now(), now())`
-	assertAccepted(t, p, true, "a line sent", sline, id("40"), shipmentID, catalogueFlourID, "1000", nil)
-	assertAccepted(t, p, true, "less accepted", sline, id("41"), shipmentID, catalogueBreadID, "10", "9")
-	assertAccepted(t, p, false, "the product twice", sline, id("42"), shipmentID, catalogueFlourID, "1", nil)
-	assertAccepted(t, p, false, "more accepted than sent", sline, id("43"), id("31"), catalogueFlourID, "10", "11")
-	assertAccepted(t, p, false, "nothing sent", sline, id("44"), id("31"), catalogueBreadID, "0", nil)
-
-	const movement = `INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, shipment_id,
-		occurred_on, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, '2026-12-27', now())`
-	for _, m := range []struct{ id, point, kind, quantity, amount string }{
-		{id("50"), peoplePointID, "transfer_out", "-10", "-1"},
-		{id("51"), shipmentOtherPointID, "transfer_in", "10", "1"},
-		{id("52"), peoplePointID, "sale", "-10", "-1"},
-	} {
-		assertAccepted(t, p, true, m.kind, movement, m.id, m.point, catalogueFlourID, m.kind, m.quantity, m.amount,
-			id("31"))
-	}
-	assertAccepted(t, p, false, "an unknown shipment", movement, id("59"), peoplePointID, catalogueFlourID,
-		"transfer_out", "-1", "-0.1", peopleOrgID)
-}
 
 // Up adds the four tables and the column beside existing data, on an empty database and on a seeded
 // one; Down restores the type CHECK and drops them, keeping the rest; Up again succeeds. Once a movement

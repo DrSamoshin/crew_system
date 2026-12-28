@@ -81,19 +81,40 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the lines: %w", err)
 	}
-	// What each line takes from stock has to be there: its batches locked, in the order of the ids.
-	locking := make([]pgtype.UUID, 0, len(lines))
 	fromStock := make([]decimal.Decimal, len(lines))
+	products := make([]pgtype.UUID, 0, len(lines))
 	for i, l := range lines {
-		locking = append(locking, l.ProductID)
+		products = append(products, l.ProductID)
 		if l.FromStock != "" {
 			if fromStock[i], err = parseDec(l.FromStock); err != nil {
 				return nil, err
 			}
 		}
 	}
+	on := pgtype.Date{Time: day, Valid: true}
+	making, err := catalogue.MakingAt(ctx, q, products, pointID, on)
+	if err != nil {
+		return nil, err
+	}
+	// Every batch the order moves — its products and their ingredients — locked up front, in the order of the
+	// ids, so two completions never wait on each other.
+	seen := map[pgtype.UUID]bool{}
+	locking := []pgtype.UUID{}
+	for _, p := range products {
+		ids := []pgtype.UUID{p}
+		recipe, _ := making.Recipe(p)
+		for _, r := range recipe {
+			ids = append(ids, r.Input)
+		}
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				locking = append(locking, id)
+			}
+		}
+	}
 	sort.Slice(locking, func(a, b int) bool { return bytes.Compare(locking[a].Bytes[:], locking[b].Bytes[:]) < 0 })
-	onHand := map[pgtype.UUID]decimal.Decimal{}
+	have := map[pgtype.UUID]decimal.Decimal{}
 	for _, p := range locking {
 		batches, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: p})
 		if err != nil {
@@ -107,28 +128,30 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 			}
 			sum = sum.Add(d)
 		}
-		onHand[p] = sum
+		have[p] = sum
 	}
+	// What each line takes from stock has to be there when its turn comes: worked through in their order, as
+	// the completion moves them, so what an earlier line's recipe takes is no longer there for a later one.
 	missing := &NotOnHandError{}
 	for i, l := range lines {
-		if fromStock[i].GreaterThan(onHand[l.ProductID]) {
+		if fromStock[i].GreaterThan(have[l.ProductID]) {
 			missing.Products = append(missing.Products, NotOnHandProduct{ID: namedProduct(l.ProductID, "").ID,
-				Name: l.Name, FromStock: fromStock[i].StringFixed(4), OnHand: onHand[l.ProductID].StringFixed(4)})
+				Name: l.Name, FromStock: fromStock[i].StringFixed(4), OnHand: have[l.ProductID].StringFixed(4)})
+		}
+		have[l.ProductID] = have[l.ProductID].Sub(fromStock[i])
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return nil, err
+		}
+		recipe, _ := making.Recipe(l.ProductID)
+		for _, r := range recipe {
+			have[r.Input] = have[r.Input].Sub(r.PerUnit.Mul(quantity.Sub(fromStock[i])).Round(4))
 		}
 	}
 	if len(missing.Products) > 0 {
 		return nil, missing
 	}
 
-	products := make([]pgtype.UUID, 0, len(lines))
-	for _, l := range lines {
-		products = append(products, l.ProductID)
-	}
-	on := pgtype.Date{Time: day, Valid: true}
-	making, err := catalogue.MakingAt(ctx, q, products, pointID, on)
-	if err != nil {
-		return nil, err
-	}
 	internal, err := q.InternalPricesInForce(ctx, db.InternalPricesInForceParams{PointID: pointID, Ids: products,
 		Day: on})
 	if err != nil {
@@ -240,7 +263,11 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	change.Created("shipments", shipmentID, audit.Fields{"point_id": pointID, "order_id": orderID,
 		"status": ShipmentReady, "created_by": s.UserID})
 	for _, l := range lines {
-		qn, err := numeric(decimal.RequireFromString(l.Quantity), 4)
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return nil, err
+		}
+		qn, err := numeric(quantity, 4)
 		if err != nil {
 			return nil, err
 		}

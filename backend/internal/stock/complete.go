@@ -2,6 +2,7 @@ package stock
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -256,7 +257,13 @@ func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		q := db.New(tx)
 		if shipments {
 			head, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: orderTypes(true)})
-			if err == nil && head.Type == OrderTypeShipment {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return access.ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("stock: find the order: %w", err)
+			}
+			if head.Type == OrderTypeShipment {
 				day, err := pointToday(ctx, q, s, pointID, now)
 				if err != nil {
 					return err

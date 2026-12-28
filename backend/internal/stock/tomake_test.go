@@ -12,7 +12,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
-// What a point has to make and the shipments offered after an order (#811). See
+// What a point has to make (#811); the shipments offered after an order are gone (#926). See
 // docs/operations/transfers/requests.md#what-a-point-has-to-make.
 
 func TestWhatAPointHasToMake(t *testing.T) {

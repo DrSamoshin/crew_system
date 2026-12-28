@@ -763,6 +763,14 @@ func shipmentSummary(ctx context.Context, q *db.Queries, o OrderSummary, r db.Po
 		if r.Total != "" && (r.Customer == CustomerGuest || prices) {
 			o.Brings = fixed2(r.Total)
 		}
+		// With prices.view the material cost of a completed one: what its goods cost as they left.
+		if prices && r.Status == OrderCompleted {
+			cost, err := q.OrderLeftStock(ctx, r.ID)
+			if err != nil {
+				return OrderSummary{}, fmt.Errorf("stock: read what the order's goods cost: %w", err)
+			}
+			o.MaterialCost = fixed2(cost)
+		}
 		return o, nil
 	}
 	if r.Customer == CustomerGuest {

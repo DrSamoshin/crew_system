@@ -77,7 +77,7 @@ func TestToMakeOverHTTP(t *testing.T) {
 		t.Errorf("another day: %d %s", rec.Code, rec.Body)
 	}
 
-	// The shipments offered once an order is completed: the point's request, then a guest's needed earlier.
+	// Requests waiting for an order: once offered shipments when an order was completed, no more (#926).
 	if _, err := pool.Exec(ctx, `UPDATE requests SET needed_on = '2020-01-02' WHERE id = $1`, q.Id); err != nil {
 		t.Fatal(err)
 	}

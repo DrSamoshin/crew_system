@@ -377,4 +377,29 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"status":"cancelled"`) {
 		t.Errorf("cancelled: %d %s", rec.Code, rec.Body)
 	}
+
+	// Completed (#926): no payment between points, none taken while the feature is off; then its shipment.
+	rec = do(on, http.MethodPost, "/orders", body)
+	var next api.Order
+	if err := json.Unmarshal(rec.Body.Bytes(), &next); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("another order to ship: %d %s", rec.Code, rec.Body)
+	}
+	complete := "/orders/" + next.Id.String() + "/complete"
+	if rec := do(off, http.MethodPost, complete, `{"payment_method":"cash"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a payment while shipments is off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, complete, `{"payment_method":"cash"}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), `"code":"request_payment_method"`) {
+		t.Errorf("a payment between points: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, complete, `{}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"shipment_status":"ready"`) ||
+		!strings.Contains(rec.Body.String(), `"status":"completed"`) {
+		t.Errorf("completed: %d %s", rec.Code, rec.Body)
+	}
+	// What it took from stock is gone: a new order cannot take more than is left.
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"0.7"`, 1)); rec.Code !=
+		http.StatusConflict || !strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
+		t.Errorf("after the completion: %d %s", rec.Code, rec.Body)
+	}
 }

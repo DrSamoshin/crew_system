@@ -66,7 +66,7 @@ SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
        COALESCE(o.guest_phone, '')::text AS guest_phone, COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
        COALESCE(o.comment, '')::text AS comment, o.request_id, COALESCE(o.total::text, '')::text AS total,
-       COALESCE(o.payment_method, '')::text AS payment_method, o.completed_on
+       COALESCE(o.payment_method, '')::text AS payment_method
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 LEFT JOIN points cp ON cp.id = o.customer_point_id

@@ -46,7 +46,7 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	supply(flour, "1000")
+	supply(flour, "2300")
 	supply(croissant, "10")
 	needed := day("2026-12-29")
 	movements := func(orderID pgtype.UUID, kind string) int {
@@ -83,9 +83,25 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 	if done.Lines[0].Total != "10.02" || done.Lines[1].Total != "0.60" || done.Brings != "10.62" || done.Cost == "" {
 		t.Errorf("the totals = %+v brings %s cost %s", done.Lines, done.Brings, done.Cost)
 	}
-	// 2000 g of flour went into 20 croissants and 300 g leave: it went short, and only warns.
-	if len(done.Short) != 1 || done.Short[0].Name != "flour" {
+	// 2000 g of flour went into 20 croissants and 300 g leave: none is left, nothing went short.
+	if len(done.Short) != 0 {
 		t.Errorf("short = %+v", done.Short)
+	}
+	// Read again without prices.view: no line total, no sum and no cost between points.
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
+	if got, err := ReadOrder(ctx, pool, reader, point, o.ID, nil, true, now); err != nil || got.Brings != "" ||
+		got.Cost != "" || got.Lines[0].Total != "" || got.ShipmentStatus != ShipmentReady {
+		t.Errorf("read without prices.view = %+v %v", got, err)
+	}
+	// With it, the cost is what the goods cost as they left: 10 croissants at 0.002, 20 at what their flour
+	// cost, 2000 × 0.002, and 300 g of flour at 0.002.
+	if got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, true, now); err != nil || got.Cost != "4.62" ||
+		got.Brings != "10.62" {
+		t.Errorf("read with prices.view = %+v %v", got, err)
+	}
+	if list, err := Orders(ctx, pool, s, point, OrderCompleted, OrderTypeShipment, true, now); err != nil ||
+		len(list) != 1 || list[0].MaterialCost != "4.62" || list[0].Brings != "10.62" {
+		t.Errorf("the completed ones = %+v %v", list, err)
 	}
 	if movements(o.ID, MoveMade) != 1 || movements(o.ID, MoveUsed) != 1 || movements(o.ID, MoveTransferOut) != 2 ||
 		movements(o.ID, MoveSale) != 0 {
@@ -131,6 +147,10 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 		movements(g.ID, MoveTransferOut) != 0 {
 		t.Errorf("the guest's order = %+v %v", paid, err)
 	}
+	// Its two croissants took 200 g of flour that was not there: a warning, not a refusal.
+	if len(paid.Short) != 1 || paid.Short[0].Name != "flour" {
+		t.Errorf("short = %+v", paid.Short)
+	}
 
 	// What a line takes from stock has to be there.
 	supply(croissant, "5")
@@ -146,7 +166,27 @@ func TestAnOrderToShipIsCompletedAndGetsItsShipment(t *testing.T) {
 		missing.Products[0].FromStock != "5.0000" || missing.Products[0].OnHand != "0.0000" {
 		t.Errorf("not on hand: %v", err)
 	}
+	// What an earlier line's recipe takes is not there for a later one: 600 g of flour arrive, 400 g on hand,
+	// 5 croissants to make take 500 g, so the 300 g the next line takes from stock are not there.
+	supply(flour, "600")
+	f, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs", FromStock: "0"},
+			{ProductID: flour, Quantity: "300", Unit: "g"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = CompleteOrder(ctx, pool, s, point, f.ID, nil, "", true, now); !errors.As(err, &missing) ||
+		len(missing.Products) != 1 || missing.Products[0].Name != "flour" || missing.Products[0].OnHand != "-100.0000" {
+		t.Errorf("flour eaten by an earlier line: %v", err)
+	}
+
+	// Every write of a completion is in its record: the order's payment and day, its sale and the shipment.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'`); n != 2 {
 		t.Errorf("audit records of completions = %d, want 2", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'
+		AND payload::text LIKE '%"payment_method": "card"%' AND payload::text LIKE '%"completed_on": "2026-12-27"%' AND payload::text LIKE '%"shipments/%'
+		AND payload::text LIKE '%"shipment_lines/%' AND payload::text LIKE '%"type": "sale"%'`); n != 1 {
+		t.Errorf("the guest's completion record = %d, want 1", n)
 	}
 }

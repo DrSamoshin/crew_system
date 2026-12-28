@@ -93,7 +93,7 @@ func TestACompletedOrderIsNotCancelledWhileWhatItMadeIsReserved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = CancelOrder(ctx, pool, s, point, o.ID, now)
+	_, err = CancelOrder(ctx, pool, s, point, o.ID, false, now)
 	var named *OrderProductsError
 	if !errors.Is(err, ErrOrderMadeGone) || !errors.As(err, &named) || len(named.Products) != 1 ||
 		named.Products[0].Name != "Croissant" {
@@ -103,7 +103,7 @@ func TestACompletedOrderIsNotCancelledWhileWhatItMadeIsReserved(t *testing.T) {
 	if _, err := CancelShipment(ctx, pool, s, point, sh.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := CancelOrder(ctx, pool, s, point, o.ID, now); err != nil || c.Status != OrderCancelled {
+	if c, err := CancelOrder(ctx, pool, s, point, o.ID, false, now); err != nil || c.Status != OrderCancelled {
 		t.Errorf("cancelled once the shipment is: %+v %v", c, err)
 	}
 }

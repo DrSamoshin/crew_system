@@ -252,7 +252,7 @@ func (s *Server) CancelOrder(w http.ResponseWriter, r *http.Request, orgID api.O
 		return
 	}
 	got, err := stock.CancelOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: orderID, Valid: true}, s.orgs.Now())
+		pgtype.UUID{Bytes: orderID, Valid: true}, s.shipments, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
@@ -294,28 +294,10 @@ func (s *Server) openShipmentOrder(w http.ResponseWriter, r *http.Request, subje
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	d := stock.ShipOrderDraft{NeededOn: body.NeededOn.Time, Lines: make([]stock.ShipLineDraft, 0, len(body.Lines))}
-	for _, l := range body.Lines {
-		if !l.Unit.Valid() {
-			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
-			return
-		}
-		line := stock.ShipLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true}, Quantity: l.Quantity,
-			Unit: string(l.Unit)}
-		if l.FromStock != nil {
-			line.FromStock = *l.FromStock
-		}
-		d.Lines = append(d.Lines, line)
-	}
-	if body.CustomerPointId != nil {
-		d.CustomerPointID = pgtype.UUID{Bytes: *body.CustomerPointId, Valid: true}
-	}
-	if body.Guest != nil {
-		d.Guest = &stock.Guest{Name: body.Guest.Name, Phone: body.Guest.Phone, Address: body.Guest.Address,
-			DeliveryPrice: body.Guest.DeliveryPrice}
-	}
-	if body.Comment != nil {
-		d.Comment = *body.Comment
+	d, ok := shipDraft(body.NeededOn, body.CustomerPointId, body.Guest, body.Comment, body.Lines)
+	if !ok {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
 	}
 	got, err := stock.OpenShipmentOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		d, s.orgs.Now())
@@ -324,4 +306,68 @@ func (s *Server) openShipmentOrder(w http.ResponseWriter, r *http.Request, subje
 		return
 	}
 	writeJSON(w, http.StatusCreated, orderToAPI(got))
+}
+
+// shipDraft reads an order to ship from a request; false for a unit that is not one of the contract's.
+func shipDraft(neededOn *openapi_types.Date, customerPointID *openapi_types.UUID, guest *api.OrderGuest,
+	comment *string, lines []api.OrderLineDraft) (stock.ShipOrderDraft, bool) {
+	d := stock.ShipOrderDraft{Lines: make([]stock.ShipLineDraft, 0, len(lines))}
+	if neededOn != nil {
+		d.NeededOn = neededOn.Time
+	}
+	for _, l := range lines {
+		if !l.Unit.Valid() {
+			return stock.ShipOrderDraft{}, false
+		}
+		line := stock.ShipLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true}, Quantity: l.Quantity,
+			Unit: string(l.Unit)}
+		if l.FromStock != nil {
+			line.FromStock = *l.FromStock
+		}
+		d.Lines = append(d.Lines, line)
+	}
+	if customerPointID != nil {
+		d.CustomerPointID = pgtype.UUID{Bytes: *customerPointID, Valid: true}
+	}
+	if guest != nil {
+		d.Guest = &stock.Guest{Name: guest.Name, Phone: guest.Phone, Address: guest.Address,
+			DeliveryPrice: guest.DeliveryPrice}
+	}
+	if comment != nil {
+		d.Comment = *comment
+	}
+	return d, true
+}
+
+// ChangeOrder changes an open order, its type included (#925): only with the shipments feature; an order to
+// ship needs the day needed.
+func (s *Server) ChangeOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.ordersSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if !s.shipments {
+		notFound(w, r)
+		return
+	}
+	var body api.OrderChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		!body.Type.Valid() || body.Type == api.OrderChangeTypeShipment && body.NeededOn == nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d, ok := shipDraft(body.NeededOn, body.CustomerPointId, body.Guest, body.Comment, body.Lines)
+	if !ok {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.ChangeOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, stock.OrderChangeDraft{Type: string(body.Type), Ship: d},
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, orderToAPI(got))
 }

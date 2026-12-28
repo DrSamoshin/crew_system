@@ -3165,6 +3165,76 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+    put:
+      operationId: changeOrder
+      summary: Changes an open order, its type included
+      description: >-
+        Needs point.stock.edit at the point; the shipments feature (#925).
+        Until it is completed an open order changes its type among those the
+        point works with, for whom, the day needed, the comment and its lines,
+        each checked as openOrder checks a new one; the order itself is left
+        out of the reserve its lines are checked against, and the reserve
+        follows at once. To stock takes only lines, drops from_stock and is
+        the point's own; to ship asks for whom. A guest's line of a product
+        the order already priced keeps its price. The request it came from is
+        never changed. It answers the order as getOrder does and is recorded
+        in the audit log. See
+        docs/operations/selling/order.md#an-open-order.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderChange"
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: >-
+            As openOrder answers for the type given. Codes: `order_no_lines`,
+            `order_quantity`, `supply_unit`, `order_customer`,
+            `request_delivery_price`, `request_comment`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or order, no stock right at the point, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is not open, or as openOrder answers for the type given.
+            Codes: `order_not_open`, `order_not_to_stock`, `order_not_shipment`,
+            `order_product`, `order_product_twice`, `request_product`,
+            `request_no_price`, `order_from_stock`, `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/lines:
     put:
       operationId: changeOrderLines
@@ -3302,6 +3372,10 @@ paths:
         ingredients was counted since, or what it made is not all available any
         more. It answers the order and is recorded in the audit log. See
         docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
+        With the shipments feature (#925) an open order to ship is cancelled
+        too: it frees its reserve and moves nothing, and the request it came
+        from stays accepted with no live order; a completed one is not
+        (`order_not_open`).
       security:
         - bearer: []
       parameters:
@@ -10795,6 +10869,31 @@ components:
           description: >-
             The quantity made of each line: the order is opened and completed in
             one step, as completeOrder does
+          items:
+            $ref: "#/components/schemas/OrderLineDraft"
+    OrderChange:
+      type: object
+      required: [type, lines]
+      properties:
+        type:
+          type: string
+          enum: [to_stock, shipment]
+        needed_on:
+          type: string
+          format: date
+          description: The day an order to ship is needed; required for one
+        customer_point_id:
+          type: string
+          format: uuid
+          description: Of an order to ship, the point it is for
+        guest:
+          $ref: "#/components/schemas/OrderGuest"
+        comment:
+          type: string
+          description: Of an order to ship, up to 500 characters
+        lines:
+          type: array
+          description: In the order they are worked through
           items:
             $ref: "#/components/schemas/OrderLineDraft"
     OrderCompletion:

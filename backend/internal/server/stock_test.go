@@ -357,4 +357,24 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		page.Balance.Reserved != "0.0000" || page.Reserving != nil {
 		t.Errorf("the flour without the feature: %d %s", rec.Code, rec.Body)
 	}
+
+	// Changed (#925) only with the feature, then cancelled.
+	change := `{"type":"shipment","customer_point_id":"` + other + `","needed_on":"2027-01-06",
+		"lines":[{"product_id":"` + flour + `","quantity":"0.3","unit":"kg"}]}`
+	if rec := do(off, http.MethodPut, "/orders/"+o.Id.String(), change); rec.Code != http.StatusNotFound {
+		t.Errorf("changed while shipments is off: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPut, "/orders/"+o.Id.String(), strings.Replace(change, `"needed_on":"2027-01-06",`, "",
+		1)); rec.Code != http.StatusBadRequest {
+		t.Errorf("changed without the day needed: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPut, "/orders/"+o.Id.String(), change)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"from_stock":"300.0000"`) ||
+		!strings.Contains(rec.Body.String(), `"needed_on":"2027-01-06"`) {
+		t.Errorf("changed: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders/"+o.Id.String()+"/cancel", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"status":"cancelled"`) {
+		t.Errorf("cancelled: %d %s", rec.Code, rec.Body)
+	}
 }

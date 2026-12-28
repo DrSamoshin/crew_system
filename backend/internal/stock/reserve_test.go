@@ -115,7 +115,7 @@ func TestTheReserveIsReadFromOpenOrders(t *testing.T) {
 	}
 
 	// What an earlier line makes is not reserved for a later one: the dough of the first line goes into the buns.
-	if _, err := CancelOrder(ctx, pool, s, point, first.ID, now); err != nil {
+	if _, err := CancelOrder(ctx, pool, s, point, first.ID, false, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := OpenOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: dough, Quantity: "1", Unit: "kg"},

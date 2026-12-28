@@ -124,11 +124,11 @@ func TestAnOrderToStockOpensAndIsRead(t *testing.T) {
 	if err != nil || len(changed.Lines) != 1 || changed.Lines[0].Planned != "2.0000" {
 		t.Fatalf("changed = %+v %v", changed, err)
 	}
-	cancelled, err := CancelOrder(ctx, pool, s, point, o.ID, now)
+	cancelled, err := CancelOrder(ctx, pool, s, point, o.ID, false, now)
 	if err != nil || cancelled.Status != OrderCancelled || len(cancelled.Ingredients) != 0 || cancelled.Cost != "" {
 		t.Fatalf("cancelled = %+v %v", cancelled, err)
 	}
-	if _, err := CancelOrder(ctx, pool, s, point, o.ID, now); !errors.Is(err, ErrOrderNotOpen) {
+	if _, err := CancelOrder(ctx, pool, s, point, o.ID, false, now); !errors.Is(err, ErrOrderNotOpen) {
 		t.Errorf("cancelled twice: %v", err)
 	}
 	if _, err := ChangeOrderLines(ctx, pool, s, point, o.ID, []OrderLineDraft{{ProductID: croissant, Quantity: "2",
@@ -295,7 +295,7 @@ func TestACompletedOrderAnswersWhatItsMovementsMoved(t *testing.T) {
 	if got.Cancellable {
 		t.Error("a completed order whose products are gone is cancellable")
 	}
-	if _, err := CancelOrder(ctx, pool, s, point, o.ID, now); !errors.Is(err, ErrOrderMadeGone) {
+	if _, err := CancelOrder(ctx, pool, s, point, o.ID, false, now); !errors.Is(err, ErrOrderMadeGone) {
 		t.Errorf("cancelling a completed order whose products are gone: %v", err)
 	}
 	// Cancelled after completion: what it made, and no cost.

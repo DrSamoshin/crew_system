@@ -25,6 +25,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
@@ -258,6 +259,13 @@ export function StockRequests() {
           step.mutate({ r, action: "accept" }),
         ),
         link(t.stock.requests.decline, () => setDeclining(r)),
+        // A guest's request, written down here, is changed with the same form while new (#814).
+        ...(r.customer === "guest"
+          ? [
+              link(t.stock.requests.change, () => setChanging(r)),
+              link(t.stock.requests.cancel, () => setCancelling(r)),
+            ]
+          : []),
       ];
     }
     // An accepted one whose order was cancelled gets a new order or is declined (#924).
@@ -709,7 +717,11 @@ function ready(lines: Draft[]): boolean {
   );
 }
 
-/** New request, or Change on one's own new request: the asked point, the day, products and a comment. */
+/**
+ * New request, or Change while it is new: who asks — this point, or a guest written down here (#814) — the
+ * asked point, the day, products and a comment. For a guest a name, a telephone, an address, the products at
+ * the asked point's external prices and the delivery price, and nothing about payment.
+ */
 function RequestDialog({
   orgId,
   pointId,
@@ -726,23 +738,52 @@ function RequestDialog({
   onDone: () => void;
 }) {
   const t = useT();
+  const f = t.stock.requests.form;
   const locale = useLocale();
   const { language } = useLanguage();
+  const money = useMoney();
   const directory = useDirectory(orgId);
-  // What is left here: the available quantity of each product at this point.
+  const [who, setWho] = useState<"point" | "guest">(
+    request?.customer ?? "point",
+  );
+  const guest = who === "guest";
+  // A guest's request is written down at the point that is asked, this one at first (#814).
+  const [asked, setAsked] = useState(request?.point.id ?? "");
+  const [guestAsked, setGuestAsked] = useState(request?.point.id ?? pointId);
+  const askedId = guest ? guestAsked : asked;
+  // What is left here, or for a guest what is available at the asked point.
+  const balancesAt = guest ? guestAsked : pointId;
   const balances = useQuery({
-    queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
+    queryKey: ["orgs", orgId, "stock", "points", balancesAt, "balances"],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/stock/points/{point_id}/balances",
-        { params: { path: { org_id: orgId, point_id: pointId } } },
+        { params: { path: { org_id: orgId, point_id: balancesAt } } },
       );
       return data ?? refused(response, error);
     },
+    enabled: balancesAt !== "",
+    retry: false,
   });
-  const [asked, setAsked] = useState(request?.point.id ?? "");
+  // What a guest is offered at the asked point, at its external prices.
+  const offered = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", guestAsked, "guest-products"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/guest-products",
+        { params: { path: { org_id: orgId, point_id: guestAsked } } },
+      );
+      return data ?? refused(response, error);
+    },
+    enabled: guest && guestAsked !== "",
+    retry: false,
+  });
   const [day, setDay] = useState(request?.needed_on ?? dayFromToday(1));
   const [comment, setComment] = useState(request?.comment ?? "");
+  const [name, setName] = useState(request?.guest_name ?? "");
+  const [phone, setPhone] = useState(request?.guest_phone ?? "");
+  const [address, setAddress] = useState(request?.guest_address ?? "");
+  const [delivery, setDelivery] = useState(request?.delivery_price ?? "");
   const [lines, setLines] = useState<Draft[]>(
     request !== undefined
       ? request.lines.map((l) => ({
@@ -751,10 +792,34 @@ function RequestDialog({
         }))
       : [{ product: "", quantity: "" }],
   );
-  const cards = directory.data?.cards ?? [];
-  const points = (directory.data?.points ?? []).filter((p) => p.id !== pointId);
+  const guestCards = offered.data?.products ?? [];
+  const cards = guest
+    ? [
+        ...guestCards.map((c) => ({
+          id: c.id,
+          name: c.name,
+          base_unit: c.base_unit,
+        })),
+        // A line already on the request stays offered, at its own price.
+        ...(request?.lines ?? [])
+          .filter((l) => !guestCards.some((c) => c.id === l.product_id))
+          .map((l) => ({
+            id: l.product_id,
+            name: l.name,
+            base_unit: l.base_unit,
+          })),
+      ]
+    : (directory.data?.cards ?? []);
+  const allPoints = directory.data?.points ?? [];
+  const points = allPoints.filter((p) => p.id !== pointId);
   const unitOf = (product: string): Unit =>
-    cards.find((c) => c.id === product)?.base_unit ?? "pcs";
+    cards.find((c) => c.id === product)?.base_unit ??
+    request?.lines.find((l) => l.product_id === product)?.base_unit ??
+    "pcs";
+  // A line already on the request keeps the price it was added at; a new one takes today's (#814).
+  const priceOf = (product: string) =>
+    request?.lines.find((l) => l.product_id === product)?.unit_price ??
+    guestCards.find((c) => c.id === product)?.price;
   const leftHere = (product: string) => {
     const b = balances.data?.products.find((p) => p.product_id === product);
     return quantityOf(
@@ -765,15 +830,51 @@ function RequestDialog({
       locale,
     );
   };
+  const priceText = (product: string) => {
+    const price = priceOf(product);
+    if (price === undefined) {
+      return "";
+    }
+    const unit = unitOf(product);
+    return unit === "pcs"
+      ? plain(price)
+      : fill(t.stock.perUnit[unit], { price: plain(price) });
+  };
+  // A line's amount: the price of a kilogram, litre or piece × the quantity typed in them.
+  // In whole cents, rounded half up as the server does.
+  const amountOf = (l: Draft) => {
+    const price = priceOf(l.product);
+    const q = decimalOf(l.quantity, 4);
+    if (price === undefined || q === undefined) {
+      return undefined;
+    }
+    const cents = Math.round(Number(price) * 100);
+    const parts = Math.round(q * 10000);
+    return Math.floor((cents * parts + 5000) / 10000);
+  };
+  const deliveryValue = decimalOf(delivery, 2);
+  const totalCents =
+    lines.reduce((sum, l) => sum + (amountOf(l) ?? 0), 0) +
+    Math.round((deliveryValue ?? 0) * 100);
+  const centsText = (cents: number) => (cents / 100).toFixed(2);
+  const plain = (v: string) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(v));
   const set = (i: number, change: Partial<Draft>) =>
     setLines(lines.map((l, j) => (j === i ? { ...l, ...change } : l)));
   const step = (i: number, by: number) => {
     const n = Number(decimalOf(lines[i]?.quantity ?? "", 4) ?? 0) + by;
     set(i, { quantity: String(Math.max(n, 0)) });
   };
+  const choose = (to: "point" | "guest") => {
+    setWho(to);
+    setLines([{ product: "", quantity: "" }]);
+  };
   const save = useMutation({
     mutationFn: async () => {
-      const body = {
+      const draft = {
         needed_on: day,
         ...(comment.trim() !== "" && { comment: comment.trim() }),
         lines: lines.map((l) => ({
@@ -782,35 +883,65 @@ function RequestDialog({
           unit: entryUnit(unitOf(l.product)),
         })),
       };
+      if (guest) {
+        const body = {
+          ...draft,
+          guest_name: name.trim(),
+          guest_phone: phone.trim(),
+          guest_address: address.trim(),
+          delivery_price: typed(delivery === "" ? "0" : delivery),
+        };
+        const path = { org_id: orgId, point_id: guestAsked };
+        const { data, error, response } =
+          request === undefined
+            ? await client.POST(
+                "/v1/orgs/{org_id}/stock/points/{point_id}/guest-requests",
+                { params: { path }, body },
+              )
+            : await client.PUT(
+                "/v1/orgs/{org_id}/stock/points/{point_id}/guest-requests/{request_id}",
+                { params: { path: { ...path, request_id: request.id } }, body },
+              );
+        return data ?? refused(response, error);
+      }
       const path = { org_id: orgId, point_id: pointId };
       const { data, error, response } =
         request === undefined
           ? await client.POST(
               "/v1/orgs/{org_id}/stock/points/{point_id}/requests",
-              { params: { path }, body: { ...body, point_id: asked } },
+              { params: { path }, body: { ...draft, point_id: asked } },
             )
           : await client.PUT(
               "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}",
-              { params: { path: { ...path, request_id: request.id } }, body },
+              {
+                params: { path: { ...path, request_id: request.id } },
+                body: draft,
+              },
             );
       return data ?? refused(response, error);
     },
     onSuccess: onDone,
   });
   const ok =
-    (request !== undefined || asked !== "") && day !== "" && ready(lines);
+    (request !== undefined || askedId !== "") &&
+    day !== "" &&
+    ready(lines) &&
+    (!guest ||
+      (name.trim() !== "" &&
+        phone.trim() !== "" &&
+        address.trim() !== "" &&
+        (delivery === "" || deliveryValue !== undefined)));
+  const askedName =
+    allPoints.find((p) => p.id === askedId)?.name ??
+    (askedId === pointId ? pointName : (request?.point.name ?? ""));
   return (
     <Modal
-      title={
-        request === undefined
-          ? t.stock.requests.form.title
-          : t.stock.requests.form.editTitle
-      }
+      title={request === undefined ? f.title : f.editTitle}
       onClose={onClose}
       footer={
         <>
           <Button className="max-md:hidden" onClick={onClose}>
-            {t.stock.requests.form.cancel}
+            {f.cancel}
           </Button>
           <Button
             variant="primary"
@@ -819,28 +950,77 @@ function RequestDialog({
             disabled={!ok || save.isPending}
             onClick={() => save.mutate()}
           >
-            {request === undefined
-              ? t.stock.requests.form.ask
-              : t.stock.requests.form.save}
+            {request !== undefined ? f.save : guest ? f.create : f.ask}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        {/* Who asks: this point; a guest comes with #814. */}
-        <div className="*:w-full *:*:flex-1">
-          <Segmented
-            label={t.stock.requests.form.whoAsks}
-            options={[{ value: "point", label: pointName }]}
-            value="point"
-            onChange={() => undefined}
-          />
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          {request === undefined ? (
+        {request === undefined && (
+          <div className="*:w-full *:*:flex-1">
+            <Segmented
+              label={f.whoAsks}
+              options={[
+                { value: "point", label: pointName },
+                { value: "guest", label: f.guest },
+              ]}
+              value={who}
+              onChange={choose}
+            />
+          </div>
+        )}
+        {guest && (
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Input
+                label={f.name}
+                maxLength={100}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Input
+                label={f.phone}
+                type="tel"
+                maxLength={30}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+            <Input
+              label={f.address}
+              maxLength={300}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </>
+        )}
+        <div className="grid grid-cols-2 gap-4">
+          {request !== undefined ? (
+            <Input
+              label={f.askedPoint}
+              value={request.point.name}
+              locked
+              readOnly
+            />
+          ) : guest ? (
             <Select
-              label={t.stock.requests.form.askedPoint}
-              placeholder={t.stock.requests.form.choosePoint}
+              label={f.askedPoint}
+              value={guestAsked}
+              onChange={(e) => {
+                setGuestAsked(e.target.value);
+                setLines([{ product: "", quantity: "" }]);
+              }}
+            >
+              {[{ id: pointId, name: pointName }, ...points].map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Select
+              label={f.askedPoint}
+              placeholder={f.choosePoint}
               value={asked}
               onChange={(e) => setAsked(e.target.value)}
             >
@@ -850,16 +1030,9 @@ function RequestDialog({
                 </option>
               ))}
             </Select>
-          ) : (
-            <Input
-              label={t.stock.requests.form.askedPoint}
-              value={request.point.name}
-              locked
-              readOnly
-            />
           )}
           <Input
-            label={t.stock.requests.form.day}
+            label={f.day}
             type="date"
             value={day}
             onChange={(e) => setDay(e.target.value)}
@@ -867,104 +1040,169 @@ function RequestDialog({
         </div>
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-[1fr_auto] gap-3 md:grid-cols-[1fr_6rem_6rem_auto]">
-            <span className="text-body-strong text-text-primary">
-              {t.stock.requests.form.what}
-            </span>
-            <span className="text-caption text-text-muted max-md:hidden">
-              {t.stock.requests.form.hereNow}
-            </span>
-          </div>
-          {lines.map((l, i) => (
-            <div
-              key={i}
-              className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-card border border-border-default p-3 md:grid-cols-[1fr_6rem_6rem_auto] md:border-0 md:p-0"
-            >
-              <div className="col-span-2 md:col-span-1">
-                <Select
-                  aria-label={fill(t.stock.requests.form.productN, {
-                    n: String(i + 1),
-                  })}
-                  placeholder={t.stock.requests.form.chooseProduct}
-                  value={l.product}
-                  onChange={(e) => set(i, { product: e.target.value })}
-                >
-                  {cards.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <span className="text-caption text-text-muted">
-                {l.product !== "" && (
-                  <>
-                    <span className="md:hidden">
-                      {fill(t.stock.requests.form.leftHere, {
-                        left: leftHere(l.product),
-                      })}
-                    </span>
-                    <span className="max-md:hidden">
-                      {fill(t.stock.requests.form.left, {
-                        left: leftHere(l.product),
-                      })}
-                    </span>
-                  </>
-                )}
+            <span className="text-body-strong text-text-primary">{f.what}</span>
+            {!guest && (
+              <span className="text-caption text-text-muted max-md:hidden">
+                {f.hereNow}
               </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  className="md:hidden"
-                  aria-label={t.stock.requests.form.less}
-                  onClick={() => step(i, -1)}
-                >
-                  <Icon icon={Minus} />
-                </Button>
-                <Input
-                  aria-label={fill(t.stock.requests.form.quantityN, {
-                    n: String(i + 1),
-                    unit: entryUnit(unitOf(l.product)),
-                  })}
-                  inputMode="decimal"
-                  maxLength={20}
-                  className="w-24"
-                  value={l.quantity}
-                  onChange={(e) => set(i, { quantity: e.target.value })}
-                />
-                <Button
-                  className="md:hidden"
-                  aria-label={t.stock.requests.form.more}
-                  onClick={() => step(i, 1)}
-                >
-                  <Icon icon={Plus} />
-                </Button>
-              </div>
-              <button
-                type="button"
-                aria-label={fill(t.stock.requests.form.remove, {
-                  n: String(i + 1),
-                })}
-                className="text-text-muted hover:text-text-primary disabled:opacity-40 max-md:hidden"
-                disabled={lines.length === 1}
-                onClick={() => setLines(lines.filter((_, j) => j !== i))}
+            )}
+          </div>
+          {guest && offered.error !== null && (
+            <Banner tone="error">{message(offered.error)}</Banner>
+          )}
+          {lines.map((l, i) => {
+            const amount = amountOf(l);
+            return (
+              <div
+                key={i}
+                className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-card border border-border-default p-3 md:grid-cols-[1fr_6rem_6rem_auto] md:border-0 md:p-0"
               >
-                <Icon icon={X} />
-              </button>
-            </div>
-          ))}
+                <div className="col-span-2 md:col-span-1">
+                  <Select
+                    aria-label={fill(f.productN, { n: String(i + 1) })}
+                    placeholder={f.chooseProduct}
+                    value={l.product}
+                    onChange={(e) => set(i, { product: e.target.value })}
+                  >
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <span className="text-caption text-text-muted">
+                  {l.product !== "" &&
+                    (guest ? (
+                      <>
+                        <span className="md:hidden">
+                          {[
+                            unitOf(l.product) === "pcs"
+                              ? fill(f.eachPhone, {
+                                  price: plain(priceOf(l.product) ?? "0"),
+                                })
+                              : priceText(l.product),
+                            balances.data === undefined
+                              ? undefined
+                              : fill(f.available, {
+                                  left: leftHere(l.product),
+                                }),
+                          ]
+                            .filter(Boolean)
+                            .join(" \u00b7 ")}
+                        </span>
+                        <span className="max-md:hidden">
+                          {balances.data !== undefined &&
+                            fill(f.available, { left: leftHere(l.product) })}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="md:hidden">
+                          {fill(f.leftHere, { left: leftHere(l.product) })}
+                        </span>
+                        <span className="max-md:hidden">
+                          {fill(f.left, { left: leftHere(l.product) })}
+                        </span>
+                      </>
+                    ))}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    className="md:hidden"
+                    aria-label={f.less}
+                    onClick={() => step(i, -1)}
+                  >
+                    <Icon icon={Minus} />
+                  </Button>
+                  <Input
+                    aria-label={fill(f.quantityN, {
+                      n: String(i + 1),
+                      unit: entryUnit(unitOf(l.product)),
+                    })}
+                    inputMode="decimal"
+                    maxLength={20}
+                    className="w-24"
+                    value={l.quantity}
+                    onChange={(e) => set(i, { quantity: e.target.value })}
+                  />
+                  <Button
+                    className="md:hidden"
+                    aria-label={f.more}
+                    onClick={() => step(i, 1)}
+                  >
+                    <Icon icon={Plus} />
+                  </Button>
+                </div>
+                <span className="flex items-center gap-3 max-md:hidden">
+                  {guest && l.product !== "" && (
+                    <>
+                      <span className="text-small text-text-secondary">
+                        {fill(f.each, { price: priceText(l.product) })}
+                      </span>
+                      <span className="text-body-strong tabular-nums">
+                        {amount === undefined ? "" : plain(centsText(amount))}
+                      </span>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={fill(f.remove, { n: String(i + 1) })}
+                    className="text-text-muted hover:text-text-primary disabled:opacity-40"
+                    disabled={lines.length === 1}
+                    onClick={() => setLines(lines.filter((_, j) => j !== i))}
+                  >
+                    <Icon icon={X} />
+                  </button>
+                </span>
+              </div>
+            );
+          })}
           <button
             type="button"
             className="self-start text-small text-accent-text"
             onClick={() => setLines([...lines, { product: "", quantity: "" }])}
           >
-            {t.stock.requests.form.addProduct}
+            {f.addProduct}
           </button>
         </div>
+        {guest && (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-body text-text-primary">{f.delivery}</span>
+              <Input
+                aria-label={f.delivery}
+                inputMode="decimal"
+                maxLength={12}
+                className="w-24 text-right"
+                value={delivery}
+                onChange={(e) => setDelivery(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-4 border-t border-border-default pt-4">
+              <span className="text-h3 text-text-primary">{f.total}</span>
+              <span className="text-h3 tabular-nums text-text-primary">
+                {money(centsText(totalCents))}
+              </span>
+            </div>
+          </>
+        )}
         <Input
-          label={t.stock.requests.form.comment}
+          label={f.comment}
           maxLength={500}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
+        {guest && (
+          <Banner tone="info">
+            <span className="flex flex-col">
+              <span>{f.unpaid}</span>
+              <span className="text-caption">
+                {fill(f.unpaidHelp, { point: askedName })}
+              </span>
+            </span>
+          </Banner>
+        )}
         {save.error !== null && (
           <Banner tone="error">{message(save.error)}</Banner>
         )}

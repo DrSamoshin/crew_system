@@ -77,6 +77,8 @@ type Server struct {
 	costPointsOffered bool
 	// monthReport turns on the month_report feature: the month report.
 	monthReport bool
+	// ingredientsReport turns on the ingredients_report feature: ingredients in the month report (#821).
+	ingredientsReport bool
 	// landing turns on the landing feature in the user's access: whether they are an owner.
 	landing bool
 	// myVacationBalance turns on the user's own vacation balance (the my_vacation_balance feature).

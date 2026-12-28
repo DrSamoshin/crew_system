@@ -22,6 +22,14 @@ func (s *Server) WithMonthReport() *Server {
 	return s
 }
 
+// WithIngredientsReport turns on the ingredients_report feature: the ingredients of each point in the month
+// report, with the day of its last count and the products taken at no price (#821). It needs the month report
+// (WithMonthReport). See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func (s *Server) WithIngredientsReport() *Server {
+	s.ingredientsReport = true
+	return s
+}
+
 // GetMonthReport answers what each point and the organisation cost in a month.
 func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
 	params api.GetMonthReportParams) {
@@ -49,7 +57,7 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 // readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
 func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.MonthReport, error) {
-	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
+	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.ingredientsReport)
 	if err != nil {
 		return api.MonthReport{}, err
 	}
@@ -67,10 +75,22 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
 			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes)}}
 	for _, p := range m.Points {
-		out.Points = append(out.Points, api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
+		line := api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
 			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
 			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After),
-			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes)})
+			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes), Ingredients: fixed(p.Ingredients)}
+		// Of the ingredients_report feature (#821): the last count and the products taken at no price.
+		if p.Ingredients != nil {
+			if p.LastCount != nil {
+				line.LastCount = &openapi_types.Date{Time: *p.LastCount}
+			}
+			free := make([]api.NamedCard, 0, len(p.NoPrice))
+			for _, n := range p.NoPrice {
+				free = append(free, api.NamedCard{Id: n.ID.Bytes, Name: n.Name})
+			}
+			line.NoPrice = &free
+		}
+		out.Points = append(out.Points, line)
 	}
 	for _, c := range m.Categories {
 		row := api.MonthReportCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),

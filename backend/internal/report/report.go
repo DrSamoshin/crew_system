@@ -8,6 +8,7 @@ package report
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -39,6 +40,19 @@ type Point struct {
 	// LabourTakeHome and LabourTaxes open Labour, which is with taxes, while the month has a list of
 	// taxes on pay; nil otherwise and without labour.
 	LabourTakeHome, LabourTaxes *decimal.Decimal
+	// Of the ingredients_report feature (#821), nil and empty without it: Ingredients are the goods that left
+	// the point's stock for good in the month, at cost, in Before; LastCount is the day of its last count on
+	// or before the month's last day, nil when not counted yet; NoPrice names the products taken at no price
+	// in the month.
+	Ingredients *decimal.Decimal
+	LastCount   *time.Time
+	NoPrice     []Named
+}
+
+// Named is a product named in the report.
+type Named struct {
+	ID   pgtype.UUID
+	Name string
 }
 
 // Totals are the organisation's figures: what the month cost, the points' own part, the shared
@@ -145,8 +159,13 @@ func (r readerReach) has(point string) bool { return r.org || r.points == nil ||
 // With taxes (the pay_taxes feature) and a list in force in the month, labour is with taxes — a
 // point's pay and the taxes on it, and the shared part of payroll with its taxes — and opens into
 // take-home and taxes. See docs/operations/staff/pay-taxes.md#where-it-is-seen.
+//
+// With ingredients (the ingredients_report feature) each point's ingredients — count shortages less surpluses
+// and the goods delivered to guests on the day their orders were completed, less what refunds returned on
+// their own day — are in what it costs before distribution, with the day of its last count and the products
+// taken at no price. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
 func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
-	taxes bool) (Month, error) {
+	taxes, ingredients bool) (Month, error) {
 	reach, err := reachOf(s)
 	if err != nil {
 		return Month{}, err
@@ -226,6 +245,44 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		shared = shared.Add(sharedWriteOff)
 	}
 
+	used := map[string]decimal.Decimal{}
+	counted := map[string]time.Time{}
+	noPrice := map[string][]Named{}
+	if ingredients {
+		first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+		days := db.MonthIngredientsParams{OrgID: s.OrgID, FromDay: pgtype.Date{Time: first, Valid: true},
+			ToDay: pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}}
+		q := db.New(conn)
+		rows, err := q.MonthIngredients(ctx, days)
+		if err != nil {
+			return Month{}, fmt.Errorf("report: read the ingredients: %w", err)
+		}
+		for _, r := range rows {
+			d, err := decimal.NewFromString(r.Ingredients)
+			if err != nil {
+				return Month{}, err
+			}
+			// Each line is rounded to cents; a total is the sum of its lines.
+			used[payroll.IDOf(r.PointID)] = payroll.HalfUp(d)
+		}
+		last, err := q.LastCountsOn(ctx, db.LastCountsOnParams{OrgID: s.OrgID, ToDay: days.ToDay})
+		if err != nil {
+			return Month{}, fmt.Errorf("report: read the last counts: %w", err)
+		}
+		for _, r := range last {
+			counted[payroll.IDOf(r.PointID)] = r.CountedOn.Time
+		}
+		free, err := q.TakenAtNoPrice(ctx, db.TakenAtNoPriceParams{OrgID: s.OrgID, FromDay: days.FromDay,
+			ToDay: days.ToDay})
+		if err != nil {
+			return Month{}, fmt.Errorf("report: read the products taken at no price: %w", err)
+		}
+		for _, r := range free {
+			k := payroll.IDOf(r.PointID)
+			noPrice[k] = append(noPrice[k], Named{ID: r.ProductID, Name: r.Name})
+		}
+	}
+
 	shares := map[string]decimal.Decimal{}
 	undistributed := decimal.Zero
 	if reach.org && !shared.IsZero() {
@@ -250,6 +307,17 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			return Month{}, err
 		}
 		line.Before = line.Costs.Add(line.WriteOff)
+		if ingredients {
+			u := used[p.ID]
+			line.Ingredients, line.NoPrice = &u, noPrice[p.ID]
+			if line.NoPrice == nil {
+				line.NoPrice = []Named{}
+			}
+			if d, ok := counted[p.ID]; ok {
+				line.LastCount = &d
+			}
+			line.Before = line.Before.Add(u)
+		}
 		if out.WithLabour {
 			l := labour[p.ID]
 			line.Labour = &l
@@ -266,10 +334,11 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			share := shares[p.ID]
 			after := line.Before.Add(share)
 			line.WorkingDays, line.Share, line.After = &days, &share, &after
-			if days == 0 && line.Before.IsZero() && share.IsZero() {
+			// A point with products taken at no price keeps its line, to name them.
+			if days == 0 && line.Before.IsZero() && share.IsZero() && len(line.NoPrice) == 0 {
 				continue
 			}
-		} else if line.Before.IsZero() {
+		} else if line.Before.IsZero() && len(line.NoPrice) == 0 {
 			// A point with nothing in the month is left out, as in the organisation's view.
 			continue
 		}

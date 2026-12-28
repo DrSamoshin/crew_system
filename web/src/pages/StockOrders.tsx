@@ -147,8 +147,9 @@ export function StockOrders() {
   });
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  // New order: to stock, or to ship with the shipments feature (#816).
-  const creates = edits && (point?.to_stock === true || shipments);
+  // New order: to stock, or to ship where the point ships (#816, #972).
+  const creates =
+    edits && (point?.to_stock === true || point?.shipment === true);
   const tabs = stockTabs(t, orgId, pointId, point, shipments);
   if (point !== undefined && !hasOrders(point)) {
     return <Navigate to={pathOf(orgId, point)} replace />;

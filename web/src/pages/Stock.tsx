@@ -48,7 +48,8 @@ import type { Tab } from "../lib/sections";
 // come only with point.prices.view: the API leaves them out, and so do the columns. See
 // docs/web/stock.md#balances and docs/web/design.md.
 
-type StockPoint = components["schemas"]["StockPoint"];
+/** A point of Stock; with the shipments feature, whether it ships, as the stock directory answers it (#972). */
+type StockPoint = components["schemas"]["StockPoint"] & { shipment?: boolean };
 type Balance = components["schemas"]["StockBalance"];
 type MyAccess = components["schemas"]["MyAccess"];
 type Unit = Balance["base_unit"];
@@ -93,9 +94,13 @@ export function quantityOf(
   return fill(t.stock.quantity[unit], { n: number(n) });
 }
 
-/** The points the reader opens in Stock, by name. */
+/**
+ * The points the reader opens in Stock, by name; with the shipments feature each says whether it ships,
+ * read from the stock directory (#972).
+ */
 export function useStockPoints(orgId: string) {
-  return useQuery({
+  const shipments = useShipments();
+  const points = useQuery({
     queryKey: ["orgs", orgId, "stock", "points"],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
@@ -105,6 +110,32 @@ export function useStockPoints(orgId: string) {
       return data ?? refused(response, error);
     },
   });
+  const directory = useQuery({
+    queryKey: ["orgs", orgId, "stock", "directory"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/directory",
+        { params: { path: { org_id: orgId } } },
+      );
+      return data ?? refused(response, error);
+    },
+    enabled: shipments,
+  });
+  const ships = new Set(
+    (directory.data?.points ?? [])
+      .filter((p) => p.shipment === true)
+      .map((p) => p.id),
+  );
+  // Until the directory answers, which points ship is not known yet: the points are still loading, so
+  // nothing redirects away from Orders too early. A directory refused reads as no point shipping.
+  const data: StockPoint[] | undefined =
+    shipments && directory.isPending
+      ? undefined
+      : points.data?.map((p) => ({
+          ...p,
+          shipment: shipments && ships.has(p.id),
+        }));
+  return { ...points, data };
 }
 
 /** The points Stock opens at: those where the reader holds stock or inventory. */
@@ -160,16 +191,15 @@ export function pathOf(
 }
 
 /**
- * Whether a point of Stock has Orders: it works to stock. The stock points answer no Shipment type yet, so a
- * point that only ships has no Orders here.
+ * Whether a point of Stock has Orders: it works to stock or, with the shipments feature, ships (#972).
  */
 export function hasOrders(point: StockPoint): boolean {
-  return point.stock && point.to_stock === true;
+  return point.stock && (point.to_stock === true || point.shipment === true);
 }
 
 /**
  * The tabs of a point in Stock: Balances with stock, Requests and Shipments with stock while the shipments
- * feature is on (`requests`), Orders where the point works to stock, Counts with inventory.
+ * feature is on (`requests`), Orders where the point works to stock or ships, Counts with inventory.
  */
 export function stockTabs(
   t: Dictionary,

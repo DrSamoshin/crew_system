@@ -22,6 +22,7 @@ import {
   holdsAt,
   quantityOf,
   SupplyDialog,
+  useShipments,
   useStockPoints,
 } from "./Stock";
 
@@ -30,12 +31,15 @@ import {
 // with point.prices.edit a batch's price is changed there; and what came and went, newest first,
 // each with what was on hand after it — with point.stock.edit a supply is cancelled there,
 // confirmed, while the product was not counted since; a cancelled supply stays, marked. Prices and
-// sums come only with point.prices.view. The shipments that reserve it come with the shipments
-// story. See docs/web/stock.md#balances and docs/operations/supply/supply.md#a-mistake-in-a-supply.
+// sums come only with point.prices.view. With the shipments feature "Reserved by" stands first: the open
+// orders that reserve it, for whom, whether each takes it or makes something of it, since when and how much,
+// an order to ship or to stock opening on the Orders tab (#865); absent when nothing is reserved.
+// See docs/web/stock.md#balances and docs/operations/supply/supply.md#a-mistake-in-a-supply.
 
 type ProductStock = components["schemas"]["ProductStock"];
 type Batch = components["schemas"]["StockBatch"];
 type Movement = components["schemas"]["StockMovement"];
+type Reserving = components["schemas"]["ReservingOrder"];
 type Unit = ProductStock["balance"]["base_unit"];
 
 /** A price or sum in the interface's language, two decimals, a true minus, a plus when asked. */
@@ -67,6 +71,7 @@ export function StockProduct() {
   const [cancelling, setCancelling] = useState<Movement | null>(null);
   const stocks = holdsAt(access.data, pointId, "point.stock.edit");
   const reprices = holdsAt(access.data, pointId, "point.prices.edit");
+  const shipments = useShipments();
   const product = useQuery({
     queryKey: [
       "orgs",
@@ -166,6 +171,33 @@ export function StockProduct() {
     m.cancelled_at === undefined &&
     (data.counted_on === undefined || data.counted_on <= m.occurred_on);
 
+  // Who reserves it (#865): an order to ship or to stock opens on the Orders tab; one of the till does not.
+  const reserving = shipments ? (data.reserving ?? []) : [];
+  const orderName = (o: Reserving) =>
+    o.type === "to_stock"
+      ? fill(t.stock.card.orderToStock, { number: String(o.number) })
+      : (o.customer_point_name ?? o.guest_name) !== undefined
+        ? fill(t.stock.card.orderFor, {
+            number: String(o.number),
+            who: o.customer_point_name ?? o.guest_name ?? "",
+          })
+        : fill(t.stock.card.orderN, { number: String(o.number) });
+  const forWhat = (o: Reserving) =>
+    o.use === "makes"
+      ? fill(t.stock.card.makes, { name: o.making ?? "" })
+      : t.stock.card.takes;
+  const since = (o: Reserving) =>
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(o.since));
+  const orderPath = (o: Reserving) =>
+    o.type === "shipment" || o.type === "to_stock"
+      ? `/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`
+      : undefined;
+
   const figure = (label: string, value: ReactNode) => (
     <div className="flex flex-col gap-0.5">
       <span className="text-caption text-text-muted">{label}</span>
@@ -233,6 +265,80 @@ export function StockProduct() {
             .join(" · ")}
         </p>
       </div>
+
+      {reserving.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-h3 text-text-primary">
+            {t.stock.card.reservedBy}
+          </h2>
+          <div className="max-md:hidden">
+            <Table
+              columns={[
+                { label: t.stock.card.order },
+                { label: t.stock.card.forWhat },
+                { label: t.stock.card.since },
+                { label: t.stock.card.quantity, align: "right" },
+                { label: "", align: "right" },
+              ]}
+            >
+              {reserving.map((o) => {
+                const path = orderPath(o);
+                return (
+                  <TableRow key={`${o.order_id}-${o.use}-${o.making ?? ""}`}>
+                    <TableCell>{orderName(o)}</TableCell>
+                    <TableCell>{forWhat(o)}</TableCell>
+                    <TableCell>{since(o)}</TableCell>
+                    <TableCell align="right">{quantity(o.quantity)}</TableCell>
+                    <TableCell align="right">
+                      {path !== undefined && (
+                        <Link
+                          to={path}
+                          aria-label={orderName(o)}
+                          className="text-small text-accent-text hover:underline"
+                        >
+                          {t.stock.card.open}
+                        </Link>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </Table>
+          </div>
+          <ul className="flex flex-col gap-3 md:hidden">
+            {reserving.map((o) => {
+              const path = orderPath(o);
+              return (
+                <li
+                  key={`${o.order_id}-${o.use}-${o.making ?? ""}`}
+                  className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="text-body-strong text-text-primary">
+                      {orderName(o)}
+                    </span>
+                    <span className="text-body text-text-primary">
+                      {quantity(o.quantity)}
+                    </span>
+                  </span>
+                  <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                    <span>
+                      {fill(t.stock.card.sinceTime, { time: since(o) })}
+                    </span>
+                    {path === undefined ? (
+                      <span>{forWhat(o)}</span>
+                    ) : (
+                      <Link to={path} className="text-small text-accent-text">
+                        {forWhat(o)}
+                      </Link>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         <h2 className="text-h3 text-text-primary">{t.stock.card.byPrice}</h2>

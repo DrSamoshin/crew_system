@@ -461,3 +461,21 @@ test("a point with inventory only opens at Counts, and its tabs are Counts alone
     expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/counts"),
   );
 });
+
+test("a count names what is ready to ship under a product, also before a quantity is entered (#865)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/counts/{count_id}": {
+      ...count,
+      lines: count.lines.map((l) =>
+        l.product_id === "p4" ? { ...l, ready: "100.0000" } : l,
+      ),
+    },
+  });
+  renderAt("/orgs/o1/points/m1/counts/c4", { stock: true, shipments: true });
+  await screen.findByRole("heading", { name: "Count at Gedimino" });
+  const table = screen.getByRole("table");
+  within(table).getByText(
+    "Packaging · 100 pcs ready to ship, not to be counted",
+  );
+  screen.getByText("100 pcs ready to ship");
+});

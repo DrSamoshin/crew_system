@@ -899,11 +899,17 @@ function useLine({ line, countKey, orgId, pointId, countId }: LineProps) {
 /** The figures beside a quantity entered: what should be there, the difference and its cost. */
 function useFigures(line: CountLine, t: Dictionary, language: Language) {
   const locale = useLocale();
+  const shipments = useShipments();
   const quantity = (q: string) =>
     quantityOf(q, line.base_unit, t, language, locale);
   const diff = line.difference === undefined ? 0 : Number(line.difference);
   return {
     shouldBe: line.expected === undefined ? "" : quantity(line.expected),
+    // What the point's shipments hold ready to go: on the shelf, not to be counted (#940, #865).
+    ready:
+      !shipments || line.ready === undefined || Number(line.ready) === 0
+        ? undefined
+        : quantity(line.ready),
     difference:
       line.difference === undefined
         ? ""
@@ -1005,7 +1011,19 @@ function LineRow(props: LineProps) {
     <TableRow>
       <TableCell>
         <div className="flex flex-col gap-1">
-          <RowTitle title={line.name} secondary={line.category_name} />
+          <RowTitle
+            title={line.name}
+            secondary={
+              [
+                line.category_name,
+                f.ready === undefined
+                  ? undefined
+                  : fill(t.stock.counts.count.ready, { quantity: f.ready }),
+              ]
+                .filter(Boolean)
+                .join(" \u00b7 ") || undefined
+            }
+          />
           {!line.has_price && (changes || line.unit_price !== undefined) && (
             <PriceField
               line={line}
@@ -1088,9 +1106,18 @@ function LineCard(props: LineProps) {
           {entered ? (
             <>
               <span className="text-caption text-text-muted">
-                {fill(t.stock.counts.count.shouldBeLine, {
-                  quantity: f.shouldBe,
-                })}
+                {[
+                  fill(t.stock.counts.count.shouldBeLine, {
+                    quantity: f.shouldBe,
+                  }),
+                  f.ready === undefined
+                    ? undefined
+                    : fill(t.stock.counts.count.readyShort, {
+                        quantity: f.ready,
+                      }),
+                ]
+                  .filter(Boolean)
+                  .join(" \u00b7 ")}
               </span>
               <span className={`text-caption ${f.tone}`}>
                 {[f.difference, prices ? f.cost : ""]
@@ -1099,9 +1126,16 @@ function LineCard(props: LineProps) {
               </span>
             </>
           ) : (
-            <span className="text-caption text-text-secondary">
-              {t.stock.counts.count.notCountedPhone}
-            </span>
+            <>
+              {f.ready !== undefined && (
+                <span className="text-caption text-text-muted">
+                  {fill(t.stock.counts.count.readyShort, { quantity: f.ready })}
+                </span>
+              )}
+              <span className="text-caption text-text-secondary">
+                {t.stock.counts.count.notCountedPhone}
+              </span>
+            </>
           )}
         </div>
         <FoundField

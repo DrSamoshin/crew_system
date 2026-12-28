@@ -59,7 +59,8 @@ func TestWhatAPointHasToMake(t *testing.T) {
 	later := ask(tomorrow, true, 3*time.Minute, RequestLineDraft{ProductID: croissant, Quantity: "5", Unit: "pcs"})
 	ask(today, false, 0, RequestLineDraft{ProductID: croissant, Quantity: "100", Unit: "pcs"}) // new: no order
 	// 15 croissants to stock today; 12 kg of flour for Soho. What is made reserves its flour by recipe, 100 g a
-	// croissant: of 10 kg, 7.5 kg are reserved by now, 2 kg are from stock and 10 kg missing.
+	// croissant, tomorrow's five included: of 10 kg, 8.5 kg are reserved by now, 1.5 kg are from stock and 10.5 kg
+	// missing.
 	stocked, err := OpenOrder(ctx, pool, s, workshop, []OrderLineDraft{{ProductID: croissant, Quantity: "15", Unit: "pcs"}},
 		nil, now.Add(4*time.Minute))
 	if err != nil {
@@ -89,8 +90,8 @@ func TestWhatAPointHasToMake(t *testing.T) {
 		t.Errorf("croissants = %+v", c)
 	}
 	// Flour has no recipe: what is not from stock is missing, to buy, never to make.
-	if f.ProductID != flour || f.Quantity != "12500.0000" || f.FromStock != "2500.0000" || f.ToMake != "0.0000" ||
-		f.Missing != "10000.0000" || len(f.Orders) != 2 || f.Orders[1].OrderID != short.ID || f.Orders[1].Missing != "10000.0000" {
+	if f.ProductID != flour || f.Quantity != "12500.0000" || f.FromStock != "2000.0000" || f.ToMake != "0.0000" ||
+		f.Missing != "10500.0000" || len(f.Orders) != 2 || f.Orders[1].OrderID != short.ID || f.Orders[1].Missing != "10500.0000" {
 		t.Errorf("flour = %+v", f)
 	}
 	// It opens no order.

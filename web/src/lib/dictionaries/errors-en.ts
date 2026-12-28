@@ -270,6 +270,8 @@ const sentences: Sentences = {
     "A product with no external price at this point is not offered to a guest.",
   request_payment_method: "A guest pays in cash, by card or by transfer.",
   request_unpaid: "A guest's request is accepted only once it is paid.",
+  request_paid:
+    "This guest's request is paid, so it is not changed or cancelled. Write down anything else as a new request.",
   shipment_no_lines: "A shipment carries at least one product.",
   shipment_quantity: "A quantity is above zero, with up to four decimals.",
   shipment_product: "Only a product kept in stock is shipped.",

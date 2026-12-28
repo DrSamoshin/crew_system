@@ -134,6 +134,16 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 	if err != nil || !paid.Paid || paid.PaymentMethod != "card" {
 		t.Fatalf("paid = %+v %v", paid, err)
 	}
+	// What is paid is always what was asked: a paid request is neither changed, cancelled nor paid again.
+	if _, err := ChangeGuestRequest(ctx, pool, s, point, r.ID, d, now); !errors.Is(err, ErrRequestPaid) {
+		t.Errorf("changed once paid: %v", err)
+	}
+	if _, err := RecordRequestPayment(ctx, pool, s, point, r.ID, "cash", now); !errors.Is(err, ErrRequestPaid) {
+		t.Errorf("paid again: %v", err)
+	}
+	if _, err := CancelRequest(ctx, pool, s, point, r.ID, now); !errors.Is(err, ErrRequestPaid) {
+		t.Errorf("cancelled once paid: %v", err)
+	}
 	if got, err := AcceptRequest(ctx, pool, s, point, r.ID, now); err != nil || got.Status != RequestAccepted {
 		t.Fatalf("accepted = %+v %v", got, err)
 	}
@@ -144,19 +154,33 @@ func TestAGuestsRequestIsWrittenDownPricedAndPaid(t *testing.T) {
 		t.Errorf("paid once accepted: %v", err)
 	}
 
-	// Paid when written down, and cancelled by the point that wrote it down.
+	// Paid when written down: not cancelled, but the point may decline it.
 	d.PaymentMethod = "cash"
 	second, err := CreateGuestRequest(ctx, pool, s, point, d, now)
 	if err != nil || !second.Paid || second.PaymentMethod != "cash" {
 		t.Fatalf("paid when written down = %+v %v", second, err)
 	}
-	if got, err := CancelRequest(ctx, pool, s, point, second.ID, now); err != nil || got.Status != RequestCancelled {
-		t.Errorf("cancelled = %+v %v", got, err)
+	if _, err := CancelRequest(ctx, pool, s, point, second.ID, now); !errors.Is(err, ErrRequestPaid) {
+		t.Errorf("cancelled paid: %v", err)
+	}
+	if got, err := DeclineRequest(ctx, pool, s, point, second.ID, "No courier", now); err != nil || got.Status != RequestDeclined {
+		t.Errorf("declined paid = %+v %v", got, err)
+	}
+
+	// Unpaid, it is cancelled by anyone with stock.edit at the point that wrote it down.
+	d.PaymentMethod = ""
+	third, err := CreateGuestRequest(ctx, pool, s, point, d, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Ona", "point.stock.edit")
+	if got, err := CancelRequest(ctx, pool, other, point, third.ID, now); err != nil || got.Status != RequestCancelled {
+		t.Errorf("cancelled by another = %+v %v", got, err)
 	}
 
 	// Every write is recorded.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('createGuestRequest',
-		'changeGuestRequest', 'recordRequestPayment', 'acceptRequest', 'cancelRequest')`); n != 7 {
-		t.Errorf("%d audit records, want 7", n)
+		'changeGuestRequest', 'recordRequestPayment', 'acceptRequest', 'cancelRequest', 'declineRequest')`); n != 9 {
+		t.Errorf("%d audit records, want 9", n)
 	}
 }

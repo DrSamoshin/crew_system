@@ -437,12 +437,21 @@ func onlyNew(r db.LockRequestRow) error {
 	return nil
 }
 
-// CancelRequest cancels a new request the point asked, or a guest's it wrote down. It needs
+// CancelRequest cancels a new request the point asked, or an unpaid guest's it wrote down. It needs
 // point.stock.edit at that point and is recorded.
 func CancelRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
 	now time.Time) (Request, error) {
 	return setRequestStatus(ctx, conn, s, ActionCancelRequest, pointID, requestID, true, RequestCancelled, "",
-		onlyNew, now)
+		func(r db.LockRequestRow) error {
+			if err := onlyNew(r); err != nil {
+				return err
+			}
+			// A paid request of a guest is not cancelled; the point may decline it (#807).
+			if r.Customer == "guest" && r.PaymentMethod != "" {
+				return ErrRequestPaid
+			}
+			return nil
+		}, now)
 }
 
 // AcceptRequest accepts a new request asked of the point: it takes it into work, and what was asked is not

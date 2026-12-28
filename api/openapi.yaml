@@ -3479,8 +3479,9 @@ paths:
       description: >-
         Needs point.stock.edit at the asking point, the one in the path — for a
         guest's request the point that wrote it down; the shipments feature.
-        Only while the request is new. It answers the
-        request and is recorded in the audit log. See
+        Only while the request is new, and a guest's only while it is unpaid:
+        a paid one is declined by the point instead. It answers the request
+        and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
         - bearer: []
@@ -3507,7 +3508,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more. Codes: `request_not_new`
+            The request is not new any more, or it is a guest's that is paid. Codes: `request_not_new`, `request_paid`
           content:
             application/json:
               schema:
@@ -4138,7 +4139,7 @@ paths:
         Needs point.stock.edit at the point that wrote it down, the one in the
         path; the shipments feature. The guest, the delivery price, the day,
         the comment and the lines are replaced, checked as when it is written
-        down, while the request is new. A line of a product already on it keeps
+        down, while the request is new and unpaid. A line of a product already on it keeps
         the price it was added at; a line added now is priced at the point's
         external price today. The way it was paid is recorded with
         recordRequestPayment. It answers the request and is recorded in the
@@ -4181,7 +4182,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_not_new`, `request_product`, `request_product_twice`, `request_no_price`
+            The request is not new any more or is paid, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_not_new`, `request_paid`, `request_product`, `request_product_twice`, `request_no_price`
           content:
             application/json:
               schema:
@@ -4195,7 +4196,8 @@ paths:
       description: >-
         Needs point.stock.edit at the point that wrote it down, the one in the
         path; the shipments feature. Cash, card or transfer, while the request
-        is new; given again it corrects the way. Once paid it may be accepted.
+        is new and unpaid; a payment is recorded once. Once paid it may be
+        accepted, and it is neither changed nor cancelled.
         It answers the request and is recorded in the audit log. See
         docs/operations/transfers/requests.md#a-guests-request.
       security:
@@ -4236,7 +4238,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more. Codes: `request_not_new`
+            The request is not new any more, or it is paid already. Codes: `request_not_new`, `request_paid`
           content:
             application/json:
               schema:
@@ -12352,6 +12354,7 @@ components:
         - request_no_price
         - request_payment_method
         - request_unpaid
+        - request_paid
         - shipment_no_lines
         - shipment_quantity
         - shipment_product

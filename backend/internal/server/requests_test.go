@@ -80,6 +80,10 @@ func TestRequestsOverHTTP(t *testing.T) {
 	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/payment", `{"payment_method":"card"}`); rec.Code != http.StatusOK {
 		t.Errorf("paid: %d %s", rec.Code, rec.Body)
 	}
+	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/payment", `{"payment_method":"cash"}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "request_paid") {
+		t.Errorf("paid again: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(on, http.MethodPost, asked, "/requests/"+g.Id.String()+"/accept", ""); rec.Code != http.StatusOK {
 		t.Errorf("accepted once paid: %d %s", rec.Code, rec.Body)
 	}

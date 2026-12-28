@@ -308,7 +308,8 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		o.NeededOn == nil || len(o.Lines) != 1 || o.Lines[0].FromStock == nil || *o.Lines[0].FromStock != "400.0000" {
 		t.Fatalf("an order to ship: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"2"`, 1)); rec.Code !=
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"quantity":"0.4","unit":"kg"`,
+		`"quantity":"2","unit":"kg","from_stock":"1"`, 1)); rec.Code !=
 		http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"order_from_stock"`) ||
 		!strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
 		t.Errorf("more than is available: %d %s", rec.Code, rec.Body)

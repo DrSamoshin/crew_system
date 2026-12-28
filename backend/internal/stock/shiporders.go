@@ -23,7 +23,7 @@ import (
 // Orders to ship (#938, the shipments feature): a point with the order type Shipment opens an order for
 // another open point of the organisation or for a guest by delivery, with the day it is needed, a comment
 // and products kept in stock. Each line takes from stock what is available, or what whoever opens it
-// says, never more; the rest is made, and a product without a recipe comes from stock only. A guest's line
+// says, never more; the rest is made, or missing for a product without a recipe (#954). A guest's line
 // keeps the external price at the point on the day it is added. Nothing leaves stock until it is completed.
 // See docs/operations/selling/order.md#an-open-order and #from-a-request-or-without-one.
 
@@ -42,11 +42,11 @@ var (
 	// organisation, or for a guest without a name, telephone and address within their lengths.
 	ErrOrderCustomer = errors.New("stock: an order ships to another open point of the organisation or to a guest with a name, telephone and address")
 	// ErrOrderFromStock is the reason of a FromStockError.
-	ErrOrderFromStock = errors.New("stock: a line takes from stock no more than is available and than its quantity; a product without a recipe comes from stock only")
+	ErrOrderFromStock = errors.New("stock: a line takes from stock no more than is available and than its quantity")
 )
 
-// FromStockError refuses lines whose part from stock is above what is available or the quantity, or of
-// a product without a recipe that is not all from stock, each named with what is available.
+// FromStockError refuses lines whose part from stock is above what is available or the quantity, each
+// named with what is available.
 type FromStockError struct {
 	Products []FromStockProduct
 }
@@ -186,8 +186,9 @@ type shipChange struct {
 
 // shipLines checks the lines of an order to ship: each a shown product of the organisation kept in
 // stock, on one line, its quantity above zero in its unit or in kg / l, and its part from stock — all
-// that is available when not given — never above what is available or the quantity; a product without
-// a recipe from stock only. For a guest each takes the external price in force at the point on day.
+// that is available when not given — never above what is available or the quantity. Of a product without
+// a recipe the rest is missing, not refused (#954). For a guest each takes the external price in force at
+// the point on day.
 func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, lines []ShipLineDraft,
 	guest bool, day time.Time, change *shipChange) ([]shipLine, error) {
 	if len(lines) == 0 {
@@ -259,8 +260,7 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 			// Proposed: all that is available, up to the quantity.
 			l.fromStock = decimal.Min(a, l.quantity)
 		}
-		if l.fromStock.GreaterThan(a) || l.fromStock.GreaterThan(l.quantity) ||
-			!l.card.HasRecipe && !l.fromStock.Equal(l.quantity) {
+		if l.fromStock.GreaterThan(a) || l.fromStock.GreaterThan(l.quantity) {
 			refused.Products = append(refused.Products, FromStockProduct{ID: namedProduct(l.card.ID, "").ID,
 				Name: l.card.Name, Available: a.StringFixed(4)})
 		}
@@ -479,6 +479,8 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 		return Order{}, err
 	}
 	toMake := map[pgtype.UUID]decimal.Decimal{}
+	missing := map[pgtype.UUID]decimal.Decimal{}
+	fromStockOf := map[pgtype.UUID]decimal.Decimal{}
 	hasRecipe := map[pgtype.UUID]bool{}
 	ids := make([]pgtype.UUID, 0, len(lines))
 	for _, l := range lines {
@@ -503,7 +505,13 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 				return Order{}, err
 			}
 		}
-		toMake[l.ProductID] = quantity.Sub(fromStock)
+		fromStockOf[l.ProductID] = fromStock
+		// A product without a recipe is never made: what is not from stock is missing (#954).
+		if hasRecipe[l.ProductID] {
+			toMake[l.ProductID] = quantity.Sub(fromStock)
+		} else {
+			missing[l.ProductID] = quantity.Sub(fromStock)
+		}
 		planned = append(planned, l)
 	}
 	if o.Status == OrderOpen {
@@ -518,7 +526,7 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 			out.Lines = append(out.Lines, OrderLine{ProductID: l.ProductID, Name: l.Name, BaseUnit: l.BaseUnit})
 		}
 	}
-	// The lines of an order to ship: asked, quantity, from stock, to make, and a guest's price.
+	// The lines of an order to ship: asked, quantity, from stock, to make, missing, and a guest's price.
 	for i, l := range lines {
 		quantity, _ := parseDec(l.Quantity)
 		line := &out.Lines[i]
@@ -527,8 +535,9 @@ func readShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, po
 			// Nothing of it is made: no cost of making.
 			line.UnitCost, line.Cost = "", ""
 		}
-		line.FromStock = quantity.Sub(toMake[l.ProductID]).StringFixed(4)
+		line.FromStock = fromStockOf[l.ProductID].StringFixed(4)
 		line.ToMake = toMake[l.ProductID].StringFixed(4)
+		line.Missing = missing[l.ProductID].StringFixed(4)
 		if a, ok := asked[l.ProductID]; ok {
 			line.Asked = a.StringFixed(4)
 		}

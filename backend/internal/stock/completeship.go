@@ -25,8 +25,38 @@ import (
 // order records how it was paid and its total, the sum of rounded lines with the delivery price; for another
 // point nobody pays, and each line's total is the internal price of the batches it took, their cost where
 // there is none, the order's total their sum. It creates the order's shipment, ready, with exactly its lines.
-// It is refused while what a line takes from stock is not on hand; an ingredient short only warns. See
+// It is refused while a product without a recipe is missing (#954) or what a line takes from stock is not
+// on hand; an ingredient short only warns. See
 // docs/operations/selling/order.md#completing-an-order and #between-points-nobody-pays.
+
+// ErrOrderMissing is the reason of a MissingError.
+var ErrOrderMissing = errors.New("stock: a product without a recipe is missing; the order is not completed")
+
+// MissingError refuses completing an order to ship while a line of a product without a recipe is not all
+// from stock (#954): the rest is missing and has to be bought; each line named with what is missing.
+type MissingError struct {
+	Products []MissingProduct
+}
+
+// MissingProduct is a line a MissingError names.
+type MissingProduct struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Missing string `json:"missing"`
+}
+
+func (e *MissingError) Error() string {
+	names := make([]string, 0, len(e.Products))
+	for _, p := range e.Products {
+		names = append(names, p.Name)
+	}
+	return fmt.Sprintf("%s: %s", ErrOrderMissing, strings.Join(names, "; "))
+}
+
+func (e *MissingError) Unwrap() error { return ErrOrderMissing }
+
+// Params are the error's parameters for the answer with a code: the lines in the way.
+func (e *MissingError) Params() map[string]any { return map[string]any{"products": e.Products} }
 
 // ErrOrderNotOnHand is the reason of a NotOnHandError.
 var ErrOrderNotOnHand = errors.New("stock: what a line takes from stock is not all on hand; the order is not completed")
@@ -95,6 +125,25 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	making, err := catalogue.MakingAt(ctx, q, products, pointID, on)
 	if err != nil {
 		return nil, err
+	}
+	// A product without a recipe is never made: while a line of one is not all from stock, the rest is
+	// missing and the order is not completed (#954).
+	absent := &MissingError{}
+	for i, l := range lines {
+		if _, ok := making.Recipe(l.ProductID); ok {
+			continue
+		}
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return nil, err
+		}
+		if rest := quantity.Sub(fromStock[i]); rest.IsPositive() {
+			absent.Products = append(absent.Products, MissingProduct{ID: namedProduct(l.ProductID, "").ID,
+				Name: l.Name, Missing: rest.StringFixed(4)})
+		}
+	}
+	if len(absent.Products) > 0 {
+		return nil, absent
 	}
 	// Every batch the order moves — its products and their ingredients — locked up front, in the order of the
 	// ids, so two completions never wait on each other.

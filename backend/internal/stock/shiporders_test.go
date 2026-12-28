@@ -68,7 +68,8 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 	}
 	if len(o.Lines) != 2 || o.Lines[0].Planned != "30.0000" || o.Lines[0].FromStock != "10.0000" ||
 		o.Lines[0].ToMake != "20.0000" || o.Lines[1].Planned != "500.0000" || o.Lines[1].FromStock != "500.0000" ||
-		o.Lines[1].ToMake != "0.0000" || o.Lines[0].Made != "" || o.Lines[0].Asked != "" {
+		o.Lines[1].ToMake != "0.0000" || o.Lines[0].Made != "" || o.Lines[0].Asked != "" ||
+		o.Lines[0].Missing != "0.0000" || o.Lines[1].Missing != "0.0000" {
 		t.Errorf("the lines = %+v", o.Lines)
 	}
 	if len(o.Ingredients) != 1 || o.Ingredients[0].Leaves != "2000.0000" || !o.Ingredients[0].Short {
@@ -136,8 +137,6 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 		"more from stock than the quantity": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 			Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "3", Unit: "pcs", FromStock: "4"}}},
 			ErrOrderFromStock},
-		"no recipe and not all in stock": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-			Lines: []ShipLineDraft{{ProductID: flour, Quantity: "2", Unit: "kg"}}}, ErrOrderFromStock},
 		"a product twice": {point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
 			Lines: []ShipLineDraft{line[0], line[0]}}, ErrOrderProductTwice},
 	} {
@@ -146,10 +145,10 @@ func TestAnOrderToShipOpensAndIsReadAndListed(t *testing.T) {
 		}
 	}
 	_, err = OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,
-		Lines: []ShipLineDraft{{ProductID: flour, Quantity: "2", Unit: "kg"}}}, now)
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs", FromStock: "11"}}}, now)
 	var named *FromStockError
-	if !errors.As(err, &named) || len(named.Products) != 1 || named.Products[0].Name != "flour" ||
-		named.Products[0].Available != "1000.0000" {
+	if !errors.As(err, &named) || len(named.Products) != 1 || named.Products[0].Name != "Croissant" ||
+		named.Products[0].Available != "10.0000" {
 		t.Errorf("the refusal names = %+v %v", named, err)
 	}
 	if _, err := OpenShipmentOrder(ctx, pool, reader, point, ShipOrderDraft{CustomerPointID: soho, NeededOn: needed,

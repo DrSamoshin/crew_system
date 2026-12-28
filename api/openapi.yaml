@@ -9238,7 +9238,9 @@ components:
           description: The write-off of the equipment standing at the point
         before:
           type: string
-          description: What the point cost before distribution (fact)
+          description: >-
+            What the point cost before distribution (fact): labour, with the
+            ingredients_report feature ingredients, costs and write-off
         working_days:
           type: integer
           description: Absent in a point reader's report
@@ -9248,6 +9250,27 @@ components:
         after:
           type: string
           description: What the point cost after distribution (estimate); absent in a point reader's report
+        ingredients:
+          type: string
+          description: >-
+            With the ingredients_report feature, the goods that left the
+            point's stock for good in the month, at cost: count shortages less
+            surpluses, and the goods of completed orders delivered to guests on
+            the day they were completed, less what refunds returned on their own
+            day; in before. Absent without the feature (#821)
+        last_count:
+          type: string
+          format: date
+          description: >-
+            With ingredients, the day of the point's last count on or before
+            the month's last day; absent when it was not counted yet
+        no_price:
+          type: array
+          description: >-
+            With ingredients, the products taken out of the point's stock at no
+            price in the month, by name
+          items:
+            $ref: "#/components/schemas/NamedCard"
     MonthReportTotals:
       type: object
       required: [total, own]

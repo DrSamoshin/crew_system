@@ -118,6 +118,9 @@ func run() error {
 				}
 				if flags.MonthReport {
 					api.WithMonthReport()
+					if flags.IngredientsReport {
+						api.WithIngredientsReport()
+					}
 				}
 			}
 			if flags.Equipment {

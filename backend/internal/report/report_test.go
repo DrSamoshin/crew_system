@@ -115,7 +115,7 @@ func TestTheMonthReport(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
 
-	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,19 +140,19 @@ func TestTheMonthReport(t *testing.T) {
 	}
 
 	// No point works in October 2025: the shared costs stay on the organisation.
-	oct, err := Read(ctx, pool, subject(t, pool, owner), 2025, time.October, false)
+	oct, err := Read(ctx, pool, subject(t, pool, owner), 2025, time.October, false, false)
 	if err != nil || len(oct.Points) != 0 || oct.Totals.Undistributed.StringFixed(2) != "30.00" ||
 		oct.Totals.Total.StringFixed(2) != "30.00" {
 		t.Errorf("october 2025: %+v %v", oct, err)
 	}
 
 	// Without payroll.view there is no labour line.
-	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false)
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false, false)
 	if err != nil || v.WithLabour || len(v.Points) != 2 || v.Points[0].Labour != nil ||
 		v.Totals.Total.StringFixed(2) != "250.00" {
 		t.Errorf("without labour: %+v %v", v, err)
 	}
-	if _, err := Read(ctx, pool, subject(t, pool, nobody), 2026, time.November, false); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Read(ctx, pool, subject(t, pool, nobody), 2026, time.November, false, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without costs.view: %v", err)
 	}
 }
@@ -205,11 +205,11 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 		SELECT gen_random_uuid(), $1, id, 'Cent', 'one_off', 0.01, '2026-11-11', now(), now()
 		FROM cost_categories WHERE org_id = $1`, orgID)
 
-	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false)
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestTheMonthReportAddsUp(t *testing.T) {
 
 func TestTheTableByCategory(t *testing.T) {
 	pool := fixture(t)
-	m, err := Read(context.Background(), pool, subject(t, pool, owner), 2026, time.November, false)
+	m, err := Read(context.Background(), pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestAReaderOfOnePoint(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false)
+	m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +378,7 @@ func TestAReaderOfOnePoint(t *testing.T) {
 		VALUES (gen_random_uuid(), $1, $2, now())`, payER, pointB); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false); err != nil || m.WithLabour {
+	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false, false); err != nil || m.WithLabour {
 		t.Errorf("payroll.view at B of A and B: %+v %v", m, err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM employee_role_points WHERE employee_role_id = $1 AND point_id = $2`,
@@ -391,7 +391,7 @@ func TestAReaderOfOnePoint(t *testing.T) {
 		roleID, string(access.PointPayrollView)); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false); err != nil || !m.WithLabour ||
+	if m, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, false, false); err != nil || !m.WithLabour ||
 		m.Points[0].Labour == nil {
 		t.Errorf("with payroll.view at B: %+v %v", m, err)
 	}
@@ -435,7 +435,7 @@ func TestTheMonthReportWithTaxes(t *testing.T) {
 	paid("Lea", "org", 1000, nil)
 
 	// No list yet: as without taxes.
-	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, true)
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,13 +450,13 @@ func TestTheMonthReportWithTaxes(t *testing.T) {
 		SELECT gen_random_uuid(), id, 'Social fund', 'on_top', 10, 1 FROM l`, orgID)
 
 	// The flag off: as before.
-	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil || off.Points[0].Labour.StringFixed(2) != "600.00" || off.Points[0].LabourTaxes != nil ||
 		off.Totals.Total.StringFixed(2) != "1850.00" {
 		t.Errorf("pay_taxes off: %+v %v", off, err)
 	}
 
-	m, err = Read(ctx, pool, subject(t, pool, owner), 2026, time.November, true)
+	m, err = Read(ctx, pool, subject(t, pool, owner), 2026, time.November, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +477,7 @@ func TestTheMonthReportWithTaxes(t *testing.T) {
 	}
 
 	// Without payroll.view: no labour, and nothing of the taxes.
-	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, true)
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, true, false)
 	if err != nil || v.WithLabour || v.Points[0].LabourTaxes != nil || v.Totals.LabourTaxes != nil ||
 		v.Totals.Total.StringFixed(2) != "250.00" {
 		t.Errorf("without labour, with taxes: %+v %v", v, err)
@@ -505,7 +505,7 @@ func TestTheMonthReportWithTaxes(t *testing.T) {
 	}
 	exec(`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES (gen_random_uuid(), $1, $2, now())`,
 		erID, pointA)
-	pr, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, true)
+	pr, err := Read(ctx, pool, subject(t, pool, reader), 2026, time.November, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,5 +515,85 @@ func TestTheMonthReportWithTaxes(t *testing.T) {
 		pr.Totals.Total.StringFixed(2) != "660.00" || pr.Totals.LabourTakeHome == nil ||
 		pr.Totals.LabourTakeHome.StringFixed(2) != "600.00" || pr.Totals.LabourTaxes.StringFixed(2) != "60.00" {
 		t.Errorf("A's reader with taxes: %+v, totals %+v", pr.Points, pr.Totals)
+	}
+}
+
+// Ingredients in the month report (#821): count shortages less surpluses and what guests' orders took, less
+// refunds; with the day of the last count and the products taken at no price. See
+// docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func TestIngredientsAreInTheMonthReport(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var flour, milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id::text`,
+		orgID).Scan(&flour); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at,
+		updated_at) SELECT gen_random_uuid(), org_id, category_id, 'Milk', 'ml', true, now(), now() FROM products
+		WHERE id = $1 RETURNING id::text`, flour).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	move := func(product, kind, quantity, amount, on string) {
+		t.Helper()
+		exec(`INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, occurred_on, created_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, now())`, pointA, product, kind, quantity, amount, on)
+	}
+	move(flour, "opening", "5", "10", "2026-11-01")        // not in it
+	move(flour, "inventory", "-3", "-6.005", "2026-11-10") // a shortage: 6.005
+	move(flour, "inventory", "1", "0.5", "2026-11-11")     // a surplus: less 0.50
+	move(flour, "sale", "-2", "-3", "2026-11-12")          // a guest's order completed: 3.00
+	move(flour, "refund", "1", "1", "2026-11-13")          // back in stock with a refund: less 1.00
+	move(flour, "transfer_out", "-1", "-2", "2026-11-14")  // moved to another point: not in it
+	move(flour, "used", "-1", "-2", "2026-11-14")          // turned into another product: not in it
+	move(flour, "inventory", "-10", "-20", "2026-12-02")   // another month
+	move(milk, "used", "-1", "0", "2026-11-15")            // taken at no price, before any priced arrival
+	move(flour, "used", "-0.0001", "0", "2026-11-16")      // at a price too small to show: not at no price
+	for _, on := range []string{"2026-11-20", "2026-11-30", "2026-12-05"} {
+		exec(`INSERT INTO inventories (id, point_id, counted_on, created_by, applied_by, applied_at, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, $3, now(), now(), now())`, pointA, on, owner)
+	}
+	exec(`INSERT INTO inventories (id, point_id, counted_on, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, '2026-11-25', $2, now(), now())`, pointA, owner) // open: not a count yet
+
+	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, true)
+	if err != nil || len(m.Points) != len(off.Points) {
+		t.Fatalf("the report = %+v %v", m, err)
+	}
+	for i, p := range m.Points {
+		was := off.Points[i]
+		if was.Ingredients != nil || was.LastCount != nil || was.NoPrice != nil {
+			t.Errorf("without the feature %s = %+v", was.Name, was)
+		}
+		switch p.Name {
+		case "A":
+			if p.Ingredients == nil || p.Ingredients.StringFixed(2) != "7.51" ||
+				!p.Before.Equal(was.Before.Add(*p.Ingredients)) || p.Share == nil || !p.Share.Equal(*was.Share) ||
+				!p.After.Equal(p.Before.Add(*p.Share)) || p.LastCount == nil ||
+				p.LastCount.Format(time.DateOnly) != "2026-11-30" || len(p.NoPrice) != 1 || p.NoPrice[0].Name != "Milk" {
+				t.Errorf("A = %+v", p)
+			}
+		case "B":
+			if p.Ingredients == nil || !p.Ingredients.IsZero() || p.LastCount != nil || len(p.NoPrice) != 0 {
+				t.Errorf("B = %+v", p)
+			}
+		}
+	}
+	if !m.Totals.Own.Equal(off.Totals.Own.Add(decimal.RequireFromString("7.51"))) || !m.Totals.Shared.Equal(*off.Totals.Shared) ||
+		!m.Totals.Total.Equal(off.Totals.Total.Add(decimal.RequireFromString("7.51"))) {
+		t.Errorf("own = %s, without ingredients %s", m.Totals.Own, off.Totals.Own)
 	}
 }

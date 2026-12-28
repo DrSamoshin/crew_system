@@ -335,3 +335,38 @@ SELECT product_id, type, sum(amount)::text AS amount
 FROM stock_movements
 WHERE inventory_id = $1
 GROUP BY product_id, type;
+
+-- name: MonthIngredients :many
+-- What left the stock of each point of an organisation for good between two days (#821): count shortages less
+-- surpluses, the goods of completed orders delivered to guests on the day they were completed, less what refunds
+-- returned on their own day. Not openings, what orders made, or what shipments moved to other points. By movement
+-- amounts, which carry the sign of the quantity: what left is the negated sum.
+SELECT m.point_id, (-sum(m.amount))::text AS ingredients
+FROM stock_movements m
+JOIN points p ON p.id = m.point_id
+WHERE p.org_id = @org_id AND m.type IN ('inventory', 'sale', 'refund')
+  AND m.occurred_on BETWEEN @from_day AND @to_day
+GROUP BY m.point_id;
+
+-- name: LastCountsOn :many
+-- The day of each point's last applied count on or before a day (#821).
+SELECT i.point_id, max(i.counted_on)::date AS counted_on
+FROM inventories i
+JOIN points p ON p.id = i.point_id
+WHERE p.org_id = @org_id AND i.applied_at IS NOT NULL AND i.counted_on <= @to_day
+GROUP BY i.point_id;
+
+-- name: TakenAtNoPrice :many
+-- The products taken out of a point's stock at no price between two days (#821): a deduction at no cost before the
+-- product's first priced arrival at the point, from the batch created at zero, which makes the month look cheaper
+-- than it was. By point, then name.
+SELECT DISTINCT m.point_id, m.product_id, pr.name
+FROM stock_movements m
+JOIN points p ON p.id = m.point_id
+JOIN products pr ON pr.id = m.product_id
+WHERE p.org_id = @org_id AND m.quantity < 0 AND m.amount = 0
+  AND m.occurred_on BETWEEN @from_day AND @to_day
+  AND NOT EXISTS (SELECT 1 FROM stock_movements e
+                  WHERE e.point_id = m.point_id AND e.product_id = m.product_id AND e.quantity > 0 AND e.amount > 0
+                    AND e.created_at < m.created_at)
+ORDER BY m.point_id, pr.name, m.product_id;

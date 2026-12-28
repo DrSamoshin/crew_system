@@ -69,7 +69,7 @@ LEFT JOIN points cp ON cp.id = r.customer_point_id
 LEFT JOIN LATERAL (SELECT o.id, o.number, o.status FROM orders o WHERE o.request_id = r.id
                    ORDER BY (o.status <> 'cancelled') DESC, o.created_at DESC, o.id LIMIT 1) lo ON true
 LEFT JOIN LATERAL (SELECT s.id, s.status FROM shipments s WHERE s.order_id = lo.id
-                   ORDER BY s.created_at DESC, s.id LIMIT 1) ls ON true
+                   ORDER BY s.created_at DESC, (s.status IN ('ready', 'on_the_way')) DESC, s.id DESC LIMIT 1) ls ON true
 WHERE (r.point_id = @point_id OR r.customer_point_id = @point_id)
   AND (@closed::boolean OR (r.status IN ('new', 'accepted') AND COALESCE(ls.status, '') NOT IN ('received', 'not_accepted')))
   AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id)::uuid)

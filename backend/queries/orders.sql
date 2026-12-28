@@ -208,8 +208,10 @@ VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, @now, 
 RETURNING id;
 
 -- name: ShipmentOfOrder :one
--- The latest shipment of an order, with its status (#926).
-SELECT id, status FROM shipments WHERE order_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1;
+-- The latest shipment of an order, with its status (#926); of two made at once the open one, as an order has at
+-- most one open (#927).
+SELECT id, status FROM shipments WHERE order_id = $1
+ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC LIMIT 1;
 
 -- name: OrderLeftStock :one
 -- What a completed order's goods cost as they left stock: its transfer_out and sale movements (#926).
@@ -255,8 +257,9 @@ WHERE l.order_id = $1 AND l.is_refund
 ORDER BY l.created_at, l.id;
 
 -- name: OrderShipmentStatuses :many
--- The statuses of every shipment of an order, the latest first (#927).
-SELECT status FROM shipments WHERE order_id = $1 ORDER BY created_at DESC, id DESC;
+-- The statuses of every shipment of an order, the latest first, as ShipmentOfOrder orders them (#927).
+SELECT status FROM shipments WHERE order_id = $1
+ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC;
 
 -- name: SetDeliveryRefunded :exec
 -- A guest's delivery price given back, whole, on the point's day (#927).

@@ -76,18 +76,14 @@ func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) 
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	// The recipes in force on each order's day.
-	byDay := map[time.Time][]pgtype.UUID{}
+	// The recipes; they do not depend on the day, only prices do, which the reserve does not read.
+	products := make([]pgtype.UUID, 0, len(rows))
 	for _, r := range rows {
-		byDay[r.OccurredOn.Time] = append(byDay[r.OccurredOn.Time], r.ProductID)
+		products = append(products, r.ProductID)
 	}
-	making := map[time.Time]*catalogue.Making{}
-	for day, products := range byDay {
-		m, err := catalogue.MakingAt(ctx, q, products, pointID, pgtype.Date{Time: day, Valid: true})
-		if err != nil {
-			return nil, err
-		}
-		making[day] = m
+	making, err := catalogue.MakingAt(ctx, q, products, pointID, rows[0].OccurredOn)
+	if err != nil {
+		return nil, err
 	}
 	var out []reservation
 	var order pgtype.UUID
@@ -113,7 +109,7 @@ func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) 
 		if !toMake.IsPositive() {
 			continue
 		}
-		recipe, _ := making[r.OccurredOn.Time].Recipe(r.ProductID)
+		recipe, _ := making.Recipe(r.ProductID)
 		for _, l := range recipe {
 			need := l.PerUnit.Mul(toMake)
 			// What an earlier line of the order makes goes into this one first.

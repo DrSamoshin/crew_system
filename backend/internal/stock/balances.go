@@ -172,6 +172,35 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 			prices))
 		total = total.Add(cost)
 	}
+	// A product reserved by open orders with no batch here yet (#923): nothing on hand, available below zero,
+	// so it says what to buy.
+	listed := map[pgtype.UUID]bool{}
+	for _, r := range rows {
+		listed[r.ID] = true
+	}
+	added := false
+	for id, r := range reserved {
+		if listed[id] || !r.IsPositive() {
+			continue
+		}
+		c, err := q.StockProductCard(ctx, db.StockProductCardParams{OrgID: s.OrgID, ID: id})
+		if err != nil {
+			return Balances{}, fmt.Errorf("stock: find the card: %w", err)
+		}
+		card := StockCard{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit,
+			Hidden: c.Hidden.Bool}
+		out.Products = append(out.Products, balanceOf(card, decimal.Zero, r, decimal.Zero, decimal.Zero, false, prices))
+		added = true
+	}
+	if added {
+		sort.SliceStable(out.Products, func(a, b int) bool {
+			na, nb := strings.ToLower(out.Products[a].Card.Name), strings.ToLower(out.Products[b].Card.Name)
+			if na != nb {
+				return na < nb
+			}
+			return string(out.Products[a].Card.ID.Bytes[:]) < string(out.Products[b].Card.ID.Bytes[:])
+		})
+	}
 	// What is below zero stands first; the rest stays by name.
 	negative := func(i int) bool { return strings.HasPrefix(out.Products[i].OnHand, "-") }
 	sort.SliceStable(out.Products, func(a, b int) bool { return negative(a) && !negative(b) })

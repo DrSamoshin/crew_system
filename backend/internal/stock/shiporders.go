@@ -1,9 +1,11 @@
 package stock
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -225,8 +227,11 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 		out = append(out, line)
 		products = append(products, card.ID)
 	}
-	// Ready goods are taken only while available: their batches stay locked until the order is written.
-	for _, p := range products {
+	// Ready goods are taken only while available: their batches stay locked until the order is written,
+	// locked in the order of the products' ids, as every other walk locks them.
+	locking := append([]pgtype.UUID{}, products...)
+	sort.Slice(locking, func(a, b int) bool { return bytes.Compare(locking[a].Bytes[:], locking[b].Bytes[:]) < 0 })
+	for _, p := range locking {
 		if _, err := q.LockProductBatches(ctx, db.LockProductBatchesParams{PointID: pointID, ProductID: p}); err != nil {
 			return nil, fmt.Errorf("stock: lock the batches: %w", err)
 		}

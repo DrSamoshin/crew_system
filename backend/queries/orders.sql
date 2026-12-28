@@ -158,4 +158,4 @@ JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
 JOIN products p ON p.id = l.product_id
 LEFT JOIN points cp ON cp.id = o.customer_point_id
 WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled')
-ORDER BY o.created_at, o.id, l.position;
+ORDER BY o.created_at, o.occurred_on, o.number, o.id, l.position;

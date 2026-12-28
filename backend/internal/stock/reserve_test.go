@@ -81,7 +81,7 @@ func TestTheReserveIsReadFromOpenOrders(t *testing.T) {
 	// An order to ship takes the ready croissants and reserves flour for the rest: available goes below zero.
 	if _, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
 		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "30", Unit: "pcs"}}},
-		now); err != nil {
+		now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if r, a := balance(ctx, croissant); r != "10.0000" || a != "0.0000" {
@@ -106,7 +106,7 @@ func TestTheReserveIsReadFromOpenOrders(t *testing.T) {
 		page.Reserving[0].Use != ReserveMakes || page.Reserving[0].Making != "Croissant" ||
 		page.Reserving[0].Quantity != "500.0000" || page.Reserving[1].Type != OrderTypeShipment ||
 		page.Reserving[1].CustomerPointName != "Soho" || page.Reserving[1].Quantity != "2000.0000" ||
-		page.Reserving[1].Since.IsZero() {
+		page.Reserving[0].Since.IsZero() || page.Reserving[1].Since.IsZero() {
 		t.Errorf("who reserves the flour = %+v", page.Reserving)
 	}
 	if page, err := ProductAtPoint(ctx, pool, s, point, croissant, now); err != nil || len(page.Reserving) != 1 ||
@@ -122,8 +122,9 @@ func TestTheReserveIsReadFromOpenOrders(t *testing.T) {
 		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, nil, now); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := balance(ctx, dough); r != "" && r != "0.0000" {
-		t.Errorf("dough made by the first line is reserved: %s", r)
+	if page, err := ProductAtPoint(ctx, pool, s, point, dough, now); err != nil || page.Reserved != "0.0000" ||
+		len(page.Reserving) != 0 {
+		t.Errorf("dough made by the first line is reserved: %+v %v", page, err)
 	}
 	// A cancelled order reserves nothing any more: flour is the order to ship's 2000 and the dough's 800.
 	if r, _ := balance(ctx, flour); r != "2800.0000" {
@@ -137,5 +138,9 @@ func TestTheReserveIsReadFromOpenOrders(t *testing.T) {
 	if page, err := ProductAtPoint(ctx, pool, s, point, dough, now); err != nil || page.Reserved != "500.0000" ||
 		len(page.Reserving) != 1 || page.Reserving[0].Making != "Bun" {
 		t.Errorf("dough for buns alone = %+v %v", page, err)
+	}
+	// Never supplied here, the dough is still listed in Balances: nothing on hand, available below zero.
+	if r, a := balance(ctx, dough); r != "500.0000" || a != "-500.0000" {
+		t.Errorf("dough in Balances: reserved %s available %s", r, a)
 	}
 }

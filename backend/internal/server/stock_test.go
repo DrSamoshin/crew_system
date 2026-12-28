@@ -352,6 +352,7 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		t.Errorf("the flour with the feature: %d %s", rec.Code, rec.Body)
 	}
 	rec = do(off, http.MethodGet, "/products/"+flour, "")
+	page = api.ProductStock{}
 	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK ||
 		page.Balance.Reserved != "0.0000" || page.Reserving != nil {
 		t.Errorf("the flour without the feature: %d %s", rec.Code, rec.Body)

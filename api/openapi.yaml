@@ -9271,10 +9271,51 @@ components:
             price in the month, by name
           items:
             $ref: "#/components/schemas/NamedCard"
+        shipped:
+          type: string
+          description: >-
+            With ingredients, what the point sent to other points at internal
+            prices: the totals of its orders to ship completed in the month,
+            less refunds dated in it (#822)
+        shipped_cost:
+          type: string
+          description: With ingredients, what those goods cost as they left, less what refunds brought back
+        shipment_profit:
+          type: string
+          description: With ingredients, shipped less shipped_cost
+        deliveries:
+          type: string
+          description: >-
+            With ingredients, its deliveries to guests completed in the month:
+            the goods at external prices and the delivery price, less refunds
+            and delivery prices given back in it
+        earned:
+          type: string
+          description: "With ingredients, what the point earned so far: shipment_profit and deliveries"
+        profit_before:
+          type: string
+          description: >-
+            Of a point with To stock and neither On site nor Takeaway, with
+            labour: earned less before; absent otherwise
+        profit_after:
+          type: string
+          description: >-
+            Of such a point, with labour and in the organisation's view: earned
+            less after; absent otherwise
     MonthReportTotals:
       type: object
       required: [total, own]
       properties:
+        ingredients:
+          type: string
+          description: >-
+            With the ingredients_report feature, in the organisation's view: the
+            points' ingredients (#822)
+        shipment_profit:
+          type: string
+          description: >-
+            With it, the points' profit on shipments, taken off the ingredients
+            in total: it stayed inside the organisation
         total:
           type: string
           description: What the month cost, the points' own part and the shared costs

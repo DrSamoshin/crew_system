@@ -73,12 +73,16 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 		Categories: make([]api.MonthReportCategory, 0, len(m.Categories)),
 		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
 			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
-			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes)}}
+			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes),
+			Ingredients: fixed(m.Totals.Ingredients), ShipmentProfit: fixed(m.Totals.ShipmentProfit)}}
 	for _, p := range m.Points {
 		line := api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
 			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
 			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After),
-			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes), Ingredients: fixed(p.Ingredients)}
+			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes), Ingredients: fixed(p.Ingredients),
+			Shipped: fixed(p.Shipped), ShippedCost: fixed(p.ShippedCost), ShipmentProfit: fixed(p.ShipmentProfit),
+			Deliveries: fixed(p.Deliveries), Earned: fixed(p.Earned), ProfitBefore: fixed(p.ProfitBefore),
+			ProfitAfter: fixed(p.ProfitAfter)}
 		// Of the ingredients_report feature (#821): the last count and the products taken at no price.
 		if p.Ingredients != nil {
 			if p.LastCount != nil {

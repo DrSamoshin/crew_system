@@ -597,3 +597,128 @@ func TestIngredientsAreInTheMonthReport(t *testing.T) {
 		t.Errorf("own = %s, without ingredients %s", m.Totals.Own, off.Totals.Own)
 	}
 }
+
+// What the points earned and a workshop's profit (#822): on the day each order was completed, less refunds on their
+// own day. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func TestWhatThePointsEarnedIsInTheMonthReport(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	// A is a workshop: to stock, neither on site nor takeaway.
+	exec(`UPDATE points SET orders_to_stock = true, orders_shipment = true, orders_on_site = false,
+		orders_takeaway = false WHERE id = $1`, pointA)
+	var croissant string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Croissant', 'pcs', true, now(), now() FROM c RETURNING id::text`,
+		orgID).Scan(&croissant); err != nil {
+		t.Fatal(err)
+	}
+	order := func(number int, customer, total, on string) string {
+		t.Helper()
+		var id string
+		guest := customer == "guest"
+		if err := pool.QueryRow(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+			customer_point_id, guest_name, guest_phone, guest_address, delivery_price, payment_method, needed_on, total,
+			completed_on, completed_at, created_by, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $5::date, 'shipment', $3, 'completed',
+				CASE WHEN $6 THEN NULL ELSE $7::uuid END, CASE WHEN $6 THEN 'Anna' END, CASE WHEN $6 THEN '+100' END,
+				CASE WHEN $6 THEN 'Main st 1' END, CASE WHEN $6 THEN 3.50 END, CASE WHEN $6 THEN 'cash' END,
+				$5::date, $4::numeric, $5::date, now(), $8, now(), now()) RETURNING id::text`,
+			pointA, number, customer, total, on, guest, pointB, owner).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// To B: 20 croissants at 40.00, which cost 24.00; one refunded at 2.00, back in stock at 1.20.
+	toB := order(1, "point", "40", "2026-11-10")
+	var line string
+	if err := pool.QueryRow(ctx, `INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, created_at)
+		VALUES (gen_random_uuid(), $1, 1, $2, 20, 40, now()) RETURNING id::text`, toB, croissant).Scan(&line); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,
+		returned_to_stock, refunded_on, created_at) VALUES (gen_random_uuid(), $1, 1, $2, 1, 2, true, $3, true,
+		'2026-11-12', now())`, toB, croissant, line)
+	move := func(kind, quantity, amount, on, orderID string) {
+		t.Helper()
+		exec(`INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, occurred_on, order_id,
+			created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, now())`,
+			pointA, croissant, kind, quantity, amount, on, orderID)
+	}
+	move("transfer_out", "-20", "-24", "2026-11-10", toB)
+	move("refund", "1", "1.2", "2026-11-12", toB) // not in the ingredients: it never left as one
+	// A guest: 8.70 with the delivery price of 3.50, which was given back.
+	guest := order(2, "guest", "8.70", "2026-11-11")
+	exec(`UPDATE orders SET delivery_refunded_on = '2026-11-15' WHERE id = $1`, guest)
+	// Completed in October at 100.00, one of its lines refunded in November at 10.00: the refund stands on its day.
+	october := order(3, "point", "100", "2026-10-30")
+	var octLine string
+	if err := pool.QueryRow(ctx, `INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, created_at)
+		VALUES (gen_random_uuid(), $1, 1, $2, 50, 100, now()) RETURNING id::text`, october, croissant).Scan(&octLine); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,
+		returned_to_stock, refunded_on, created_at) VALUES (gen_random_uuid(), $1, 1, $2, 5, 10, true, $3, false,
+		'2026-11-20', now())`, october, croissant, octLine)
+
+	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range off.Points {
+		if p.Shipped != nil || p.ShippedCost != nil || p.ShipmentProfit != nil || p.Deliveries != nil ||
+			p.Earned != nil || p.ProfitBefore != nil || p.ProfitAfter != nil {
+			t.Errorf("without the feature %s = %+v", p.Name, p)
+		}
+	}
+	if off.Totals.Ingredients != nil || off.Totals.ShipmentProfit != nil {
+		t.Errorf("totals without the feature = %+v", off.Totals)
+	}
+	text := func(d *decimal.Decimal) string {
+		if d == nil {
+			return "nil"
+		}
+		return d.StringFixed(2)
+	}
+	for _, p := range m.Points {
+		switch p.Name {
+		case "A":
+			if text(p.Ingredients) != "0.00" || text(p.Shipped) != "28.00" || text(p.ShippedCost) != "22.80" ||
+				text(p.ShipmentProfit) != "5.20" || text(p.Deliveries) != "5.20" || text(p.Earned) != "10.40" ||
+				p.ProfitBefore == nil || !p.ProfitBefore.Equal(p.Earned.Sub(p.Before)) || p.ProfitAfter == nil ||
+				!p.ProfitAfter.Equal(p.Earned.Sub(*p.After)) {
+				t.Errorf("A = %+v", p)
+			}
+		case "B":
+			if text(p.Earned) != "0.00" || p.ProfitBefore != nil || p.ProfitAfter != nil {
+				t.Errorf("B = %+v", p)
+			}
+		}
+	}
+	// The organisation shows no profit: its total takes the profit on shipments off the ingredients.
+	if text(m.Totals.ShipmentProfit) != "5.20" || text(m.Totals.Ingredients) != "0.00" ||
+		!m.Totals.Total.Equal(off.Totals.Total.Sub(decimal.RequireFromString("5.20"))) {
+		t.Errorf("totals = %+v, without the feature %+v", m.Totals, off.Totals)
+	}
+	// Without payroll.view there is no profit; what was earned is still there.
+	v, err := Read(ctx, pool, subject(t, pool, viewer), 2026, time.November, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range v.Points {
+		if p.Name == "A" && (p.ProfitBefore != nil || text(p.Earned) != "10.40") {
+			t.Errorf("A without payroll.view = %+v", p)
+		}
+	}
+}

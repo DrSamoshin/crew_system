@@ -42,10 +42,10 @@ func TestACardInARequestOrAShipment(t *testing.T) {
 		status  string
 	}{{shipped, "on_the_way"}, {delivered, "received"}} {
 		exec(t, pool, `WITH sh AS (INSERT INTO shipments (id, point_id, customer, customer_point_id, status, dispatched_at,
-				received_on, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, $3, now(),
-				CASE WHEN $3 = 'received' THEN DATE '2026-12-27' END, $4, now(), now()) RETURNING id)
+				received_on, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, $3::text, now(),
+				CASE WHEN $3::text = 'received' THEN DATE '2026-12-27' END, $4, now(), now()) RETURNING id)
 			INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, accepted_quantity, created_at, updated_at)
-			SELECT gen_random_uuid(), sh.id, $5, 1, CASE WHEN $3 = 'received' THEN 1 END, now(), now() FROM sh`,
+			SELECT gen_random_uuid(), sh.id, $5, 1, CASE WHEN $3::text = 'received' THEN 1 END, now(), now() FROM sh`,
 			vilnius, london, c.status, owner, c.product.ID)
 	}
 

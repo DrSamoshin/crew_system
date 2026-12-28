@@ -142,6 +142,17 @@ func TestShipmentsContractUpAndDown(t *testing.T) {
 		t.Errorf("after Down %d old columns are back and order_id nullable is %s", n, null)
 	}
 	kept("after Down")
+	// The old checks are back: a point's shipment takes no guest, a point's request no payment, and a request
+	// may be done again.
+	if _, err := pool.Exec(ctx, `UPDATE shipments SET customer = 'point', guest_name = 'Ana' WHERE id = $1`,
+		id("03")); err == nil {
+		t.Error("after Down a point's shipment took a guest's name")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE requests SET payment_method = 'card' WHERE id = $1`, id("01")); err == nil {
+		t.Error("after Down a point's request took a payment")
+	}
+	exec("after Down", `UPDATE requests SET status = 'done' WHERE id = $1`, id("01"))
+	exec("after Down", `UPDATE requests SET status = 'accepted' WHERE id = $1`, id("01"))
 	if _, err := provider.UpTo(ctx, 27); err != nil {
 		t.Fatalf("UpTo(27) again: %v", err)
 	}

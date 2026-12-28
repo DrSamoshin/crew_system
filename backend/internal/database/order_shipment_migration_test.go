@@ -132,7 +132,7 @@ func TestOrderShipmentChecks(t *testing.T) {
 	ln(false, "returned to stock on a line that is no refund", id("35"), 6, false, nil, true, nil)
 	ln(false, "a refund of an unknown line", id("36"), 7, true, peopleOrgID, nil, "2026-12-29")
 
-	// Shipments: one live shipment of an order; no order is allowed until the contract migration.
+	// Shipments: one live shipment of an order, and always of an order since the contract of #945.
 	ship := func(want bool, what, sid string, oid any, status string) {
 		t.Helper()
 		assertAccepted(t, p, want, what, insertOrderShipment, sid, peoplePointID, oid, status, peopleUserID)

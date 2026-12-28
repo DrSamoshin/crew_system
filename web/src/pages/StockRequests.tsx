@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Minus, Plus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -17,8 +17,14 @@ import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
-import { message, refused } from "../lib/errors";
-import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { CodedError, message, refused } from "../lib/errors";
+import {
+  fill,
+  pluralText,
+  useLanguage,
+  useLocale,
+  useT,
+} from "../lib/language";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
@@ -31,16 +37,16 @@ import {
   useStockPoints,
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
-import type { StartedLines } from "./StockOrders";
 
 // The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: at a point that
-// works to stock, To make for a chosen day — from the open orders (#928), each product with what is ordered,
-// for whom, what is from stock, what is to make and what of a product without a recipe is to buy — and Start
-// an order opens a new order with what is to make. Then the requests
+// works to stock or ships, To make for a chosen day — from the open orders (#928), each product with what is ordered,
+// for whom, in which orders, each opening its order, what is from stock, what is to make and what of a product
+// without a recipe is to buy; it opens the orders and starts none. Then the requests
 // to the point and from it, open first, received, not accepted, declined and cancelled behind a switch, each
-// with its next step: Accept and Decline, Change and Cancel; accepting opens the request's order (#924), and
-// one whose order was cancelled can be declined. A request with a shipment shows the shipment's status. New
-// request asks another point for goods. See docs/web/stock.md#requests.
+// with its next step: Accept and Decline while new, Open the order once accepted (#924, #931), Open an order and
+// Decline once its order was cancelled, Change and Cancel on one's own new request. An accepted one says how far
+// its order has got: being made, then its shipment's status. New request asks another point for goods.
+// See docs/web/stock.md#requests.
 
 type Request = components["schemas"]["Request"];
 type RequestLine = components["schemas"]["RequestLine"];
@@ -127,12 +133,24 @@ export function StockRequests() {
       queryKey: ["orgs", orgId, "stock", "points", pointId],
     });
   const step = useMutation({
-    mutationFn: async ({ r }: { r: Request; action: "accept" }) => {
-      const path = { org_id: orgId, point_id: pointId };
-      const { data, error, response } = await client.POST(
-        "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
-        { params: { path: { ...path, request_id: r.id } } },
-      );
+    mutationFn: async ({
+      r,
+      action,
+    }: {
+      r: Request;
+      action: "accept" | "order";
+    }) => {
+      const path = { org_id: orgId, point_id: pointId, request_id: r.id };
+      const { data, error, response } =
+        action === "accept"
+          ? await client.POST(
+              "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
+              { params: { path } },
+            )
+          : await client.POST(
+              "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order",
+              { params: { path } },
+            );
       return data ?? refused(response, error);
     },
     onSuccess: refresh,
@@ -195,6 +213,12 @@ export function StockRequests() {
         </Badge>
       );
     }
+    if (
+      r.status === "accepted" &&
+      (r.order?.status === "open" || r.order?.status === "assembled")
+    ) {
+      return <Badge tone="positive">{t.stock.requests.beingMade}</Badge>;
+    }
     return (
       <Badge tone={TONES[r.status]}>
         {t.stock.requests.statuses[r.status]}
@@ -212,8 +236,20 @@ export function StockRequests() {
     </button>
   );
   const steps = (r: Request): ReactNode[] => {
-    // A request with a live order is followed through its order (#924).
-    if (!edits || (r.order !== undefined && r.order.status !== "cancelled")) {
+    // A request with a live order is followed through its order (#924), opened at the asked point.
+    if (r.order !== undefined && r.order.status !== "cancelled") {
+      return r.direction === "to"
+        ? [
+            <Link
+              to={`/orgs/${orgId}/points/${pointId}/orders/${r.order.id}`}
+              className="text-small text-accent-text hover:underline"
+            >
+              {t.stock.requests.openOrder}
+            </Link>,
+          ]
+        : [];
+    }
+    if (!edits) {
       return [];
     }
     if (r.direction === "to" && r.status === "new") {
@@ -224,9 +260,14 @@ export function StockRequests() {
         link(t.stock.requests.decline, () => setDeclining(r)),
       ];
     }
-    // An accepted one whose order was cancelled can still be declined (#924).
+    // An accepted one whose order was cancelled gets a new order or is declined (#924).
     if (r.direction === "to" && r.status === "accepted") {
-      return [link(t.stock.requests.decline, () => setDeclining(r))];
+      return [
+        link(t.stock.requests.openAnOrder, () =>
+          step.mutate({ r, action: "order" }),
+        ),
+        link(t.stock.requests.decline, () => setDeclining(r)),
+      ];
     }
     if (r.direction === "from" && r.status === "new") {
       return [
@@ -385,7 +426,7 @@ export function StockRequests() {
             />
           </div>
         )}
-        {point?.to_stock === true && <ToMake orgId={orgId} pointId={pointId} />}
+        {point !== undefined && <ToMake orgId={orgId} pointId={pointId} />}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <h2 className="text-h3 text-text-primary max-md:hidden">
@@ -459,12 +500,11 @@ export function StockRequests() {
   );
 }
 
-/** To make for a chosen day, at a point that works to stock, from its open orders (#928); Start an order with what is left. */
+/** To make for a chosen day, at a point that works to stock or ships, from its open orders (#928, #931). */
 function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
-  const navigate = useNavigate();
   const [day, setDay] = useState(dayFromToday(0));
   const plan = useQuery({
     queryKey: ["orgs", orgId, "stock", "points", pointId, "to-make", day],
@@ -481,6 +521,7 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       return data ?? refused(response, error);
     },
   });
+  const [orders, setOrders] = useState(false);
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
   const dayLabel = (d: string) =>
@@ -490,19 +531,29 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(d));
-  // The open orders it comes from (#928): for whom, or to stock.
+  // The open orders it comes from (#928): each for whom, or to stock, opening its order (#931).
   const byWhom = (p: ToMakeProduct) =>
-    p.orders
-      .map((o) =>
-        fill(t.stock.requests.toMake.byWhomLine, {
-          who:
-            o.type === "to_stock"
-              ? t.stock.requests.toMake.toStock
-              : (o.customer_point?.name ?? o.guest_name ?? ""),
-          n: entryOf(o.quantity, p.base_unit, locale),
-        }),
-      )
-      .join(" · ");
+    p.orders.map((o, i) => (
+      <span key={o.order_id}>
+        {i > 0 && " · "}
+        <Link
+          to={`/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`}
+          className="text-text-primary hover:text-accent-text hover:underline"
+        >
+          {fill(t.stock.requests.toMake.byWhomLine, {
+            number: String(o.number),
+            who:
+              o.type === "to_stock"
+                ? t.stock.requests.toMake.toStock
+                : (o.customer_point?.name ?? o.guest_name ?? ""),
+            n: entryOf(o.quantity, p.base_unit, locale),
+          })}
+        </Link>
+      </span>
+    ));
+  // The orders of the day, for the phone's "For 2 orders".
+  const dayOrders = (plan.data?.products ?? []).flatMap((p) => p.orders);
+  const orderCount = new Set(dayOrders.map((o) => o.order_id)).size;
   // What is missing of a product without a recipe is bought, not made.
   const left = (p: ToMakeProduct): ReactNode =>
     Number(p.missing) > 0 ? (
@@ -521,16 +572,6 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       </span>
     );
   const products = plan.data?.products ?? [];
-  const toOrder: StartedLines = products
-    .filter((p) => Number(p.to_make) > 0)
-    .map((p) => ({
-      product: p.product_id,
-      planned: entryOf(p.to_make, p.base_unit, "en"),
-    }));
-  const start = () =>
-    navigate(`/orgs/${orgId}/points/${pointId}/orders/new`, {
-      state: { lines: toOrder },
-    });
   const days = Array.from({ length: 7 }, (_, i) => dayFromToday(i));
   const chooser = (
     <Select
@@ -547,6 +588,10 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
     </Select>
   );
 
+  // A point with neither Shipment nor To stock makes nothing: no To make there.
+  if (plan.error instanceof CodedError && plan.error.code === "to_make_point") {
+    return null;
+  }
   let body: ReactNode;
   if (plan.isError) {
     body = (
@@ -607,6 +652,31 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
             </li>
           ))}
         </ul>
+        {orderCount > 0 && (
+          <div className="flex flex-col gap-2 md:hidden">
+            <button
+              type="button"
+              aria-expanded={orders}
+              className="self-start text-small text-accent-text"
+              onClick={() => setOrders(!orders)}
+            >
+              {pluralText(
+                language,
+                orderCount,
+                t.stock.requests.toMake.forOrders,
+              )}
+            </button>
+            {orders && (
+              <ul className="flex flex-col gap-1 text-small">
+                {products.map((p) => (
+                  <li key={p.product_id}>
+                    {p.name}: {byWhom(p)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <p className="text-caption text-text-muted max-md:hidden">
           {t.stock.requests.toMake.footnote}
         </p>
@@ -622,23 +692,8 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
           </h2>
           {chooser}
         </div>
-        <Button
-          className="max-md:hidden"
-          disabled={toOrder.length === 0}
-          onClick={start}
-        >
-          {t.stock.requests.toMake.start}
-        </Button>
       </div>
       {body}
-      <button
-        type="button"
-        className="self-start text-small text-accent-text disabled:text-text-muted md:hidden"
-        disabled={toOrder.length === 0}
-        onClick={start}
-      >
-        {t.stock.requests.toMake.start}
-      </button>
     </div>
   );
 }

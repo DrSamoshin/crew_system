@@ -3608,6 +3608,59 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/to-make:
+    get:
+      operationId: getToMake
+      summary: What a point that works to stock has to make for a day
+      description: >-
+        Needs point.stock.view at the point; the shipments feature. Calculated,
+        never entered: for the day — the point's today when not given — each
+        product asked by the accepted requests needed that day that have no
+        shipment yet, by name, with the requests it comes from (a point's name,
+        or a guest's), what is asked in all, what is available (on hand less
+        the reserve) and what is left to make (asked less available, never
+        below zero), in the base unit. A product with no recipe is `missing`:
+        it is bought, not made. An order to stock is opened from it with
+        openOrder. See
+        docs/operations/transfers/requests.md#what-a-point-has-to-make.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: date
+          in: query
+          required: false
+          description: The point's day; its today when not given
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: What the point has to make
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToMake"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no stock right at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The point does not work to stock. Code: `order_not_to_stock`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/shipments:
     get:
       operationId: listShipments
@@ -9717,6 +9770,135 @@ components:
         created_at:
           type: string
           format: date-time
+    ToMake:
+      type: object
+      required: [date, products]
+      properties:
+        date:
+          type: string
+          format: date
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToMakeProduct"
+    ToMakeProduct:
+      type: object
+      required:
+        [
+          product_id,
+          name,
+          base_unit,
+          asked,
+          available,
+          to_make,
+          missing,
+          requests,
+        ]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        asked:
+          type: string
+          description: In the base unit, four decimals
+        available:
+          type: string
+          description: On hand less the reserve, in the base unit, four decimals
+        to_make:
+          type: string
+          description: Asked less available, never below zero, four decimals
+        missing:
+          type: boolean
+          description: It has no recipe; it is bought, not made
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ToMakeRequest"
+    ToMakeRequest:
+      type: object
+      required: [request_id, customer, quantity]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point:
+          $ref: "#/components/schemas/NamedCard"
+        guest_name:
+          type: string
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+    OfferedShipment:
+      type: object
+      required: [request_id, needed_on, customer, lines]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        needed_on:
+          type: string
+          format: date
+        customer:
+          type: string
+          enum: [point, guest]
+        customer_point:
+          $ref: "#/components/schemas/NamedCard"
+        guest:
+          $ref: "#/components/schemas/OfferedGuest"
+        comment:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfferedLine"
+    OfferedGuest:
+      type: object
+      description: A delivery to a guest, copied from the request
+      required: [name, phone, address, delivery_price, payment_method]
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        delivery_price:
+          type: string
+          description: Two decimals
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+    OfferedLine:
+      type: object
+      required: [product_id, name, base_unit, asked, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        asked:
+          type: string
+          description: What the request asked, in the base unit, four decimals
+        quantity:
+          type: string
+          description: >-
+            What is offered, as far as it is available, zero when nothing is,
+            four decimals
+        unit_price:
+          type: string
+          description: A guest's only; the external price kept on the request's line
     RequestList:
       type: object
       required: [requests]
@@ -10057,6 +10239,18 @@ components:
         cancelled_by_name:
           type: string
           description: Who cancelled a completed order
+        offered:
+          type: array
+          description: >-
+            In the answer of completing it, with the shipments feature: one
+            shipment offered for each accepted request asked of the point with
+            no shipment that holds a product of the order and is needed by its
+            day or earlier — the one needed earlier first, then the one
+            accepted earlier — all its lines filled from what is available, a
+            line with nothing left available at zero. Nothing is written: a
+            shipment is made with createShipment, which reserves the goods
+          items:
+            $ref: "#/components/schemas/OfferedShipment"
     OrderSummary:
       type: object
       required: [id, number, date, status, created_by_name, lines]

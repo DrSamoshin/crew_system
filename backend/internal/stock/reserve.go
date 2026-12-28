@@ -109,7 +109,11 @@ func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) 
 		if !toMake.IsPositive() {
 			continue
 		}
-		recipe, _ := making.Recipe(r.ProductID)
+		recipe, ok := making.Recipe(r.ProductID)
+		if !ok {
+			// Without a recipe nothing is made: the rest is missing and reserves nothing (#954).
+			continue
+		}
 		for _, l := range recipe {
 			need := l.PerUnit.Mul(toMake)
 			// What an earlier line of the order makes goes into this one first.

@@ -256,7 +256,16 @@ const sentences: Sentences = {
           return `${say.text(r.name)} (${say.text(r.available)})`;
         })
         .join("; "),
-    )}. Take less from stock and make the rest; a product without a recipe comes from stock only.`,
+    )}. Take less from stock and make the rest.`,
+  order_missing: (p, say) =>
+    `A product without a recipe is missing: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.missing)})`;
+        })
+        .join("; "),
+    )}. Buy it and take it from stock, or order less.`,
   order_not_on_hand: (p, say) =>
     `What the order takes from stock is not all here: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])

@@ -260,7 +260,16 @@ const sentences: Sentences = {
           return `${say.text(r.name)} (${say.text(r.available)})`;
         })
         .join("; "),
-    )}. Возьмите со склада меньше, а остальное сделайте; продукт без рецепта берут только со склада.`,
+    )}. Возьмите со склада меньше, а остальное сделайте.`,
+  order_missing: (p, say) =>
+    `Продукта без рецепта не хватает: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.missing)})`;
+        })
+        .join("; "),
+    )}. Купите его и возьмите со склада или закажите меньше.`,
   order_not_on_hand: (p, say) =>
     `Того, что заказ берёт со склада, нет целиком: ${say.listed(
       (Array.isArray(p.products) ? p.products : [])

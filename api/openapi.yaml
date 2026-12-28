@@ -3052,7 +3052,7 @@ paths:
         guest (guest), exactly one, the day it is needed, a comment and lines
         of shown products kept in stock, each with what is from stock — all
         that is available when absent, never above what is available or the
-        quantity, all of it for a product without a recipe. A guest's line
+        quantity; of a product without a recipe the rest is missing. A guest's line
         keeps the external price at the point today. date and made are not
         taken. An ingredient short is a warning in the answer, not a refusal.
         See docs/operations/selling/order.md#from-a-request-or-without-one.
@@ -3093,7 +3093,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, or a product without a recipe not all from stock, each named with what is available (`products`). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, each named with what is available (`products`); of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`
           content:
             application/json:
               schema:
@@ -3362,7 +3362,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. An order to ship whose lines take from stock more than is on hand, each named with what it takes and what is there (`products`): `order_not_on_hand`
+            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. An order to ship whose lines take from stock more than is on hand, each named with what it takes and what is there (`products`): `order_not_on_hand`. An order to ship with a product without a recipe not all from stock, each named with what is missing (`products`): `order_missing`
           content:
             application/json:
               schema:
@@ -3660,7 +3660,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, the point no longer has the order type Shipment, the asking point is closed, or a product without a recipe is not all available, named (`products`). Codes: `request_not_new`, `order_not_shipment`, `order_customer`, `order_from_stock`
+            The request is not new any more, the point no longer has the order type Shipment, or the asking point is closed. A product without a recipe that is not all available does not refuse it: the order says what is missing (#954). Codes: `request_not_new`, `order_not_shipment`, `order_customer`
           content:
             application/json:
               schema:
@@ -10709,6 +10709,12 @@ components:
         to_make:
           type: string
           description: Of an order to ship, what is left to make, four decimals
+        missing:
+          type: string
+          description: >-
+            Of an order to ship, what is not from stock of a product without a
+            recipe: it has to be bought, and the order is not completed while
+            it is above zero; four decimals (#954)
         unit_price:
           type: string
           description: >-
@@ -12480,7 +12486,8 @@ components:
         equipment_after_closing, `products` (each with id and name) for
         stock_after_closing, count_price_missing, order_counted and order_made_gone, `products` (each
         with id, name and available) for order_from_stock, `products` (each
-        with id, name, from_stock and on_hand) for order_not_on_hand, `last_day` (YYYY-MM-DD, the day before the
+        with id, name, from_stock and on_hand) for order_not_on_hand, `products` (each
+        with id, name and missing) for order_missing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
@@ -12633,6 +12640,7 @@ components:
         - order_customer
         - order_from_stock
         - order_not_on_hand
+        - order_missing
         - order_product
         - order_product_twice
         - order_quantity

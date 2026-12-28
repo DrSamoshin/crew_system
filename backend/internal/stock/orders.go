@@ -77,10 +77,12 @@ type OrderLine struct {
 	Cost      string
 	// Of an order to ship (#938): what was asked when it came from a request, how much is from stock and
 	// what is left to make, in the base unit; for a guest the external price of a kilogram, litre or piece
-	// and the line's total.
+	// and the line's total. Missing is what is not from stock of a product without a recipe: it has to be
+	// bought (#954).
 	Asked     string
 	FromStock string
 	ToMake    string
+	Missing   string
 	UnitPrice string
 	Total     string
 }

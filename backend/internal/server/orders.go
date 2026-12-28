@@ -30,7 +30,7 @@ func (s *Server) ordersSubject(w http.ResponseWriter, r *http.Request, orgID api
 func orderLineToAPI(l stock.OrderLine) api.OrderLine {
 	return api.OrderLine{ProductId: l.ProductID.Bytes, Name: l.Name, BaseUnit: api.OrderLineBaseUnit(l.BaseUnit),
 		Planned: l.Planned, Made: opt(l.Made), UnitCost: opt(l.UnitCost), Cost: opt(l.Cost), Asked: opt(l.Asked),
-		FromStock: opt(l.FromStock), ToMake: opt(l.ToMake), UnitPrice: opt(l.UnitPrice), Total: opt(l.Total)}
+		FromStock: opt(l.FromStock), ToMake: opt(l.ToMake), Missing: opt(l.Missing), UnitPrice: opt(l.UnitPrice), Total: opt(l.Total)}
 }
 
 // optDate is a day, absent when not set.

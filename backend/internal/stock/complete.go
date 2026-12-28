@@ -2,6 +2,7 @@ package stock
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -87,66 +88,10 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 		if !quantity.IsPositive() {
 			continue
 		}
-		// The ingredients of the made quantity, oldest batches first, at what those batches cost.
-		recipe, ok := making.Recipe(l.ProductID)
-		if !ok {
-			// Its recipe was removed since the order was opened: nothing can be made by it.
-			return nil, ErrOrderProduct
-		}
-		cost := decimal.Zero
-		for _, r := range recipe {
-			need := r.PerUnit.Mul(quantity).Round(4)
-			if !need.IsPositive() {
-				continue
-			}
-			before, err := snapshot(ctx, q, pointID, r.Input)
-			if err != nil {
-				return nil, err
-			}
-			m := Move{PointID: pointID, ProductID: r.Input, Type: MoveUsed, Day: day, UserID: s.UserID, OrderID: o.ID}
-			taken, id, err := Take(ctx, q, m, need, now)
-			if err != nil {
-				return nil, err
-			}
-			amount := decimal.Zero
-			for _, t := range taken {
-				amount = amount.Add(t.Quantity.Mul(t.UnitPrice))
-			}
-			cost = cost.Add(amount)
-			if err := recordBatches(ctx, q, change, pointID, r.Input, before); err != nil {
-				return nil, err
-			}
-			change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": r.Input,
-				"type": MoveUsed, "quantity": need.Neg().StringFixed(4), "amount": amount.Neg().Round(4).StringFixed(4),
-				"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": o.ID})
-			usedNames[r.Input] = r.Name
-		}
-		// The product enters at what its ingredients cost, with the internal price in force.
-		var in *decimal.Decimal
-		if p := internalOf[l.ProductID]; p != "" {
-			v, err := parseDec(p)
-			if err != nil {
-				return nil, err
-			}
-			v = v.Div(perPriceUnit(l.BaseUnit))
-			in = &v
-		}
-		before, err := snapshot(ctx, q, pointID, l.ProductID)
-		if err != nil {
+		if err := makeLine(ctx, q, s, change, pointID, o.ID, l.ProductID, l.BaseUnit, quantity, making, internalOf,
+			day, now, usedNames); err != nil {
 			return nil, err
 		}
-		m := Move{PointID: pointID, ProductID: l.ProductID, Type: MoveMade, Day: day, UserID: s.UserID, OrderID: o.ID}
-		paid := cost.Round(4)
-		id, err := put(ctx, q, m, quantity, cost.Div(quantity), in, &paid, now)
-		if err != nil {
-			return nil, err
-		}
-		if err := recordBatches(ctx, q, change, pointID, l.ProductID, before); err != nil {
-			return nil, err
-		}
-		change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": l.ProductID,
-			"type": MoveMade, "quantity": quantity.StringFixed(4), "amount": paid.StringFixed(4),
-			"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": o.ID})
 	}
 	if err := q.MarkOrderCompleted(ctx, db.MarkOrderCompletedParams{Now: ts(now), ID: o.ID}); err != nil {
 		return nil, fmt.Errorf("stock: complete the order: %w", err)
@@ -158,7 +103,11 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 			return nil, err
 		}
 	}
-	// What went short: an ingredient below zero once every line is made.
+	return shortOf(ctx, q, pointID, usedNames)
+}
+
+// shortOf names the ingredients below zero once every line is made, by name.
+func shortOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, usedNames map[pgtype.UUID]string) ([]catalogue.Named, error) {
 	ids := make([]pgtype.UUID, 0, len(usedNames))
 	for id := range usedNames {
 		ids = append(ids, id)
@@ -179,6 +128,75 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out, nil
+}
+
+// makeLine makes a quantity of a product by its current recipe on day: its ingredients leave stock as used,
+// oldest batches first, at what those batches cost, and the product enters as made at that cost, with the
+// internal price in force (internalOf, per kilogram, litre or piece). usedNames gathers the ingredients.
+func makeLine(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID, orderID,
+	product pgtype.UUID, baseUnit string, quantity decimal.Decimal, making *catalogue.Making,
+	internalOf map[pgtype.UUID]string, day, now time.Time, usedNames map[pgtype.UUID]string) error {
+	// The ingredients of the made quantity, oldest batches first, at what those batches cost.
+	recipe, ok := making.Recipe(product)
+	if !ok {
+		// Its recipe was removed since the order was opened: nothing can be made by it.
+		return ErrOrderProduct
+	}
+	cost := decimal.Zero
+	for _, r := range recipe {
+		need := r.PerUnit.Mul(quantity).Round(4)
+		if !need.IsPositive() {
+			continue
+		}
+		before, err := snapshot(ctx, q, pointID, r.Input)
+		if err != nil {
+			return err
+		}
+		m := Move{PointID: pointID, ProductID: r.Input, Type: MoveUsed, Day: day, UserID: s.UserID, OrderID: orderID}
+		taken, id, err := Take(ctx, q, m, need, now)
+		if err != nil {
+			return err
+		}
+		amount := decimal.Zero
+		for _, t := range taken {
+			amount = amount.Add(t.Quantity.Mul(t.UnitPrice))
+		}
+		cost = cost.Add(amount)
+		if err := recordBatches(ctx, q, change, pointID, r.Input, before); err != nil {
+			return err
+		}
+		change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": r.Input,
+			"type": MoveUsed, "quantity": need.Neg().StringFixed(4), "amount": amount.Neg().Round(4).StringFixed(4),
+			"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": orderID})
+		usedNames[r.Input] = r.Name
+	}
+	// The product enters at what its ingredients cost, with the internal price in force.
+	var in *decimal.Decimal
+	if p := internalOf[product]; p != "" {
+		v, err := parseDec(p)
+		if err != nil {
+			return err
+		}
+		v = v.Div(perPriceUnit(baseUnit))
+		in = &v
+	}
+	before, err := snapshot(ctx, q, pointID, product)
+	if err != nil {
+		return err
+	}
+	m := Move{PointID: pointID, ProductID: product, Type: MoveMade, Day: day, UserID: s.UserID, OrderID: orderID}
+	paid := cost.Round(4)
+	id, err := put(ctx, q, m, quantity, cost.Div(quantity), in, &paid, now)
+	if err != nil {
+		return err
+	}
+	if err := recordBatches(ctx, q, change, pointID, product, before); err != nil {
+		return err
+	}
+	change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": product,
+		"type": MoveMade, "quantity": quantity.StringFixed(4), "amount": paid.StringFixed(4),
+		"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": orderID})
+	return nil
 }
 
 // madeOf reads the made quantities as they are entered, by product, in each product's unit or in
@@ -217,17 +235,53 @@ func madeOf(ctx context.Context, q *db.Queries, s *access.Subject, lines []Order
 // movements carry the order's day; a product or ingredient counted after it refuses it, the count's
 // day named. A shortage never blocks: the answer names what went short. It needs point.stock.edit
 // and is recorded. See docs/operations/selling/order.md#an-order-to-stock.
+//
+// With shipments (the shipments feature, #926) an order to ship is completed too (completeShipmentOrder): it
+// takes no made quantities, and a guest's takes how it was paid, payment; it answers the order with its
+// shipment.
 func CompleteOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
-	lines []OrderLineDraft, now time.Time) (Order, error) {
+	lines []OrderLineDraft, payment string, shipments bool, now time.Time) (Order, error) {
 	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
 	}
 	op := audit.Operation{Action: ActionCompleteOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID, "made": draftsOf(lines)}}
+		PointID: pointID}
+	request := map[string]any{"point_id": pointID, "order_id": orderID, "made": draftsOf(lines)}
+	if payment != "" {
+		request["payment_method"] = payment
+	}
+	op.Request = request
 	var out Order
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
+		if shipments {
+			head, err := q.GetOrder(ctx, db.GetOrderParams{ID: orderID, PointID: pointID, Types: orderTypes(true)})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return access.ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("stock: find the order: %w", err)
+			}
+			if head.Type == OrderTypeShipment {
+				day, err := pointToday(ctx, q, s, pointID, now)
+				if err != nil {
+					return err
+				}
+				short, err := completeShipmentOrder(ctx, q, s, change, pointID, orderID, payment, day, now)
+				if err != nil {
+					return err
+				}
+				if out, err = readShipmentOrder(ctx, q, s, pointID, orderID, day); err != nil {
+					return err
+				}
+				out.Short = short
+				return nil
+			}
+		}
+		if payment != "" {
+			return ErrRequestPaymentMethod
+		}
 		today, err := ordersAt(ctx, q, s, pointID, now)
 		if err != nil {
 			return err

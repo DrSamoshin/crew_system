@@ -65,7 +65,8 @@ SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, '')::text AS guest_name,
        COALESCE(o.guest_phone, '')::text AS guest_phone, COALESCE(o.guest_address, '')::text AS guest_address,
        COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
-       COALESCE(o.comment, '')::text AS comment, o.request_id, COALESCE(o.total::text, '')::text AS total
+       COALESCE(o.comment, '')::text AS comment, o.request_id, COALESCE(o.total::text, '')::text AS total,
+       COALESCE(o.payment_method, '')::text AS payment_method
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 LEFT JOIN points cp ON cp.id = o.customer_point_id
@@ -181,3 +182,35 @@ SET type = @type, customer = @customer, customer_point_id = sqlc.narg(customer_p
     needed_on = sqlc.narg(needed_on), comment = sqlc.narg(comment), total = sqlc.narg(total)::numeric,
     updated_at = @now
 WHERE id = @id;
+
+-- name: SetOrderLineTotal :exec
+-- A line's total, written when an order to another point is completed: the internal price of the batches it
+-- took (#926).
+UPDATE order_lines SET total = @total::numeric WHERE id = @id;
+
+-- name: MarkShipmentOrderCompleted :exec
+-- An order to ship completed on the point's day, with a guest's payment and the order's total (#926).
+UPDATE orders SET status = 'completed', completed_at = @now, completed_on = @completed_on,
+    payment_method = sqlc.narg(payment_method), total = @total::numeric, updated_at = @now
+WHERE id = @id;
+
+-- name: InsertOrderShipment :one
+-- The shipment of a completed order to ship, ready to go (#926).
+INSERT INTO shipments (id, point_id, order_id, status, created_by, created_at, updated_at)
+VALUES (gen_random_uuid(), @point_id, @order_id, 'ready', @created_by, @now, @now)
+RETURNING id;
+
+-- name: InsertOrderShipmentLine :one
+-- A line of the shipment of an order: exactly what the order holds of a product (#926).
+INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at, updated_at)
+VALUES (gen_random_uuid(), @shipment_id, @product_id, @quantity::numeric, @now, @now)
+RETURNING id;
+
+-- name: ShipmentOfOrder :one
+-- The latest shipment of an order, with its status (#926).
+SELECT id, status FROM shipments WHERE order_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: OrderLeftStock :one
+-- What a completed order's goods cost as they left stock: its transfer_out and sale movements (#926).
+SELECT COALESCE(-sum(amount), 0)::text AS cost FROM stock_movements
+WHERE order_id = $1 AND type IN ('transfer_out', 'sale') AND cancels_id IS NULL;

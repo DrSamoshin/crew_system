@@ -3308,6 +3308,17 @@ paths:
         the order's day. A shortage never blocks: the answer names what went
         short (`short`). It sets completed_at and is recorded in the audit log.
         See docs/operations/selling/order.md#an-order-to-stock.
+        With the shipments feature (#926) an open order to ship is completed
+        too, in one act on the point's day (completed_on): line by line what is
+        to make is made by recipe, then all its goods leave stock by batches at
+        cost — transfer_out for a point, sale for a guest. A guest's order needs
+        payment_method and gets its total, the sum of rounded lines with the
+        delivery price; for a point no method is taken, each line's total is
+        the internal price of the batches it took (their cost where there is
+        none) and the order's total their sum. It creates the order's
+        shipment, ready, with exactly its lines. Refused, each line named,
+        while what a line takes from stock is not on hand; an ingredient short
+        only warns. See docs/operations/selling/order.md#completing-an-order.
       security:
         - bearer: []
       parameters:
@@ -3334,7 +3345,7 @@ paths:
                 $ref: "#/components/schemas/Order"
         "400":
           description: >-
-            A made quantity is missing for a line or is not zero or more with up to four decimals, or its unit is neither the card's nor kg / l. Codes: `order_quantity`, `supply_unit`
+            A made quantity is missing for a line or is not zero or more with up to four decimals, or its unit is neither the card's nor kg / l. Codes: `order_quantity`, `supply_unit`. A guest's order to ship without a payment method, or one given for any other order: `request_payment_method`; a payment method given while the shipments feature is off: `invalid_request`
           content:
             application/json:
               schema:
@@ -3351,7 +3362,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`
+            The order is not open, the point no longer works to stock, a product is not on the order or is given twice, or a product or ingredient of it was counted after its day, named with that day (`date`). Codes: `order_not_open`, `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. An order to ship whose lines take from stock more than is on hand, each named with what it takes and what is there (`products`): `order_not_on_hand`
           content:
             application/json:
               schema:
@@ -10370,69 +10381,6 @@ components:
         quantity:
           type: string
           description: In the base unit, four decimals
-    OfferedShipment:
-      type: object
-      required: [request_id, needed_on, customer, lines]
-      properties:
-        request_id:
-          type: string
-          format: uuid
-        needed_on:
-          type: string
-          format: date
-        customer:
-          type: string
-          enum: [point, guest]
-        customer_point:
-          $ref: "#/components/schemas/NamedCard"
-        guest:
-          $ref: "#/components/schemas/OfferedGuest"
-        comment:
-          type: string
-        lines:
-          type: array
-          items:
-            $ref: "#/components/schemas/OfferedLine"
-    OfferedGuest:
-      type: object
-      description: A delivery to a guest, copied from the request
-      required: [name, phone, address, delivery_price, payment_method]
-      properties:
-        name:
-          type: string
-        phone:
-          type: string
-        address:
-          type: string
-        delivery_price:
-          type: string
-          description: Two decimals
-        payment_method:
-          type: string
-          enum: [cash, card, transfer]
-    OfferedLine:
-      type: object
-      required: [product_id, name, base_unit, asked, quantity]
-      properties:
-        product_id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        base_unit:
-          type: string
-          enum: [g, ml, pcs]
-        asked:
-          type: string
-          description: What the request asked, in the base unit, four decimals
-        quantity:
-          type: string
-          description: >-
-            What is offered, as far as it is available, zero when nothing is,
-            four decimals
-        unit_price:
-          type: string
-          description: A guest's only; the external price kept on the request's line
     RequestList:
       type: object
       required: [requests]
@@ -10898,13 +10846,21 @@ components:
             $ref: "#/components/schemas/OrderLineDraft"
     OrderCompletion:
       type: object
-      required: [made]
       properties:
         made:
           type: array
-          description: The quantity made of each line of the order, zero allowed
+          description: >-
+            Of an order to stock, the quantity made of each line of the order,
+            zero allowed; required for one. An order to ship takes none: what
+            is to make is made
           items:
             $ref: "#/components/schemas/OrderLineDraft"
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+          description: >-
+            Of an order to ship for a guest, how it was paid; required for one,
+            and never taken for any other order (shipments feature, #926)
     OrderLinesChange:
       type: object
       required: [lines]
@@ -11097,18 +11053,18 @@ components:
             sum to pay, with the delivery price; for a point, with
             point.prices.view, the sum at internal prices — a product with
             none at its material cost — absent while one has neither
-        offered:
-          type: array
-          description: >-
-            In the answer of completing it, with the shipments feature: one
-            shipment offered for each accepted request asked of the point with
-            no shipment that holds a product of the order and is needed by its
-            day or earlier — the one needed earlier first, then the one
-            accepted earlier — all its lines filled from what is available, a
-            line with nothing left available at zero. Nothing is written: a
-            shipment is made with createShipment, which reserves the goods
-          items:
-            $ref: "#/components/schemas/OfferedShipment"
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+          description: Of a completed order to ship for a guest, how it was paid
+        shipment_id:
+          type: string
+          format: uuid
+          description: Of a completed order to ship, its latest shipment
+        shipment_status:
+          type: string
+          enum: [ready, on_the_way, received, cancelled, not_accepted]
+          description: The status of that shipment
     OrderSummary:
       type: object
       required: [id, number, date, status, created_by_name, lines]
@@ -12722,7 +12678,8 @@ components:
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
         stock_after_closing, count_price_missing, order_counted and order_made_gone, `products` (each
-        with id, name and available) for order_from_stock, `last_day` (YYYY-MM-DD, the day before the
+        with id, name and available) for order_from_stock, `products` (each
+        with id, name, from_stock and on_hand) for order_not_on_hand, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
         date the request meets) for equipment_move_date,
         equipment_out_of_use_date and equipment_dates, `date` (YYYY-MM-DD,
@@ -12874,6 +12831,7 @@ components:
         - order_not_shipment
         - order_customer
         - order_from_stock
+        - order_not_on_hand
         - order_product
         - order_product_twice
         - order_quantity

@@ -62,7 +62,7 @@ func TestCompletingAnOrderWritesWhatItTookAndMade(t *testing.T) {
 	}
 	// Made: 1.5 kg of dough, then 10 buns from it; the sugar was never there.
 	done, err := CompleteOrder(ctx, pool, s, point, o.ID, []OrderLineDraft{{ProductID: dough, Quantity: "1.5", Unit: "kg"},
-		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, now)
+		{ProductID: bun, Quantity: "10", Unit: "pcs"}}, "", false, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestCompletingAnOrderWritesWhatItTookAndMade(t *testing.T) {
 		t.Errorf("completed_on is not the order's day")
 	}
 	if _, err := CompleteOrder(ctx, pool, s, point, o.ID, []OrderLineDraft{{ProductID: dough, Quantity: "1", Unit: "kg"},
-		{ProductID: bun, Quantity: "1", Unit: "pcs"}}, now); !errors.Is(err, ErrOrderNotOpen) {
+		{ProductID: bun, Quantity: "1", Unit: "pcs"}}, "", false, now); !errors.Is(err, ErrOrderNotOpen) {
 		t.Errorf("completed twice: %v", err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'completeOrder'
@@ -147,7 +147,7 @@ func TestWhatCompletingAnOrderRefuses(t *testing.T) {
 			{ProductID: bun, Quantity: "1", Unit: "pcs"}, {ProductID: productID(t, pool, "Croissant"), Quantity: "1",
 				Unit: "pcs"}}, ErrOrderProduct},
 	} {
-		if _, err := CompleteOrder(ctx, pool, s, point, o.ID, c.made, now); !errors.Is(err, c.want) {
+		if _, err := CompleteOrder(ctx, pool, s, point, o.ID, c.made, "", false, now); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
@@ -161,14 +161,14 @@ func TestWhatCompletingAnOrderRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = CompleteOrder(ctx, pool, s, point, o.ID, []OrderLineDraft{{ProductID: dough, Quantity: "1", Unit: "kg"},
-		{ProductID: bun, Quantity: "0", Unit: "pcs"}}, now)
+		{ProductID: bun, Quantity: "0", Unit: "pcs"}}, "", false, now)
 	var counted *CountedError
 	if !errors.As(err, &counted) || counted.CountedOn.Format(time.DateOnly) != "2026-12-27" {
 		t.Errorf("after a count: %v", err)
 	}
 	// Made zero of everything completes it and moves nothing.
 	done, err := CompleteOrder(ctx, pool, s, point, o.ID, []OrderLineDraft{{ProductID: dough, Quantity: "0", Unit: "kg"},
-		{ProductID: bun, Quantity: "0", Unit: "pcs"}}, now)
+		{ProductID: bun, Quantity: "0", Unit: "pcs"}}, "", false, now)
 	if err != nil || done.Status != OrderCompleted || done.Lines[0].Made != "0.0000" {
 		t.Errorf("made nothing = %+v %v", done, err)
 	}

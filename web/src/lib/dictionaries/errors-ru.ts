@@ -261,6 +261,15 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Возьмите со склада меньше, а остальное сделайте; продукт без рецепта берут только со склада.`,
+  order_not_on_hand: (p, say) =>
+    `Того, что заказ берёт со склада, нет целиком: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.from_stock)}, есть ${say.text(r.on_hand)})`;
+        })
+        .join("; "),
+    )}. Возьмите со склада меньше, а остальное сделайте, или дождитесь товара.`,
   order_product:
     "На склад делают только продукт, который хранится на складе и имеет рецепт.",
   order_quantity: "Количество больше нуля, до четырёх знаков после запятой.",

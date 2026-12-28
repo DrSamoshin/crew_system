@@ -27,7 +27,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **Search by name and a category**, over the loaded list; a phone has the search only
 - **What is below zero stands first**, and a banner names it
 - **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which shipments reserve it, its
-  movements. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
+  movements. "Reserved by" stands first, with to whom, the status, since when and the quantity; a row opens the shipment, and
+  the section is absent when nothing is reserved. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
   the product was not counted since. A batch says since when it is there; each movement says what was on hand after it, counted
   back from today's balance in the order movements were entered
 - **Add a supply**: what came, how much and in which unit, the price for all of it or per unit, the date — today by
@@ -105,7 +106,8 @@ changed since. Decided 2026-12-27.
 - **New count**: the whole stock or a category, and the day — today or an earlier one. Whoever counts is offered the
   categories without the right to the catalogue
 - **A count**: each product with a field for what was found. What should be there, the difference and its cost
-  appear only once a quantity is entered. An empty field is "Not counted" and is left as it is. It saves itself
+  appear only once a quantity is entered. An empty field is "Not counted" and is left as it is. What is on the way from the point is named under the
+  product, "100 pcs on the way, not to be counted", also before a quantity is entered; what should be there is already without it. It saves itself
 - **Apply the count** confirms with how many products were not counted and, with `prices.view`, the sums
 
 ## Mock-ups

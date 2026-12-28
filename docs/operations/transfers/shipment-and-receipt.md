@@ -109,7 +109,8 @@ in stock is delivered this way; a cappuccino, which is made when it is sold, wai
   brought. The name, the telephone, the address and the comment are corrected until it leaves. Anything more is a new
   delivery or request. Decided 2026-12-28
 - **It is delivered whole or not at all.** One made from a guest's request is made only when all of the request is
-  available: made fewer cakes than were paid for, the request waits for the rest. Decided 2026-12-28
+  available: made fewer cakes than were paid for, the request waits for the rest, or the point declines
+  it, gives the money back and writes a new one for fewer. Decided 2026-12-28
 - **A guest who did not take it closes it as not accepted**, and its request with it. Nothing goes on by itself after
   that: money given back, another day or something else is arranged with the guest by hand, and whatever is brought
   again is a new delivery. Decided 2026-12-28

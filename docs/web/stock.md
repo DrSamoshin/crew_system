@@ -67,7 +67,8 @@ one shows its material cost, the amount its products came in at.
 - **Cancel** is on an open order, and on a completed one while it is still
   [possible](../operations/selling/order.md#cancelling-a-completed-order-to-stock); the refusal names what is in the way
 - **Then the shipments are offered**: one for each accepted request that waits for these goods, filled as far as
-  they are available, each with a tick and quantities that can be changed. "Not now" leaves the requests accepted
+  they are available, each with a tick and quantities that can be changed. No product is added here; it is added in the
+  drawer of the shipment while it is ready. "Not now" leaves the requests accepted
 
 ## Shipments
 

@@ -32,7 +32,9 @@ otherwise. A month is chosen at the top of Month report and Costs and is kept be
   is always shown in its two parts, under the month's cost. Decided 2026-12-27
 - **With stock** the report gains Ingredients between labour and costs, and under it what the points earned so far, with the profit of a point that only makes goods —
   see [ingredients](../operations/economics/costs.md#ingredients-in-the-month-report) and the mock-ups "month report with
-  ingredients". Drawn 2026-12-27
+  ingredients". The figures of Ingredients
+  and of what the points earned open nothing and are not shown as links: stock has no view by month yet. Decided 2026-12-28.
+  Drawn 2026-12-27
 - **By category**: a row for each category with a cost that month and one for the write-off of
   equipment; a column for each point, for shared costs and a total. Labour is not in it
 - **A figure opens what it is made of**: labour the month's payroll, a category the Costs tab filtered

@@ -85,7 +85,13 @@ func (s *Server) GetStockDirectory(w http.ResponseWriter, r *http.Request, orgID
 		out.Categories = append(out.Categories, api.StockCategory{Id: c.ID.Bytes, Name: c.Name})
 	}
 	for _, p := range d.Points {
-		out.Points = append(out.Points, api.StockDirectoryPoint{Id: p.ID.Bytes, Name: p.Name})
+		dp := api.StockDirectoryPoint{Id: p.ID.Bytes, Name: p.Name}
+		if s.shipments {
+			// Only a point with the order type shipment may be asked for goods (#937).
+			shipment := p.Shipment
+			dp.Shipment = &shipment
+		}
+		out.Points = append(out.Points, dp)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

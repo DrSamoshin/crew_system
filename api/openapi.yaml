@@ -11069,6 +11069,12 @@ components:
           format: uuid
         name:
           type: string
+        shipment:
+          type: boolean
+          description: >-
+            Has Shipment among its order types, so a new request may ask it —
+            see docs/operations/transfers/requests.md#what-it-holds; answered
+            once the shipments feature is on
     VacationBalance:
       type: object
       required: [on, accrued, used, balance]
@@ -11114,6 +11120,16 @@ components:
         to_stock:
           type: boolean
           description: What is made goes into the point's stock
+        shipment:
+          type: boolean
+          description: >-
+            It goes to another point, or to a guest by delivery; only a point
+            with it can be asked for goods. Answered, and taken when a point is
+            created (off when absent) or changed (unchanged when absent), once
+            the shipments feature is on; before, it is neither answered nor
+            read. Turning it off is refused while an order of the type
+            shipment is open at the point (order_type_open_order, the order
+            named).
     PointChange:
       type: object
       required: [name, timezone, opens_on]

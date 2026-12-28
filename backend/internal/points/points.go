@@ -85,7 +85,8 @@ type Draft struct {
 	Timezone string
 	OpensOn  time.Time
 	Hours    Hours
-	// Types are set with the orders_to_stock feature; nil leaves all three off.
+	// Types are set with the orders_to_stock feature; nil leaves all three off. Types.Shipment is set
+	// with the shipments feature (#937); nil leaves it off and unwritten.
 	Types *OrderTypes
 }
 

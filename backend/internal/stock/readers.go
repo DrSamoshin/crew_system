@@ -46,10 +46,12 @@ type Category struct {
 	Name string
 }
 
-// NamedPoint is a point of the organisation by its name only.
+// NamedPoint is a point of the organisation by its name, and whether it has the order type shipment, so
+// a request may ask it (#937).
 type NamedPoint struct {
-	ID   pgtype.UUID
-	Name string
+	ID       pgtype.UUID
+	Name     string
+	Shipment bool
 }
 
 // Directory is what whoever works with a point's stock reads without catalog.view or points.view:
@@ -155,7 +157,7 @@ func ReadDirectory(ctx context.Context, conn db.DBTX, s *access.Subject, now tim
 				continue
 			}
 		}
-		out.Points = append(out.Points, NamedPoint{ID: p.ID, Name: p.Name})
+		out.Points = append(out.Points, NamedPoint{ID: p.ID, Name: p.Name, Shipment: p.OrdersShipment})
 	}
 	return out, nil
 }

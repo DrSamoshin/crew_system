@@ -59,13 +59,15 @@ var (
 )
 
 // Change is what a point's card changes: name, address, timezone and opening date, and with the
-// orders_to_stock feature its order types; nil Types leaves them as they are.
+// orders_to_stock feature its order types; nil Types leaves them as they are. Shipments is the
+// shipments feature: with it the order type shipment is read and, when Types.Shipment is given, written.
 type Change struct {
-	Name     string
-	Address  string
-	Timezone string
-	OpensOn  time.Time
-	Types    *OrderTypes
+	Name      string
+	Address   string
+	Timezone  string
+	OpensOn   time.Time
+	Types     *OrderTypes
+	Shipments bool
 }
 
 // HoursRow is one row of a point's hours history.
@@ -174,17 +176,24 @@ func Update(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID
 		became := audit.Fields{"name": d.Name, "address": address, "timezone": d.Timezone, "opens_on": opens}
 		var types *OrderTypes
 		if c.Types != nil {
-			current, err := orderTypesOf(ctx, q, pointID)
+			current, err := orderTypesOf(ctx, q, pointID, c.Shipments)
 			if err != nil {
 				return err
 			}
-			b, a, err := setOrderTypes(ctx, q, pointID, &current, *c.Types, now)
+			want := *c.Types
+			if !c.Shipments {
+				want.Shipment = nil
+			} else if want.Shipment == nil {
+				// Shipment not given: it stays as it is.
+				want.Shipment = current.Shipment
+			}
+			b, a, err := setOrderTypes(ctx, q, pointID, &current, want, now)
 			if err != nil {
 				return err
 			}
 			merge(was, b)
 			merge(became, a)
-			types = c.Types
+			types = &want
 		}
 		if err := change.Updated("points", pointID, was, became); err != nil {
 			return err

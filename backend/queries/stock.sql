@@ -2,9 +2,9 @@
 -- See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 
 -- name: StockPoints :many
--- The organisation's points with their timezone, closing date and whether they work with "to stock",
--- by name in any letter case.
-SELECT id, name, timezone, closes_on, orders_to_stock
+-- The organisation's points with their timezone, closing date and whether they work with "to stock" and
+-- with "shipment" (#937), by name in any letter case.
+SELECT id, name, timezone, closes_on, orders_to_stock, orders_shipment
 FROM points
 WHERE org_id = @org_id
 ORDER BY LOWER(name), id;

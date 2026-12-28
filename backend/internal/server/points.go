@@ -84,17 +84,24 @@ func pointToAPI(p points.Point) api.Point {
 		out.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
 	}
 	if p.Types != nil {
-		out.OrderTypes = &api.OrderTypes{OnSite: p.Types.OnSite, Takeaway: p.Types.Takeaway, ToStock: p.Types.ToStock}
+		out.OrderTypes = &api.OrderTypes{OnSite: p.Types.OnSite, Takeaway: p.Types.Takeaway, ToStock: p.Types.ToStock,
+			Shipment: p.Types.Shipment}
 	}
 	return out
 }
 
-// orderTypes reads the order types of a request, only with the orders_to_stock feature.
+// orderTypes reads the order types of a request, only with the orders_to_stock feature; shipment only
+// with the shipments feature (#937), nil when absent.
 func (s *Server) orderTypes(t *api.OrderTypes) *points.OrderTypes {
 	if !s.ordersToStock || t == nil {
 		return nil
 	}
-	return &points.OrderTypes{OnSite: t.OnSite, Takeaway: t.Takeaway, ToStock: t.ToStock}
+	out := &points.OrderTypes{OnSite: t.OnSite, Takeaway: t.Takeaway, ToStock: t.ToStock}
+	if s.shipments && t.Shipment != nil {
+		shipment := *t.Shipment
+		out.Shipment = &shipment
+	}
+	return out
 }
 
 // withOrderTypes adds the order types to points read with org.points.view, with the orders_to_stock
@@ -103,7 +110,7 @@ func (s *Server) withOrderTypes(ctx context.Context, list []points.Point) error 
 	if !s.ordersToStock {
 		return nil
 	}
-	return points.WithOrderTypes(ctx, s.orgs.Pool, list)
+	return points.WithOrderTypes(ctx, s.orgs.Pool, list, s.shipments)
 }
 
 // ListPoints lists the organisation's points the user may see.
@@ -153,10 +160,14 @@ func (s *Server) CreatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 	}
 	d := points.Draft{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time, Hours: hours}
 	if s.ordersToStock {
-		// All three off when none are given.
+		// All off when none are given.
 		d.Types = &points.OrderTypes{}
 		if t := s.orderTypes(body.OrderTypes); t != nil {
 			d.Types = t
+		}
+		if s.shipments && d.Types.Shipment == nil {
+			off := false
+			d.Types.Shipment = &off
 		}
 	}
 	if body.Address != nil {
@@ -209,7 +220,7 @@ func (s *Server) UpdatePoint(w http.ResponseWriter, r *http.Request, orgID api.O
 		return
 	}
 	c := points.Change{Name: body.Name, Timezone: body.Timezone, OpensOn: body.OpensOn.Time,
-		Types: s.orderTypes(body.OrderTypes)}
+		Types: s.orderTypes(body.OrderTypes), Shipments: s.shipments}
 	if body.Address != nil {
 		c.Address = *body.Address
 	}

@@ -260,3 +260,104 @@ test("a supply of the day of the last count is offered; cancelled, the product i
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(productReads()).toBeGreaterThan(reads));
 });
+
+test("Reserved by stands first: the order, for whom, takes it or makes something, since when, how much (#865)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+      ...butter,
+      balance: {
+        ...butter.balance,
+        reserved: "800.0000",
+        available: "8800.0000",
+      },
+      reserving: [
+        {
+          order_id: "s4",
+          number: 4,
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Gedimino 12",
+          use: "makes",
+          making: "Croissant",
+          since: "2026-12-01T16:20:00Z",
+          quantity: "800.0000",
+        },
+        {
+          order_id: "r2",
+          number: 2,
+          type: "to_stock",
+          customer: "point",
+          use: "takes",
+          since: "2026-12-01T18:00:00Z",
+          quantity: "50.0000",
+        },
+        {
+          order_id: "t9",
+          number: 9,
+          type: "on_site",
+          customer: "guest",
+          use: "takes",
+          since: "2026-12-01T17:00:00Z",
+          quantity: "100.0000",
+        },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, shipments: true });
+
+  await screen.findByRole("heading", { name: "Reserved by" });
+  const [reserved] = screen.getAllByRole("table") as [HTMLElement];
+  const row = (text: string) =>
+    within(reserved).getByText(text).closest("tr") as HTMLElement;
+  within(row("Order 4 for Gedimino 12")).getByText("To make Croissant");
+  within(row("Order 4 for Gedimino 12")).getByText("800 g");
+  expect(
+    within(row("Order 4 for Gedimino 12"))
+      .getByRole("link", { name: "Order 4 for Gedimino 12" })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/orders/s4");
+  within(row("Order 4 for Gedimino 12")).getByText(
+    new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date("2026-12-01T16:20:00Z")),
+  );
+  within(row("Order 2 to stock")).getByText("Takes it");
+  within(row("Order 9")).getByText("Takes it");
+  // The phone opens the order from what it is for.
+  const phone = screen.getAllByRole("link", { name: "To make Croissant" });
+  expect(phone[0]?.getAttribute("href")).toBe("/orgs/o1/points/m1/orders/s4");
+  expect(within(row("Order 9")).queryByRole("link")).toBeNull();
+});
+
+test("nothing reserved: no Reserved by (#865)", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, shipments: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  expect(screen.queryByRole("heading", { name: "Reserved by" })).toBeNull();
+});
+
+test("without the shipments feature no Reserved by is shown (#865)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+      ...butter,
+      reserving: [
+        {
+          order_id: "s4",
+          number: 4,
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Gedimino 12",
+          use: "takes",
+          since: "2026-12-01T16:20:00Z",
+          quantity: "800.0000",
+        },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  expect(screen.queryByRole("heading", { name: "Reserved by" })).toBeNull();
+});

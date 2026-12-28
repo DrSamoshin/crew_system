@@ -20,7 +20,8 @@ Any point may ship: a kitchen to a coffee shop, a coffee shop to its neighbour, 
 
 ```
 ready ──► on the way ──► received
-  └──────────┴─────────► cancelled
+  └──────────┼─────────► cancelled
+             └─────────► not accepted (a guest's)
 ```
 
 | Status | Meaning |
@@ -28,10 +29,12 @@ ready ──► on the way ──► received
 | **Ready** | Collected and waiting to be taken. The goods are [reserved](../stock/balances.md#on-hand-reserved-available) in the sender's stock |
 | **On the way** | Taken by whoever carries it. Still the sender's, still reserved |
 | **Received** | Accepted by the point, or delivered to the guest. Stock moves now |
-| **Cancelled** | The goods stay with the sender and the reserve is gone. A van that came back is this too |
+| **Cancelled** | The goods stay with the sender and the reserve is gone. A van that came back from a point is this too |
+| **Not accepted** | A guest did not take the delivery: was not there, or refused it or a part of it. The goods stay with the sender, the reserve is gone, nothing is income |
 
-- **It is made from a request or without one.** With a request the lines are filled from it and can be
-  changed: added, removed, less or more
+- **It is made from a request or without one.** With a request the lines are filled from it, and products may be added.
+  **What was asked is sent in full while it is available**: a line is less than asked only when there is not enough, and then
+  it is all there is. Decided 2026-12-28
 - **Lines change while it is ready**, and not after it left; those of a [paid delivery](#delivery-to-a-guest) never do
 - **No line is above what is available**
 - **The place to collect from is not a stock of its own.** Being ready is a status; a second stock would need
@@ -105,9 +108,13 @@ in stock is delivered this way; a cappuccino, which is made when it is sold, wai
 - **A paid delivery keeps its lines and its prices**, the delivery price included, so what is paid is always what is
   brought. The name, the telephone, the address and the comment are corrected until it leaves. Anything more is a new
   delivery or request. Decided 2026-12-28
-- **It is delivered whole or cancelled.** What is refused on the spot cancels the whole of it,
-  and what the guest does want is a new delivery. Money given back for a cancelled one is given back outside the system: it was never
-  counted as income
+- **It is delivered whole or not at all.** One made from a guest's request is made only when all of the request is
+  available: made fewer cakes than were paid for, the request waits for the rest. Decided 2026-12-28
+- **A guest who did not take it closes it as not accepted**, and its request with it. Nothing goes on by itself after
+  that: money given back, another day or something else is arranged with the guest by hand, and whatever is brought
+  again is a new delivery. Decided 2026-12-28
+- **Cancelling** is for a delivery that will not go, before it leaves. Its request stays accepted and paid, and may get a
+  new delivery or be declined. Money is given back outside the system: it was never counted as income
 
 ## Rights
 

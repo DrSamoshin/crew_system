@@ -41,7 +41,7 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **To make**, above the list at a point that makes goods: for a chosen day each product asked, by whom, what is
   available and what is left to make. **Start an order** opens an order to stock with these quantities
 - **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline, Make a
-  shipment, Record payment for a guest. Open ones first; done, declined and cancelled behind a switch. A done one shows what was asked
+  shipment, Record payment for a guest. Open ones first; done, declined, cancelled and not accepted behind a switch. A done one shows what was asked
   and, on a line where it differs, what came: "30, 25 came". A declined one shows its reason. None of them has a step
 - **One's own new request** has Change and Cancel, a guest's only until it is paid; an accepted one with no shipment has Decline beside Make a shipment. A
   request with a shipment shows the status of that shipment and no step
@@ -73,8 +73,8 @@ one shows its material cost, the amount its products came in at.
 `/orgs/{org_id}/points/{point_id}/shipments`
 
 - **The list, in and out**: from whom or to whom, by a request or not, what, the status, since when, the next step —
-  Send for a ready one, Receive for one coming here, Delivered for a guest's. One on the way for more than a day is
-  first, with a banner. Filters: Open, Received, Cancelled, and In and out, In, Out. A shipment by a request says the day it is
+  Send for a ready one, Receive for one coming here, Delivered and Not accepted for a guest's, the second confirmed. One on the way for more than a day is
+  first, with a banner. Filters: Open, Received, Cancelled — with those not accepted — and In and out, In, Out. A shipment by a request says the day it is
   needed
 - **A row opens the shipment** in a drawer, built from the existing pattern: its lines, changed while it is ready — of a paid delivery only the name,
   the telephone, the address and the comment — Cancel, confirmed,

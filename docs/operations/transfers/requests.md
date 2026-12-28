@@ -25,8 +25,8 @@ A point asks any other open point of its organisation, a coffee shop included.
 
 ```
 new ──► accepted ──► done
-  │        │
-  │        └──► declined
+  │        ├──► declined
+  │        └──► not accepted (a guest's)
   ├──► declined
   └──► cancelled
 ```
@@ -37,6 +37,7 @@ new ──► accepted ──► done
 | **Accepted** | The point takes it into work. It is not changed any more | The asked point |
 | **Done** | Its shipment was accepted or delivered | The system |
 | **Declined** | It will not be done, with a reason when there is one. An accepted one too, while it has no open shipment | The asked point |
+| **Not accepted** | The guest did not take the delivery. It is closed and goes back to no plan | The system, with the [delivery](shipment-and-receipt.md#delivery-to-a-guest) |
 | **Cancelled** | Not needed any more | The asking side, while it is new |
 
 **What was asked stays as it was asked.** The shipment holds what is really sent, and may have more, less or
@@ -80,7 +81,9 @@ shown as missing: it has to be bought.
 **When the order is completed, the system offers the shipments**: one for each accepted request that has no shipment,
 holds a product of this order and is needed by the day of the order or earlier. All of its lines are filled from what is
 available, those the order did not make included. When goods are short, the request needed earlier is filled first, and of
-two for one day the one accepted earlier. Decided 2026-12-27. Making them reserves the goods.
+two for one day the one accepted earlier. Decided 2026-12-27. **A guest's request is offered only when all of it is
+available**; until then it is left out, stays accepted, and the goods go to the next request that can be filled. Decided
+2026-12-28. Making them reserves the goods.
 
 This is also where a month's planned volume comes from — see
 [variance](../economics/variance.md#where-the-planned-volume-comes-from).

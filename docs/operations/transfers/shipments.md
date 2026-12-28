@@ -27,7 +27,7 @@ Goods asked for. See [requests](requests.md).
 | `payment_method` | `VARCHAR(20)` | `cash`, `card`, `transfer`. Null until paid |
 | `needed_on` | `DATE NOT NULL` | The asked point's day |
 | `comment` | `VARCHAR(500)` | |
-| `status` | `VARCHAR(12) NOT NULL` | `new`, `accepted`, `done`, `declined`, `cancelled` |
+| `status` | `VARCHAR(12) NOT NULL` | `new`, `accepted`, `done`, `declined`, `cancelled`, `not_accepted` — the last a guest's only |
 | `decline_reason` | `VARCHAR(300)` | |
 | `created_by` | `UUID NOT NULL REFERENCES users(id)` | |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -62,7 +62,7 @@ Goods leaving a stock. See [shipments](shipment-and-receipt.md).
 | `customer_point_id` | `UUID REFERENCES points(id)` | Set only for `point` |
 | `guest_name`, `guest_phone`, `guest_address`, `delivery_price`, `payment_method` | as in `requests` | Set only for `guest`; copied from the request when there is one |
 | `comment` | `VARCHAR(500)` | |
-| `status` | `VARCHAR(12) NOT NULL` | `ready`, `on_the_way`, `received`, `cancelled` |
+| `status` | `VARCHAR(12) NOT NULL` | `ready`, `on_the_way`, `received`, `cancelled`, `not_accepted` — the last a guest's only, from `on_the_way` |
 | `dispatched_at` | `TIMESTAMPTZ` | |
 | `received_on` | `DATE` | The sender's day, on which its movements and its income stand |
 | `received_by` | `UUID REFERENCES users(id)` | |

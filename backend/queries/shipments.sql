@@ -21,7 +21,8 @@ GROUP BY l.product_id;
 
 -- name: ReservingShipments :many
 -- The open shipments of a point that hold a product, oldest first, with the receiving point or the guest.
-SELECT s.id, s.status, s.customer, COALESCE(cp.name, '')::text AS customer_point_name,
+SELECT s.id, s.status, COALESCE(s.customer, '')::text AS customer,
+       COALESCE(cp.name, '')::text AS customer_point_name,
        COALESCE(s.guest_name, '')::text AS guest_name, l.quantity::text AS quantity, s.created_at
 FROM shipment_lines l
 JOIN shipments s ON s.id = l.shipment_id
@@ -56,7 +57,8 @@ DELETE FROM shipment_lines WHERE shipment_id = $1;
 
 -- name: LockShipment :one
 -- A shipment of the organisation, locked until the transaction ends.
-SELECT s.id, s.point_id, s.request_id, s.customer, s.customer_point_id, s.status, s.dispatched_at,
+SELECT s.id, s.point_id, s.request_id, COALESCE(s.customer, '')::text AS customer, s.customer_point_id, s.status,
+       s.dispatched_at,
        COALESCE(s.guest_name, '')::text AS guest_name, COALESCE(s.guest_phone, '')::text AS guest_phone,
        COALESCE(s.guest_address, '')::text AS guest_address, COALESCE(s.delivery_price::text, '')::text AS delivery_price,
        COALESCE(s.payment_method, '')::text AS payment_method, COALESCE(s.comment, '')::text AS comment
@@ -85,7 +87,8 @@ WHERE id = @id;
 -- name: PointShipments :many
 -- The shipments of a point, out and in, with the names of both points and the request's day; of one status group
 -- and one direction when asked; only one when its id is given. The list is ordered by the caller.
-SELECT s.id, s.point_id, sp.name AS point_name, s.request_id, r.needed_on, s.customer, s.customer_point_id,
+SELECT s.id, s.point_id, sp.name AS point_name, s.request_id, r.needed_on,
+       COALESCE(s.customer, '')::text AS customer, s.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(s.guest_name, '')::text AS guest_name,
        COALESCE(s.guest_phone, '')::text AS guest_phone, COALESCE(s.guest_address, '')::text AS guest_address,
        COALESCE(s.delivery_price::text, '')::text AS delivery_price, COALESCE(s.payment_method, '')::text AS payment_method,

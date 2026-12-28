@@ -78,7 +78,10 @@ GROUP BY product_id;
 UPDATE order_lines SET made_quantity = @made::numeric WHERE id = @id;
 
 -- name: MarkOrderCompleted :exec
-UPDATE orders SET status = 'completed', completed_at = @now, updated_at = @now WHERE id = @id;
+-- An order to stock stands on its own day: completed_on is its occurred_on (docs/operations/selling/orders.md#orders).
+UPDATE orders SET status = 'completed', completed_at = @now,
+       completed_on = CASE WHEN type = 'to_stock' THEN occurred_on ELSE completed_on END, updated_at = @now
+WHERE id = @id;
 
 -- name: OrderMovementRows :many
 -- The movements of a completed order, its cancellations left out, in the order they were written.

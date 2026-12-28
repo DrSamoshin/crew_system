@@ -62,10 +62,12 @@ func TestShipmentTablesAsDocumented(t *testing.T) {
 			"comment character varying(500) NULL",
 			"created_at timestamp with time zone NOT NULL",
 			"created_by uuid NOT NULL",
-			"customer character varying(10) NOT NULL",
+			// Relaxed by #936: the order says to whom.
+			"customer character varying(10) NULL",
 			"customer_point_id uuid NULL",
 			"dispatched_at timestamp with time zone NULL",
 			"id uuid NOT NULL",
+			"order_id uuid NULL",
 			"point_id uuid NOT NULL",
 			"received_by uuid NULL",
 			"received_on date NULL",
@@ -123,9 +125,10 @@ func TestShipmentChecks(t *testing.T) {
 	req(false, "a guest's request naming a point", id("11"), "guest", shipmentOtherPointID, "Ana", nil, "new")
 	req(false, "a point's request with a guest's name", id("12"), "point", shipmentOtherPointID, "Ana", nil, "new")
 	req(true, "a guest's request, unpaid and new", id("13"), "guest", nil, "Ana", nil, "new")
-	req(false, "a guest's request accepted unpaid", id("14"), "guest", nil, "Ana", nil, "accepted")
+	// #936: a request is never paid.
+	req(true, "a guest's request accepted unpaid", id("14"), "guest", nil, "Ana", nil, "accepted")
 	req(true, "a guest's request paid and accepted", id("15"), "guest", nil, "Ana", "card", "accepted")
-	req(false, "a guest's request done unpaid", id("18"), "guest", nil, "Ana", nil, "done")
+	req(true, "a guest's request done unpaid", id("18"), "guest", nil, "Ana", nil, "done")
 	req(false, "an unknown payment", id("16"), "guest", nil, "Ana", "cheque", "new")
 	req(false, "an unknown status", id("17"), "point", shipmentOtherPointID, nil, nil, "sent")
 

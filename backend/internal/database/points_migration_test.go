@@ -21,6 +21,7 @@ func TestPointsTablesAsDocumented(t *testing.T) {
 			"name character varying(100) NOT NULL",
 			"opens_on date NOT NULL",
 			"orders_on_site boolean NOT NULL",
+			"orders_shipment boolean NOT NULL",
 			"orders_takeaway boolean NOT NULL",
 			"orders_to_stock boolean NOT NULL",
 			"org_id uuid NOT NULL",

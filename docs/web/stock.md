@@ -69,11 +69,12 @@ them one under another in its row. With `prices.view` a completed one shows its 
   everybody; for a point the sum at internal prices, with `prices.view`
 - **Complete the order** of one to stock or for a point asks nothing more. **For a guest it asks how it was paid**, with the sum:
   cash, card or transfer. It is disabled, with the reason, while a line that is taken from stock is not all there
-- **A completed order to ship** names its shipment and its status. When the shipment was cancelled or not accepted it has
-  **Ship again** and **Refund**
-- **Refund**: for each line how many, and Back in stock or Lost; for a guest also the delivery price, whole. It says what is
-  given back and that the money itself is returned outside the system. Refunds are listed under the order, those the system
-  made for a shortage included
+- **A completed order to ship** names its shipment and its status. It has **Ship again** when the
+  shipment was cancelled or not accepted and something is not refunded, and **Refund** once the shipment has ended, except for
+  what another point received
+- **Refund**: for each line how many of what is not refunded yet, and Lost or Back in stock; for a guest also the delivery price,
+  whole. No reason is asked. It says what is given back and that the money itself is returned outside the system. Refunds are listed under the order, those the system
+  made for a shortage included, and the list shows the order as Refunded or Partly refunded
 - **A new order** has the same layout: the type first, of those the point works with, then the day, for whom — a point or a guest
   with a name, a telephone, an address and the delivery price — and the products. Two buttons, Open the order and Complete the
   order

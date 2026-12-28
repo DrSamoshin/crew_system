@@ -37,16 +37,20 @@ func TestACardInARequestOrAShipment(t *testing.T) {
 		INSERT INTO request_lines (id, request_id, product_id, quantity, created_at, updated_at)
 		SELECT gen_random_uuid(), r.id, $4, 1, now(), now() FROM r`, vilnius, london, owner, asked.ID)
 	// Shipped: on a shipment that is on the way. Delivered: on one received, so no shipment carries it any more.
-	for _, c := range []struct {
+	// Each the road of a completed order to London (#945).
+	for i, c := range []struct {
 		product Product
 		status  string
 	}{{shipped, "on_the_way"}, {delivered, "received"}} {
-		exec(t, pool, `WITH sh AS (INSERT INTO shipments (id, point_id, customer, customer_point_id, status, dispatched_at,
-				received_on, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, $3::text, now(),
-				CASE WHEN $3::text = 'received' THEN DATE '2026-12-27' END, $4, now(), now()) RETURNING id)
+		exec(t, pool, `WITH o AS (INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+				customer_point_id, needed_on, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, $6,
+				'2026-12-27', 'shipment', 'point', 'completed', $2, '2026-12-28', $4, now(), now()) RETURNING id),
+			sh AS (INSERT INTO shipments (id, point_id, order_id, status, dispatched_at, received_on, created_by, created_at,
+				updated_at) SELECT gen_random_uuid(), $1, o.id, $3::text, now(),
+				CASE WHEN $3::text = 'received' THEN DATE '2026-12-27' END, $4, now(), now() FROM o RETURNING id)
 			INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, accepted_quantity, created_at, updated_at)
 			SELECT gen_random_uuid(), sh.id, $5, 1, CASE WHEN $3::text = 'received' THEN 1 END, now(), now() FROM sh`,
-			vilnius, london, c.status, owner, c.product.ID)
+			vilnius, london, c.status, owner, c.product.ID, i+1)
 	}
 
 	// Asked is used, so it is hidden and not deleted. (A received shipment is used by its movements.)

@@ -107,7 +107,7 @@ type Shipment struct {
 	Paid          bool
 	Sum           string
 	RequestID     pgtype.UUID
-	// OrderID and OrderNumber are the order it is the road of (#911); a shipment made by hand before has none.
+	// OrderID and OrderNumber are the order it is the road of (#911).
 	OrderID     pgtype.UUID
 	OrderNumber int32
 	NeededOn    *time.Time
@@ -248,9 +248,8 @@ func settled(ctx context.Context, q *db.Queries, sh Shipment) (Shipment, error) 
 // ReadShipment answers one shipment of the point, out or in, with its lines; once received, with
 // point.prices.view at the point, the sum its receipt settled (#887). Before the receipt, to the
 // receiver with point.prices.view there, it answers what the receiver would pay per line and in total
-// (#809): for the quantities in accepted — in the base unit — or else what was sent: for the road of an
-// order its share of the order line's sum (#939); for a shipment made by hand before, by the sender's
-// batches today, oldest first, each part at its internal price or its cost without one. It needs
+// (#809): for the quantities in accepted — in the base unit — or else what was sent, its share of the
+// order line's sum (#939). It needs
 // point.stock.view at the point.
 func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	accepted map[pgtype.UUID]string, now time.Time) (Shipment, error) {
@@ -284,11 +283,9 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 			return Shipment{}, ErrShipmentAccepted
 		}
 	}
-	var shares map[pgtype.UUID]orderShare
-	if sh.OrderID.Valid {
-		if shares, err = orderSharesOf(ctx, q, sh.OrderID); err != nil {
-			return Shipment{}, err
-		}
+	shares, err := orderSharesOf(ctx, q, sh.OrderID)
+	if err != nil {
+		return Shipment{}, err
 	}
 	total := decimal.Zero
 	for i, l := range sh.Lines {
@@ -303,14 +300,8 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 			}
 			quantity = n
 		}
-		var pays decimal.Decimal
-		if sh.OrderID.Valid {
-			// The road of an order: its share of the order line's sum (#939).
-			pays = shares[l.ProductID].of(quantity)
-		} else if pays, err = paysFor(ctx, q, sh.PointID, l.ProductID, quantity); err != nil {
-			return Shipment{}, err
-		}
-		pays = pays.Round(2)
+		// Its share of the order line's sum (#939).
+		pays := shares[l.ProductID].of(quantity)
 		sh.Lines[i].Pays, total = pays.StringFixed(2), total.Add(pays)
 	}
 	sh.Pays = total.StringFixed(2)

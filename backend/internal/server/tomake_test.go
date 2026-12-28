@@ -98,8 +98,8 @@ func TestToMakeOverHTTP(t *testing.T) {
 			SELECT gen_random_uuid(), c.id, f.id, 1000, now(), now()
 			FROM products c, products f WHERE c.name = 'Croissant' AND f.name = 'flour'`,
 		`WITH r AS (INSERT INTO requests (id, point_id, customer, guest_name, guest_phone, guest_address, delivery_price,
-				payment_method, needed_on, status, created_by, created_at, updated_at)
-			SELECT gen_random_uuid(), '` + asked + `', 'guest', 'Anna', '+100', 'Main st 1', 5.00, 'cash', '2020-01-01',
+				needed_on, status, created_by, created_at, updated_at)
+			SELECT gen_random_uuid(), '` + asked + `', 'guest', 'Anna', '+100', 'Main st 1', 5.00, '2020-01-01',
 				'accepted', created_by, now(), now() FROM requests LIMIT 1 RETURNING id)
 		INSERT INTO request_lines (id, request_id, product_id, quantity, unit_price, created_at, updated_at)
 			SELECT gen_random_uuid(), r.id, p.id, 2, 3.50, now(), now() FROM r, products p WHERE p.name = 'Croissant'`,

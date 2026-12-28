@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
@@ -65,10 +64,6 @@ func ChangeDeliveryGuest(ctx context.Context, conn audit.Beginner, s *access.Sub
 		}
 		if sh.Status != ShipmentReady {
 			return ErrShipmentNotReady
-		}
-		if !sh.OrderID.Valid {
-			// A delivery made by hand before #911 has no order to correct.
-			return access.ErrNotFound
 		}
 		if _, err := checkShipGuest(Guest{Name: d.Name, Phone: d.Phone, Address: d.Address, DeliveryPrice: "0"}); err != nil {
 			return err
@@ -183,38 +178,4 @@ func NotAcceptShipment(ctx context.Context, conn audit.Beginner, s *access.Subje
 			return change.Updated("shipments", shipmentID, audit.Fields{"status": sh.Status},
 				audit.Fields{"status": ShipmentNotAccepted})
 		})
-}
-
-// DeliveryIncome is what the delivered deliveries of a point brought it between two of its days, both
-// included: each line unit_price × quantity in kilograms, litres or pieces, rounded half up to cents, and
-// each delivery's price, on the day it was delivered. A cancelled delivery is never income. It is there
-// for the month report. See docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
-func DeliveryIncome(ctx context.Context, q *db.Queries, pointID pgtype.UUID, from, to time.Time) (decimal.Decimal, error) {
-	rows, err := q.DeliveryIncome(ctx, db.DeliveryIncomeParams{PointID: pointID,
-		FromDay: pgtype.Date{Time: from, Valid: true}, ToDay: pgtype.Date{Time: to, Valid: true}})
-	if err != nil {
-		return decimal.Zero, fmt.Errorf("stock: read the deliveries' income: %w", err)
-	}
-	total := decimal.Zero
-	counted := map[pgtype.UUID]bool{}
-	for _, r := range rows {
-		if !counted[r.ID] {
-			counted[r.ID] = true
-			delivery, err := parseDec(r.DeliveryPrice)
-			if err != nil {
-				return decimal.Zero, err
-			}
-			total = total.Add(delivery)
-		}
-		price, err := parseDec(r.UnitPrice)
-		if err != nil {
-			return decimal.Zero, err
-		}
-		quantity, err := parseDec(r.Quantity)
-		if err != nil {
-			return decimal.Zero, err
-		}
-		total = total.Add(lineWorth(price, quantity, r.BaseUnit))
-	}
-	return total, nil
 }

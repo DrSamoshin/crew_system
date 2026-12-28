@@ -36,10 +36,8 @@ func shipmentToAPI(sh stock.Shipment) api.Shipment {
 			out.PaymentMethod = &method
 		}
 	}
-	if sh.OrderID.Valid {
-		number := int(sh.OrderNumber)
-		out.OrderNumber = &number
-	}
+	number := int(sh.OrderNumber)
+	out.OrderNumber = &number
 	if sh.NeededOn != nil {
 		out.NeededOn = &openapi_types.Date{Time: *sh.NeededOn}
 	}

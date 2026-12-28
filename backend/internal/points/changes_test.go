@@ -541,14 +541,18 @@ func TestOpenRequestsAndShipmentsRefuseClosing(t *testing.T) {
 	exec(`INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on, status,
 		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, '2026-12-20', 'declined', $3, now(), now())`,
 		harbour, mira, editor)
-	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, customer, customer_point_id, status, dispatched_at,
-		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, 'on_the_way', now(), $3, now(), now())
-		RETURNING id::text`, harbour, mira, editor).Scan(&shipment); err != nil {
+	// A van from Harbour on the way to Mira, and a cancelled shipment: the roads of completed orders (#945).
+	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, order_id, status, dispatched_at, created_by,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'on_the_way', now(), $3, now(), now())
+		RETURNING id::text`, harbour, order(4, "completed", ""), editor).Scan(&shipment); err != nil {
 		t.Fatal(err)
 	}
-	exec(`INSERT INTO shipments (id, point_id, customer, customer_point_id, status, created_by,
-		created_at, updated_at) VALUES (gen_random_uuid(), $1, 'point', $2, 'cancelled', $3, now(), now())`,
-		mira, harbour, editor)
+	// Mira's own shipment to Harbour, cancelled: it does not refuse it.
+	exec(`WITH o AS (INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, customer_point_id,
+			needed_on, created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, 1, '2026-12-19', 'shipment',
+			'point', 'completed', $2, '2026-12-21', $3, now(), now()) RETURNING id)
+		INSERT INTO shipments (id, point_id, order_id, status, created_by, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, o.id, 'cancelled', $3, now(), now() FROM o`, mira, harbour, editor)
 
 	// An open order to ship to the point refuses it with the shipments feature alone, named (#940).
 	_, err := Close(ctx, pool, s, uuid(t, mira), day("2026-12-20"), now, false, false, false, false, false, true)

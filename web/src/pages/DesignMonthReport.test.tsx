@@ -234,3 +234,163 @@ test("without the month_report flag there is no report", async () => {
     "/v1/orgs/{org_id}/month-report",
   );
 });
+
+// The mock-up with ingredients: Gedimino 12 a coffee shop delivering to guests, a kitchen that only makes goods.
+const withIngredients = {
+  ...november,
+  points: [
+    {
+      ...november.points[0],
+      ingredients: "1329.20",
+      last_count: "2026-11-30",
+      no_price: [{ id: "n1", name: "Oat milk" }],
+      shipped: "0.00",
+      shipped_cost: "0.00",
+      shipment_profit: "0.00",
+      deliveries: "156.00",
+      earned: "156.00",
+    },
+    {
+      ...november.points[1],
+      point_name: "Kitchen",
+      ingredients: "214.60",
+      shipped: "1168.00",
+      shipped_cost: "555.60",
+      shipment_profit: "612.40",
+      deliveries: "0.00",
+      earned: "612.40",
+      profit_before: "-4997.49",
+      profit_after: "-6480.38",
+    },
+  ],
+  totals: {
+    ...november.totals,
+    ingredients: "1543.80",
+    shipment_profit: "612.40",
+  },
+};
+
+test("with ingredients: the column, the last counts, what was taken at no price, and what the points earned (#824)", async () => {
+  stub(withIngredients);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+  });
+
+  await screen.findAllByText("The month cost");
+  screen.getByText("The profit on shipments, 612.40, is taken off");
+  const [byPoint, earned] = screen.getAllByRole("table") as [
+    HTMLElement,
+    HTMLElement,
+  ];
+  within(byPoint).getByRole("columnheader", { name: "Ingredients" });
+  const gedimino = within(byPoint)
+    .getByRole("rowheader", { name: "Gedimino 12" })
+    .closest("tr") as HTMLElement;
+  within(gedimino).getByText("1329.20");
+  // In every total.
+  const total = within(byPoint)
+    .getByRole("rowheader", { name: "Total" })
+    .closest("tr") as HTMLElement;
+  within(total).getByText("1543.80");
+  // The figures of Ingredients open nothing.
+  expect(within(gedimino).queryByRole("link", { name: "1329.20" })).toBeNull();
+  screen.getByText(
+    "Ingredients: what counts found used, and what was delivered to guests. Last counts: Gedimino 12 on 30 Nov, Kitchen not counted yet",
+  );
+  screen.getByText("Taken at no price at Gedimino 12: Oat milk");
+
+  screen.getByRole("heading", { name: "What the points earned so far" });
+  screen.getByText("Without sales at the counter");
+  const kitchen = within(earned)
+    .getByRole("rowheader", { name: "Kitchen" })
+    .closest("tr") as HTMLElement;
+  for (const figure of [
+    "1168.00",
+    "555.60",
+    "612.40",
+    "-4997.49",
+    "-6480.38",
+  ]) {
+    expect(within(kitchen).getAllByText(figure).length).toBeGreaterThan(0);
+  }
+  const coffee12 = within(earned)
+    .getByRole("rowheader", { name: "Gedimino 12" })
+    .closest("tr") as HTMLElement;
+  expect(within(coffee12).getAllByText("156.00").length).toBe(2);
+  expect(within(earned).queryByRole("link")).toBeNull();
+
+  // A phone card names the count and what the point earned.
+  const card = screen.getByRole("listitem", { name: "Kitchen" });
+  within(card).getByText("Ingredients · not counted yet");
+  within(card).getByText("Earned: shipments 612.40");
+  within(card).getByText("Profit after distribution");
+  within(screen.getByRole("listitem", { name: "Gedimino 12" })).getByText(
+    "Taken at no price: Oat milk",
+  );
+});
+
+test("without the ingredients_report flag the report stays as it was (#824)", async () => {
+  stub(withIngredients);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(
+    screen.queryByRole("columnheader", { name: "Ingredients" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: "What the points earned so far" }),
+  ).toBeNull();
+});
+
+test("with taxes and without payroll.view: the month cost names ingredients and the profit on shipments taken off, and no profit (#824)", async () => {
+  stub({
+    ...withIngredients,
+    with_labour: false,
+    points: withIngredients.points.map((p) => ({
+      ...p,
+      labour: undefined,
+      profit_before: undefined,
+      profit_after: undefined,
+    })),
+  });
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+  });
+  await screen.findAllByText(
+    "Ingredients, costs and equipment of the organisation",
+  );
+  screen.getByText("The profit on shipments, 612.40, is taken off");
+  expect(screen.queryByRole("columnheader", { name: "Profit" })).toBeNull();
+  expect(screen.queryByText("Profit after distribution")).toBeNull();
+  cleanup();
+
+  stub({
+    ...withIngredients,
+    points: withIngredients.points.map((p) => ({
+      ...p,
+      labour_take_home: "1.00",
+      labour_taxes: "1.00",
+    })),
+    totals: {
+      ...withIngredients.totals,
+      labour_take_home: "1.00",
+      labour_taxes: "1.00",
+    },
+  });
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    payTaxes: true,
+  });
+  await screen.findByText(
+    "Labour with taxes, ingredients, costs and equipment",
+  );
+  screen.getByText("The profit on shipments, 612.40, is taken off");
+});

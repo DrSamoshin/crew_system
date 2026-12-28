@@ -310,7 +310,12 @@ export function routes(flags: Flags): RouteObject[] {
                   ? [
                       {
                         path: "costs/report",
-                        element: <DesignMonthReport taxes={flags.payTaxes} />,
+                        element: (
+                          <DesignMonthReport
+                            taxes={flags.payTaxes}
+                            ingredients={flags.ingredientsReport}
+                          />
+                        ),
                       },
                     ]
                   : []),

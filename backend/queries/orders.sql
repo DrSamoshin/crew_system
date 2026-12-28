@@ -214,3 +214,14 @@ SELECT id, status FROM shipments WHERE order_id = $1 ORDER BY created_at DESC, i
 -- What a completed order's goods cost as they left stock: its transfer_out and sale movements (#926).
 SELECT COALESCE(-sum(amount), 0)::text AS cost FROM stock_movements
 WHERE order_id = $1 AND type IN ('transfer_out', 'sale') AND cancels_id IS NULL;
+
+-- name: InsertRefundLine :one
+-- A refund row of an order line (#939): it copies the line's position, product and price and points back at it,
+-- for the quantity given back at the total given, dated on the point's day; whether the goods came back.
+INSERT INTO order_lines (id, order_id, position, product_id, quantity, unit_price, total, is_refund, original_line_id,
+                         returned_to_stock, refunded_on, created_at)
+SELECT gen_random_uuid(), l.order_id, l.position, l.product_id, @quantity::numeric, l.unit_price, @total::numeric,
+       true, l.id, @returned_to_stock, @refunded_on, @now
+FROM order_lines l
+WHERE l.id = @original_id
+RETURNING id;

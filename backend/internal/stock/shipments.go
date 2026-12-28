@@ -248,7 +248,8 @@ func settled(ctx context.Context, q *db.Queries, sh Shipment) (Shipment, error) 
 // ReadShipment answers one shipment of the point, out or in, with its lines; once received, with
 // point.prices.view at the point, the sum its receipt settled (#887). Before the receipt, to the
 // receiver with point.prices.view there, it answers what the receiver would pay per line and in total
-// (#809): for the quantities in accepted — in the base unit — or else what was sent, by the sender's
+// (#809): for the quantities in accepted — in the base unit — or else what was sent: for the road of an
+// order its share of the order line's sum (#939); for a shipment made by hand before, by the sender's
 // batches today, oldest first, each part at its internal price or its cost without one. It needs
 // point.stock.view at the point.
 func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, shipmentID pgtype.UUID,
@@ -283,6 +284,12 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 			return Shipment{}, ErrShipmentAccepted
 		}
 	}
+	var shares map[pgtype.UUID]orderShare
+	if sh.OrderID.Valid {
+		if shares, err = orderSharesOf(ctx, q, sh.OrderID); err != nil {
+			return Shipment{}, err
+		}
+	}
 	total := decimal.Zero
 	for i, l := range sh.Lines {
 		quantity, err := parseDec(l.Quantity)
@@ -296,8 +303,11 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 			}
 			quantity = n
 		}
-		pays, err := paysFor(ctx, q, sh.PointID, l.ProductID, quantity)
-		if err != nil {
+		var pays decimal.Decimal
+		if sh.OrderID.Valid {
+			// The road of an order: its share of the order line's sum (#939).
+			pays = shares[l.ProductID].of(quantity)
+		} else if pays, err = paysFor(ctx, q, sh.PointID, l.ProductID, quantity); err != nil {
 			return Shipment{}, err
 		}
 		pays = pays.Round(2)

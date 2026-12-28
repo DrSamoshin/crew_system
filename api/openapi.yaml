@@ -4164,16 +4164,19 @@ paths:
         Needs point.stock.edit at the receiving point, the one in the path; the
         shipments feature. A shipment to the point that is ready or on the way
         — on the way may be skipped. Every line's accepted quantity is given,
-        zero or more and never above what was sent; what is not accepted stays
-        with the sender; when nothing arrived the sender cancels it instead. In
-        one act the accepted quantity leaves the sender's batches oldest first
-        (transfer_out, on the sender's day) and enters the receiver's at the
-        internal price of those batches, or at their cost where they have none
-        (transfer_in, on the receiver's day), as ordinary stock; the request,
-        when there is one, is done; received_on is the sender's day. The
-        sender's profit — what entered less what left — is never answered on
-        the shipment. It answers the shipment and is recorded in the audit
-        log. See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
+        zero or more and never above what was sent; when nothing arrived the
+        sender cancels it instead. The shipment of an order: its goods left the
+        sender when the order was completed; the accepted quantity enters the
+        receiver's stock (transfer_in, on the receiver's day) at its share of
+        the order line's sum, as ordinary stock, and for what is missing the
+        system writes a refund row on the order, not returned, dated the
+        sender's day; nothing returns to the sender's stock (#939). A shipment
+        made by hand before orders: the accepted quantity leaves the sender's
+        batches oldest first (transfer_out) and enters the receiver's at their
+        internal price or cost; what is not accepted stays with the sender.
+        received_on is the sender's day. The sender's cost or profit is never
+        answered on the shipment. It answers the shipment and is recorded in
+        the audit log. See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
       security:
         - bearer: []
       parameters:

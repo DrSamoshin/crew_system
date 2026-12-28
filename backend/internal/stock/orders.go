@@ -450,8 +450,11 @@ func ChangeOrderLines(ctx context.Context, conn audit.Beginner, s *access.Subjec
 // them, refused when something of it was counted since or what it made is not all there any more. It
 // needs point.stock.edit and is recorded. See docs/operations/selling/statuses.md#cancellation and
 // docs/operations/selling/order.md#cancelling-a-completed-order-to-stock.
+//
+// With shipments (the shipments feature, #925) an open order to ship is cancelled too: it frees its reserve
+// and moves nothing, and the request it came from stays accepted with no live order.
 func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
-	now time.Time) (Order, error) {
+	shipments bool, now time.Time) (Order, error) {
 	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return Order{}, err
@@ -465,6 +468,9 @@ func CancelOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			return err
 		}
 		o, err := q.LockOrder(ctx, db.LockOrderParams{ID: orderID, PointID: pointID})
+		if errors.Is(err, pgx.ErrNoRows) && shipments {
+			return cancelShipmentOrder(ctx, q, s, change, pointID, orderID, now, &out)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrNotFound
 		}
@@ -889,4 +895,35 @@ func wroteOrder(ctx context.Context, q *db.Queries, s *access.Subject, out Order
 		out.Cost = total.Round(2).StringFixed(2)
 	}
 	return out, nil
+}
+
+// cancelShipmentOrder cancels an open order to ship (#925): nothing has left stock, so nothing returns;
+// its reserve is gone with it. A completed one is not cancelled: what went wrong after it is a refund.
+func cancelShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
+	pointID, orderID pgtype.UUID, now time.Time, out *Order) error {
+	o, err := q.LockOrderOfTypes(ctx, db.LockOrderOfTypesParams{ID: orderID, PointID: pointID,
+		Types: []string{OrderTypeShipment}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("stock: find the order: %w", err)
+	}
+	if o.Status != OrderOpen {
+		return ErrOrderNotOpen
+	}
+	change.Target("orders", orderID)
+	if err := q.SetOrderStatus(ctx, db.SetOrderStatusParams{Status: OrderCancelled, Now: ts(now), ID: orderID}); err != nil {
+		return fmt.Errorf("stock: cancel the order: %w", err)
+	}
+	if err := change.Updated("orders", orderID, audit.Fields{"status": OrderOpen},
+		audit.Fields{"status": OrderCancelled}); err != nil {
+		return err
+	}
+	day, err := pointToday(ctx, q, s, pointID, now)
+	if err != nil {
+		return err
+	}
+	*out, err = readShipmentOrder(ctx, q, s, pointID, orderID, day)
+	return err
 }

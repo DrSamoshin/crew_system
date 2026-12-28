@@ -150,12 +150,12 @@ func checkShipPoint(ctx context.Context, q *db.Queries, s *access.Subject, point
 
 // available answers what is available of each product at the point: on hand less the reserve, never
 // below zero.
-func available(ctx context.Context, q *db.Queries, pointID pgtype.UUID, products []pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
+func available(ctx context.Context, q *db.Queries, pointID, exceptOrder pgtype.UUID, products []pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
 	rows, err := q.OnHandOf(ctx, db.OnHandOfParams{PointID: pointID, Ids: products})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read what is on hand: %w", err)
 	}
-	reserved, err := reservedAt(ctx, q, pointID, pgtype.UUID{})
+	reserved, err := reservedAt(ctx, q, pointID, exceptOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -177,12 +177,19 @@ func available(ctx context.Context, q *db.Queries, pointID pgtype.UUID, products
 	return out, nil
 }
 
+// shipChange is an order to ship being changed (#925): it is left out of the reserve its own lines are
+// checked against, and a guest's line of a product it already has keeps the price it was added at.
+type shipChange struct {
+	orderID pgtype.UUID
+	prices  map[pgtype.UUID]decimal.Decimal
+}
+
 // shipLines checks the lines of an order to ship: each a shown product of the organisation kept in
 // stock, on one line, its quantity above zero in its unit or in kg / l, and its part from stock — all
 // that is available when not given — never above what is available or the quantity; a product without
 // a recipe from stock only. For a guest each takes the external price in force at the point on day.
 func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, lines []ShipLineDraft,
-	guest bool, day time.Time) ([]shipLine, error) {
+	guest bool, day time.Time, change *shipChange) ([]shipLine, error) {
 	if len(lines) == 0 {
 		return nil, ErrOrderNoLines
 	}
@@ -236,7 +243,11 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 			return nil, fmt.Errorf("stock: lock the batches: %w", err)
 		}
 	}
-	avail, err := available(ctx, q, pointID, products)
+	except := pgtype.UUID{}
+	if change != nil {
+		except = change.orderID
+	}
+	avail, err := available(ctx, q, pointID, except, products)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +273,11 @@ func shipLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 		for _, l := range out {
 			drafts = append(drafts, RequestLineDraft{ProductID: l.card.ID})
 		}
-		prices, err := guestPrices(ctx, q, pointID, day, drafts, nil)
+		var kept map[pgtype.UUID]decimal.Decimal
+		if change != nil {
+			kept = change.prices
+		}
+		prices, err := guestPrices(ctx, q, pointID, day, drafts, kept)
 		if err != nil {
 			return nil, err
 		}
@@ -328,7 +343,7 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
 			return fmt.Errorf("stock: lock the point: %w", err)
 		}
-		lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day)
+		lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, nil)
 		if err != nil {
 			return err
 		}
@@ -371,31 +386,8 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		created["number"] = row.Number
 		change.Target("orders", row.ID)
 		change.Created("orders", row.ID, created)
-		for i, l := range lines {
-			lp := db.InsertShipmentOrderLineParams{OrderID: row.ID, Position: int32(i + 1), ProductID: l.card.ID,
-				Now: ts(now)}
-			if lp.Quantity, err = numeric(l.quantity, 4); err != nil {
-				return err
-			}
-			if lp.FromStock, err = numeric(l.fromStock, 4); err != nil {
-				return err
-			}
-			fields := audit.Fields{"order_id": row.ID, "position": i + 1, "product_id": l.card.ID,
-				"quantity": l.quantity.StringFixed(4), "from_stock": l.fromStock.StringFixed(4)}
-			if toGuest {
-				if lp.UnitPrice, err = numeric(l.price, 2); err != nil {
-					return err
-				}
-				if lp.Total, err = numeric(l.total, 2); err != nil {
-					return err
-				}
-				fields["unit_price"], fields["total"] = l.price.StringFixed(2), l.total.StringFixed(2)
-			}
-			id, err := q.InsertShipmentOrderLine(ctx, lp)
-			if err != nil {
-				return fmt.Errorf("stock: write the line: %w", err)
-			}
-			change.Created("order_lines", id, fields)
+		if err := writeShipLines(ctx, q, change, row.ID, lines, toGuest, now); err != nil {
+			return err
 		}
 		out, err = readShipmentOrder(ctx, q, s, pointID, row.ID, day)
 		return err

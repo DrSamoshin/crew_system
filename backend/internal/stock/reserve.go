@@ -125,7 +125,8 @@ func orderReservations(ctx context.Context, q *db.Queries, pointID pgtype.UUID) 
 }
 
 // reservedAt answers the reserve of each product at the point: with the shipments feature (ordersReserve)
-// what its open orders reserve; else what its open shipments hold, one shipment left out when given.
+// what its open orders reserve, one order left out when given; else what its open shipments hold, one
+// shipment left out when given.
 func reservedAt(ctx context.Context, q *db.Queries, pointID, except pgtype.UUID) (map[pgtype.UUID]decimal.Decimal, error) {
 	if ordersReserve(ctx) {
 		list, err := orderReservations(ctx, q, pointID)
@@ -134,6 +135,9 @@ func reservedAt(ctx context.Context, q *db.Queries, pointID, except pgtype.UUID)
 		}
 		out := map[pgtype.UUID]decimal.Decimal{}
 		for _, r := range list {
+			if except.Valid && r.row.OrderID == except {
+				continue
+			}
 			out[r.product] = out[r.product].Add(r.quantity)
 		}
 		return out, nil

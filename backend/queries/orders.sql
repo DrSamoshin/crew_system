@@ -159,3 +159,25 @@ JOIN products p ON p.id = l.product_id
 LEFT JOIN points cp ON cp.id = o.customer_point_id
 WHERE o.point_id = @point_id AND o.status IN ('open', 'assembled')
 ORDER BY o.created_at, o.occurred_on, o.number, o.id, l.position;
+
+-- name: LockOrderOfTypes :one
+-- An order of the point of any of the types given, locked until the transaction ends, with what a change
+-- of it reads (#925).
+SELECT o.id, o.number, o.occurred_on, o.type, o.customer, o.status, o.request_id, o.customer_point_id,
+       COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
+       COALESCE(o.guest_address, '')::text AS guest_address,
+       COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on,
+       COALESCE(o.comment, '')::text AS comment, COALESCE(o.total::text, '')::text AS total
+FROM orders o
+WHERE o.id = @id AND o.point_id = @point_id AND o.type = ANY(@types::text[])
+FOR UPDATE OF o;
+
+-- name: SetOrderHead :exec
+-- An open order's type, for whom, the day needed, the comment and a guest's total (#925).
+UPDATE orders
+SET type = @type, customer = @customer, customer_point_id = sqlc.narg(customer_point_id),
+    guest_name = sqlc.narg(guest_name), guest_phone = sqlc.narg(guest_phone),
+    guest_address = sqlc.narg(guest_address), delivery_price = sqlc.narg(delivery_price)::numeric,
+    needed_on = sqlc.narg(needed_on), comment = sqlc.narg(comment), total = sqlc.narg(total)::numeric,
+    updated_at = @now
+WHERE id = @id;

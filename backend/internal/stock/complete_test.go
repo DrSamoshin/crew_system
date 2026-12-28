@@ -242,7 +242,7 @@ func TestACompletedOrderIsCancelled(t *testing.T) {
 	if got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, false, now); err != nil || !got.Cancellable {
 		t.Fatalf("a completed order with everything here = %+v %v", got, err)
 	}
-	cancelled, err := CancelOrder(ctx, pool, s, point, o.ID, now.Add(time.Minute))
+	cancelled, err := CancelOrder(ctx, pool, s, point, o.ID, false, now.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestACompletedOrderIsCancelled(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].CancelledByName != "Tomas" || list[0].Lines[1].Made != "10.0000" {
 		t.Errorf("the cancelled ones = %+v %v", list, err)
 	}
-	if _, err := CancelOrder(ctx, pool, s, point, o.ID, now); !errors.Is(err, ErrOrderNotOpen) {
+	if _, err := CancelOrder(ctx, pool, s, point, o.ID, false, now); !errors.Is(err, ErrOrderNotOpen) {
 		t.Errorf("cancelled twice: %v", err)
 	}
 }
@@ -307,7 +307,7 @@ func TestWhatCancellingACompletedOrderRefuses(t *testing.T) {
 	if got, err := ReadOrder(ctx, pool, s, point, o.ID, nil, false, now); err != nil || got.Cancellable {
 		t.Errorf("with croissants gone = %+v %v", got, err)
 	}
-	_, err := CancelOrder(ctx, pool, s, point, o.ID, now)
+	_, err := CancelOrder(ctx, pool, s, point, o.ID, false, now)
 	var named *OrderProductsError
 	if !errors.Is(err, ErrOrderMadeGone) || !errors.As(err, &named) || len(named.Products) != 1 ||
 		named.Products[0].Name != "Croissant" {
@@ -323,7 +323,7 @@ func TestWhatCancellingACompletedOrderRefuses(t *testing.T) {
 		keeper); err != nil {
 		t.Fatal(err)
 	}
-	_, err = CancelOrder(ctx, pool, s, point, second.ID, now)
+	_, err = CancelOrder(ctx, pool, s, point, second.ID, false, now)
 	if !errors.Is(err, ErrOrderCounted) || !errors.As(err, &named) || named.Products[0].Name != "flour" {
 		t.Errorf("flour counted since: %v", err)
 	}

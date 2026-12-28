@@ -102,6 +102,9 @@ type ShipmentLine struct {
 	// Pays is, before the receipt and with point.prices.view at the receiver reading it, what it would pay
 	// for the line (#809).
 	Pays string
+	// Settled is, once received and with point.prices.view at the point reading it, the sum the receipt
+	// settled for the line (#887): the same figure at both points.
+	Settled string
 }
 
 // Shipment is a shipment as a point reads it: out of it or into it, the sender, the receiving point or
@@ -124,7 +127,9 @@ type Shipment struct {
 	Since             time.Time
 	DaysWaiting       int
 	// Pays is the total of the lines' Pays.
-	Pays         string
+	Pays string
+	// Settled is the total of the lines' Settled.
+	Settled      string
 	CreatedAt    time.Time
 	dispatchedAt time.Time
 }
@@ -545,7 +550,31 @@ func Shipments(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgt
 	return shipmentsOf(ctx, q, pointID, status, direction, pgtype.UUID{}, now)
 }
 
-// ReadShipment answers one shipment of the point, out or in, with its lines. Before the receipt, to the
+// settled answers a received shipment with the sum its receipt settled, per line and in total, from its
+// transfer_in movements (#887): what the receiver paid, the same figure at both points, and never the
+// sender's cost or profit.
+func settled(ctx context.Context, q *db.Queries, sh Shipment) (Shipment, error) {
+	rows, err := q.ShipmentSettled(ctx, sh.ID)
+	if err != nil {
+		return Shipment{}, fmt.Errorf("stock: read what the receipt settled: %w", err)
+	}
+	amounts := map[pgtype.UUID]decimal.Decimal{}
+	for _, r := range rows {
+		if amounts[r.ProductID], err = parseDec(r.Amount); err != nil {
+			return Shipment{}, err
+		}
+	}
+	total := decimal.Zero
+	for i, l := range sh.Lines {
+		line := amounts[l.ProductID].Round(2)
+		sh.Lines[i].Settled, total = line.StringFixed(2), total.Add(line)
+	}
+	sh.Settled = total.StringFixed(2)
+	return sh, nil
+}
+
+// ReadShipment answers one shipment of the point, out or in, with its lines; once received, with
+// point.prices.view at the point, the sum its receipt settled (#887). Before the receipt, to the
 // receiver with point.prices.view there, it answers what the receiver would pay per line and in total
 // (#809): for the quantities in accepted — in the base unit — or else what was sent, by the sender's
 // batches today, oldest first, each part at its internal price or its cost without one. It needs
@@ -566,6 +595,9 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 	prices, err := holds(s, access.PointPricesView, pointID)
 	if err != nil {
 		return Shipment{}, err
+	}
+	if prices && sh.Status == ShipmentReceived && sh.Customer == "point" {
+		return settled(ctx, q, sh)
 	}
 	if !prices || sh.Direction != ShipmentIn || (sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay) {
 		return sh, nil

@@ -110,3 +110,19 @@ FROM shipments s
 WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'point'
   AND s.received_on BETWEEN @from_day AND @to_day
 ORDER BY s.received_on, s.id;
+
+-- name: ShipmentSettled :many
+-- What a received shipment's receipt settled, per product: the amounts of its transfer_in movements (#887), the same
+-- figure at both points. Never the sender's cost.
+SELECT product_id, sum(amount)::text AS amount
+FROM stock_movements
+WHERE shipment_id = @shipment_id AND type = 'transfer_in'
+GROUP BY product_id;
+
+-- name: RequestsCame :many
+-- What came of each product on the received shipments of requests (#887).
+SELECT s.request_id, l.product_id, COALESCE(sum(l.accepted_quantity), 0)::text AS came
+FROM shipments s
+JOIN shipment_lines l ON l.shipment_id = s.id
+WHERE s.request_id = ANY(@ids::uuid[]) AND s.status = 'received'
+GROUP BY s.request_id, l.product_id;

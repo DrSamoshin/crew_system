@@ -35,9 +35,9 @@ func shipmentToAPI(sh stock.Shipment) api.Shipment {
 	for _, l := range sh.Lines {
 		out.Lines = append(out.Lines, api.ShipmentLine{ProductId: l.ProductID.Bytes, Name: l.Name,
 			BaseUnit: api.ShipmentLineBaseUnit(l.BaseUnit), Quantity: l.Quantity, Accepted: opt(l.Accepted),
-			Pays: opt(l.Pays)})
+			Pays: opt(l.Pays), Settled: opt(l.Settled)})
 	}
-	out.Pays = opt(sh.Pays)
+	out.Pays, out.Settled = opt(sh.Pays), opt(sh.Settled)
 	return out
 }
 

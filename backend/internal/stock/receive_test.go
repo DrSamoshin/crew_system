@@ -150,8 +150,29 @@ func TestAReceiptMovesStockAtTheInternalPrice(t *testing.T) {
 		page.Available != "1.0000" {
 		t.Errorf("croissants at Mira = %+v %v", page, err)
 	}
-	if list, err := Requests(ctx, pool, reader, receiver, true, now); err != nil || len(list) != 1 || list[0].Status != RequestDone {
-		t.Errorf("the request = %+v %v", list, err)
+	// A done request says what came of each line on its shipment, to both points (#887).
+	for _, p := range []pgtype.UUID{receiver, sender} {
+		list, err := Requests(ctx, pool, reader, p, true, now)
+		if err != nil || len(list) != 1 || list[0].Status != RequestDone || list[0].Lines[0].Quantity != "20.0000" ||
+			list[0].Lines[0].Came != "19.0000" || list[0].Lines[1].Came != "1200.0000" {
+			t.Errorf("the request = %+v %v", list, err)
+		}
+	}
+	// What the receipt settled, from its transfer_in movements: the same at both points, with prices.view only.
+	for _, p := range []pgtype.UUID{receiver, sender} {
+		got, err := ReadShipment(ctx, pool, s, p, sh.ID, nil, now)
+		if err != nil || got.Lines[0].Settled != "38.00" || got.Lines[1].Settled != "2.60" || got.Settled != "40.60" ||
+			got.Pays != "" {
+			t.Errorf("settled = %+v %v", got, err)
+		}
+	}
+	if got, err := ReadShipment(ctx, pool, reader, receiver, sh.ID, nil, now); err != nil || got.Settled != "" ||
+		got.Lines[0].Settled != "" || got.Lines[0].Accepted != "19.0000" || got.Lines[0].Quantity != "20.0000" {
+		t.Errorf("settled without prices.view = %+v %v", got, err)
+	}
+	if list, err := Shipments(ctx, pool, reader, sender, ShipmentReceived, ShipmentBoth, now); err != nil || len(list) != 1 ||
+		list[0].Lines[0].Accepted != "19.0000" || list[0].Settled != "" {
+		t.Errorf("the received ones = %+v %v", list, err)
 	}
 	if _, err := ReceiveShipment(ctx, pool, s, receiver, sh.ID, all("19", "1200"), now); !errors.Is(err, ErrShipmentNotOpen) {
 		t.Errorf("received twice: %v", err)

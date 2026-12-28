@@ -133,7 +133,7 @@ export function useShipments(): boolean {
   return useContext(ShipmentsOn);
 }
 
-export type StockTab = "stock" | "requests" | "orders" | "counts";
+export type StockTab = "stock" | "requests" | "orders" | "shipments" | "counts";
 
 /**
  * Where a point opens in Stock: the tab asked for when the reader holds it there, else Balances with
@@ -151,8 +151,8 @@ export function pathOf(
         : "stock"
       : tab === "orders" && hasOrders(point)
         ? "orders"
-        : tab === "requests" && point.stock
-          ? "requests"
+        : (tab === "requests" || tab === "shipments") && point.stock
+          ? tab
           : point.stock
             ? "stock"
             : "counts";
@@ -168,8 +168,8 @@ export function hasOrders(point: StockPoint): boolean {
 }
 
 /**
- * The tabs of a point in Stock: Balances with stock, Requests with stock while the shipments feature is
- * on, Counts with inventory.
+ * The tabs of a point in Stock: Balances with stock, Requests and Shipments with stock while the shipments
+ * feature is on (`requests`), Orders where the point works to stock, Counts with inventory.
  */
 export function stockTabs(
   t: Dictionary,
@@ -196,6 +196,13 @@ export function stockTabs(
     tabs.push({
       label: t.stock.tabs.orders,
       to: `/orgs/${orgId}/points/${pointId}/orders`,
+    });
+  }
+  // Shipments with stock while the shipments feature is on (#815).
+  if (requests && point?.stock === true) {
+    tabs.push({
+      label: t.stock.tabs.shipments,
+      to: `/orgs/${orgId}/points/${pointId}/shipments`,
     });
   }
   if (point?.inventory === true) {

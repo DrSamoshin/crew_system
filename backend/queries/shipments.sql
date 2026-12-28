@@ -3,10 +3,10 @@
 
 -- name: LockProductBatches :many
 -- The batches of a product at a point, locked until the transaction ends, so two shipments never reserve the same
--- goods; with what is on hand.
+-- goods; with what is on hand. In the FIFO order, as every walk locks them, so two never wait on each other.
 SELECT id, quantity::text AS quantity FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
-ORDER BY id
+ORDER BY created_at, id
 FOR UPDATE;
 
 -- name: ReservedAt :many
@@ -89,3 +89,24 @@ ORDER BY l.shipment_id, p.name, l.id;
 -- name: StoredCard :one
 -- A card of the organisation as a shipment reads it: its name and unit and whether it is kept in stock.
 SELECT id, name, base_unit, is_stored FROM products WHERE org_id = @org_id AND id = @id;
+
+-- name: ReceiveShipment :exec
+-- A shipment received (#809): received_on is the sender's day.
+UPDATE shipments SET status = 'received', received_on = @received_on, received_by = @received_by, updated_at = @now
+WHERE id = @id;
+
+-- name: SetShipmentLineAccepted :exec
+UPDATE shipment_lines SET accepted_quantity = @accepted::numeric, updated_at = @now WHERE id = @id;
+
+-- name: SenderProfit :many
+-- What each received shipment of a point brought it between two of its days (#809): what entered the receivers
+-- less what left the point, by the shipments' movements. The month report reads it; a shipment never answers it.
+SELECT s.id, s.received_on,
+       (SELECT COALESCE(sum(m.amount), 0) FROM stock_movements m WHERE m.shipment_id = s.id AND m.type = 'transfer_in')::text
+           AS entered,
+       (SELECT COALESCE(-sum(m.amount), 0) FROM stock_movements m WHERE m.shipment_id = s.id AND m.type = 'transfer_out')::text
+           AS left_at_cost
+FROM shipments s
+WHERE s.point_id = @point_id AND s.status = 'received' AND s.customer = 'point'
+  AND s.received_on BETWEEN @from_day AND @to_day
+ORDER BY s.received_on, s.id;

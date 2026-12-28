@@ -183,10 +183,10 @@ func TestAShipmentReservesAndIsSentOrCancelled(t *testing.T) {
 		t.Fatalf("by the request with other lines = %+v %v", other, err)
 	}
 	byRequest = other
-	if got, err := ReadShipment(ctx, pool, reader, receiver, byRequest.ID, now); err != nil || got.Direction != ShipmentIn {
+	if got, err := ReadShipment(ctx, pool, reader, receiver, byRequest.ID, nil, now); err != nil || got.Direction != ShipmentIn {
 		t.Errorf("read by the receiver = %+v %v", got, err)
 	}
-	if _, err := ReadShipment(ctx, pool, reader, uuid(t, oldTown), byRequest.ID, now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ReadShipment(ctx, pool, reader, uuid(t, oldTown), byRequest.ID, nil, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("read at a third point: %v", err)
 	}
 

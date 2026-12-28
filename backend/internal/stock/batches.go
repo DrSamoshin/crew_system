@@ -19,12 +19,15 @@ import (
 // quantity, its amount and the point's day. No public operation calls this directly. See
 // docs/operations/stock/balances.md, stock-balances.md and stock-movements.md.
 
-// The types of a movement this story writes. Orders to stock and shipments add theirs.
+// The types of a movement this story writes. Orders to stock and shipments add theirs: a shipment's
+// receipt moves goods out of the sender and into the receiver (#809).
 const (
 	MoveSupply          = "supply"
 	MoveSupplyCancelled = "supply_cancelled"
 	MoveInventory       = "inventory"
 	MoveOpening         = "opening"
+	MoveTransferOut     = "transfer_out"
+	MoveTransferIn      = "transfer_in"
 )
 
 // ErrBeforeCount is returned for a movement dated before the product's last applied count at the
@@ -59,6 +62,8 @@ type Move struct {
 	InventoryID pgtype.UUID
 	CancelsID   pgtype.UUID
 	OrderID     pgtype.UUID
+	// ShipmentID is the shipment of a transfer_out or transfer_in (#809).
+	ShipmentID pgtype.UUID
 }
 
 // Taken is a part of what left the stock: how much, from a batch at which price and internal price
@@ -168,7 +173,7 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 	}
 	id, err := q.InsertStockMovement(ctx, db.InsertStockMovementParams{PointID: m.PointID, ProductID: m.ProductID,
 		Type: m.Type, Quantity: qn, Amount: an, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
-		OrderID:    m.OrderID,
+		OrderID: m.OrderID, ShipmentID: m.ShipmentID,
 		OccurredOn: pgtype.Date{Time: m.Day, Valid: true}, Now: ts(now)})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("stock: write the movement: %w", err)

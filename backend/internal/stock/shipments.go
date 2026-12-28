@@ -99,6 +99,9 @@ type ShipmentLine struct {
 	BaseUnit  string
 	Quantity  string
 	Accepted  string
+	// Pays is, before the receipt and with point.prices.view at the receiver reading it, what it would pay
+	// for the line (#809).
+	Pays string
 }
 
 // Shipment is a shipment as a point reads it: out of it or into it, the sender, the receiving point or
@@ -120,8 +123,10 @@ type Shipment struct {
 	Status            string
 	Since             time.Time
 	DaysWaiting       int
-	CreatedAt         time.Time
-	dispatchedAt      time.Time
+	// Pays is the total of the lines' Pays.
+	Pays         string
+	CreatedAt    time.Time
+	dispatchedAt time.Time
 }
 
 // Reserving is an open shipment that holds a product at a point: to whom, its status and how much.
@@ -540,10 +545,13 @@ func Shipments(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgt
 	return shipmentsOf(ctx, q, pointID, status, direction, pgtype.UUID{}, now)
 }
 
-// ReadShipment answers one shipment of the point, out or in, with its lines. It needs point.stock.view
-// at the point.
+// ReadShipment answers one shipment of the point, out or in, with its lines. Before the receipt, to the
+// receiver with point.prices.view there, it answers what the receiver would pay per line and in total
+// (#809): for the quantities in accepted — in the base unit — or else what was sent, by the sender's
+// batches today, oldest first, each part at its internal price or its cost without one. It needs
+// point.stock.view at the point.
 func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID, shipmentID pgtype.UUID,
-	now time.Time) (Shipment, error) {
+	accepted map[pgtype.UUID]string, now time.Time) (Shipment, error) {
 	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
 		return Shipment{}, err
 	}
@@ -551,7 +559,48 @@ func ReadShipment(ctx context.Context, conn db.DBTX, s *access.Subject, pointID,
 	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
 		return Shipment{}, err
 	}
-	return readShipment(ctx, q, pointID, shipmentID, now)
+	sh, err := readShipment(ctx, q, pointID, shipmentID, now)
+	if err != nil {
+		return Shipment{}, err
+	}
+	prices, err := holds(s, access.PointPricesView, pointID)
+	if err != nil {
+		return Shipment{}, err
+	}
+	if !prices || sh.Direction != ShipmentIn || (sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay) {
+		return sh, nil
+	}
+	for product := range accepted {
+		on := false
+		for _, l := range sh.Lines {
+			on = on || l.ProductID == product
+		}
+		if !on {
+			return Shipment{}, ErrShipmentAccepted
+		}
+	}
+	total := decimal.Zero
+	for i, l := range sh.Lines {
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return Shipment{}, err
+		}
+		if given, ok := accepted[l.ProductID]; ok {
+			n, ok := number(given, 4, 10, false)
+			if !ok || n.GreaterThan(quantity) {
+				return Shipment{}, ErrShipmentAccepted
+			}
+			quantity = n
+		}
+		pays, err := paysFor(ctx, q, sh.PointID, l.ProductID, quantity)
+		if err != nil {
+			return Shipment{}, err
+		}
+		pays = pays.Round(2)
+		sh.Lines[i].Pays, total = pays.StringFixed(2), total.Add(pays)
+	}
+	sh.Pays = total.StringFixed(2)
+	return sh, nil
 }
 
 func readShipment(ctx context.Context, q *db.Queries, pointID, shipmentID pgtype.UUID, now time.Time) (Shipment, error) {

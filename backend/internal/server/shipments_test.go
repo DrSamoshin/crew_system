@@ -73,7 +73,27 @@ func TestShipmentsOverHTTP(t *testing.T) {
 	if rec := do(on, http.MethodGet, sender, "/shipments?status=lost", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown status: %d", rec.Code)
 	}
-	if rec := do(on, http.MethodPost, sender, "/shipments/"+sh.Id.String()+"/cancel", ""); rec.Code != http.StatusOK {
-		t.Errorf("cancelled: %d %s", rec.Code, rec.Body)
+	// The receiver sees what it would pay (#809), then receives it.
+	rec = do(on, http.MethodGet, receiver, "/shipments/"+sh.Id.String()+"?accepted="+croissant+":9", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &sh); err != nil || rec.Code != http.StatusOK || sh.Pays == nil ||
+		*sh.Pays != "10.80" {
+		t.Errorf("what Mira would pay: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(off, http.MethodPost, receiver, "/shipments/"+sh.Id.String()+"/receive", `{"lines":[]}`); rec.Code != http.StatusNotFound {
+		t.Errorf("received while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodPost, receiver, "/shipments/"+sh.Id.String()+"/receive", `{"lines":[]}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "shipment_accepted") {
+		t.Errorf("received with no line: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, receiver, "/shipments/"+sh.Id.String()+"/receive",
+		`{"lines":[{"product_id":"`+croissant+`","quantity":"9","unit":"pcs"}]}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &sh); err != nil || rec.Code != http.StatusOK ||
+		sh.Status != api.ShipmentStatusReceived || sh.Lines[0].Accepted == nil || *sh.Lines[0].Accepted != "9.0000" {
+		t.Errorf("received: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, sender, "/shipments/"+sh.Id.String()+"/cancel", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "shipment_not_open") {
+		t.Errorf("cancelled once received: %d %s", rec.Code, rec.Body)
 	}
 }

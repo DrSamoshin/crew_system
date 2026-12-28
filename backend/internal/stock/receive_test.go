@@ -1,0 +1,189 @@
+package stock
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// Receiving a shipment (#809). See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
+
+func TestAReceiptMovesStockAtTheInternalPrice(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.prices.view")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
+	sender, receiver := uuid(t, mira), uuid(t, soho)
+	flour, croissant := productID(t, pool, "flour"), productID(t, pool, "Croissant")
+	// Soho is fourteen hours ahead: its day is already the 28th when Mira's is the 27th.
+	if _, err := pool.Exec(ctx, `UPDATE points SET timezone = 'Pacific/Kiritimati' WHERE id = $1`, soho); err != nil {
+		t.Fatal(err)
+	}
+	// Flour in two batches: 1000 g at 2.00 a kilogram, then 500 g at 3.00.
+	if _, err := Put(ctx, q, Move{PointID: sender, ProductID: flour, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("1000"), dec("0.002"), nil, now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(ctx, q, Move{PointID: sender, ProductID: flour, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("500"), dec("0.003"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	// Croissants made at Mira: materials of 1.20, an internal price of 2.00.
+	internal := dec("2")
+	if _, err := Put(ctx, q, Move{PointID: sender, ProductID: croissant, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("20"), dec("1.20"), &internal, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Asked by Soho, accepted by Mira, shipped as asked.
+	r, err := CreateRequest(ctx, pool, s, receiver, sender, RequestDraft{NeededOn: day("2026-12-28"),
+		Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "20", Unit: "pcs"}, {ProductID: flour, Quantity: "1200", Unit: "g"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptRequest(ctx, pool, s, sender, r.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	sh, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Before the receipt the receiver sees what it would pay: the internal price, or the cost without one,
+	// oldest batch first — 1000 g at 2.00 and 200 g at 3.00.
+	preview, err := ReadShipment(ctx, pool, s, receiver, sh.ID, map[pgtype.UUID]string{croissant: "19"}, now)
+	if err != nil || len(preview.Lines) != 2 || preview.Lines[0].Pays != "38.00" || preview.Lines[1].Pays != "2.60" ||
+		preview.Pays != "40.60" {
+		t.Errorf("the preview = %+v %v", preview, err)
+	}
+	if got, err := ReadShipment(ctx, pool, reader, receiver, sh.ID, nil, now); err != nil || got.Pays != "" || got.Lines[0].Pays != "" {
+		t.Errorf("without prices.view = %+v %v", got, err)
+	}
+	if got, err := ReadShipment(ctx, pool, s, sender, sh.ID, nil, now); err != nil || got.Pays != "" {
+		t.Errorf("to the sender = %+v %v", got, err)
+	}
+	if _, err := ReadShipment(ctx, pool, s, receiver, sh.ID, map[pgtype.UUID]string{croissant: "21"}, now); !errors.Is(err, ErrShipmentAccepted) {
+		t.Errorf("a preview above what was sent: %v", err)
+	}
+	if _, err := ReadShipment(ctx, pool, s, receiver, sh.ID, map[pgtype.UUID]string{uuid(t, soho): "1"}, now); !errors.Is(err, ErrShipmentAccepted) {
+		t.Errorf("a preview of a product not on it: %v", err)
+	}
+
+	// What a receipt refuses.
+	all := func(c, f string) []ShipmentLineDraft {
+		return []ShipmentLineDraft{{ProductID: croissant, Quantity: c, Unit: "pcs"}, {ProductID: flour, Quantity: f, Unit: "g"}}
+	}
+	for name, c := range map[string]struct {
+		lines []ShipmentLineDraft
+		want  error
+	}{
+		"a line missing": {all("19", "1200")[:1], ErrShipmentAccepted},
+		"above sent":     {all("21", "1200"), ErrShipmentAccepted},
+		"below zero":     {all("-1", "1200"), ErrShipmentAccepted},
+		"twice":          {append(all("19", "1200"), all("1", "1")[0]), ErrShipmentAccepted},
+		"nothing":        {all("0", "0"), ErrShipmentNothingAccepted},
+	} {
+		if _, err := ReceiveShipment(ctx, pool, s, receiver, sh.ID, c.lines, now); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	if _, err := ReceiveShipment(ctx, pool, s, sender, sh.ID, all("19", "1200"), now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("received by the sender: %v", err)
+	}
+	if _, err := ReceiveShipment(ctx, pool, reader, receiver, sh.ID, all("19", "1200"), now); err == nil {
+		t.Errorf("received with stock.view: %v", err)
+	}
+
+	// Received while ready — on the way skipped — with one croissant short.
+	got, err := ReceiveShipment(ctx, pool, s, receiver, sh.ID, []ShipmentLineDraft{{ProductID: croissant, Quantity: "19",
+		Unit: "pcs"}, {ProductID: flour, Quantity: "1.2", Unit: "kg"}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != ShipmentReceived || got.Since.Format(time.DateOnly) != "2026-12-27" || got.Lines[0].Accepted != "19.0000" ||
+		got.Lines[1].Accepted != "1200.0000" || got.Pays != "" {
+		t.Errorf("received = %+v", got)
+	}
+	// Out of Mira oldest first at cost, the short one staying; into Soho at the internal price, with none of its own.
+	for _, c := range []struct {
+		point, product pgtype.UUID
+		want           string
+	}{
+		{sender, croissant, "1.200000×1.0000"}, {sender, flour, "0.003000×300.0000"},
+		{receiver, croissant, "2.000000×19.0000"}, {receiver, flour, "0.002000×1000.0000,0.003000×200.0000"},
+	} {
+		if got := stockOf(t, pool, c.point, c.product); got != c.want {
+			t.Errorf("stock = %s, want %s", got, c.want)
+		}
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM stock_balances WHERE internal_price IS NOT NULL AND point_id = '`+soho+`'`); n != 0 {
+		t.Errorf("%d batches at Soho with an internal price", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE shipment_id IS NOT NULL
+		AND ((type = 'transfer_out' AND point_id = '`+mira+`' AND occurred_on = '2026-12-27')
+		  OR (type = 'transfer_in' AND point_id = '`+soho+`' AND occurred_on = '2026-12-28'))`); n != 5 {
+		t.Errorf("%d transfer movements on each point's day, want 5: one in for each price", n)
+	}
+	var amounts string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(type || ' ' || amount::text, ', ' ORDER BY type, amount)
+		FROM stock_movements WHERE shipment_id = $1 AND product_id = $2`, sh.ID, flour).Scan(&amounts); err != nil ||
+		amounts != "transfer_in 0.6000, transfer_in 2.0000, transfer_out -2.6000" {
+		t.Errorf("flour's movements = %s %v", amounts, err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM shipments WHERE received_on = '2026-12-27'
+		AND received_by = '00000000-0000-0000-0000-0000000000fa'`); n != 1 {
+		t.Errorf("%d shipments received on Mira's day by Tomas", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'receiveShipment'
+		AND payload::text LIKE '%stock_balances%'`); n != 1 {
+		t.Errorf("the batches are not in the receipt's audit record")
+	}
+	// The reserve is gone; the request is done.
+	if page, err := ProductAtPoint(ctx, pool, reader, sender, croissant, now); err != nil || page.Reserved != "0.0000" ||
+		page.Available != "1.0000" {
+		t.Errorf("croissants at Mira = %+v %v", page, err)
+	}
+	if list, err := Requests(ctx, pool, reader, receiver, true, now); err != nil || len(list) != 1 || list[0].Status != RequestDone {
+		t.Errorf("the request = %+v %v", list, err)
+	}
+	if _, err := ReceiveShipment(ctx, pool, s, receiver, sh.ID, all("19", "1200"), now); !errors.Is(err, ErrShipmentNotOpen) {
+		t.Errorf("received twice: %v", err)
+	}
+
+	// The sender's profit on the day: 19 × (2.00 − 1.20) = 15.20; the flour went at cost.
+	profit, err := SenderProfit(ctx, q, sender, day("2026-12-01"), day("2026-12-31"))
+	if err != nil || profit.StringFixed(2) != "15.20" {
+		t.Errorf("Mira's profit = %s %v", profit, err)
+	}
+
+	// Goods received are ordinary stock: a return goes back at what they cost Soho, with no second markup.
+	back, err := CreateShipment(ctx, pool, s, receiver, ShipmentDraft{ToPointID: sender,
+		Lines: []ShipmentLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SendShipment(ctx, pool, s, receiver, back.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReceiveShipment(ctx, pool, s, sender, back.ID, []ShipmentLineDraft{{ProductID: croissant, Quantity: "5",
+		Unit: "pcs"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := stockOf(t, pool, sender, croissant); got != "1.200000×1.0000,2.000000×5.0000" {
+		t.Errorf("croissants back at Mira = %s", got)
+	}
+	if profit, err := SenderProfit(ctx, q, receiver, day("2026-12-01"), day("2026-12-31")); err != nil || !profit.IsZero() {
+		t.Errorf("Soho's profit on the return = %s %v", profit, err)
+	}
+
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'receiveShipment'`); n != 2 {
+		t.Errorf("%d audit records, want 2", n)
+	}
+}

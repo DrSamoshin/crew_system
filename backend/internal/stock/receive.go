@@ -239,14 +239,16 @@ func transfer(ctx context.Context, q *db.Queries, s *access.Subject, change *aud
 	if err := recordBatches(ctx, q, change, senderID, productID, senderBefore); err != nil {
 		return err
 	}
-	for _, price := range prices {
+	for i, price := range prices {
 		part := byPrice[price.String()]
 		if !part.Round(4).IsPositive() {
 			continue
 		}
 		in := Move{PointID: receiverID, ProductID: productID, Type: MoveTransferIn, Day: receiverDay, UserID: s.UserID,
 			ShipmentID: shipmentID}
-		id, err := Put(ctx, q, in, part, price, nil, now)
+		// The batches are in the FIFO order by when they were created: each part a moment after the one
+		// before, so what left the sender first leaves the receiver first.
+		id, err := Put(ctx, q, in, part, price, nil, now.Add(time.Duration(i)*time.Microsecond))
 		if err != nil {
 			return err
 		}

@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -34,6 +40,7 @@ import {
   PointChooser,
   quantityOf,
   stockTabs,
+  useShipments,
   useStockPoints,
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
@@ -117,7 +124,7 @@ export function StockOrders() {
   });
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  const tabs = stockTabs(t, orgId, pointId, point);
+  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
   if (point !== undefined && !(point.stock && point.to_stock === true)) {
     return <Navigate to={pathOf(orgId, point)} replace />;
   }
@@ -466,17 +473,24 @@ function bodyLines(lines: Draft[], unitOf: (product: string) => Unit) {
   }));
 }
 
-/** `.../orders/new`: a new order, opened or completed at once. */
+/** What Start an order on To make hands to a new order (#813): products and quantities in kg, l or pieces. */
+export type StartedLines = { product: string; planned: string }[];
+
+/** `.../orders/new`: a new order, opened or completed at once; started from To make, filled with its lines. */
 export function StockNewOrder() {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
   const navigate = useNavigate();
+  const started = (useLocation().state as { lines?: StartedLines } | null)
+    ?.lines;
   const queryClient = useQueryClient();
   const cards = useMakeable(orgId);
   const [day, setDay] = useState("");
-  const [lines, setLines] = useState<Draft[]>([
-    { product: "", planned: "", made: "" },
-  ]);
+  const [lines, setLines] = useState<Draft[]>(
+    started !== undefined && started.length > 0
+      ? started.map((l) => ({ ...l, made: "" }))
+      : [{ product: "", planned: "", made: "" }],
+  );
   const unitOf = (product: string) =>
     (cards.data ?? []).find((c) => c.id === product)?.base_unit ?? "pcs";
   const create = useMutation({

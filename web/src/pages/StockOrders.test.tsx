@@ -370,3 +370,224 @@ test("a point that does not work to stock has no Orders", async () => {
   );
   expect(screen.queryByRole("link", { name: "Orders" })).toBeNull();
 });
+
+const shipOrder = {
+  id: "s4",
+  point_id: "m1",
+  number: 4,
+  date: "2026-12-01",
+  status: "open",
+  type: "shipment",
+  customer: "point",
+  customer_point_id: "g1",
+  customer_point_name: "Gedimino 12",
+  needed_on: "2026-12-02",
+  request_id: "q1",
+  created_by_name: "Tomas",
+  cancellable: false,
+  brings: "65.00",
+  cost: "10.53",
+  lines: [
+    croissant({
+      unit_cost: "0.53",
+      planned: "30.0000",
+      asked: "30.0000",
+      from_stock: "10.0000",
+      to_make: "20.0000",
+      missing: "0.0000",
+    }),
+    {
+      product_id: "c1",
+      name: "Syrup",
+      base_unit: "pcs",
+      planned: "10.0000",
+      from_stock: "6.0000",
+      to_make: "0.0000",
+      missing: "4.0000",
+    },
+  ],
+  ingredients: order.ingredients,
+  unpriced: [],
+};
+
+test("with shipments the list chooses the type and says for whom an order to ship is (#930)", async () => {
+  const get = stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders": {
+      orders: [
+        {
+          id: "s4",
+          number: 4,
+          date: "2026-12-01",
+          status: "open",
+          type: "shipment",
+          customer: "point",
+          customer_point_name: "Gedimino 12",
+          created_by_name: "Tomas",
+          lines: [croissant({ planned: "30.0000" })],
+        },
+      ],
+    },
+  });
+  renderAt("/orgs/o1/points/m1/orders", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  const table = await screen.findByRole("table");
+  within(table).getByText("For Gedimino 12 · 1 Dec · Tomas");
+  fireEvent.change(screen.getByRole("combobox", { name: "Which type" }), {
+    target: { value: "shipment" },
+  });
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
+      expect.objectContaining({
+        params: {
+          path: { org_id: "o1", point_id: "m1" },
+          query: { type: "shipment" },
+        },
+      }),
+    ),
+  );
+});
+
+test("an order to ship: for whom, asked, from stock, to make or to buy; Complete waits while something is missing", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": shipOrder,
+  });
+  const put = vi.spyOn(client, "PUT").mockResolvedValue(ok(shipOrder));
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("heading", { name: /Order 4 for Gedimino 12/ });
+  const table = screen.getAllByRole("table")[0] as HTMLElement;
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  within(row("Croissant")).getByText("20 pcs");
+  within(row("Syrup")).getByText("4 pcs missing, to buy");
+  for (const complete of screen.getAllByRole("button", {
+    name: "Complete the order",
+  })) {
+    expect(complete).toHaveProperty("disabled", true);
+  }
+  screen.getByText("Missing, to buy first: Syrup. Or order less.");
+  screen.getByText(/Completing it brings 65\.00 at internal prices/);
+  screen.getByText(/Material cost .*10\.53 · Croissant: .*0\.53 a piece/);
+
+  // Raised from stock and saved, through changeOrder.
+  fireEvent.change(
+    within(row("Syrup")).getByRole("textbox", { name: "Syrup from stock" }),
+    { target: { value: "10" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [path, init] = put.mock.calls[0] as unknown as [
+    string,
+    { body: { type: string; customer_point_id: string; lines: object[] } },
+  ];
+  expect(path).toBe(
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}",
+  );
+  expect(init.body.type).toBe("shipment");
+  expect(init.body.customer_point_id).toBe("g1");
+  expect(init.body.lines[1]).toEqual({
+    product_id: "c1",
+    quantity: "10",
+    unit: "pcs",
+    from_stock: "10",
+  });
+});
+
+test("an order to ship: a product added, the type changed (#930)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": shipOrder,
+  });
+  const put = vi.spyOn(client, "PUT").mockResolvedValue(ok(shipOrder));
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("heading", { name: /Order 4 for Gedimino 12/ });
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a product" }));
+  fireEvent.change(
+    await screen.findByRole("combobox", { name: "+ Add a product" }),
+    { target: { value: "f1" } },
+  );
+  const table = screen.getAllByRole("table")[0] as HTMLElement;
+  fireEvent.change(
+    within(table).getByRole("textbox", { name: "Flour in the order" }),
+    { target: { value: "2" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  const saved = put.mock.calls[0] as unknown as [
+    string,
+    { body: { lines: object[] } },
+  ];
+  expect(saved[1].body.lines[2]).toEqual({
+    product_id: "f1",
+    quantity: "2",
+    unit: "kg",
+    from_stock: "0",
+  });
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Type" }), {
+    target: { value: "to_stock" },
+  });
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+  const typed = put.mock.calls[1] as unknown as [
+    string,
+    { body: { type: string; lines: object[] } },
+  ];
+  expect(typed[1].body.type).toBe("to_stock");
+  expect(typed[1].body.lines[0]).toEqual({
+    product_id: "p1",
+    quantity: "30",
+    unit: "pcs",
+  });
+});
+
+test("a completed order to ship names its shipment and what left stock for it (#930)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": {
+      ...shipOrder,
+      status: "completed",
+      shipment_id: "h1",
+      shipment_status: "on_the_way",
+      lines: [shipOrder.lines[0]],
+    },
+  });
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByText("Its shipment to Gedimino 12: On the way");
+  screen.getByRole("heading", { name: "What left stock for it" });
+  expect(screen.queryByRole("button", { name: "Complete the order" })).toBe(
+    null,
+  );
+  expect(screen.queryByRole("button", { name: "+ Add a product" })).toBe(null);
+});
+
+test("at a point that only ships there is no new order to stock and no type to choose (#930)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points": [
+      { ...kitchen, to_stock: false, shipment: true },
+    ],
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": shipOrder,
+  });
+  const router = renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("heading", { name: /Order 4 for Gedimino 12/ });
+  expect(screen.queryByRole("combobox", { name: "Type" })).toBe(null);
+  await router.navigate("/orgs/o1/points/m1/orders");
+  await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: "New order" })).toBe(null);
+});

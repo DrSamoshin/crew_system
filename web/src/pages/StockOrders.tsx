@@ -35,6 +35,7 @@ import {
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
+  hasOrders,
   holdsAt,
   pathOf,
   PointChooser,
@@ -44,6 +45,7 @@ import {
   useStockPoints,
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
+import { ShipOrder } from "./StockShipOrder";
 
 // The Orders tab of Stock (the orders_to_stock feature), built from the mock-ups, at a point that works
 // to stock: the list with a filter All / Open / Completed / Cancelled — number, day, who opened it,
@@ -51,7 +53,9 @@ import { entryOf, entryUnit } from "./StockCounts";
 // point.prices.view, and its status; an order with what it makes and what leaves stock for it,
 // following the Made field as it is typed, short ones first with a warning; a new order with the
 // day, products, planned and made quantities, and Open the order and Complete the order; Cancel on an
-// open order and on a completed one while it is possible. See docs/web/stock.md#orders.
+// open order and on a completed one while it is possible. With the shipments feature the tab also opens
+// at a point that ships, lists its orders to ship with a filter by type and opens one as ShipOrder (#930).
+// See docs/web/stock.md#orders.
 
 type Order = components["schemas"]["Order"];
 type OrderSummary = components["schemas"]["OrderSummary"];
@@ -60,6 +64,9 @@ type Status = Order["status"];
 type Filter = "all" | Status;
 type Unit = OrderLine["base_unit"];
 type Draft = { product: string; planned: string; made: string };
+type Kind = "all" | "shipment" | "to_stock";
+
+const KINDS: readonly Kind[] = ["all", "shipment", "to_stock"];
 
 const FILTERS: readonly Filter[] = ["all", "open", "completed", "cancelled"];
 
@@ -97,7 +104,7 @@ function useOrdersAccess(orgId: string, pointId: string) {
   };
 }
 
-/** `.../points/{point_id}/orders`: the orders to stock of the chosen point. */
+/** `.../points/{point_id}/orders`: the orders of the chosen point, to stock and to ship. */
 export function StockOrders() {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
@@ -107,15 +114,30 @@ export function StockOrders() {
   const points = useStockPoints(orgId);
   const { edits, prices } = useOrdersAccess(orgId, pointId);
   const [filter, setFilter] = useState<Filter>("all");
+  // With the shipments feature both types are listed, and chosen (#930).
+  const shipments = useShipments();
+  const [kind, setKind] = useState<Kind>("all");
   const orders = useQuery({
-    queryKey: ["orgs", orgId, "stock", "points", pointId, "orders", filter],
+    queryKey: [
+      "orgs",
+      orgId,
+      "stock",
+      "points",
+      pointId,
+      "orders",
+      filter,
+      kind,
+    ],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
         {
           params: {
             path: { org_id: orgId, point_id: pointId },
-            query: filter === "all" ? {} : { status: filter },
+            query: {
+              ...(filter !== "all" && { status: filter }),
+              ...(shipments && kind !== "all" && { type: kind }),
+            },
           },
         },
       );
@@ -124,8 +146,10 @@ export function StockOrders() {
   });
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
-  if (point !== undefined && !(point.stock && point.to_stock === true)) {
+  // The new order here is to stock; one to ship is #816, so a point that only ships has no New order yet.
+  const creates = edits && point?.to_stock === true;
+  const tabs = stockTabs(t, orgId, pointId, point, shipments);
+  if (point !== undefined && !hasOrders(point)) {
     return <Navigate to={pathOf(orgId, point)} replace />;
   }
   const quantity = (q: string, unit: Unit) =>
@@ -136,6 +160,17 @@ export function StockOrders() {
       month: "short",
       timeZone: "UTC",
     }).format(dayOf(day));
+  // Under the number: for whom an order to ship is, the day and who opened it.
+  const secondary = (o: OrderSummary) => {
+    const line = fill(t.stock.orders.line, {
+      day: shortDay(o.date),
+      who: o.created_by_name,
+    });
+    const to = o.customer_point_name ?? o.guest_name;
+    return o.type === "shipment" && to !== undefined
+      ? fill(t.stock.orders.forLine, { who: to, line })
+      : line;
+  };
   const open = (o: OrderSummary) =>
     navigate(`/orgs/${orgId}/points/${pointId}/orders/${o.id}`);
   const stacked = (o: OrderSummary, cell: (l: OrderLine) => string) => (
@@ -217,10 +252,7 @@ export function StockOrders() {
                     title={fill(t.stock.orders.orderNumber, {
                       number: String(o.number),
                     })}
-                    secondary={fill(t.stock.orders.line, {
-                      day: shortDay(o.date),
-                      who: o.created_by_name,
-                    })}
+                    secondary={secondary(o)}
                   />
                 </TableCell>
                 <TableCell>{stacked(o, (l) => l.name)}</TableCell>
@@ -262,10 +294,7 @@ export function StockOrders() {
                   </Badge>
                 </span>
                 <span className="text-caption text-text-muted">
-                  {fill(t.stock.orders.line, {
-                    day: shortDay(o.date),
-                    who: o.created_by_name,
-                  })}
+                  {secondary(o)}
                 </span>
                 {o.lines.map((l) => (
                   <span
@@ -297,7 +326,7 @@ export function StockOrders() {
   }
 
   return (
-    <section className={edits ? "max-md:pb-20" : undefined}>
+    <section className={creates ? "max-md:pb-20" : undefined}>
       <SectionHeader
         tabs={tabs}
         action={
@@ -311,7 +340,7 @@ export function StockOrders() {
                 className="w-62"
               />
             )}
-            {edits && newOrder(false)}
+            {creates && newOrder(false)}
           </div>
         }
       />
@@ -327,20 +356,36 @@ export function StockOrders() {
             />
           </div>
         )}
-        <div className="*:w-full *:*:flex-1 md:*:w-auto">
-          <Segmented
-            label={t.stock.orders.filter}
-            options={FILTERS.map((f) => ({
-              value: f,
-              label: t.stock.orders.filters[f],
-            }))}
-            value={filter}
-            onChange={setFilter}
-          />
+        <div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
+          <div className="*:w-full *:*:flex-1 md:*:w-auto">
+            <Segmented
+              label={t.stock.orders.filter}
+              options={FILTERS.map((f) => ({
+                value: f,
+                label: t.stock.orders.filters[f],
+              }))}
+              value={filter}
+              onChange={setFilter}
+            />
+          </div>
+          {shipments && (
+            <Select
+              aria-label={t.stock.orders.kind}
+              className="md:w-55"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as Kind)}
+            >
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t.stock.orders.kinds[k]}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
         {body}
       </div>
-      {edits && (
+      {creates && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
           {newOrder(true)}
         </div>
@@ -687,6 +732,19 @@ export function StockOrder() {
         {back}
         <SkeletonRows rows={8} />
       </section>
+    );
+  }
+  // An order to ship has its own page (#930).
+  if (o.type === "shipment") {
+    return (
+      <ShipOrder
+        orgId={orgId}
+        pointId={pointId}
+        order={o}
+        edits={edits}
+        prices={prices}
+        reload={reload}
+      />
     );
   }
   const isOpen = o.status === "open";

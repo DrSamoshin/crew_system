@@ -149,7 +149,7 @@ export function pathOf(
       ? point.inventory
         ? "counts"
         : "stock"
-      : tab === "orders" && point.stock && point.to_stock === true
+      : tab === "orders" && hasOrders(point)
         ? "orders"
         : tab === "requests" && point.stock
           ? "requests"
@@ -157,6 +157,14 @@ export function pathOf(
             ? "stock"
             : "counts";
   return `/orgs/${orgId}/points/${point.id}/${chosen}`;
+}
+
+/**
+ * Whether a point of Stock has Orders: it works to stock, or — answered only with the shipments feature —
+ * has the order type Shipment (#930).
+ */
+export function hasOrders(point: StockPoint): boolean {
+  return point.stock && (point.to_stock === true || point.shipment === true);
 }
 
 /**
@@ -183,8 +191,8 @@ export function stockTabs(
       to: `/orgs/${orgId}/points/${pointId}/requests`,
     });
   }
-  // The orders_to_stock feature: Orders at a point that works to stock.
-  if (point?.stock === true && point.to_stock === true) {
+  // The orders_to_stock feature: Orders at a point that works to stock, or ships (#930).
+  if (point !== undefined && hasOrders(point)) {
     tabs.push({
       label: t.stock.tabs.orders,
       to: `/orgs/${orgId}/points/${pointId}/orders`,

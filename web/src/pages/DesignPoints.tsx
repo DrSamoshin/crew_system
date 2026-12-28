@@ -185,38 +185,47 @@ const NO_ORDER_TYPES: OrderTypes = {
 };
 
 /**
- * The orders a point works with (the orders_to_stock feature): on site, takeaway and to stock, each on
- * or off; a line says the first two only mark the point until guests' orders are built. See
- * docs/web/organisation.md#points.
+ * The orders a point works with (the orders_to_stock feature): on site, takeaway, shipment (with the
+ * shipments feature, #941) and to stock, each on or off, two by two on a phone; a line says the first two
+ * only mark the point until guests' orders are built. See docs/web/organisation.md#points.
  */
 function OrderTypesField({
   value,
   onChange,
   disabled = false,
+  shipments = false,
 }: {
   value: OrderTypes;
   onChange: (value: OrderTypes) => void;
   disabled?: boolean;
+  shipments?: boolean;
 }) {
   const t = useT();
-  const kinds = ["on_site", "takeaway", "to_stock"] as const;
+  const kinds = shipments
+    ? (["on_site", "takeaway", "shipment", "to_stock"] as const)
+    : (["on_site", "takeaway", "to_stock"] as const);
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-body-strong text-text-primary">
         {t.points.orderTypes}
       </legend>
-      <div className="flex flex-wrap gap-x-6 gap-y-3 md:gap-x-10">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:flex md:flex-wrap md:gap-x-10">
         {kinds.map((k) => (
           <Toggle
             key={k}
             label={t.points.orderType[k]}
-            checked={value[k]}
+            checked={value[k] ?? false}
             disabled={disabled}
             onChange={(on) => onChange({ ...value, [k]: on })}
           />
         ))}
       </div>
-      <p className="text-caption text-text-muted">{t.points.orderTypesHint}</p>
+      <p className="text-caption text-text-muted max-md:hidden">
+        {t.points.orderTypesHint}
+      </p>
+      <p className="text-caption text-text-muted md:hidden">
+        {t.points.orderTypesHintPhone}
+      </p>
     </fieldset>
   );
 }
@@ -267,11 +276,14 @@ function TimezoneSelect({
 function NewPoint({
   orgId,
   orderTypes = false,
+  shipments = false,
   onClose,
 }: {
   orgId: string;
   // The orders_to_stock feature: the orders it works with, all off by default.
   orderTypes?: boolean;
+  // The shipments feature: Shipment among them (#941).
+  shipments?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -283,7 +295,9 @@ function NewPoint({
   const [timezone, setTimezone] = useState(browserTimezone());
   const [opensOn, setOpensOn] = useState(todayIn(browserTimezone()));
   const [hours, setHours] = useState<WeekHours>(weekdaysOpen);
-  const [types, setTypes] = useState<OrderTypes>(NO_ORDER_TYPES);
+  const [types, setTypes] = useState<OrderTypes>(
+    shipments ? { ...NO_ORDER_TYPES, shipment: false } : NO_ORDER_TYPES,
+  );
   const create = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.POST(
@@ -371,7 +385,13 @@ function NewPoint({
           </div>
           <HoursEditor value={hours} onChange={setHours} />
         </div>
-        {orderTypes && <OrderTypesField value={types} onChange={setTypes} />}
+        {orderTypes && (
+          <OrderTypesField
+            value={types}
+            onChange={setTypes}
+            shipments={shipments}
+          />
+        )}
         {create.isError && (
           <Banner tone="error">{message(create.error)}</Banner>
         )}
@@ -387,9 +407,12 @@ function NewPoint({
  */
 export function DesignPoints({
   orderTypes = false,
+  shipments = false,
 }: {
   // The orders_to_stock feature: a new point asks the orders it works with.
   orderTypes?: boolean;
+  // The shipments feature: Shipment among them (#941).
+  shipments?: boolean;
 }) {
   const t = useT();
   const { orgId = "" } = useParams();
@@ -487,6 +510,7 @@ export function DesignPoints({
         <NewPoint
           orgId={orgId}
           orderTypes={orderTypes}
+          shipments={shipments}
           onClose={() => setCreating(false)}
         />
       )}
@@ -500,12 +524,15 @@ function Details({
   point,
   edit,
   orderTypes = false,
+  shipments = false,
 }: {
   orgId: string;
   point: Point;
   edit: boolean;
   // The orders_to_stock feature: the orders it works with.
   orderTypes?: boolean;
+  // The shipments feature: Shipment among them (#941).
+  shipments?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -597,7 +624,12 @@ function Details({
           )}
         </div>
         {orderTypes && (
-          <OrderTypesField value={types} onChange={setTypes} disabled={!edit} />
+          <OrderTypesField
+            value={types}
+            onChange={setTypes}
+            disabled={!edit}
+            shipments={shipments}
+          />
         )}
         {save.isError && <Banner tone="error">{message(save.error)}</Banner>}
         {save.isSuccess && <Banner tone="success">{t.points.saved}</Banner>}
@@ -1175,9 +1207,12 @@ export function DesignPointCard({
   costs = false,
   equipment = false,
   orderTypes = false,
+  shipments = false,
 }: {
   // The orders_to_stock feature: the orders the point works with.
   orderTypes?: boolean;
+  // The shipments feature: Shipment among them (#941).
+  shipments?: boolean;
   // The point_close_names_employee feature.
   namesEmployee?: boolean;
   // The costs feature: the card links to the point's costs, and a refused closing names them.
@@ -1279,6 +1314,7 @@ export function DesignPointCard({
             orgId={orgId}
             point={point}
             orderTypes={orderTypes}
+            shipments={shipments}
           />
           {edit && point.status !== "closed" && (
             <section className="flex flex-col items-start gap-2 rounded-card border border-status-danger-border bg-bg-canvas p-5">

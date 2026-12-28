@@ -204,9 +204,12 @@ const sentences: Sentences = {
   order_type_open_order: (p, say) => {
     const o = (p.order ?? {}) as Record<string, unknown>;
     const kind =
-      { on_site: "На месте", takeaway: "С собой", to_stock: "На склад" }[
-        String(o.type)
-      ] ?? say.text(o.type);
+      {
+        on_site: "На месте",
+        takeaway: "С собой",
+        shipment: "Отгрузка",
+        to_stock: "На склад",
+      }[String(o.type)] ?? say.text(o.type);
     return `У типа «${kind}» на точке есть открытый заказ: номер ${say.text(o.number)} от ${say.date(o.date)}. Завершите или отмените его, прежде чем выключать тип.`;
   },
   supply_not_ingredient: "На склад поступает только ингредиент.",

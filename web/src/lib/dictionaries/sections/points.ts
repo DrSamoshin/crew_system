@@ -91,9 +91,15 @@ export const pointsEn = {
     "This point is already closed. A closed point does not reopen.",
   // The orders_to_stock feature: the orders a point works with, and what refuses closing it.
   orderTypes: "Orders it works with",
-  orderType: { on_site: "On site", takeaway: "Takeaway", to_stock: "To stock" },
+  orderType: {
+    on_site: "On site",
+    takeaway: "Takeaway",
+    shipment: "Shipment",
+    to_stock: "To stock",
+  },
   orderTypesHint:
     "On site and takeaway only mark the point until guests' orders are built",
+  orderTypesHintPhone: "The first two only mark the point for now",
   goodsInTheWay: "The point holds goods",
   moveGoods: "Ship them to another point or count them to zero first.",
   ordersInTheWay: "The point has open orders",
@@ -198,9 +204,15 @@ export const pointsRu: typeof pointsEn = {
     "Сначала переместите его на другую точку или в общее, или выведите из использования.",
   alreadyClosed: "Эта точка уже закрыта. Закрытая точка не открывается снова.",
   orderTypes: "С какими заказами работает",
-  orderType: { on_site: "На месте", takeaway: "С собой", to_stock: "На склад" },
+  orderType: {
+    on_site: "На месте",
+    takeaway: "С собой",
+    shipment: "Отгрузка",
+    to_stock: "На склад",
+  },
   orderTypesHint:
     "«На месте» и «С собой» только отмечают точку, пока заказы гостей не сделаны",
+  orderTypesHintPhone: "Первые два пока только отмечают точку",
   goodsInTheWay: "На точке остались товары",
   moveGoods:
     "Сначала отправьте их на другую точку или спишите пересчётом до нуля.",

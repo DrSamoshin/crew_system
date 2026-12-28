@@ -103,6 +103,11 @@ func TestCompletingAnOrderWritesWhatItTookAndMade(t *testing.T) {
 	if done.Lines[1].Cost != "1.33" || done.Cost != "3.33" || len(done.Ingredients) != 3 {
 		t.Errorf("costs = %+v %s %+v", done.Lines, done.Cost, done.Ingredients)
 	}
+	// It stands on its own day (#936).
+	if n := countRows(t, pool, `SELECT count(*) FROM orders WHERE id = '`+uuidText(o.ID)+`'
+		AND completed_on = occurred_on`); n != 1 {
+		t.Errorf("completed_on is not the order's day")
+	}
 	if _, err := CompleteOrder(ctx, pool, s, point, o.ID, []OrderLineDraft{{ProductID: dough, Quantity: "1", Unit: "kg"},
 		{ProductID: bun, Quantity: "1", Unit: "pcs"}}, now); !errors.Is(err, ErrOrderNotOpen) {
 		t.Errorf("completed twice: %v", err)
@@ -190,6 +195,10 @@ func TestAnOrderIsOpenedAndCompletedInOneStep(t *testing.T) {
 	// Ingredients go for what was made: 57 take 5.7 kg of flour.
 	if n := countRows(t, pool, `SELECT count(*) FROM stock_movements WHERE type = 'used' AND quantity = -5700`); n != 1 {
 		t.Errorf("flour used for 57: %d", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM orders WHERE id = '`+uuidText(o.ID)+`'
+		AND completed_on = occurred_on`); n != 1 {
+		t.Errorf("completed_on is not the order's day")
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'openOrder'
 		AND payload::text LIKE '%"completed"%'`); n != 1 {

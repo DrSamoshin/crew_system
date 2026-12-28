@@ -319,7 +319,8 @@ func openOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, poin
 				return err
 			}
 			// Recorded once, as it stands at the end of the write.
-			created["status"], created["completed_at"] = OrderCompleted, now
+			created["status"], created["completed_at"], created["completed_on"] = OrderCompleted, now,
+				on.Format(time.DateOnly)
 			change.Created("orders", row.ID, created)
 		}
 		if out, err = readOrder(ctx, q, s, pointID, row.ID, nil); err != nil {

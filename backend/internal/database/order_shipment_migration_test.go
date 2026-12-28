@@ -16,7 +16,7 @@ import (
 // docs/operations/selling/orders.md, docs/operations/transfers/shipments.md,
 // docs/operations/points/points.md and docs/operations/stock/stock-movements.md#types.
 
-// insertWish writes a request as #936 made it: no payment.
+// insertWish writes a request as the new code will: no payment.
 const insertWish = `INSERT INTO requests (id, point_id, customer, customer_point_id, guest_name, needed_on, status,
 	created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, '2026-12-28', $6, $7, now(), now())`
 
@@ -26,7 +26,7 @@ const insertOrderToShip = `INSERT INTO orders (id, point_id, number, occurred_on
 	created_by, created_at, updated_at)
 	VALUES ($1, $2, $3, '2026-12-28', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now(), now())`
 
-// insertOrderShipment writes a shipment as #936 made it: the road of an order.
+// insertOrderShipment writes a shipment as the new code will: the road of an order, no customer.
 const insertOrderShipment = `INSERT INTO shipments (id, point_id, order_id, status, created_by, created_at,
 	updated_at) VALUES ($1, $2, $3, $4, $5, now(), now())`
 
@@ -40,7 +40,7 @@ func TestOrderShipmentChecks(t *testing.T) {
 	}
 	id := func(n string) string { return "00000000-0000-0000-0000-000000000f" + n }
 
-	// Requests: a wish, never paid.
+	// Requests: a wish, never paid. The old columns and statuses stay until the contract migration.
 	req := func(want bool, what, rid, customer string, cpoint, name any, status string) {
 		t.Helper()
 		assertAccepted(t, p, want, what, insertWish, rid, peoplePointID, customer, cpoint, name, status,
@@ -50,16 +50,9 @@ func TestOrderShipmentChecks(t *testing.T) {
 	req(true, "a guest's request accepted", id("01"), "guest", nil, "Ana", "accepted")
 	req(true, "a request declined", id("02"), "point", shipmentOtherPointID, nil, "declined")
 	req(true, "a request cancelled", id("03"), "guest", nil, "Ana", "cancelled")
-	req(false, "a request done", id("04"), "point", shipmentOtherPointID, nil, "done")
-	req(false, "a request not accepted", id("05"), "guest", nil, "Ana", "not_accepted")
 	req(false, "a point asking itself", id("06"), "point", peoplePointID, nil, "new")
 	req(false, "a point's request with a guest's name", id("07"), "point", shipmentOtherPointID, "Ana", "new")
 	req(false, "a guest's request naming a point", id("08"), "guest", shipmentOtherPointID, "Ana", "new")
-	if _, err := p.Exec(ctx, `INSERT INTO requests (id, point_id, customer, guest_name, payment_method, needed_on,
-		status, created_by, created_at, updated_at) VALUES ($1, $2, 'guest', 'Ana', 'cash', '2026-12-28', 'new', $3,
-		now(), now())`, id("09"), peoplePointID, peopleUserID); err == nil {
-		t.Error("a request took a payment")
-	}
 
 	const rline = `INSERT INTO request_lines (id, request_id, product_id, quantity, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, now(), now())`
@@ -112,6 +105,8 @@ func TestOrderShipmentChecks(t *testing.T) {
 	order(false, "to stock for a guest", id("1e"), o{kind: "to_stock", customer: "guest", status: "open"})
 	order(false, "takeaway for a point", id("1f"), o{kind: "takeaway", customer: "point", status: "open"})
 	order(true, "takeaway for a guest", id("20"), o{kind: "takeaway", customer: "guest", status: "open"})
+	order(false, "on site for a point", id("23"), o{kind: "on_site", customer: "point", status: "open"})
+	order(true, "on site for a guest", id("24"), o{kind: "on_site", customer: "guest", status: "open"})
 	order(false, "a guest's takeaway completed unpaid", id("21"), o{kind: "takeaway", customer: "guest",
 		status: "completed"})
 	order(false, "an unknown payment", id("22"), o{kind: "shipment", customer: "guest", status: "completed",
@@ -135,15 +130,17 @@ func TestOrderShipmentChecks(t *testing.T) {
 	ln(false, "returned to stock on a line that is no refund", id("35"), 6, false, nil, true, nil)
 	ln(false, "a refund of an unknown line", id("36"), 7, true, peopleOrgID, nil, "2026-12-29")
 
-	// Shipments: one live shipment of an order.
+	// Shipments: one live shipment of an order; no order is allowed until the contract migration.
 	ship := func(want bool, what, sid string, oid any, status string) {
 		t.Helper()
 		assertAccepted(t, p, want, what, insertOrderShipment, sid, peoplePointID, oid, status, peopleUserID)
 	}
 	ship(true, "the shipment of an order", shipmentID, shipToPoint, "ready")
 	ship(false, "a second shipment of the order", id("40"), shipToPoint, "ready")
-	ship(false, "a shipment of no order", id("41"), nil, "ready")
+	ship(true, "a shipment of no order, as the old code writes", id("41"), nil, "ready")
 	ship(false, "a shipment of an unknown order", id("42"), peopleOrgID, "ready")
+	// shipments_not_accepted_guest_check of 00024 reads customer, null here, so it lets this pass; the
+	// contract migration drops it with the column.
 	ship(true, "a guest's delivery not accepted", id("43"), shipToGuest, "not_accepted")
 	ship(true, "the guest's order shipped again", id("44"), shipToGuest, "on_the_way")
 	if _, err := p.Exec(ctx, `UPDATE shipments SET status = 'cancelled' WHERE id = $1`, shipmentID); err != nil {
@@ -183,8 +180,8 @@ func TestOrderShipmentChecks(t *testing.T) {
 }
 
 // Up then Down then Up runs on an empty database and on one with completed and open orders to stock,
-// keeping every value; a completed order to stock gets completed_on = occurred_on. Up refuses while a
-// request or a shipment exists. Down fails, losing nothing, once an order to ship or a refund movement
+// keeping every value, requests and shipments of the old schema included; a completed order to stock gets
+// completed_on = occurred_on. Down fails, losing nothing, once an order to ship or a refund movement
 // exists.
 func TestOrderShipmentUpAndDown(t *testing.T) {
 	for _, seeded := range []bool{false, true} {
@@ -248,6 +245,11 @@ func orderShipmentUpAndDown(t *testing.T, seeded bool) {
 			"open", peopleUserID)
 		exec("before the migration", line, orderLineID, orderID, 1, catalogueFlourID, "1000", "990", nil)
 		exec("before the migration", line, id("03"), id("02"), 1, catalogueFlourID, "500", nil, "100")
+		// A guest's paid request and its shipment, as 00023 made them.
+		exec("before the migration", insertRequest, id("08"), peoplePointID, "guest", nil, "Ana", "card",
+			"accepted", peopleUserID)
+		exec("before the migration", insertShipment, id("09"), peoplePointID, id("08"), "guest", nil, "Ana", "card",
+			"on_the_way", peopleUserID)
 	}
 	snapshot := func() string {
 		t.Helper()
@@ -269,13 +271,22 @@ func orderShipmentUpAndDown(t *testing.T, seeded bool) {
 			',' ORDER BY id), '') FROM stock_movements`).Scan(&movements); err != nil {
 			t.Fatal(err)
 		}
-		return s + "/" + points + "/" + movements
+		var transfers string
+		if err := pool.QueryRow(ctx, `SELECT coalesce((SELECT string_agg(concat_ws('|', id, point_id, customer,
+			customer_point_id, guest_name, payment_method, needed_on, status, created_by), ',' ORDER BY id)
+			FROM requests), '') || '/' || coalesce((SELECT string_agg(concat_ws('|', id, point_id, request_id,
+			customer, customer_point_id, guest_name, payment_method, status, created_by), ',' ORDER BY id)
+			FROM shipments), '')`).Scan(&transfers); err != nil {
+			t.Fatal(err)
+		}
+		return s + "/" + points + "/" + movements + "/" + transfers
 	}
 	before := snapshot()
 	kept := func(when string) {
 		t.Helper()
 		if got := snapshot(); got != before {
-			t.Errorf("%s: orders, lines or points changed\n got %s\nwant %s", when, got, before)
+			t.Errorf("%s: orders, lines, points, requests or shipments changed\n got %s\nwant %s", when, got,
+				before)
 		}
 	}
 	up := func(when string) {
@@ -325,6 +336,21 @@ func orderShipmentUpAndDown(t *testing.T, seeded bool) {
 		if strings.Contains(check, "refund") || !strings.Contains(check, "sale") {
 			t.Errorf("%s: the type CHECK is %s", when, check)
 		}
+		// The checks as 00023-00025 made them.
+		var restored string
+		if err := pool.QueryRow(ctx, `SELECT concat_ws('|',
+			(SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'orders_type_check'),
+			(SELECT count(*) FROM pg_constraint WHERE conname = 'orders_check'),
+			(SELECT count(*) FROM pg_constraint WHERE conname = 'orders_customer_type_check'),
+			(SELECT count(*) FROM pg_constraint WHERE conname = 'requests_check3'),
+			(SELECT count(*) FROM pg_indexes WHERE indexname = 'shipments_order_key'),
+			(SELECT is_nullable FROM information_schema.columns
+				WHERE table_name = 'shipments' AND column_name = 'customer'))`).Scan(&restored); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(restored, "shipment") || !strings.HasSuffix(restored, "|1|0|1|0|NO") {
+			t.Errorf("%s: the restored checks are %s", when, restored)
+		}
 	}
 
 	up("Up")
@@ -339,18 +365,6 @@ func orderShipmentUpAndDown(t *testing.T, seeded bool) {
 	}
 	down("Down")
 	kept("after Down")
-	if seeded {
-		// The old schema works again: a request and a shipment as 00023 made them, then Up is refused.
-		exec("after Down", insertRequest, requestID, peoplePointID, "point", shipmentOtherPointID, nil, nil, "new",
-			peopleUserID)
-		if _, err := provider.UpTo(ctx, 26); err == nil {
-			t.Fatal("Up succeeded with a request in place")
-		}
-		if v := version(); v != 25 {
-			t.Errorf("after a refused Up the version is %d, want 25", v)
-		}
-		exec("after a refused Up", `DELETE FROM requests WHERE id = $1`, requestID)
-	}
 	up("Up again")
 	kept("after Up again")
 	if !seeded {

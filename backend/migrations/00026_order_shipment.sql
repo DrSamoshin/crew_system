@@ -3,36 +3,23 @@
 -- carries to whom, the guest, the day needed, the payment, the income and its refunds, and a shipment
 -- is the road of one completed order. Builds on 00025_order_request.sql, which stays as it is.
 --
--- Expand only on points, orders, order_lines and stock_movements, which hold data: new nullable columns
--- or columns with a default, one more allowed value in each type CHECK, and the customer CHECK relaxed so
--- every existing row still passes. The only data written is completed_on = occurred_on on every order to
--- stock that was completed (a completed one cancelled later included). The running version ignores the
--- new columns; no contract step.
+-- Expand only, on every table: new nullable columns or columns with a default, one more allowed value in
+-- each type CHECK, and the CHECKs relaxed so every existing row still passes. The only data written is
+-- completed_on = occurred_on on every order to stock that was completed (a completed one cancelled later
+-- included); the code that completes an order to stock writes it from now on (queries/orders.sql).
 --
--- requests, request_lines, shipments and shipment_lines are changed in place: the shipments flag is off
--- and production holds no rows in them. Up refuses (fails) while any row exists in requests or
--- shipments, so it never loses data.
+-- requests, shipments and shipment_lines keep their old columns, read by the code behind the shipments
+-- flag until the feature tasks switch it: shipments.order_id is nullable for now, shipments.customer is
+-- relaxed to nullable and a guest's accepted request no longer needs a payment, as the new code writes
+-- neither. Dropping what docs/operations/transfers/shipments.md no longer has, the old statuses of
+-- requests and order_id NOT NULL is the contract migration, a task of its own.
 --
--- Down drops the new columns and restores the checks and the dropped columns as 00023-00025 made them;
--- it fails, losing nothing, once an order of the type shipment or a refund movement exists (an accepted
--- request always has such an order).
---
--- completed_on is written here once, for the orders to stock completed so far; the code that completes
--- an order to stock does not write it yet. See
+-- Down drops the new columns and restores the checks as 00023-00025 made them; it fails, losing nothing,
+-- once an order of the type shipment or a refund movement exists. See
 -- docs/operations/selling/orders.md, docs/operations/transfers/shipments.md,
 -- docs/operations/points/points.md and docs/operations/stock/stock-movements.md#types.
 
 -- +goose Up
--- +goose StatementBegin
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM requests) OR EXISTS (SELECT 1 FROM shipments) THEN
-        RAISE EXCEPTION 'requests or shipments hold rows; they are remade in place only while empty';
-    END IF;
-END
-$$;
--- +goose StatementEnd
-
 -- Sends goods to other points and guests, and may be asked for them.
 ALTER TABLE points
     ADD COLUMN orders_shipment BOOLEAN NOT NULL DEFAULT false;
@@ -107,42 +94,19 @@ ALTER TABLE stock_movements
         CHECK (type IN ('supply', 'supply_cancelled', 'inventory', 'opening', 'made', 'used',
                         'transfer_in', 'transfer_out', 'sale', 'refund'));
 
--- A request is a wish: never paid; how far an accepted one has got is read from its order and shipment.
--- Dropping payment_method drops the CHECKs that read it, among them the guest-only one, made again
--- without it.
+-- A request is a wish, never paid: a guest's accepted request no longer needs a payment.
 ALTER TABLE requests
-    DROP CONSTRAINT requests_not_accepted_guest_check,
-    DROP CONSTRAINT requests_status_check,
-    DROP COLUMN payment_method,
-    ADD CONSTRAINT requests_status_check CHECK (status IN ('new', 'accepted', 'declined', 'cancelled')),
-    -- A guest's fields only for a guest.
-    ADD CONSTRAINT requests_guest_check CHECK (customer = 'guest' OR (guest_name IS NULL AND guest_phone IS NULL
-        AND guest_address IS NULL AND delivery_price IS NULL));
+    DROP CONSTRAINT requests_check3;
 
--- A shipment is the road of a completed order of the type shipment: to whom, the guest, the payment and
--- the comment are on the order. Dropping the columns drops the CHECKs that read them.
-DROP INDEX shipments_request_key;
+-- A shipment is the road of a completed order of the type shipment; to whom is read from the order, so
+-- the new code writes no customer. Nullable for now: the old code writes no order.
 ALTER TABLE shipments
-    DROP COLUMN request_id,
-    DROP COLUMN customer,
-    DROP COLUMN customer_point_id,
-    DROP COLUMN guest_name,
-    DROP COLUMN guest_phone,
-    DROP COLUMN guest_address,
-    DROP COLUMN delivery_price,
-    DROP COLUMN payment_method,
-    DROP COLUMN comment,
-    -- A completed order of the type shipment of this point; checked by the API. Not accepted, a guest's
-    -- only, is read from the order now, so it is checked by the API too: dropping customer drops
-    -- shipments_not_accepted_guest_check.
-    ADD COLUMN order_id UUID NOT NULL REFERENCES orders (id);
+    ALTER COLUMN customer DROP NOT NULL,
+    -- A completed order of the type shipment of this point; checked by the API.
+    ADD COLUMN order_id UUID REFERENCES orders (id);
 
 -- One live shipment of an order.
 CREATE UNIQUE INDEX shipments_order_key ON shipments (order_id) WHERE status NOT IN ('cancelled', 'not_accepted');
-
--- No price: what the goods are worth is on the order's lines.
-ALTER TABLE shipment_lines
-    DROP COLUMN unit_price;
 
 -- +goose Down
 -- The type CHECKs come back first: an order of the type shipment or a refund movement refuses them, and
@@ -159,44 +123,15 @@ ALTER TABLE stock_movements
         CHECK (type IN ('supply', 'supply_cancelled', 'inventory', 'opening', 'made', 'used',
                         'transfer_in', 'transfer_out', 'sale'));
 
-ALTER TABLE shipment_lines
-    ADD COLUMN unit_price NUMERIC(10, 2);
-
--- As 00023_shipments.sql and 00024_not_accepted.sql made it. Shipments are written only for orders of
--- the type shipment, which the type CHECK above refuses, so the NOT NULL column meets an empty table; a
--- stray row would make it fail, losing nothing.
+-- As 00023_shipments.sql made them. A shipment without a customer belongs to an order of the type
+-- shipment, and an accepted guest's request without a payment has one too, so the type CHECK above has
+-- already failed Down; a stray row would make it fail here, losing nothing.
 DROP INDEX shipments_order_key;
 ALTER TABLE shipments
     DROP COLUMN order_id,
-    ADD COLUMN request_id        UUID REFERENCES requests (id),
-    ADD COLUMN customer          VARCHAR(10) NOT NULL CHECK (customer IN ('point', 'guest')),
-    ADD COLUMN customer_point_id UUID REFERENCES points (id),
-    ADD COLUMN guest_name        VARCHAR(100),
-    ADD COLUMN guest_phone       VARCHAR(30),
-    ADD COLUMN guest_address     VARCHAR(300),
-    ADD COLUMN delivery_price    NUMERIC(10, 2),
-    ADD COLUMN payment_method    VARCHAR(20) CHECK (payment_method IN ('cash', 'card', 'transfer')),
-    ADD COLUMN comment           VARCHAR(500),
-    ADD CONSTRAINT shipments_check CHECK (customer = 'point' OR customer_point_id IS NULL),
-    ADD CONSTRAINT shipments_check1 CHECK (customer = 'guest' OR (guest_name IS NULL AND guest_phone IS NULL
-        AND guest_address IS NULL AND delivery_price IS NULL AND payment_method IS NULL)),
-    ADD CONSTRAINT shipments_check2 CHECK (customer <> 'guest' OR status NOT IN ('on_the_way', 'received')
-        OR payment_method IS NOT NULL),
-    ADD CONSTRAINT shipments_not_accepted_guest_check CHECK (customer = 'guest' OR status <> 'not_accepted');
-CREATE UNIQUE INDEX shipments_request_key ON shipments (request_id) WHERE status <> 'cancelled';
+    ALTER COLUMN customer SET NOT NULL;
 
--- As 00023_shipments.sql and 00024_not_accepted.sql made it. Every status of the new CHECK is allowed by
--- the old one; an accepted guest's request, which has no payment, is refused by requests_check3, but
--- accepting opens an order of the type shipment, so the type CHECK above has already failed Down.
 ALTER TABLE requests
-    DROP CONSTRAINT requests_guest_check,
-    DROP CONSTRAINT requests_status_check,
-    ADD COLUMN payment_method VARCHAR(20) CHECK (payment_method IN ('cash', 'card', 'transfer')),
-    ADD CONSTRAINT requests_status_check
-        CHECK (status IN ('new', 'accepted', 'done', 'declined', 'cancelled', 'not_accepted')),
-    ADD CONSTRAINT requests_not_accepted_guest_check CHECK (customer = 'guest' OR status <> 'not_accepted'),
-    ADD CONSTRAINT requests_check2 CHECK (customer = 'guest' OR (guest_name IS NULL AND guest_phone IS NULL
-        AND guest_address IS NULL AND delivery_price IS NULL AND payment_method IS NULL)),
     ADD CONSTRAINT requests_check3 CHECK (customer <> 'guest' OR status NOT IN ('accepted', 'done')
         OR payment_method IS NOT NULL);
 

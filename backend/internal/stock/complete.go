@@ -152,8 +152,9 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 		return nil, fmt.Errorf("stock: complete the order: %w", err)
 	}
 	if !fresh {
-		if err := change.Updated("orders", o.ID, audit.Fields{"status": OrderOpen, "completed_at": nil},
-			audit.Fields{"status": OrderCompleted, "completed_at": now}); err != nil {
+		if err := change.Updated("orders", o.ID, audit.Fields{"status": OrderOpen, "completed_at": nil,
+			"completed_on": nil}, audit.Fields{"status": OrderCompleted, "completed_at": now,
+			"completed_on": o.OccurredOn.Time.Format(time.DateOnly)}); err != nil {
 			return nil, err
 		}
 	}

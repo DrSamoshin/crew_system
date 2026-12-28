@@ -29,7 +29,7 @@ func TestOrderForRequestChecks(t *testing.T) {
 		peopleOrgID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Exec(ctx, insertWish, requestID, peoplePointID, "point", shipmentOtherPointID, nil,
+	if _, err := p.Exec(ctx, insertRequest, requestID, peoplePointID, "point", shipmentOtherPointID, nil, nil,
 		"accepted", peopleUserID); err != nil {
 		t.Fatal(err)
 	}

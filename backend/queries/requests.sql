@@ -9,11 +9,11 @@ VALUES (gen_random_uuid(), @point_id, 'point', @customer_point_id, @needed_on, s
 RETURNING id;
 
 -- name: InsertGuestRequest :one
--- A guest's request written down at the asked point, new; paid when the way it was paid is given (#807).
-INSERT INTO requests (id, point_id, customer, guest_name, guest_phone, guest_address, delivery_price, payment_method,
-                      needed_on, comment, status, created_by, created_at, updated_at)
+-- A guest's request written down at the asked point, new; never paid (#924).
+INSERT INTO requests (id, point_id, customer, guest_name, guest_phone, guest_address, delivery_price, needed_on,
+                      comment, status, created_by, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, 'guest', @guest_name, @guest_phone, @guest_address, @delivery_price::numeric,
-        sqlc.narg(payment_method), @needed_on, sqlc.narg(comment), 'new', @created_by, @now, @now)
+        @needed_on, sqlc.narg(comment), 'new', @created_by, @now, @now)
 RETURNING id;
 
 -- name: InsertRequestLine :one
@@ -25,16 +25,14 @@ RETURNING id;
 -- name: DeleteRequestLines :exec
 DELETE FROM request_lines WHERE request_id = $1;
 
--- name: LockRequest :one
--- A request of the organisation, locked until the transaction ends, with whether it has an open shipment. Whatever
--- makes a shipment of it locks it the same way, so a decline and a shipment never cross.
+-- name: LockRequestToOrder :one
+-- A request of the organisation, locked until the transaction ends, with its live order — one not cancelled —
+-- when it has one (#924). Opening its order locks it the same way, so a decline and an order never cross.
 SELECT r.id, r.point_id, r.customer, r.customer_point_id, r.needed_on, COALESCE(r.comment, '')::text AS comment,
-       r.status, COALESCE(r.decline_reason, '')::text AS decline_reason,
-       COALESCE(r.guest_name, '')::text AS guest_name, COALESCE(r.guest_phone, '')::text AS guest_phone,
-       COALESCE(r.guest_address, '')::text AS guest_address, COALESCE(r.delivery_price::text, '')::text AS delivery_price,
-       COALESCE(r.payment_method, '')::text AS payment_method,
-       EXISTS (SELECT 1 FROM shipments s WHERE s.request_id = r.id AND s.status IN ('ready', 'on_the_way'))::boolean
-           AS has_open_shipment
+       r.status, COALESCE(r.guest_name, '')::text AS guest_name, COALESCE(r.guest_phone, '')::text AS guest_phone,
+       COALESCE(r.guest_address, '')::text AS guest_address,
+       COALESCE(r.delivery_price::text, '')::text AS delivery_price,
+       (SELECT o.id FROM orders o WHERE o.request_id = r.id AND o.status <> 'cancelled' LIMIT 1) AS live_order_id
 FROM requests r
 JOIN points p ON p.id = r.point_id
 WHERE r.id = @id AND p.org_id = @org_id
@@ -49,33 +47,35 @@ SET guest_name = @guest_name, guest_phone = @guest_phone, guest_address = @guest
     delivery_price = @delivery_price::numeric, needed_on = @needed_on, comment = sqlc.narg(comment), updated_at = @now
 WHERE id = @id;
 
--- name: SetRequestPayment :exec
-UPDATE requests SET payment_method = @payment_method, updated_at = @now WHERE id = @id;
-
 -- name: SetRequestStatus :exec
 UPDATE requests SET status = @status, decline_reason = sqlc.narg(decline_reason), updated_at = @now WHERE id = @id;
 
 -- name: PointRequests :many
 -- The requests asked of a point and those it asked, with the names of both points: open ones first by the day
--- they are needed, then — when asked for — done, declined and cancelled ones, the latest day first; only one when
--- its id is given.
+-- they are needed, then — when asked for — those received, not accepted, declined and cancelled, the latest day
+-- first; only one when its id is given. Each with its order — the live one, else the latest — and that order's
+-- latest shipment (#924). An open one is new or accepted and its shipment not received nor not accepted.
 SELECT r.id, r.point_id, ap.name AS point_name, r.customer, r.customer_point_id,
        COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(r.guest_name, '')::text AS guest_name,
        COALESCE(r.guest_phone, '')::text AS guest_phone, COALESCE(r.guest_address, '')::text AS guest_address,
-       COALESCE(r.delivery_price::text, '')::text AS delivery_price, COALESCE(r.payment_method, '')::text AS payment_method,
-       (r.payment_method IS NOT NULL)::boolean AS paid, r.needed_on, COALESCE(r.comment, '')::text AS comment,
-       r.status, COALESCE(r.decline_reason, '')::text AS decline_reason, r.created_at,
-       EXISTS (SELECT 1 FROM shipments s WHERE s.request_id = r.id AND s.status IN ('ready', 'on_the_way'))::boolean
-           AS has_open_shipment
+       COALESCE(r.delivery_price::text, '')::text AS delivery_price, r.needed_on,
+       COALESCE(r.comment, '')::text AS comment, r.status, COALESCE(r.decline_reason, '')::text AS decline_reason,
+       r.created_at, lo.id AS order_id, COALESCE(lo.number, 0)::integer AS order_number,
+       COALESCE(lo.status, '')::text AS order_status, ls.id AS shipment_id,
+       COALESCE(ls.status, '')::text AS shipment_status
 FROM requests r
 JOIN points ap ON ap.id = r.point_id
 LEFT JOIN points cp ON cp.id = r.customer_point_id
+LEFT JOIN LATERAL (SELECT o.id, o.number, o.status FROM orders o WHERE o.request_id = r.id
+                   ORDER BY (o.status <> 'cancelled') DESC, o.created_at DESC, o.id LIMIT 1) lo ON true
+LEFT JOIN LATERAL (SELECT s.id, s.status FROM shipments s WHERE s.order_id = lo.id
+                   ORDER BY s.created_at DESC, s.id LIMIT 1) ls ON true
 WHERE (r.point_id = @point_id OR r.customer_point_id = @point_id)
-  AND (@closed::boolean OR r.status IN ('new', 'accepted'))
+  AND (@closed::boolean OR (r.status IN ('new', 'accepted') AND COALESCE(ls.status, '') NOT IN ('received', 'not_accepted')))
   AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id)::uuid)
-ORDER BY (r.status IN ('new', 'accepted')) DESC,
-         CASE WHEN r.status IN ('new', 'accepted') THEN r.needed_on END ASC,
-         CASE WHEN r.status NOT IN ('new', 'accepted') THEN r.needed_on END DESC,
+ORDER BY (r.status IN ('new', 'accepted') AND COALESCE(ls.status, '') NOT IN ('received', 'not_accepted')) DESC,
+         CASE WHEN (r.status IN ('new', 'accepted') AND COALESCE(ls.status, '') NOT IN ('received', 'not_accepted')) THEN r.needed_on END ASC,
+         CASE WHEN NOT (r.status IN ('new', 'accepted') AND COALESCE(ls.status, '') NOT IN ('received', 'not_accepted')) THEN r.needed_on END DESC,
          r.created_at, r.id;
 
 -- name: RequestLines :many
@@ -99,14 +99,6 @@ JOIN LATERAL (
 ) x ON x.price IS NOT NULL
 WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
 ORDER BY LOWER(p.name), p.id;
--- name: RequestHasOpenShipment :one
--- Whether a shipment of the request is ready or on the way. Read in its own statement once the request is locked,
--- so it sees a shipment committed while the lock was awaited.
-SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id = $1 AND status IN ('ready', 'on_the_way'))::boolean;
-
--- What a point has to make and the shipments offered after an order (#811, story #803). See
--- docs/operations/transfers/requests.md#what-a-point-has-to-make.
-
 -- name: ToMakeLines :many
 -- Each product asked by the accepted requests of a point needed on a day that have no shipment yet: by whom and
 -- how much, with the product's name and unit and whether it has a recipe; by product name, then the request
@@ -146,3 +138,13 @@ FROM request_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.request_id = ANY(@ids::uuid[])
 ORDER BY l.request_id, p.name, l.id;
+
+-- name: RequestsReceived :many
+-- What came of each product on the received shipment of each request's order (#924): what was asked stays as
+-- asked, and a line shows what came where it differs.
+SELECT o.request_id, l.product_id, sum(COALESCE(l.accepted_quantity, l.quantity))::text AS came
+FROM shipments s
+JOIN orders o ON o.id = s.order_id
+JOIN shipment_lines l ON l.shipment_id = s.id
+WHERE o.request_id = ANY(@ids::uuid[]) AND s.status = 'received'
+GROUP BY o.request_id, l.product_id;

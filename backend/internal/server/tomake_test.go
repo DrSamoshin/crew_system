@@ -17,8 +17,9 @@ func TestToMakeOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)
 	ctx := context.Background()
 	const asking, asked = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
-	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
-		VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', now(), now()), ($2, $3, 'Workshop', 'UTC', '2026-01-01', now(), now())`,
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_shipment, created_at, updated_at)
+		VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', false, now(), now()),
+			($2, $3, 'Workshop', 'UTC', '2026-01-01', true, now(), now())`,
 		asking, asked, costsOrgID); err != nil {
 		t.Fatal(err)
 	}

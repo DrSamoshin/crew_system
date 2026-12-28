@@ -189,14 +189,6 @@ FROM stock_movements
 WHERE shipment_id = @shipment_id AND type = 'transfer_in'
 GROUP BY product_id;
 
--- name: RequestsCame :many
--- What came of each product on the received shipments of requests (#887).
-SELECT s.request_id, l.product_id, COALESCE(sum(l.accepted_quantity), 0)::text AS came
-FROM shipments s
-JOIN shipment_lines l ON l.shipment_id = s.id
-WHERE s.request_id = ANY(@ids::uuid[]) AND s.status = 'received'
-GROUP BY s.request_id, l.product_id;
-
 -- name: OnTheWayAt :one
 -- What shipments of a point carried of a product on the way at a moment, for a count of the same day, or at the end
 -- of a day of the point, for an earlier one (#812): sent by then and not yet received or cancelled. A shipment is

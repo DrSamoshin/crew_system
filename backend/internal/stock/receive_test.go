@@ -42,6 +42,10 @@ func TestAReceiptMovesStockAtTheInternalPrice(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Only a point with the order type Shipment is asked for goods (#924).
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, sender); err != nil {
+		t.Fatal(err)
+	}
 	// Asked by Soho, accepted by Mira, shipped as asked.
 	r, err := CreateRequest(ctx, pool, s, receiver, sender, RequestDraft{NeededOn: day("2026-12-28"),
 		Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "20", Unit: "pcs"}, {ProductID: flour, Quantity: "1200", Unit: "g"}}}, now)
@@ -145,16 +149,14 @@ func TestAReceiptMovesStockAtTheInternalPrice(t *testing.T) {
 		AND payload::text LIKE '%stock_balances%'`); n != 1 {
 		t.Errorf("the batches are not in the receipt's audit record")
 	}
-	// The reserve is gone; the request is done.
+	// The reserve is gone; the request keeps its status: how far it has got is read from its order (#924).
 	if page, err := ProductAtPoint(ctx, pool, reader, sender, croissant, now); err != nil || page.Reserved != "0.0000" ||
 		page.Available != "1.0000" {
 		t.Errorf("croissants at Mira = %+v %v", page, err)
 	}
-	// A done request says what came of each line on its shipment, to both points (#887).
 	for _, p := range []pgtype.UUID{receiver, sender} {
 		list, err := Requests(ctx, pool, reader, p, true, now)
-		if err != nil || len(list) != 1 || list[0].Status != RequestDone || list[0].Lines[0].Quantity != "20.0000" ||
-			list[0].Lines[0].Came != "19.0000" || list[0].Lines[1].Came != "1200.0000" {
+		if err != nil || len(list) != 1 || list[0].Status != RequestAccepted || list[0].Lines[0].Quantity != "20.0000" {
 			t.Errorf("the request = %+v %v", list, err)
 		}
 	}

@@ -291,9 +291,8 @@ const sentences: Sentences = {
   request_no_price:
     "A product with no external price at this point is not offered to a guest.",
   request_payment_method: "A guest pays in cash, by card or by transfer.",
-  request_unpaid: "A guest's request is accepted only once it is paid.",
-  request_paid:
-    "This guest's request is paid, so it is not changed or cancelled. Write down anything else as a new request.",
+  request_ordered:
+    "Only an accepted request whose order was cancelled gets a new order.",
   shipment_not_on_the_way:
     "Only a delivery on the way can be marked not accepted.",
   shipment_not_ready: "This shipment is no longer ready: it has left.",

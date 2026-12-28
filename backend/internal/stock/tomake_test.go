@@ -24,6 +24,10 @@ func TestWhatAPointHasToMake(t *testing.T) {
 	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
 	workshop, shop := uuid(t, mira), uuid(t, soho)
 	flour, croissant := productID(t, pool, "flour"), productID(t, pool, "Croissant")
+	// Only a point with the order type Shipment is asked for goods (#924).
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, workshop); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		product  pgtype.UUID
 		quantity string

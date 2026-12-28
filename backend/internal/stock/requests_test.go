@@ -10,11 +10,16 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
 
-// Requests between points (#806). See docs/operations/transfers/requests.md.
+// Requests between points (#806, #924). See docs/operations/transfers/requests.md.
 
 func TestAPointAsksAnotherForGoods(t *testing.T) {
 	pool := fixture(t)
 	ctx := context.Background()
+	// Soho ships, and the croissant has a recipe, so an order makes what is not in stock.
+	toStock(t, pool)
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, soho); err != nil {
+		t.Fatal(err)
+	}
 	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit")
 	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
 	asking, asked := uuid(t, mira), uuid(t, soho)
@@ -29,7 +34,7 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	}
 	if r.Status != RequestNew || r.Direction != RequestFrom || r.PointID != asked || r.PointName != "Soho" ||
 		r.Customer != "point" || r.CustomerPointID != asking || r.CustomerPointName != "Mira" ||
-		r.NeededOn.Format(time.DateOnly) != "2026-12-28" || r.Comment != "For the morning" || r.HasOpenShipment {
+		r.NeededOn.Format(time.DateOnly) != "2026-12-28" || r.Comment != "For the morning" || r.OrderID.Valid {
 		t.Errorf("the request = %+v", r)
 	}
 	// Lines by name, in the base unit.
@@ -79,11 +84,16 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	if _, err := CreateRequest(ctx, pool, reader, asking, asked, RequestDraft{NeededOn: tomorrow, Lines: one}, now); err == nil {
 		t.Error("asked with stock.view")
 	}
+	// Only a point with the order type Shipment is asked.
+	if _, err := CreateRequest(ctx, pool, s, asked, asking, RequestDraft{NeededOn: tomorrow, Lines: one}, now); !errors.Is(err,
+		ErrOrderNotShipment) {
+		t.Errorf("asked of a point that does not ship: %v", err)
+	}
 
 	// The asking point changes it while new; the asked point does not.
 	changed, err := ChangeRequest(ctx, pool, s, asking, r.ID, RequestDraft{NeededOn: day("2026-12-29"),
-		Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "25", Unit: "pcs"}}}, now)
-	if err != nil || len(changed.Lines) != 1 || changed.Lines[0].Quantity != "25.0000" || changed.Comment != "" ||
+		Comment: "By eight", Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "25", Unit: "pcs"}}}, now)
+	if err != nil || len(changed.Lines) != 1 || changed.Lines[0].Quantity != "25.0000" || changed.Comment != "By eight" ||
 		changed.NeededOn.Format(time.DateOnly) != "2026-12-29" {
 		t.Fatalf("changed = %+v %v", changed, err)
 	}
@@ -94,10 +104,18 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 		t.Errorf("accepted by the asking point: %v", err)
 	}
 
-	// Accepted, what was asked is never changed, and it is not cancelled.
+	// Accepted, it opens one order of the type Shipment at the asked point, for the asking one, with what was
+	// asked; what was asked is never changed, and it is not cancelled.
 	accepted, err := AcceptRequest(ctx, pool, s, asked, r.ID, now)
-	if err != nil || accepted.Status != RequestAccepted || accepted.Direction != RequestTo {
+	if err != nil || accepted.Status != RequestAccepted || accepted.Direction != RequestTo || !accepted.OrderID.Valid ||
+		accepted.OrderStatus != OrderOpen || accepted.OrderNumber != 1 {
 		t.Fatalf("accepted = %+v %v", accepted, err)
+	}
+	order, err := ReadOrder(ctx, pool, s, asked, accepted.OrderID, nil, true, now)
+	if err != nil || order.Type != OrderTypeShipment || order.CustomerPointName != "Mira" || order.RequestID != r.ID ||
+		order.NeededOn.Format(time.DateOnly) != "2026-12-29" || order.Comment != "By eight" || len(order.Lines) != 1 || order.Lines[0].Planned != "25.0000" ||
+		order.Lines[0].Asked != "25.0000" || order.Lines[0].ToMake != "25.0000" {
+		t.Errorf("the request's order = %+v %v", order, err)
 	}
 	if _, err := ChangeRequest(ctx, pool, s, asking, r.ID, RequestDraft{NeededOn: tomorrow, Lines: one}, now); !errors.Is(err, ErrRequestNotNew) {
 		t.Errorf("changed once accepted: %v", err)
@@ -109,27 +127,36 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 		t.Errorf("accepted twice: %v", err)
 	}
 
-	// An accepted one with an open shipment is not declined; once that shipment is cancelled it is.
-	var shipment string
-	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, request_id, customer, customer_point_id, status,
-		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'point', $3, 'ready', $4, now(), now())
-		RETURNING id::text`, soho, r.ID, mira, "00000000-0000-0000-0000-0000000000fa").Scan(&shipment); err != nil {
+	// While its order is live it is not declined, nor given another order; once the order is cancelled the request
+	// stays accepted with no live order, and may get a new order or be declined.
+	if _, err := DeclineRequest(ctx, pool, s, asked, r.ID, "", now); !errors.Is(err, ErrRequestNotDeclinable) {
+		t.Errorf("declined with a live order: %v", err)
+	}
+	if _, err := OpenRequestOrder(ctx, pool, s, asked, r.ID, now); !errors.Is(err, ErrRequestOrdered) {
+		t.Errorf("a second order while one is live: %v", err)
+	}
+	if _, err := CancelOrder(ctx, pool, s, asked, accepted.OrderID, true, now); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Requests(ctx, pool, reader, asking, false, now); err != nil || !got[0].HasOpenShipment {
-		t.Errorf("with a ready shipment = %+v %v", got, err)
+	if got, err := Requests(ctx, pool, reader, asking, false, now); err != nil || got[0].Status != RequestAccepted ||
+		got[0].OrderStatus != OrderCancelled {
+		t.Errorf("once its order is cancelled = %+v %v", got, err)
 	}
-	if _, err := DeclineRequest(ctx, pool, s, asked, r.ID, "", now); !errors.Is(err, ErrRequestNotDeclinable) {
-		t.Errorf("declined with an open shipment: %v", err)
+	if _, err := OpenRequestOrder(ctx, pool, s, asking, r.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an order opened by the asking point: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE shipments SET status = 'cancelled' WHERE id = $1`, shipment); err != nil {
+	again, err := OpenRequestOrder(ctx, pool, s, asked, r.ID, now)
+	if err != nil || again.OrderStatus != OrderOpen || again.OrderID == accepted.OrderID || again.Status != RequestAccepted {
+		t.Fatalf("a new order = %+v %v", again, err)
+	}
+	if _, err := CancelOrder(ctx, pool, s, asked, again.OrderID, true, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := DeclineRequest(ctx, pool, s, asked, r.ID, strings.Repeat("я", 301), now); !errors.Is(err, ErrRequestDeclineReason) {
 		t.Errorf("a long reason: %v", err)
 	}
 	declined, err := DeclineRequest(ctx, pool, s, asked, r.ID, "No flour", now)
-	if err != nil || declined.Status != RequestDeclined || declined.DeclineReason != "No flour" || declined.HasOpenShipment {
+	if err != nil || declined.Status != RequestDeclined || declined.DeclineReason != "No flour" {
 		t.Fatalf("declined = %+v %v", declined, err)
 	}
 	if _, err := DeclineRequest(ctx, pool, s, asked, r.ID, "", now); !errors.Is(err, ErrRequestNotDeclinable) {
@@ -164,11 +191,11 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A guest's request, written down and paid (#807 writes them; here by hand): by the guest's name.
+	// A guest's request, written down (#807 writes them; here by hand): by the guest's name.
 	var guest string
 	if err := pool.QueryRow(ctx, `INSERT INTO requests (id, point_id, customer, guest_name, guest_phone, guest_address,
-		delivery_price, payment_method, needed_on, status, created_by, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, 'guest', 'Anna', '+100', 'Main st 1', 5, 'cash', '2026-12-29', 'new', $2, now(),
+		delivery_price, needed_on, status, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'guest', 'Anna', '+100', 'Main st 1', 5, '2026-12-29', 'new', $2, now(),
 		now()) RETURNING id::text`, soho, "00000000-0000-0000-0000-0000000000fa").Scan(&guest); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +206,7 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	if err != nil || len(open) != 3 || open[0].ID != fifth.ID || open[1].ID.String() != guest || open[2].ID != fourth.ID {
 		t.Fatalf("the open ones = %+v %v", open, err)
 	}
-	if g := open[1]; g.Customer != "guest" || g.GuestName != "Anna" || !g.Paid || g.Direction != RequestTo ||
+	if g := open[1]; g.Customer != "guest" || g.GuestName != "Anna" || g.Direction != RequestTo ||
 		g.CustomerPointName != "" {
 		t.Errorf("the guest's request = %+v", g)
 	}
@@ -194,7 +221,17 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 
 	// Every write is recorded.
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('createRequest', 'changeRequest',
-		'cancelRequest', 'acceptRequest', 'declineRequest')`); n != 10 {
-		t.Errorf("%d audit records, want 10", n)
+		'cancelRequest', 'acceptRequest', 'declineRequest', 'openRequestOrder')`); n != 11 {
+		t.Errorf("%d audit records, want 11", n)
+	}
+	// The request itself was never changed by its orders: what was asked stays as asked.
+	if got, err := Requests(ctx, pool, reader, asked, true, now); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, q := range got {
+			if q.ID == r.ID && (len(q.Lines) != 1 || q.Lines[0].Quantity != "25.0000") {
+				t.Errorf("what was asked = %+v", q.Lines)
+			}
+		}
 	}
 }

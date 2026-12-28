@@ -322,80 +322,100 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		if err != nil {
 			return err
 		}
-		if err := pointShips(ctx, q, pointID); err != nil {
-			return err
-		}
-		if err := checkComment(d.Comment); err != nil {
-			return err
-		}
-		toGuest := d.Guest != nil
-		if toGuest == d.CustomerPointID.Valid {
-			return ErrOrderCustomer
-		}
-		var delivery decimal.Decimal
-		if toGuest {
-			if delivery, err = checkShipGuest(*d.Guest); err != nil {
-				return err
-			}
-		} else if err := checkShipPoint(ctx, q, s, pointID, d.CustomerPointID, now); err != nil {
-			return err
-		}
-		if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
-			return fmt.Errorf("stock: lock the point: %w", err)
-		}
-		lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, nil)
+		id, err := openShipOrder(ctx, q, s, change, pointID, d, pgtype.UUID{}, nil, day, now)
 		if err != nil {
 			return err
 		}
-		neededOn := dateOf(d.NeededOn)
-		params := db.InsertShipmentOrderParams{PointID: pointID, OccurredOn: pgtype.Date{Time: day, Valid: true},
-			Customer: CustomerPoint, NeededOn: pgtype.Date{Time: neededOn, Valid: true}, Comment: textOf(d.Comment),
-			CreatedBy: s.UserID, Now: ts(now)}
-		created := audit.Fields{"point_id": pointID, "occurred_on": day.Format(time.DateOnly),
-			"type": OrderTypeShipment, "status": OrderOpen, "needed_on": neededOn.Format(time.DateOnly),
-			"created_by": s.UserID}
-		if d.Comment != "" {
-			created["comment"] = d.Comment
-		}
-		if toGuest {
-			total := delivery
-			for _, l := range lines {
-				total = total.Add(l.total)
-			}
-			params.Customer = CustomerGuest
-			params.GuestName, params.GuestPhone = textOf(d.Guest.Name), textOf(d.Guest.Phone)
-			params.GuestAddress = textOf(d.Guest.Address)
-			if params.DeliveryPrice, err = numeric(delivery, 2); err != nil {
-				return err
-			}
-			if params.Total, err = numeric(total, 2); err != nil {
-				return err
-			}
-			created["guest_name"], created["guest_phone"], created["guest_address"] = d.Guest.Name, d.Guest.Phone,
-				d.Guest.Address
-			created["delivery_price"], created["total"] = delivery.StringFixed(2), total.StringFixed(2)
-		} else {
-			params.CustomerPointID = d.CustomerPointID
-			created["customer_point_id"] = d.CustomerPointID
-		}
-		created["customer"] = params.Customer
-		row, err := q.InsertShipmentOrder(ctx, params)
-		if err != nil {
-			return fmt.Errorf("stock: open the order: %w", err)
-		}
-		created["number"] = row.Number
-		change.Target("orders", row.ID)
-		change.Created("orders", row.ID, created)
-		if err := writeShipLines(ctx, q, change, row.ID, lines, toGuest, now); err != nil {
-			return err
-		}
-		out, err = readShipmentOrder(ctx, q, s, pointID, row.ID, day)
+		out, err = readShipmentOrder(ctx, q, s, pointID, id, day)
 		return err
 	})
 	if err != nil {
 		return Order{}, err
 	}
 	return out, nil
+}
+
+// openShipOrder writes an order to ship inside a write, checked as OpenShipmentOrder describes, on day; from a
+// request when requestID is set (#924), its guest's lines keeping the prices in kept. It answers the order's id.
+func openShipOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
+	d ShipOrderDraft, requestID pgtype.UUID, kept map[pgtype.UUID]decimal.Decimal, day, now time.Time) (pgtype.UUID, error) {
+	none := pgtype.UUID{}
+	if err := pointShips(ctx, q, pointID); err != nil {
+		return none, err
+	}
+	if err := checkComment(d.Comment); err != nil {
+		return none, err
+	}
+	toGuest := d.Guest != nil
+	if toGuest == d.CustomerPointID.Valid {
+		return none, ErrOrderCustomer
+	}
+	var delivery decimal.Decimal
+	var err error
+	if toGuest {
+		if delivery, err = checkShipGuest(*d.Guest); err != nil {
+			return none, err
+		}
+	} else if err := checkShipPoint(ctx, q, s, pointID, d.CustomerPointID, now); err != nil {
+		return none, err
+	}
+	if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
+		return none, fmt.Errorf("stock: lock the point: %w", err)
+	}
+	var fromRequest *shipChange
+	if kept != nil {
+		fromRequest = &shipChange{prices: kept}
+	}
+	lines, err := shipLines(ctx, q, s, pointID, d.Lines, toGuest, day, fromRequest)
+	if err != nil {
+		return none, err
+	}
+	neededOn := dateOf(d.NeededOn)
+	params := db.InsertShipmentOrderParams{PointID: pointID, OccurredOn: pgtype.Date{Time: day, Valid: true},
+		Customer: CustomerPoint, NeededOn: pgtype.Date{Time: neededOn, Valid: true}, Comment: textOf(d.Comment),
+		RequestID: requestID, CreatedBy: s.UserID, Now: ts(now)}
+	created := audit.Fields{"point_id": pointID, "occurred_on": day.Format(time.DateOnly),
+		"type": OrderTypeShipment, "status": OrderOpen, "needed_on": neededOn.Format(time.DateOnly),
+		"created_by": s.UserID}
+	if requestID.Valid {
+		created["request_id"] = requestID
+	}
+	if d.Comment != "" {
+		created["comment"] = d.Comment
+	}
+	if toGuest {
+		total := delivery
+		for _, l := range lines {
+			total = total.Add(l.total)
+		}
+		params.Customer = CustomerGuest
+		params.GuestName, params.GuestPhone = textOf(d.Guest.Name), textOf(d.Guest.Phone)
+		params.GuestAddress = textOf(d.Guest.Address)
+		if params.DeliveryPrice, err = numeric(delivery, 2); err != nil {
+			return none, err
+		}
+		if params.Total, err = numeric(total, 2); err != nil {
+			return none, err
+		}
+		created["guest_name"], created["guest_phone"], created["guest_address"] = d.Guest.Name, d.Guest.Phone,
+			d.Guest.Address
+		created["delivery_price"], created["total"] = delivery.StringFixed(2), total.StringFixed(2)
+	} else {
+		params.CustomerPointID = d.CustomerPointID
+		created["customer_point_id"] = d.CustomerPointID
+	}
+	created["customer"] = params.Customer
+	row, err := q.InsertShipmentOrder(ctx, params)
+	if err != nil {
+		return none, fmt.Errorf("stock: open the order: %w", err)
+	}
+	created["number"] = row.Number
+	change.Target("orders", row.ID)
+	change.Created("orders", row.ID, created)
+	if err := writeShipLines(ctx, q, change, row.ID, lines, toGuest, now); err != nil {
+		return none, err
+	}
+	return row.ID, nil
 }
 
 // shipDraftOf is the draft as the audit log records the request.

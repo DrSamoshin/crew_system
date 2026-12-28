@@ -3432,10 +3432,11 @@ paths:
         Needs point.stock.view at the point; the shipments feature. The
         requests asked of the point and those it asked of others: from whom —
         a point, or a guest's name — or to whom, the day it is needed, what was
-        asked, the comment, the status, a declined one's reason, whether a
-        guest's request is paid and whether it has an open shipment. Open ones
-        — new and accepted — first, by the day they are needed; done, declined
-        and cancelled only with `closed`, after them, the latest day first. See
+        asked, the comment, the status, a declined one's reason, and an
+        accepted one's order and that order's shipment. Open ones — new and
+        accepted, their shipment neither received nor not accepted — first, by
+        the day they are needed; those received, not accepted, declined and
+        cancelled only with `closed`, after them, the latest day first. See
         docs/web/stock.md#requests.
       security:
         - bearer: []
@@ -3445,7 +3446,7 @@ paths:
         - name: closed
           in: query
           required: false
-          description: Also the done, declined and cancelled ones
+          description: Also those received, not accepted, declined and cancelled
           schema:
             type: boolean
       responses:
@@ -3516,7 +3517,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The asked point is not another point of the organisation that is not closed, or a product is not a shown one kept in stock or is on two lines. Codes: `request_point`, `request_product`, `request_product_twice`
+            The asked point is not another point of the organisation that is not closed, or it does not have the order type Shipment, or a product is not a shown one kept in stock or is on two lines. Codes: `request_point`, `order_not_shipment`, `request_product`, `request_product_twice`
           content:
             application/json:
               schema:
@@ -3585,8 +3586,7 @@ paths:
       description: >-
         Needs point.stock.edit at the asking point, the one in the path — for a
         guest's request the point that wrote it down; the shipments feature.
-        Only while the request is new, and a guest's only while it is unpaid:
-        a paid one is declined by the point instead. It answers the request
+        Only while the request is new. It answers the request
         and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
@@ -3614,7 +3614,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, or it is a guest's that is paid. Codes: `request_not_new`, `request_paid`
+            The request is not new any more. Code: `request_not_new`
           content:
             application/json:
               schema:
@@ -3627,10 +3627,13 @@ paths:
       summary: Accepts a request
       description: >-
         Needs point.stock.edit at the asked point, the one in the path; the
-        shipments feature. Only a new request, and a guest's only once paid; the
-        point takes it into work and what was asked is not changed any more.
-        It answers the request and is
-        recorded in the audit log. See
+        shipments feature. Only a new request; what was asked is not changed
+        any more, and one order of the type Shipment is opened for it at the
+        point (#924): with what was asked, to whoever asked, the day needed
+        and the comment, for a guest the name, telephone, address, the prices
+        of the request's lines and the delivery price; what is taken from
+        stock is proposed as for any new order (openOrder). It answers the
+        request with its order and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
         - bearer: []
@@ -3657,7 +3660,51 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, or it is a guest's not yet paid. Codes: `request_not_new`, `request_unpaid`
+            The request is not new any more, the point no longer has the order type Shipment, the asking point is closed, or a product without a recipe is not all available, named (`products`). Codes: `request_not_new`, `order_not_shipment`, `order_customer`, `order_from_stock`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order:
+    post:
+      operationId: openRequestOrder
+      summary: Opens a new order for an accepted request whose order was cancelled
+      description: >-
+        Needs point.stock.edit at the asked point, the one in the path; the
+        shipments feature (#924). An accepted request with no live order —
+        its order was cancelled — gets a new order, as acceptRequest opens
+        one. It answers the request with its order and is recorded in the
+        audit log. See docs/operations/transfers/requests.md#statuses.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Request"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, or no request asked of the point, no
+            stock right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request is not accepted or has a live order, or as
+            acceptRequest answers. Codes: `request_ordered`,
+            `order_not_shipment`, `order_customer`, `order_from_stock`
           content:
             application/json:
               schema:
@@ -3671,7 +3718,8 @@ paths:
       description: >-
         Needs point.stock.edit at the asked point, the one in the path; the
         shipments feature. A new request, or an accepted one while it has no
-        open shipment — ready or on the way — with an optional reason. It
+        live order — its order was cancelled (#924) — with an optional
+        reason. It
         answers the request and is recorded in the audit log. See
         docs/operations/transfers/requests.md#statuses.
       security:
@@ -3712,7 +3760,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is done, declined or cancelled, or it has an open shipment. Codes: `request_not_declinable`
+            The request is declined or cancelled, or accepted with a live order. Codes: `request_not_declinable`
           content:
             application/json:
               schema:
@@ -4217,10 +4265,9 @@ paths:
         comment, the delivery price — zero allowed — the point's day it is
         needed, and lines, each a shown product kept in stock with a quantity,
         priced at the point's external price today; a product with no external
-        price there is refused. The way it was paid — cash, card or transfer —
-        may be given now or recorded later with recordRequestPayment. It is new
-        and is accepted only once paid. It answers the request with the sum to
-        pay and is recorded in the audit log. See
+        price there is refused. The point has the order type Shipment. It is
+        new and never paid (#924): the payment is the order's. It answers the
+        request with what it comes to and is recorded in the audit log. See
         docs/operations/transfers/requests.md#a-guests-request.
       security:
         - bearer: []
@@ -4242,7 +4289,7 @@ paths:
                 $ref: "#/components/schemas/Request"
         "400":
           description: >-
-            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, an empty or too long name (100), telephone (30) or address (300), a delivery price not zero or more with up to two decimals, or a way of paying other than cash, card or transfer. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`, `request_payment_method`
+            No line, a quantity not above zero with up to four decimals, a unit neither the card's nor kg / l, a comment over 500 characters, an empty or too long name (100), telephone (30) or address (300), or a delivery price not zero or more with up to two decimals. Codes: `request_no_lines`, `request_quantity`, `supply_unit`, `request_comment`, `request_guest`, `request_delivery_price`
           content:
             application/json:
               schema:
@@ -4259,7 +4306,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            A product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_product`, `request_product_twice`, `request_no_price`
+            The point does not have the order type Shipment, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `order_not_shipment`, `request_product`, `request_product_twice`, `request_no_price`
           content:
             application/json:
               schema:
@@ -4274,10 +4321,9 @@ paths:
         Needs point.stock.edit at the point that wrote it down, the one in the
         path; the shipments feature. The guest, the delivery price, the day,
         the comment and the lines are replaced, checked as when it is written
-        down, while the request is new and unpaid. A line of a product already on it keeps
+        down, while the request is new. A line of a product already on it keeps
         the price it was added at; a line added now is priced at the point's
-        external price today. The way it was paid is recorded with
-        recordRequestPayment. It answers the request and is recorded in the
+        external price today. It answers the request and is recorded in the
         audit log. See docs/operations/transfers/requests.md#statuses.
       security:
         - bearer: []
@@ -4317,63 +4363,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more or is paid, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_not_new`, `request_paid`, `request_product`, `request_product_twice`, `request_no_price`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/payment:
-    post:
-      operationId: recordRequestPayment
-      summary: Records how a guest's request was paid
-      description: >-
-        Needs point.stock.edit at the point that wrote it down, the one in the
-        path; the shipments feature. Cash, card or transfer, while the request
-        is new and unpaid; a payment is recorded once. Once paid it may be
-        accepted, and it is neither changed nor cancelled.
-        It answers the request and is recorded in the audit log. See
-        docs/operations/transfers/requests.md#a-guests-request.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/PointId"
-        - $ref: "#/components/parameters/RequestId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RequestPayment"
-      responses:
-        "200":
-          description: The request
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Request"
-        "400":
-          description: >-
-            A way of paying other than cash, card or transfer. Codes: `request_payment_method`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such point, or no guest's request the point wrote
-            down, no stock right at the point, or the feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            The request is not new any more, or it is paid already. Codes: `request_not_new`, `request_paid`
+            The request is not new any more, or a product is not a shown one kept in stock, is on two lines, or has no external price at the point. Codes: `request_not_new`, `request_product`, `request_product_twice`, `request_no_price`
           content:
             application/json:
               schema:
@@ -10089,22 +10079,12 @@ components:
         came:
           type: string
           description: >-
-            A done request only: what came of the product on its shipment, in
+            Only when the request's shipment was received: what came of the product on it, in
             the base unit, four decimals; zero when the line was not on it
     Request:
       type: object
       required:
-        [
-          id,
-          direction,
-          point,
-          customer,
-          needed_on,
-          lines,
-          status,
-          has_open_shipment,
-          created_at,
-        ]
+        [id, direction, point, customer, needed_on, lines, status, created_at]
       properties:
         id:
           type: string
@@ -10124,9 +10104,6 @@ components:
         guest_name:
           type: string
           description: A guest's request only
-        paid:
-          type: boolean
-          description: A guest's request only — whether the way it was paid is recorded
         guest_phone:
           type: string
           description: A guest's request only
@@ -10136,15 +10113,11 @@ components:
         delivery_price:
           type: string
           description: A guest's request only, two decimals
-        payment_method:
-          type: string
-          enum: [cash, card, transfer]
-          description: A guest's request only, once paid
         sum:
           type: string
           description: >-
-            A guest's request only: the sum to pay, the lines with the delivery
-            price, two decimals
+            A guest's request only: what the lines and the delivery price come
+            to, two decimals; nothing is paid on a request
         needed_on:
           type: string
           format: date
@@ -10157,16 +10130,46 @@ components:
             $ref: "#/components/schemas/RequestLine"
         status:
           type: string
-          enum: [new, accepted, done, declined, cancelled]
+          enum: [new, accepted, declined, cancelled]
+          description: >-
+            How far an accepted one has got is read from its order and
+            shipment
         decline_reason:
           type: string
           description: A declined one's reason, when it was given
-        has_open_shipment:
-          type: boolean
-          description: Whether a shipment of it is ready or on the way
+        order:
+          $ref: "#/components/schemas/RequestOrder"
+        shipment:
+          $ref: "#/components/schemas/RequestShipment"
         created_at:
           type: string
           format: date-time
+    RequestOrder:
+      type: object
+      description: >-
+        The order of an accepted request: the live one, else the latest
+        (#924)
+      required: [id, number, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        status:
+          type: string
+          enum: [open, assembled, completed, cancelled]
+    RequestShipment:
+      type: object
+      description: The latest shipment of the request's order (#924)
+      required: [id, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ready, on_the_way, received, cancelled, not_accepted]
     ToMake:
       type: object
       required: [date, products]
@@ -10520,20 +10523,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RequestLineDraft"
-        payment_method:
-          type: string
-          description: >-
-            How it was paid — cash, card or transfer; absent while unpaid. A
-            plain string, so another value answers request_payment_method
-    RequestPayment:
-      type: object
-      required: [payment_method]
-      properties:
-        payment_method:
-          type: string
-          description: >-
-            cash, card or transfer. A plain string, so another value answers
-            request_payment_method
     GuestProduct:
       type: object
       required: [id, name, base_unit, price]
@@ -12665,8 +12654,7 @@ components:
         - request_delivery_price
         - request_no_price
         - request_payment_method
-        - request_unpaid
-        - request_paid
+        - request_ordered
         - shipment_not_ready
         - shipment_not_on_the_way
         - shipment_not_open

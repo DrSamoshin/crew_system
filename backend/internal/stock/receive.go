@@ -172,16 +172,6 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 				"received_by": s.UserID}); err != nil {
 			return err
 		}
-		if sh.RequestID.Valid {
-			if err := q.SetRequestStatus(ctx, db.SetRequestStatusParams{Status: RequestDone, Now: ts(now),
-				ID: sh.RequestID}); err != nil {
-				return fmt.Errorf("stock: mark the request done: %w", err)
-			}
-			if err := change.Updated("requests", sh.RequestID, audit.Fields{"status": RequestAccepted},
-				audit.Fields{"status": RequestDone}); err != nil {
-				return err
-			}
-		}
 		out, err = readShipment(ctx, q, pointID, shipmentID, now)
 		return err
 	})

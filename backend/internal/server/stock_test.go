@@ -399,8 +399,21 @@ func TestOrdersToShipOverHTTP(t *testing.T) {
 		t.Errorf("completed: %d %s", rec.Code, rec.Body)
 	}
 	// What it took from stock is gone: a new order cannot take more than is left.
-	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"0.7"`, 1)); rec.Code !=
-		http.StatusConflict || !strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(body, `"quantity":"0.4","unit":"kg"`,
+		`"quantity":"0.7","unit":"kg","from_stock":"0.7"`, 1)); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"available":"600.0000"`) {
 		t.Errorf("after the completion: %d %s", rec.Code, rec.Body)
+	}
+	// Flour has no recipe: asked above what is left, the rest is missing (#954), and it is not completed.
+	rec = do(on, http.MethodPost, "/orders", strings.Replace(body, `"0.4"`, `"0.7"`, 1))
+	var short api.Order
+	if err := json.Unmarshal(rec.Body.Bytes(), &short); err != nil || rec.Code != http.StatusCreated ||
+		!strings.Contains(rec.Body.String(), `"missing":"100.0000"`) {
+		t.Fatalf("an order with flour missing: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders/"+short.Id.String()+"/complete", `{}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), `"code":"order_missing"`) ||
+		!strings.Contains(rec.Body.String(), `"missing":"100.0000"`) {
+		t.Errorf("completed while missing: %d %s", rec.Code, rec.Body)
 	}
 }

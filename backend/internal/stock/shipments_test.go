@@ -7,192 +7,149 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
-	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
-// Shipments between points and the reserve (#808). See docs/operations/transfers/shipment-and-receipt.md.
+// Shipments (#808, #911): the road of a completed order. See docs/operations/transfers/shipment-and-receipt.md.
 
-func TestAShipmentReservesAndIsSentOrCancelled(t *testing.T) {
+// handDraft is a shipment as one was made by hand before #911: to a point, or by a request, with its lines.
+type handDraft struct {
+	ToPointID pgtype.UUID
+	RequestID pgtype.UUID
+	Lines     []ShipmentLineDraft
+}
+
+// handMade is a shipment written by handShipment.
+type handMade struct{ ID pgtype.UUID }
+
+// handShipment writes a ready shipment between points as one was made by hand before #911 — the receiving point
+// or the request it filled, and its lines in their base units — for the tests of what still reads such
+// shipments until #928 and #939 rewrite it.
+func handShipment(ctx context.Context, pool *pgxpool.Pool, s *access.Subject, from pgtype.UUID, d handDraft,
+	at time.Time) (handMade, error) {
+	to := d.ToPointID
+	if d.RequestID.Valid {
+		if err := pool.QueryRow(ctx, `SELECT customer_point_id FROM requests WHERE id = $1`, d.RequestID).Scan(&to); err != nil {
+			return handMade{}, err
+		}
+	}
+	var id pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, request_id, customer, customer_point_id, status,
+		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'point', $3, 'ready', $4, $5, $5)
+		RETURNING id`, from, d.RequestID, to, s.UserID, at).Scan(&id); err != nil {
+		return handMade{}, err
+	}
+	if d.RequestID.Valid && d.Lines == nil {
+		_, err := pool.Exec(ctx, `INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, product_id, quantity, $2, $2 FROM request_lines WHERE request_id = $3`,
+			id, at, d.RequestID)
+		return handMade{ID: id}, err
+	}
+	for _, l := range d.Lines {
+		if _, err := pool.Exec(ctx, `INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, $2, $3::numeric, $4, $4)`, id, l.ProductID, l.Quantity, at); err != nil {
+			return handMade{}, err
+		}
+	}
+	return handMade{ID: id}, nil
+}
+
+func TestAShipmentFollowsItsCompletedOrder(t *testing.T) {
 	pool := fixture(t)
-	ctx := context.Background()
-	q := db.New(pool)
-	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit")
+	plain := context.Background()
+	ctx := WithOrderReserve(plain)
+	toStock(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view")
 	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.stock.view")
 	sender, receiver := uuid(t, mira), uuid(t, soho)
-	flour, croissant := productID(t, pool, "flour"), productID(t, pool, "Croissant")
-	for _, p := range []pgtype.UUID{flour, croissant} {
-		if _, err := Put(ctx, q, Move{PointID: sender, ProductID: p, Type: MoveSupply, Day: day("2026-12-26")},
-			dec("1000"), dec("0.002"), nil, now.Add(-time.Hour)); err != nil {
+	croissant := productID(t, pool, "Croissant")
+	if _, err := pool.Exec(plain, `UPDATE points SET orders_shipment = true WHERE id = $1`, mira); err != nil {
+		t.Fatal(err)
+	}
+	supply := func(qty string) {
+		t.Helper()
+		if _, err := pool.Exec(plain, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at,
+			created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.5, $3::numeric, now(), now(), now())
+			ON CONFLICT (point_id, product_id, unit_price, internal_price)
+			DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity`, mira, croissant, qty); err != nil {
 			t.Fatal(err)
 		}
 	}
-	flourLine := func(quantity string) []ShipmentLineDraft {
-		return []ShipmentLineDraft{{ProductID: flour, Quantity: quantity, Unit: "g"}}
-	}
-
-	first, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{ToPointID: receiver, Comment: "Van",
-		Lines: []ShipmentLineDraft{{ProductID: flour, Quantity: "0.6", Unit: "kg"}}}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.Status != ShipmentReady || first.Direction != ShipmentOut || first.CustomerPointName != "Soho" ||
-		first.RequestID.Valid || first.NeededOn != nil || first.Comment != "Van" || len(first.Lines) != 1 ||
-		first.Lines[0].Quantity != "600.0000" || first.Since.Format(time.DateOnly) != "2026-12-27" {
-		t.Errorf("the shipment = %+v", first)
-	}
-
-	// The reserve: on hand stays, available is less, and the product says which shipment holds it.
-	balances, err := PointStock(ctx, pool, reader, sender, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, b := range balances.Products {
-		if b.Card.ID == flour && (b.OnHand != "1000.0000" || b.Reserved != "600.0000" || b.Available != "400.0000") {
-			t.Errorf("flour's balance = %+v", b)
+	supply("20")
+	completed := func(qty string) Order {
+		t.Helper()
+		o, err := OpenShipmentOrder(ctx, pool, s, sender, ShipOrderDraft{CustomerPointID: receiver,
+			NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: qty, Unit: "pcs"}}}, now)
+		if err != nil {
+			t.Fatal(err)
 		}
+		done, err := CompleteOrder(ctx, pool, s, sender, o.ID, nil, "", true, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return done
 	}
-	page, err := ProductAtPoint(ctx, pool, reader, sender, flour, now)
-	if err != nil || page.Reserved != "600.0000" || len(page.Reserving) != 1 || page.Reserving[0].ShipmentID != first.ID ||
-		page.Reserving[0].CustomerPointName != "Soho" || page.Reserving[0].Quantity != "600.0000" {
-		t.Errorf("flour at Mira = %+v %v", page, err)
+	o := completed("8")
+	// The shipment is the order's, ready, with exactly its lines; both points list it.
+	out, err := Shipments(ctx, pool, reader, sender, ShipmentOpen, ShipmentOut, now)
+	if err != nil || len(out) != 1 || out[0].ID != o.ShipmentID || out[0].OrderID != o.ID || out[0].OrderNumber != o.Number ||
+		out[0].CustomerPointName != "Soho" || out[0].Status != ShipmentReady || out[0].NeededOn == nil ||
+		len(out[0].Lines) != 1 || out[0].Lines[0].Quantity != "8.0000" {
+		t.Fatalf("out of Mira = %+v %v", out, err)
 	}
-
-	// Nothing above what is available.
-	if _, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{ToPointID: receiver, Lines: flourLine("401")}, now); !errors.Is(err, ErrShipmentAvailable) {
-		t.Errorf("above available: %v", err)
+	in, err := Shipments(ctx, pool, reader, receiver, "", ShipmentIn, now)
+	if err != nil || len(in) != 1 || in[0].Direction != ShipmentIn {
+		t.Errorf("into Soho = %+v %v", in, err)
 	}
-	second, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{ToPointID: receiver, Lines: flourLine("400")}, now)
-	if err != nil {
+	// A shipment reserves nothing: its goods left with the order.
+	if page, err := ProductAtPoint(ctx, pool, s, sender, croissant, now); err != nil || page.Reserved != "0.0000" ||
+		page.OnHand != "12.0000" {
+		t.Errorf("croissants at Mira = %+v %v", page.Balance, err)
+	}
+	// Sent, then cancelled on the way: no goods move and the order stays completed.
+	if _, err := SendShipment(ctx, pool, s, sender, o.ShipmentID, now); err != nil {
 		t.Fatal(err)
 	}
-	// Its own reserve counts for it when its lines change.
-	if _, err := ChangeShipmentLines(ctx, pool, s, sender, second.ID, flourLine("401"), now); !errors.Is(err, ErrShipmentAvailable) {
-		t.Errorf("changed above available: %v", err)
-	}
-	changed, err := ChangeShipmentLines(ctx, pool, s, sender, second.ID, append(flourLine("300"),
-		ShipmentLineDraft{ProductID: croissant, Quantity: "5", Unit: "pcs"}), now)
-	if err != nil || len(changed.Lines) != 2 || changed.Lines[0].Name != "Croissant" || changed.Lines[1].Quantity != "300.0000" {
-		t.Fatalf("changed = %+v %v", changed, err)
-	}
-
-	// What a shipment refuses.
-	for name, c := range map[string]struct {
-		d    ShipmentDraft
-		want error
-	}{
-		"no line":    {ShipmentDraft{ToPointID: receiver}, ErrShipmentNoLines},
-		"zero":       {ShipmentDraft{ToPointID: receiver, Lines: flourLine("0")}, ErrShipmentQuantity},
-		"not kept":   {ShipmentDraft{ToPointID: receiver, Lines: []ShipmentLineDraft{{ProductID: productID(t, pool, "Cappuccino"), Quantity: "1", Unit: "pcs"}}}, ErrShipmentProduct},
-		"twice":      {ShipmentDraft{ToPointID: receiver, Lines: append(flourLine("1"), flourLine("2")...)}, ErrShipmentProductTwice},
-		"unit":       {ShipmentDraft{ToPointID: receiver, Lines: []ShipmentLineDraft{{ProductID: flour, Quantity: "1", Unit: "pcs"}}}, ErrSupplyUnit},
-		"itself":     {ShipmentDraft{ToPointID: sender, Lines: flourLine("1")}, ErrShipmentPoint},
-		"closed":     {ShipmentDraft{ToPointID: uuid(t, oldTown), Lines: flourLine("1")}, ErrShipmentPoint},
-		"nowhere":    {ShipmentDraft{Lines: flourLine("1")}, ErrShipmentPoint},
-		"no request": {ShipmentDraft{RequestID: first.ID, Lines: flourLine("1")}, ErrShipmentRequest},
-	} {
-		if _, err := CreateShipment(ctx, pool, s, sender, c.d, now); !errors.Is(err, c.want) {
-			t.Errorf("%s: %v, want %v", name, err, c.want)
-		}
-	}
-	if _, err := CreateShipment(ctx, pool, reader, sender, ShipmentDraft{ToPointID: receiver, Lines: flourLine("1")}, now); err == nil {
-		t.Error("made with stock.view")
-	}
-	if _, err := SendShipment(ctx, pool, s, receiver, first.ID, now); !errors.Is(err, access.ErrNotFound) {
-		t.Errorf("sent by the receiver: %v", err)
-	}
-
-	// Sent, it is on the way and its lines no longer change; cancelled, the reserve is gone.
-	sent, err := SendShipment(ctx, pool, s, sender, first.ID, now)
-	if err != nil || sent.Status != ShipmentOnTheWay {
-		t.Fatalf("sent = %+v %v", sent, err)
-	}
-	if _, err := SendShipment(ctx, pool, s, sender, first.ID, now); !errors.Is(err, ErrShipmentNotReady) {
+	if _, err := SendShipment(ctx, pool, s, sender, o.ShipmentID, now); !errors.Is(err, ErrShipmentNotReady) {
 		t.Errorf("sent twice: %v", err)
 	}
-	if _, err := ChangeShipmentLines(ctx, pool, s, sender, first.ID, flourLine("1"), now); !errors.Is(err, ErrShipmentNotReady) {
-		t.Errorf("changed on the way: %v", err)
+	if _, err := CancelShipment(ctx, pool, reader, sender, o.ShipmentID, now); err == nil {
+		t.Error("cancelled with stock.view")
 	}
-
-	// On the way more than a day: first in both points' lists, with the days waiting.
-	later := now.Add(50 * time.Hour)
-	in, err := Shipments(ctx, pool, reader, receiver, "", ShipmentIn, later)
-	if err != nil || len(in) != 2 || in[0].ID != first.ID || in[0].DaysWaiting != 2 || in[0].Direction != ShipmentIn ||
-		in[1].DaysWaiting != 0 {
-		t.Errorf("Soho's shipments in = %+v %v", in, err)
+	if _, err := CancelShipment(ctx, pool, s, receiver, o.ShipmentID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("cancelled by the receiver: %v", err)
 	}
-	if out, err := Shipments(ctx, pool, reader, receiver, "", ShipmentOut, later); err != nil || len(out) != 0 {
-		t.Errorf("Soho's shipments out = %+v %v", out, err)
-	}
-
-	cancelled, err := CancelShipment(ctx, pool, s, sender, first.ID, now)
+	cancelled, err := CancelShipment(ctx, pool, s, sender, o.ShipmentID, now)
 	if err != nil || cancelled.Status != ShipmentCancelled {
 		t.Fatalf("cancelled = %+v %v", cancelled, err)
 	}
-	if _, err := CancelShipment(ctx, pool, s, sender, first.ID, now); !errors.Is(err, ErrShipmentNotOpen) {
+	if page, err := ProductAtPoint(ctx, pool, s, sender, croissant, now); err != nil || page.OnHand != "12.0000" {
+		t.Errorf("croissants after the cancellation = %+v %v", page.Balance, err)
+	}
+	if got, err := ReadOrder(ctx, pool, s, sender, o.ID, nil, true, now); err != nil || got.Status != OrderCompleted ||
+		got.ShipmentStatus != ShipmentCancelled {
+		t.Errorf("the order = %+v %v", got, err)
+	}
+	if _, err := CancelShipment(ctx, pool, s, sender, o.ShipmentID, now); !errors.Is(err, ErrShipmentNotOpen) {
 		t.Errorf("cancelled twice: %v", err)
 	}
-	if page, err := ProductAtPoint(ctx, pool, reader, sender, flour, now); err != nil || page.Reserved != "300.0000" ||
-		page.Available != "700.0000" || len(page.Reserving) != 1 {
-		t.Errorf("flour after the cancellation = %+v %v", page, err)
-	}
-	if got, err := Shipments(ctx, pool, reader, sender, ShipmentCancelled, ShipmentBoth, now); err != nil || len(got) != 1 {
-		t.Errorf("the cancelled ones = %+v %v", got, err)
-	}
-	if got, err := Shipments(ctx, pool, reader, sender, ShipmentOpen, ShipmentOut, now); err != nil || len(got) != 1 ||
-		got[0].ID != second.ID {
-		t.Errorf("the open ones = %+v %v", got, err)
+	if list, err := Shipments(ctx, pool, reader, sender, ShipmentCancelled, ShipmentBoth, now); err != nil || len(list) != 1 {
+		t.Errorf("the cancelled ones = %+v %v", list, err)
 	}
 
-	// From an accepted request asked of the sender: to its point, filled from its lines.
-	r, err := CreateRequest(ctx, pool, s, receiver, sender, RequestDraft{NeededOn: day("2026-12-28"),
-		Lines: []RequestLineDraft{{ProductID: croissant, Quantity: "10", Unit: "pcs"}}}, now)
-	if err != nil {
+	// One on the way for more than a day stands first.
+	late := completed("2")
+	if _, err := SendShipment(ctx, pool, s, sender, late.ShipmentID, now.Add(-50*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID}, now); !errors.Is(err, ErrShipmentRequest) {
-		t.Errorf("from a new request: %v", err)
+	completed("1")
+	list, err := Shipments(ctx, pool, reader, sender, ShipmentOpen, ShipmentBoth, now)
+	if err != nil || len(list) != 2 || list[0].ID != late.ShipmentID || list[0].DaysWaiting != 2 {
+		t.Errorf("the open ones = %+v %v", list, err)
 	}
-	if _, err := AcceptRequest(ctx, pool, s, sender, r.ID, now); err != nil {
-		t.Fatal(err)
-	}
-	byRequest, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID}, now)
-	if err != nil || byRequest.CustomerPointID != receiver || byRequest.RequestID != r.ID || byRequest.NeededOn == nil ||
-		byRequest.NeededOn.Format(time.DateOnly) != "2026-12-28" || len(byRequest.Lines) != 1 ||
-		byRequest.Lines[0].Quantity != "10.0000" {
-		t.Fatalf("by the request = %+v %v", byRequest, err)
-	}
-	if _, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID}, now); !errors.Is(err, ErrShipmentRequest) {
-		t.Errorf("a second shipment of the request: %v", err)
-	}
-	// With a ready shipment the request is not declined.
-	if _, err := DeclineRequest(ctx, pool, s, sender, r.ID, "", now); !errors.Is(err, ErrRequestNotDeclinable) {
-		t.Errorf("declined with a ready shipment: %v", err)
-	}
-	// Its lines may differ from what was asked: cancelled and made again with other lines.
-	if _, err := CancelShipment(ctx, pool, s, sender, byRequest.ID, now); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID, ToPointID: uuid(t, oldTown)}, now); !errors.Is(err, ErrShipmentPoint) {
-		t.Errorf("by the request to another point: %v", err)
-	}
-	other, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID,
-		Lines: []ShipmentLineDraft{{ProductID: croissant, Quantity: "8", Unit: "pcs"}, {ProductID: flour, Quantity: "100", Unit: "g"}}}, now)
-	if err != nil || len(other.Lines) != 2 || other.Lines[0].Quantity != "8.0000" || other.RequestID != r.ID {
-		t.Fatalf("by the request with other lines = %+v %v", other, err)
-	}
-	byRequest = other
-	if got, err := ReadShipment(ctx, pool, reader, receiver, byRequest.ID, nil, now); err != nil || got.Direction != ShipmentIn {
-		t.Errorf("read by the receiver = %+v %v", got, err)
-	}
-	if _, err := ReadShipment(ctx, pool, reader, uuid(t, oldTown), byRequest.ID, nil, now); !errors.Is(err, access.ErrNotFound) {
-		t.Errorf("read at a third point: %v", err)
-	}
-
-	// Every write is recorded.
-	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('createShipment',
-		'changeShipmentLines', 'sendShipment', 'cancelShipment')`); n != 8 {
-		t.Errorf("%d audit records, want 8", n)
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('sendShipment', 'cancelShipment')`); n != 3 {
+		t.Errorf("audit records = %d, want 3", n)
 	}
 }

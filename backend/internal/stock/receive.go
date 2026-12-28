@@ -323,3 +323,12 @@ func SenderProfit(ctx context.Context, q *db.Queries, pointID pgtype.UUID, from,
 	}
 	return total, nil
 }
+
+// shipmentDraftsOf is the lines as the audit log records the request.
+func shipmentDraftsOf(lines []ShipmentLineDraft) []map[string]any {
+	out := make([]map[string]any, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, map[string]any{"product_id": l.ProductID, "quantity": l.Quantity, "unit": l.Unit})
+	}
+	return out
+}

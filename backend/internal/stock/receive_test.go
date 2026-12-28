@@ -51,7 +51,7 @@ func TestAReceiptMovesStockAtTheInternalPrice(t *testing.T) {
 	if _, err := AcceptRequest(ctx, pool, s, sender, r.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	sh, err := CreateShipment(ctx, pool, s, sender, ShipmentDraft{RequestID: r.ID}, now)
+	sh, err := handShipment(ctx, pool, s, sender, handDraft{RequestID: r.ID}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestAReceiptMovesStockAtTheInternalPrice(t *testing.T) {
 	}
 
 	// Goods received are ordinary stock: a return goes back at what they cost Soho, with no second markup.
-	back, err := CreateShipment(ctx, pool, s, receiver, ShipmentDraft{ToPointID: sender,
+	back, err := handShipment(ctx, pool, s, receiver, handDraft{ToPointID: sender,
 		Lines: []ShipmentLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}, now)
 	if err != nil {
 		t.Fatal(err)

@@ -27,7 +27,7 @@ func TestACountAddsWhatIsOnTheWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A van leaves with 300 g; 200 g more stand ready on the shelf and are counted with the rest.
-	van, err := CreateShipment(ctx, pool, s, point, ShipmentDraft{ToPointID: uuid(t, soho),
+	van, err := handShipment(ctx, pool, s, point, handDraft{ToPointID: uuid(t, soho),
 		Lines: []ShipmentLineDraft{{ProductID: flour, Quantity: "300", Unit: "g"}}}, now.Add(-40*time.Minute))
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestACountAddsWhatIsOnTheWay(t *testing.T) {
 	if _, err := SendShipment(ctx, pool, s, point, van.ID, now.Add(-30*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CreateShipment(ctx, pool, s, point, ShipmentDraft{ToPointID: uuid(t, soho),
+	if _, err := handShipment(ctx, pool, s, point, handDraft{ToPointID: uuid(t, soho),
 		Lines: []ShipmentLineDraft{{ProductID: flour, Quantity: "200", Unit: "g"}}}, now.Add(-20*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestACompletedOrderIsNotCancelledWhileWhatItMadeIsReserved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sh, err := CreateShipment(ctx, pool, s, point, ShipmentDraft{ToPointID: uuid(t, soho),
+	sh, err := handShipment(ctx, pool, s, point, handDraft{ToPointID: uuid(t, soho),
 		Lines: []ShipmentLineDraft{{ProductID: croissant, Quantity: "4", Unit: "pcs"}}}, now)
 	if err != nil {
 		t.Fatal(err)

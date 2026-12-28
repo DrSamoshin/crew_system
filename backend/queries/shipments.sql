@@ -56,16 +56,31 @@ RETURNING id;
 DELETE FROM shipment_lines WHERE shipment_id = $1;
 
 -- name: LockShipment :one
--- A shipment of the organisation, locked until the transaction ends.
-SELECT s.id, s.point_id, s.request_id, COALESCE(s.customer, '')::text AS customer, s.customer_point_id, s.status,
-       s.dispatched_at,
-       COALESCE(s.guest_name, '')::text AS guest_name, COALESCE(s.guest_phone, '')::text AS guest_phone,
-       COALESCE(s.guest_address, '')::text AS guest_address, COALESCE(s.delivery_price::text, '')::text AS delivery_price,
-       COALESCE(s.payment_method, '')::text AS payment_method, COALESCE(s.comment, '')::text AS comment
+-- A shipment of the organisation, locked until the transaction ends. To whom, the guest, the payment and the
+-- comment are its order's (#911); a shipment made by hand before keeps its own.
+SELECT s.id, s.point_id, s.request_id, s.order_id, COALESCE(o.customer, s.customer, '')::text AS customer,
+       COALESCE(o.customer_point_id, s.customer_point_id) AS customer_point_id, s.status, s.dispatched_at,
+       COALESCE(o.guest_name, s.guest_name, '')::text AS guest_name,
+       COALESCE(o.guest_phone, s.guest_phone, '')::text AS guest_phone,
+       COALESCE(o.guest_address, s.guest_address, '')::text AS guest_address,
+       COALESCE(o.delivery_price::text, s.delivery_price::text, '')::text AS delivery_price,
+       COALESCE(o.payment_method, s.payment_method, '')::text AS payment_method,
+       COALESCE(o.comment, s.comment, '')::text AS comment
 FROM shipments s
 JOIN points p ON p.id = s.point_id
+LEFT JOIN orders o ON o.id = s.order_id
 WHERE s.id = @id AND p.org_id = @org_id
 FOR UPDATE OF s;
+
+-- name: NotAcceptShipment :exec
+-- A guest's delivery on the way that the guest did not take (#911).
+UPDATE shipments SET status = 'not_accepted', updated_at = @now WHERE id = @id;
+
+-- name: SetOrderGuest :exec
+-- The guest and the comment of an order whose delivery has not left (#911).
+UPDATE orders SET guest_name = @guest_name, guest_phone = @guest_phone, guest_address = @guest_address,
+    comment = sqlc.narg(comment), updated_at = @now
+WHERE id = @id;
 
 -- name: SendShipment :exec
 UPDATE shipments SET status = 'on_the_way', dispatched_at = @now, updated_at = @now WHERE id = @id;
@@ -85,32 +100,45 @@ SET guest_name = @guest_name, guest_phone = @guest_phone, guest_address = @guest
 WHERE id = @id;
 
 -- name: PointShipments :many
--- The shipments of a point, out and in, with the names of both points and the request's day; of one status group
--- and one direction when asked; only one when its id is given. The list is ordered by the caller.
-SELECT s.id, s.point_id, sp.name AS point_name, s.request_id, r.needed_on,
-       COALESCE(s.customer, '')::text AS customer, s.customer_point_id,
-       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(s.guest_name, '')::text AS guest_name,
-       COALESCE(s.guest_phone, '')::text AS guest_phone, COALESCE(s.guest_address, '')::text AS guest_address,
-       COALESCE(s.delivery_price::text, '')::text AS delivery_price, COALESCE(s.payment_method, '')::text AS payment_method,
-       COALESCE(s.comment, '')::text AS comment, s.status, s.dispatched_at, s.received_on, s.created_at, s.updated_at,
-       sp.timezone AS point_timezone
+-- The shipments of a point, out and in, with the names of both points, by which order and the day needed; of one
+-- status group and one direction when asked — cancelled with those not accepted; only one when its id is given.
+-- To whom, the guest, the payment and the comment are its order's (#911); a shipment made by hand before keeps its
+-- own. The list is ordered by the caller.
+SELECT s.id, s.point_id, sp.name AS point_name, s.request_id, s.order_id, COALESCE(o.number, 0)::integer AS order_number,
+       COALESCE(o.needed_on, r.needed_on) AS needed_on, COALESCE(o.customer, s.customer, '')::text AS customer,
+       COALESCE(o.customer_point_id, s.customer_point_id) AS customer_point_id,
+       COALESCE(cp.name, '')::text AS customer_point_name, COALESCE(o.guest_name, s.guest_name, '')::text AS guest_name,
+       COALESCE(o.guest_phone, s.guest_phone, '')::text AS guest_phone,
+       COALESCE(o.guest_address, s.guest_address, '')::text AS guest_address,
+       COALESCE(o.delivery_price::text, s.delivery_price::text, '')::text AS delivery_price,
+       COALESCE(o.payment_method, s.payment_method, '')::text AS payment_method,
+       COALESCE(o.comment, s.comment, '')::text AS comment, s.status, s.dispatched_at, s.received_on, s.created_at,
+       s.updated_at, sp.timezone AS point_timezone
 FROM shipments s
 JOIN points sp ON sp.id = s.point_id
-LEFT JOIN points cp ON cp.id = s.customer_point_id
+LEFT JOIN orders o ON o.id = s.order_id
+LEFT JOIN points cp ON cp.id = COALESCE(o.customer_point_id, s.customer_point_id)
 LEFT JOIN requests r ON r.id = s.request_id
-WHERE (s.point_id = @point_id AND @outgoing::boolean OR s.customer_point_id = @point_id AND @incoming::boolean)
+WHERE (s.point_id = @point_id AND @outgoing::boolean
+       OR COALESCE(o.customer_point_id, s.customer_point_id) = @point_id AND @incoming::boolean)
   AND (sqlc.narg(status)::text IS NULL
        OR sqlc.narg(status)::text = 'open' AND s.status IN ('ready', 'on_the_way')
+       OR sqlc.narg(status)::text = 'cancelled' AND s.status IN ('cancelled', 'not_accepted')
        OR s.status = sqlc.narg(status)::text)
   AND (sqlc.narg(id)::uuid IS NULL OR s.id = sqlc.narg(id)::uuid)
 ORDER BY s.created_at DESC, s.id;
 
 -- name: ShipmentLines :many
--- What shipments carry, with each product's name and unit, by name.
+-- What shipments carry, with each product's name and unit, by name; a guest's price is its order's line's (#911),
+-- or the shipment's own for one made by hand before.
 SELECT l.id, l.shipment_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.accepted_quantity::text, '')::text AS accepted_quantity,
-       COALESCE(l.unit_price::text, '')::text AS unit_price
+       COALESCE(l.unit_price::text,
+                (SELECT ol.unit_price::text FROM order_lines ol
+                 WHERE ol.order_id = s.order_id AND ol.product_id = l.product_id AND NOT ol.is_refund LIMIT 1),
+                '')::text AS unit_price
 FROM shipment_lines l
+JOIN shipments s ON s.id = l.shipment_id
 JOIN products p ON p.id = l.product_id
 WHERE l.shipment_id = ANY(@ids::uuid[])
 ORDER BY l.shipment_id, p.name, l.id;

@@ -162,7 +162,7 @@ const plan = {
   ],
 };
 
-function stub(rights = ["point.stock.edit"]) {
+function stub(rights = ["point.stock.edit"], point: object = kitchen) {
   vi.mocked(token).mockResolvedValue("t1");
   const answers: Record<string, unknown> = {
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -171,7 +171,7 @@ function stub(rights = ["point.stock.edit"]) {
       rights: [],
       points: [{ point_id: "m1", rights }],
     },
-    "/v1/orgs/{org_id}/stock/points": [kitchen],
+    "/v1/orgs/{org_id}/stock/points": [point],
     "/v1/orgs/{org_id}/stock/points/{point_id}/to-make": plan,
     "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
       products: [
@@ -260,35 +260,51 @@ test("Requests is a tab only with the shipments feature", async () => {
   await screen.findByRole("link", { name: "Requests" });
 });
 
-test("To make: from the open orders, for whom, from stock, to make and to buy; Start an order fills a new order", async () => {
+test("To make: from the open orders, for whom, from stock, to make and to buy; it opens the orders and starts none", async () => {
   stub();
-  const router = renderAt("/orgs/o1/points/m1/requests", {
+  renderAt("/orgs/o1/points/m1/requests", {
     stock: true,
     ordersToStock: true,
     shipments: true,
   });
 
-  await screen.findByText("Gedimino: 30 · To stock: 25");
+  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
   const [toMake] = screen.getAllByRole("table") as [HTMLElement];
   const row = (name: string) =>
     within(toMake).getByText(name).closest("tr") as HTMLElement;
   within(row("Croissant")).getByText("55 pcs");
   within(row("Croissant")).getByText("10 pcs");
   within(row("Croissant")).getByText("45 pcs");
-  within(row("Cheesecake")).getByText("Enough");
-  within(row("Butter")).getByText("To buy: 500 g");
+  within(row("Cheesecake")).getByText("All in stock");
+  within(row("Butter")).getByText("500 g missing, to buy");
+  // Each order it comes from opens.
+  expect(
+    within(row("Croissant"))
+      .getByRole("link", { name: "Order 1, Gedimino: 30" })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/orders/o1");
 
-  fireEvent.click(
-    screen.getAllByRole("button", { name: "Start an order" })[0] as HTMLElement,
-  );
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe(
-      "/orgs/o1/points/m1/orders/new",
-    ),
-  );
-  expect(router.state.location.state).toEqual({
-    lines: [{ product: "p1", planned: "45" }],
+  expect(screen.queryByRole("button", { name: "Start an order" })).toBeNull();
+
+  // The phone names the orders of the day and opens them.
+  const more = screen.getByRole("button", { name: "For 2 orders" });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(more);
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+  expect(
+    screen.getAllByRole("link", { name: "Order 2, To stock: 25" }).length,
+  ).toBe(2);
+});
+
+test("To make is shown at a point that ships without working to stock (#931)", async () => {
+  stub(["point.stock.edit"], { ...kitchen, to_stock: false });
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
   });
+  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
+  screen.getByRole("heading", { name: "To make" });
 });
 
 test("the requests: from whom, day, what, status and the next step", async () => {
@@ -308,6 +324,7 @@ test("the requests: from whom, day, what, status and the next step", async () =>
   within(row("Gedimino")).getByRole("button", { name: "Accept" });
   // No shipment is made by hand (#911): an accepted request whose order was cancelled is declined (#924).
   within(row("Pilies")).getByRole("button", { name: "Decline" });
+  within(row("Pilies")).getByRole("button", { name: "Open an order" });
   expect(
     within(row("Pilies")).queryByRole("button", { name: "Make a shipment" }),
   ).toBeNull();
@@ -422,7 +439,7 @@ test("without stock.edit there is no step and no New request", async () => {
   expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New request" })).toBeNull();
   // To make is shown to a reader with stock.view alone.
-  await screen.findByText("Gedimino: 30 · To stock: 25");
+  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
 });
 
 test("one's own new request is cancelled, confirmed", async () => {
@@ -445,6 +462,96 @@ test("one's own new request is cancelled, confirmed", async () => {
     expect(post).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/cancel",
       { params: { path: { org_id: "o1", point_id: "m1", request_id: "q3" } } },
+    ),
+  );
+});
+
+test("an accepted request: being made with Open the order, and a new order once its order was cancelled (#931)", async () => {
+  const get = stub();
+  get.mockImplementation((async (path: string) => {
+    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/requests") {
+      return {
+        data: {
+          requests: [
+            request({
+              id: "q8",
+              status: "accepted",
+              order: { id: "o8", number: 8, status: "open" },
+              customer_point: { id: "z1", name: "Zirmunai" },
+            }),
+            request({
+              id: "q2",
+              status: "accepted",
+              order: { id: "o3", number: 3, status: "cancelled" },
+              customer_point: { id: "p4", name: "Pilies" },
+            }),
+          ],
+        },
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/to-make") {
+      return {
+        data: undefined,
+        error: { code: "to_make_point" },
+        response: new Response(null, { status: 409 }),
+      };
+    }
+    if (path === "/v1/orgs/{org_id}/stock/points") {
+      return { data: [kitchen], error: undefined, response: new Response() };
+    }
+    if (path === "/v1/orgs/{org_id}/me/access") {
+      return {
+        data: {
+          employee_id: "e1",
+          rights: [],
+          points: [{ point_id: "m1", rights: ["point.stock.edit"] }],
+        },
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    if (path === "/v1/me/organisations") {
+      return {
+        data: { platform: false, organisations: [coffee] },
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    return {
+      data: undefined,
+      error: { code: "not_found" },
+      response: new Response(null, { status: 404 }),
+    };
+  }) as never);
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findAllByText("Zirmunai");
+  const list = requestsTable();
+  const row = (name: string) =>
+    within(list).getByText(name).closest("tr") as HTMLElement;
+  within(row("Zirmunai")).getByText("Being made");
+  expect(
+    within(row("Zirmunai"))
+      .getByRole("link", { name: "Open the order" })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/orders/o8");
+  expect(within(row("Zirmunai")).queryByRole("button")).toBeNull();
+  // A point that makes nothing has no To make.
+  await waitFor(() => expect(screen.queryByText("To make")).toBeNull());
+
+  fireEvent.click(
+    within(row("Pilies")).getByRole("button", { name: "Open an order" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order",
+      { params: { path: { org_id: "o1", point_id: "m1", request_id: "q2" } } },
     ),
   );
 });

@@ -224,8 +224,8 @@ func TestShipmentsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestIngredientsReportIsOffInProduction(t *testing.T) {
-	if Production().IngredientsReport {
-		t.Fatal("Production().IngredientsReport = true, want false until the ingredients_report release task")
+func TestIngredientsReportIsOnInProduction(t *testing.T) {
+	if !Production().IngredientsReport {
+		t.Fatal("Production().IngredientsReport = false, want true since the ingredients_report release task #825")
 	}
 }

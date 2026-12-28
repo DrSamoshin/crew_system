@@ -226,5 +226,6 @@ export const SHIPMENTS = true;
 // that left a point's stock for good at cost (count differences and deliveries to guests), between
 // labour and costs, with the date of the last count and the products taken at no price; under the
 // costs, what the points earned so far and the profit of a point that works to stock and does not
-// sell to guests, before and after distribution. Story #819. Declared false 2026-12-27 (#820).
-export const INGREDIENTS_REPORT = false;
+// sell to guests, before and after distribution. Story #819. Declared false 2026-12-27 (#820); released
+// 2026-12-28 (#825).
+export const INGREDIENTS_REPORT = true;

@@ -55,6 +55,11 @@ and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-
 **It is accepted only when it is paid.** Until then it is new and goes nowhere: neither into the plan nor to
 a baker. Whoever took the money records how it was paid. Decided 2026-12-27.
 
+**A paid request is neither changed nor cancelled.** Whatever the guest wants besides is a request of its own, with its
+own sum and payment, so what is paid is always what was asked. Until it is paid it is changed and cancelled as any
+new one. Declining stays with the point, when it cannot do what was asked; the money is then given back outside the
+system. Decided 2026-12-28.
+
 In the first release a member of staff writes it down, from a telephone call or at the counter. A guest who asks
 by themselves, from a telephone, comes later with paying online. A request for a coffee before walking up to
 the counter comes with guests' orders: paid, it becomes an order and not a shipment.

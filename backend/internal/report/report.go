@@ -47,6 +47,14 @@ type Point struct {
 	Ingredients *decimal.Decimal
 	LastCount   *time.Time
 	NoPrice     []Named
+	// What the point earned, of the same feature (#822), on the day each order was completed and less refunds on
+	// their own day: Shipped is what it sent to other points at internal prices, ShippedCost what that cost
+	// and ShipmentProfit the difference; Deliveries its deliveries to guests, the goods at external prices and
+	// the delivery price; Earned the profit on shipments and the deliveries. ProfitBefore and ProfitAfter are
+	// what it earned less what it cost, before and after distribution, only for a point with To stock and
+	// neither On site nor Takeaway and only with labour; ProfitAfter also needs the organisation's view.
+	Shipped, ShippedCost, ShipmentProfit, Deliveries, Earned *decimal.Decimal
+	ProfitBefore, ProfitAfter                                *decimal.Decimal
 }
 
 // Named is a product named in the report.
@@ -65,6 +73,9 @@ type Totals struct {
 	// the organisation's view, opened into take-home and taxes while the month has a list of taxes on
 	// pay; nil otherwise and without labour.
 	LabourTakeHome, LabourTaxes *decimal.Decimal
+	// Of the ingredients_report feature, in the organisation's view (#822): the points' ingredients, and the
+	// profit on shipments, which the total takes off them — it stayed inside the organisation.
+	Ingredients, ShipmentProfit *decimal.Decimal
 }
 
 // Category is a row of the table by category: a category with a cost in the month, or the write-off
@@ -248,6 +259,9 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	used := map[string]decimal.Decimal{}
 	counted := map[string]time.Time{}
 	noPrice := map[string][]Named{}
+	type earning struct{ shipped, cost, deliveries decimal.Decimal }
+	earned := map[string]*earning{}
+	workshop := map[string]bool{}
 	if ingredients {
 		first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 		days := db.MonthIngredientsParams{OrgID: s.OrgID, FromDay: pgtype.Date{Time: first, Valid: true},
@@ -281,6 +295,47 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			k := payroll.IDOf(r.PointID)
 			noPrice[k] = append(noPrice[k], Named{ID: r.ProductID, Name: r.Name})
 		}
+		gains, err := q.MonthEarned(ctx, db.MonthEarnedParams{OrgID: s.OrgID, FromDay: days.FromDay, ToDay: days.ToDay})
+		if err != nil {
+			return Month{}, fmt.Errorf("report: read what the points earned: %w", err)
+		}
+		for _, r := range gains {
+			amount, err := decimal.NewFromString(r.Amount)
+			if err != nil {
+				return Month{}, err
+			}
+			cost, err := decimal.NewFromString(r.Cost)
+			if err != nil {
+				return Month{}, err
+			}
+			k := payroll.IDOf(r.PointID)
+			e := earned[k]
+			if e == nil {
+				e = &earning{}
+				earned[k] = e
+			}
+			if r.Customer == "guest" {
+				e.deliveries = e.deliveries.Add(amount)
+			} else {
+				e.shipped, e.cost = e.shipped.Add(amount), e.cost.Add(cost)
+			}
+		}
+		ids := make([]pgtype.UUID, 0, len(points))
+		for _, p := range points {
+			var id pgtype.UUID
+			if err := id.Scan(p.ID); err != nil {
+				return Month{}, err
+			}
+			ids = append(ids, id)
+		}
+		types, err := q.PointOrderTypes(ctx, ids)
+		if err != nil {
+			return Month{}, fmt.Errorf("report: read the order types: %w", err)
+		}
+		for _, t := range types {
+			// A workshop: it works to stock and sells nothing to guests on site or takeaway (#822).
+			workshop[payroll.IDOf(t.ID)] = t.OrdersToStock && !t.OrdersOnSite && !t.OrdersTakeaway
+		}
 	}
 
 	shares := map[string]decimal.Decimal{}
@@ -298,6 +353,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 
 	out.Points = []Point{}
 	var shown []string
+	totalUsed, totalProfit := decimal.Zero, decimal.Zero
 	for _, p := range points {
 		if !reach.has(p.ID) {
 			continue
@@ -329,22 +385,46 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			}
 		}
 		days := 0
+		if ingredients {
+			e := earned[p.ID]
+			if e == nil {
+				e = &earning{}
+			}
+			shipped, cost, deliveries := payroll.HalfUp(e.shipped), payroll.HalfUp(e.cost), payroll.HalfUp(e.deliveries)
+			profit := shipped.Sub(cost)
+			total := profit.Add(deliveries)
+			line.Shipped, line.ShippedCost, line.ShipmentProfit = &shipped, &cost, &profit
+			line.Deliveries, line.Earned = &deliveries, &total
+			if out.WithLabour && workshop[p.ID] {
+				before := total.Sub(line.Before)
+				line.ProfitBefore = &before
+			}
+		}
 		if reach.org {
 			days = payroll.WorkingDays(p, year, month)
 			share := shares[p.ID]
 			after := line.Before.Add(share)
 			line.WorkingDays, line.Share, line.After = &days, &share, &after
+			if line.ProfitBefore != nil {
+				pa := line.Earned.Sub(after)
+				line.ProfitAfter = &pa
+			}
 			// A point with products taken at no price keeps its line, to name them.
-			if days == 0 && line.Before.IsZero() && share.IsZero() && len(line.NoPrice) == 0 {
+			if days == 0 && line.Before.IsZero() && share.IsZero() && len(line.NoPrice) == 0 &&
+				(line.Earned == nil || line.Earned.IsZero()) {
 				continue
 			}
-		} else if line.Before.IsZero() && len(line.NoPrice) == 0 {
+		} else if line.Before.IsZero() && len(line.NoPrice) == 0 && (line.Earned == nil || line.Earned.IsZero()) {
 			// A point with nothing in the month is left out, as in the organisation's view.
 			continue
 		}
 		out.Points = append(out.Points, line)
 		shown = append(shown, p.ID)
 		out.Totals.Own = out.Totals.Own.Add(line.Before)
+		if ingredients {
+			totalUsed = totalUsed.Add(*line.Ingredients)
+			totalProfit = totalProfit.Add(*line.ShipmentProfit)
+		}
 		if taxed && !reach.org {
 			// A point reader's labour is that of their points.
 			orgTakeHome, orgTaxes = orgTakeHome.Add(*line.LabourTakeHome), orgTaxes.Add(*line.LabourTaxes)
@@ -358,6 +438,12 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		sh := payroll.HalfUp(shared)
 		out.Totals.Shared, out.Totals.Undistributed = &sh, &undistributed
 		out.Totals.Total = out.Totals.Own.Add(sh)
+		// In the organisation's total the profit on shipments is taken off the ingredients: it stayed inside
+		// the organisation. The lines by point stay unreduced (#822).
+		if ingredients {
+			out.Totals.Ingredients, out.Totals.ShipmentProfit = &totalUsed, &totalProfit
+			out.Totals.Total = out.Totals.Total.Sub(totalProfit)
+		}
 	}
 
 	// The table by category, by name, then the write-off of equipment.

@@ -346,6 +346,9 @@ FROM stock_movements m
 JOIN points p ON p.id = m.point_id
 WHERE p.org_id = @org_id AND m.type IN ('inventory', 'sale', 'refund')
   AND m.occurred_on BETWEEN @from_day AND @to_day
+  -- What a refund of an order to another point brings back never left as ingredients (#822).
+  AND (m.type <> 'refund'
+       OR NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = m.order_id AND o.customer = 'point'))
 GROUP BY m.point_id;
 
 -- name: LastCountsOn :many
@@ -370,3 +373,36 @@ WHERE p.org_id = @org_id AND m.quantity < 0 AND m.amount = 0
                   WHERE e.point_id = m.point_id AND e.product_id = m.product_id AND e.quantity > 0 AND e.amount > 0
                     AND e.created_at < m.created_at)
 ORDER BY m.point_id, pr.name, m.product_id;
+
+-- name: MonthEarned :many
+-- What each point of an organisation earned between two days by its orders to ship (#822), by customer: the totals
+-- of those completed on those days — a point's at internal prices, a guest's with the delivery price — less the
+-- refund rows dated on those days and the delivery prices given back on them; and, of the orders to other points,
+-- what their goods cost: their transfer_out less what refunds brought back into stock, on those days.
+WITH d AS (
+    SELECT o.point_id, o.customer, o.total AS amount, 0::numeric AS cost
+    FROM orders o
+    WHERE o.type = 'shipment' AND o.status = 'completed' AND o.completed_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, o.customer, -l.total, 0
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    WHERE o.type = 'shipment' AND l.is_refund AND l.total IS NOT NULL
+      AND l.refunded_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, o.customer, -o.delivery_price, 0
+    FROM orders o
+    WHERE o.type = 'shipment' AND o.delivery_refunded_on BETWEEN @from_day AND @to_day
+      AND o.delivery_price IS NOT NULL
+    UNION ALL
+    SELECT o.point_id, o.customer, 0, -m.amount
+    FROM stock_movements m
+    JOIN orders o ON o.id = m.order_id
+    WHERE o.type = 'shipment' AND o.customer = 'point' AND m.type IN ('transfer_out', 'refund')
+      AND m.occurred_on BETWEEN @from_day AND @to_day
+)
+SELECT d.point_id, d.customer, COALESCE(sum(d.amount), 0)::text AS amount, COALESCE(sum(d.cost), 0)::text AS cost
+FROM d
+JOIN points p ON p.id = d.point_id
+WHERE p.org_id = @org_id
+GROUP BY d.point_id, d.customer;

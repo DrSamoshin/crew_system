@@ -143,13 +143,13 @@ WHERE (r.point_id = @point_id OR r.customer_point_id = @point_id)
                              AND es.status IN ('received', 'not_accepted', 'cancelled'))))
 UNION ALL
 SELECT 'shipment'::text, s.id, s.status,
-       COALESCE(CASE WHEN s.point_id = @point_id THEN COALESCE(cp.name, s.guest_name, o.guest_name) ELSE sp.name END,
+       COALESCE(CASE WHEN s.point_id = @point_id THEN COALESCE(cp.name, o.guest_name) ELSE sp.name END,
                 '')::text,
        NULL::date, s.created_at
 FROM shipments s
 JOIN points sp ON sp.id = s.point_id
-LEFT JOIN orders o ON o.id = s.order_id
-LEFT JOIN points cp ON cp.id = COALESCE(s.customer_point_id, o.customer_point_id)
-WHERE (s.point_id = @point_id OR COALESCE(s.customer_point_id, o.customer_point_id) = @point_id)
+JOIN orders o ON o.id = s.order_id
+LEFT JOIN points cp ON cp.id = o.customer_point_id
+WHERE (s.point_id = @point_id OR o.customer_point_id = @point_id)
   AND s.status IN ('ready', 'on_the_way')
 ORDER BY 1, 5, 6, 2;

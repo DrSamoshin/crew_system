@@ -27,12 +27,6 @@ import (
 // quantity at its share of the line's sum, not returned, dated the sender's day of the receipt; nothing
 // returns to the sender's stock. See docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does
 // and docs/operations/selling/refunds.md#accepted-fewer-than-sent.
-//
-// A shipment made by hand before orders: the accepted quantity leaves the sender's batches oldest first
-// (transfer_out, on the sender's day) and enters the receiver's at the internal price of those batches,
-// or at their cost when they have none. What was not accepted stays with the sender. The difference
-// between what entered and what left is the sender's profit on the day of the receipt: SenderProfit reads
-// it for the month report, and a shipment never answers it.
 
 // ActionReceiveShipment is the operationId of receiving a shipment, recorded as its action.
 const ActionReceiveShipment = "receiveShipment"
@@ -45,15 +39,6 @@ var (
 	// shipment instead.
 	ErrShipmentNothingAccepted = errors.New("stock: when nothing arrived, the sender cancels the shipment")
 )
-
-// valueOf is what a part taken from a batch is worth to the receiver: its internal price, or its cost
-// when it has none, per base unit.
-func valueOf(t Taken) decimal.Decimal {
-	if t.InternalPrice != nil {
-		return *t.InternalPrice
-	}
-	return t.UnitPrice
-}
 
 // acceptedOf checks a receipt's lines against the shipment's: each line given once, of zero or more with
 // up to four decimals in its unit or in kg / l, never above what was sent. It answers the accepted
@@ -144,11 +129,9 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 			return ErrShipmentNothingAccepted
 		}
 		change.Target("shipments", shipmentID)
-		var shares map[pgtype.UUID]orderShare
-		if sh.OrderID.Valid {
-			if shares, err = orderSharesOf(ctx, q, sh.OrderID); err != nil {
-				return err
-			}
+		shares, err := orderSharesOf(ctx, q, sh.OrderID)
+		if err != nil {
+			return err
 		}
 		// In one order of products, so two receipts never wait on each other.
 		sort.Slice(sent, func(a, b int) bool {
@@ -168,26 +151,16 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 				audit.Fields{"accepted_quantity": a.StringFixed(4)}); err != nil {
 				return err
 			}
-			if sh.OrderID.Valid {
-				sentQty, err := parseDec(l.Quantity)
-				if err != nil {
-					return err
-				}
-				share, ok := shares[l.ProductID]
-				if !ok {
-					return fmt.Errorf("stock: the shipment's %s is not on its order", namedProduct(l.ProductID, "").ID)
-				}
-				if err := receiveOrderLine(ctx, q, s, change, pointID, shipmentID, sh.OrderID, l.ProductID, share,
-					sentQty, a, senderDay, receiverDay, now); err != nil {
-					return err
-				}
-				continue
+			sentQty, err := parseDec(l.Quantity)
+			if err != nil {
+				return err
 			}
-			if !a.IsPositive() {
-				continue
+			share, ok := shares[l.ProductID]
+			if !ok {
+				return fmt.Errorf("stock: the shipment's %s is not on its order", namedProduct(l.ProductID, "").ID)
 			}
-			if err := transfer(ctx, q, s, change, sh.PointID, pointID, shipmentID, l.ProductID, a, senderDay,
-				receiverDay, now); err != nil {
+			if err := receiveOrderLine(ctx, q, s, change, pointID, shipmentID, sh.OrderID, l.ProductID, share,
+				sentQty, a, senderDay, receiverDay, now); err != nil {
 				return err
 			}
 		}
@@ -298,139 +271,6 @@ func receiveOrderLine(ctx context.Context, q *db.Queries, s *access.Subject, cha
 		"total": refund.StringFixed(2), "is_refund": true, "original_line_id": share.lineID, "returned_to_stock": false,
 		"refunded_on": senderDay.Format(time.DateOnly)})
 	return nil
-}
-
-// transfer moves an accepted quantity of a product: out of the sender's batches oldest first at cost, and
-// into the receiver's at what each part is worth — its internal price, or its cost without one — one
-// movement for each such price.
-func transfer(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, senderID, receiverID,
-	shipmentID, productID pgtype.UUID, quantity decimal.Decimal, senderDay, receiverDay, now time.Time) error {
-	// Both points' batches locked in one order of points, so two receipts going opposite ways never wait
-	// on each other.
-	first, second := senderID, receiverID
-	if bytes.Compare(second.Bytes[:], first.Bytes[:]) < 0 {
-		first, second = second, first
-	}
-	for _, p := range []pgtype.UUID{first, second} {
-		if _, err := lockBatches(ctx, q, p, productID); err != nil {
-			return err
-		}
-	}
-	senderBefore, err := snapshot(ctx, q, senderID, productID)
-	if err != nil {
-		return err
-	}
-	receiverBefore, err := snapshot(ctx, q, receiverID, productID)
-	if err != nil {
-		return err
-	}
-	out := Move{PointID: senderID, ProductID: productID, Type: MoveTransferOut, Day: senderDay, UserID: s.UserID,
-		ShipmentID: shipmentID}
-	taken, outID, err := Take(ctx, q, out, quantity, now)
-	if err != nil {
-		return err
-	}
-	cost := decimal.Zero
-	var prices []decimal.Decimal
-	byPrice := map[string]decimal.Decimal{}
-	for _, t := range taken {
-		cost = cost.Add(t.Quantity.Mul(t.UnitPrice))
-		v := valueOf(t).Round(6)
-		k := v.String()
-		if _, ok := byPrice[k]; !ok {
-			prices = append(prices, v)
-		}
-		byPrice[k] = byPrice[k].Add(t.Quantity)
-	}
-	change.Created("stock_movements", outID, audit.Fields{"point_id": senderID, "product_id": productID,
-		"type": MoveTransferOut, "quantity": quantity.Neg().StringFixed(4), "amount": cost.Neg().StringFixed(4),
-		"occurred_on": senderDay.Format(time.DateOnly), "user_id": s.UserID, "shipment_id": shipmentID})
-	if err := recordBatches(ctx, q, change, senderID, productID, senderBefore); err != nil {
-		return err
-	}
-	for i, price := range prices {
-		part := byPrice[price.String()]
-		if !part.Round(4).IsPositive() {
-			continue
-		}
-		in := Move{PointID: receiverID, ProductID: productID, Type: MoveTransferIn, Day: receiverDay, UserID: s.UserID,
-			ShipmentID: shipmentID}
-		// The batches are in the FIFO order by when they were created: each part a moment after the one
-		// before, so what left the sender first leaves the receiver first.
-		id, err := Put(ctx, q, in, part, price, nil, now.Add(time.Duration(i)*time.Microsecond))
-		if err != nil {
-			return err
-		}
-		change.Created("stock_movements", id, audit.Fields{"point_id": receiverID, "product_id": productID,
-			"type": MoveTransferIn, "quantity": part.StringFixed(4), "amount": part.Mul(price).StringFixed(4),
-			"occurred_on": receiverDay.Format(time.DateOnly), "user_id": s.UserID, "shipment_id": shipmentID})
-	}
-	return recordBatches(ctx, q, change, receiverID, productID, receiverBefore)
-}
-
-// paysFor is what the receiver would pay for a quantity of a product by the sender's batches today,
-// oldest first as Take walks them: each part at its internal price, or its cost without one. Nothing is
-// taken.
-func paysFor(ctx context.Context, q *db.Queries, senderID, productID pgtype.UUID, quantity decimal.Decimal) (decimal.Decimal, error) {
-	rows, err := q.ProductBatches(ctx, db.ProductBatchesParams{PointID: senderID, ProductID: productID})
-	if err != nil {
-		return decimal.Zero, fmt.Errorf("stock: read the batches: %w", err)
-	}
-	total, remaining := decimal.Zero, quantity
-	for i, r := range rows {
-		if !remaining.IsPositive() {
-			break
-		}
-		have, err := parseDec(r.Quantity)
-		if err != nil {
-			return decimal.Zero, err
-		}
-		give := remaining
-		if i < len(rows)-1 {
-			if !have.IsPositive() {
-				continue
-			}
-			if have.LessThan(give) {
-				give = have
-			}
-		}
-		price, err := parseDec(r.UnitPrice)
-		if err != nil {
-			return decimal.Zero, err
-		}
-		if r.InternalPrice != "" {
-			if price, err = parseDec(r.InternalPrice); err != nil {
-				return decimal.Zero, err
-			}
-		}
-		total, remaining = total.Add(give.Mul(price)), remaining.Sub(give)
-	}
-	return total, nil
-}
-
-// SenderProfit is what the received shipments of a point brought it between two of its days, both
-// included: what entered the receivers less what left the point at cost. It is the sender's profit for
-// the month report, never answered on a shipment. See
-// docs/operations/transfers/shipment-and-receipt.md#what-a-receipt-does.
-func SenderProfit(ctx context.Context, q *db.Queries, pointID pgtype.UUID, from, to time.Time) (decimal.Decimal, error) {
-	rows, err := q.SenderProfit(ctx, db.SenderProfitParams{PointID: pointID,
-		FromDay: pgtype.Date{Time: from, Valid: true}, ToDay: pgtype.Date{Time: to, Valid: true}})
-	if err != nil {
-		return decimal.Zero, fmt.Errorf("stock: read the shipments' profit: %w", err)
-	}
-	total := decimal.Zero
-	for _, r := range rows {
-		entered, err := parseDec(r.Entered)
-		if err != nil {
-			return decimal.Zero, err
-		}
-		left, err := parseDec(r.LeftAtCost)
-		if err != nil {
-			return decimal.Zero, err
-		}
-		total = total.Add(entered.Sub(left))
-	}
-	return total, nil
 }
 
 // shipmentDraftsOf is the lines as the audit log records the request.

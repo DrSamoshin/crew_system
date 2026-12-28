@@ -6,55 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
 
 // Shipments (#808, #911): the road of a completed order. See docs/operations/transfers/shipment-and-receipt.md.
-
-// handDraft is a shipment as one was made by hand before #911: to a point, or by a request, with its lines.
-type handDraft struct {
-	ToPointID pgtype.UUID
-	RequestID pgtype.UUID
-	Lines     []ShipmentLineDraft
-}
-
-// handMade is a shipment written by handShipment.
-type handMade struct{ ID pgtype.UUID }
-
-// handShipment writes a ready shipment between points as one was made by hand before #911 — the receiving point
-// or the request it filled, and its lines in their base units — for the tests of what still reads such
-// shipments until #928 and #939 rewrite it.
-func handShipment(ctx context.Context, pool *pgxpool.Pool, s *access.Subject, from pgtype.UUID, d handDraft,
-	at time.Time) (handMade, error) {
-	to := d.ToPointID
-	if d.RequestID.Valid {
-		if err := pool.QueryRow(ctx, `SELECT customer_point_id FROM requests WHERE id = $1`, d.RequestID).Scan(&to); err != nil {
-			return handMade{}, err
-		}
-	}
-	var id pgtype.UUID
-	if err := pool.QueryRow(ctx, `INSERT INTO shipments (id, point_id, request_id, customer, customer_point_id, status,
-		created_by, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'point', $3, 'ready', $4, $5, $5)
-		RETURNING id`, from, d.RequestID, to, s.UserID, at).Scan(&id); err != nil {
-		return handMade{}, err
-	}
-	if d.RequestID.Valid && d.Lines == nil {
-		_, err := pool.Exec(ctx, `INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at, updated_at)
-			SELECT gen_random_uuid(), $1, product_id, quantity, $2, $2 FROM request_lines WHERE request_id = $3`,
-			id, at, d.RequestID)
-		return handMade{ID: id}, err
-	}
-	for _, l := range d.Lines {
-		if _, err := pool.Exec(ctx, `INSERT INTO shipment_lines (id, shipment_id, product_id, quantity, created_at,
-			updated_at) VALUES (gen_random_uuid(), $1, $2, $3::numeric, $4, $4)`, id, l.ProductID, l.Quantity, at); err != nil {
-			return handMade{}, err
-		}
-	}
-	return handMade{ID: id}, nil
-}
 
 func TestAShipmentFollowsItsCompletedOrder(t *testing.T) {
 	pool := fixture(t)

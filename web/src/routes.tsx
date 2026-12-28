@@ -38,6 +38,7 @@ import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
 import { StockProduct } from "./pages/StockProduct";
 import { StockRequests } from "./pages/StockRequests";
+import { StockShipments } from "./pages/StockShipments";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
@@ -368,6 +369,10 @@ export function routes(flags: Flags): RouteObject[] {
                           {
                             path: "points/:pointId/requests",
                             element: <StockRequests />,
+                          },
+                          {
+                            path: "points/:pointId/shipments",
+                            element: <StockShipments />,
                           },
                         ]
                       : []),

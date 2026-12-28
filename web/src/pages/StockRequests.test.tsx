@@ -185,6 +185,21 @@ function stub(rights = ["point.stock.edit"], point: object = kitchen) {
           reserved: "0.0000",
           available: "4.0000",
         },
+        {
+          product_id: "p2",
+          name: "Cheesecake",
+          category_name: "Bakery",
+          base_unit: "pcs",
+          hidden: false,
+          on_hand: "1.0000",
+          reserved: "0.0000",
+          available: "1.0000",
+        },
+      ],
+    },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/guest-products": {
+      products: [
+        { id: "p2", name: "Cheesecake", base_unit: "pcs", price: "28.00" },
       ],
     },
     "/v1/orgs/{org_id}/stock/directory": {
@@ -552,6 +567,115 @@ test("an accepted request: being made with Open the order, and a new order once 
     expect(post).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order",
       { params: { path: { org_id: "o1", point_id: "m1", request_id: "q2" } } },
+    ),
+  );
+});
+
+test("a guest's request: name, telephone, address, products at external prices, the delivery price, nothing paid (#814)", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok());
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "New request" })
+    )[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "A guest" }));
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Egle" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Telephone"), {
+    target: { value: "+370 600 00001" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Address"), {
+    target: { value: "Subaciaus 9" },
+  });
+  // The point itself is asked first.
+  expect(
+    (within(dialog).getByLabelText("Ask") as HTMLSelectElement).value,
+  ).toBe("m1");
+  fireEvent.change(within(dialog).getByLabelText("For"), {
+    target: { value: "2026-12-30" },
+  });
+  await within(dialog).findByRole("option", { name: "Cheesecake" });
+  fireEvent.change(within(dialog).getByLabelText("Product 1"), {
+    target: { value: "p2" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
+    target: { value: "1" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Delivery"), {
+    target: { value: "5" },
+  });
+  within(dialog).getByText("× 28.00");
+  // What is available at the asked point.
+  expect(within(dialog).getAllByText("1 pc available").length).toBeGreaterThan(
+    0,
+  );
+  within(dialog).getByText("33.00");
+  within(dialog).getByText("Nothing is paid now");
+  expect(within(dialog).queryByText(/cash|card|transfer/i)).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/guest-requests",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          needed_on: "2026-12-30",
+          guest_name: "Egle",
+          guest_phone: "+370 600 00001",
+          guest_address: "Subaciaus 9",
+          delivery_price: "5",
+          lines: [{ product_id: "p2", quantity: "1", unit: "pcs" }],
+        },
+      },
+    ),
+  );
+});
+
+test("a guest's new request is changed with the same form (#814)", async () => {
+  stub();
+  const put = vi.spyOn(client, "PUT").mockResolvedValue(ok());
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findAllByText("Ruta");
+  const list = requestsTable();
+  const ruta = within(list).getByText("Ruta").closest("tr") as HTMLElement;
+  fireEvent.click(within(ruta).getByRole("button", { name: "Change" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    (within(dialog).getByLabelText("Name") as HTMLInputElement).value,
+  ).toBe("Ruta");
+  fireEvent.change(within(dialog).getByLabelText("Telephone"), {
+    target: { value: "+370 1" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Address"), {
+    target: { value: "Pilies 1" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/guest-requests/{request_id}",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", request_id: "q5" } },
+        body: {
+          needed_on: "2026-12-02",
+          guest_name: "Ruta",
+          guest_phone: "+370 1",
+          guest_address: "Pilies 1",
+          delivery_price: "0",
+          lines: [{ product_id: "p1", quantity: "30", unit: "pcs" }],
+        },
+      },
     ),
   );
 });

@@ -40,8 +40,8 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
     [costs](../operations/economics/costs.md#closing-a-point). Decided 2026-12-25
   - **Costs and equipment** — links to those of the point, with `costs.view` there — see
     [costs](costs.md#from-a-points-card). Added 2026-12-25
-  - **Orders** — which [types](../operations/points/capabilities.md) the point works with: on site, takeaway, to
-    stock, each on or off, changed with `points.edit`. Also in the dialog of a new point, all off by default. Until
+  - **Orders** — which [types](../operations/points/capabilities.md) the point works with: on site, takeaway,
+    shipment, to stock, each on or off, changed with `points.edit`. Also in the dialog of a new point, all off by default. Until
     guests' orders exist a line under the first two says that they only mark the point as selling to guests.
     Decided 2026-12-27
 

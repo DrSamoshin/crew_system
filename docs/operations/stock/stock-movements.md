@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
 related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -37,9 +37,11 @@ Movements are **append-only**. A mistake is another movement, never an edit.
 |---|---|---|
 | `supply` | in | none — the movement is the document |
 | `supply_cancelled` | out | `cancels_id` — with the quantity, the amount and the day of that supply |
-| `made` / `used` | in / out | `order_id` — an order to stock: the product in, its ingredients out. Cancelled: the same types with the opposite sign and `cancels_id` |
-| `sale` | out | `order_id` of a guest's order, or `shipment_id` of a delivery to a guest |
-| `transfer_in` / `transfer_out` | in / out | `shipment_id`, at two points |
+| `made` / `used` | in / out | `order_id` — what an order makes: the product in, its ingredients out. Cancelled: the same types with the opposite sign and `cancels_id` |
+| `sale` | out | `order_id` of a guest's order, a delivery included |
+| `refund` | in | `order_id` — goods returned with a [refund](../selling/refunds.md) |
+| `transfer_out` | out | `order_id` — at the sender, when an order for another point is completed |
+| `transfer_in` | in | `shipment_id` — at the receiver, when it is accepted |
 | `inventory` | either | `inventory_id` |
 | `opening` | in | `inventory_id` — the first arrival of a product by a count |
 

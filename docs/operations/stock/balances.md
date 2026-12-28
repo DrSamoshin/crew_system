@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
 related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -40,22 +40,24 @@ Three figures of a product at a point. Decided 2026-12-27:
 | Figure | What it is |
 |---|---|
 | **On hand** | The sum of its batches |
-| **Reserved** | What open [shipments](../transfers/shipment-and-receipt.md) from this point hold, ready or on the way, and what open [orders for a request](../selling/order.md#an-order-for-a-request) take from stock |
+| **Reserved** | What open [orders](../selling/order.md#an-open-order) will take: the ready goods of their lines, and by recipe the ingredients of what they have to make |
 | **Available** | On hand less reserved |
 
-- **A reserve appears with the order for a request**, passes to its shipment when the order is completed, and ends when the
-  shipment is accepted, delivered or cancelled. A shipment without an order reserves from the start
+- **A reserve appears when the order is opened** and ends when it is completed, which takes the goods out of stock, or
+  cancelled. A shipment reserves nothing: its goods have already left. Decided 2026-12-28
+- **What an earlier line of the same order makes** is not reserved for a later one: dough made for its croissants
 - **It is a quantity only.** What the goods cost is known when they leave, by batches
-- **Nothing more than available can be put into a shipment.** Goods that do not exist cannot be sent
-- **The reserve is calculated from the open orders and shipments** and has no table of its own: a second record of the same
-  quantity could disagree with the first. The stock screen shows it, and which orders and shipments hold it
+- **Ready goods are taken into an order only while available**, so two orders are never promised one cake. **Ingredients
+  may be reserved above what is on hand**: available is then below zero and says what to buy
+- **The reserve is calculated from the open orders** and has no table of its own: a second record of the same
+  quantity could disagree with the first. The stock screen shows it, and which orders hold it
 
 ## A shortage warns and never blocks making or selling
 
 A barista sells a cappuccino whose milk has not been entered yet. The sale goes through and the
-balance goes below zero: a till cannot turn a guest away over paperwork. The same holds for an
-order to stock. Whoever completes it sees what is short, or taken from a reserve, and completes it all
-the same. Decided 2026-12-27.
+balance goes below zero: a till cannot turn a guest away over paperwork. The same holds for
+the ingredients of any order. Whoever completes it sees what is short, or taken from a reserve, and completes it all
+the same. Ready goods that are handed over have to be there — see [order](../selling/order.md#completing-an-order). Decided 2026-12-27.
 
 Clearing it is a supply or a [count](inventory.md). Negative balances are shown first in the stock, and
 **a negative balance blocks the [month close](../economics/month-close.md)** once it exists.

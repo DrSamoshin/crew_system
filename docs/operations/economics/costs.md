@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
 related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -138,7 +138,7 @@ labour of the point, taxes on it included
 - shortages found by [counts](../stock/inventory.md), less surpluses. Until guests' orders exist this is the whole
   consumption of a coffee shop, so a month not yet counted shows nothing used, and the report says the date of
   the point's last count on or before the last day of the month, or "not counted yet"
-- goods delivered to guests
+- goods of completed orders delivered to guests, less what refunds returned
 - later, what guests' orders took
 
 Not in it: what an order to stock turned into another product, and what a shipment moved to another point — both
@@ -146,8 +146,11 @@ are still in stock. Opening balances are not in it either.
 
 **What the point earned stands apart, under the costs**, since it is not yet the point's whole income:
 
-- **The profit on shipments** — the internal price less the cost of what other points accepted
+- **The profit on shipments** — the internal price less the cost of what orders sent to other points
 - **Deliveries to guests** — the goods at external prices and the delivery price
+
+Both stand on the day the [order was completed](../selling/order.md#completing-an-order), and a
+[refund](../selling/refunds.md#a-refund-is-dated-the-day-it-happens) lowers them on its own day. Decided 2026-12-28.
 
 **A point that works to stock and does not sell to guests on site or takeaway shows its profit at once**: what it earned less what it
 costs, before and after distribution. Shipments and deliveries are all of a workshop's income, so the figure is
@@ -164,7 +167,7 @@ its takings would look like a loss. The organisation shows none either.
 on a phone.
 
 **In the organisation's total the profit on shipments is taken off the ingredients.** A coffee shop's croissant is
-used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf at the end of a month
+used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf or on the way at the end of a month
 carry that profit already counted; the difference is small, evens out from month to month and is not corrected.
 
 ## The benefit of each product

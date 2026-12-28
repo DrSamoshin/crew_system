@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, economics, profit, consolidation]
 sources: []
 related: [../staff/pay-taxes.md, _index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../access/memberships.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../access/visibility.md, ../points/points.md, ../catalog/pricing.md, ../organisation/organisation-incomes.md, ../organisation/_index.md, periods.md, costs-tables.md, ../staff/_index.md, ../../web/payroll.md, equipment.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -27,8 +27,8 @@ revenue
 = the point's profit after distribution         (estimate)
 ```
 
-Revenue is what guests paid, deliveries included, and what other points accepted, at the internal price
-([pricing](../catalog/pricing.md)). Cost of goods comes from recipes and stock. Labour of the point, with the [taxes on it](../staff/pay-taxes.md), is the shifts worked at
+Revenue is what guests paid, deliveries included, and the internal price of what went to other points
+([pricing](../catalog/pricing.md)), on the day the [order](../selling/order.md#completing-an-order) is completed. Cost of goods comes from recipes and stock. Labour of the point, with the [taxes on it](../staff/pay-taxes.md), is the shifts worked at
 it, its equal share of every salary charged to it, and its part of absence pay in proportion to
 where each absent person earned ([pay](../staff/pay.md)). The point's
 own costs — rent, utilities, acquiring, tax — are [costs](costs.md), with the write-off of its

@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, stock, movements, production, shipment]
 sources: []
 related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md, ../selling/statuses.md, ../selling/order.md, ../selling/_index.md, ../catalog/recipe-lines.md, stock-movements.md, ../catalog/pricing.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -19,8 +19,9 @@ Every change to a balance is a movement, and nothing changes a balance without o
 | Order to stock | ingredients out, the product in | the batches walked; the product takes their sum |
 | Order to stock cancelled | the product out, ingredients in | what the order moved them at, see [order](../selling/order.md#cancelling-a-completed-order-to-stock) |
 | Guest's order | the product out, or its recipe's ingredients out | the batches walked |
-| Shipment accepted by a point | out at the sender, in at the receiver | out at cost; in at the internal price, or at cost when there is none |
-| Delivery to a guest | out | the batches walked |
+| Order of the type Shipment | ingredients out and the made product in, then all its goods out | as an order to stock; the goods by the batches walked |
+| Shipment accepted by a point | in at the receiver | the sum the order was completed at: the internal price, or cost when there is none |
+| Refund with goods returned | in | the [last price](balances.md#the-last-price), see [refunds](../selling/refunds.md#whether-goods-come-back-is-a-flag) |
 | Count | in or out | out by the batches walked, in at the [last price](balances.md#the-last-price) |
 
 **There is no write-off by hand.** Spoilage, a spill and a staff meal are found by the next
@@ -40,14 +41,14 @@ was paid. Made — the ingredients taken. Received from another point — the pr
 
 - **An order writes off when it is completed**, not when it is opened: an open order has taken nothing,
   and cancelling it returns nothing. Decided 2026-12-27
-- **A shipment moves stock when it is accepted**: out at the sender and in at the receiver in one act.
-  Until then the goods belong to whoever sent them and are held by a
-  [reserve](balances.md#on-hand-reserved-available), so nobody promises them twice
-- **A shortage on the way stays with the sender.** Twenty were sent and nineteen accepted: one returns
-  from the reserve to the sender's balance, and the next count finds it missing
+- **Goods handed over leave with the order**, on the day it is completed, together with its income. A
+  [shipment](../transfers/shipment-and-receipt.md) takes nothing more from the sender; accepting it brings the goods into the
+  receiver's stock. Decided 2026-12-28
+- **A shortage on the way is lost to the sender.** Twenty were sent and nineteen accepted: the twentieth has left stock and
+  its income is refunded; found after all, it comes back with the next count
 
-A shipment leaving on the 30th and accepted on the 1st therefore moves nothing in the old month and
-everything in the new one, so cost and profit never land in different periods.
+An order completed on the 30th and accepted on the 1st therefore has its cost and its income in the old month, and the
+goods at the receiver in the new one.
 
 ## The day of a movement
 

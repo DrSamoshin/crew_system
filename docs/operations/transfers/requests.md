@@ -4,14 +4,15 @@ type: page
 tags: [crew_system, operations, transfers, requests, plan]
 sources: []
 related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
 # Requests
 
-**A request asks a point for goods.** A coffee shop asks the workshop for thirty croissants for tomorrow, or a
-guest asks for a cake. It promises nothing until the point accepts it. Decided 2026-12-27.
+**A request says what somebody wants.** A coffee shop would like thirty croissants for tomorrow, a guest would like a cake. It
+is there to help whoever writes the [order](../selling/order.md): it moves nothing, reserves nothing and is not paid for.
+Decided 2026-12-28.
 
 ## What it holds
 
@@ -19,58 +20,48 @@ guest asks for a cake. It promises nothing until the point accepts it. Decided 2
 - **Which point is asked**, for which day, and a comment
 - **Lines**: a product kept in stock and a quantity
 
-A point asks any other open point of its organisation, a coffee shop included.
+A point asks any other open point of its organisation that has [Shipment](../points/capabilities.md) among its order types, a
+coffee shop included.
 
 ## Statuses
 
 ```
-new ──► accepted ──► done
-  │        ├──► declined
-  │        └──► not accepted (a guest's)
-  ├──► declined
-  └──► cancelled
+new ──► accepted
+  ├───► declined
+  └───► cancelled
 ```
 
 | Status | Meaning | Who sets it |
 |---|---|---|
 | **New** | Asked. The customer's side may still change it | The asking point; for a guest, whoever wrote it down |
-| **Accepted** | The point takes it into work. It is not changed any more | The asked point |
-| **Done** | Its shipment was accepted or delivered | The system |
-| **Declined** | It will not be done, with a reason when there is one. An accepted one too, while it has no open shipment; its open order is cancelled with it | The asked point |
-| **Not accepted** | The guest did not take the delivery. It is closed and goes back to no plan | The system, with the [delivery](shipment-and-receipt.md#delivery-to-a-guest) |
+| **Accepted** | It became an [order](../selling/order.md#from-a-request-or-without-one), and everything further happens there. It is not changed any more | The asked point |
+| **Declined** | It will not be done, with a reason when there is one. An accepted one too, once its order was cancelled | The asked point |
 | **Cancelled** | Not needed any more | The asking side, while it is new |
 
-**What was asked stays as it was asked.** The order and its shipment hold what is really sent, and may have more, less or
-other lines. Asked for 30, sent 25: both are seen.
-
-**One request, one [order](../selling/order.md#an-order-for-a-request), one shipment.** Accepting it opens the order. At a
-point that does not work [to stock](../points/capabilities.md) there is nothing to make and no order: a shipment is made from the
-request, with what the point sends. Decided 2026-12-28. There are no partial shipments: when 25 came of 30, the request is done, and
-what is still needed is asked again.
+- **Accepting opens the order** with what was asked, of the type Shipment, to whoever asked; the order is then changed as
+  any other
+- **One request, one order.** What is still needed is asked again. If its open order was cancelled, the request is still
+  accepted and may get a new order, or be declined
+- **What was asked stays as it was asked.** Asked for 30, sent 25: both are seen
+- **How far it has got is read from its order and shipment** and is not a status of the request: being made, ready, on the
+  way, received, not accepted
 
 ## A guest's request
 
 A guest's request is for delivery. It carries a name, a telephone, an address, the external prices of the lines
-and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-guest).
+and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-guest). They pass to the order.
 
-**It is written down and paid at the point that is asked**, with `stock.edit` there. Decided 2026-12-27.
+**It is confirmed, not paid.** Only an order is paid for, when it is
+[completed](../selling/order.md#completing-an-order), so a request is changed and cancelled freely while it is new. Decided
+2026-12-28; it replaces a request accepted only when paid.
 
-**It is accepted only when it is paid.** Until then it is new and goes nowhere: neither into the plan nor to
-a baker. Whoever took the money records how it was paid. Decided 2026-12-27.
-
-**A paid request is neither changed nor cancelled.** Whatever the guest wants besides is a request of its own, with its
-own sum and payment, so what is paid is always what was asked. Until it is paid it is changed and cancelled as any
-new one. Declining stays with the point, when it cannot do what was asked; the money is then given back outside the
-system. Decided 2026-12-28.
-
-In the first release a member of staff writes it down, from a telephone call or at the counter. A guest who asks
-by themselves, from a telephone, comes later with paying online. A request for a coffee before walking up to
-the counter comes with guests' orders: paid, it becomes an order and not a shipment.
+A member of staff writes it down, from a telephone call or at the counter, with `stock.edit` at the asked point. A guest who
+asks by themselves, from a telephone, comes later with paying online.
 
 ## What a point has to make
 
 The plan of a workshop is calculated, not entered: **the sum of what is to make in its open
-[orders](../selling/order.md#an-order-for-a-request)**, for every product and the day it is needed. Decided 2026-12-28.
+[orders](../selling/order.md#an-open-order)**, for every product and the day it is needed. Decided 2026-12-28.
 
 Two coffee shops asked for 55 croissants, ten were on the shelf and are reserved in the first order: make 45. The plan shows
 which order each part comes from, so the baker bakes 45 at once and completes the orders one by one. It opens the orders and

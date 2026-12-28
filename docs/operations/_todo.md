@@ -4,7 +4,7 @@ type: todo
 tags: [crew_system, operations, todo]
 sources: []
 related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -95,9 +95,12 @@ built now; the rest is under discussion.
 
 ## Resolved
 
+- **Request, order, shipment** *(2026-12-28)* — a request is a wish; accepted, it becomes one order; only an order is paid, and
+  its income stands on the day it is completed; a shipment belongs to an order and moves goods only — see
+  [order](selling/order.md). Replaces shipments made from a request or from nothing, requests paid by a guest, and profit
+  counted when goods are accepted (2026-12-27)
 - **Stock** *(2026-12-27)* — an order makes, a shipment moves, a request asks; a point's order types replace its
-  capabilities; stock moves when an order is completed and when a shipment is accepted; the reserve is read from open
-  shipments; a movement carries its amount; batches are walked by `created_at`; a recipe is written for a quantity —
+  capabilities; stock moves when an order is completed; the reserve is read from open orders; a movement carries its amount; batches are walked by `created_at`; a recipe is written for a quantity —
   see [stock](stock/_index.md). Replaces an internal shipment as an order (2026-09-19) and the cost calculated at the
   month close (2026-09-19)
 
@@ -237,9 +240,8 @@ built now; the rest is under discussion.
   anyway — see [pricing](catalog/pricing.md#there-is-no-planned-cost)
 - **Where the planned volume comes from** *(2026-09-19)* — internal orders. The sum of what points
   order from a kitchen for a period is the plan — see [variance](economics/variance.md)
-- **A shipment crossing a period** *(2026-09-19)* — settled by deducting stock on receipt rather than
-  on dispatch: nothing moves in the old month and everything moves in the new one, so cost and
-  revenue never separate — see [movements](stock/movements.md#stock-moves-when-the-work-is-finished)
+- **A shipment crossing a period** *(2026-09-19)* — cost and income stand together on the day the order is
+  completed, and the goods enter the receiver's stock when accepted. Changed 2026-12-28, was: everything on receipt — see [movements](stock/movements.md#stock-moves-when-the-work-is-finished)
 - **Whether a sale snapshots its cost** *(2026-09-19)* — it does not. Material cost is calculated at
   the month close by walking that month's movements, which is also correct when a delivery was
   entered late — see [month-close](economics/month-close.md#what-the-close-reads)

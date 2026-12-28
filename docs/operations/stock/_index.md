@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, operations, stock]
 sources: []
 related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md, ../../web/stock.md, ../../first-feature.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -15,16 +15,16 @@ stock of its own**; separate storage places within it are not modelled. Discusse
 and 2026-12-27.
 
 ```
-supply ──────────► stock of a point ◄──── shipment accepted ──── stock of another point
+supply ──────────► stock of a point ◄──── shipment accepted ◄──── order of another point
                     │      ▲
-      ingredients   ▼      │ finished goods
-                 order to stock
+      ingredients   ▼      │ order to stock
+       and goods   order ──┘
                     │
-                    └────► a guest: an order, or a delivery from stock
+                    └────► a guest, or another point
 ```
 
-An **order** is about making: it takes ingredients by recipe. A **shipment** is about moving what already
-lies in stock. Neither does the other's work.
+An **order** takes ingredients and ready goods out of stock and makes what has to be made. A **shipment** brings what an order
+gave to where it goes.
 
 ## Logic
 

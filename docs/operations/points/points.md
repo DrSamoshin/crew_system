@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, points, capabilities, timezone]
 sources: []
 related: [_index.md, point.md, ../staff/timesheet.md, ../economics/profit.md, capabilities.md, ../organisation/organisations.md, ../selling/order.md, ../economics/month-close.md, ../schema.md, ../_todo.md, ../access/memberships.md, ../staff/shifts.md, ../access/sessions.md, ../selling/orders.md, ../catalog/product-point-prices.md, ../economics/costs-tables.md, ../stock/stock-balances.md, ../access/rights-and-roles.md, ../../web/organisation.md, ../../web/schedule.md, ../stock/_index.md, ../transfers/shipments.md, ../stock/inventories.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -23,6 +23,7 @@ A place where selling happens: a coffee shop, a kitchen, or both — see [point]
 | `longitude` | `NUMERIC(9,6)` | Optional |
 | `orders_on_site` | `BOOLEAN NOT NULL DEFAULT false` | Serves guests here |
 | `orders_takeaway` | `BOOLEAN NOT NULL DEFAULT false` | Sells to guests to take away |
+| `orders_shipment` | `BOOLEAN NOT NULL DEFAULT false` | Sends goods to other points and guests, and may be asked for them |
 | `orders_to_stock` | `BOOLEAN NOT NULL DEFAULT false` | Makes goods into its stock |
 | `opens_on` | `DATE NOT NULL` | The first day the point works; may lie in the future |
 | `closes_on` | `DATE` | The first day it no longer works; null while it works |
@@ -51,12 +52,12 @@ A place where selling happens: a coffee shop, a kitchen, or both — see [point]
 
 ## Order types are columns, not a table
 
-Three flags — see [order types](capabilities.md) — rather than a table with a join. Decided 2026-12-27; they
+Four flags — see [order types](capabilities.md) — rather than a table with a join. Decided 2026-12-27, the fourth added 2026-12-28; they
 replace `sells_to_guests`, `sells_to_businesses`, `ships_to_points` and `produces`, which nothing used. The set is small, fixed, and read on very
-nearly every request; a table would buy the ability to add a fourth without a migration and charge a
+nearly every request; a table would buy the ability to add a fifth without a migration and charge a
 join for it every time.
 
-If a fourth arrives it is a column.
+If a fifth arrives it is a column.
 
 ## A timezone, because a day has to end somewhere
 

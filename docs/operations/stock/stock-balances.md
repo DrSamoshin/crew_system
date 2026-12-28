@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, stock, batches, fifo, concurrency]
 sources: []
 related: [_index.md, balances.md, stock-movements.md, ../catalog/products.md, ../points/points.md, ../supply/supply.md, ../schema.md, ../_todo.md, ../catalog/units.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -42,7 +42,7 @@ UPDATE stock_balances SET quantity = quantity - $1, updated_at = now()
 WHERE id = $2 RETURNING quantity
 ```
 
-Putting goods into a shipment, or taking them from stock into an order for a request, locks the product's batches at the point for the same reason: two shipments
+Taking ready goods into an open order locks the product's batches at the point for the same reason: two orders
 must not reserve the same last box.
 
 ## The FIFO order is keyed on `created_at`

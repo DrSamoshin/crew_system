@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
 related: [operations/staff/pay-taxes.md, _index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md, operations/access/claude.md, web/claude.md, operations/catalog/_index.md, operations/stock/_index.md, operations/transfers/_index.md, web/catalogue.md, web/stock.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -20,7 +20,7 @@ of it; the first release as a whole is still everything crew does today plus the
 | Area | What is built | Described in |
 |---|---|---|
 | **Organisations** | Registration by invitation, the owner as an employee, the vacation norm | [memberships](operations/access/memberships.md#registration_invitations), [organisations](operations/organisation/organisations.md) |
-| **Points** | A point with its timezone and opening hours; the [order types](operations/points/capabilities.md) it works with, of which only "to stock" is used yet | [points](operations/points/points.md) |
+| **Points** | A point with its timezone and opening hours; the [order types](operations/points/capabilities.md) it works with, of which "shipment" and "to stock" are used so far | [points](operations/points/points.md) |
 | **Users and employees** | Signing in, employees with and without a user, invitations, linking and unlinking | [users](operations/access/users.md), [employees](operations/access/employees.md) |
 | **Roles and rights** | Roles that are also positions, with default pay; employees' roles with pay and points; the features below | [rights-and-roles](operations/access/rights-and-roles.md), [memberships](operations/access/memberships.md) |
 | **Shifts** | One shift per point per day, defaults from the point's hours, plan as fact | [timesheet](operations/staff/timesheet.md), [shifts](operations/staff/shifts.md) |
@@ -34,7 +34,7 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Claude** — added 2026-12-26 | A user connects Claude and asks about their organisation; it only reads, under the user's rights | [claude](operations/access/claude.md), [screens](web/claude.md) |
 | **Taxes on pay** — added 2026-12-26 | The organisation's own list of average rates, in force from a month; the labour of a point and an employee's calculation with taxes | [pay-taxes](operations/staff/pay-taxes.md), [settings](web/organisation.md), [payroll](web/payroll.md#with-taxes) |
 | **Catalogue** — added 2026-12-27 | One card for ingredients and products, a recipe with its quantity and time, the material cost and the production price, internal and external prices with their history | [catalogue](operations/catalog/_index.md), [screens](web/catalogue.md) |
-| **Stock** — added 2026-12-27 | Balances of each point, supplies, counts, orders to stock, requests, shipments between points and deliveries to a guest; ingredients and a workshop's profit in the month report | [stock](operations/stock/_index.md), [supply](operations/supply/supply.md), [order to stock](operations/selling/order.md#an-order-to-stock), [transfers](operations/transfers/_index.md), [month report](operations/economics/costs.md#ingredients-in-the-month-report), [screens](web/stock.md) |
+| **Stock** — added 2026-12-27 | Balances of each point, supplies, counts, requests, orders to stock and to ship, shipments between points, deliveries to a guest and their refunds; ingredients and a workshop's profit in the month report | [stock](operations/stock/_index.md), [supply](operations/supply/supply.md), [order](operations/selling/order.md), [refunds](operations/selling/refunds.md#after-something-happens-to-a-shipment), [transfers](operations/transfers/_index.md), [month report](operations/economics/costs.md#ingredients-in-the-month-report), [screens](web/stock.md) |
 
 Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll`, `costs`, `claude`,
 `catalog`, `stock`, `inventory`, `prices` — see
@@ -81,5 +81,5 @@ gets the figures the web shows them; an owner sees whose Claude reads the organi
 disconnects it.
 
 With the catalogue and stock: the owner fills the catalogue with recipes and prices; a workshop enters supplies,
-sees what it was asked for, makes it with an order to stock and ships it; a coffee shop receives, counts and
+sees what it was asked for, makes it by orders and ships it; a coffee shop receives, counts and
 delivers to guests; and the month report shows what each point used and what the workshop earned.

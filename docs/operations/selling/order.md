@@ -4,78 +4,103 @@ type: page
 tags: [crew_system, operations, selling, order, numbering, payment]
 sources: []
 related: [_index.md, statuses.md, refunds.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../discounts/directory.md, ../customers/identification.md, ../economics/month-close.md, ../_todo.md, ../points/points.md, ../access/authentication.md, orders.md, ../catalog/product-point-prices.md, ../economics/costs.md, ../stock/stock-movements.md, ../transfers/requests.md, ../transfers/shipment-and-receipt.md, ../points/capabilities.md, ../catalog/recipes.md, ../stock/balances.md, ../supply/supply.md, ../transfers/_index.md, ../stock/_index.md, ../../web/stock.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
 # The Order
 
-**An order is making something**: ingredients leave stock by recipe, and the result is handed to a guest or put
-into stock. It is one entity for a coffee shop and for a workshop. Decided 2026-12-27; it replaces an order with
-another point as its counterparty, which is now a [shipment](../transfers/shipment-and-receipt.md).
+**An order is what a point takes into work**: it makes what has to be made, takes what lies ready, and hands the result to
+somebody or puts it into stock. It is one entity for a coffee shop and for a workshop. Only an order is paid for, and only
+an order brings income. Decided 2026-12-28.
 
-## Three types
+## Four types
 
-| Type | The result goes | Built |
-|---|---|---|
-| **On site** | to a guest, here | with guests' orders |
-| **Takeaway** | to a guest, to go | with guests' orders |
-| **To stock** | into this point's stock | with the first release of stock |
+The type says how the result is handed over. An order has one.
 
-**A point's settings say which types it works with** — see [order types](../points/capabilities.md). A
-workshop usually has only the third; a coffee shop that makes its own syrup has all three.
+| Type | The result goes | Paid | Built |
+|---|---|---|---|
+| **On site** | to a guest, here | by the guest | with guests' orders |
+| **Takeaway** | to a guest, to go | by the guest | with guests' orders |
+| **Shipment** | to another point, or to a guest by delivery | by the guest; between points at the internal price | with stock |
+| **To stock** | into this point's stock | no | with stock |
 
-**The customer** is a guest, or, for an order to stock, the point itself.
+- **A point's settings say which types it works with** — see [order types](../points/capabilities.md)
+- **The type does not depend on where the order came from**: with a request or without one, any type that is on may be chosen
+- **The type of an open order may be changed.** Of a completed one too, among those that hand over to a customer, until its
+  shipment has ended; what was paid does not change. To stock is not among them: nobody paid for it. While shipment is the
+  only one built there is nothing to change to
 
-## An order to stock
+## From a request or without one
 
-A baker makes sixty croissants, for stock or for somebody who asked. **An order for a request** adds to the rules here its
-own, see [below](#an-order-for-a-request). Decided 2026-12-27:
+**One [request](../transfers/requests.md), one order, one shipment.** Three coffee shops that ask are three orders. Decided
+2026-12-28. An order without a request is written by whoever takes it into work: a telephone call, milk for a neighbour,
+a batch for tomorrow.
 
-1. **It is opened** by hand with products and planned quantities. Nothing leaves stock
-2. **It is completed** with the quantity really made, line by line. The ingredients of that quantity leave stock,
-   and the products enter it at their material cost, with the internal price of the moment
+The request is what somebody wanted and stays as it was asked; the order is what the point does, and may hold more, less or
+other products.
 
-- **Ingredients go for what was made**, not for what was planned: planned 60, made 57, written off for 57 —
-  see [recipes](../catalog/recipes.md#when-a-recipe-runs)
-- **Opening and completing may be one step**: "made 57" is entered in the evening
-- **Only a product kept in stock and with a recipe** can be in it
-- **A shortage of ingredients warns and does not block** — see
-  [balances](../stock/balances.md#a-shortage-warns-and-never-blocks-making-or-selling)
-- **What leaves stock is shown at the price of each ingredient**: of its supply, or the internal price of what the
-  point prepared itself — see [pricing](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation)
-- **Lines are worked through in their order**, so dough made in the first line can go into croissants of the
-  second
-- **It has a day**, today by default, as a [supply](../supply/supply.md) does
-- **A completed one is not edited but may be cancelled** and entered again
-
-### An order for a request
-
-**One request, one order, one shipment.** Three coffee shops that ask are three orders and three shipments. Decided
-2026-12-28; it replaces an order tied to no request, after which shipments were offered.
+## An open order
 
 A coffee shop asks for 30 croissants and 2 cheesecakes; the workshop has 10 croissants and 2 cheesecakes.
 
-1. **Accepting the [request](../transfers/requests.md) opens the order** with what was asked. What is available is taken
-   **from stock** and is [reserved](../stock/balances.md#on-hand-reserved-available) at once: 10 croissants, 2 cheesecakes.
-   The rest is **to make**: 20 croissants
-2. **Until it is completed it may be changed**: quantities, products, and how much of a line is from stock, never above what
-   is available. The request stays as it was asked. Made fewer than hoped: the order is changed to what there is
-3. **It is completed as it stands.** What was to make is made by its recipes, as in any order to stock, and
-   [a shipment](../transfers/shipment-and-receipt.md) is made with exactly what the order holds, ready and reserved
+- **Each line is taken from stock, made, or both**: 10 croissants from stock and 20 to make, 2 cheesecakes from stock. The
+  system proposes everything that is [available](../stock/balances.md#on-hand-reserved-available); whoever runs the order may
+  change it, never above what is available. An order to stock takes nothing from stock
+- **It reserves at once**: the ready goods it takes, and by recipe the ingredients of what it has to make. Decided
+  2026-12-28
+- **A shortage of ingredients warns and does not block**: the order is opened, and the shortage says what to buy
+- **It may be changed until it is completed**: products, quantities, the type and to whom; or cancelled, and a new one
+  written. Nothing has left stock, so nothing returns
+- **A product without a recipe** can only come from stock
 
-- **The shipment is always the order**: no line is added, taken off or changed in it
-- **More was baked than is in the order**: the rest is an order to stock of its own, tied to no request
-- **Everything is in stock**: there is nothing to make, and the order is completed at once
-- **A product without a recipe** can only come from stock. While it is not all there, the order cannot be completed: a
-  supply is entered, or the line is made smaller
-- **A guest's order is the request**: it is paid for, so its products and quantities are not changed. It is completed when all
-  of it is there, or the request is declined
-- **It has the day it was opened; its movements have the day it is completed**, since it may be opened today for tomorrow
-- **It is not cancelled by itself while open**: declining the request cancels it and frees the reserve. A completed one is
-  cancelled as [any other](#cancelling-a-completed-order-to-stock), once its shipment is cancelled, and the request, still
-  accepted, may get a new order
-- **Its shipment was cancelled and the goods are still there**: the shipment is made again from the same completed order
+## Completing an order
+
+One act, on one day, the point's day of the act:
+
+1. **What was to make is made**: its ingredients leave stock by [recipe](../catalog/recipes.md#when-a-recipe-runs)
+2. **The goods leave stock** at cost. Those of an order to stock enter it instead
+3. **The payment is recorded**: a guest's order asks how it was paid, and is not completed without it
+4. **The income is written**: what the guest paid, or the internal price of what goes to another point
+5. **An order of the type Shipment gets its [shipment](../transfers/shipment-and-receipt.md)**, ready to go, with exactly
+   what the order holds
+
+- **Income is counted by payment, on the day the order is completed**, and its cost on the same day, so the two never land in
+  different months. Decided 2026-12-28; it replaces income counted when the goods are accepted
+- **Nothing unpaid leaves**: the shipment does not exist before the order is completed
+- **It is never completed by itself**, even with everything in stock: until then somebody may still change it
+- **Made fewer than hoped**: the order is changed to what there is, then completed. **Made more**: the rest is an order to
+  stock of its own, and the next order takes it from there
+- **What it takes from stock has to be there.** While it is not, an order that hands over cannot be completed: goods that do
+  not exist cannot be given
+- **Lines are worked through in their order**, so dough made in the first line can go into croissants of the second
+- **What leaves stock is shown at the price of each ingredient**: of its supply, or the internal price of what the point
+  prepared itself — see [pricing](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation)
+
+**A completed order is not edited.** What went wrong after it is a [refund](refunds.md); an order to stock is
+[cancelled](#cancelling-a-completed-order-to-stock) instead.
+
+### Between points nobody pays
+
+A coffee shop gives the workshop no money, so no method is asked. Completing the order is the workshop's income at the
+**internal price** of the goods, or at their cost when they have none — see
+[pricing](../catalog/pricing.md#the-internal-price-travels-with-the-goods). The coffee shop has the goods at that same sum when
+it accepts them. Accepted fewer than sent, the system writes a [refund](refunds.md#accepted-fewer-than-sent) for the
+rest: the coffee shop pays for what it received, and the loss stays with the workshop. Decided 2026-12-28.
+
+## An order to stock
+
+A baker makes sixty croissants for tomorrow. It is nobody's yet: it is not paid for, brings no income, and the next orders
+take from it, all or a part.
+
+1. **It is opened** with products and planned quantities
+2. **It is completed** with the quantity really made, line by line. The ingredients of that quantity leave stock, and the
+   products enter it at their material cost, with the internal price of the moment
+
+- **Ingredients go for what was made**, not for what was planned: planned 60, made 57, written off for 57
+- **Opening and completing may be one step**: "made 57" is entered in the evening
+- **Only a product kept in stock and with a recipe** can be in it
+- **It has a day**, today by default, as a [supply](../supply/supply.md) does
 
 ### Cancelling a completed order to stock
 
@@ -84,14 +109,16 @@ order moved them. It stays in the list as cancelled, with who did it and when. I
 named, when:
 
 - any of its products or ingredients was [counted](../stock/inventory.md) since: the count has set the balance
-- what it made is not all [available](../stock/balances.md#on-hand-reserved-available) any more: shipped, reserved
-  or used in another order. An open shipment is cancelled first
+- what it made is not all [available](../stock/balances.md#on-hand-reserved-available) any more: handed over, reserved
+  or used in another order
 
 After that a wrong quantity is corrected by a count.
 
 ## A guest's order
 
-Everything below is described for the block of guests' orders and is not built with stock.
+How a line is priced and what an order keeps of its payment. A delivery, an order of the type Shipment for a guest, uses the
+external price, the total and the method already with stock; discounts, accounts and selling at a counter come with
+guests' orders.
 
 ### Lines
 
@@ -111,7 +138,8 @@ A discount comes from the directory and is never typed — see
 
 ### Payment
 
-**One method per order**, recorded as a fact rather than tracked as a balance.
+**One method per order**, recorded as a fact when the order is [completed](#completing-an-order), rather than tracked as a
+balance.
 
 There is no deferred payment and no debt: the order records that a sale happened, and an invoice
 that was never settled is the bookkeeper's business, not the system's.
@@ -131,7 +159,7 @@ Selling to a business, at its own price, is a kind of customer added after guest
 
 ## Stock moves when the order is completed
 
-Whatever the type: an open order has taken nothing and cancelling it returns nothing. A guest's order takes the
+Whatever the type: an open order has taken nothing, only [reserved](#an-open-order), and cancelling it returns nothing. A guest's order takes the
 product itself if it is kept in stock, or its recipe's ingredients if it is not — see
 [product](../catalog/product.md#what-the-marks-decide). A deduction never fails.
 

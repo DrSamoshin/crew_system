@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, pricing, channels, snapshot]
 sources: []
 related: [_index.md, product.md, units.md, ../discounts/directory.md, ../transfers/shipment-and-receipt.md, ../economics/variance.md, ../economics/profit.md, ../access/visibility.md, ../_todo.md, ../selling/order.md, ../selling/_index.md, product-point-prices.md, ../discounts/_index.md, ../transfers/_index.md, ../points/capabilities.md, ../economics/month-close.md, ../economics/_index.md, ../stock/stock-movements.md, ../stock/movements.md, ../../web/catalogue.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -102,12 +102,13 @@ market — see [concept](../overview/concept.md#an-opinionated-product).
 
 ## The internal price travels with the goods
 
-- **When an order to stock is completed**, the batch takes both figures: its material cost and the
+- **When goods are made**, the batch takes both figures: its material cost and the
   internal price of that moment. A later change of the price does not touch goods already made
 - **While the goods are at the workshop they are valued at material cost.** What is lost there is lost at
   cost
-- **When a coffee shop accepts them**, the internal price becomes what they cost the coffee shop, and
-  the difference is the workshop's profit — see [shipments](../transfers/shipment-and-receipt.md#what-a-receipt-does)
+- **When an order for a coffee shop is completed**, the difference between the internal price and the cost is the workshop's
+  profit — see [order](../selling/order.md#between-points-nobody-pays). When the coffee shop accepts them, the internal price
+  becomes what they cost it
 - **From then on they are ordinary stock**: shipped to another coffee shop they go at that same figure,
   with no second markup and no profit
 

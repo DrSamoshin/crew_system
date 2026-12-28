@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, stock, inventory, rights]
 sources: []
 related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md, inventories.md, ../access/audit.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/costs.md, ../../web/stock.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -60,9 +60,9 @@ and "Opening stock" is a sum of its own, the only one shown for a count that hol
 
 ## Goods in open shipments
 
-What is ready or on the way still belongs to the sender. What is **ready** stands on its shelf and is
-counted with the rest. What is **on the way** cannot be counted: the screen names the quantity and adds it
-to what was found, so a van on the road is not a shortage.
+What a shipment holds left the stock when its order was completed. What is **ready** still stands on the shelf and is not
+to be counted: the screen names the quantity under the product, so a box waiting for the van is not a surplus. What is **on
+the way** is neither in the balance nor on the shelf. Decided 2026-12-28.
 
 ## What it is used for
 

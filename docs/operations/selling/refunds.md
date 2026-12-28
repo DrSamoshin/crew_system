@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, selling, refunds, stock]
 sources: []
 related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -18,6 +18,21 @@ what came back.
 
 **The refundable count is the original minus what has already been returned.** An order every line
 of which has been fully returned is refunded.
+
+## After something happens to a shipment
+
+A completed order is paid for and stays income whatever happens on the road. If a guest did not take a delivery, or a van came
+back, the loss is the point's or the customer's as they agree, and **a refund is made by hand when money is given back**.
+Decided 2026-12-28. Whoever makes it chooses for each line how many, and whether the goods came back or are lost; the
+delivery price is given back whole or not at all. Money itself moves outside the system.
+
+A line is not refunded while its shipment is open: the shipment ends first.
+
+### Accepted fewer than sent
+
+Between points the system makes the refund itself, when a point [accepts](../transfers/shipment-and-receipt.md#what-a-receipt-does) fewer than
+were sent: for the missing quantity, at its share of the line's sum, as not returned. The sender gives back the income and
+keeps the cost. If the goods are found after all, the next [count](../stock/inventory.md) brings them back. Decided 2026-12-28.
 
 ## Two totals, both correct
 

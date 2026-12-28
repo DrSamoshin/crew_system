@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, selling, orders, refunds]
 sources: []
 related: [../points/capabilities.md, _index.md, order.md, statuses.md, refunds.md, ../catalog/product-point-prices.md, ../stock/stock-movements.md, ../customers/identification.md, ../points/points.md, ../schema.md, ../_todo.md, ../access/users.md, ../customers/loyalty-programmes.md, ../discounts/discounts.md, ../transfers/_index.md, ../economics/costs-tables.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -12,24 +12,31 @@ stable: false
 
 ## `orders`
 
-One document for everything that is made: for a guest and into stock — see [order](order.md). With the first
-release of stock only `to_stock` is written; the columns of a guest's order come with guests' orders.
+One document for everything a point takes into work: for a guest, for another point and into stock — see [order](order.md). With
+stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with guests' orders.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `point_id` | `UUID NOT NULL REFERENCES points(id)` | Where it is made |
 | `number` | `INTEGER NOT NULL` | Restarts each day at each point |
-| `occurred_on` | `DATE NOT NULL` | The point's business day |
-| `type` | `VARCHAR(10) NOT NULL` | `on_site`, `takeaway`, `to_stock` |
-| `customer` | `VARCHAR(10) NOT NULL` | `guest`, `point` — `point` exactly for `to_stock`, and it is the point itself |
+| `occurred_on` | `DATE NOT NULL` | The point's business day it was opened on; of an order to stock, the day it is for |
+| `type` | `VARCHAR(10) NOT NULL` | `on_site`, `takeaway`, `shipment`, `to_stock` |
+| `customer` | `VARCHAR(10) NOT NULL` | `guest`, `point`. For `to_stock` it is `point`, the point itself |
+| `customer_point_id` | `UUID REFERENCES points(id)` | Set exactly for `shipment` to a point; same organisation, not this point |
+| `guest_name`, `guest_phone`, `guest_address` | `VARCHAR(100)`, `(30)`, `(300)` | Set exactly for `shipment` to a guest. Corrected until the shipment leaves |
+| `delivery_price` | `NUMERIC(10,2)` | Of a `shipment` to a guest; may be zero |
+| `delivery_refunded_on` | `DATE` | The day the delivery price was given back, whole; null if it was not |
+| `needed_on` | `DATE` | The day it is needed, of a `shipment` |
+| `comment` | `VARCHAR(500)` | |
 | `customer_id` | `UUID REFERENCES users(id)` | A guest who attached themselves |
-| `request_id` | `UUID REFERENCES requests(id)` | An [order for a request](order.md#an-order-for-a-request); null for any other. One that is not cancelled per request |
+| `request_id` | `UUID REFERENCES requests(id)` | The [request](order.md#from-a-request-or-without-one) it came from; null for any other. One order that is not cancelled per request |
 | `status` | `VARCHAR(12) NOT NULL` | `open`, `assembled`, `completed`, `cancelled` — see [statuses](statuses.md) |
-| `payment_method` | `VARCHAR(20)` | One per order. Null for `to_stock` |
-| `total` | `NUMERIC(10,2)` | The sum of rounded lines, as placed. Null for `to_stock` |
+| `payment_method` | `VARCHAR(20)` | `cash`, `card`, `transfer`. One per order, set when a guest's order is completed; always null for a `point` |
+| `total` | `NUMERIC(10,2)` | The sum of rounded lines, with the delivery price. For another point set at completion, at the internal price. Null for `to_stock` |
 | `created_by` | `UUID REFERENCES users(id)` | Null when a device did it |
 | `completed_at` | `TIMESTAMPTZ` | |
+| `completed_on` | `DATE` | The point's day its movements and its income stand on. Of an order to stock equal to `occurred_on` |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -37,6 +44,9 @@ release of stock only `to_stock` is written; the columns of a guest's order come
   `INSERT ... SELECT coalesce(max(number),0)+1 ... RETURNING` — because two devices at one point
   must not receive the same one
 - The type must be among the point's [order types](../points/capabilities.md) when the order is opened
+- A guest's order is not `completed` with `payment_method` null
+- **The reserve is read from open orders**: `from_stock` of their lines, and by recipe the ingredients of `quantity − from_stock`. No
+  table holds it — see [balances](../stock/balances.md#on-hand-reserved-available)
 
 ## `order_lines`
 
@@ -47,17 +57,18 @@ release of stock only `to_stock` is written; the columns of a guest's order come
 | `position` | `INTEGER NOT NULL` | The order lines are worked through in |
 | `product_id` | `UUID NOT NULL REFERENCES products(id)` | |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. To stock: what was planned |
-| `from_stock` | `NUMERIC(14,4)` | Of an order for a request: how much of `quantity` is taken from stock and reserved; the rest is to make |
+| `from_stock` | `NUMERIC(14,4)` | How much of `quantity` is taken from stock; the rest is to make. Null for `to_stock`, which makes all of it |
 | `made_quantity` | `NUMERIC(14,4)` | To stock only: what was made, set at completion. May be zero |
-| `name` | `VARCHAR(100)` | Snapshot. A guest's only, with everything below |
+| `name` | `VARCHAR(100)` | Snapshot. A guest's only, with everything down to `discount_amount` |
 | `category_name` | `VARCHAR(100)` | Snapshot |
 | `unit_price` | `NUMERIC(10,2)` | Snapshot |
 | `discount_id` | `UUID REFERENCES discounts(id)` | |
 | `discount_amount` | `NUMERIC(10,2)` | The money taken off |
-| `total` | `NUMERIC(10,2)` | |
+| `total` | `NUMERIC(10,2)` | For another point: the internal price of the batches it took, set at completion |
 | `is_refund` | `BOOLEAN NOT NULL DEFAULT false` | |
 | `original_line_id` | `UUID REFERENCES order_lines(id)` | Set on a refund row |
 | `returned_to_stock` | `BOOLEAN` | Only on a refund row, only for a stored product |
+| `refunded_on` | `DATE` | Only on a refund row: the point's day it is dated |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
 **No cost.** It is on the movements the order caused — see

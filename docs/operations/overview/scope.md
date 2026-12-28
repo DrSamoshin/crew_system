@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, scope, non-goals, boundary]
 sources: []
 related: [../staff/pay-taxes.md, _index.md, concept.md, ../_index.md, ../_todo.md, ../points/_index.md, ../staff/_index.md, ../economics/_index.md, ../access/_index.md, ../customers/_index.md, ../organisation/_index.md, ../../_todo.md, ../customers/loyalty.md, ../organisation/tenancy.md, ../points/capabilities.md, ../economics/equipment.md]
-updated: 2026-12-27
+updated: 2026-12-28
 stable: false
 ---
 
@@ -100,11 +100,11 @@ costs are distributed onto points — by working days, calculated when read and 
 point report keeps the exact figure before distribution beside the estimate after it. Decided
 2026-11-20, see [profit](../economics/profit.md).
 
-**An internal shipment as an order.** An order with another point as its counterparty was to carry the asking, the
-making and the moving, with three quantities on a line and statuses for each. Three things that happen at different
-times and may each be absent became three documents: a request, an order to stock and a shipment. Decided 2026-12-27 —
-see [requests and shipments](../transfers/_index.md).
+**One document for asking, making and moving.** Three quantities on a line and statuses for each would describe things that
+happen at different times. They are three documents: a [request](../transfers/requests.md) wishes, an
+[order](../selling/order.md) makes and is paid, a [shipment](../transfers/shipment-and-receipt.md) moves. Decided 2026-12-27; that a
+shipment always belongs to an order, 2026-12-28.
 
 **A reserve and a dispatch area as things of their own.** A second stock for goods waiting for a courier would need
-movements and counts; a reserve in a table would repeat the lines of open shipments. Both are read from the shipment's
-status — see [balances](../stock/balances.md#on-hand-reserved-available).
+movements and counts; a reserve in a table would repeat the lines of open orders. The first is the shipment's status, the
+second is read from the orders — see [balances](../stock/balances.md#on-hand-reserved-available).

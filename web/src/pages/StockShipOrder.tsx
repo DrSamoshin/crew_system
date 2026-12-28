@@ -31,7 +31,10 @@ import { entryOf, entryUnit } from "./StockCounts";
 // came from a request, the quantity, how much is from stock and what is left to make — or, of a product
 // without a recipe, missing, to buy; what leaves stock to make the rest, the short first in red; what it
 // brings; Complete, disabled with the reason while something is missing; a completed one names its shipment.
-// Completing a guest's order asks how it was paid, with the sum (#816). See docs/web/stock.md#orders.
+// Completing a guest's order asks how it was paid, with the sum (#816). A completed one has Ship again
+// when its shipment was cancelled or not accepted, and Refund once its shipment has ended — not when another
+// point received it — and lists its refunds, the system's for a shortage included (#932).
+// See docs/web/stock.md#orders and docs/operations/selling/refunds.md.
 
 type Order = components["schemas"]["Order"];
 type OrderLine = components["schemas"]["OrderLine"];
@@ -217,6 +220,30 @@ export function ShipOrder({
   // Completing a guest's order asks how it was paid: #816.
   const completes = edits && isOpen;
   const [paying, setPaying] = useState(false);
+  const [refunding, setRefunding] = useState(false);
+  // Ship again and Refund (#932), while something is not refunded.
+  const ended =
+    o.shipment_status === "cancelled" || o.shipment_status === "not_accepted";
+  const notWhole = o.status === "completed" && o.refunded !== "refunded";
+  const shipsAgain = edits && notWhole && ended;
+  const refundable =
+    edits &&
+    notWhole &&
+    (ended || (o.shipment_status === "received" && o.customer === "guest"));
+  const again = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/ship-again",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, order_id: o.id },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: reload,
+  });
   // A new order whose completion was refused comes here with the reason (#816).
   const refusedOnOpening = (useLocation().state as { refused?: string } | null)
     ?.refused;
@@ -371,6 +398,18 @@ export function ShipOrder({
               {s.complete}
             </Button>
           )}
+          {refundable && (
+            <Button onClick={() => setRefunding(true)}>{s.refund}</Button>
+          )}
+          {shipsAgain && (
+            <Button
+              variant="primary"
+              disabled={again.isPending}
+              onClick={() => again.mutate()}
+            >
+              {s.shipAgain}
+            </Button>
+          )}
         </div>
       </div>
       {completes && reason !== undefined && (
@@ -379,7 +418,7 @@ export function ShipOrder({
       {refusedOnOpening !== undefined && complete.error === null && (
         <Banner tone="error">{refusedOnOpening}</Banner>
       )}
-      {[change.error, complete.error].map(
+      {[change.error, complete.error, again.error].map(
         (e, i) =>
           e !== null && (
             <Banner key={i} tone="error">
@@ -710,6 +749,49 @@ export function ShipOrder({
 
       {brings() !== undefined && <Banner tone="info">{brings()}</Banner>}
 
+      {((o.refunds ?? []).length > 0 ||
+        o.delivery_refunded_on !== undefined) && (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-h3 text-text-primary">{s.refundsTitle}</h2>
+          {(o.refunds ?? []).length > 0 && (
+            <Table
+              columns={[
+                { label: s.refundDay },
+                { label: t.stock.orders.detail.product },
+                { label: s.refundQuantity, align: "right" },
+                { label: s.refundGoods },
+                { label: s.refundSum, align: "right" },
+              ]}
+            >
+              {(o.refunds ?? []).map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    {formatDate(dayOf(r.date), locale, "UTC")}
+                  </TableCell>
+                  <TableCell>{r.name}</TableCell>
+                  <TableCell align="right">
+                    {quantity(r.quantity, r.base_unit)}
+                  </TableCell>
+                  <TableCell>
+                    {r.back_in_stock ? s.backInStock : s.lost}
+                  </TableCell>
+                  <TableCell align="right">
+                    {r.total === undefined ? "" : money(r.total)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </Table>
+          )}
+          {o.delivery_refunded_on !== undefined && (
+            <p className="text-small text-text-secondary">
+              {fill(s.deliveryRefunded, {
+                day: formatDate(dayOf(o.delivery_refunded_on), locale, "UTC"),
+              })}
+            </p>
+          )}
+        </div>
+      )}
+
       {edits && isOpen && (
         <div className="flex flex-col gap-3 md:hidden">
           {completes && (
@@ -729,6 +811,18 @@ export function ShipOrder({
         </div>
       )}
 
+      {refunding && (
+        <RefundDialog
+          orgId={orgId}
+          pointId={pointId}
+          order={o}
+          onClose={() => setRefunding(false)}
+          onDone={async () => {
+            setRefunding(false);
+            await reload();
+          }}
+        />
+      )}
       {paying && (
         <CompleteGuestDialog
           orgId={orgId}
@@ -891,6 +985,253 @@ export function CompleteGuestDialog({
         <Banner tone="info">{c.ready}</Banner>
         {complete.error !== null && (
           <Banner tone="error">{message(complete.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Refund (#932): for each line how many of what is not refunded yet, and Lost — the default — or Back in
+ * stock; for a guest also the delivery price, whole, while not given back. No reason is asked. It says what
+ * is given back and that the money itself is returned outside the system. See
+ * docs/operations/selling/refunds.md#any-completed-order-whole-or-in-part.
+ */
+function RefundDialog({
+  orgId,
+  pointId,
+  order: o,
+  onClose,
+  onDone,
+}: {
+  orgId: string;
+  pointId: string;
+  order: Order;
+  onClose: () => void;
+  onDone: () => void | Promise<void>;
+}) {
+  const t = useT();
+  const r = t.stock.orders.refund;
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const money = useMoney();
+  const plain = (v: number) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(v);
+  // What is left of each line: the answer's lines are already less what was refunded, their totals too.
+  const leftOf = (l: OrderLine) => Number(l.planned);
+  const lines = o.lines.filter((l) => leftOf(l) > 0);
+  const [back, setBack] = useState<string[]>(
+    lines.map((l) => entryOf(l.planned, l.base_unit, locale)),
+  );
+  const [stock, setStock] = useState<boolean[]>(lines.map(() => false));
+  const deliveryLeft =
+    o.customer === "guest" &&
+    o.delivery_refunded_on === undefined &&
+    Number(o.delivery_price ?? "0") > 0;
+  const [delivery, setDelivery] = useState(deliveryLeft);
+  const baseOf = (v: string, l: OrderLine) => {
+    const n = decimalOf(v, 4);
+    return n === undefined ? undefined : l.base_unit === "pcs" ? n : n * 1000;
+  };
+  // A line's share of its sum, in cents: the line's total × given back / planned.
+  const centsOf = (l: OrderLine, i: number) => {
+    const q = baseOf(back[i] ?? "", l);
+    if (l.total === undefined || q === undefined || Number(l.planned) === 0) {
+      return 0;
+    }
+    return Math.round(
+      (Math.round(Number(l.total) * 100) * q) / Number(l.planned),
+    );
+  };
+  const total =
+    lines.reduce((sum, l, i) => sum + centsOf(l, i), 0) +
+    (delivery ? Math.round(Number(o.delivery_price ?? "0") * 100) : 0);
+  const given = lines.flatMap((l, i) => {
+    const q = baseOf(back[i] ?? "", l);
+    return q === undefined || q <= 0 ? [] : [{ l, i, q }];
+  });
+  const valid =
+    lines.every((l, i) => {
+      const q = baseOf(back[i] ?? "", l);
+      return q !== undefined && q <= leftOf(l);
+    }) &&
+    (given.length > 0 || delivery);
+  const refund = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/refund",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, order_id: o.id },
+          },
+          body: {
+            lines: given.map(({ l, i }) => ({
+              product_id: l.product_id,
+              quantity: (back[i] ?? "").trim().replace(",", "."),
+              unit: entryUnit(l.base_unit),
+              ...(stock[i] === true && { back_in_stock: true }),
+            })),
+            ...(delivery && { delivery: true }),
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: onDone,
+  });
+  const sum = money((total / 100).toFixed(2));
+  const goods = (i: number, label: string) => (
+    <Select
+      aria-label={label}
+      value={stock[i] === true ? "back" : "lost"}
+      onChange={(e) =>
+        setStock(stock.map((x, j) => (j === i ? e.target.value === "back" : x)))
+      }
+    >
+      <option value="lost">{r.lost}</option>
+      <option value="back">{r.backInStock}</option>
+    </Select>
+  );
+  const giveBack = (l: OrderLine, i: number, wide = false) => (
+    <input
+      aria-label={fill(r.giveBackOf, { name: l.name })}
+      inputMode="decimal"
+      maxLength={20}
+      className={`${wide ? "h-11 w-16" : "h-9 w-20"} rounded-control border border-border-default bg-bg-canvas px-3 text-right text-body tabular-nums`}
+      value={back[i] ?? ""}
+      onChange={(e) =>
+        setBack(back.map((x, j) => (j === i ? e.target.value : x)))
+      }
+    />
+  );
+  return (
+    <Modal
+      title={r.title}
+      context={[
+        fill(r.order, { number: String(o.number) }),
+        o.payment_method === undefined
+          ? undefined
+          : t.stock.shipments.paidBy[o.payment_method],
+        o.shipment_status === undefined
+          ? undefined
+          : t.stock.requests.shipmentStatuses[o.shipment_status],
+      ]
+        .filter(Boolean)
+        .join(" \u00b7 ")}
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {r.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9"
+            disabled={!valid || refund.isPending}
+            onClick={() => refund.mutate()}
+          >
+            {total > 0 ? fill(r.refundSum, { sum }) : r.refund}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="max-md:hidden">
+          <Table
+            columns={[
+              { label: t.stock.orders.detail.product },
+              { label: r.paidFor, align: "right" },
+              { label: r.giveBack, align: "right" },
+              { label: r.sum, align: "right" },
+              { label: r.goods },
+            ]}
+          >
+            {lines.map((l, i) => (
+              <TableRow key={l.product_id}>
+                <TableCell>{l.name}</TableCell>
+                <TableCell align="right">
+                  {quantityOf(l.planned, l.base_unit, t, language, locale)}
+                </TableCell>
+                <TableCell align="right">{giveBack(l, i)}</TableCell>
+                <TableCell align="right">
+                  {l.total === undefined ? "" : plain(centsOf(l, i) / 100)}
+                </TableCell>
+                <TableCell>
+                  {goods(i, fill(r.goodsOf, { name: l.name }))}
+                </TableCell>
+              </TableRow>
+            ))}
+          </Table>
+        </div>
+        <ul className="flex flex-col gap-3 md:hidden">
+          {lines.map((l, i) => (
+            <li
+              key={l.product_id}
+              className="flex flex-col gap-3 rounded-card border border-border-default p-4"
+            >
+              <span className="flex justify-between gap-3 text-body-strong text-text-primary">
+                <span>{l.name}</span>
+                {l.total !== undefined && (
+                  <span>{plain(centsOf(l, i) / 100)}</span>
+                )}
+              </span>
+              <span className="flex items-center gap-3">
+                <span className="text-caption text-text-muted">
+                  {fill(r.of, {
+                    quantity: quantityOf(
+                      l.planned,
+                      l.base_unit,
+                      t,
+                      language,
+                      locale,
+                    ),
+                  })}
+                </span>
+                {giveBack(l, i, true)}
+                <span className="flex-1">
+                  {goods(i, fill(r.goodsOf, { name: l.name }))}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {deliveryLeft && (
+          <label className="flex items-center justify-between gap-3 text-body text-text-primary">
+            <span className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={delivery}
+                onChange={(e) => setDelivery(e.target.checked)}
+              />
+              {r.delivery}
+            </span>
+            <span className="tabular-nums">
+              {plain(Number(o.delivery_price ?? "0"))}
+            </span>
+          </label>
+        )}
+        {(o.customer === "guest" || total > 0) && (
+          <div className="flex justify-between border-t border-border-default pt-3 text-h3 text-text-primary">
+            <span>{r.giveBackTotal}</span>
+            <span className="tabular-nums">{sum}</span>
+          </div>
+        )}
+        <Banner tone="warning">
+          <span className="flex flex-col">
+            <span>{r.outside}</span>
+            <span className="text-caption">{r.outsideHelp}</span>
+          </span>
+        </Banner>
+        {!valid && given.length > 0 && (
+          <p className="text-small text-status-missed-text">{r.invalid}</p>
+        )}
+        {refund.error !== null && (
+          <Banner tone="error">{message(refund.error)}</Banner>
         )}
       </div>
     </Modal>

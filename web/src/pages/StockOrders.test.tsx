@@ -883,3 +883,189 @@ test("a new order to ship waits, with the reason, while a product without a reci
     false,
   );
 });
+
+const notAccepted = {
+  ...shipOrder,
+  status: "completed",
+  customer: "guest",
+  customer_point_id: undefined,
+  customer_point_name: undefined,
+  guest_name: "Mantas",
+  payment_method: "card",
+  delivery_price: "5.00",
+  brings: "47.00",
+  shipment_id: "h3",
+  shipment_status: "not_accepted",
+  lines: [
+    croissant({
+      planned: "2.0000",
+      from_stock: "2.0000",
+      to_make: "0.0000",
+      missing: "0.0000",
+      total: "28.00",
+    }),
+    // Less what was refunded, as the server answers it.
+    {
+      product_id: "c1",
+      name: "Syrup",
+      base_unit: "pcs",
+      planned: "1.0000",
+      total: "7.00",
+    },
+  ],
+  refunds: [
+    {
+      id: "r1",
+      product_id: "c1",
+      name: "Syrup",
+      base_unit: "pcs",
+      quantity: "1.0000",
+      total: "7.00",
+      back_in_stock: false,
+      date: "2026-12-02",
+    },
+  ],
+  refunded: "partly_refunded",
+};
+
+test("a completed order whose shipment was not accepted: Ship again, Refund, its refunds listed (#932)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": notAccepted,
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok(notAccepted));
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  await screen.findByRole("heading", { name: /Order 4 for Mantas/ });
+  const refunds = (await screen.findByRole("heading", { name: "Refunds" }))
+    .parentElement as HTMLElement;
+  within(refunds).getByText("Syrup");
+  within(refunds).getByText("Lost");
+  within(refunds).getByText("7.00");
+
+  fireEvent.click(screen.getByRole("button", { name: "Ship again" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/ship-again",
+      { params: { path: { org_id: "o1", point_id: "m1", order_id: "s4" } } },
+    ),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Refund" }));
+  const dialog = await screen.findByRole("dialog");
+  within(dialog).getByText("Order 4 · paid by card · Not accepted");
+  const [table] = within(dialog).getAllByRole("table") as [HTMLElement];
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  // What is not refunded yet: 2 croissants, 1 syrup; all of it given back, lost by default.
+  within(row("Croissant")).getByText("2 pcs");
+  within(row("Syrup")).getByText("1 pc");
+  within(row("Syrup")).getByText("7.00");
+  // Lost by default.
+  expect(
+    (
+      within(row("Syrup")).getByRole("combobox", {
+        name: "The goods — Syrup",
+      }) as HTMLSelectElement
+    ).value,
+  ).toBe("lost");
+  fireEvent.change(
+    within(row("Croissant")).getByRole("combobox", {
+      name: "The goods — Croissant",
+    }),
+    { target: { value: "back" } },
+  );
+  fireEvent.change(
+    within(row("Syrup")).getByRole("textbox", { name: "Give back — Syrup" }),
+    { target: { value: "0" } },
+  );
+  within(dialog).getByText("The money itself is given back outside the system");
+  // 28.00 for the croissants and 5.00 for the delivery.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Refund 33.00" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}/refund",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", order_id: "s4" } },
+        body: {
+          lines: [
+            {
+              product_id: "p1",
+              quantity: "2",
+              unit: "pcs",
+              back_in_stock: true,
+            },
+          ],
+          delivery: true,
+        },
+      },
+    ),
+  );
+});
+
+test.each([
+  ["on_the_way", "point", "none", false, false],
+  ["ready", "guest", "none", false, false],
+  ["received", "point", "none", false, false],
+  ["received", "guest", "none", false, true],
+  ["cancelled", "point", "none", true, true],
+  ["cancelled", "point", "refunded", false, false],
+] as const)(
+  "a completed order whose shipment is %s, for a %s, refunded %s: Ship again %s, Refund %s (#932)",
+  async (status, customer, refunded, again, refund) => {
+    stub({
+      "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": {
+        ...shipOrder,
+        status: "completed",
+        customer,
+        shipment_status: status,
+        ...(refunded === "refunded" && { refunded }),
+      },
+    });
+    renderAt("/orgs/o1/points/m1/orders/s4", {
+      stock: true,
+      ordersToStock: true,
+      shipments: true,
+    });
+    await screen.findByRole("heading", { name: /Order 4 for/ });
+    expect(screen.queryByRole("button", { name: "Ship again" }) !== null).toBe(
+      again,
+    );
+    expect(screen.queryByRole("button", { name: "Refund" }) !== null).toBe(
+      refund,
+    );
+  },
+);
+
+test("the system's refund for a shortage and a delivery price given back are listed (#932)", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": {
+      ...notAccepted,
+      shipment_status: "received",
+      customer: "point",
+      refunds: [
+        {
+          id: "r9",
+          product_id: "p1",
+          name: "Croissant",
+          base_unit: "pcs",
+          quantity: "5.0000",
+          back_in_stock: false,
+          date: "2026-12-03",
+        },
+      ],
+      delivery_refunded_on: "2026-12-03",
+    },
+  });
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  const refunds = (await screen.findByRole("heading", { name: "Refunds" }))
+    .parentElement as HTMLElement;
+  within(refunds).getByText("5 pcs");
+  within(refunds).getByText("The delivery price was given back on 3 Dec 2026");
+});

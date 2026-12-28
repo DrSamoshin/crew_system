@@ -116,8 +116,13 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 		t.Fatal(err)
 	}
 	read, err := ReadOrder(ctx, pool, s, point, o.ID, nil, true, now)
-	if err != nil || len(read.Refunds) != 2 || read.Refunds[1].Quantity != "1.0000" || read.Refunds[1].BackInStock ||
-		len(read.Lines) != 1 || read.Lines[0].Planned != "14.0000" || read.Refunded != RefundedPartly ||
+	system := 0
+	for _, r := range read.Refunds {
+		if r.Quantity == "1.0000" && r.Total == "0.50" && !r.BackInStock {
+			system++
+		}
+	}
+	if err != nil || len(read.Refunds) != 2 || system != 1 || len(read.Lines) != 1 || read.Lines[0].Planned != "14.0000" || read.Refunded != RefundedPartly ||
 		read.BringsNow != "7.00" {
 		t.Errorf("the order once received = %+v %v", read, err)
 	}

@@ -140,6 +140,12 @@ type Order struct {
 	PaymentMethod  string
 	ShipmentID     pgtype.UUID
 	ShipmentStatus string
+	// Of a completed one (#927): its refund rows, the system's included; how far it is refunded; what it
+	// brings now, the sum less what was refunded; and the day a guest's delivery price was given back.
+	Refunds            []OrderRefund
+	Refunded           string
+	BringsNow          string
+	DeliveryRefundedOn *time.Time
 }
 
 // OrderSummary is an order as the list shows it: number, day, who opened it, status, its products
@@ -164,6 +170,8 @@ type OrderSummary struct {
 	NeededOn          *time.Time
 	RequestID         pgtype.UUID
 	Brings            string
+	// Refunded says how far a completed one is refunded (#927): RefundedPartly, RefundedWhole or nothing.
+	Refunded string
 }
 
 // ordersAt finds the point, refuses one that does not work to stock, and answers its today.

@@ -31,6 +31,12 @@ func TestToMakeOverHTTP(t *testing.T) {
 		costsOrgID).Scan(&croissant); err != nil {
 		t.Fatal(err)
 	}
+	// Croissants have no recipe yet, so they come from stock: 30 on the shelf, all reserved by the request's
+	// order once accepted (#924).
+	if _, err := pool.Exec(ctx, `INSERT INTO stock_balances (id, point_id, product_id, quantity, unit_price, last_in_at,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 30, 1.2, now(), now(), now())`, asked, croissant); err != nil {
+		t.Fatal(err)
+	}
 	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock(), web)
 	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithOrdersToStock().
 		WithShipments(), web)

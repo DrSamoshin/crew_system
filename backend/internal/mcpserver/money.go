@@ -26,6 +26,9 @@ type Money struct {
 	EquipmentCard   func(ctx context.Context, s *access.Subject, equipmentID pgtype.UUID) (any, error)
 	// MonthReport answers the report and whether it carries labour, which needs payroll.view.
 	MonthReport func(ctx context.Context, s *access.Subject, month string) (report any, withLabour bool, err error)
+	// Ingredients says the report carries the ingredients and what the points earned (the ingredients_report
+	// feature, #823), which its description then names.
+	Ingredients bool
 }
 
 // Listing is a list that may come in pages, and what is answered around one page of it.
@@ -181,9 +184,19 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 			})
 	}
 	if m.MonthReport != nil {
+		about := "What a month cost: by point and by category, before and after the shared costs. Without the payroll " +
+			"right it comes without labour, and says so."
+		if m.Ingredients {
+			about += " Each point also has its ingredients, the date of its last count on or before the month's last " +
+				"day and the products taken at no price; what it earned — shipped at the internal price, its cost, " +
+				"the profit on shipments and deliveries to guests — counted on the day each order was completed, " +
+				"refunds lowering it on their own day. A point that works to stock and sells nothing to guests on " +
+				"site or takeaway has its profit before and after distribution, with the payroll right; any other " +
+				"point and the organisation show none. The organisation's total takes the profit on shipments off " +
+				"the ingredients."
+		}
 		tool(s, cfg, id, "get_month_report", "Month report",
-			"What a month cost: by point and by category, before and after the shared costs. Without the payroll "+
-				"right it comes without labour, and says so.",
+			about,
 			func(in MonthIn) string { return in.Organisation },
 			func(ctx context.Context, sub *access.Subject, org string, in MonthIn) (*mcp.CallToolResult, Answer, error) {
 				r, withLabour, err := m.MonthReport(ctx, sub, strings.TrimSpace(in.Month))

@@ -331,4 +331,21 @@ func TestMonthReportOverHTTP(t *testing.T) {
 	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
 		t.Errorf("a bad month: %d, want 400", rec.Code)
 	}
+	// Without ingredients_report no ingredients or earnings; with it, what Claude's get_month_report answers
+	// too (#823): the same readMonthReport, its description naming them.
+	if rec := get(on, "2026-11"); strings.Contains(rec.Body.String(), `"ingredients"`) ||
+		strings.Contains(rec.Body.String(), `"shipment_profit"`) {
+		t.Errorf("ingredients while the feature is off: %s", rec.Body)
+	}
+	withIngredients := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport().
+		WithIngredientsReport()
+	rec = get(Handler(withIngredients, web), "2026-11")
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `"ingredients":"0.00"`) ||
+		!strings.Contains(body, `"shipment_profit":"0.00"`) {
+		t.Errorf("with ingredients: %d %s", rec.Code, body)
+	}
+	if !withIngredients.claudeMoney().Ingredients ||
+		New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport().claudeMoney().Ingredients {
+		t.Error("Claude's month report does not follow ingredients_report")
+	}
 }

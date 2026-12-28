@@ -149,3 +149,40 @@ func TestMoneyToolsAnswerWithTheirCurrencyAndInPages(t *testing.T) {
 		t.Errorf("with labour: %+v", a)
 	}
 }
+
+// get_month_report names the ingredients and what the points earned only with the ingredients_report feature (#823).
+func TestTheMonthReportToolNamesIngredientsWithItsFeature(t *testing.T) {
+	pool := fixture(t)
+	for _, on := range []bool{false, true} {
+		money := fakeMoney()
+		money.Ingredients = on
+		srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
+			ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
+			Now:              func() time.Time { return now }, Version: "test", Reader: Reader{Money: money}}))
+		cs, err := session(t, srv, connectionToken(t, ann, live))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tools, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, tool := range tools.Tools {
+			if tool.Name != "get_month_report" {
+				continue
+			}
+			found = true
+			names := strings.Contains(tool.Description, "ingredients") &&
+				strings.Contains(tool.Description, "profit on shipments")
+			if names != on {
+				t.Errorf("with the feature %v the description is %q", on, tool.Description)
+			}
+		}
+		if !found {
+			t.Error("no get_month_report")
+		}
+		_ = cs.Close()
+		srv.Close()
+	}
+}

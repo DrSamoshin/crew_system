@@ -65,10 +65,6 @@ func ChangeDeliveryGuest(ctx context.Context, conn audit.Beginner, s *access.Sub
 		if sh.Status != ShipmentReady {
 			return ErrShipmentNotReady
 		}
-		if !sh.OrderID.Valid {
-			// A delivery made by hand before #911 has no order to correct.
-			return access.ErrNotFound
-		}
 		if _, err := checkShipGuest(Guest{Name: d.Name, Phone: d.Phone, Address: d.Address, DeliveryPrice: "0"}); err != nil {
 			return err
 		}

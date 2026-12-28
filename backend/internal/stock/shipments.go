@@ -107,7 +107,7 @@ type Shipment struct {
 	Paid          bool
 	Sum           string
 	RequestID     pgtype.UUID
-	// OrderID and OrderNumber are the order it is the road of (#911); a shipment made by hand before has none.
+	// OrderID and OrderNumber are the order it is the road of (#911).
 	OrderID     pgtype.UUID
 	OrderNumber int32
 	NeededOn    *time.Time

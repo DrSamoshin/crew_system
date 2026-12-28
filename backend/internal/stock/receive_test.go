@@ -2,11 +2,13 @@ package stock
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -58,6 +60,53 @@ func TestAReceiptOfAnOrderEntersAtItsSum(t *testing.T) {
 		t.Errorf("the preview = %+v %v", preview, err)
 	}
 
+	// What the preview is refused, and to whom it shows nothing: the sender, and a reader without prices.view.
+	for name, accepted := range map[string]map[pgtype.UUID]string{
+		"above what was sent": {croissant: "21"},
+		"a product not on it": {productID(t, pool, "Cappuccino"): "1"},
+	} {
+		if _, err := ReadShipment(ctx, pool, s, receiver, done.ShipmentID, accepted, now); !errors.Is(err,
+			ErrShipmentAccepted) {
+			t.Errorf("a preview %s: %v", name, err)
+		}
+	}
+	for name, read := range map[string]func() (Shipment, error){
+		"to the sender": func() (Shipment, error) { return ReadShipment(ctx, pool, s, sender, done.ShipmentID, nil, now) },
+		"without prices.view": func() (Shipment, error) {
+			return ReadShipment(ctx, pool, reader, receiver, done.ShipmentID, nil, now)
+		},
+	} {
+		if got, err := read(); err != nil || got.Pays != "" || got.Lines[0].Pays != "" {
+			t.Errorf("the preview %s = %+v %v", name, got, err)
+		}
+	}
+	// A receipt confirms every line once, from zero up to what was sent, and something; only the receiver with
+	// stock.edit receives it.
+	both := func(c, f string) []ShipmentLineDraft {
+		return []ShipmentLineDraft{{ProductID: croissant, Quantity: c, Unit: "pcs"}, {ProductID: flour, Quantity: f, Unit: "g"}}
+	}
+	for name, c := range map[string]struct {
+		lines []ShipmentLineDraft
+		want  error
+	}{
+		"a line missing":      {both("19", "0")[:1], ErrShipmentAccepted},
+		"above what was sent": {both("21", "0"), ErrShipmentAccepted},
+		"below zero":          {both("-1", "0"), ErrShipmentAccepted},
+		"a line twice":        {append(both("19", "0"), both("1", "0")[0]), ErrShipmentAccepted},
+		"nothing accepted":    {both("0", "0"), ErrShipmentNothingAccepted},
+	} {
+		if _, err := ReceiveShipment(ctx, pool, s, receiver, done.ShipmentID, c.lines, now); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	if _, err := ReceiveShipment(ctx, pool, s, sender, done.ShipmentID, both("19", "0"), now); !errors.Is(err,
+		access.ErrNotFound) {
+		t.Errorf("received by the sender: %v", err)
+	}
+	if _, err := ReceiveShipment(ctx, pool, reader, receiver, done.ShipmentID, both("19", "0"), now); err == nil {
+		t.Error("received with stock.view only")
+	}
+
 	// Nineteen croissants accepted: they enter Soho at 2.00 each; the twentieth is refunded on the order, not
 	// returned. No flour arrived: its whole line is refunded, and nothing of it enters.
 	got, err := ReceiveShipment(ctx, pool, s, receiver, done.ShipmentID,
@@ -71,6 +120,10 @@ func TestAReceiptOfAnOrderEntersAtItsSum(t *testing.T) {
 	}
 	if after := stockOf(t, pool, sender, croissant); after != leftAtMira {
 		t.Errorf("croissants at Mira = %s, before the receipt %s", after, leftAtMira)
+	}
+	if _, err := ReceiveShipment(ctx, pool, s, receiver, done.ShipmentID, both("19", "0"), now); !errors.Is(err,
+		ErrShipmentNotOpen) {
+		t.Errorf("received twice: %v", err)
 	}
 	if at := stockOf(t, pool, receiver, flour); at != "" {
 		t.Errorf("flour at Soho = %s", at)

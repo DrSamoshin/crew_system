@@ -23,6 +23,13 @@ func (s *Server) WithStock() *Server {
 	return s
 }
 
+// WithStockLimits turns on the stock_limits feature: in the roles endpoints the purchasing rights are
+// offered and a role can be given them. See docs/operations/supply/restocking.md#rights.
+func (s *Server) WithStockLimits() *Server {
+	s.stockLimits = true
+	return s
+}
+
 // stockSubject returns the subject for the stock endpoints: 404 while the feature is off.
 func (s *Server) stockSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.stock {

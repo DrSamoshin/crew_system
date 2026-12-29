@@ -142,6 +142,7 @@ func (s *Server) CreateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	d.Claude = s.claude
 	d.Catalogue = s.catalogue
 	d.Stock = s.stock
+	d.StockLimits = s.stockLimits
 	created, err := roles.Create(r.Context(), s.orgs.Pool, subject, string(body.Level), d, s.orgs.Now())
 	if err != nil {
 		roleFailed(w, r, err)
@@ -167,6 +168,7 @@ func (s *Server) UpdateRole(w http.ResponseWriter, r *http.Request, orgID api.Or
 	d.Claude = s.claude
 	d.Catalogue = s.catalogue
 	d.Stock = s.stock
+	d.StockLimits = s.stockLimits
 	updated, err := roles.Update(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: roleID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -224,6 +226,9 @@ func (s *Server) ListRightsCatalogue(w http.ResponseWriter, r *http.Request, org
 		}
 		if (f.Name == access.FeatureStock || f.Name == access.FeatureInventory) && !s.stock {
 			continue // not offered while the stock flag is off
+		}
+		if f.Name == access.FeaturePurchasing && !s.stockLimits {
+			continue // not offered while the stock_limits flag is off
 		}
 		rights := make([]string, 0, len(f.Rights))
 		for _, right := range f.Rights {

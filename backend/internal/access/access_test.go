@@ -34,6 +34,7 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 		"point.claude.view", "point.costs.edit", "point.costs.view",
 		"point.inventory.edit", "point.inventory.view",
 		"point.payroll.edit", "point.payroll.view", "point.prices.edit", "point.prices.view",
+		"point.purchasing.edit", "point.purchasing.view",
 		"point.shifts.edit", "point.shifts.view",
 		"point.staff.edit", "point.staff.view", "point.stock.edit", "point.stock.view",
 	}
@@ -163,6 +164,38 @@ func TestStockAndInventoryRightsAtAPoint(t *testing.T) {
 	}
 }
 
+// The purchasing rights act at a point, Owner holds them, and edit includes view (#1015). See
+// docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+func TestPurchasingRightsAtAPoint(t *testing.T) {
+	for _, r := range []Right{PointPurchasingView, PointPurchasingEdit} {
+		if l, ok := LevelOf(r); !ok || l != Point {
+			t.Errorf("level of %s = %v %v, want Point", r, l, ok)
+		}
+		if FeatureOf(r) != FeaturePurchasing {
+			t.Errorf("feature of %s = %q, want %q", r, FeatureOf(r), FeaturePurchasing)
+		}
+		if !slices.Contains(OwnerRights(), r) {
+			t.Errorf("Owner does not hold %s", r)
+		}
+	}
+	var got []Feature
+	for _, f := range Features() {
+		if f.Name == FeaturePurchasing {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 || got[0].Level != Point ||
+		!slices.Equal(got[0].Rights, []Right{PointPurchasingView, PointPurchasingEdit}) {
+		t.Errorf("purchasing features = %v, want view and edit at a point only", got)
+	}
+	if s := (rightSet{PointPurchasingEdit: true}); !s.has(PointPurchasingView) || s.has(PointStockView) {
+		t.Error("point.purchasing.edit grants view and nothing of stock")
+	}
+	if s := (rightSet{PointStockEdit: true}); s.has(PointPurchasingView) {
+		t.Error("point.stock.edit grants point.purchasing.view")
+	}
+}
+
 // A point.prices right in an organisation role reaches every point of the organisation, as other
 // point.* rights do.
 func TestPricesInAnOrgRoleReachEveryPoint(t *testing.T) {
@@ -196,6 +229,42 @@ func TestPricesInAnOrgRoleReachEveryPoint(t *testing.T) {
 	}
 	check(t, s, PointPricesView, PointResource{ID: id(t, pointB1), OrgID: id(t, orgB)}, false, false)
 	check(t, s, OrgCatalogView, OrgResource{ID: id(t, orgA)}, false, false)
+}
+
+// A point.purchasing right in an organisation role reaches every point of the organisation, a point
+// created later included, and no point of another organisation (#1015). See
+// docs/operations/supply/restocking.md#rights.
+func TestPurchasingInAnOrgRoleReachesEveryPoint(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	const buyer = "00000000-0000-0000-0000-0000000000c6"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ($1, 'U', now(), now())`, []any{buyer}},
+		{`WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', $1, 'Head buyer', now(), now()) RETURNING id),
+			rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), id, $2 FROM r),
+			e AS (INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $3, 'E', now(), now()) RETURNING id)
+			INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+			SELECT gen_random_uuid(), e.id, r.id, '2026-01-01', now(), now() FROM e, r`,
+			[]any{orgA, string(PointPurchasingEdit), buyer}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("%s: %v", q.sql, err)
+		}
+	}
+	s := load(t, pool, buyer, orgA)
+	later := PointResource{ID: id(t, "00000000-0000-0000-0000-00000000aa98"), OrgID: id(t, orgA)}
+	for _, p := range []PointResource{{ID: id(t, pointA1), OrgID: id(t, orgA)},
+		{ID: id(t, pointA2), OrgID: id(t, orgA)}, later} {
+		check(t, s, PointPurchasingEdit, p, true, false)
+		check(t, s, PointPurchasingView, p, true, false)
+	}
+	check(t, s, PointPurchasingView, PointResource{ID: id(t, pointB1), OrgID: id(t, orgB)}, false, false)
+	check(t, s, PointStockView, PointResource{ID: id(t, pointA1), OrgID: id(t, orgA)}, false, false)
 }
 
 func TestEditIncludesView(t *testing.T) {

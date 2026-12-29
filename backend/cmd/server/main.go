@@ -110,6 +110,9 @@ func run() error {
 				if flags.Conversion {
 					api.WithConversion()
 				}
+				if flags.StockLimits {
+					api.WithStockLimits()
+				}
 			}
 			if flags.OrdersToStock {
 				api.WithOrdersToStock()

@@ -21,8 +21,9 @@ func TestStockLimitsOverHTTP(t *testing.T) {
 	var milk, latte string
 	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
 			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id),
-		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
-			SELECT gen_random_uuid(), $1, c.id, v.name, v.unit, v.stored, now(), now()
+		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, created_at,
+			updated_at)
+			SELECT gen_random_uuid(), $1, c.id, v.name, v.unit, v.stored, NOT v.stored, now(), now()
 			FROM c, (VALUES ('Milk', 'ml', true), ('Latte', 'pcs', false)) AS v (name, unit, stored) RETURNING id, name)
 		SELECT (SELECT id::text FROM p WHERE name = 'Milk'), (SELECT id::text FROM p WHERE name = 'Latte')`,
 		costsOrgID).Scan(&milk, &latte); err != nil {

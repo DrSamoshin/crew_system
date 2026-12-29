@@ -346,6 +346,10 @@ func ChangeRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if r.Status != RequestNew {
 			return ErrRequestNotNew
 		}
+		// Made from restocking, it is not changed, only cancelled (#1029).
+		if err := fromRestock(ctx, q, requestID); err != nil {
+			return err
+		}
 		if err := checkComment(d.Comment); err != nil {
 			return err
 		}
@@ -439,6 +443,12 @@ func setRequestStatus(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		}
 		if err := change.Updated("requests", requestID, before, after); err != nil {
 			return err
+		}
+		// Declined or cancelled, the restock lines it was made from wait again with the reason (#1029).
+		if status == RequestDeclined || status == RequestCancelled {
+			if err := giveBackRestockLines(ctx, q, change, requestID, reason, now); err != nil {
+				return err
+			}
 		}
 		out, err = readRequest(ctx, q, pointID, requestID)
 		return err

@@ -148,3 +148,30 @@ WHERE id = @id;
 -- name: SetRestockLineRequest :exec
 -- The request a line was requested by (#1028).
 UPDATE restock_lines SET request_id = @request_id, updated_at = @now WHERE id = @id;
+
+-- name: RequestedRestockLines :many
+-- The lines a request was made from that are still requested, with their point (#1029).
+SELECT l.id, r.point_id, COALESCE(l.decided_quantity::text, '')::text AS decided_quantity, l.decided_by,
+       l.decided_at, COALESCE(l.reason, '')::text AS reason
+FROM restock_lines l JOIN restocks r ON r.id = l.restock_id
+WHERE l.request_id = @request_id AND l.status = 'requested'
+ORDER BY l.id;
+
+-- name: RequestHasRestockLines :one
+-- Whether a request was made from restock lines (#1029).
+SELECT EXISTS (SELECT 1 FROM restock_lines WHERE request_id = @request_id)::boolean;
+
+-- name: GiveBackRestockLine :exec
+-- A line whose request was declined or cancelled waits again, without a request, with the reason (#1029).
+UPDATE restock_lines
+SET status = 'waiting', decided_quantity = NULL, request_id = NULL, decided_by = NULL, decided_at = NULL,
+    reason = sqlc.narg(reason), updated_at = @now
+WHERE id = @id;
+
+-- name: SetRestockLineReceived :exec
+-- A requested line whose shipment was received: received, keeping its request (#1029).
+UPDATE restock_lines SET status = 'received', updated_at = @now WHERE id = @id;
+
+-- name: OrderRequestID :one
+-- The request an order was opened for; null when none.
+SELECT request_id FROM orders WHERE id = @id;

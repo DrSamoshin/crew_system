@@ -4380,7 +4380,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The request is not new any more, or a product is not a shown one kept in stock or is on two lines. Codes: `request_not_new`, `request_product`, `request_product_twice`
+            The request is not new any more, it was made from restocking and is only cancelled, or a product is not a shown one kept in stock or is on two lines. Codes: `request_not_new`, `request_from_restock`, `request_product`, `request_product_twice`
           content:
             application/json:
               schema:
@@ -14442,6 +14442,7 @@ components:
         - restock_reason
         - restock_not_ordered
         - restock_came
+        - request_from_restock
         - count_future
         - count_open
         - count_applied

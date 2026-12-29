@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
 // The limits of a product at a point (#1016). See docs/operations/supply/restocking.md#limits and
@@ -146,5 +147,48 @@ func TestLimitsNeedPurchasingAndAnIngredient(t *testing.T) {
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM stock_limits`); n != 0 {
 		t.Errorf("rows = %d, want none", n)
+	}
+}
+
+// The limits of a point as the Limits screen reads them (#1031). See docs/web/stock.md#limits.
+func TestTheLimitsOfAPoint(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Ona", "point.purchasing.edit")
+	viewer := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.purchasing.view")
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-27")},
+		dec("8000"), dec("0.01"), nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetLimits(ctx, pool, s, point, flour, strp("10000"), strp("40000"), now); err != nil {
+		t.Fatal(err)
+	}
+	list, err := PointLimits(ctx, pool, viewer, point, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The shown ingredients by name: not Cappuccino (sold only), not Old cup (hidden).
+	var names []string
+	for _, l := range list {
+		names = append(names, l.Name)
+	}
+	if len(list) != 2 || names[0] != "Croissant" || names[1] != "flour" {
+		t.Fatalf("ingredients = %v, want Croissant, flour", names)
+	}
+	if c := list[0]; c.Limits != nil || c.Available != "0.0000" || c.CategoryName != "Bakery" || c.BaseUnit != "pcs" {
+		t.Errorf("Croissant = %+v", c)
+	}
+	if f := list[1]; f.Limits == nil || f.Limits.Minimum != "10000.0000" || f.Limits.UpTo != "40000.0000" ||
+		f.Available != "8000.0000" {
+		t.Errorf("flour = %+v %+v", f, f.Limits)
+	}
+	// Without the right the point is not found: stock.edit is not purchasing.
+	if _, err := PointLimits(ctx, pool, subject(t, pool, keeper), point, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("without purchasing: %v", err)
+	}
+	if _, err := PointLimits(ctx, pool, viewer, uuid(t, orgID), now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an unknown point: %v", err)
 	}
 }

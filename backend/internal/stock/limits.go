@@ -170,3 +170,67 @@ func fixed4(s string) string {
 	}
 	return d.StringFixed(4)
 }
+
+// PointLimit is an ingredient of a point as the Limits screen reads it: its card, what is available in
+// the base unit with four decimals (on hand less reserved, may be negative) and its limits, nil when not
+// set (#1031).
+type PointLimit struct {
+	ProductID    pgtype.UUID
+	Name         string
+	CategoryName string
+	BaseUnit     string
+	Available    string
+	Limits       *Limits
+}
+
+// PointLimits answers the shown ingredients of a point by name with what is available and their limits.
+// It needs point.purchasing.view at the point. See docs/web/stock.md#limits.
+func PointLimits(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID,
+	now time.Time) ([]PointLimit, error) {
+	if _, err := s.Can(access.PointPurchasingView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+		return nil, err
+	}
+	q := db.New(conn)
+	// The point is found in the organisation; its day is not needed.
+	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+		return nil, err
+	}
+	cards, err := q.StockCards(ctx, s.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the ingredients: %w", err)
+	}
+	ids := make([]pgtype.UUID, 0, len(cards))
+	for _, c := range cards {
+		ids = append(ids, c.ID)
+	}
+	onHand, err := q.OnHandOf(ctx, db.OnHandOfParams{PointID: pointID, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what is on hand: %w", err)
+	}
+	have := make(map[pgtype.UUID]decimal.Decimal, len(onHand))
+	for _, r := range onHand {
+		d, err := parseDec(r.OnHand)
+		if err != nil {
+			return nil, err
+		}
+		have[r.ProductID] = d
+	}
+	reserved, err := reservedAt(ctx, q, pointID, pgtype.UUID{})
+	if err != nil {
+		return nil, err
+	}
+	limits, err := pointLimits(ctx, q, pointID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PointLimit, 0, len(cards))
+	for _, c := range cards {
+		p := PointLimit{ProductID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit,
+			Available: have[c.ID].Sub(reserved[c.ID]).StringFixed(4)}
+		if l, ok := limits[c.ID]; ok {
+			p.Limits = &l
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}

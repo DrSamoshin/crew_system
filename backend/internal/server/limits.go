@@ -59,3 +59,38 @@ func (s *Server) RemoveStockLimits(w http.ResponseWriter, r *http.Request, orgID
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// WithRestocking turns on the restocking feature: the limits of a point, as the Limits screen reads them
+// (#1031). See docs/operations/supply/restocking.md and docs/web/stock.md#limits.
+func (s *Server) WithRestocking() *Server {
+	s.restocking = true
+	return s
+}
+
+// ListPointLimits answers the ingredients of a point with what is available and their limits.
+func (s *Server) ListPointLimits(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	if !s.restocking {
+		notFound(w, r)
+		return
+	}
+	subject := s.limitsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	list, err := stock.PointLimits(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.PointLimit, 0, len(list))
+	for _, l := range list {
+		p := api.PointLimit{ProductId: l.ProductID.Bytes, Name: l.Name, CategoryName: l.CategoryName,
+			BaseUnit: api.PointLimitBaseUnit(l.BaseUnit), Available: l.Available}
+		if l.Limits != nil {
+			p.Limits = &api.StockLimits{Minimum: l.Limits.Minimum, UpTo: l.Limits.UpTo}
+		}
+		out = append(out, p)
+	}
+	writeJSON(w, http.StatusOK, out)
+}

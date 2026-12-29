@@ -83,6 +83,7 @@ export interface Flags {
   packContents: boolean;
   conversion: boolean;
   stockLimits: boolean;
+  restocking: boolean;
   deleteEmployee: boolean;
 }
 

@@ -297,3 +297,112 @@ func TestCatalogueOverHTTP(t *testing.T) {
 		t.Errorf("delete an empty category: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// What is inside one piece of a card, the pack_contents feature (#989): taken and answered with it,
+// neither taken nor answered without it.
+func TestPackContentsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	for _, on := range []bool{false, true} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue()
+		suffix := " off"
+		if on {
+			srv.WithPackContents()
+			suffix = " on"
+		}
+		h := Handler(srv, web)
+		do := func(method, target, body string) *httptest.ResponseRecorder {
+			t.Helper()
+			r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+bearer)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			return rec
+		}
+		var category struct {
+			ID string `json:"id"`
+		}
+		rec := do(http.MethodPost, "/product-categories", `{"name":"Packs`+suffix+`"}`)
+		if err := json.Unmarshal(rec.Body.Bytes(), &category); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("a category: %d %s", rec.Code, rec.Body)
+		}
+		card := func(name, unit, contents string) string {
+			return `{"name":"` + name + suffix + `","category_id":"` + category.ID + `","base_unit":"` + unit +
+				`","ingredient":true,"product":false` + contents + `}`
+		}
+		rec = do(http.MethodPost, "/products", card("Milk pack", "pcs", `,"content_quantity":"1000","content_unit":"ml"`))
+		var created map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("%s: create: %d %s", suffix, rec.Code, rec.Body)
+		}
+		id := created["id"].(string)
+		var stored string
+		if err := pool.QueryRow(context.Background(), `SELECT COALESCE(content_quantity::text, '') || '|' ||
+			COALESCE(content_unit, '') FROM products WHERE id = $1`, id).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+		if !on {
+			if _, ok := created["content_quantity"]; ok || stored != "|" {
+				t.Errorf("off: created %v, stored %q", created, stored)
+			}
+			// Set in the database, still not answered.
+			if _, err := pool.Exec(context.Background(), `UPDATE products SET content_quantity = 1000,
+				content_unit = 'ml' WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+			rec = do(http.MethodGet, "/products/"+id, "")
+			if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "content_") {
+				t.Errorf("off: the card answers contents: %d %s", rec.Code, rec.Body)
+			}
+			// A change without them keeps them; refused ones are not even read.
+			rec = do(http.MethodPut, "/products/"+id, strings.TrimSuffix(card("Milk pack", "pcs",
+				`,"content_quantity":"-1","content_unit":"kg"`), "}")+`,"hidden":false}`)
+			if err := pool.QueryRow(context.Background(), `SELECT COALESCE(content_quantity::text, '') || '|' ||
+				COALESCE(content_unit, '') FROM products WHERE id = $1`, id).Scan(&stored); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "content_") || stored != "1000.0000|ml" {
+				t.Errorf("off: a change: %d %s, stored %q", rec.Code, rec.Body, stored)
+			}
+			continue
+		}
+		if created["content_quantity"] != "1000.0000" || created["content_unit"] != "ml" || stored != "1000.0000|ml" {
+			t.Errorf("on: created %v, stored %q", created, stored)
+		}
+		rec = do(http.MethodGet, "/products/"+id, "")
+		var opened struct {
+			Product map[string]any `json:"product"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &opened); err != nil || rec.Code != http.StatusOK ||
+			opened.Product["content_quantity"] != "1000.0000" || opened.Product["content_unit"] != "ml" {
+			t.Errorf("on: the card: %d %s", rec.Code, rec.Body)
+		}
+		rec = do(http.MethodGet, "/products?search=Milk%20pack", "")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"content_quantity":"1000.0000"`) {
+			t.Errorf("on: the list: %d %s", rec.Code, rec.Body)
+		}
+		for _, c := range []struct{ what, body string }{
+			{"a card in grams", card("Flour", "g", `,"content_quantity":"1000","content_unit":"g"`)},
+			{"zero", card("Can", "pcs", `,"content_quantity":"0","content_unit":"ml"`)},
+			{"pieces", card("Can", "pcs", `,"content_quantity":"6","content_unit":"pcs"`)},
+			{"no unit", card("Can", "pcs", `,"content_quantity":"330"`)},
+		} {
+			rec := do(http.MethodPost, "/products", c.body)
+			var body struct {
+				Code string `json:"code"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			if rec.Code != http.StatusBadRequest || body.Code != "product_contents" {
+				t.Errorf("on: %s: %d %s, want 400 product_contents", c.what, rec.Code, rec.Body)
+			}
+		}
+		// A change that leaves them out clears them.
+		rec = do(http.MethodPut, "/products/"+id, strings.TrimSuffix(card("Milk pack", "pcs", ""), "}")+`,"hidden":false}`)
+		if err := pool.QueryRow(context.Background(), `SELECT COALESCE(content_quantity::text, '') || '|' ||
+			COALESCE(content_unit, '') FROM products WHERE id = $1`, id).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "content_") || stored != "|" {
+			t.Errorf("on: cleared: %d %s, stored %q", rec.Code, rec.Body, stored)
+		}
+	}
+}

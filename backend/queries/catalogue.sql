@@ -25,6 +25,8 @@ RETURNING id;
 -- timezone.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
+       COALESCE(p.content_quantity::text, '')::text AS content_quantity,
+       COALESCE(p.content_unit, '')::text AS content_unit,
        (SELECT count(*) FROM points pt
         WHERE pt.org_id = p.org_id
           AND pt.opens_on <= timezone(pt.timezone, @now::timestamptz)::date
@@ -84,6 +86,8 @@ SELECT EXISTS (
 -- (#812); whether a point holds a balance of it, and whether an open shipment carries it.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
+       COALESCE(p.content_quantity::text, '')::text AS content_quantity,
+       COALESCE(p.content_unit, '')::text AS content_unit,
        (EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id OR l.input_product_id = p.id)
         OR EXISTS (SELECT 1 FROM product_point_prices pp WHERE pp.product_id = p.id)
         OR EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id)
@@ -101,9 +105,11 @@ WHERE p.org_id = @org_id AND p.id = @id
 FOR UPDATE OF p;
 
 -- name: UpdateProduct :exec
+-- What is inside one piece (#989) is set with the rest: null — not said.
 UPDATE products
 SET category_id = @category_id, name = @name, base_unit = @base_unit, is_stored = @is_stored,
-    is_sold = @is_sold, is_active = @is_active, updated_at = @now
+    is_sold = @is_sold, is_active = @is_active, content_quantity = sqlc.narg(content_quantity)::numeric,
+    content_unit = sqlc.narg(content_unit)::text, updated_at = @now
 WHERE id = @id;
 
 -- name: DeleteProduct :exec
@@ -111,9 +117,9 @@ DELETE FROM products WHERE id = $1;
 
 -- name: InsertProduct :one
 INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_active,
-                      created_at, updated_at)
+                      content_quantity, content_unit, created_at, updated_at)
 VALUES (gen_random_uuid(), @org_id, @category_id, @name, @base_unit, @is_stored, @is_sold, true,
-        @now, @now)
+        sqlc.narg(content_quantity)::numeric, sqlc.narg(content_unit)::text, @now, @now)
 RETURNING id;
 
 -- name: ProductRecipe :one
@@ -223,6 +229,8 @@ LIMIT 1;
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield,
        COALESCE(p.recipe_minutes::text, '')::text AS recipe_minutes, p.is_active,
+       COALESCE(p.content_quantity::text, '')::text AS content_quantity,
+       COALESCE(p.content_unit, '')::text AS content_unit,
        (SELECT count(*) FROM points pt
         WHERE pt.org_id = p.org_id
           AND pt.opens_on <= timezone(pt.timezone, @now::timestamptz)::date

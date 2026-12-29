@@ -197,3 +197,28 @@ func TestAProductAtAPointNamesItsLastCountAndAHiddenCard(t *testing.T) {
 		t.Errorf("the hidden cup = %+v counted %v", got.Balance, got.CountedOn)
 	}
 }
+
+// A product at a point answers what is inside one piece of the card, or none (#989).
+func TestAProductAtAPointSaysWhatIsInsideOne(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	point, cup := uuid(t, mira), productID(t, pool, "Old cup")
+	got, err := ProductAtPoint(ctx, pool, subject(t, pool, keeper), point, cup, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ContentQuantity != "" || got.ContentUnit != "" {
+		t.Errorf("a card that says nothing: %q %q", got.ContentQuantity, got.ContentUnit)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE products SET base_unit = 'pcs', content_quantity = 330, content_unit = 'ml'
+		WHERE id = $1`, cup); err != nil {
+		t.Fatal(err)
+	}
+	got, err = ProductAtPoint(ctx, pool, subject(t, pool, keeper), point, cup, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ContentQuantity != "330.0000" || got.ContentUnit != "ml" {
+		t.Errorf("a card of 330 ml: %q %q", got.ContentQuantity, got.ContentUnit)
+	}
+}

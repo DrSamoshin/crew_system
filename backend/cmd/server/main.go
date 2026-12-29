@@ -101,6 +101,9 @@ func run() error {
 			}
 			if flags.Catalogue {
 				api.WithCatalogue()
+				if flags.PackContents {
+					api.WithPackContents()
+				}
 			}
 			if flags.Stock {
 				api.WithStock()

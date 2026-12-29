@@ -174,8 +174,11 @@ GROUP BY p.id, p.name, c.name, p.base_unit, p.is_active
 ORDER BY LOWER(p.name), p.id;
 
 -- name: StockProductCard :one
--- A card of the organisation as the stock of a point shows it, hidden or not.
-SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden
+-- A card of the organisation as the stock of a point shows it, hidden or not, with what is inside one
+-- piece (#989).
+SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
+       COALESCE(p.content_quantity::text, '')::text AS content_quantity,
+       COALESCE(p.content_unit, '')::text AS content_unit
 FROM products p JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.id = @id;
 

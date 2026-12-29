@@ -218,6 +218,10 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 	if got.CountedOn != nil {
 		out.CountedOn = &openapi_types.Date{Time: *got.CountedOn}
 	}
+	if s.packContents && got.ContentQuantity != "" {
+		q, u := got.ContentQuantity, api.ProductStockContentUnit(got.ContentUnit)
+		out.ContentQuantity, out.ContentUnit = &q, &u
+	}
 	if s.shipments {
 		reserving := make([]api.ReservingOrder, 0, len(got.Reserving))
 		for _, h := range got.Reserving {

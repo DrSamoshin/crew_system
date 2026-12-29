@@ -541,7 +541,8 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 
 	out := Card{Product: Product{ID: p.ID, CategoryID: p.CategoryID, CategoryName: p.CategoryName, Name: p.Name,
 		BaseUnit: p.BaseUnit, Ingredient: p.IsStored, Sold: p.IsSold, RecipeYield: p.RecipeYield,
-		Hidden: !p.IsActive, PointsSold: p.PointsSold}, RecipeMinutes: p.RecipeMinutes,
+		Hidden: !p.IsActive, PointsSold: p.PointsSold, ContentQuantity: p.ContentQuantity,
+		ContentUnit: p.ContentUnit}, RecipeMinutes: p.RecipeMinutes,
 		Sale: sale(p.IsStored, p.IsSold, p.RecipeYield != ""), GoesInto: []Named{}, Points: []PointFigures{}}
 	held, err := q.ProductOnHand(ctx, id)
 	if err != nil {

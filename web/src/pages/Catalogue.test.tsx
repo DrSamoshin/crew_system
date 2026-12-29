@@ -403,6 +403,78 @@ test("Add a card says what a sale takes with the marks chosen, sends the card an
   );
 });
 
+test("with pack_contents Add a card in pieces asks what is inside one, which may be left empty", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: { ...cards[3], id: "p9" },
+    error: undefined,
+    response: new Response(null, { status: 201 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue?category=k4", {
+    catalogue: true,
+    packContents: true,
+  });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  const inside = within(dialog).getByLabelText("Inside one piece");
+  within(dialog).getByText(
+    "May be left empty. Used when a pack is converted into another ingredient",
+  );
+  const units = within(dialog).getByRole("radiogroup", {
+    name: "Unit of what is inside one piece",
+  });
+  // Not a positive number: Add waits.
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Cola, 0.33 l can" },
+  });
+  fireEvent.change(inside, { target: { value: "0" } });
+  const submit = within(dialog).getByRole("button", { name: "Add" });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(inside, { target: { value: "0.00001" } });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(inside, { target: { value: "330" } });
+  fireEvent.click(within(units).getByRole("radio", { name: "ml" }));
+  fireEvent.click(submit);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Cola, 0.33 l can",
+        category_id: "k4",
+        base_unit: "pcs",
+        ingredient: true,
+        product: false,
+        content_quantity: "330",
+        content_unit: "ml",
+      },
+    }),
+  );
+});
+
+test("what is inside one is asked only of a card in pieces, and not without pack_contents", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true, packContents: true });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  within(dialog).getByLabelText("Inside one piece");
+  const unit = within(dialog).getByRole("radiogroup", { name: "Unit" });
+  fireEvent.click(within(unit).getByRole("radio", { name: "Grams" }));
+  expect(within(dialog).queryByLabelText("Inside one piece")).toBeNull();
+  cleanup();
+
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  const [again] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(again as HTMLElement);
+  expect(
+    within(screen.getByRole("dialog", { name: "New card" })).queryByLabelText(
+      "Inside one piece",
+    ),
+  ).toBeNull();
+});
+
 test("a refusal of Add a card is shown by its code", async () => {
   stub();
   vi.spyOn(client, "POST").mockImplementation((async () => ({

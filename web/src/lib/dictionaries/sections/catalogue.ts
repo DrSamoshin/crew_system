@@ -79,6 +79,11 @@ export const catalogueEn = {
   chooseCategory: "Choose a category",
   unitChoice: { g: "Grams", ml: "ml", pcs: "Pieces" },
   unitFixed: "The unit does not change once the card was used",
+  // What is inside one piece of a card in pieces (docs/operations/catalog/units.md#what-is-inside-a-pack).
+  insideOne: "Inside one piece",
+  insideOneUnit: "Unit of what is inside one piece",
+  insideOneHelp:
+    "May be left empty. Used when a pack is converted into another ingredient",
   whatItIs: "What it is",
   ingredientHelp: "Kept in stock, goes into recipes, can be shipped",
   productHelp: "Sold to guests at an external price",
@@ -301,6 +306,10 @@ export const catalogueRu: typeof catalogueEn = {
   chooseCategory: "Выберите категорию",
   unitChoice: { g: "Граммы", ml: "мл", pcs: "Штуки" },
   unitFixed: "Единица не меняется, когда карточка уже использована",
+  insideOne: "Внутри одной штуки",
+  insideOneUnit: "Единица того, что внутри одной штуки",
+  insideOneHelp:
+    "Можно оставить пустым. Нужно, когда упаковку переводят в другой ингредиент",
   whatItIs: "Что это",
   ingredientHelp: "Хранится на складе, входит в рецепты, можно отгрузить",
   productHelp: "Продаётся гостям по внешней цене",

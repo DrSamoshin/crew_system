@@ -113,7 +113,12 @@ function PhoneMark({ product }: { product: Product }) {
   );
 }
 
-export function Catalogue() {
+export function Catalogue({
+  packContents = false,
+}: {
+  // The pack_contents feature: Add a card asks what is inside one piece (#990).
+  packContents?: boolean;
+}) {
   const { orgId = "" } = useParams();
   const { kind, category, hidden, set } = useFilters();
   const [search, setSearch] = useState("");
@@ -417,6 +422,7 @@ export function Catalogue() {
           orgId={orgId}
           categories={shownCategories}
           filtered={category}
+          packContents={packContents}
           onClose={() => setAdding(false)}
           onAdded={open}
         />
@@ -493,6 +499,7 @@ export function CardDialog({
   filtered = "",
   editing,
   unitLocked = false,
+  packContents = false,
   onClose,
   onAdded,
 }: {
@@ -504,6 +511,8 @@ export function CardDialog({
   editing?: Product;
   // The card being changed was used, so its unit is fixed.
   unitLocked?: boolean;
+  // The pack_contents feature: a card in pieces asks what is inside one (#990).
+  packContents?: boolean;
   onClose: () => void;
   onAdded?: (p: Product) => void;
 }) {
@@ -518,6 +527,18 @@ export function CardDialog({
   const [unit, setUnit] = useState<Unit>(editing?.base_unit ?? "pcs");
   const [ingredient, setIngredient] = useState(editing?.ingredient ?? true);
   const [product, setProduct] = useState(editing?.product ?? false);
+  // What is inside one piece: a quantity, empty for none, in grams or millilitres. It is asked of a
+  // card in pieces only, whether its unit is locked or not.
+  const [contentQuantity, setContentQuantity] = useState(
+    editing?.content_quantity === undefined
+      ? ""
+      : String(Number(editing.content_quantity)),
+  );
+  const [contentUnit, setContentUnit] = useState<"g" | "ml">(
+    editing?.content_unit ?? "g",
+  );
+  const asksContents = packContents && unit === "pcs";
+  const contents = contentQuantity.trim().replace(",", ".");
   const [endings, setEndings] = useState<Ending[] | null>(null);
   const sale = saleOf(ingredient, product);
   const add = useMutation({
@@ -528,6 +549,10 @@ export function CardDialog({
         base_unit: unit,
         ingredient,
         product,
+        // Left out, or for a card not in pieces, it is none.
+        ...(asksContents && contents !== ""
+          ? { content_quantity: contents, content_unit: contentUnit }
+          : {}),
       };
       const { data, error, response } =
         editing === undefined
@@ -569,7 +594,13 @@ export function CardDialog({
   const losesMark =
     editing !== undefined &&
     ((editing.product && !product) || (editing.ingredient && !ingredient));
-  const ready = name.trim() !== "" && category !== "" && sale !== "none";
+  const contentsValid =
+    !asksContents ||
+    contents === "" ||
+    // Four decimals at most, as a quantity carries.
+    (/^\d*\.?\d{0,4}$/.test(contents) && Number(contents) > 0);
+  const ready =
+    name.trim() !== "" && category !== "" && sale !== "none" && contentsValid;
   if (endings !== null) {
     return (
       <EndingConfirm
@@ -665,6 +696,41 @@ export function CardDialog({
             {t.catalogue.unitFixed}
           </p>
         </div>
+        {asksContents && (
+          <div className="flex flex-col gap-1">
+            <span className="text-body-strong text-text-primary">
+              {t.catalogue.insideOne}
+            </span>
+            <div className="grid grid-cols-2 items-center gap-5 max-md:gap-3">
+              <Input
+                aria-label={t.catalogue.insideOne}
+                inputMode="decimal"
+                value={contentQuantity}
+                onChange={(e) => {
+                  setContentQuantity(e.target.value);
+                  add.reset();
+                }}
+              />
+              <div className="*:w-full *:*:flex-1">
+                <Segmented
+                  label={t.catalogue.insideOneUnit}
+                  options={(["g", "ml"] as const).map((u) => ({
+                    value: u,
+                    label: t.catalogue.unitChoice[u],
+                  }))}
+                  value={contentUnit}
+                  onChange={(u) => {
+                    setContentUnit(u);
+                    add.reset();
+                  }}
+                />
+              </div>
+            </div>
+            <p className="text-caption text-text-muted">
+              {t.catalogue.insideOneHelp}
+            </p>
+          </div>
+        )}
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-2 text-body-strong text-text-primary">
             {t.catalogue.whatItIs}

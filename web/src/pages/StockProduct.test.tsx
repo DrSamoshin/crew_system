@@ -460,7 +460,7 @@ test("emptying both removes the limits; a refusal is shown as the API names it",
   } as never);
   const put = vi.spyOn(client, "PUT").mockResolvedValue({
     data: undefined,
-    error: { code: "stock_limits_up_to" },
+    error: { code: "stock_limits_not_ingredient" },
     response: new Response(null, { status: 400 }),
   } as never);
   renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, stockLimits: true });
@@ -469,13 +469,20 @@ test("emptying both removes the limits; a refusal is shown as the API names it",
     screen.getAllByRole("button", { name: "Change" })[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog");
+  // Up to not above the minimum is said in the field, and Save waits.
   fireEvent.change(within(dialog).getByLabelText("Up to, kg"), {
     target: { value: "4" },
   });
+  within(dialog).getByText("Up to is above the minimum.");
+  expect(
+    (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.change(within(dialog).getByLabelText("Up to, kg"), {
+    target: { value: "6" },
+  });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await within(dialog).findByText(
-    "Up to is above the minimum, with up to four decimals.",
-  );
+  await within(dialog).findByText("Limits are set for an ingredient.");
   expect(put).toHaveBeenCalled();
   fireEvent.change(within(dialog).getByLabelText("Minimum, kg"), {
     target: { value: "" },
@@ -491,4 +498,43 @@ test("emptying both removes the limits; a refusal is shown as the API names it",
     ),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("the limits of a product in pieces are in pieces", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+        ...butter,
+        balance: { ...butter.balance, name: "Croissant", base_unit: "pcs" },
+      },
+    },
+    ["point.stock.view", "point.purchasing.edit"],
+  );
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { minimum: "10.0000", up_to: "30.0000" },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, stockLimits: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Change" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Minimum, pcs"), {
+    target: { value: "10" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Up to, pcs"), {
+    target: { value: "30" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", product_id: "p3" } },
+        body: { minimum: "10.0000", up_to: "30.0000" },
+      },
+    ),
+  );
 });

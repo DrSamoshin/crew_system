@@ -247,15 +247,16 @@ export function StockProduct({
           minimum: quantity(b.limits.minimum),
           upTo: quantity(b.limits.up_to),
         });
-  const changeLimits = sets && (
-    <button
-      type="button"
-      className="text-small text-accent-text"
-      onClick={() => setLimiting(true)}
-    >
-      {t.stock.card.limitsChange}
-    </button>
-  );
+  const changeLimits = (size: string) =>
+    sets && (
+      <button
+        type="button"
+        className={`${size} text-accent-text`}
+        onClick={() => setLimiting(true)}
+      >
+        {t.stock.card.limitsChange}
+      </button>
+    );
 
   const figure = (label: string, value: ReactNode) => (
     <div className="flex flex-col gap-0.5">
@@ -279,7 +280,7 @@ export function StockProduct({
                   .filter(Boolean)
                   .join(" · ")}
               </span>
-              {changeLimits}
+              {changeLimits("text-small")}
             </p>
           ) : (
             <p className="text-small text-text-secondary max-md:hidden">
@@ -343,7 +344,7 @@ export function StockProduct({
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            {changeLimits}
+            {changeLimits("text-caption")}
           </p>
         ) : (
           <p className="text-caption text-text-muted md:hidden">
@@ -796,9 +797,16 @@ function LimitsDialog({
     typed.trim() !== "" && (value === undefined || value <= 0);
   const missing = (typed: string, other: string) =>
     typed.trim() === "" && other.trim() !== "";
+  // The minimum is below the other, said in the fields' own terms before the API is asked.
+  const disordered =
+    low !== undefined && high !== undefined && low > 0 && high <= low;
   const ready = empty
     ? limits !== undefined
-    : low !== undefined && high !== undefined && low > 0 && high > 0;
+    : low !== undefined &&
+      high !== undefined &&
+      low > 0 &&
+      high > 0 &&
+      !disordered;
   const save = useMutation({
     mutationFn: async () => {
       const path = { org_id: orgId, point_id: pointId, product_id: productId };
@@ -881,7 +889,9 @@ function LimitsDialog({
           maxLength={20}
           hint={t.stock.card.limitsHelp}
           onChange={(e) => setUpTo(e.target.value)}
-          {...error(upTo, high, minimum)}
+          {...(disordered
+            ? { error: t.stock.card.limitsOrder }
+            : error(upTo, high, minimum))}
         />
         {save.error !== null && (
           <Banner tone="error">{message(save.error)}</Banner>

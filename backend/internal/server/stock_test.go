@@ -70,6 +70,40 @@ func TestStockAndInventoryOfferedWithTheFlag(t *testing.T) {
 	}
 }
 
+// The purchasing rights are offered only with the stock_limits flag (#1015).
+func TestPurchasingOfferedWithTheFlag(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	for _, c := range []struct {
+		on   bool
+		want string
+	}{{false, ""}, {true, "point.purchasing.view,point.purchasing.edit"}} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithStock()
+		if c.on {
+			srv.WithStockLimits()
+		}
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/rights", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(srv, web).ServeHTTP(rec, r)
+		var features []api.RightsFeature
+		if err := json.NewDecoder(rec.Body).Decode(&features); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("catalogue: %d %v", rec.Code, err)
+		}
+		got := ""
+		for _, f := range features {
+			if f.Feature == "purchasing" {
+				if f.Level != "point" || got != "" {
+					t.Errorf("purchasing offered as %+v", f)
+				}
+				got = strings.Join(f.Rights, ",")
+			}
+		}
+		if got != c.want {
+			t.Errorf("stock_limits %v: purchasing offered = %q, want %q", c.on, got, c.want)
+		}
+	}
+}
+
 // Supplies (#780): 404 while the flag is off; entered and cancelled over HTTP with it on.
 func TestSuppliesOverHTTP(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)

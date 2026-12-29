@@ -150,7 +150,7 @@ func TestRightsCatalogueAndRemovingOverHTTP(t *testing.T) {
 	}
 	for _, f := range features {
 		if f.Feature == "costs" || f.Feature == "claude" || f.Feature == "catalog" || f.Feature == "prices" ||
-			f.Feature == "stock" || f.Feature == "inventory" {
+			f.Feature == "stock" || f.Feature == "inventory" || f.Feature == "purchasing" {
 			t.Errorf("%s is offered while its flag is off: %+v", f.Feature, f)
 		}
 	}

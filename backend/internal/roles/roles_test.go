@@ -572,3 +572,36 @@ func TestStockAndInventoryRightsFollowTheFlag(t *testing.T) {
 		t.Errorf("keeping stock rights with the flag off: %v", err)
 	}
 }
+
+// The purchasing rights are given only while the stock_limits flag is on, at a point role and at an
+// organisation role; a role that holds them keeps them with the flag off (#1015). See
+// docs/operations/supply/restocking.md#rights.
+func TestPurchasingRightsFollowTheFlag(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	// The stock flag is on and stock_limits off: only stock_limits gates purchasing.
+	for _, right := range []string{"point.purchasing.edit", "point.purchasing.view"} {
+		if _, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Buyer " + right, Rights: []string{right},
+			Stock: true}, now); !errors.Is(err, ErrRight) {
+			t.Errorf("%s with the flag off: error %v, want %v", right, err, ErrRight)
+		}
+	}
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Buyer", Rights: []string{"point.purchasing.edit"},
+		StockLimits: true}, now)
+	if err != nil {
+		t.Fatalf("purchasing rights with the flag on: %v", err)
+	}
+	if !slices.Equal(r.Rights, []access.Right{access.PointPurchasingEdit}) {
+		t.Errorf("rights = %v", r.Rights)
+	}
+	// Purchasing is a point feature: an organisation role holds it too, reaching every point.
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Head buyer", Rights: []string{"point.purchasing.edit"},
+		StockLimits: true}, now); err != nil {
+		t.Errorf("point.purchasing.edit in an organisation role: %v", err)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Purchasing", Rights: []string{"point.purchasing.edit"}},
+		now); err != nil {
+		t.Errorf("keeping purchasing rights with the flag off: %v", err)
+	}
+}

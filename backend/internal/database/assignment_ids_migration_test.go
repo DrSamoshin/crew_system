@@ -74,7 +74,7 @@ func TestAssignmentTablesKeyedByID(t *testing.T) {
 // The seeded Administrator rights existed before the migration: they keep their data and each
 // got its own id. 25 seeded by 00002_roles.sql, 4 costs rights added by 00013_costs.sql,
 // 2 claude rights by 00015_claude.sql, 4 catalog and prices rights by 00018_catalog_rights.sql, 4 stock
-// and inventory rights by 00019_stock_rights.sql.
+// and inventory rights by 00019_stock_rights.sql, 2 purchasing rights by 00031_purchasing_rights.sql.
 func TestAssignmentIDsGivenToExistingRows(t *testing.T) {
 	pool := migratedPool(t)
 	var rights, ids int
@@ -83,8 +83,8 @@ func TestAssignmentIDsGivenToExistingRows(t *testing.T) {
 		WHERE r.level = 'platform' AND r.name = 'Administrator'`).Scan(&rights, &ids); err != nil {
 		t.Fatalf("count: %v", err)
 	}
-	if rights != 39 || ids != 39 {
-		t.Errorf("Administrator rights = %d with %d distinct ids, want 39 and 39", rights, ids)
+	if rights != 41 || ids != 41 {
+		t.Errorf("Administrator rights = %d with %d distinct ids, want 41 and 41", rights, ids)
 	}
 }
 

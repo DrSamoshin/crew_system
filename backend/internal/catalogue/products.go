@@ -51,6 +51,10 @@ var (
 	// ErrIngredientShipped is returned for removing the Ingredient mark while an open shipment — ready
 	// or on the way — carries the card (#812).
 	ErrIngredientShipped = errors.New("catalogue: an open shipment carries the card")
+	// ErrContents is returned for what is inside one piece that is not a quantity above zero with up to
+	// four decimals in g or ml, one of the two given without the other, or given on a card not in pcs
+	// (#989). See docs/operations/catalog/products.md#rules.
+	ErrContents = errors.New("catalogue: what is inside one is a quantity above zero in g or ml, on a card in pcs")
 	// ErrUsed is returned for deleting a card that was used: nothing changes, and it can be hidden
 	// instead.
 	ErrUsed = errors.New("catalogue: the card was used")
@@ -72,6 +76,10 @@ type Product struct {
 	Hidden      bool
 	// PointsSold is at how many points an external price is in force today.
 	PointsSold int64
+	// ContentQuantity is what is inside one piece, four decimals, in ContentUnit (g or ml); both empty
+	// when not said (#989). See docs/operations/catalog/units.md#what-is-inside-a-pack.
+	ContentQuantity string
+	ContentUnit     string
 }
 
 // Kind filters the list by a mark.
@@ -100,6 +108,13 @@ type Draft struct {
 	Ingredient bool
 	Sold       bool
 	Hidden     bool
+	// Contents says whether the draft carries what is inside one piece: the pack_contents feature
+	// (#989). Without it a new card has none and a changed one keeps its own, untouched.
+	// ContentQuantity and ContentUnit are both empty for none.
+	// See docs/operations/catalog/units.md#what-is-inside-a-pack.
+	Contents        bool
+	ContentQuantity string
+	ContentUnit     string
 }
 
 // Products lists the organisation's cards by name, filtered. It needs org.catalog.view.
@@ -121,7 +136,8 @@ func Products(ctx context.Context, conn db.DBTX, s *access.Subject, f Filter, no
 	for _, r := range rows {
 		out = append(out, Product{ID: r.ID, CategoryID: r.CategoryID, CategoryName: r.CategoryName, Name: r.Name,
 			BaseUnit: r.BaseUnit, Ingredient: r.IsStored, Sold: r.IsSold, RecipeYield: r.RecipeYield,
-			Hidden: !r.IsActive, PointsSold: r.PointsSold})
+			Hidden: !r.IsActive, PointsSold: r.PointsSold, ContentQuantity: r.ContentQuantity,
+			ContentUnit: r.ContentUnit})
 	}
 	return out, nil
 }
@@ -141,7 +157,42 @@ func check(d *Draft) error {
 	if !d.Ingredient && !d.Sold {
 		return ErrMarks
 	}
+	if d.Contents {
+		return checkContents(d)
+	}
+	d.ContentQuantity, d.ContentUnit = "", ""
 	return nil
+}
+
+// checkContents validates what is inside one piece: none, or a quantity above zero with up to four
+// decimals in g or ml, on a card in pcs. The quantity is kept with four decimals.
+// See docs/operations/catalog/products.md#rules.
+func checkContents(d *Draft) error {
+	d.ContentQuantity, d.ContentUnit = strings.TrimSpace(d.ContentQuantity), strings.TrimSpace(d.ContentUnit)
+	if d.ContentQuantity == "" && d.ContentUnit == "" {
+		return nil
+	}
+	if d.BaseUnit != UnitPiece || (d.ContentUnit != UnitGram && d.ContentUnit != UnitMillilitre) {
+		return ErrContents
+	}
+	q, ok := amount(d.ContentQuantity, 4, 10, true)
+	if !ok {
+		return ErrContents
+	}
+	d.ContentQuantity = q.StringFixed(4)
+	return nil
+}
+
+// contentParams answers what is inside one piece as the columns hold it: null for none.
+func contentParams(quantity, unit string) (pgtype.Numeric, pgtype.Text, error) {
+	if quantity == "" {
+		return pgtype.Numeric{}, pgtype.Text{}, nil
+	}
+	var n pgtype.Numeric
+	if err := n.Scan(quantity); err != nil {
+		return n, pgtype.Text{}, fmt.Errorf("catalogue: what is inside one %s: %w", quantity, err)
+	}
+	return n, pgtype.Text{String: unit, Valid: true}, nil
 }
 
 // productNameTaken refuses a name another card of the organisation has, in any letter case.
@@ -172,9 +223,23 @@ func category(ctx context.Context, q *db.Queries, s *access.Subject, id, current
 	return c, nil
 }
 
+// fields are a card's columns as recorded; what is inside one piece only with the pack_contents
+// feature, so that the records stay as they were without it.
 func fields(d Draft) audit.Fields {
-	return audit.Fields{"category_id": d.CategoryID, "name": d.Name, "base_unit": d.BaseUnit,
+	f := audit.Fields{"category_id": d.CategoryID, "name": d.Name, "base_unit": d.BaseUnit,
 		"is_stored": d.Ingredient, "is_sold": d.Sold, "is_active": !d.Hidden}
+	if d.Contents {
+		f["content_quantity"], f["content_unit"] = orNil(d.ContentQuantity), orNil(d.ContentUnit)
+	}
+	return f
+}
+
+// request adds what is inside one piece to a write's request, with the pack_contents feature.
+func request(r map[string]any, d Draft) map[string]any {
+	if d.Contents {
+		r["content_quantity"], r["content_unit"] = orNil(d.ContentQuantity), orNil(d.ContentUnit)
+	}
+	return r
 }
 
 // CreateProduct creates a shown card with no recipe and no prices. It needs org.catalog.edit and is
@@ -189,8 +254,8 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		return Product{}, err
 	}
 	op := audit.Operation{Action: ActionCreateProduct, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		Request: map[string]any{"name": d.Name, "category_id": d.CategoryID, "base_unit": d.BaseUnit,
-			"ingredient": d.Ingredient, "product": d.Sold}}
+		Request: request(map[string]any{"name": d.Name, "category_id": d.CategoryID, "base_unit": d.BaseUnit,
+			"ingredient": d.Ingredient, "product": d.Sold}, d)}
 	var created Product
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -204,8 +269,13 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if err := productNameTaken(ctx, q, s.OrgID, d.Name, pgtype.UUID{}); err != nil {
 			return err
 		}
+		cq, cu, err := contentParams(d.ContentQuantity, d.ContentUnit)
+		if err != nil {
+			return err
+		}
 		id, err := q.InsertProduct(ctx, db.InsertProductParams{OrgID: s.OrgID, CategoryID: d.CategoryID, Name: d.Name,
-			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, Now: ts(now)})
+			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, ContentQuantity: cq, ContentUnit: cu,
+			Now: ts(now)})
 		if err != nil {
 			return fmt.Errorf("catalogue: create the card: %w", err)
 		}
@@ -214,7 +284,7 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		change.Target("products", id)
 		change.Created("products", id, after)
 		created = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
-			Ingredient: d.Ingredient, Sold: d.Sold}
+			Ingredient: d.Ingredient, Sold: d.Sold, ContentQuantity: d.ContentQuantity, ContentUnit: d.ContentUnit}
 		return nil
 	})
 	if err != nil {
@@ -240,8 +310,9 @@ func lockProduct(ctx context.Context, q *db.Queries, s *access.Subject, id pgtyp
 // The unit does not change once the card was used, and the Ingredient mark stays while a point holds
 // a balance of it. A mark taken off ends the prices that need it from each point's today, in the same
 // write: without the Product mark the external price, without the Ingredient mark the internal one.
-// It needs org.catalog.edit only and is recorded.
-// See docs/operations/catalog/product.md#changing-a-card.
+// What is inside one piece is changed or cleared whatever the unit, fixed or not, and a card no longer
+// in pcs keeps none (#989). It needs org.catalog.edit only and is recorded.
+// See docs/operations/catalog/product.md#changing-a-card and units.md#what-is-inside-a-pack.
 func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, d Draft,
 	now time.Time) (Product, error) {
 	g, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
@@ -252,8 +323,8 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		return Product{}, err
 	}
 	op := audit.Operation{Action: ActionUpdateProduct, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		Request: map[string]any{"product_id": id, "name": d.Name, "category_id": d.CategoryID,
-			"base_unit": d.BaseUnit, "ingredient": d.Ingredient, "product": d.Sold, "hidden": d.Hidden}}
+		Request: request(map[string]any{"product_id": id, "name": d.Name, "category_id": d.CategoryID,
+			"base_unit": d.BaseUnit, "ingredient": d.Ingredient, "product": d.Sold, "hidden": d.Hidden}, d)}
 	var updated Product
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -282,13 +353,24 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if before.IsStored && !d.Ingredient && before.Shipped {
 			return ErrIngredientShipped
 		}
+		// Without the feature the card keeps what it says: nothing of the feature runs while it is off.
+		if !d.Contents {
+			d.ContentQuantity, d.ContentUnit = before.ContentQuantity, before.ContentUnit
+		}
+		cq, cu, err := contentParams(d.ContentQuantity, d.ContentUnit)
+		if err != nil {
+			return err
+		}
 		if err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, CategoryID: d.CategoryID, Name: d.Name,
-			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsActive: !d.Hidden, Now: ts(now)}); err != nil {
+			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsActive: !d.Hidden, ContentQuantity: cq,
+			ContentUnit: cu, Now: ts(now)}); err != nil {
 			return fmt.Errorf("catalogue: change the card: %w", err)
 		}
 		change.Target("products", id)
+		// Before and after carry the same keys: the contents only with the feature, as fields says.
 		if err := change.Updated("products", id, fields(Draft{Name: before.Name, CategoryID: before.CategoryID,
-			BaseUnit: before.BaseUnit, Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive}),
+			BaseUnit: before.BaseUnit, Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive,
+			Contents: d.Contents, ContentQuantity: before.ContentQuantity, ContentUnit: before.ContentUnit}),
 			fields(d)); err != nil {
 			return err
 		}
@@ -297,7 +379,8 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			return err
 		}
 		updated = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
-			Ingredient: d.Ingredient, Sold: d.Sold, RecipeYield: before.RecipeYield, Hidden: d.Hidden}
+			Ingredient: d.Ingredient, Sold: d.Sold, RecipeYield: before.RecipeYield, Hidden: d.Hidden,
+			ContentQuantity: d.ContentQuantity, ContentUnit: d.ContentUnit}
 		return nil
 	})
 	if err != nil {

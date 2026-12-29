@@ -198,6 +198,7 @@ var refusals = []refusal{
 	{catalogue.ErrCategoryUnknown, http.StatusConflict, api.ErrorCodeProductCategoryUnknown},
 	{catalogue.ErrCategoryHidden, http.StatusConflict, api.ErrorCodeProductCategoryHidden},
 	{catalogue.ErrUnitFixed, http.StatusConflict, api.ErrorCodeProductUnitFixed},
+	{catalogue.ErrContents, http.StatusBadRequest, api.ErrorCodeProductContents},
 	{catalogue.ErrIngredientInStock, http.StatusConflict, api.ErrorCodeProductIngredientInStock},
 	{catalogue.ErrIngredientShipped, http.StatusConflict, api.ErrorCodeProductIngredientShipped},
 	{catalogue.ErrUsed, http.StatusConflict, api.ErrorCodeProductUsed},

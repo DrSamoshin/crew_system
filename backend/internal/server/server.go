@@ -64,6 +64,9 @@ type Server struct {
 	// offered and given, and whoever holds one at a point reads the stock directory and the points
 	// they may open in Stock.
 	stock bool
+	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,
+	// taken and answered by the catalogue and answered by a product at a point (#989).
+	packContents bool
 	// ordersToStock: a point's order types, and which points of Stock work with "to stock".
 	ordersToStock bool
 	// shipments: requests, shipments between points and deliveries to a guest (story #803).

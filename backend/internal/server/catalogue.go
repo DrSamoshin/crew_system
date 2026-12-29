@@ -31,13 +31,25 @@ func productCategory(c catalogue.Category) api.ProductCategory {
 	return api.ProductCategory{Id: c.ID.Bytes, Name: c.Name, Hidden: c.Hidden, Products: int(c.Products)}
 }
 
-func product(p catalogue.Product) api.Product {
+// WithPackContents turns on the pack_contents feature: a card in pieces says what is inside one, taken
+// when a card is added or changed and answered with the card and with a product at a point (#989). It
+// needs the catalogue (WithCatalogue). See docs/operations/catalog/units.md#what-is-inside-a-pack.
+func (s *Server) WithPackContents() *Server {
+	s.packContents = true
+	return s
+}
+
+func (s *Server) product(p catalogue.Product) api.Product {
 	out := api.Product{Id: p.ID.Bytes, Name: p.Name, CategoryId: p.CategoryID.Bytes, CategoryName: p.CategoryName,
 		BaseUnit: api.ProductBaseUnit(p.BaseUnit), Ingredient: p.Ingredient, Product: p.Sold, Hidden: p.Hidden,
 		PointsSold: int(p.PointsSold)}
 	if p.RecipeYield != "" {
 		y := p.RecipeYield
 		out.RecipeYield = &y
+	}
+	if s.packContents && p.ContentQuantity != "" {
+		q, u := p.ContentQuantity, api.ProductContentUnit(p.ContentUnit)
+		out.ContentQuantity, out.ContentUnit = &q, &u
 	}
 	return out
 }
@@ -156,23 +168,27 @@ func (s *Server) ListProducts(w http.ResponseWriter, r *http.Request, orgID api.
 	}
 	out := make([]api.Product, 0, len(list))
 	for _, p := range list {
-		out = append(out, product(p))
+		out = append(out, s.product(p))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // productBody is a card as sent, the marks and hidden as pointers: a body that leaves one out is
-// refused rather than read as false.
+// refused rather than read as false. What is inside one piece may be left out: none.
 type productBody struct {
-	Name       string             `json:"name"`
-	CategoryID openapi_types.UUID `json:"category_id"`
-	BaseUnit   string             `json:"base_unit"`
-	Ingredient *bool              `json:"ingredient"`
-	Product    *bool              `json:"product"`
-	Hidden     *bool              `json:"hidden"`
+	Name            string             `json:"name"`
+	CategoryID      openapi_types.UUID `json:"category_id"`
+	BaseUnit        string             `json:"base_unit"`
+	Ingredient      *bool              `json:"ingredient"`
+	Product         *bool              `json:"product"`
+	Hidden          *bool              `json:"hidden"`
+	ContentQuantity string             `json:"content_quantity"`
+	ContentUnit     string             `json:"content_unit"`
 }
 
-func readProduct(w http.ResponseWriter, r *http.Request, withHidden bool) (catalogue.Draft, bool) {
+// readProduct reads a card as sent; what is inside one piece only with the pack_contents feature,
+// ignored without it.
+func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden bool) (catalogue.Draft, bool) {
 	var body productBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
 		body.Ingredient == nil || body.Product == nil || (withHidden && body.Hidden == nil) {
@@ -184,6 +200,9 @@ func readProduct(w http.ResponseWriter, r *http.Request, withHidden bool) (catal
 	if withHidden {
 		d.Hidden = *body.Hidden
 	}
+	if s.packContents {
+		d.Contents, d.ContentQuantity, d.ContentUnit = true, body.ContentQuantity, body.ContentUnit
+	}
 	return d, true
 }
 
@@ -193,7 +212,7 @@ func (s *Server) CreateProduct(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	d, ok := readProduct(w, r, false)
+	d, ok := s.readProduct(w, r, false)
 	if !ok {
 		return
 	}
@@ -202,7 +221,7 @@ func (s *Server) CreateProduct(w http.ResponseWriter, r *http.Request, orgID api
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, product(created))
+	writeJSON(w, http.StatusCreated, s.product(created))
 }
 
 // UpdateProduct changes a card, hides it or shows it again.
@@ -211,7 +230,7 @@ func (s *Server) UpdateProduct(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	d, ok := readProduct(w, r, true)
+	d, ok := s.readProduct(w, r, true)
 	if !ok {
 		return
 	}
@@ -220,7 +239,7 @@ func (s *Server) UpdateProduct(w http.ResponseWriter, r *http.Request, orgID api
 		failed(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, product(updated))
+	writeJSON(w, http.StatusOK, s.product(updated))
 }
 
 // DeleteProduct deletes a card used nowhere.
@@ -393,8 +412,8 @@ func namedCards(list []catalogue.Named) []api.NamedCard {
 	return out
 }
 
-func productCard(c catalogue.Card) api.ProductCard {
-	out := api.ProductCard{Product: product(c.Product), RecipeMinutes: opt(c.RecipeMinutes), OnHand: c.OnHand,
+func (s *Server) productCard(c catalogue.Card) api.ProductCard {
+	out := api.ProductCard{Product: s.product(c.Product), RecipeMinutes: opt(c.RecipeMinutes), OnHand: c.OnHand,
 		OnHandPoints: int(c.OnHandPoints), GoesInto: namedCards(c.GoesInto), Sale: api.ProductCardSale(c.Sale),
 		Points: make([]api.PointFigures, 0, len(c.Points))}
 	if r := c.Recipe; r != nil {
@@ -455,7 +474,7 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, productCard(got))
+	writeJSON(w, http.StatusOK, s.productCard(got))
 }
 
 // ListEndingPrices answers which of a card's prices would end with the marks and recipe given.

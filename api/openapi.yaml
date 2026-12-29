@@ -2088,7 +2088,10 @@ paths:
           description: >-
             Codes: `product_name` — a name of 1 to 100 characters is missing;
             `product_unit` — the unit is not g, ml or pcs; `product_marks` —
-            neither Ingredient nor Product is marked
+            neither Ingredient nor Product is marked; `product_contents` — with
+            the pack_contents feature, what is inside one is not a quantity
+            above zero with up to four decimals in g or ml, one is given
+            without the other, or the card is not in pcs
           content:
             application/json:
               schema:
@@ -2180,7 +2183,10 @@ paths:
         when the card keeps it. A mark taken off ends, from each point's today
         and in the same write, the prices in force that need it: the external
         price without the Product mark, the internal one without the Ingredient
-        mark; no point.prices.edit is needed. It is recorded in the audit log.
+        mark; no point.prices.edit is needed. With the pack_contents feature it
+        also takes what is inside one piece, changed or cleared whether or not
+        the unit is fixed; a card not in pcs keeps none. It is recorded in the
+        audit log.
       security:
         - bearer: []
       parameters:
@@ -2201,8 +2207,8 @@ paths:
                 $ref: "#/components/schemas/Product"
         "400":
           description: >-
-            Codes: `product_name`, `product_unit`, `product_marks`, as when
-            created
+            Codes: `product_name`, `product_unit`, `product_marks`,
+            `product_contents`, as when created
           content:
             application/json:
               schema:
@@ -9472,6 +9478,17 @@ components:
         points_sold:
           type: integer
           description: At how many points an external price is in force today
+        content_quantity:
+          type: string
+          description: >-
+            With the pack_contents feature, what is inside one piece of a card
+            in pieces, in content_unit, with four decimals; absent when not
+            said. See docs/operations/catalog/units.md#what-is-inside-a-pack
+          example: "1000.0000"
+        content_unit:
+          type: string
+          enum: [g, ml]
+          description: With the pack_contents feature, the unit of content_quantity; set exactly when content_quantity is
     ProductCard:
       type: object
       required: [product, on_hand, on_hand_points, goes_into, sale, points]
@@ -9684,6 +9701,18 @@ components:
           type: boolean
         product:
           type: boolean
+        content_quantity:
+          type: string
+          description: >-
+            With the pack_contents feature, what is inside one piece, in
+            content_unit: above zero, up to four decimals, only on a card in
+            pcs; absent or empty — not said. Ignored while the feature is off.
+            See docs/operations/catalog/units.md#what-is-inside-a-pack
+          example: "330"
+        content_unit:
+          type: string
+          enum: [g, ml]
+          description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
     ProductChange:
       type: object
       required: [name, category_id, base_unit, ingredient, product, hidden]
@@ -9706,6 +9735,18 @@ components:
         hidden:
           type: boolean
           description: A hidden card is listed only on request
+        content_quantity:
+          type: string
+          description: >-
+            With the pack_contents feature, what is inside one piece, in
+            content_unit: above zero, up to four decimals, only on a card in
+            pcs; absent or empty — not said. Ignored while the feature is off.
+            See docs/operations/catalog/units.md#what-is-inside-a-pack
+          example: "330"
+        content_unit:
+          type: string
+          enum: [g, ml]
+          description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
     Recipe:
       type: object
       required: [product_id, base_unit, lines]
@@ -9919,6 +9960,17 @@ components:
       properties:
         balance:
           $ref: "#/components/schemas/StockBalance"
+        content_quantity:
+          type: string
+          description: >-
+            With the pack_contents feature, what is inside one piece of a card
+            in pieces, in content_unit, with four decimals; absent when not
+            said. See docs/operations/catalog/units.md#what-is-inside-a-pack
+          example: "1000.0000"
+        content_unit:
+          type: string
+          enum: [g, ml]
+          description: With the pack_contents feature, the unit of content_quantity; set exactly when content_quantity is
         counted_on:
           type: string
           format: date
@@ -12989,6 +13041,7 @@ components:
         - product_category_unknown
         - product_category_hidden
         - product_unit_fixed
+        - product_contents
         - product_ingredient_in_stock
         - product_ingredient_shipped
         - product_used

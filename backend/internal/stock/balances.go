@@ -84,7 +84,11 @@ type MovementRow struct {
 // ProductStock is the page of a product at a point.
 type ProductStock struct {
 	Balance
-	CountedOn *time.Time
+	// ContentQuantity is what is inside one piece of the card, four decimals, in ContentUnit (g or ml);
+	// both empty when not said (#989).
+	ContentQuantity string
+	ContentUnit     string
+	CountedOn       *time.Time
 	// Reserving is who reserves it: open orders with the shipments feature (#923), else open shipments (#808).
 	Reserving []Reserving
 	Batches   []BatchRow
@@ -236,7 +240,8 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 	if err != nil {
 		return ProductStock{}, fmt.Errorf("stock: read the batches: %w", err)
 	}
-	out := ProductStock{Batches: make([]BatchRow, 0, len(rows)), Movements: []MovementRow{}}
+	out := ProductStock{ContentQuantity: c.ContentQuantity, ContentUnit: c.ContentUnit,
+		Batches: make([]BatchRow, 0, len(rows)), Movements: []MovementRow{}}
 	onHand, cost := decimal.Zero, decimal.Zero
 	var last decimal.Decimal
 	var lastIn time.Time

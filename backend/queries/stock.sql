@@ -34,10 +34,10 @@ ORDER BY LOWER(c.name), c.id;
 -- A movement, append-only (#777): every change to a balance writes one. See
 -- docs/operations/stock/stock-movements.md.
 INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, user_id, inventory_id,
-                             cancels_id, order_id, shipment_id, occurred_on, created_at)
+                             cancels_id, order_id, shipment_id, converts_id, occurred_on, created_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @amount::numeric,
         sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid,
-        sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, @occurred_on, @now)
+        sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, sqlc.narg(converts_id)::uuid, @occurred_on, @now)
 RETURNING id;
 
 -- name: LockBatches :many
@@ -99,8 +99,8 @@ LIMIT 1;
 
 -- name: StockProduct :one
 -- A card of the organisation as a supply reads it (#780): its name, unit and whether it is an
--- ingredient.
-SELECT id, name, base_unit, is_stored
+-- ingredient; a conversion also whether it is shown (#994).
+SELECT id, name, base_unit, is_stored, is_active
 FROM products WHERE org_id = @org_id AND id = @id;
 
 -- name: LockSupply :one

@@ -235,3 +235,10 @@ export const INGREDIENTS_REPORT = true;
 // is locked, and only fills in how much comes out of a conversion. Story #985.
 // Declared false 2026-12-29 (#987).
 export const PACK_CONTENTS = false;
+
+// conversion: one ingredient at a point becomes another — a pack opened, beans poured into the
+// grinder; one balance goes down by the batches walked and the other comes in at that sum as an
+// arrival, never above what is available, today or earlier, cancelled and never edited; Convert on
+// the stock of a point and on a product at a point, and conversions in what came and went.
+// Story #986. Declared false 2026-12-29 (#992).
+export const CONVERSION = false;

@@ -235,6 +235,13 @@ const IngredientsReport = true
 // Story #985. Declared false 2026-12-29 (#987).
 const PackContents = false
 
+// Conversion is the conversion flag: one ingredient at a point becomes another — a pack opened,
+// beans poured into the grinder; one balance goes down by the batches walked and the other comes in
+// at that sum as an arrival, never above what is available, today or earlier, cancelled and never
+// edited; Convert on the stock of a point and on a product at a point, and conversions in what came
+// and went. Story #986. Declared false 2026-12-29 (#992).
+const Conversion = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -276,6 +283,7 @@ type Flags struct {
 	Shipments               bool
 	IngredientsReport       bool
 	PackContents            bool
+	Conversion              bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -320,5 +328,6 @@ func Production() Flags {
 		Shipments:               Shipments,
 		IngredientsReport:       IngredientsReport,
 		PackContents:            PackContents,
+		Conversion:              Conversion,
 	}
 }

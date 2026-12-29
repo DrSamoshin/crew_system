@@ -247,3 +247,9 @@ func TestStockLimitsIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().StockLimits = true, want false until the stock_limits release task")
 	}
 }
+
+func TestRestockingIsOffInProduction(t *testing.T) {
+	if Production().Restocking {
+		t.Fatal("Production().Restocking = true, want false until the restocking release task")
+	}
+}

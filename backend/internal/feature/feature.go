@@ -248,6 +248,13 @@ const Conversion = false
 // point feature purchasing. Story #1011. Declared false 2026-12-29 (#1013).
 const StockLimits = false
 
+// Restocking is the restocking flag: a point asks for what is low in a restock request, saying what
+// it needs and not from whom; whoever holds purchasing.edit sees the waiting lines of all their
+// points in Purchasing and decides each: from a point, ordered (then received as a supply with
+// Receive) or declined; what is coming is shown beside what is low, and limits are kept for a whole
+// point on the Limits screen. Story #1012. Declared false 2026-12-29 (#1021).
+const Restocking = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -291,6 +298,7 @@ type Flags struct {
 	PackContents            bool
 	Conversion              bool
 	StockLimits             bool
+	Restocking              bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -337,5 +345,6 @@ func Production() Flags {
 		PackContents:            PackContents,
 		Conversion:              Conversion,
 		StockLimits:             StockLimits,
+		Restocking:              Restocking,
 	}
 }

@@ -33,6 +33,7 @@ import {
   PLATFORM_ADMIN,
   POINT_CLOSE_NAMES_EMPLOYEE,
   POINTS,
+  RESTOCKING,
   ROLES,
   SCHEDULE_DETAILS,
   SCHEDULE_ONE_ROLE,
@@ -98,6 +99,7 @@ const router = createBrowserRouter(
     packContents: PACK_CONTENTS,
     conversion: CONVERSION,
     stockLimits: STOCK_LIMITS,
+    restocking: RESTOCKING,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -198,7 +198,7 @@ func (s *Server) RequestRestockLines(w http.ResponseWriter, r *http.Request, org
 	var body api.RequestRestockLines
 	// The day is given: a body without it is not read.
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
-		body.NeededOn.Time.IsZero() {
+		body.NeededOn.IsZero() {
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}

@@ -28,7 +28,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 - **Add a card**: name, category, unit — grams, millilitres or pieces — and the marks. It says what a sale will
   take with the marks chosen. The recipe and the prices are added on the card. With Pieces
   chosen it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
-  empty; it is changed there later, also when the unit is locked, and stands among the card's details
+  empty; it is changed there later, also when the unit is locked, and stands among the card's details, for a card in pieces only:
+  after Unit on a desktop, after In stock on a phone, with a dash when it was not said
 
 ## A card
 

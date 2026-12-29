@@ -343,7 +343,12 @@ export function routes(flags: Flags): RouteObject[] {
                     { path: "stock", element: <StockLanding /> },
                     {
                       path: "points/:pointId/stock",
-                      element: <StockBalances conversion={flags.conversion} />,
+                      element: (
+                        <StockBalances
+                          conversion={flags.conversion}
+                          limits={flags.stockLimits}
+                        />
+                      ),
                     },
                     {
                       path: "points/:pointId/stock/:productId",

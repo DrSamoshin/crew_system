@@ -179,3 +179,121 @@ func TestAskingToRestockAtOnce(t *testing.T) {
 		t.Errorf("requests = %d, want 1", n)
 	}
 }
+
+// The lines a point asked for, open ones apart from closed ones, and withdrawing a waiting one (#1024).
+// See docs/web/stock.md#requests.
+func TestThePointsRestockLines(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	const user = "00000000-0000-0000-0000-0000000000fa"
+	s := withRights(t, pool, user, "Ona", "point.stock.edit")
+	reader := subject(t, pool, buyer)
+	point, flour, croissant := uuid(t, mira), productID(t, pool, "flour"), productID(t, pool, "Croissant")
+	got, err := AskToRestock(ctx, pool, s, point, RestockDraft{Lines: []RequestLineDraft{
+		{ProductID: flour, Quantity: "32", Unit: "kg"}, {ProductID: croissant, Quantity: "30", Unit: "pcs"}},
+		Comment: "For the weekend"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flourLine, croissantLine := got[0], got[1]
+	// The croissants are requested from Soho.
+	const request = "00000000-0000-0000-0000-00000000fd01"
+	if _, err := pool.Exec(ctx, `INSERT INTO requests (id, point_id, customer, customer_point_id, needed_on, status,
+		created_by, created_at, updated_at) VALUES ($1, $2, 'point', $3, '2026-12-28', 'new', $4, now(), now())`,
+		request, soho, mira, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE restock_lines SET status = 'requested', decided_quantity = 30, request_id = $1,
+		decided_at = now() WHERE id = $2`, request, croissantLine.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	open, err := RestockLines(ctx, pool, reader, point, false, now)
+	if err != nil || len(open) != 2 {
+		t.Fatalf("open = %+v %v", open, err)
+	}
+	byID := map[pgtype.UUID]AskedRestockLine{}
+	for _, l := range open {
+		byID[l.ID] = l
+	}
+	f := byID[flourLine.ID]
+	if f.Status != RestockWaiting || f.Quantity != "32000.0000" || f.DecidedQuantity != "" || f.ProductName != "flour" ||
+		f.AskedByName != "Ona" || f.Comment != "For the weekend" || f.Request != nil {
+		t.Errorf("flour = %+v", f)
+	}
+	c := byID[croissantLine.ID]
+	if c.Status != RestockRequested || c.DecidedQuantity != "30.0000" || c.Request == nil || c.Request.PointName != "Soho" ||
+		c.Request.Status != "new" || c.Request.OrderStatus != "" || c.DecidedAt == nil {
+		t.Errorf("croissant = %+v %+v", c, c.Request)
+	}
+	// Accepted, its order says how far it has got.
+	if _, err := pool.Exec(ctx, `UPDATE requests SET status = 'accepted' WHERE id = $1`, request); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+		customer_point_id, needed_on, request_id, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 1, '2026-12-27', 'shipment', 'point', 'assembled', $2, '2026-12-28', $3, $4, now(),
+		now())`, soho, mira, request, user); err != nil {
+		t.Fatal(err)
+	}
+	open, err = RestockLines(ctx, pool, reader, point, false, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range open {
+		if l.ID == croissantLine.ID && (l.Request == nil || l.Request.Status != "accepted" ||
+			l.Request.OrderStatus != "assembled" || l.Request.ShipmentStatus != "") {
+			t.Errorf("croissant with its order = %+v %+v", l, l.Request)
+		}
+	}
+
+	// Only a waiting line is withdrawn, with stock.edit.
+	if _, err := WithdrawRestockLine(ctx, pool, reader, point, flourLine.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with stock.view only: %v", err)
+	}
+	if _, err := WithdrawRestockLine(ctx, pool, s, point, croissantLine.ID, now); !errors.Is(err, ErrRestockNotWaiting) {
+		t.Errorf("a requested line: %v", err)
+	}
+	if _, err := WithdrawRestockLine(ctx, pool, s, uuid(t, soho), flourLine.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("at another point: %v", err)
+	}
+	w, err := WithdrawRestockLine(ctx, pool, s, point, flourLine.ID, now)
+	if err != nil || w.Status != RestockWithdrawn {
+		t.Fatalf("withdrawn = %+v %v", w, err)
+	}
+	if _, err := WithdrawRestockLine(ctx, pool, s, point, flourLine.ID, now); !errors.Is(err, ErrRestockNotWaiting) {
+		t.Errorf("withdrawn twice: %v", err)
+	}
+	// Received, declined and withdrawn lines are read apart.
+	open, err = RestockLines(ctx, pool, reader, point, false, now)
+	if err != nil || len(open) != 1 || open[0].ID != croissantLine.ID {
+		t.Errorf("open after withdrawing = %+v %v", open, err)
+	}
+	// A declined line, with its reason, is read apart too.
+	if _, err := pool.Exec(ctx, `UPDATE restock_lines SET status = 'declined', reason = 'Out of season', request_id = NULL,
+		decided_quantity = NULL WHERE id = $1`, croissantLine.ID); err != nil {
+		t.Fatal(err)
+	}
+	if open, err = RestockLines(ctx, pool, reader, point, false, now); err != nil || len(open) != 0 {
+		t.Errorf("open after declining = %+v %v", open, err)
+	}
+	closed, err := RestockLines(ctx, pool, reader, point, true, now)
+	if err != nil || len(closed) != 2 {
+		t.Fatalf("closed = %+v %v", closed, err)
+	}
+	for _, l := range closed {
+		switch l.ID {
+		case flourLine.ID:
+			if l.Status != RestockWithdrawn {
+				t.Errorf("flour = %+v", l)
+			}
+		case croissantLine.ID:
+			if l.Status != RestockDeclined || l.Reason != "Out of season" {
+				t.Errorf("croissant = %+v", l)
+			}
+		}
+	}
+	if _, err := RestockLines(ctx, pool, subject(t, pool, nobody), point, false, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("without stock.view: %v", err)
+	}
+}

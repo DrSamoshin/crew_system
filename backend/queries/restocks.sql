@@ -36,3 +36,38 @@ RETURNING id;
 
 -- name: SetRestockLineQuantity :exec
 UPDATE restock_lines SET quantity = @quantity, updated_at = @now WHERE id = @id;
+
+-- name: PointRestockLines :many
+-- The lines a point asked for (#1024): the open ones — waiting, requested, ordered — or, when asked for,
+-- those received, declined and withdrawn; the latest first. Each with its card, its request's comment, who
+-- asked, and for a line requested from a point that request with its order — the live one, else the latest —
+-- and that order's latest shipment, as the point's requests read them.
+SELECT l.id, l.restock_id, l.product_id, p.name AS product_name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.decided_quantity::text, '')::text AS decided_quantity, l.status,
+       COALESCE(l.reason, '')::text AS reason, COALESCE(r.comment, '')::text AS comment,
+       r.created_by, u.display_name AS created_by_name, l.created_at, l.decided_at,
+       l.request_id, COALESCE(rp.name, '')::text AS request_point_name, COALESCE(q.status, '')::text AS request_status,
+       COALESCE(lo.status, '')::text AS order_status, COALESCE(ls.status, '')::text AS shipment_status
+FROM restock_lines l
+JOIN restocks r ON r.id = l.restock_id
+JOIN products p ON p.id = l.product_id
+JOIN users u ON u.id = r.created_by
+LEFT JOIN requests q ON q.id = l.request_id
+LEFT JOIN points rp ON rp.id = q.point_id
+LEFT JOIN LATERAL (SELECT o.id, o.status FROM orders o WHERE o.request_id = q.id
+                   ORDER BY (o.status <> 'cancelled') DESC, o.created_at DESC, o.id LIMIT 1) lo ON true
+LEFT JOIN LATERAL (SELECT s.id, s.status FROM shipments s WHERE s.order_id = lo.id
+                   ORDER BY s.created_at DESC, (s.status IN ('ready', 'on_the_way')) DESC, s.id DESC LIMIT 1) ls ON true
+WHERE r.point_id = @point_id
+  AND (l.status IN ('received', 'declined', 'withdrawn')) = @closed::boolean
+ORDER BY l.created_at DESC, l.id DESC;
+
+-- name: LockRestockLine :one
+-- A line of a point's restock requests, locked until the transaction ends.
+SELECT l.id, l.restock_id, l.product_id, l.quantity::text AS quantity, l.status
+FROM restock_lines l JOIN restocks r ON r.id = l.restock_id
+WHERE l.id = @id AND r.point_id = @point_id
+FOR UPDATE OF l;
+
+-- name: SetRestockLineStatus :exec
+UPDATE restock_lines SET status = @status, updated_at = @now WHERE id = @id;

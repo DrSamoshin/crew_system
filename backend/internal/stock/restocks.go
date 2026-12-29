@@ -20,8 +20,14 @@ import (
 // point; a product already waiting at the point has its quantity changed instead of being added again.
 // See docs/operations/supply/restocking.md#a-restock-request and docs/operations/supply/restocks.md.
 
-// ActionAskToRestock is the operationId of asking to restock, recorded as its action.
-const ActionAskToRestock = "askToRestock"
+// The operationIds of asking to restock and withdrawing a line, recorded as their actions.
+const (
+	ActionAskToRestock        = "askToRestock"
+	ActionWithdrawRestockLine = "withdrawRestockLine"
+)
+
+// ErrRestockNotWaiting is returned for a line that no longer waits: decided or withdrawn.
+var ErrRestockNotWaiting = errors.New("stock: the restock line no longer waits")
 
 // The statuses of a restock line. See docs/operations/supply/restocks.md#restock_lines.
 const (
@@ -182,4 +188,116 @@ func restockRequest(pointID pgtype.UUID, d RestockDraft) map[string]any {
 			"unit": l.Unit})
 	}
 	return map[string]any{"point_id": pointID, "comment": strings.TrimSpace(d.Comment), "lines": lines}
+}
+
+// AskedRestockLine is a line a point asked for as its Requests read it (#1024): its product, what was asked
+// and decided in the base unit with four decimals (decided empty while it waits), its status and reason,
+// its request's comment, who asked and when, and for a line requested from a point that request with how
+// far it has got.
+type AskedRestockLine struct {
+	RestockLine
+	ProductName     string
+	BaseUnit        string
+	DecidedQuantity string
+	Reason          string
+	Comment         string
+	AskedByName     string
+	AskedAt         time.Time
+	DecidedAt       *time.Time
+	Request         *RestockLineRequest
+}
+
+// RestockLineRequest is the request a line was requested by: the point asked, its status, and its order's
+// and that order's latest shipment's statuses, empty when there is none.
+type RestockLineRequest struct {
+	ID             pgtype.UUID
+	PointName      string
+	Status         string
+	OrderStatus    string
+	ShipmentStatus string
+}
+
+// RestockLines answers the lines a point asked for, the latest first: the open ones — waiting, requested,
+// ordered — or with closed those received, declined and withdrawn. It needs point.stock.view at the point.
+// See docs/web/stock.md#requests.
+func RestockLines(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, closed bool,
+	now time.Time) ([]AskedRestockLine, error) {
+	if _, err := s.Can(access.PointStockView, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+		return nil, err
+	}
+	q := db.New(conn)
+	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+		return nil, err
+	}
+	rows, err := q.PointRestockLines(ctx, db.PointRestockLinesParams{PointID: pointID, Closed: closed})
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the restock lines: %w", err)
+	}
+	out := make([]AskedRestockLine, 0, len(rows))
+	for _, r := range rows {
+		l := AskedRestockLine{RestockLine: RestockLine{ID: r.ID, RestockID: r.RestockID, ProductID: r.ProductID,
+			Quantity: fixed4(r.Quantity), Status: r.Status}, ProductName: r.ProductName, BaseUnit: r.BaseUnit,
+			Reason: r.Reason, Comment: r.Comment, AskedByName: r.CreatedByName, AskedAt: r.CreatedAt.Time}
+		if r.DecidedQuantity != "" {
+			l.DecidedQuantity = fixed4(r.DecidedQuantity)
+		}
+		if r.DecidedAt.Valid {
+			at := r.DecidedAt.Time
+			l.DecidedAt = &at
+		}
+		if r.RequestID.Valid {
+			l.Request = &RestockLineRequest{ID: r.RequestID, PointName: r.RequestPointName, Status: r.RequestStatus,
+				OrderStatus: r.OrderStatus, ShipmentStatus: r.ShipmentStatus}
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// WithdrawRestockLine withdraws a waiting line of a point, under the lock of the point's restock requests;
+// any other is refused. It needs point.stock.edit at the point.
+func WithdrawRestockLine(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, lineID pgtype.UUID,
+	now time.Time) (RestockLine, error) {
+	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return RestockLine{}, err
+	}
+	op := audit.Operation{Action: ActionWithdrawRestockLine, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "line_id": lineID}}
+	var out RestockLine
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+			return err
+		}
+		if err := q.LockPointRestocks(ctx, pointID); err != nil {
+			return fmt.Errorf("stock: lock the restock requests: %w", err)
+		}
+		l, err := q.LockRestockLine(ctx, db.LockRestockLineParams{ID: lineID, PointID: pointID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("stock: find the line: %w", err)
+		}
+		if l.Status != RestockWaiting {
+			return ErrRestockNotWaiting
+		}
+		if err := q.SetRestockLineStatus(ctx, db.SetRestockLineStatusParams{ID: l.ID, Status: RestockWithdrawn,
+			Now: ts(now)}); err != nil {
+			return fmt.Errorf("stock: withdraw the line: %w", err)
+		}
+		change.Target("restock_lines", l.ID)
+		if err := change.Updated("restock_lines", l.ID, audit.Fields{"status": RestockWaiting},
+			audit.Fields{"status": RestockWithdrawn}); err != nil {
+			return err
+		}
+		out = RestockLine{ID: l.ID, RestockID: l.RestockID, ProductID: l.ProductID, Quantity: fixed4(l.Quantity),
+			Status: RestockWithdrawn}
+		return nil
+	})
+	if err != nil {
+		return RestockLine{}, err
+	}
+	return out, nil
 }

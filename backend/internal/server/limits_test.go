@@ -2,10 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
 // The limits of a product at a point (#1016): 404 while the stock_limits flag is off; set, refused and
@@ -202,5 +205,62 @@ func TestAskToRestockOverHTTP(t *testing.T) {
 	if rec := do(on, body); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"quantity":"32000.0000"`) ||
 		!strings.Contains(rec.Body.String(), `"status":"waiting"`) {
 		t.Errorf("asked: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The lines a point asked for and withdrawing one (#1024), over HTTP.
+func TestRestockLinesOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	limitsOnly := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits().
+		WithRestocking(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(on, http.MethodPost, "/restocks", `{"lines":[{"product_id":"`+milk+`","quantity":"32","unit":"l"}]}`)
+	var lines []api.RestockLine
+	if err := json.NewDecoder(rec.Body).Decode(&lines); err != nil || len(lines) != 1 {
+		t.Fatalf("asked: %d %v", rec.Code, err)
+	}
+	if rec := do(limitsOnly, http.MethodGet, "/restock-lines", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodGet, "/restock-lines", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"product_name":"Milk"`) || !strings.Contains(rec.Body.String(), `"status":"waiting"`) {
+		t.Errorf("open lines: %d %s", rec.Code, rec.Body)
+	}
+	withdraw := "/restock-lines/" + lines[0].Id.String() + "/withdraw"
+	if rec := do(limitsOnly, http.MethodPost, withdraw, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("withdraw while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodPost, withdraw, ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"status":"withdrawn"`) {
+		t.Errorf("withdraw: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, withdraw, ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "restock_not_waiting") {
+		t.Errorf("withdraw again: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodGet, "/restock-lines?closed=true", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"status":"withdrawn"`) {
+		t.Errorf("closed lines: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -40,13 +40,19 @@ type Balance struct {
 	Available string
 	LastPrice string
 	Sum       string
+	// Limits are the product's limits at the point, nil without them; Low is whether what is available
+	// is below the minimum. Both only with the stock_limits feature (#1017).
+	Limits *Limits
+	Low    bool
 }
 
 // Balances are a point's balances, what is below zero first, and the sum of the whole stock at cost,
-// empty without point.prices.view.
+// empty without point.prices.view. With the stock_limits feature what is low follows what is below zero,
+// and Low counts it (#1017).
 type Balances struct {
 	Products []Balance
 	Sum      string
+	Low      int
 }
 
 // BatchRow is a batch as the page of a product shows it: its prices per kilogram, litre or piece
@@ -110,6 +116,53 @@ type conversionsKey struct{}
 // conversions they belong to (#998). Without it they are read as before.
 func WithConversions(ctx context.Context) context.Context {
 	return context.WithValue(ctx, conversionsKey{}, true)
+}
+
+type limitsKey struct{}
+
+// WithLimits marks a request made while the stock_limits feature is on: the balances and a product at a
+// point carry the limits and whether a product is low (#1017). Without it they are read as before.
+// See docs/operations/supply/restocking.md#low.
+func WithLimits(ctx context.Context) context.Context {
+	return context.WithValue(ctx, limitsKey{}, true)
+}
+
+func limitsShown(ctx context.Context) bool {
+	on, _ := ctx.Value(limitsKey{}).(bool)
+	return on
+}
+
+// pointLimits reads the limits of every product at a point.
+func pointLimits(ctx context.Context, q *db.Queries, pointID pgtype.UUID) (map[pgtype.UUID]Limits, error) {
+	rows, err := q.PointStockLimits(ctx, pointID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the limits: %w", err)
+	}
+	out := make(map[pgtype.UUID]Limits, len(rows))
+	for _, r := range rows {
+		out[r.ProductID] = Limits{Minimum: fixed4(r.Minimum), UpTo: fixed4(r.UpTo)}
+	}
+	return out, nil
+}
+
+// withLimits gives a balance its limits and says whether it is low: what is available below the minimum.
+// Low is calculated when read and stored nowhere.
+func withLimits(b *Balance, limits map[pgtype.UUID]Limits) error {
+	l, ok := limits[b.Card.ID]
+	if !ok {
+		return nil
+	}
+	available, err := parseDec(b.Available)
+	if err != nil {
+		return err
+	}
+	minimum, err := parseDec(l.Minimum)
+	if err != nil {
+		return err
+	}
+	b.Limits = &l
+	b.Low = available.LessThan(minimum)
+	return nil
 }
 
 func conversionsShown(ctx context.Context) bool {
@@ -231,7 +284,9 @@ func balanceOf(card StockCard, onHand, reserved, cost, last decimal.Decimal, has
 // PointStock answers a point's balances: each product with a batch there, by name with what is below
 // zero first, with its card, on hand, reserved, available, last price and sum at cost by batches, and
 // the sum of the whole stock at cost. It needs point.stock.view at the point; prices, costs and sums
-// need point.prices.view there. See docs/web/stock.md#balances.
+// need point.prices.view there. With the stock_limits feature (WithLimits) each product carries its
+// limits and whether it is low, a product with limits and nothing here is listed too, what is low
+// follows what is below zero, and Low counts it. See docs/web/stock.md#balances.
 func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID,
 	now time.Time) (Balances, error) {
 	q := db.New(conn)
@@ -286,7 +341,38 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		card := StockCard{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit,
 			Hidden: c.Hidden.Bool}
 		out.Products = append(out.Products, balanceOf(card, decimal.Zero, r, decimal.Zero, decimal.Zero, false, prices))
+		listed[id] = true
 		added = true
+	}
+	shown := limitsShown(ctx)
+	var limits map[pgtype.UUID]Limits
+	if shown {
+		if limits, err = pointLimits(ctx, q, pointID); err != nil {
+			return Balances{}, err
+		}
+		// A product with limits and nothing here yet: nothing is available, so it is low (#1017).
+		for id := range limits {
+			if listed[id] {
+				continue
+			}
+			c, err := q.StockProductCard(ctx, db.StockProductCardParams{OrgID: s.OrgID, ID: id})
+			if err != nil {
+				return Balances{}, fmt.Errorf("stock: find the card: %w", err)
+			}
+			card := StockCard{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit,
+				Hidden: c.Hidden.Bool}
+			out.Products = append(out.Products, balanceOf(card, decimal.Zero, decimal.Zero, decimal.Zero, decimal.Zero,
+				false, prices))
+			added = true
+		}
+		for i := range out.Products {
+			if err := withLimits(&out.Products[i], limits); err != nil {
+				return Balances{}, err
+			}
+			if out.Products[i].Low {
+				out.Low++
+			}
+		}
 	}
 	if added {
 		sort.SliceStable(out.Products, func(a, b int) bool {
@@ -298,8 +384,17 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		})
 	}
 	// What is below zero stands first; the rest stays by name.
-	negative := func(i int) bool { return strings.HasPrefix(out.Products[i].OnHand, "-") }
-	sort.SliceStable(out.Products, func(a, b int) bool { return negative(a) && !negative(b) })
+	// With the stock_limits feature what is low follows it.
+	rank := func(i int) int {
+		switch {
+		case strings.HasPrefix(out.Products[i].OnHand, "-"):
+			return 0
+		case out.Products[i].Low:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(out.Products, func(a, b int) bool { return rank(a) < rank(b) })
 	if prices {
 		out.Sum = total.Round(2).StringFixed(2)
 	}
@@ -373,6 +468,15 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 		return ProductStock{}, err
 	}
 	out.Balance = balanceOf(card, onHand, reserved[productID], cost, last, hasLast, prices)
+	if limitsShown(ctx) {
+		limits, err := pointLimits(ctx, q, pointID)
+		if err != nil {
+			return ProductStock{}, err
+		}
+		if err := withLimits(&out.Balance, limits); err != nil {
+			return ProductStock{}, err
+		}
+	}
 	if out.Reserving, err = reservingAt(ctx, q, pointID, productID); err != nil {
 		return ProductStock{}, err
 	}

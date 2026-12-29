@@ -17,3 +17,8 @@ UPDATE stock_limits SET minimum = @minimum, up_to = @up_to, updated_at = @now WH
 
 -- name: DeleteStockLimit :exec
 DELETE FROM stock_limits WHERE id = @id;
+
+-- name: PointStockLimits :many
+-- The limits of every product at a point (#1017).
+SELECT product_id, minimum::text AS minimum, up_to::text AS up_to
+FROM stock_limits WHERE point_id = @point_id;

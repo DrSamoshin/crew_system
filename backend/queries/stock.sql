@@ -34,10 +34,11 @@ ORDER BY LOWER(c.name), c.id;
 -- A movement, append-only (#777): every change to a balance writes one. See
 -- docs/operations/stock/stock-movements.md.
 INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, user_id, inventory_id,
-                             cancels_id, order_id, shipment_id, converts_id, occurred_on, created_at)
+                             cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on, created_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @amount::numeric,
         sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid,
-        sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, sqlc.narg(converts_id)::uuid, @occurred_on, @now)
+        sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, sqlc.narg(converts_id)::uuid,
+        sqlc.narg(restock_line_id)::uuid, @occurred_on, @now)
 RETURNING id;
 
 -- name: LockBatches :many
@@ -107,7 +108,7 @@ FROM products WHERE org_id = @org_id AND id = @id;
 -- A supply — its movement — at the point, with its cancellation if any, locked until the transaction
 -- ends.
 SELECT m.id, m.product_id, m.quantity::text AS quantity, m.amount::text AS amount, m.occurred_on, m.created_at,
-       m.user_id, c.created_at AS cancelled_at, c.user_id AS cancelled_by
+       m.user_id, c.created_at AS cancelled_at, c.user_id AS cancelled_by, m.restock_line_id
 FROM stock_movements m
 LEFT JOIN stock_movements c ON c.cancels_id = m.id
 WHERE m.id = @id AND m.point_id = @point_id AND m.type = 'supply'

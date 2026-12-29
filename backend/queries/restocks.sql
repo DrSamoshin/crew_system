@@ -175,3 +175,11 @@ UPDATE restock_lines SET status = 'received', updated_at = @now WHERE id = @id;
 -- name: OrderRequestID :one
 -- The request an order was opened for; null when none.
 SELECT request_id FROM orders WHERE id = @id;
+
+-- name: SetRestockLineStatusOnly :exec
+-- A line's status alone: received by a supply, or ordered again when that supply is cancelled (#1030).
+UPDATE restock_lines SET status = @status, updated_at = @now WHERE id = @id;
+
+-- name: RestockLineStatus :one
+-- A line's status, read after its row is locked (#1030).
+SELECT status FROM restock_lines WHERE id = @id;

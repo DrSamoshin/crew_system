@@ -1,0 +1,74 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// The limits of a product at a point (#1016): 404 while the stock_limits flag is off; set, refused and
+// removed over HTTP with it on.
+func TestStockLimitsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk, latte string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id),
+		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, created_at,
+			updated_at)
+			SELECT gen_random_uuid(), $1, c.id, v.name, v.unit, v.stored, NOT v.stored, now(), now()
+			FROM c, (VALUES ('Milk', 'ml', true), ('Latte', 'pcs', false)) AS v (name, unit, stored) RETURNING id, name)
+		SELECT (SELECT id::text FROM p WHERE name = 'Milk'), (SELECT id::text FROM p WHERE name = 'Latte')`,
+		costsOrgID).Scan(&milk, &latte); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits(), web)
+	do := func(h http.Handler, method, product, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+"/products/"+product+"/limits",
+			strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	const body = `{"minimum":"10000","up_to":"40000"}`
+	if rec := do(off, http.MethodPut, milk, body); rec.Code != http.StatusNotFound {
+		t.Errorf("set while off: %d", rec.Code)
+	}
+	if rec := do(off, http.MethodDelete, milk, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("remove while off: %d", rec.Code)
+	}
+	for _, c := range []struct {
+		product, body string
+		status        int
+		code          string
+	}{
+		{milk, `{"minimum":"10000"}`, http.StatusBadRequest, "stock_limits_both"},
+		{milk, `{"minimum":"0","up_to":"1"}`, http.StatusBadRequest, "stock_limits_minimum"},
+		{milk, `{"minimum":"10","up_to":"10"}`, http.StatusBadRequest, "stock_limits_up_to"},
+		{latte, body, http.StatusConflict, "stock_limits_not_ingredient"},
+	} {
+		if rec := do(on, http.MethodPut, c.product, c.body); rec.Code != c.status || !strings.Contains(rec.Body.String(), c.code) {
+			t.Errorf("%s: %d %s, want %d %s", c.body, rec.Code, rec.Body, c.status, c.code)
+		}
+	}
+	if rec := do(on, http.MethodPut, milk, body); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"minimum":"10000.0000"`) || !strings.Contains(rec.Body.String(), `"up_to":"40000.0000"`) {
+		t.Errorf("set: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodDelete, milk, ""); rec.Code != http.StatusNoContent {
+		t.Errorf("remove: %d %s", rec.Code, rec.Body)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM stock_limits`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("rows after removing = %d %v", n, err)
+	}
+}

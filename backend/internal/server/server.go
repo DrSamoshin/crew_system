@@ -65,7 +65,7 @@ type Server struct {
 	// they may open in Stock.
 	stock bool
 	// stockLimits turns on the stock_limits feature: in the roles endpoints the purchasing rights are
-	// offered and given (#1015).
+	// offered and given (#1015); the limits of a product at a point are set and removed (#1016).
 	stockLimits bool
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,
 	// taken and answered by the catalogue and answered by a product at a point (#989).

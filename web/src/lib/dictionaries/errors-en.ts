@@ -262,6 +262,8 @@ const sentences: Sentences = {
   stock_limits_minimum: "The minimum is above zero, with up to four decimals.",
   stock_limits_up_to: "Up to is above the minimum, with up to four decimals.",
   stock_limits_not_ingredient: "Limits are set for an ingredient.",
+  restock_not_waiting:
+    "The line no longer waits: it has been decided or withdrawn.",
   count_future: "A count is for today or an earlier day.",
   count_open: "The point has an open count. Finish or delete it first.",
   count_applied:

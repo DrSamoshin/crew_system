@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
@@ -60,4 +61,58 @@ func (s *Server) AskToRestock(w http.ResponseWriter, r *http.Request, orgID api.
 		out = append(out, restockLineToAPI(l))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// ListRestockLines answers the lines a point asked for: the open ones, or the closed ones.
+func (s *Server) ListRestockLines(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	params api.ListRestockLinesParams) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	closed := params.Closed != nil && *params.Closed
+	got, err := stock.RestockLines(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, closed,
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.AskedRestockLine, 0, len(got))
+	for _, l := range got {
+		a := api.AskedRestockLine{Id: l.ID.Bytes, RestockId: l.RestockID.Bytes, ProductId: l.ProductID.Bytes,
+			ProductName: l.ProductName, BaseUnit: api.AskedRestockLineBaseUnit(l.BaseUnit), Quantity: l.Quantity,
+			DecidedQuantity: opt(l.DecidedQuantity), Status: api.AskedRestockLineStatus(l.Status), Reason: opt(l.Reason),
+			Comment: opt(l.Comment), AskedByName: l.AskedByName, AskedAt: l.AskedAt, DecidedAt: l.DecidedAt}
+		if q := l.Request; q != nil {
+			req := api.RestockLineRequest{Id: q.ID.Bytes, PointName: q.PointName,
+				Status: api.RestockLineRequestStatus(q.Status)}
+			if q.OrderStatus != "" {
+				st := api.RestockLineRequestOrderStatus(q.OrderStatus)
+				req.OrderStatus = &st
+			}
+			if q.ShipmentStatus != "" {
+				st := api.RestockLineRequestShipmentStatus(q.ShipmentStatus)
+				req.ShipmentStatus = &st
+			}
+			a.Request = &req
+		}
+		out = append(out, a)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// WithdrawRestockLine withdraws a waiting line of a point.
+func (s *Server) WithdrawRestockLine(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	lineID openapi_types.UUID) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	l, err := stock.WithdrawRestockLine(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: lineID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, restockLineToAPI(l))
 }

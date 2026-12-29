@@ -2812,6 +2812,94 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/restock-lines:
+    get:
+      operationId: listRestockLines
+      summary: The lines a point asked to restock
+      description: >-
+        Needs point.stock.view at the point. The lines it asked for, the latest
+        first: the open ones — waiting, requested, ordered — or with closed
+        those received, declined and withdrawn. Each with its product, who
+        asked and when, the quantity asked and decided, the status, the
+        reason, and for a line requested from a point that request with its
+        order's and latest shipment's status, how far it has got. See
+        docs/web/stock.md#requests.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: closed
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: The received, declined and withdrawn lines instead of the open ones
+      responses:
+        "200":
+          description: The lines
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AskedRestockLine"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no stock right at the
+            point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/restock-lines/{line_id}/withdraw:
+    post:
+      operationId: withdrawRestockLine
+      summary: Withdraws a line the point asked for
+      description: >-
+        Needs point.stock.edit at the point. Only a waiting line is withdrawn.
+        Recorded in the audit log. See
+        docs/operations/supply/restocking.md#a-restock-request.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: line_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The line, withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestockLine"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such line at the point, no stock.edit at the point,
+            or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The line no longer waits. Code `restock_not_waiting`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price:
     put:
       operationId: changeBatchPrice
@@ -10801,6 +10889,83 @@ components:
         status:
           type: string
           enum: [waiting, requested, ordered, received, declined, withdrawn]
+    AskedRestockLine:
+      type: object
+      required:
+        [
+          id,
+          restock_id,
+          product_id,
+          product_name,
+          base_unit,
+          quantity,
+          status,
+          asked_by_name,
+          asked_at,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        restock_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: What was asked, in the base unit, four decimals
+        decided_quantity:
+          type: string
+          description: What was requested or ordered, in the base unit, four decimals; absent while it waits
+        status:
+          type: string
+          enum: [waiting, requested, ordered, received, declined, withdrawn]
+        reason:
+          type: string
+          description: Why it was declined, or why its request came back; absent when none
+        comment:
+          type: string
+          description: The comment of the request it is in; absent when none
+        asked_by_name:
+          type: string
+        asked_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+        request:
+          $ref: "#/components/schemas/RestockLineRequest"
+    RestockLineRequest:
+      type: object
+      description: >-
+        The request a line was requested by, with how far it has got: its
+        status, its order's and its order's latest shipment's, as the point's
+        requests read them
+      required: [id, point_name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+          description: The point that is asked
+        status:
+          type: string
+          enum: [new, accepted, declined, cancelled]
+        order_status:
+          type: string
+          enum: [open, assembled, completed, cancelled]
+        shipment_status:
+          type: string
+          enum: [ready, on_the_way, received, cancelled, not_accepted]
     NewRequest:
       type: object
       required: [point_id, needed_on, lines]
@@ -13645,6 +13810,7 @@ components:
         - stock_limits_minimum
         - stock_limits_up_to
         - stock_limits_not_ingredient
+        - restock_not_waiting
         - count_future
         - count_open
         - count_applied

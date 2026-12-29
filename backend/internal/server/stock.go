@@ -207,7 +207,11 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 	if subject == nil {
 		return
 	}
-	got, err := stock.ProductAtPoint(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	ctx := r.Context()
+	if s.conversion {
+		ctx = stock.WithConversions(ctx)
+	}
+	got, err := stock.ProductAtPoint(ctx, s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: productID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
@@ -237,11 +241,22 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 			InternalPrice: opt(b.InternalPrice), Quantity: b.Quantity, Since: b.Since, Sum: opt(b.Sum)})
 	}
 	for _, m := range got.Movements {
-		out.Movements = append(out.Movements, api.StockMovement{Id: m.ID.Bytes, Type: m.Type, Quantity: m.Quantity,
+		mv := api.StockMovement{Id: m.ID.Bytes, Type: m.Type, Quantity: m.Quantity,
 			Amount: opt(m.Amount), OccurredOn: openapi_types.Date{Time: m.OccurredOn}, EnteredAt: m.EnteredAt,
 			UserId: optUUID(m.UserID), UserName: opt(m.UserName), InventoryId: optUUID(m.InventoryID),
 			OrderId: optUUID(m.OrderID), CancelsId: optUUID(m.CancelsID), OnHandAfter: m.OnHandAfter,
-			CancelledAt: m.CancelledAt, CancelledBy: optUUID(m.CancelledBy), CancelledByName: opt(m.CancelledByName)})
+			CancelledAt: m.CancelledAt, CancelledBy: optUUID(m.CancelledBy), CancelledByName: opt(m.CancelledByName)}
+		// A conversion's other side and whether it can be cancelled, with the conversion feature (#998).
+		if c := m.Conversion; s.conversion && c != nil {
+			mc := api.MovementConversion{Id: c.ID.Bytes, ProductId: c.ProductID.Bytes, ProductName: c.ProductName,
+				BaseUnit: api.MovementConversionBaseUnit(c.BaseUnit), Quantity: c.Quantity, Cancellable: c.Cancellable}
+			if c.NotCancellable != "" {
+				why := api.MovementConversionNotCancellable(c.NotCancellable)
+				mc.NotCancellable = &why
+			}
+			mv.Conversion = &mc
+		}
+		out.Movements = append(out.Movements, mv)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -43,6 +43,7 @@ import {
   SIGN_IN,
   STAFF,
   STOCK,
+  STOCK_LIMITS,
 } from "./lib/feature";
 import { applyDesign } from "./lib/design";
 import { installSession } from "./lib/session";
@@ -96,6 +97,7 @@ const router = createBrowserRouter(
     ingredientsReport: INGREDIENTS_REPORT,
     packContents: PACK_CONTENTS,
     conversion: CONVERSION,
+    stockLimits: STOCK_LIMITS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

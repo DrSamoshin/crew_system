@@ -257,6 +257,11 @@ const sentences: Sentences = {
         .join("; "),
     )}. Convert back what is left, or correct it by a count.`,
   batch_price: "A batch's price is zero or more, with up to two decimals.",
+  stock_limits_both:
+    "Fill in both the minimum and up to, or empty both to remove the limits.",
+  stock_limits_minimum: "The minimum is above zero, with up to four decimals.",
+  stock_limits_up_to: "Up to is above the minimum, with up to four decimals.",
+  stock_limits_not_ingredient: "Limits are set for an ingredient.",
   count_future: "A count is for today or an earlier day.",
   count_open: "The point has an open count. Finish or delete it first.",
   count_applied:

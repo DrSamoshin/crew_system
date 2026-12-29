@@ -2604,6 +2604,108 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits:
+    put:
+      operationId: setStockLimits
+      summary: Sets or changes the limits of a product at a point
+      description: >-
+        Needs point.purchasing.edit at the point. Both figures in the product's
+        base unit, above zero with up to four decimals: the minimum, below
+        which the product is low, and the figure a restock brings it up to,
+        above the minimum. Both are given: one figure alone, or neither, is
+        refused; limits are removed with DELETE. The product is an ingredient (is_stored) of
+        the organisation. Recorded in the audit log. See
+        docs/operations/supply/restocking.md#limits and
+        docs/operations/supply/restocks.md#stock_limits.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                minimum:
+                  type: string
+                  description: In the base unit, above zero, up to four decimals
+                up_to:
+                  type: string
+                  description: In the base unit, above the minimum, up to four decimals
+      responses:
+        "200":
+          description: The limits of the product at the point
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockLimits"
+        "400":
+          description: >-
+            One figure alone or neither (`stock_limits_both`), a minimum not above
+            zero, with more than four decimals or of ten digits before the point
+            (`stock_limits_minimum`), or an upper figure not above the minimum,
+            with more than four decimals or of ten digits before the point
+            (`stock_limits_up_to`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or card in the organisation, no
+            purchasing.edit at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The card is not an ingredient. Code `stock_limits_not_ingredient`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: removeStockLimits
+      summary: Removes the limits of a product at a point
+      description: >-
+        Needs point.purchasing.edit at the point. The row is deleted; a product
+        without limits is never low. A product with none is left as it is.
+        Recorded in the audit log. See docs/operations/supply/restocks.md#stock_limits.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "204":
+          description: The product has no limits at the point
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or card in the organisation, no
+            purchasing.edit at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The card is not an ingredient. Code `stock_limits_not_ingredient`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price:
     put:
       operationId: changeBatchPrice
@@ -10248,6 +10350,16 @@ components:
           description: Newest first, in the order they were entered
           items:
             $ref: "#/components/schemas/StockMovement"
+    StockLimits:
+      type: object
+      required: [minimum, up_to]
+      properties:
+        minimum:
+          type: string
+          description: In the base unit, four decimals; below it the product is low
+        up_to:
+          type: string
+          description: In the base unit, four decimals; how much there should be after restocking
     StockBatch:
       type: object
       required: [id, quantity, since]
@@ -13359,6 +13471,10 @@ components:
         - conversion_counted
         - conversion_gone
         - batch_price
+        - stock_limits_both
+        - stock_limits_minimum
+        - stock_limits_up_to
+        - stock_limits_not_ingredient
         - count_future
         - count_open
         - count_applied

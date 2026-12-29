@@ -24,7 +24,8 @@ func (s *Server) WithStock() *Server {
 }
 
 // WithStockLimits turns on the stock_limits feature: in the roles endpoints the purchasing rights are
-// offered and a role can be given them. See docs/operations/supply/restocking.md#rights.
+// offered and a role can be given them, and the limits of a product at a point are set and removed.
+// See docs/operations/supply/restocking.md#rights and #limits.
 func (s *Server) WithStockLimits() *Server {
 	s.stockLimits = true
 	return s

@@ -116,3 +116,25 @@ func (s *Server) WithdrawRestockLine(w http.ResponseWriter, r *http.Request, org
 	}
 	writeJSON(w, http.StatusOK, restockLineToAPI(l))
 }
+
+// GetRestockOffer answers what a restock request of a point is offered.
+func (s *Server) GetRestockOffer(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.RestockOffer(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.OfferedRestock, 0, len(got))
+	for _, o := range got {
+		out = append(out, api.OfferedRestock{ProductId: o.Card.ID.Bytes, Name: o.Card.Name,
+			CategoryName: o.Card.CategoryName, BaseUnit: api.OfferedRestockBaseUnit(o.Card.BaseUnit),
+			Hidden: o.Card.Hidden, Available: o.Available, Coming: o.Coming,
+			Limits: api.StockLimits{Minimum: o.Limits.Minimum, UpTo: o.Limits.UpTo}, Quantity: o.Quantity})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

@@ -208,6 +208,9 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 	if s.stockLimits {
 		ctx = stock.WithLimits(ctx)
 	}
+	if s.restocking {
+		ctx = stock.WithComing(ctx)
+	}
 	got, err := stock.PointStock(ctx, s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		s.orgs.Now())
 	if err != nil {
@@ -220,7 +223,17 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 		out.Low = &low
 	}
 	for _, b := range got.Products {
-		out.Products = append(out.Products, balanceToAPI(b, s.stockLimits))
+		row := balanceToAPI(b, s.stockLimits)
+		// What is coming, with the restocking feature (#1025).
+		if s.restocking {
+			coming := make([]api.Coming, 0, len(b.Coming))
+			for _, c := range b.Coming {
+				coming = append(coming, api.Coming{Kind: api.ComingKind(c.Kind), PointName: opt(c.PointName),
+					Quantity: c.Quantity})
+			}
+			row.Coming = &coming
+		}
+		out.Products = append(out.Products, row)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

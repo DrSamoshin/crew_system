@@ -2545,7 +2545,8 @@ paths:
         With the stock_limits feature each product carries its limits and
         whether it is low, what is low follows what is below zero, a product
         with limits and nothing at the point is listed too, and the balances
-        say how many are low. See docs/web/stock.md#balances.
+        say how many are low; with the restocking feature also what is
+        coming. See docs/web/stock.md#balances.
       security:
         - bearer: []
       parameters:
@@ -2894,6 +2895,42 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: The line no longer waits. Code `restock_not_waiting`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/restock-offer:
+    get:
+      operationId: getRestockOffer
+      summary: What a restock request is offered
+      description: >-
+        Needs point.stock.view at the point. Each product with limits whose
+        available and coming together are below its minimum, by name, with
+        what is missing up to the upper figure — whole pieces for a card in
+        pieces. Calculated when read. See
+        docs/operations/supply/restocking.md#low.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The offered products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OfferedRestock"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no stock right at the
+            point, or the feature is not released
           content:
             application/json:
               schema:
@@ -10474,6 +10511,14 @@ components:
         sum:
           type: string
           description: At cost by batches, two decimals; absent without point.prices.view
+        coming:
+          type: array
+          description: >-
+            With the restocking feature, what is coming by kind — asked and not
+            decided, requested from a point, ordered and not come yet; empty
+            when nothing is. See docs/operations/supply/restocking.md#low
+          items:
+            $ref: "#/components/schemas/Coming"
         limits:
           $ref: "#/components/schemas/StockLimits"
         low:
@@ -10577,6 +10622,59 @@ components:
           description: On hand less reserved, in the base unit, four decimals; may be negative
         limits:
           $ref: "#/components/schemas/StockLimits"
+    Coming:
+      type: object
+      required: [kind, quantity]
+      properties:
+        kind:
+          type: string
+          enum: [asked, point, ordered]
+        point_name:
+          type: string
+          description: For a kind of point, the point it is requested from
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+    OfferedRestock:
+      type: object
+      required:
+        [
+          product_id,
+          name,
+          category_name,
+          base_unit,
+          hidden,
+          available,
+          coming,
+          limits,
+          quantity,
+        ]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        hidden:
+          type: boolean
+        available:
+          type: string
+          description: On hand less reserved, in the base unit, four decimals; may be negative
+        coming:
+          type: string
+          description: All that is coming, in the base unit, four decimals
+        limits:
+          $ref: "#/components/schemas/StockLimits"
+        quantity:
+          type: string
+          description: >-
+            Up to less available less coming, in the base unit, four decimals;
+            whole pieces for a card in pieces
     StockLimits:
       type: object
       required: [minimum, up_to]

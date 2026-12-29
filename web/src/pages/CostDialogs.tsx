@@ -489,7 +489,7 @@ function CostForm({
             <span className="text-body-strong text-text-primary">
               {t.costs.repeatsEvery}
             </span>
-            <div className="*:w-full *:*:flex-1 *:*:min-w-0">
+            <div className="*:w-full *:*:flex-1">
               <Segmented
                 label={t.costs.repeatsEvery}
                 value={draft.period}

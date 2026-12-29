@@ -115,6 +115,40 @@ test("a segmented control chooses one value", () => {
   expect(onChange).toHaveBeenCalledWith("edit");
 });
 
+test("a segmented option shrinks down to its label and keeps room for it in semibold", () => {
+  render(
+    <Segmented
+      label="Kind"
+      value="all"
+      onChange={() => {}}
+      options={[
+        { value: "all", label: "Все" },
+        { value: "ingredients", label: "Ингредиенты" },
+        { value: "products", label: "Продукты" },
+      ]}
+    />,
+  );
+  const track = screen.getByRole("radiogroup", { name: "Kind" });
+  // The track never grows past its column; on a phone, when the labels do not fit, it scrolls.
+  expect(track.className).toContain("max-w-full");
+  expect(track.className).toContain("max-md:overflow-x-auto");
+  for (const option of screen.getAllByRole("radio")) {
+    // 80 px where there is room, down to the label (and never below it) in a narrow place.
+    expect(option.className).toContain("w-20");
+    expect(option.className).toContain("min-w-max");
+    expect(option.className).not.toContain("min-w-20");
+    expect(option.className).toContain("whitespace-nowrap");
+    // The semibold copy of the label reserves its width, whether the option is selected or not.
+    expect(option.className).toContain("after:font-semibold");
+    expect(option.className).toContain("after:content-[attr(data-label)]");
+    expect(option.getAttribute("data-label")).toBe(option.textContent);
+  }
+  // The reserved copy is not text: the accessible name and the text are the label once.
+  expect(screen.getByRole("radio", { name: "Ингредиенты" }).textContent).toBe(
+    "Ингредиенты",
+  );
+});
+
 test("a nav item is active on its own address", () => {
   const router = createMemoryRouter(
     [

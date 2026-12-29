@@ -2734,6 +2734,164 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/ordered:
+    post:
+      operationId: orderRestockLines
+      summary: Marks lines as ordered
+      description: >-
+        Needs point.purchasing.edit at each line's point. Waiting lines become
+        ordered, each with the quantity decided — what was asked unless
+        corrected; what was asked stays. Bought outside and on its way; how and
+        from whom is not recorded. Who and when decided are kept; a line's
+        reason stays. A line given twice is decided once, with the last
+        quantity given. All or nothing. See
+        docs/operations/supply/restocking.md#deciding.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRestockLines"
+      responses:
+        "200":
+          description: The lines, ordered, in the order given
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RestockLine"
+        "400":
+          description: >-
+            A body that cannot be read (`invalid_request`), no line
+            (`restock_no_lines`), or a quantity not above zero or with more
+            than four decimals (`request_quantity`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — a line not of the organisation, no purchasing.edit at
+            its point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A line no longer waits. Code `restock_not_waiting`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/declined:
+    post:
+      operationId: declineRestockLines
+      summary: Declines lines
+      description: >-
+        Needs point.purchasing.edit at each line's point. Waiting lines are
+        closed as declined, with a reason when there is one; what is still low
+        is offered again. Who and when decided are kept. All or nothing. See
+        docs/operations/supply/restocking.md#deciding.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclineRestockLines"
+      responses:
+        "200":
+          description: The lines, declined, in the order given
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RestockLine"
+        "400":
+          description: >-
+            A body that cannot be read (`invalid_request`), no line
+            (`restock_no_lines`), or a reason over 300 characters
+            (`restock_reason`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — a line not of the organisation, no purchasing.edit at
+            its point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: A line no longer waits. Code `restock_not_waiting`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/lines/{line_id}/take-back:
+    post:
+      operationId: takeBackRestockLine
+      summary: Takes an ordered line back
+      description: >-
+        Needs point.purchasing.edit at the line's point. An ordered line by
+        which nothing came waits again; what was decided, who and when are
+        cleared. See docs/operations/supply/restocking.md#deciding.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: line_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The line, waiting again
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestockLine"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — a line not of the organisation, no purchasing.edit at
+            its point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The line is not ordered (`restock_not_ordered`), or something came
+            by it (`restock_came`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/purchasing/points/{point_id}/limits:
     get:
       operationId: listPointLimits
@@ -10847,6 +11005,34 @@ components:
         available:
           type: string
           description: On hand less reserved, in the base unit, four decimals; may be negative
+    OrderRestockLines:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            type: object
+            required: [line_id]
+            properties:
+              line_id:
+                type: string
+                format: uuid
+              quantity:
+                type: string
+                description: The quantity decided in the base unit, above zero, up to four decimals; absent keeps what was asked
+    DeclineRestockLines:
+      type: object
+      required: [line_ids]
+      properties:
+        line_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          description: Up to 300 characters; may be left empty
     PointLimit:
       type: object
       required: [product_id, name, category_name, base_unit, available]
@@ -14153,6 +14339,10 @@ components:
         - stock_limits_up_to
         - stock_limits_not_ingredient
         - restock_not_waiting
+        - restock_no_lines
+        - restock_reason
+        - restock_not_ordered
+        - restock_came
         - count_future
         - count_open
         - count_applied

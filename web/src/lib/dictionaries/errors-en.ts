@@ -264,6 +264,11 @@ const sentences: Sentences = {
   stock_limits_not_ingredient: "Limits are set for an ingredient.",
   restock_not_waiting:
     "The line no longer waits: it has been decided or withdrawn.",
+  restock_no_lines: "Choose at least one line.",
+  restock_reason: "A reason has up to 300 characters.",
+  restock_not_ordered: "Only an ordered line is taken back.",
+  restock_came:
+    "Something already came by this order: it cannot be taken back.",
   count_future: "A count is for today or an earlier day.",
   count_open: "The point has an open count. Finish or delete it first.",
   count_applied:

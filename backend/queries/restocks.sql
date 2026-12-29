@@ -118,3 +118,29 @@ LEFT JOIN LATERAL (SELECT sum(m.quantity) AS quantity FROM stock_movements m
                      AND NOT EXISTS (SELECT 1 FROM stock_movements x WHERE x.cancels_id = m.id)) came ON true
 WHERE r.point_id = ANY(@point_ids::uuid[]) AND l.status = ANY(@statuses::text[])
 ORDER BY l.updated_at DESC, l.id DESC;
+
+-- name: RestockLineInOrg :one
+-- A restock line of the organisation with its point, what was asked and decided, and what came by it — its
+-- supplies, less the cancelled ones (#1027).
+SELECT l.id, l.restock_id, r.point_id, l.product_id, l.quantity::text AS quantity,
+       COALESCE(l.decided_quantity::text, '')::text AS decided_quantity, l.status, COALESCE(l.reason, '')::text AS reason,
+       l.decided_by, l.decided_at,
+       COALESCE((SELECT sum(m.quantity) FROM stock_movements m
+                 WHERE m.restock_line_id = l.id AND m.type = 'supply'
+                   AND NOT EXISTS (SELECT 1 FROM stock_movements x WHERE x.cancels_id = m.id)), 0)::text AS came
+FROM restock_lines l
+JOIN restocks r ON r.id = l.restock_id
+JOIN points p ON p.id = r.point_id
+WHERE l.id = @id AND p.org_id = @org_id;
+
+-- name: LockRestockLineRow :exec
+-- A restock line locked until the transaction ends.
+SELECT id FROM restock_lines WHERE id = @id FOR UPDATE;
+
+-- name: DecideRestockLine :exec
+-- A line's decision: its status, what was decided, and who decided and when, all null again when it waits
+-- once more; a reason given replaces the line's, none keeps it — why a request came back stays.
+UPDATE restock_lines
+SET status = @status, decided_quantity = sqlc.narg(decided_quantity), reason = COALESCE(sqlc.narg(reason), reason),
+    decided_by = sqlc.narg(decided_by), decided_at = sqlc.narg(decided_at), updated_at = @now
+WHERE id = @id;

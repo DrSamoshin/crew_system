@@ -1,11 +1,13 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
@@ -107,4 +109,82 @@ func (s *Server) ListPurchasingDone(w http.ResponseWriter, r *http.Request, orgI
 		return
 	}
 	writeJSON(w, http.StatusOK, purchasingLinesToAPI(got))
+}
+
+// OrderRestockLines marks waiting lines as ordered.
+func (s *Server) OrderRestockLines(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.OrderRestockLines
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	drafts := make([]stock.OrderedDraft, 0, len(body.Lines))
+	for _, l := range body.Lines {
+		d := stock.OrderedDraft{LineID: pgtype.UUID{Bytes: l.LineId, Valid: true}}
+		if l.Quantity != nil {
+			d.Quantity = *l.Quantity
+		}
+		drafts = append(drafts, d)
+	}
+	got, err := stock.OrderRestockLines(r.Context(), s.orgs.Pool, subject, drafts, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeRestockLines(w, got)
+}
+
+// DeclineRestockLines declines waiting lines.
+func (s *Server) DeclineRestockLines(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.DeclineRestockLines
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	ids := make([]pgtype.UUID, 0, len(body.LineIds))
+	for _, id := range body.LineIds {
+		ids = append(ids, pgtype.UUID{Bytes: id, Valid: true})
+	}
+	reason := ""
+	if body.Reason != nil {
+		reason = *body.Reason
+	}
+	got, err := stock.DeclineRestockLines(r.Context(), s.orgs.Pool, subject, ids, reason, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeRestockLines(w, got)
+}
+
+// TakeBackRestockLine makes an ordered line wait again.
+func (s *Server) TakeBackRestockLine(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	lineID openapi_types.UUID) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	l, err := stock.TakeBackRestockLine(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: lineID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, restockLineToAPI(l))
+}
+
+func writeRestockLines(w http.ResponseWriter, lines []stock.RestockLine) {
+	out := make([]api.RestockLine, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, restockLineToAPI(l))
+	}
+	writeJSON(w, http.StatusOK, out)
 }

@@ -71,3 +71,19 @@ FOR UPDATE OF l;
 
 -- name: SetRestockLineStatus :exec
 UPDATE restock_lines SET status = @status, updated_at = @now WHERE id = @id;
+
+-- name: ComingAtPoint :many
+-- What is coming to a point (#1025), line by line: a waiting line its quantity, a requested one what was
+-- requested from the point it names, an ordered one what was ordered less what came by it — its supplies,
+-- less the cancelled ones.
+SELECT l.product_id, l.status, COALESCE(rp.name, '')::text AS point_name,
+       (CASE WHEN l.status = 'waiting' THEN l.quantity
+             ELSE l.decided_quantity - COALESCE(came.quantity, 0) END)::text AS quantity
+FROM restock_lines l
+JOIN restocks r ON r.id = l.restock_id
+LEFT JOIN requests q ON q.id = l.request_id
+LEFT JOIN points rp ON rp.id = q.point_id
+LEFT JOIN LATERAL (SELECT sum(m.quantity) AS quantity FROM stock_movements m
+                   WHERE m.restock_line_id = l.id AND m.type = 'supply'
+                     AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)) came ON true
+WHERE r.point_id = @point_id AND l.status IN ('waiting', 'requested', 'ordered');

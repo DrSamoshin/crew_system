@@ -264,3 +264,57 @@ func TestRestockLinesOverHTTP(t *testing.T) {
 		t.Errorf("closed lines: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// What is coming in the balances and what a restock request is offered (#1025), over HTTP.
+func TestComingAndOfferedOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	limitsOnly := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits().
+		WithRestocking(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	for _, c := range []struct{ method, target, body string }{
+		{http.MethodPost, "/supplies", `{"product_id":"` + milk + `","quantity":"8","unit":"l","price":"10"}`},
+		{http.MethodPut, "/products/" + milk + "/limits", `{"minimum":"10000","up_to":"40000"}`},
+	} {
+		if rec := do(on, c.method, c.target, c.body); rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", c.method, c.target, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(limitsOnly, http.MethodGet, "/restock-offer", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("offer while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodGet, "/restock-offer", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"quantity":"32000.0000"`) {
+		t.Errorf("offer: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/restocks", `{"lines":[{"product_id":"`+milk+`","quantity":"5","unit":"l"}]}`); rec.Code != http.StatusOK {
+		t.Fatalf("ask: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(limitsOnly, http.MethodGet, "/balances", ""); strings.Contains(rec.Body.String(), `"coming"`) {
+		t.Errorf("balances while off: %s", rec.Body)
+	}
+	if rec := do(on, http.MethodGet, "/balances", ""); !strings.Contains(rec.Body.String(),
+		`"coming":[{"kind":"asked","quantity":"5000.0000"}]`) {
+		t.Errorf("balances: %s", rec.Body)
+	}
+}

@@ -44,6 +44,8 @@ type Balance struct {
 	// is below the minimum. Both only with the stock_limits feature (#1017).
 	Limits *Limits
 	Low    bool
+	// Coming is what is coming, by kind; only with the restocking feature (#1025).
+	Coming []Coming
 }
 
 // Balances are a point's balances, what is below zero first, and the sum of the whole stock at cost,
@@ -382,6 +384,16 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 			}
 			return string(out.Products[a].Card.ID.Bytes[:]) < string(out.Products[b].Card.ID.Bytes[:])
 		})
+	}
+	// What is coming, by kind, with the restocking feature (#1025).
+	if comingShown(ctx) {
+		coming, _, err := comingAt(ctx, q, pointID)
+		if err != nil {
+			return Balances{}, err
+		}
+		for i := range out.Products {
+			out.Products[i].Coming = coming[out.Products[i].Card.ID]
+		}
 	}
 	// What is below zero stands first; the rest stays by name.
 	// With the stock_limits feature what is low follows it.

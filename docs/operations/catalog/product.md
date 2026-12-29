@@ -3,8 +3,8 @@ title: The Product
 type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
-related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md]
-updated: 2026-12-27
+related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -33,6 +33,7 @@ screens.
 | Ingredient | Product | Recipe | Behaviour | Example |
 |---|---|---|---|---|
 | yes | no | no | Bought, goes into recipes | Flour, milk, a cup |
+| yes | no | no | Filled by [conversions](../stock/conversion.md), goes into recipes | Coffee for drinks |
 | yes | no | yes | Prepared to stock, goes into recipes | Dough, a syrup of one's own |
 | yes | yes | no | Bought and sold; a sale takes the item itself | A can of cola |
 | yes | yes | yes | Prepared to stock, then sold or shipped; a sale takes the item itself | A workshop's croissant |

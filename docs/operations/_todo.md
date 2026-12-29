@@ -3,8 +3,8 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md]
-updated: 2026-12-28
+related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -42,6 +42,9 @@ built now; the rest is under discussion.
   Drawn 2026-12-27: [catalogue](../web/catalogue.md), [stock](../web/stock.md). Gone through with the owner
   the same day. In the scope of [first-feature](../first-feature.md)
   since that day
+- **Conversion of one ingredient into another** *(2026-12-29)* — raised by the owner while the catalogue was loaded: packs, beans
+  by weight and coffee for drinks. Described in [conversion](stock/conversion.md) and in the scope since that day. **A prompt to open
+  a pack** when beans by weight run out at a sale comes with guests' orders
 - **The benefit of each product in the month report** *(2026-12-27)* — described in
   [costs](economics/costs.md#the-benefit-of-each-product); next: mock-ups, then the scope
 - **Left for after stock**: guests' orders on site and takeaway, a guest's own request from a telephone with paying

@@ -3,8 +3,8 @@ title: stock_movements
 type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
-related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md]
-updated: 2026-12-28
+related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -25,7 +25,8 @@ Every change to a balance, and nothing changes a balance without one. See
 | `order_id` | `UUID REFERENCES orders(id)` | |
 | `shipment_id` | `UUID REFERENCES shipments(id)` | |
 | `inventory_id` | `UUID REFERENCES inventories(id)` | |
-| `cancels_id` | `UUID UNIQUE REFERENCES stock_movements(id)` | The movement it cancels: of a supply or of an order to stock |
+| `converts_id` | `UUID UNIQUE REFERENCES stock_movements(id)` | On `converted_in`: the `converted_out` it came from, of the same point and day |
+| `cancels_id` | `UUID UNIQUE REFERENCES stock_movements(id)` | The movement it cancels: of a supply, of an order to stock or of a conversion |
 | `occurred_on` | `DATE NOT NULL` | The point's day — see [points](../points/points.md) |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 
@@ -38,6 +39,7 @@ Movements are **append-only**. A mistake is another movement, never an edit.
 | `supply` | in | none — the movement is the document |
 | `supply_cancelled` | out | `cancels_id` — with the quantity, the amount and the day of that supply |
 | `made` / `used` | in / out | `order_id` — what an order makes: the product in, its ingredients out. Cancelled: the same types with the opposite sign and `cancels_id` |
+| `converted_out` / `converted_in` | out / in | none — the pair is the document, joined by `converts_id`: a [conversion](conversion.md). Amounts are equal with opposite signs. Cancelled: the same types with the opposite sign and `cancels_id` |
 | `sale` | out | `order_id` of a guest's order, a delivery included |
 | `refund` | in | `order_id` — goods returned with a [refund](../selling/refunds.md) |
 | `transfer_out` | out | `order_id` — at the sender, when an order for another point is completed |
@@ -66,5 +68,5 @@ somebody signed in.
 ## Why the day is a column
 
 `occurred_on` is the point's business day, resolved with the point's timezone when the movement is
-written, or named by whoever enters a supply, an order to stock or a count for an earlier day. Deriving it
+written, or named by whoever enters a supply, an order to stock, a conversion or a count for an earlier day. Deriving it
 later from `created_at` would mean re-deciding it against whatever timezone the point has today.

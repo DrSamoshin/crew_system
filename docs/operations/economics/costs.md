@@ -3,8 +3,8 @@ title: Costs
 type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md]
-updated: 2026-12-28
+related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -141,8 +141,8 @@ labour of the point, taxes on it included
 - goods of completed orders delivered to guests, less what refunds returned
 - later, what guests' orders took
 
-Not in it: what an order to stock turned into another product, and what a shipment moved to another point — both
-are still in stock. Opening balances are not in it either.
+Not in it: what an order to stock or a [conversion](../stock/conversion.md) turned into another product, and what a shipment moved to
+another point — all are still in stock. Opening balances are not in it either.
 
 **What the point earned stands apart, under the costs**, since it is not yet the point's whole income:
 

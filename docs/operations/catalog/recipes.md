@@ -3,8 +3,8 @@ title: Recipes
 type: page
 tags: [crew_system, operations, catalog, recipes, production, packaging]
 sources: []
-related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md, ../../web/catalogue.md]
-updated: 2026-12-27
+related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md, ../../web/catalogue.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -52,7 +52,8 @@ A cup, a lid and a bag are lines of the recipe, so they are in the material cost
 product. Decided 2026-12-26.
 
 A roastery packing beans into bags is a recipe too: a *250 g bag of beans* takes 250 g of beans and one
-empty bag. Opening a bag for the machine is the reverse recipe: 250 g of loose beans take one bag.
+empty bag. Opening a bag is not a recipe but a [conversion](../stock/conversion.md): the sort differs every time. Changed
+2026-12-29, was: the reverse recipe.
 
 ## Semi-finished goods
 
@@ -61,6 +62,11 @@ croissant and then go into other recipes. **A recipe takes them from stock and n
 order for croissants does not make the dough by itself. Decided 2026-12-27.
 
 A recipe that contains its own output, directly or through others, is refused.
+
+## A recipe may name a collecting ingredient
+
+A cappuccino takes 18 g of *coffee for drinks*, not of a sort. Beans of any sort are [converted](../stock/conversion.md) into it as
+they go into the grinder, so the recipe stays as it is and its cost follows what was poured in. Decided 2026-12-29.
 
 ## A change applies from now
 

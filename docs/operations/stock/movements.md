@@ -3,8 +3,8 @@ title: Movements
 type: page
 tags: [crew_system, operations, stock, movements, production, shipment]
 sources: []
-related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md, ../selling/statuses.md, ../selling/order.md, ../selling/_index.md, ../catalog/recipe-lines.md, stock-movements.md, ../catalog/pricing.md]
-updated: 2026-12-28
+related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md, ../selling/statuses.md, ../selling/order.md, ../selling/_index.md, ../catalog/recipe-lines.md, stock-movements.md, ../catalog/pricing.md, conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -18,6 +18,8 @@ Every change to a balance is a movement, and nothing changes a balance without o
 | Supply cancelled | out | what that supply was priced at, see [supply](../supply/supply.md#a-mistake-in-a-supply) |
 | Order to stock | ingredients out, the product in | the batches walked; the product takes their sum |
 | Order to stock cancelled | the product out, ingredients in | what the order moved them at, see [order](../selling/order.md#cancelling-a-completed-order-to-stock) |
+| [Conversion](conversion.md) | one ingredient out, another in | the batches walked; what comes in takes their sum |
+| Conversion cancelled | the second out, the first in | what the conversion moved them at |
 | Guest's order | the product out, or its recipe's ingredients out | the batches walked |
 | Order of the type Shipment | ingredients out and the made product in, then all its goods out | as an order to stock; the goods by the batches walked |
 | Shipment accepted by a point | in at the receiver | the sum the order was completed at: the internal price, or cost when there is none |
@@ -52,7 +54,7 @@ goods at the receiver in the new one.
 
 ## The day of a movement
 
-Every movement has a day, the point's own. A supply and an order to stock may be dated earlier than
+Every movement has a day, the point's own. A supply, an order to stock and a conversion may be dated earlier than
 today — a delivery entered in the evening of the next day — and never later.
 
 **Nothing is dated before the day of a product's last count.** The count has already found those goods and

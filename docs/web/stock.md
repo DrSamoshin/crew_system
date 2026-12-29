@@ -3,8 +3,8 @@ title: Stock
 type: page
 tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
 sources: []
-related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md]
-updated: 2026-12-28
+related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -34,6 +34,14 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **Add a supply**: what came, how much and in which unit, the price for all of it or per unit, the date — today by
   default. It shows what is there now, the price per unit it comes to and the last one. "Add and enter another"
   keeps the form open for the next line of a delivery
+- **Convert**, with `stock.edit`: one ingredient [becomes another](../operations/stock/conversion.md). What is taken with how much is
+  available, the quantity, what it becomes, how much comes out — filled in from what is inside the pack, or with the same quantity, and
+  corrected by hand — and the date. Above what is available the field says so and Convert is disabled. Opened from a product, that
+  product is what is taken. "Convert and enter another" keeps the form open, on a phone as for a supply
+- **With `prices.view` the form says what it costs**: the sum that moves and the price per unit it comes to; without it the line is absent
+- **In what came and went** a conversion stands at both products, "Converted into Coffee for drinks, main" and "Converted from Kenya
+  Nyeri, 1 kg", with Cancel, confirmed, while it is [possible](../operations/stock/conversion.md#a-mistake); the refusal names what is in the
+  way. A cancelled one is shown as a cancelled supply is
 
 ## Requests
 
@@ -128,6 +136,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock balances phone](design/screens/stock/stock-balances-phone.png)
 - [stock complete a guest order desktop](design/screens/stock/stock-complete-a-guest-order-desktop.png)
 - [stock complete a guest order phone](design/screens/stock/stock-complete-a-guest-order-phone.png)
+- [stock convert desktop](design/screens/stock/stock-convert-desktop.png)
+- [stock convert phone](design/screens/stock/stock-convert-phone.png)
 - [stock count desktop](design/screens/stock/stock-count-desktop.png)
 - [stock count phone](design/screens/stock/stock-count-phone.png)
 - [stock counts desktop](design/screens/stock/stock-counts-desktop.png)

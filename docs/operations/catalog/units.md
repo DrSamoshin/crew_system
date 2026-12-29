@@ -3,8 +3,8 @@ title: Units
 type: page
 tags: [crew_system, operations, catalog, units, precision]
 sources: []
-related: [_index.md, product.md, recipes.md, pricing.md, ../_todo.md, recipe-lines.md, products.md, ../stock/balances.md, ../stock/stock-balances.md, ../../web/catalogue.md]
-updated: 2026-12-27
+related: [_index.md, product.md, recipes.md, pricing.md, ../_todo.md, recipe-lines.md, products.md, ../stock/balances.md, ../stock/stock-balances.md, ../../web/catalogue.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -20,12 +20,18 @@ of 4200 g is shown as 4.2 kg. From 1000 up the larger unit is shown, below it th
 
 ## Packaging makes a separate card
 
-A 250 g bag of beans is **pieces**, and how many grams are inside it is not the catalogue's concern.
-Loose beans and a bag of beans are two cards, and what connects them is a recipe — see
-[recipes](recipes.md#packaging-is-an-ingredient).
+A 250 g bag of beans is **pieces**. Loose beans and a bag of beans are two cards. A roastery that packs connects them by a
+[recipe](recipes.md#packaging-is-an-ingredient); a coffee shop that opens a bag makes a
+[conversion](../stock/conversion.md).
 
 This removes the need for a selling unit, a typical portion or a conversion factor per product: a
 member of staff sells one bag, not two hundred and fifty grams.
+
+## What is inside a pack
+
+A card in pieces may say **what is inside one: 1000 g, 330 ml**. Decided 2026-12-29. It only fills in how much comes out of a
+[conversion](../stock/conversion.md), where it can be corrected; stock, prices, recipes and sales stay in pieces. It may be left
+empty and changed at any time: conversions already made do not move.
 
 ## Weight is not volume
 

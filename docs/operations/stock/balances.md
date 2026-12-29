@@ -3,8 +3,8 @@ title: Balances and Batches
 type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
-related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md]
-updated: 2026-12-28
+related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md, conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -57,7 +57,8 @@ Three figures of a product at a point. Decided 2026-12-27:
 A barista sells a cappuccino whose milk has not been entered yet. The sale goes through and the
 balance goes below zero: a till cannot turn a guest away over paperwork. The same holds for
 the ingredients of any order. Whoever completes it sees what is short, or taken from a reserve, and completes it all
-the same. Ready goods that are handed over have to be there — see [order](../selling/order.md#completing-an-order). Decided 2026-12-27.
+the same. Ready goods that are handed over have to be there — see [order](../selling/order.md#completing-an-order) — and so does what is
+[converted](conversion.md#no-more-than-is-available). Decided 2026-12-27.
 
 Clearing it is a supply or a [count](inventory.md). Negative balances are shown first in the stock, and
 **a negative balance blocks the [month close](../economics/month-close.md)** once it exists.
@@ -74,9 +75,9 @@ at no price, since they make a month look cheaper than it was.
 ## The last price
 
 A product at a point has many batches and, wherever one price has to be said, one price: **the last one it came
-in at** — of a supply, an order to stock, an accepted shipment or a count. Decided 2026-12-27. It is the price of the
+in at** — of a supply, an order to stock, a [conversion](conversion.md), an accepted shipment or a count. Decided 2026-12-27. It is the price of the
 batch that goods entered last, a corrected price included, and it stays when nothing is left: that batch is never removed. What was cancelled — a
-supply or an order to stock — is no longer an arrival, and the one before it decides.
+supply, an order to stock or a conversion — is no longer an arrival, and the one before it decides.
 
 It is the price in the list of balances, what a thing [costs a point](../catalog/pricing.md#what-an-ingredient-costs-in-a-calculation),
 the ingredients of a material cost, and what a count's surplus comes in at. **Sums never use it**: a sum at cost is

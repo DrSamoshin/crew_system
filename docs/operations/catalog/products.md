@@ -3,8 +3,8 @@ title: products
 type: reference
 tags: [crew_system, operations, entity, catalog, products, units]
 sources: []
-related: [_index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md]
-updated: 2026-12-27
+related: [_index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -24,6 +24,8 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 | `is_sold` | `BOOLEAN NOT NULL DEFAULT false` | "Product": may have an external price and be sold |
 | `recipe_yield` | `NUMERIC(14,4)` | How much the recipe makes, in the base unit; null without a recipe |
 | `recipe_minutes` | `NUMERIC(8,2)` | Minutes from start to end for the whole `recipe_yield`; null — not said |
+| `content_quantity` | `NUMERIC(14,4)` | What is inside one piece, in `content_unit`; null — not said |
+| `content_unit` | `VARCHAR(8)` | `g` or `ml`; set exactly when `content_quantity` is |
 | `is_active` | `BOOLEAN NOT NULL DEFAULT true` | False — hidden |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
@@ -31,6 +33,8 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 ## Rules
 
 - `CHECK (is_stored OR is_sold)`, `CHECK (recipe_yield > 0)`, `CHECK (recipe_minutes >= 0)`
+- `CHECK (content_quantity > 0)`, `CHECK ((content_quantity IS NULL) = (content_unit IS NULL))`; both only on a card in
+  `pcs` — see [units](units.md#what-is-inside-a-pack)
 - `recipe_minutes` only with a recipe; what it is for is in [pricing](pricing.md#the-production-price-goes-by-the-time-of-making)
 - `recipe_yield` is set exactly when the product has [recipe lines](recipe-lines.md)
 - **Hidden, never deleted, once used** — see [product](product.md#changing-a-card)

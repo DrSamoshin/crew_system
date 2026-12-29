@@ -3,8 +3,8 @@ title: Stock
 type: topic-index
 tags: [crew_system, operations, stock]
 sources: []
-related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md, ../../web/stock.md, ../../first-feature.md]
-updated: 2026-12-28
+related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md, ../../web/stock.md, ../../first-feature.md, conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -31,6 +31,7 @@ gave to where it goes.
 - [balances.md](balances.md) — batches, how a deduction walks them, what is reserved and available, and
   why a balance may be negative
 - [movements.md](movements.md) — every event that changes a balance, and when each one fires
+- [conversion.md](conversion.md) — one ingredient into another: a pack opened, beans for the drinks
 - [inventory.md](inventory.md) — counting, and what happens to the difference
 
 ## Tables

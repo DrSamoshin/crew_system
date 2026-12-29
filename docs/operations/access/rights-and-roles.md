@@ -3,8 +3,8 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md]
-updated: 2026-12-28
+related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -75,14 +75,16 @@ Come with the first release of stock. Decided 2026-12-27:
 | Feature | Levels | `view` | `edit` adds |
 |---|---|---|---|
 | `catalog` | org | Products, categories, recipes | Changing them |
-| `stock` | point | Balances and reserves, supplies, orders, requests, shipments and deliveries — quantities | Entering a supply, making, completing and refunding an order, asking for goods, accepting a request, sending and receiving |
+| `stock` | point | Balances and reserves, supplies, [conversions](../stock/conversion.md), orders, requests, shipments and deliveries — quantities | Entering a supply, converting one ingredient into another, making, completing and refunding an order, asking for goods, accepting a request, sending and receiving |
 | `inventory` | point | Counts and their differences | Counting and applying |
 | `prices` | point | Costs, batch prices, internal prices, sums between points | Setting external and internal prices, correcting a batch's price |
 
 - **A barista receives goods and sees no costs**: `stock.edit` without `prices.view`. Every sum of cost is then
   absent. A supply asks its price of whoever enters it, and an external price is known to everybody
 - **Counting is a feature of its own**, since it writes a shortage off with nobody on the other side. One person
-  with the right counts and applies
+  with the right counts and applies. Confirmed 2026-12-29
+- **A conversion is `stock`, not `catalog`**: it moves balances of one point, and a barista who opens a pack must not get the
+  right to change the recipes of the organisation. Decided 2026-12-29
 - **Whoever works with a point's stock reads the names, units and categories** they need, and the names of the other points,
   without `catalog.view` or `points.view`
 - **The ingredients in the [month report](../economics/costs.md#ingredients-in-the-month-report)** are seen with `costs.view`

@@ -3,8 +3,8 @@ title: Catalogue
 type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
-related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md]
-updated: 2026-12-27
+related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -26,7 +26,9 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 - **Search by name, a category, All / Ingredients / Products**. Hidden cards stand behind "Show hidden"
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
 - **Add a card**: name, category, unit — grams, millilitres or pieces — and the marks. It says what a sale will
-  take with the marks chosen. The recipe and the prices are added on the card
+  take with the marks chosen. The recipe and the prices are added on the card. With Pieces
+  chosen it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
+  empty; it is changed there later, also when the unit is locked, and stands among the card's details
 
 ## A card
 

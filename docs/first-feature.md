@@ -3,8 +3,8 @@ title: First Feature
 type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
-related: [operations/staff/pay-taxes.md, _index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md, operations/access/claude.md, web/claude.md, operations/catalog/_index.md, operations/stock/_index.md, operations/transfers/_index.md, web/catalogue.md, web/stock.md]
-updated: 2026-12-28
+related: [operations/staff/pay-taxes.md, _index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md, operations/access/claude.md, web/claude.md, operations/catalog/_index.md, operations/stock/_index.md, operations/transfers/_index.md, web/catalogue.md, web/stock.md, operations/stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -34,7 +34,7 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Claude** — added 2026-12-26 | A user connects Claude and asks about their organisation; it only reads, under the user's rights | [claude](operations/access/claude.md), [screens](web/claude.md) |
 | **Taxes on pay** — added 2026-12-26 | The organisation's own list of average rates, in force from a month; the labour of a point and an employee's calculation with taxes | [pay-taxes](operations/staff/pay-taxes.md), [settings](web/organisation.md), [payroll](web/payroll.md#with-taxes) |
 | **Catalogue** — added 2026-12-27 | One card for ingredients and products, a recipe with its quantity and time, the material cost and the production price, internal and external prices with their history | [catalogue](operations/catalog/_index.md), [screens](web/catalogue.md) |
-| **Stock** — added 2026-12-27 | Balances of each point, supplies, counts, requests, orders to stock and to ship, shipments between points, deliveries to a guest and their refunds; ingredients and a workshop's profit in the month report | [stock](operations/stock/_index.md), [supply](operations/supply/supply.md), [order](operations/selling/order.md), [refunds](operations/selling/refunds.md#any-completed-order-whole-or-in-part), [transfers](operations/transfers/_index.md), [month report](operations/economics/costs.md#ingredients-in-the-month-report), [screens](web/stock.md) |
+| **Stock** — added 2026-12-27 | Balances of each point, supplies, [conversions](operations/stock/conversion.md) (added 2026-12-29), counts, requests, orders to stock and to ship, shipments between points, deliveries to a guest and their refunds; ingredients and a workshop's profit in the month report | [stock](operations/stock/_index.md), [supply](operations/supply/supply.md), [order](operations/selling/order.md), [refunds](operations/selling/refunds.md#any-completed-order-whole-or-in-part), [transfers](operations/transfers/_index.md), [month report](operations/economics/costs.md#ingredients-in-the-month-report), [screens](web/stock.md) |
 
 Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll`, `costs`, `claude`,
 `catalog`, `stock`, `inventory`, `prices` — see

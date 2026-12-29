@@ -3,8 +3,8 @@ title: Price
 type: page
 tags: [crew_system, operations, catalog, pricing, channels, snapshot]
 sources: []
-related: [_index.md, product.md, units.md, ../discounts/directory.md, ../transfers/shipment-and-receipt.md, ../economics/variance.md, ../economics/profit.md, ../access/visibility.md, ../_todo.md, ../selling/order.md, ../selling/_index.md, product-point-prices.md, ../discounts/_index.md, ../transfers/_index.md, ../points/capabilities.md, ../economics/month-close.md, ../economics/_index.md, ../stock/stock-movements.md, ../stock/movements.md, ../../web/catalogue.md]
-updated: 2026-12-28
+related: [_index.md, product.md, units.md, ../discounts/directory.md, ../transfers/shipment-and-receipt.md, ../economics/variance.md, ../economics/profit.md, ../access/visibility.md, ../_todo.md, ../selling/order.md, ../selling/_index.md, product-point-prices.md, ../discounts/_index.md, ../transfers/_index.md, ../points/capabilities.md, ../economics/month-close.md, ../economics/_index.md, ../stock/stock-movements.md, ../stock/movements.md, ../../web/catalogue.md, ../stock/conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -64,7 +64,7 @@ ingredient at its price in the stock of the point.** The recipe of an ingredient
 recipe has dough takes dough, and one whose recipe has flour and butter takes those, whether or not the point also
 makes dough. Decided 2026-12-27:
 
-- **Bought, or accepted from another point**: its [last price](../stock/balances.md#the-last-price) there
+- **Bought, [converted](../stock/conversion.md) or accepted from another point**: its [last price](../stock/balances.md#the-last-price) there
 - **Made by the point itself** — dough, a syrup: the internal price its last batch carries, since that price already
   holds the work on it; the last price when the batch carries none
 - **Its minutes are never added** to those of the product: they are inside the internal price
@@ -82,7 +82,7 @@ internal price of dough used at the same point. Decided 2026-12-27.
 
 **What a thing costs a point** depends on how it last came there. Decided 2026-12-27:
 
-- **By a shipment, a supply or the opening count**: its last price there, 1.10 for a croissant a coffee shop
+- **By a shipment, a supply, a conversion or the opening count**: its last price there, 1.10 for a croissant a coffee shop
   accepted
 - **The point makes it** — it last came from an order to stock of this point that was not cancelled, or never was there — and it has a
   recipe: the material cost by the recipe today, and not the price of the last batch. Butter that went up

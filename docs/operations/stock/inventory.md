@@ -3,8 +3,8 @@ title: Inventory
 type: page
 tags: [crew_system, operations, stock, inventory, rights]
 sources: []
-related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md, inventories.md, ../access/audit.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/costs.md, ../../web/stock.md]
-updated: 2026-12-28
+related: [_index.md, balances.md, movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../selling/refunds.md, ../supply/supply.md, ../supply/_index.md, stock-movements.md, inventories.md, ../access/audit.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/costs.md, ../../web/stock.md, conversion.md]
+updated: 2026-12-29
 stable: false
 ---
 

@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../stock.md]
-updated: 2026-12-28
+updated: 2026-12-29
 stable: false
 ---
 
@@ -22,6 +22,8 @@ Balances, a supply, counts, requests, orders, payment and refund of a guest's or
 | [stock balances phone](stock-balances-phone.png) | [stock](../../../stock.md#balances) |
 | [stock complete a guest order desktop](stock-complete-a-guest-order-desktop.png) | [stock](../../../stock.md#orders) |
 | [stock complete a guest order phone](stock-complete-a-guest-order-phone.png) | [stock](../../../stock.md#orders) |
+| [stock convert desktop](stock-convert-desktop.png) | [stock](../../../stock.md#balances) |
+| [stock convert phone](stock-convert-phone.png) | [stock](../../../stock.md#balances) |
 | [stock count desktop](stock-count-desktop.png) | [stock](../../../stock.md#counts) |
 | [stock count phone](stock-count-phone.png) | [stock](../../../stock.md#counts) |
 | [stock counts desktop](stock-counts-desktop.png) | [stock](../../../stock.md#counts) |

@@ -246,8 +246,8 @@ export const CONVERSION = true;
 // stock_limits: each point has, for an ingredient, a minimum and an upper figure set by whoever
 // holds purchasing.edit there; a product whose available quantity is below its minimum is low, and
 // Balances marks it, shows its limits and narrows to it with All / Low; the point feature
-// purchasing. Story #1011. Declared false 2026-12-29 (#1013).
-export const STOCK_LIMITS = false;
+// purchasing. Story #1011. Declared false 2026-12-29 (#1013); released 2026-12-29 (#1020).
+export const STOCK_LIMITS = true;
 
 // restocking: a point asks for what is low in a restock request, saying what it needs and not from
 // whom; whoever holds purchasing.edit sees the waiting lines of all their points in Purchasing and

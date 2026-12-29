@@ -224,6 +224,22 @@ const sentences: Sentences = {
     "The product was counted since this supply: the count has set the quantity. A wrong price is changed on its batch.",
   stock_before_count: (p, say) =>
     `The product was counted on ${say.date(p.date)}: nothing is dated before that day. Choose a later date.`,
+  conversion_quantity: "A quantity is above zero, with up to four decimals.",
+  conversion_unit:
+    "A quantity is in the card's unit, or in kilograms or litres for grams or millilitres.",
+  conversion_future: "A conversion is dated today or earlier.",
+  conversion_same: "Choose another product for what it becomes.",
+  conversion_not_ingredient:
+    "Both products are ingredients shown in the catalogue.",
+  conversion_available: (p, say) =>
+    `Not that much is available: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.available)})`;
+        })
+        .join("; "),
+    )}. Convert less, or enter the supply or count it first.`,
   batch_price: "A batch's price is zero or more, with up to two decimals.",
   count_future: "A count is for today or an earlier day.",
   count_open: "The point has an open count. Finish or delete it first.",

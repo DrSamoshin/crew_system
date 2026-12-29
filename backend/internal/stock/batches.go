@@ -30,6 +30,10 @@ const (
 	MoveTransferIn      = "transfer_in"
 	// MoveSale is a delivery to a guest leaving the sender's stock at cost (#810).
 	MoveSale = "sale"
+	// MoveConvertedOut and MoveConvertedIn are the pair of a conversion (#994): what is taken and what it
+	// becomes, joined by converts_id on the converted_in.
+	MoveConvertedOut = "converted_out"
+	MoveConvertedIn  = "converted_in"
 )
 
 // ErrBeforeCount is returned for a movement dated before the product's last applied count at the
@@ -66,6 +70,8 @@ type Move struct {
 	OrderID     pgtype.UUID
 	// ShipmentID is the shipment of a transfer_out or transfer_in (#809), or of a sale delivered to a guest (#810).
 	ShipmentID pgtype.UUID
+	// ConvertsID is, on a converted_in, the converted_out it came from (#994).
+	ConvertsID pgtype.UUID
 }
 
 // Taken is a part of what left the stock: how much, from a batch at which price and internal price
@@ -175,7 +181,7 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 	}
 	id, err := q.InsertStockMovement(ctx, db.InsertStockMovementParams{PointID: m.PointID, ProductID: m.ProductID,
 		Type: m.Type, Quantity: qn, Amount: an, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
-		OrderID: m.OrderID, ShipmentID: m.ShipmentID,
+		OrderID: m.OrderID, ShipmentID: m.ShipmentID, ConvertsID: m.ConvertsID,
 		OccurredOn: pgtype.Date{Time: m.Day, Valid: true}, Now: ts(now)})
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("stock: write the movement: %w", err)

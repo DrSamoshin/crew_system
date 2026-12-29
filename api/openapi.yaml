@@ -4565,6 +4565,73 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/conversions:
+    post:
+      operationId: convertStock
+      summary: Converts one ingredient into another at a point
+      description: >-
+        Needs point.stock.edit at the point; with the conversion feature. What
+        is taken and how much, what it becomes and how much, each in its card's
+        unit or in kg / l, and a day: the point's today when absent, not later,
+        and not before the last count of either product at the point. Both
+        cards are shown ingredients of the organisation and differ. What is
+        taken, never above what is available of it, leaves by the batches
+        walked, oldest first, with a converted_out movement; what it becomes
+        comes in at that sum, never an internal price, with a converted_in
+        joined to it by converts_id, so the two amounts are equal with opposite
+        signs. It is recorded in the audit log. See
+        docs/operations/stock/conversion.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewConversion"
+      responses:
+        "201":
+          description: The conversion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversion"
+        "400":
+          description: >-
+            A quantity is not above zero with up to four decimals, its unit is
+            neither the card's nor kg / l, the day is after the point's today,
+            or a card is converted into itself. Codes: `conversion_quantity`,
+            `conversion_unit`, `conversion_future`, `conversion_same`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or card in the organisation, no right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card is not a shown ingredient; more is taken than is available,
+            named with what is available (`products`); or the day is before the
+            last count of either product, named with that count's day (`date`).
+            Codes: `conversion_not_ingredient`, `conversion_available`,
+            `stock_before_count`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies/{supply_id}/cancel:
     post:
       operationId: cancelSupply
@@ -11283,6 +11350,87 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OrderSummary"
+    NewConversion:
+      type: object
+      required:
+        [
+          from_product_id,
+          from_quantity,
+          from_unit,
+          to_product_id,
+          to_quantity,
+          to_unit,
+        ]
+      properties:
+        from_product_id:
+          type: string
+          format: uuid
+          description: What is taken
+        from_quantity:
+          type: string
+          description: Above zero, up to four decimals, in from_unit
+        from_unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+          description: The card's base unit, or kg for grams and l for millilitres
+        to_product_id:
+          type: string
+          format: uuid
+          description: What it becomes
+        to_quantity:
+          type: string
+          description: How much comes out, above zero, up to four decimals, in to_unit
+        to_unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+          description: The card's base unit, or kg for grams and l for millilitres
+        date:
+          type: string
+          format: date
+          description: The point's day of the conversion; its today when absent
+    ConversionSide:
+      type: object
+      required: [product_id, product_name, base_unit, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: In the card's base unit, four decimals, above zero
+    Conversion:
+      type: object
+      required: [id, point_id, from, to, occurred_on, entered_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The conversion, the id of its converted_out movement
+        point_id:
+          type: string
+          format: uuid
+        from:
+          $ref: "#/components/schemas/ConversionSide"
+        to:
+          $ref: "#/components/schemas/ConversionSide"
+        amount:
+          type: string
+          description: What moved with it, four decimals; absent without point.prices.view
+        occurred_on:
+          type: string
+          format: date
+        entered_at:
+          type: string
+          format: date-time
+        entered_by:
+          type: string
+          format: uuid
+          description: Absent when a device entered it
     NewSupply:
       type: object
       required: [product_id, quantity, unit]
@@ -12831,7 +12979,7 @@ components:
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
         stock_after_closing, count_price_missing, order_counted and order_made_gone, `products` (each
-        with id, name and available) for order_from_stock, `products` (each
+        with id, name and available) for order_from_stock and conversion_available, `products` (each
         with id, name, from_stock and on_hand) for order_not_on_hand, `products` (each
         with id, name and missing) for order_missing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
@@ -12973,6 +13121,12 @@ components:
         - supply_cancelled
         - supply_counted
         - stock_before_count
+        - conversion_quantity
+        - conversion_unit
+        - conversion_future
+        - conversion_same
+        - conversion_not_ingredient
+        - conversion_available
         - batch_price
         - count_future
         - count_open

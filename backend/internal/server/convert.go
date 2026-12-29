@@ -1,0 +1,72 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/stock"
+)
+
+// WithConversion turns on the conversion feature: one ingredient at a point is converted into another
+// (#994). It needs the stock feature (WithStock). See docs/operations/stock/conversion.md.
+func (s *Server) WithConversion() *Server {
+	s.conversion = true
+	return s
+}
+
+func conversionSide(c stock.ConversionSide) api.ConversionSide {
+	return api.ConversionSide{ProductId: c.ProductID.Bytes, ProductName: c.ProductName,
+		BaseUnit: api.ConversionSideBaseUnit(c.BaseUnit), Quantity: c.Quantity}
+}
+
+func conversionToAPI(c stock.Conversion) api.Conversion {
+	out := api.Conversion{Id: c.ID.Bytes, PointId: c.PointID.Bytes, From: conversionSide(c.From),
+		To: conversionSide(c.To), OccurredOn: openapi_types.Date{Time: c.OccurredOn}, EnteredAt: c.EnteredAt}
+	if c.Amount != "" {
+		amount := c.Amount
+		out.Amount = &amount
+	}
+	if c.EnteredBy.Valid {
+		by := openapi_types.UUID(c.EnteredBy.Bytes)
+		out.EnteredBy = &by
+	}
+	return out
+}
+
+// ConvertStock converts one ingredient into another at a point.
+func (s *Server) ConvertStock(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	if !s.conversion {
+		notFound(w, r)
+		return
+	}
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.NewConversion
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		!body.FromUnit.Valid() || !body.ToUnit.Valid() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.ConversionDraft{FromProductID: pgtype.UUID{Bytes: body.FromProductId, Valid: true},
+		FromQuantity: body.FromQuantity, FromUnit: string(body.FromUnit),
+		ToProductID: pgtype.UUID{Bytes: body.ToProductId, Valid: true}, ToQuantity: body.ToQuantity,
+		ToUnit: string(body.ToUnit)}
+	if body.Date != nil {
+		day := body.Date.Time
+		d.Day = &day
+	}
+	got, err := stock.Convert(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, d,
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, conversionToAPI(got))
+}

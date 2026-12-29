@@ -80,6 +80,7 @@ export interface Flags {
   ordersToStock: boolean;
   shipments: boolean;
   ingredientsReport: boolean;
+  packContents: boolean;
   deleteEmployee: boolean;
 }
 

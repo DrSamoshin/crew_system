@@ -40,6 +40,7 @@ import {
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import type { Tab } from "../lib/sections";
+import { ConvertDialog } from "./StockConvert";
 
 // The Stock section (the stock feature), built from the mock-ups: the point is chosen at the top, and
 // whoever has one point sees it at once; Balances lists what the point holds — on hand, reserved,
@@ -338,7 +339,12 @@ export function StockLanding() {
 }
 
 /** `/orgs/{org_id}/points/{point_id}/stock`: the balances of the chosen point. */
-export function StockBalances() {
+export function StockBalances({
+  conversion = false,
+}: {
+  // The conversion feature: Convert beside Add a supply (#999).
+  conversion?: boolean;
+}) {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
   const locale = useLocale();
@@ -349,7 +355,9 @@ export function StockBalances() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [adding, setAdding] = useState(false);
+  const [converting, setConverting] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
+  const converts = conversion && edits;
   const navigate = useNavigate();
   const open = (b: Balance) =>
     navigate(`/orgs/${orgId}/points/${pointId}/stock/${b.product_id}`);
@@ -568,12 +576,19 @@ export function StockBalances() {
   }
 
   return (
-    <section className={edits ? "max-md:pb-20" : undefined}>
+    <section
+      className={converts ? "max-md:pb-36" : edits ? "max-md:pb-20" : undefined}
+    >
       <SectionHeader
         tabs={tabs}
         action={
           <div className="flex items-center gap-3 max-md:hidden">
             {chooser("w-62")}
+            {converts && (
+              <Button onClick={() => setConverting(true)}>
+                {t.stock.convert.open}
+              </Button>
+            )}
             {edits && (
               <Button variant="primary" onClick={() => setAdding(true)}>
                 {t.stock.supply.add}
@@ -587,7 +602,7 @@ export function StockBalances() {
         {body}
       </div>
       {edits && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-3 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
           <Button
             variant="primary"
             large
@@ -596,7 +611,25 @@ export function StockBalances() {
           >
             {t.stock.supply.add}
           </Button>
+          {converts && (
+            <Button
+              large
+              className="w-full"
+              onClick={() => setConverting(true)}
+            >
+              {t.stock.convert.open}
+            </Button>
+          )}
         </div>
+      )}
+      {converting && (
+        <ConvertDialog
+          orgId={orgId}
+          pointId={pointId}
+          pointName={point?.name ?? ""}
+          balances={data?.products ?? []}
+          onClose={() => setConverting(false)}
+        />
       )}
       {adding && (
         <SupplyDialog
@@ -615,7 +648,7 @@ type Card = components["schemas"]["StockCard"];
 type SupplyUnit = components["schemas"]["NewSupply"]["unit"];
 
 /** The units a quantity of a card is entered in: its own, or kg / l for grams and millilitres. */
-function unitsOf(base: Unit): SupplyUnit[] {
+export function unitsOf(base: Unit): SupplyUnit[] {
   if (base === "g") {
     return ["kg", "g"];
   }
@@ -623,7 +656,7 @@ function unitsOf(base: Unit): SupplyUnit[] {
 }
 
 /** How many base units one unit of the field holds. */
-function factorOf(unit: SupplyUnit): number {
+export function factorOf(unit: SupplyUnit): number {
   return unit === "kg" || unit === "l" ? 1000 : 1;
 }
 

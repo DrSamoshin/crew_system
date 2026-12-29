@@ -306,12 +306,13 @@ ORDER BY p.name, p.id;
 
 -- name: LastCameMade :one
 -- Whether a card last came to a point from an order to stock of that point (#847): its latest arrival
--- there that was not cancelled, a count's surplus left out, is what an order made.
+-- there that was not cancelled, a count's surplus left out, is what an order made. What a conversion brought
+-- in is an arrival that was not made (#995): the card then costs its last price.
 SELECT COALESCE((
   SELECT m.type = 'made'
   FROM stock_movements m
   WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.quantity > 0 AND m.cancels_id IS NULL
-    AND m.type IN ('supply', 'opening', 'made', 'transfer_in')
+    AND m.type IN ('supply', 'opening', 'made', 'transfer_in', 'converted_in')
     AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)
   ORDER BY m.created_at DESC, m.id DESC
   LIMIT 1

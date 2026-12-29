@@ -242,9 +242,9 @@ func TestConversionIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestStockLimitsIsOffInProduction(t *testing.T) {
-	if Production().StockLimits {
-		t.Fatal("Production().StockLimits = true, want false until the stock_limits release task")
+func TestStockLimitsIsOnInProduction(t *testing.T) {
+	if !Production().StockLimits {
+		t.Fatal("Production().StockLimits = false, want true since the stock_limits release task #1020")
 	}
 }
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -137,4 +138,13 @@ func (s *Server) GetRestockOffer(w http.ResponseWriter, r *http.Request, orgID a
 			Limits: api.StockLimits{Minimum: o.Limits.Minimum, UpTo: o.Limits.UpTo}, Quantity: o.Quantity})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// restockingContext is the request's context, marked while the restocking feature is on so that requests
+// made from restock lines follow them (#1029).
+func (s *Server) restockingContext(r *http.Request) context.Context {
+	if s.restocking {
+		return stock.WithRestocking(r.Context())
+	}
+	return r.Context()
 }

@@ -173,6 +173,10 @@ func ReceiveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 				"received_by": s.UserID}); err != nil {
 			return err
 		}
+		// The restock lines its request was made from are received (#1029).
+		if err := receiveRestockLines(ctx, q, change, sh.OrderID, now); err != nil {
+			return err
+		}
 		out, err = readShipment(ctx, q, pointID, shipmentID, now)
 		return err
 	})

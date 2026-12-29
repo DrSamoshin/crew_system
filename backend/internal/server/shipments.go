@@ -180,7 +180,7 @@ func (s *Server) ReceiveShipment(w http.ResponseWriter, r *http.Request, orgID a
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	got, err := stock.ReceiveShipment(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	got, err := stock.ReceiveShipment(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: shipmentID, Valid: true}, lines, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)

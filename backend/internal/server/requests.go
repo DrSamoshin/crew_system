@@ -137,7 +137,7 @@ func (s *Server) ChangeRequest(w http.ResponseWriter, r *http.Request, orgID api
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	got, err := stock.ChangeRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	got, err := stock.ChangeRequest(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: requestID, Valid: true},
 		stock.RequestDraft{NeededOn: body.NeededOn.Time, Comment: deref(body.Comment), Lines: lines}, s.orgs.Now())
 	if err != nil {
@@ -154,7 +154,7 @@ func (s *Server) CancelRequest(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	got, err := stock.CancelRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	got, err := stock.CancelRequest(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: requestID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
@@ -191,7 +191,7 @@ func (s *Server) DeclineRequest(w http.ResponseWriter, r *http.Request, orgID ap
 		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 		return
 	}
-	got, err := stock.DeclineRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	got, err := stock.DeclineRequest(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: requestID, Valid: true}, deref(body.Reason), s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)

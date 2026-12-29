@@ -4632,6 +4632,103 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/conversions/preview:
+    get:
+      operationId: previewConversion
+      summary: What a conversion would give and cost
+      description: >-
+        Needs point.stock.view at the point; with the conversion feature.
+        Nothing is written. What is available of what is taken; given how much
+        is taken and what it becomes, how much comes out — for a card in pcs
+        that says what is inside one, converted into a card in that unit, the
+        quantity times what is inside; for two cards with one unit the same
+        quantity; otherwise none, and it is typed. With point.prices.view, given
+        how much is taken, the sum that would move by the batches walked, oldest
+        first, and the price per kilogram, litre or piece it comes to for what
+        comes out — to_quantity when given, else the suggestion. See
+        docs/operations/stock/conversion.md#how-it-works.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: from
+          in: query
+          required: true
+          description: What is taken
+          schema:
+            type: string
+            format: uuid
+        - name: quantity
+          in: query
+          required: false
+          description: How much is taken, above zero, up to four decimals, in unit
+          schema:
+            type: string
+        - name: unit
+          in: query
+          required: false
+          description: The unit of quantity — the card's base unit, or kg / l; required with quantity
+          schema:
+            type: string
+            enum: [g, kg, ml, l, pcs]
+        - name: to
+          in: query
+          required: false
+          description: What it becomes
+          schema:
+            type: string
+            format: uuid
+        - name: to_quantity
+          in: query
+          required: false
+          description: How much comes out as corrected by hand, in to_unit
+          schema:
+            type: string
+        - name: to_unit
+          in: query
+          required: false
+          description: The unit of to_quantity — the card's base unit, or kg / l; required with it
+          schema:
+            type: string
+            enum: [g, kg, ml, l, pcs]
+      responses:
+        "200":
+          description: What the conversion would give and cost
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversionPreview"
+        "400":
+          description: >-
+            A quantity is not above zero with up to four decimals, its unit is
+            missing or neither the card's nor kg / l, or a card is converted into
+            itself. Codes: `conversion_quantity`, `conversion_unit`,
+            `conversion_same`, `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or card in the organisation, no right at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card is not a shown ingredient, as a conversion refuses it. Code
+            `conversion_not_ingredient`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies/{supply_id}/cancel:
     post:
       operationId: cancelSupply
@@ -11350,6 +11447,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OrderSummary"
+    ConversionPreview:
+      type: object
+      required: [from_base_unit, available]
+      properties:
+        from_base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        available:
+          type: string
+          description: What is available of what is taken at the point, in its base unit, four decimals; never below zero
+        to_base_unit:
+          type: string
+          enum: [g, ml, pcs]
+          description: Absent without to
+        comes_out:
+          type: string
+          description: >-
+            How much would come out, in the base unit of what it becomes, four
+            decimals; absent when none is suggested or without quantity and to
+        amount:
+          type: string
+          description: >-
+            The sum that would move by the batches walked, four decimals;
+            absent without quantity or without point.prices.view
+        price:
+          type: string
+          description: >-
+            Per kilogram, litre or piece of what comes out, four decimals;
+            absent without amount, or without to and a quantity coming out
     NewConversion:
       type: object
       required:

@@ -361,3 +361,134 @@ test("without the shipments feature no Reserved by is shown (#865)", async () =>
   await screen.findByRole("heading", { name: "Butter 82%" });
   expect(screen.queryByRole("heading", { name: "Reserved by" })).toBeNull();
 });
+
+// The limits of a product (#1018). See docs/web/stock.md#limits-of-a-product.
+const limited = {
+  ...butter,
+  balance: {
+    ...butter.balance,
+    limits: { minimum: "5000.0000", up_to: "15000.0000" },
+    low: false,
+  },
+};
+
+test("the limits stand under the name; without the flag the page is as before", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": limited,
+  });
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, stockLimits: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  screen.getByText("Dairy · Kitchen · minimum 5 kg, up to 15 kg");
+  screen.getByText("Minimum 5 kg, up to 15 kg · counted 29 Nov");
+  // Without purchasing.edit there is no Change.
+  expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+  cleanup();
+
+  stub();
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, stockLimits: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  screen.getByText("Dairy · Kitchen · limits not set");
+  screen.getByText("Limits not set · counted 29 Nov");
+  cleanup();
+
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": limited,
+  });
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  screen.getByText("Dairy · Kitchen");
+  expect(screen.queryByText(/minimum/i)).toBeNull();
+});
+
+test("with purchasing.edit the limits are changed in kilograms", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}":
+        limited,
+    },
+    ["point.stock.view", "point.purchasing.edit"],
+  );
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { minimum: "4000.0000", up_to: "12500.0000" },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, stockLimits: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Change" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  const minimum = within(dialog).getByLabelText("Minimum, kg");
+  const upTo = within(dialog).getByLabelText("Up to, kg");
+  expect((minimum as HTMLInputElement).value).toBe("5");
+  expect((upTo as HTMLInputElement).value).toBe("15");
+  // One field alone says that the other is needed, and Save waits.
+  fireEvent.change(upTo, { target: { value: "" } });
+  within(dialog).getByText("Fill in the other figure too, or empty both.");
+  expect(
+    (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.change(minimum, { target: { value: "4" } });
+  fireEvent.change(upTo, { target: { value: "12,5" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", product_id: "p3" } },
+        body: { minimum: "4000.0000", up_to: "12500.0000" },
+      },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("emptying both removes the limits; a refusal is shown as the API names it", async () => {
+  stub(
+    {
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}":
+        limited,
+    },
+    ["point.stock.view", "point.purchasing.edit"],
+  );
+  const del = vi.spyOn(client, "DELETE").mockResolvedValue({
+    data: undefined,
+    error: undefined,
+    response: new Response(null, { status: 204 }),
+  } as never);
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: undefined,
+    error: { code: "stock_limits_up_to" },
+    response: new Response(null, { status: 400 }),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, stockLimits: true });
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Change" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Up to, kg"), {
+    target: { value: "4" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await within(dialog).findByText(
+    "Up to is above the minimum, with up to four decimals.",
+  );
+  expect(put).toHaveBeenCalled();
+  fireEvent.change(within(dialog).getByLabelText("Minimum, kg"), {
+    target: { value: "" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Up to, kg"), {
+    target: { value: "" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits",
+      { params: { path: { org_id: "o1", point_id: "m1", product_id: "p3" } } },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});

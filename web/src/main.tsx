@@ -25,6 +25,7 @@ import {
   MY_VACATION_BALANCE,
   ORDERS_TO_STOCK,
   ORGS,
+  PACK_CONTENTS,
   PAYROLL,
   PAYROLL_PARTS,
   PAY_TAXES,
@@ -92,6 +93,7 @@ const router = createBrowserRouter(
     ordersToStock: ORDERS_TO_STOCK,
     shipments: SHIPMENTS,
     ingredientsReport: INGREDIENTS_REPORT,
+    packContents: PACK_CONTENTS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

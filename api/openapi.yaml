@@ -2744,6 +2744,74 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/restocks:
+    post:
+      operationId: askToRestock
+      summary: Asks to restock
+      description: >-
+        Needs point.stock.edit at the point. The point says what it needs and
+        not from whom: lines of a shown ingredient and a quantity above zero in
+        its unit or in kg / l, and a comment for all of them. Each line waits;
+        it moves and reserves nothing. One request is open at a point: until a
+        line of it is decided new lines join it, and after that a new one
+        begins. A product already waiting in any request of the point has its
+        quantity changed there instead of being added again. The comment
+        belongs to the open request: a new one begins with it, and on one
+        already open a comment given replaces its own. It answers 200 with
+        every line written or changed, since a call may only change lines that
+        exist.
+        See docs/operations/supply/restocking.md#a-restock-request.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRestock"
+      responses:
+        "200":
+          description: The lines written or changed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RestockLine"
+        "400":
+          description: >-
+            A body that cannot be read or a unit outside the contract
+            (`invalid_request`), no line (`request_no_lines`), a quantity not
+            above zero or with more than four decimals (`request_quantity`), a
+            unit that is not the card's or kg / l for it (`supply_unit`), or a
+            comment over 500 characters (`request_comment`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no stock.edit at the
+            point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card that is not a shown ingredient (`request_product`), or a
+            product on two lines (`request_product_twice`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price:
     put:
       operationId: changeBatchPrice
@@ -10702,6 +10770,37 @@ components:
         unit:
           type: string
           enum: [g, kg, ml, l, pcs]
+    NewRestock:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLineDraft"
+        comment:
+          type: string
+          description: For all of it, up to 500 characters
+    RestockLine:
+      type: object
+      required: [id, restock_id, product_id, quantity, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        restock_id:
+          type: string
+          format: uuid
+          description: The request it is in
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: What was asked, in the base unit, four decimals
+        status:
+          type: string
+          enum: [waiting, requested, ordered, received, declined, withdrawn]
     NewRequest:
       type: object
       required: [point_id, needed_on, lines]

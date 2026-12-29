@@ -163,3 +163,44 @@ func TestPointLimitsOverHTTP(t *testing.T) {
 		t.Errorf("the limits of the point: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Asking to restock (#1023): 404 while the restocking flag is off; asked over HTTP with it on.
+func TestAskToRestockOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	limitsOnly := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits().
+		WithRestocking(), web)
+	do := func(h http.Handler, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+"/restocks",
+			strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	body := `{"lines":[{"product_id":"` + milk + `","quantity":"32","unit":"l"}],"comment":"For the weekend"}`
+	if rec := do(limitsOnly, body); rec.Code != http.StatusNotFound {
+		t.Errorf("while off: %d", rec.Code)
+	}
+	if rec := do(on, `{"lines":[]}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "request_no_lines") {
+		t.Errorf("no line: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, body); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"quantity":"32000.0000"`) ||
+		!strings.Contains(rec.Body.String(), `"status":"waiting"`) {
+		t.Errorf("asked: %d %s", rec.Code, rec.Body)
+	}
+}

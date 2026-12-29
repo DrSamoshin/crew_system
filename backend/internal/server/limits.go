@@ -69,11 +69,7 @@ func (s *Server) WithRestocking() *Server {
 
 // ListPointLimits answers the ingredients of a point with what is available and their limits.
 func (s *Server) ListPointLimits(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
-	if !s.restocking {
-		notFound(w, r)
-		return
-	}
-	subject := s.limitsSubject(w, r, orgID)
+	subject := s.restockSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}

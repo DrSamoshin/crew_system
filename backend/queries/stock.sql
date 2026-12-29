@@ -124,13 +124,14 @@ SELECT EXISTS (
 
 -- name: PreviousArrival :one
 -- When goods last came at a price into the product's stock at the point, leaving out one movement and
--- whatever was cancelled: the arrival before a cancelled supply. A movement's price is read from its
+-- whatever was cancelled: the arrival before a cancelled supply. What a conversion brought in is an arrival
+-- too (#995). A movement's price is read from its
 -- amount: its quantity times the price, within what rounding the price to six decimals and the amount
 -- to four can move it.
 SELECT max(m.created_at)::timestamptz AS last_in
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
-  AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in')
+  AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in', 'converted_in')
   AND abs((m.quantity * sqlc.arg(unit_price)::numeric) - m.amount) <= (m.quantity * 0.0000005) + 0.00005
   AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id);
 
@@ -138,11 +139,12 @@ WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @exclude
 UPDATE stock_balances SET last_in_at = @last_in, updated_at = @now WHERE id = @id;
 
 -- name: LatestArrival :one
--- The latest arrival of the product at the point, leaving out one movement and whatever was cancelled.
+-- The latest arrival of the product at the point, leaving out one movement and whatever was cancelled; a
+-- conversion's included (#995).
 SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
-  AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in')
+  AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in', 'converted_in')
   AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT 1;

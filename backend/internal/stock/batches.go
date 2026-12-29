@@ -193,7 +193,7 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 // for goods made there that have one: they top up the batch at that price, or create one, and mark the
 // arrival, which makes it the last price. A supply into a negative batch pays the debt at its own price:
 // that batch takes the supply's price; so does an opening, the first arrival of a product taken before
-// it had a price. The quantity is above zero. It writes the movement and answers
+// it had a price, and what a conversion brings in (#995). The quantity is above zero. It writes the movement and answers
 // its id. See docs/operations/stock/balances.md#a-batch.
 func Put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Decimal, internal *decimal.Decimal,
 	now time.Time) (pgtype.UUID, error) {
@@ -248,7 +248,8 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 		}
 	}
 	switch {
-	case (m.Type == MoveSupply || m.Type == MoveOpening) && negative != nil && negative != same:
+	case (m.Type == MoveSupply || m.Type == MoveOpening || m.Type == MoveConvertedIn) && negative != nil &&
+		negative != same:
 		if same != nil {
 			// The batch at the price takes the debt and the goods; two batches never share a price.
 			debt, err := numeric(negative.quantity, 4)

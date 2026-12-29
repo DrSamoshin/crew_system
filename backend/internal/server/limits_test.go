@@ -422,3 +422,47 @@ func TestDecidingOverHTTP(t *testing.T) {
 		t.Errorf("declined: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// From a point (#1028), over HTTP.
+func TestFromAPointOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point, kitchen = "00000000-0000-0000-0000-0000000000c7", "00000000-0000-0000-0000-0000000000c8"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_shipment, created_at,
+		updated_at) VALUES ($1, $3, 'Mira', 'UTC', '2026-01-01', false, now(), now()),
+		($2, $3, 'Kitchen', 'UTC', '2026-01-01', true, now(), now())`, point, kitchen, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits().
+		WithRestocking(), web)
+	do := func(method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		on.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(http.MethodPost, "/stock/points/"+point+"/restocks",
+		`{"lines":[{"product_id":"`+milk+`","quantity":"32","unit":"l"}]}`)
+	var lines []api.RestockLine
+	if err := json.NewDecoder(rec.Body).Decode(&lines); err != nil || len(lines) != 1 {
+		t.Fatalf("ask: %d %v", rec.Code, err)
+	}
+	if rec := do(http.MethodPost, "/purchasing/from-point", `{"point_id":"`+kitchen+`","lines":[{"line_id":"`+
+		lines[0].Id.String()+`"}]}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("without the day: %d %s", rec.Code, rec.Body)
+	}
+	body := `{"point_id":"` + kitchen + `","needed_on":"2027-01-05","lines":[{"line_id":"` + lines[0].Id.String() + `"}]}`
+	if rec := do(http.MethodPost, "/purchasing/from-point", body); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"requests":1`) || !strings.Contains(rec.Body.String(), `"status":"requested"`) {
+		t.Errorf("from a point: %d %s", rec.Code, rec.Body)
+	}
+}

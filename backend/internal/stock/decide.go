@@ -269,3 +269,160 @@ func TakeBackRestockLine(ctx context.Context, conn audit.Beginner, s *access.Sub
 	}
 	return out, nil
 }
+
+// ActionRequestRestockLines is the operationId of deciding lines as from a point, recorded as its action.
+const ActionRequestRestockLines = "requestRestockLines"
+
+// FromAPoint is what deciding lines as from a point made: how many requests, and the lines, requested.
+type FromAPoint struct {
+	Requests int
+	Lines    []RestockLine
+}
+
+// RequestRestockLines decides waiting lines as from a point: the lines of one asking point become one new
+// ordinary request to the chosen point for the day given, asked by the asking point, with the decided
+// quantities — what was asked unless corrected; each line becomes requested with its request's id. The
+// chosen point is an open point of the organisation with Shipment among its order types, and not an asking
+// point. It needs point.purchasing.edit at each asking point; all or nothing. See
+// docs/operations/supply/restocking.md#deciding and docs/operations/transfers/requests.md#made-from-a-restock-request.
+func RequestRestockLines(ctx context.Context, conn audit.Beginner, s *access.Subject, fromID pgtype.UUID,
+	neededOn time.Time, drafts []OrderedDraft, now time.Time) (FromAPoint, error) {
+	if len(drafts) == 0 {
+		return FromAPoint{}, ErrRestockNoLines
+	}
+	// A request names the user who asked: a device holds no user.
+	if !s.UserID.Valid {
+		return FromAPoint{}, access.ErrNotFound
+	}
+	ids := make([]pgtype.UUID, 0, len(drafts))
+	quantities := map[pgtype.UUID]*decimal.Decimal{}
+	request := make([]map[string]any, 0, len(drafts))
+	for _, d := range drafts {
+		ids = append(ids, d.LineID)
+		request = append(request, map[string]any{"line_id": d.LineID, "quantity": strings.TrimSpace(d.Quantity)})
+		if strings.TrimSpace(d.Quantity) == "" {
+			continue
+		}
+		n, ok := number(d.Quantity, 4, 10, true)
+		if !ok {
+			return FromAPoint{}, ErrRequestQuantity
+		}
+		quantities[d.LineID] = &n
+	}
+	ids = uniqueIDs(ids)
+	var out FromAPoint
+	op := audit.Operation{Action: ActionRequestRestockLines, OrgID: s.OrgID, UserID: s.UserID,
+		Actor: s.Actor(access.Grant{}), Request: map[string]any{"point_id": fromID,
+			"needed_on": neededOn.Format(time.DateOnly), "lines": request}}
+	err := audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		lines, err := lockLines(ctx, q, s, ids)
+		if err != nil {
+			return err
+		}
+		for _, l := range lines {
+			if l.grant.ViaPlatformRole {
+				change.ViaPlatformRole()
+			}
+			if l.Status != RestockWaiting {
+				return ErrRestockNotWaiting
+			}
+			// An ordinary request asks for a shown product kept in stock, as requestLines checks.
+			card, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: l.ProductID})
+			if err != nil {
+				return fmt.Errorf("stock: read the card: %w", err)
+			}
+			if !card.IsStored || !card.IsActive {
+				return ErrRequestProduct
+			}
+		}
+		// The chosen point: of the organisation, not closed in its own today, with Shipment.
+		from, err := q.GetPoint(ctx, db.GetPointParams{OrgID: s.OrgID, ID: fromID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRequestPoint
+		}
+		if err != nil {
+			return fmt.Errorf("stock: find the chosen point: %w", err)
+		}
+		fromToday, err := today(from.Timezone, now)
+		if err != nil {
+			return err
+		}
+		if from.ClosesOn.Valid && !from.ClosesOn.Time.After(fromToday) {
+			return ErrRequestPoint
+		}
+		if err := pointShips(ctx, q, fromID); err != nil {
+			return err
+		}
+		// One request for each asking point, in the order its first line was given.
+		var asking []pgtype.UUID
+		byPoint := map[pgtype.UUID][]lockedLine{}
+		for _, l := range lines {
+			if l.PointID == fromID {
+				return ErrRequestPoint
+			}
+			if _, ok := byPoint[l.PointID]; !ok {
+				asking = append(asking, l.PointID)
+			}
+			byPoint[l.PointID] = append(byPoint[l.PointID], l)
+		}
+		day := dateOf(neededOn)
+		for _, p := range asking {
+			requestID, err := q.InsertRequest(ctx, db.InsertRequestParams{PointID: fromID, CustomerPointID: p,
+				NeededOn: pgtype.Date{Time: day, Valid: true}, CreatedBy: s.UserID, Now: ts(now)})
+			if err != nil {
+				return fmt.Errorf("stock: write the request: %w", err)
+			}
+			change.Created("requests", requestID, audit.Fields{"point_id": fromID, "customer": "point",
+				"customer_point_id": p, "needed_on": day.Format(time.DateOnly), "status": RequestNew,
+				"created_by": s.UserID})
+			drafts := make([]RequestLineDraft, 0, len(byPoint[p]))
+			decided := make([]decimal.Decimal, 0, len(byPoint[p]))
+			for _, l := range byPoint[p] {
+				n := quantities[l.ID]
+				if n == nil {
+					asked, err := parseDec(l.Quantity)
+					if err != nil {
+						return err
+					}
+					n = &asked
+				}
+				drafts = append(drafts, RequestLineDraft{ProductID: l.ProductID})
+				decided = append(decided, *n)
+			}
+			if err := writeRequestLines(ctx, q, change, requestID, drafts, decided, nil, now); err != nil {
+				return err
+			}
+			for i, l := range byPoint[p] {
+				qn, err := numeric(decided[i], 4)
+				if err != nil {
+					return err
+				}
+				if err := q.DecideRestockLine(ctx, db.DecideRestockLineParams{ID: l.ID, Status: RestockRequested,
+					DecidedQuantity: qn, DecidedBy: s.UserID, DecidedAt: ts(now), Now: ts(now)}); err != nil {
+					return fmt.Errorf("stock: decide the line: %w", err)
+				}
+				if err := q.SetRestockLineRequest(ctx, db.SetRestockLineRequestParams{ID: l.ID, RequestID: requestID,
+					Now: ts(now)}); err != nil {
+					return fmt.Errorf("stock: link the line to its request: %w", err)
+				}
+				if err := change.Updated("restock_lines", l.ID, audit.Fields{"status": RestockWaiting},
+					audit.Fields{"status": RestockRequested, "decided_quantity": decided[i].StringFixed(4),
+						"request_id": requestID, "decided_by": s.UserID, "decided_at": now}); err != nil {
+					return err
+				}
+			}
+			out.Requests++
+		}
+		for _, l := range lines {
+			out.Lines = append(out.Lines, RestockLine{ID: l.ID, RestockID: l.RestockID, ProductID: l.ProductID,
+				Quantity: fixed4(l.Quantity), Status: RestockRequested})
+		}
+		change.Target("restock_lines", lines[0].ID)
+		return nil
+	})
+	if err != nil {
+		return FromAPoint{}, err
+	}
+	return out, nil
+}

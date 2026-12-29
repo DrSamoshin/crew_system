@@ -2892,6 +2892,70 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/from-point:
+    post:
+      operationId: requestRestockLines
+      summary: Decides lines as from a point
+      description: >-
+        Needs point.purchasing.edit at each line's point. Waiting lines are
+        taken from the chosen point — an open point of the organisation with
+        Shipment among its order types, not an asking one — for the day given:
+        the lines of one asking point become one new ordinary request to it,
+        asked by the asking point, with the decided quantities (what was asked
+        unless corrected). Each line becomes requested with its request. It
+        answers how many requests were made. All or nothing. See
+        docs/operations/supply/restocking.md#deciding and
+        docs/operations/transfers/requests.md#made-from-a-restock-request.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestRestockLines"
+      responses:
+        "200":
+          description: How many requests were made, and the lines, requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestockRequested"
+        "400":
+          description: >-
+            A body that cannot be read or without the day (`invalid_request`),
+            no line (`restock_no_lines`), or a quantity not above zero or with
+            more than four decimals (`request_quantity`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — a line not of the organisation, no purchasing.edit at
+            its point, a device (a request names the user who decided), or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A line no longer waits (`restock_not_waiting`), its product is no
+            longer a shown product kept in stock (`request_product`), the
+            chosen point is not another open point of the organisation
+            (`request_point`), or it does not have Shipment among its order
+            types (`order_not_shipment`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/purchasing/points/{point_id}/limits:
     get:
       operationId: listPointLimits
@@ -11021,6 +11085,41 @@ components:
               quantity:
                 type: string
                 description: The quantity decided in the base unit, above zero, up to four decimals; absent keeps what was asked
+    RequestRestockLines:
+      type: object
+      required: [point_id, needed_on, lines]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+          description: The point the goods are taken from
+        needed_on:
+          type: string
+          format: date
+          description: The day they are needed
+        lines:
+          type: array
+          items:
+            type: object
+            required: [line_id]
+            properties:
+              line_id:
+                type: string
+                format: uuid
+              quantity:
+                type: string
+                description: The quantity decided in the base unit, above zero, up to four decimals; absent keeps what was asked
+    RestockRequested:
+      type: object
+      required: [requests, lines]
+      properties:
+        requests:
+          type: integer
+          description: How many requests were made, one for each asking point
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/RestockLine"
     DeclineRestockLines:
       type: object
       required: [line_ids]

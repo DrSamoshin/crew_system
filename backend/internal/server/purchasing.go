@@ -188,3 +188,37 @@ func writeRestockLines(w http.ResponseWriter, lines []stock.RestockLine) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// RequestRestockLines decides waiting lines as from a point.
+func (s *Server) RequestRestockLines(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.RequestRestockLines
+	// The day is given: a body without it is not read.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
+		body.NeededOn.Time.IsZero() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	drafts := make([]stock.OrderedDraft, 0, len(body.Lines))
+	for _, l := range body.Lines {
+		d := stock.OrderedDraft{LineID: pgtype.UUID{Bytes: l.LineId, Valid: true}}
+		if l.Quantity != nil {
+			d.Quantity = *l.Quantity
+		}
+		drafts = append(drafts, d)
+	}
+	got, err := stock.RequestRestockLines(r.Context(), s.orgs.Pool, subject,
+		pgtype.UUID{Bytes: body.PointId, Valid: true}, body.NeededOn.Time, drafts, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	out := api.RestockRequested{Requests: got.Requests, Lines: make([]api.RestockLine, 0, len(got.Lines))}
+	for _, l := range got.Lines {
+		out.Lines = append(out.Lines, restockLineToAPI(l))
+	}
+	writeJSON(w, http.StatusOK, out)
+}

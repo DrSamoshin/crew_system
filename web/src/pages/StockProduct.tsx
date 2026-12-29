@@ -76,6 +76,7 @@ export function StockProduct({
   const [converting, setConverting] = useState(false);
   const [repricing, setRepricing] = useState<Batch | null>(null);
   const [cancelling, setCancelling] = useState<Movement | null>(null);
+  const [unconverting, setUnconverting] = useState<Movement | null>(null);
   const stocks = holdsAt(access.data, pointId, "point.stock.edit");
   const converts = conversion && stocks;
   const reprices = holdsAt(access.data, pointId, "point.prices.edit");
@@ -163,12 +164,29 @@ export function StockProduct({
     }).format(dayOf(day));
   const reserved =
     Number(b.reserved) === 0 ? t.stock.card.nothing : quantity(b.reserved);
+  // A conversion (#1000) names the product on its other side; its cancellation reads as a supply's does.
+  const converted = (m: Movement) => {
+    if (m.conversion === undefined) {
+      return t.stock.card.convertedBack;
+    }
+    const said = fill(
+      m.type === "converted_out"
+        ? t.stock.card.convertedInto
+        : t.stock.card.convertedFrom,
+      { name: m.conversion.product_name },
+    );
+    return m.cancelled_at === undefined
+      ? said
+      : fill(t.stock.card.cancelledLaterOf, { what: said });
+  };
   const what = (m: Movement) =>
-    m.type === "supply" && m.cancelled_at !== undefined
-      ? t.stock.card.types.cancelledLater
-      : m.type in t.stock.card.types
-        ? t.stock.card.types[m.type as keyof typeof t.stock.card.types]
-        : m.type;
+    conversion && (m.type === "converted_out" || m.type === "converted_in")
+      ? converted(m)
+      : m.type === "supply" && m.cancelled_at !== undefined
+        ? t.stock.card.types.cancelledLater
+        : m.type in t.stock.card.types
+          ? t.stock.card.types[m.type as keyof typeof t.stock.card.types]
+          : m.type;
   const who = (m: Movement) => m.user_name ?? t.stock.card.device;
   // A supply is offered for cancelling unless a count of a later day was applied: a supply is never
   // dated before the last count, so that count came after it. A count of the same day is left to the
@@ -178,6 +196,11 @@ export function StockProduct({
     m.type === "supply" &&
     m.cancelled_at === undefined &&
     (data.counted_on === undefined || data.counted_on <= m.occurred_on);
+  // A conversion is offered for cancelling while the API says it can be (#1000).
+  const unconvertible = (m: Movement) =>
+    stocks && conversion && m.conversion?.cancellable === true;
+  const cancelOf = (m: Movement) =>
+    unconvertible(m) ? () => setUnconverting(m) : () => setCancelling(m);
 
   // Who reserves it (#865): an order to ship or to stock opens on the Orders tab; one of the till does not.
   const reserving = shipments ? (data.reserving ?? []) : [];
@@ -497,11 +520,11 @@ export function StockProduct({
                         {cell(quantity(m.on_hand_after))}
                       </TableCell>
                       <TableCell align="right">
-                        {cancellable(m) && (
+                        {(cancellable(m) || unconvertible(m)) && (
                           <button
                             type="button"
                             className="text-small text-accent-text"
-                            onClick={() => setCancelling(m)}
+                            onClick={cancelOf(m)}
                           >
                             {t.stock.card.cancel}
                           </button>
@@ -543,11 +566,11 @@ export function StockProduct({
                     </span>
                     <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
                       <span>{`${shortDay(m.occurred_on)} · ${who(m)}`}</span>
-                      {cancellable(m) ? (
+                      {cancellable(m) || unconvertible(m) ? (
                         <button
                           type="button"
                           className="text-small text-accent-text"
-                          onClick={() => setCancelling(m)}
+                          onClick={cancelOf(m)}
                         >
                           {t.stock.card.cancel}
                         </button>
@@ -631,6 +654,14 @@ export function StockProduct({
           unit={unit}
           batch={repricing}
           onClose={() => setRepricing(null)}
+        />
+      )}
+      {unconverting?.conversion !== undefined && (
+        <CancelConversionDialog
+          orgId={orgId}
+          pointId={pointId}
+          conversionId={unconverting.conversion.id}
+          onClose={() => setUnconverting(null)}
         />
       )}
       {cancelling !== null && (
@@ -793,6 +824,77 @@ function CancelDialog({
       <div className="flex flex-col gap-3">
         <p className="text-body text-text-secondary">
           {t.stock.card.cancelText}
+        </p>
+        {cancel.error !== null && (
+          <Banner tone="error">{message(cancel.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Cancelling a conversion (#1000), confirmed, with point.stock.edit: both movements are written back on
+ * its own day at the figures they had; a refusal names what is in the way. See
+ * docs/operations/stock/conversion.md#a-mistake.
+ */
+function CancelConversionDialog({
+  orgId,
+  pointId,
+  conversionId,
+  onClose,
+}: {
+  orgId: string;
+  pointId: string;
+  conversionId: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/conversions/{conversion_id}/cancel",
+        {
+          params: {
+            path: {
+              org_id: orgId,
+              point_id: pointId,
+              conversion_id: conversionId,
+            },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      kind="confirm"
+      title={t.stock.card.unconvertTitle}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{t.stock.card.keep}</Button>
+          <Button
+            variant="danger"
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            {t.stock.card.unconvertConfirm}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-body text-text-secondary">
+          {t.stock.card.unconvertText}
         </p>
         {cancel.error !== null && (
           <Banner tone="error">{message(cancel.error)}</Banner>

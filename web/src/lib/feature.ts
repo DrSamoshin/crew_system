@@ -233,8 +233,8 @@ export const INGREDIENTS_REPORT = true;
 // pack_contents: a card in pieces may say what is inside one piece — 1000 g, 330 ml — or leave it
 // empty; it is set when the card is added and changed on the card at any time, also when its unit
 // is locked, and only fills in how much comes out of a conversion. Story #985.
-// Declared false 2026-12-29 (#987).
-export const PACK_CONTENTS = false;
+// Declared false 2026-12-29 (#987); released 2026-12-29 (#991).
+export const PACK_CONTENTS = true;
 
 // conversion: one ingredient at a point becomes another — a pack opened, beans poured into the
 // grinder; one balance goes down by the batches walked and the other comes in at that sum as an

@@ -2607,6 +2607,41 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/points/{point_id}/limits:
+    get:
+      operationId: listPointLimits
+      summary: The limits of a point
+      description: >-
+        Needs point.purchasing.view at the point. Its shown ingredients by name,
+        each with its category, what is available (on hand less reserved, in
+        the base unit) and its limits, absent when not set: what the Limits
+        screen reads. See docs/web/stock.md#limits.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The ingredients of the point with their limits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PointLimit"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point in the organisation, no purchasing right
+            at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits:
     put:
       operationId: setStockLimits
@@ -10367,6 +10402,25 @@ components:
           description: Newest first, in the order they were entered
           items:
             $ref: "#/components/schemas/StockMovement"
+    PointLimit:
+      type: object
+      required: [product_id, name, category_name, base_unit, available]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        available:
+          type: string
+          description: On hand less reserved, in the base unit, four decimals; may be negative
+        limits:
+          $ref: "#/components/schemas/StockLimits"
     StockLimits:
       type: object
       required: [minimum, up_to]

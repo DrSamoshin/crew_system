@@ -112,6 +112,9 @@ func run() error {
 				}
 				if flags.StockLimits {
 					api.WithStockLimits()
+					if flags.Restocking {
+						api.WithRestocking()
+					}
 				}
 			}
 			if flags.OrdersToStock {

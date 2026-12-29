@@ -183,10 +183,19 @@ func optUUID(id pgtype.UUID) *openapi_types.UUID {
 	return &u
 }
 
-func balanceToAPI(b stock.Balance) api.StockBalance {
-	return api.StockBalance{ProductId: b.Card.ID.Bytes, Name: b.Card.Name, CategoryName: b.Card.CategoryName,
+func balanceToAPI(b stock.Balance, limits bool) api.StockBalance {
+	out := api.StockBalance{ProductId: b.Card.ID.Bytes, Name: b.Card.Name, CategoryName: b.Card.CategoryName,
 		BaseUnit: api.StockBalanceBaseUnit(b.Card.BaseUnit), Hidden: b.Card.Hidden, OnHand: b.OnHand,
 		Reserved: b.Reserved, Available: b.Available, LastPrice: opt(b.LastPrice), Sum: opt(b.Sum)}
+	// With the stock_limits feature: its limits and whether it is low (#1017).
+	if limits {
+		low := b.Low
+		out.Low = &low
+		if b.Limits != nil {
+			out.Limits = &api.StockLimits{Minimum: b.Limits.Minimum, UpTo: b.Limits.UpTo}
+		}
+	}
+	return out
 }
 
 // GetPointStock answers the balances of a point.
@@ -195,15 +204,23 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
-	got, err := stock.PointStock(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	ctx := r.Context()
+	if s.stockLimits {
+		ctx = stock.WithLimits(ctx)
+	}
+	got, err := stock.PointStock(ctx, s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	out := api.StockBalances{Products: make([]api.StockBalance, 0, len(got.Products)), Sum: opt(got.Sum)}
+	if s.stockLimits {
+		low := got.Low
+		out.Low = &low
+	}
 	for _, b := range got.Products {
-		out.Products = append(out.Products, balanceToAPI(b))
+		out.Products = append(out.Products, balanceToAPI(b, s.stockLimits))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -219,13 +236,16 @@ func (s *Server) GetProductStock(w http.ResponseWriter, r *http.Request, orgID a
 	if s.conversion {
 		ctx = stock.WithConversions(ctx)
 	}
+	if s.stockLimits {
+		ctx = stock.WithLimits(ctx)
+	}
 	got, err := stock.ProductAtPoint(ctx, s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: productID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	out := api.ProductStock{Balance: balanceToAPI(got.Balance), Batches: make([]api.StockBatch, 0, len(got.Batches)),
+	out := api.ProductStock{Balance: balanceToAPI(got.Balance, s.stockLimits), Batches: make([]api.StockBatch, 0, len(got.Batches)),
 		Movements: make([]api.StockMovement, 0, len(got.Movements))}
 	if got.CountedOn != nil {
 		out.CountedOn = &openapi_types.Date{Time: *got.CountedOn}

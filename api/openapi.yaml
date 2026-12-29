@@ -2542,7 +2542,10 @@ paths:
         until they exist — available, its last price per kilogram, litre or
         piece and its sum at cost by batches; and the sum of the whole stock at
         cost. Every price and sum is absent without point.prices.view there.
-        See docs/web/stock.md#balances.
+        With the stock_limits feature each product carries its limits and
+        whether it is low, what is low follows what is below zero, a product
+        with limits and nothing at the point is listed too, and the balances
+        say how many are low. See docs/web/stock.md#balances.
       security:
         - bearer: []
       parameters:
@@ -10229,6 +10232,11 @@ components:
         sum:
           type: string
           description: The whole stock at cost, two decimals; absent without point.prices.view
+        low:
+          type: integer
+          description: >-
+            With the stock_limits feature, how many products are low; absent
+            without it. See docs/operations/supply/restocking.md#low
     StockBalance:
       type: object
       required:
@@ -10275,6 +10283,15 @@ components:
         sum:
           type: string
           description: At cost by batches, two decimals; absent without point.prices.view
+        limits:
+          $ref: "#/components/schemas/StockLimits"
+        low:
+          type: boolean
+          description: >-
+            With the stock_limits feature, whether what is available is below
+            the minimum of its limits, which then stand in limits; never without
+            limits. Both absent without the feature. See
+            docs/operations/supply/restocking.md#low
     MovementConversion:
       type: object
       description: >-

@@ -72,3 +72,51 @@ func TestStockLimitsOverHTTP(t *testing.T) {
 		t.Errorf("rows after removing = %d %v", n, err)
 	}
 }
+
+// Limits and low in the balances and a product at a point (#1017): absent while the flag is off.
+func TestLowInTheBalancesOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := do(on, http.MethodPost, "/supplies", `{"product_id":"`+milk+`","quantity":"8","unit":"l","price":"10"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("a supply: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPut, "/products/"+milk+"/limits", `{"minimum":"10000","up_to":"40000"}`); rec.Code != http.StatusOK {
+		t.Fatalf("limits: %d %s", rec.Code, rec.Body)
+	}
+	for _, target := range []string{"/balances", "/products/" + milk} {
+		if rec := do(off, http.MethodGet, target, ""); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"low"`) ||
+			strings.Contains(rec.Body.String(), `"limits"`) {
+			t.Errorf("GET %s while off: %d %s", target, rec.Code, rec.Body)
+		}
+		rec := do(on, http.MethodGet, target, "")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"low":true`) ||
+			!strings.Contains(rec.Body.String(), `"limits":{"minimum":"10000.0000","up_to":"40000.0000"}`) {
+			t.Errorf("GET %s: %d %s", target, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(on, http.MethodGet, "/balances", ""); !strings.Contains(rec.Body.String(), `"low":1`) {
+		t.Errorf("how many are low: %s", rec.Body)
+	}
+}

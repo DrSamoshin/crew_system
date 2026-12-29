@@ -411,3 +411,15 @@ FROM d
 JOIN points p ON p.id = d.point_id
 WHERE p.org_id = @org_id
 GROUP BY d.point_id, d.customer;
+
+-- name: LockConversion :one
+-- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
+-- converted_in joined to it and the cancellation of the converted_out if any.
+SELECT o.id, o.product_id AS from_product_id, (-o.quantity)::text AS from_quantity, (-o.amount)::text AS amount,
+       o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
+       i.quantity::text AS to_quantity, c.created_at AS cancelled_at, c.user_id AS cancelled_by
+FROM stock_movements o
+JOIN stock_movements i ON i.converts_id = o.id
+LEFT JOIN stock_movements c ON c.cancels_id = o.id
+WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'converted_out'
+FOR UPDATE OF o;

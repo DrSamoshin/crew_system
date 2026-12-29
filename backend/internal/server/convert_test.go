@@ -80,4 +80,15 @@ func TestConversionsOverHTTP(t *testing.T) {
 		got.From.Quantity != "1.0000" || got.To.Quantity != "1000.0000" || got.Amount == nil || *got.Amount != "28.0000" {
 		t.Fatalf("a conversion: %d %s", rec.Code, rec.Body)
 	}
+	if rec := do(stockOnly, "/conversions/"+got.Id.String()+"/cancel", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("a cancellation while off: %d", rec.Code)
+	}
+	rec = do(on, "/conversions/"+got.Id.String()+"/cancel", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.CancelledAt == nil {
+		t.Fatalf("cancelled: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, "/conversions/"+got.Id.String()+"/cancel", ""); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "conversion_cancelled") {
+		t.Errorf("cancelled twice: %d %s", rec.Code, rec.Body)
+	}
 }

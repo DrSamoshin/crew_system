@@ -4729,6 +4729,61 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/stock/points/{point_id}/conversions/{conversion_id}/cancel:
+    post:
+      operationId: cancelConversion
+      summary: Cancels a conversion made by mistake
+      description: >-
+        Needs point.stock.edit at the point; with the conversion feature. Both
+        movements are written back on the conversion's own day at the figures
+        they had: what came in leaves with a converted_in of the opposite sign
+        and is no longer an arrival, and what was taken comes back with a
+        converted_out of the opposite sign, each naming the movement it cancels.
+        Refused, the reason named, when either product was counted since or when
+        what came in is not all available any more; a conversion is cancelled
+        once and stays in the history. It is recorded in the audit log. See
+        docs/operations/stock/conversion.md#a-mistake.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: conversion_id
+          in: path
+          required: true
+          description: The conversion, the id of its converted_out movement
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The conversion as cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversion"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such conversion at the point, no such point in the
+            organisation, no right at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The conversion is already cancelled; either product was counted
+            since, named (`products`); or what came in is not all available any
+            more, named with what is available (`products`). Codes:
+            `conversion_cancelled`, `conversion_counted`, `conversion_gone`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/supplies/{supply_id}/cancel:
     post:
       operationId: cancelSupply
@@ -11557,6 +11612,14 @@ components:
           type: string
           format: uuid
           description: Absent when a device entered it
+        cancelled_at:
+          type: string
+          format: date-time
+          description: Absent while it is not cancelled
+        cancelled_by:
+          type: string
+          format: uuid
+          description: Who cancelled it; absent while it is not cancelled
     NewSupply:
       type: object
       required: [product_id, quantity, unit]
@@ -13104,8 +13167,8 @@ components:
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
-        stock_after_closing, count_price_missing, order_counted and order_made_gone, `products` (each
-        with id, name and available) for order_from_stock and conversion_available, `products` (each
+        stock_after_closing, count_price_missing, order_counted, order_made_gone and conversion_counted, `products` (each
+        with id, name and available) for order_from_stock, conversion_available and conversion_gone, `products` (each
         with id, name, from_stock and on_hand) for order_not_on_hand, `products` (each
         with id, name and missing) for order_missing, `last_day` (YYYY-MM-DD, the day before the
         point's closing date) for cost_must_end_by, `date` (YYYY-MM-DD, the
@@ -13253,6 +13316,9 @@ components:
         - conversion_same
         - conversion_not_ingredient
         - conversion_available
+        - conversion_cancelled
+        - conversion_counted
+        - conversion_gone
         - batch_price
         - count_future
         - count_open

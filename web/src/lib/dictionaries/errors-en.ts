@@ -240,6 +240,22 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Convert less, or enter the supply or count it first.`,
+  conversion_cancelled: "This conversion is already cancelled.",
+  conversion_counted: (p, say) =>
+    `Counted since the conversion: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. The count has set the quantity: convert back, or correct it by a count.`,
+  conversion_gone: (p, say) =>
+    `What came in is not all there any more: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.available)})`;
+        })
+        .join("; "),
+    )}. Convert back what is left, or correct it by a count.`,
   batch_price: "A batch's price is zero or more, with up to two decimals.",
   count_future: "A count is for today or an earlier day.",
   count_open: "The point has an open count. Finish or delete it first.",

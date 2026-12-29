@@ -90,6 +90,9 @@ type Conversion struct {
 	OccurredOn time.Time
 	EnteredAt  time.Time
 	EnteredBy  pgtype.UUID
+	// CancelledAt and CancelledBy are the conversion's cancellation (#997); nil while it is not cancelled.
+	CancelledAt *time.Time
+	CancelledBy pgtype.UUID
 }
 
 // conversionCard finds a card of the organisation for a conversion: unknown is not found, one that is

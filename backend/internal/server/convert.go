@@ -35,7 +35,35 @@ func conversionToAPI(c stock.Conversion) api.Conversion {
 		by := openapi_types.UUID(c.EnteredBy.Bytes)
 		out.EnteredBy = &by
 	}
+	if c.CancelledAt != nil {
+		at := *c.CancelledAt
+		out.CancelledAt = &at
+		if c.CancelledBy.Valid {
+			by := openapi_types.UUID(c.CancelledBy.Bytes)
+			out.CancelledBy = &by
+		}
+	}
 	return out
+}
+
+// CancelConversion cancels a conversion made by mistake.
+func (s *Server) CancelConversion(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	conversionID openapi_types.UUID) {
+	if !s.conversion {
+		notFound(w, r)
+		return
+	}
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.CancelConversion(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: conversionID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, conversionToAPI(got))
 }
 
 // ConvertStock converts one ingredient into another at a point.

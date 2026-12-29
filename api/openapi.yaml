@@ -5237,9 +5237,11 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The card is not an ingredient, or the day is before the product's
-            last count at the point, named with that count's day (`date`).
-            Codes: `supply_not_ingredient`, `stock_before_count`
+            The card is not an ingredient, the day is before the product's
+            last count at the point, named with that count's day (`date`), or
+            the restock line given is not an ordered one of the point and
+            product. Codes: `supply_not_ingredient`, `stock_before_count`,
+            `supply_restock_line`
           content:
             application/json:
               schema:
@@ -12757,6 +12759,18 @@ components:
           type: string
           format: date
           description: The point's day of the supply; its today when absent
+        restock_line_id:
+          type: string
+          format: uuid
+          description: >-
+            With the restocking feature, an ordered restock line of the point
+            and product that the supply receives: once what came by it covers
+            what was ordered, the line is received; when less came, it stays
+            ordered for the rest if rest_coming, and is received otherwise.
+            See docs/operations/supply/restocking.md#receiving-what-was-ordered
+        rest_coming:
+          type: boolean
+          description: With restock_line_id, when less came than was ordered, that the rest is still coming
     Supply:
       type: object
       required:
@@ -14443,6 +14457,7 @@ components:
         - restock_not_ordered
         - restock_came
         - request_from_restock
+        - supply_restock_line
         - count_future
         - count_open
         - count_applied

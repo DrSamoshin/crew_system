@@ -9,7 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
@@ -140,4 +142,79 @@ func receiveRestockLines(ctx context.Context, q *db.Queries, change *audit.Chang
 		}
 	}
 	return nil
+}
+
+// ErrSupplyRestockLine is returned for a supply that names a line that is not an ordered one of its point and
+// product.
+var ErrSupplyRestockLine = errors.New("stock: a supply receives an ordered line of its point and product")
+
+// orderedLineFor finds, under the lock of the point's restock requests, the ordered line a supply receives:
+// of the point and of the product; any other is refused.
+func orderedLineFor(ctx context.Context, q *db.Queries, s *access.Subject, pointID, productID,
+	lineID pgtype.UUID) (*db.RestockLineInOrgRow, error) {
+	if err := q.LockPointRestocks(ctx, pointID); err != nil {
+		return nil, fmt.Errorf("stock: lock the restock requests: %w", err)
+	}
+	if err := q.LockRestockLineRow(ctx, lineID); err != nil {
+		return nil, fmt.Errorf("stock: lock the line: %w", err)
+	}
+	l, err := q.RestockLineInOrg(ctx, db.RestockLineInOrgParams{ID: lineID, OrgID: s.OrgID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrSupplyRestockLine
+	}
+	if err != nil {
+		return nil, fmt.Errorf("stock: find the line: %w", err)
+	}
+	if l.PointID != pointID || l.ProductID != productID || l.Status != RestockOrdered {
+		return nil, ErrSupplyRestockLine
+	}
+	return &l, nil
+}
+
+// receiveOrderedLine closes an ordered line by a supply: received once what came covers what was ordered, or
+// when less came and the rest is not coming; otherwise it stays ordered for the rest.
+func receiveOrderedLine(ctx context.Context, q *db.Queries, change *audit.Change, l db.RestockLineInOrgRow,
+	quantity decimal.Decimal, restComing bool, now time.Time) error {
+	came, err := parseDec(l.Came)
+	if err != nil {
+		return err
+	}
+	decided, err := parseDec(l.DecidedQuantity)
+	if err != nil {
+		return err
+	}
+	if came.Add(quantity).LessThan(decided) && restComing {
+		return nil
+	}
+	if err := q.SetRestockLineStatusOnly(ctx, db.SetRestockLineStatusOnlyParams{ID: l.ID, Status: RestockReceived,
+		Now: ts(now)}); err != nil {
+		return fmt.Errorf("stock: receive the line: %w", err)
+	}
+	return change.Updated("restock_lines", l.ID, audit.Fields{"status": RestockOrdered},
+		audit.Fields{"status": RestockReceived})
+}
+
+// reorderLine makes a received line ordered again once a supply that received it is cancelled; an ordered one
+// stays as it is.
+func reorderLine(ctx context.Context, q *db.Queries, change *audit.Change, pointID, lineID pgtype.UUID,
+	now time.Time) error {
+	if err := q.LockPointRestocks(ctx, pointID); err != nil {
+		return fmt.Errorf("stock: lock the restock requests: %w", err)
+	}
+	if err := q.LockRestockLineRow(ctx, lineID); err != nil {
+		return fmt.Errorf("stock: lock the line: %w", err)
+	}
+	status, err := q.RestockLineStatus(ctx, lineID)
+	if err != nil {
+		return fmt.Errorf("stock: read the line: %w", err)
+	}
+	if status != RestockReceived {
+		return nil
+	}
+	if err := q.SetRestockLineStatusOnly(ctx, db.SetRestockLineStatusOnlyParams{ID: lineID, Status: RestockOrdered,
+		Now: ts(now)}); err != nil {
+		return fmt.Errorf("stock: order the line again: %w", err)
+	}
+	return change.Updated("restock_lines", lineID, audit.Fields{"status": RestockReceived},
+		audit.Fields{"status": RestockOrdered})
 }

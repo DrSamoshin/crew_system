@@ -55,6 +55,10 @@ type SupplyDraft struct {
 	Price     string
 	Total     string
 	Day       *time.Time
+	// RestockLineID is an ordered restock line of the point and product the supply receives (#1030), with
+	// the restocking feature; RestComing says, when less came than was ordered, that the rest is still coming.
+	RestockLineID pgtype.UUID
+	RestComing    bool
 }
 
 // Supply is a supply as it is answered: its quantity in the card's base unit, its price per kilogram,
@@ -263,6 +267,14 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			price = paid.DivRound(quantity, 6)
 		}
 		m := Move{PointID: pointID, ProductID: d.ProductID, Type: MoveSupply, Day: day, UserID: s.UserID}
+		// Receiving what was ordered (#1030): the line is an ordered one of this point and product.
+		var line *db.RestockLineInOrgRow
+		if d.RestockLineID.Valid && restockingOn(ctx) {
+			if line, err = orderedLineFor(ctx, q, s, pointID, d.ProductID, d.RestockLineID); err != nil {
+				return err
+			}
+			m.RestockLineID = line.ID
+		}
 		before, err := snapshot(ctx, q, pointID, d.ProductID)
 		if err != nil {
 			return err
@@ -283,9 +295,18 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			return err
 		}
 		change.Target("stock_movements", id)
-		change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": d.ProductID,
+		created := audit.Fields{"point_id": pointID, "product_id": d.ProductID,
 			"type": MoveSupply, "quantity": quantity.StringFixed(4), "amount": amount.StringFixed(4),
-			"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID})
+			"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID}
+		if line != nil {
+			created["restock_line_id"] = line.ID
+		}
+		change.Created("stock_movements", id, created)
+		if line != nil {
+			if err := receiveOrderedLine(ctx, q, change, *line, quantity, d.RestComing, now); err != nil {
+				return err
+			}
+		}
 		r, err := q.LockSupply(ctx, db.LockSupplyParams{ID: id, PointID: pointID})
 		if err != nil {
 			return fmt.Errorf("stock: read the supply: %w", err)
@@ -334,6 +355,12 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		if r.CancelledAt.Valid || cancelled {
 			return ErrSupplyCancelled
 		}
+		// The point's restock requests are locked before the batches, as entering a supply locks them (#1030).
+		if r.RestockLineID.Valid && restockingOn(ctx) {
+			if err := q.LockPointRestocks(ctx, pointID); err != nil {
+				return fmt.Errorf("stock: lock the restock requests: %w", err)
+			}
+		}
 		p, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: r.ProductID})
 		if err != nil {
 			return fmt.Errorf("stock: find the card: %w", err)
@@ -372,6 +399,12 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 			"type": MoveSupplyCancelled, "quantity": quantity.Neg().StringFixed(4),
 			"amount": amount.Neg().StringFixed(4), "cancels_id": supplyID,
 			"occurred_on": r.OccurredOn.Time.Format(time.DateOnly), "user_id": s.UserID})
+		// A supply that received an ordered line makes it ordered again (#1030).
+		if r.RestockLineID.Valid && restockingOn(ctx) {
+			if err := reorderLine(ctx, q, change, pointID, r.RestockLineID, now); err != nil {
+				return err
+			}
+		}
 		r, err = q.LockSupply(ctx, db.LockSupplyParams{ID: supplyID, PointID: pointID})
 		if err != nil {
 			return fmt.Errorf("stock: read the supply: %w", err)

@@ -150,7 +150,12 @@ func (s *Server) EnterSupply(w http.ResponseWriter, r *http.Request, orgID api.O
 		day := body.Date.Time
 		d.Day = &day
 	}
-	got, err := stock.EnterSupply(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, d,
+	// Receiving an ordered restock line, with the restocking feature (#1030).
+	if s.restocking && body.RestockLineId != nil {
+		d.RestockLineID = pgtype.UUID{Bytes: *body.RestockLineId, Valid: true}
+		d.RestComing = body.RestComing != nil && *body.RestComing
+	}
+	got, err := stock.EnterSupply(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, d,
 		s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
@@ -166,7 +171,7 @@ func (s *Server) CancelSupply(w http.ResponseWriter, r *http.Request, orgID api.
 	if subject == nil {
 		return
 	}
-	got, err := stock.CancelSupply(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+	got, err := stock.CancelSupply(s.restockingContext(r), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		pgtype.UUID{Bytes: supplyID, Valid: true}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)

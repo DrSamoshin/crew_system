@@ -265,6 +265,8 @@ const sentences: Sentences = {
   restock_not_waiting:
     "The line no longer waits: it has been decided or withdrawn.",
   restock_no_lines: "Choose at least one line.",
+  supply_restock_line:
+    "This supply receives an ordered line of this point and product only.",
   request_from_restock:
     "This request was made from restocking: it is not changed, only cancelled.",
   restock_reason: "A reason has up to 300 characters.",

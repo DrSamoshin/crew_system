@@ -80,6 +80,24 @@ func TestConversionsOverHTTP(t *testing.T) {
 		got.From.Quantity != "1.0000" || got.To.Quantity != "1000.0000" || got.Amount == nil || *got.Amount != "28.0000" {
 		t.Fatalf("a conversion: %d %s", rec.Code, rec.Body)
 	}
+	// The movements of what is taken show the conversion with the flag, and not without it.
+	read := func(h http.Handler) string {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+"/products/"+pack, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("a product at the point: %d %s", rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	if body := read(on); !strings.Contains(body, `"conversion":{`) || !strings.Contains(body, `"product_name":"Coffee main"`) ||
+		!strings.Contains(body, `"cancellable":true`) {
+		t.Errorf("the movements with the flag: %s", body)
+	}
+	if body := read(stockOnly); strings.Contains(body, `"conversion":`) {
+		t.Errorf("the movements without the flag: %s", body)
+	}
 	if rec := do(stockOnly, "/conversions/"+got.Id.String()+"/cancel", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("a cancellation while off: %d", rec.Code)
 	}

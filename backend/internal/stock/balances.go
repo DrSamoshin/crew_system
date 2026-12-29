@@ -79,6 +79,98 @@ type MovementRow struct {
 	CancelledAt     *time.Time
 	CancelledBy     pgtype.UUID
 	CancelledByName string
+	// Conversion is, on a converted_out or converted_in that cancels nothing, the conversion it belongs to
+	// (#998); nil on any other movement.
+	Conversion *MovementConversion
+}
+
+// The reasons a conversion cannot be cancelled now (#998). See docs/operations/stock/conversion.md#a-mistake.
+const (
+	NotCancellableCancelled = "cancelled"
+	NotCancellableCounted   = "counted"
+	NotCancellableGone      = "gone"
+)
+
+// MovementConversion is a conversion as one of its movements shows it: its id (the converted_out's), the
+// product on its other side with that product's quantity in its base unit, four decimals, positive, and
+// whether it can be cancelled now — when not, why: cancelled, counted or gone.
+type MovementConversion struct {
+	ID             pgtype.UUID
+	ProductID      pgtype.UUID
+	ProductName    string
+	BaseUnit       string
+	Quantity       string
+	Cancellable    bool
+	NotCancellable string
+}
+
+type conversionsKey struct{}
+
+// WithConversions marks a request made while the conversion feature is on: a product's movements show the
+// conversions they belong to (#998). Without it they are read as before.
+func WithConversions(ctx context.Context) context.Context {
+	return context.WithValue(ctx, conversionsKey{}, true)
+}
+
+func conversionsShown(ctx context.Context) bool {
+	on, _ := ctx.Value(conversionsKey{}).(bool)
+	return on
+}
+
+// movementConversion reads the conversion a movement belongs to, as the movement at the given side shows it:
+// the other product and whether it can be cancelled now, for the same reasons CancelConversion refuses.
+func movementConversion(ctx context.Context, q *db.Queries, s *access.Subject, pointID, conversionID pgtype.UUID,
+	out bool) (*MovementConversion, error) {
+	r, err := q.ConversionAt(ctx, db.ConversionAtParams{ID: conversionID, PointID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the conversion: %w", err)
+	}
+	other, quantity := r.ToProductID, r.ToQuantity
+	if !out {
+		other, quantity = r.FromProductID, r.FromQuantity
+	}
+	card, err := stockCard(ctx, q, s, other)
+	if err != nil {
+		return nil, err
+	}
+	qty, err := parseDec(quantity)
+	if err != nil {
+		return nil, err
+	}
+	c := &MovementConversion{ID: r.ID, ProductID: other, ProductName: card.Name, BaseUnit: card.BaseUnit,
+		Quantity: qty.StringFixed(4)}
+	if r.CancelledAt.Valid {
+		c.NotCancellable = NotCancellableCancelled
+		return c, nil
+	}
+	for _, p := range []pgtype.UUID{r.FromProductID, r.ToProductID} {
+		since, err := q.CountedSince(ctx, db.CountedSinceParams{PointID: pointID, ProductID: p, Day: r.OccurredOn,
+			Since: r.CreatedAt})
+		if err != nil {
+			return nil, fmt.Errorf("stock: look for a count: %w", err)
+		}
+		if since {
+			c.NotCancellable = NotCancellableCounted
+			return c, nil
+		}
+	}
+	came, err := parseDec(r.ToQuantity)
+	if err != nil {
+		return nil, err
+	}
+	avail, err := available(ctx, q, pointID, pgtype.UUID{}, []pgtype.UUID{r.ToProductID})
+	if err != nil {
+		return nil, err
+	}
+	if came.GreaterThan(avail[r.ToProductID]) {
+		c.NotCancellable = NotCancellableGone
+		return c, nil
+	}
+	c.Cancellable = true
+	return c, nil
 }
 
 // ProductStock is the page of a product at a point.
@@ -316,6 +408,15 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 		if r.CancelledAt.Valid {
 			at := r.CancelledAt.Time
 			m.CancelledAt, m.CancelledBy, m.CancelledByName = &at, r.CancelledBy, r.CancelledByName
+		}
+		if conversionsShown(ctx) && !r.CancelsID.Valid && (r.Type == MoveConvertedOut || r.Type == MoveConvertedIn) {
+			id := r.ID
+			if r.Type == MoveConvertedIn {
+				id = r.ConvertsID
+			}
+			if m.Conversion, err = movementConversion(ctx, q, s, pointID, id, r.Type == MoveConvertedOut); err != nil {
+				return ProductStock{}, err
+			}
 		}
 		out.Movements = append(out.Movements, m)
 		after = after.Sub(qty)

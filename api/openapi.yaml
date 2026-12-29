@@ -10173,6 +10173,41 @@ components:
         sum:
           type: string
           description: At cost by batches, two decimals; absent without point.prices.view
+    MovementConversion:
+      type: object
+      description: >-
+        With the conversion feature, on a converted_out or converted_in that
+        cancels nothing: the conversion it belongs to, the product on its other
+        side with that product's quantity, and whether it can be cancelled now.
+        A cancelled conversion's movements carry cancelled_at and cancelled_by
+        as a cancelled supply does. See docs/operations/stock/conversion.md
+      required: [id, product_id, product_name, base_unit, quantity, cancellable]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The conversion, the id of its converted_out
+        product_id:
+          type: string
+          format: uuid
+          description: The product on the other side — converted into, or from
+        product_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: The other product's quantity, in its base unit, four decimals, positive
+        cancellable:
+          type: boolean
+        not_cancellable:
+          type: string
+          enum: [cancelled, counted, gone]
+          description: >-
+            Why it cannot be cancelled now: already cancelled, either product
+            counted since, or what came in is not all available any more;
+            absent when it can
     ProductStock:
       type: object
       required: [balance, batches, movements]
@@ -10245,7 +10280,9 @@ components:
           format: uuid
         type:
           type: string
-          description: supply, supply_cancelled, inventory, opening, made, used
+          description: >-
+            supply, supply_cancelled, inventory, opening, made, used, and with
+            the conversion feature converted_out and converted_in
         quantity:
           type: string
           description: Signed, in the base unit, four decimals
@@ -10286,6 +10323,8 @@ components:
           format: uuid
         cancelled_by_name:
           type: string
+        conversion:
+          $ref: "#/components/schemas/MovementConversion"
     NewCount:
       type: object
       properties:

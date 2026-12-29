@@ -197,7 +197,7 @@ ORDER BY created_at, id;
 -- its document, and the cancellation of a supply.
 SELECT m.id, m.type, m.quantity::text AS quantity, m.amount::text AS amount, m.occurred_on, m.created_at,
        m.user_id, COALESCE(u.display_name, '')::text AS user_name, m.inventory_id, m.order_id, m.cancels_id,
-       c.created_at AS cancelled_at, c.user_id AS cancelled_by, COALESCE(cu.display_name, '')::text AS cancelled_by_name
+       m.converts_id, c.created_at AS cancelled_at, c.user_id AS cancelled_by, COALESCE(cu.display_name, '')::text AS cancelled_by_name
 FROM stock_movements m
 LEFT JOIN users u ON u.id = m.user_id
 LEFT JOIN stock_movements c ON c.cancels_id = m.id
@@ -423,3 +423,14 @@ JOIN stock_movements i ON i.converts_id = o.id
 LEFT JOIN stock_movements c ON c.cancels_id = o.id
 WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'converted_out'
 FOR UPDATE OF o;
+
+-- name: ConversionAt :one
+-- A conversion at the point as its movements read it (#998), not locked: its converted_out, the converted_in
+-- joined to it and the cancellation of the converted_out if any.
+SELECT o.id, o.product_id AS from_product_id, (-o.quantity)::text AS from_quantity, (-o.amount)::text AS amount,
+       o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
+       i.quantity::text AS to_quantity, c.created_at AS cancelled_at, c.user_id AS cancelled_by
+FROM stock_movements o
+JOIN stock_movements i ON i.converts_id = o.id
+LEFT JOIN stock_movements c ON c.cancels_id = o.id
+WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'converted_out';

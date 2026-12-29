@@ -40,6 +40,8 @@ func TestCatalogueTablesAsDocumented(t *testing.T) {
 		"products": {
 			"base_unit character varying(8) NOT NULL",
 			"category_id uuid NOT NULL",
+			"content_quantity numeric(14,4) NULL",
+			"content_unit character varying(8) NULL",
 			"created_at timestamp with time zone NOT NULL",
 			"id uuid NOT NULL",
 			"is_active boolean NOT NULL",

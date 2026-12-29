@@ -235,3 +235,9 @@ func TestPackContentsIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().PackContents = true, want false until the pack_contents release task")
 	}
 }
+
+func TestConversionIsOffInProduction(t *testing.T) {
+	if Production().Conversion {
+		t.Fatal("Production().Conversion = true, want false until the conversion release task")
+	}
+}

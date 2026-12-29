@@ -10,6 +10,7 @@ import {
   CALENDAR,
   CATALOGUE,
   CLAUDE,
+  CONVERSION,
   COSTS,
   COST_POINTS_OFFERED,
   CURRENCY,
@@ -94,6 +95,7 @@ const router = createBrowserRouter(
     shipments: SHIPMENTS,
     ingredientsReport: INGREDIENTS_REPORT,
     packContents: PACK_CONTENTS,
+    conversion: CONVERSION,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

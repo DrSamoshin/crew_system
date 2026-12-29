@@ -243,6 +243,22 @@ const sentences: Sentences = {
         })
         .join("; "),
     )}. Переведите меньше или сначала внесите поставку или пересчитайте.`,
+  conversion_cancelled: "Этот перевод уже отменён.",
+  conversion_counted: (p, say) =>
+    `После перевода был пересчёт: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Пересчёт задал количество — переведите обратно или поправьте пересчётом.`,
+  conversion_gone: (p, say) =>
+    `Полученного уже нет целиком: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => {
+          const r = c as Record<string, unknown>;
+          return `${say.text(r.name)} (${say.text(r.available)})`;
+        })
+        .join("; "),
+    )}. Переведите обратно то, что осталось, или поправьте пересчётом.`,
   batch_price: "Цена партии — ноль или больше, до двух знаков после запятой.",
   count_future: "Пересчёт — за сегодня или более ранний день.",
   count_open:

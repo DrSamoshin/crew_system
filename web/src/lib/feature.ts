@@ -240,8 +240,8 @@ export const PACK_CONTENTS = true;
 // grinder; one balance goes down by the batches walked and the other comes in at that sum as an
 // arrival, never above what is available, today or earlier, cancelled and never edited; Convert on
 // the stock of a point and on a product at a point, and conversions in what came and went.
-// Story #986. Declared false 2026-12-29 (#992).
-export const CONVERSION = false;
+// Story #986. Declared false 2026-12-29 (#992); released 2026-12-29 (#1001).
+export const CONVERSION = true;
 
 // stock_limits: each point has, for an ingredient, a minimum and an upper figure set by whoever
 // holds purchasing.edit there; a product whose available quantity is below its minimum is low, and

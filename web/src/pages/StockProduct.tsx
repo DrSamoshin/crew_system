@@ -25,6 +25,7 @@ import {
   useShipments,
   useStockPoints,
 } from "./Stock";
+import { ConvertDialog } from "./StockConvert";
 
 // A product at a point (the stock feature), built from the mock-ups: on hand, reserved, available,
 // the sum at cost and the last count; its batches with their prices and since when each is there —
@@ -58,7 +59,12 @@ function dayOf(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
-export function StockProduct() {
+export function StockProduct({
+  conversion = false,
+}: {
+  // The conversion feature: Convert beside Add a supply, this product taken (#999).
+  conversion?: boolean;
+}) {
   const { orgId = "", pointId = "", productId = "" } = useParams();
   const t = useT();
   const locale = useLocale();
@@ -67,9 +73,11 @@ export function StockProduct() {
   const access = useAccess(orgId);
   const points = useStockPoints(orgId);
   const [adding, setAdding] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [repricing, setRepricing] = useState<Batch | null>(null);
   const [cancelling, setCancelling] = useState<Movement | null>(null);
   const stocks = holdsAt(access.data, pointId, "point.stock.edit");
+  const converts = conversion && stocks;
   const reprices = holdsAt(access.data, pointId, "point.prices.edit");
   const shipments = useShipments();
   const product = useQuery({
@@ -99,7 +107,7 @@ export function StockProduct() {
   // The point's balances, for what is there of the next ingredient of a delivery.
   const balances = useQuery({
     queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
-    enabled: adding,
+    enabled: adding || converting,
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/stock/points/{point_id}/balances",
@@ -206,7 +214,9 @@ export function StockProduct() {
   );
 
   return (
-    <section className={`flex flex-col gap-6 ${stocks ? "max-md:pb-20" : ""}`}>
+    <section
+      className={`flex flex-col gap-6 ${converts ? "max-md:pb-36" : stocks ? "max-md:pb-20" : ""}`}
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           {back}
@@ -216,13 +226,16 @@ export function StockProduct() {
           </p>
         </div>
         {stocks && (
-          <Button
-            variant="primary"
-            className="max-md:hidden"
-            onClick={() => setAdding(true)}
-          >
-            {t.stock.supply.add}
-          </Button>
+          <div className="flex items-center gap-3 max-md:hidden">
+            {converts && (
+              <Button onClick={() => setConverting(true)}>
+                {t.stock.convert.open}
+              </Button>
+            )}
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              {t.stock.supply.add}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -571,7 +584,7 @@ export function StockProduct() {
       </div>
 
       {stocks && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-3 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
           <Button
             variant="primary"
             large
@@ -580,7 +593,26 @@ export function StockProduct() {
           >
             {t.stock.supply.add}
           </Button>
+          {converts && (
+            <Button
+              large
+              className="w-full"
+              onClick={() => setConverting(true)}
+            >
+              {t.stock.convert.open}
+            </Button>
+          )}
         </div>
+      )}
+      {converting && (
+        <ConvertDialog
+          orgId={orgId}
+          pointId={pointId}
+          pointName={pointName}
+          balances={balances.data?.products ?? [b]}
+          product={productId}
+          onClose={() => setConverting(false)}
+        />
       )}
       {adding && (
         <SupplyDialog

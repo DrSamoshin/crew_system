@@ -133,9 +133,10 @@ test("a conversion stands in what came and went, with Cancel while it can be; a 
   const row = within(table)
     .getByText("Converted into Coffee for drinks, main")
     .closest("tr") as HTMLElement;
-  within(table).getByText(
-    "Converted into Coffee for drinks, main, cancelled later",
-  );
+  const cancelledRow = within(table)
+    .getByText("Converted into Coffee for drinks, main, cancelled later")
+    .closest("tr") as HTMLElement;
+  within(cancelledRow).getByText(/Cancelled by Rasa/);
   within(table).getByText("Conversion cancelled");
   // Only the one that can be cancelled has Cancel.
   expect(within(table).getAllByRole("button", { name: "Cancel" })).toHaveLength(

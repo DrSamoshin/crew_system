@@ -114,7 +114,7 @@ export const stockEn = {
     convertedBack: "Conversion cancelled",
     unconvertTitle: "Cancel the conversion?",
     unconvertText:
-      "Both products are written back on its own day, at the figures they had.",
+      "Both products are written back on the conversion's own day, at the figures they had.",
     unconvertConfirm: "Cancel the conversion",
     priceTitle: "Change the price of the batch",
     priceLabel: { g: "Price per kg", ml: "Price per l", pcs: "Price per pc" },
@@ -796,7 +796,7 @@ export const stockRu: typeof stockEn = {
     convertedBack: "Перевод отменён",
     unconvertTitle: "Отменить перевод?",
     unconvertText:
-      "Оба продукта записываются обратно его же днём, по тем же цифрам.",
+      "Оба продукта записываются обратно днём самого перевода, по тем же цифрам.",
     unconvertConfirm: "Отменить перевод",
     priceTitle: "Изменить цену партии",
     priceLabel: { g: "Цена за кг", ml: "Цена за л", pcs: "Цена за шт." },

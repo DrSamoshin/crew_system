@@ -55,6 +55,25 @@ func TestConversionsOverHTTP(t *testing.T) {
 	if rec := do(on, "/conversions", strings.Replace(body, `"to_unit":"kg"`, `"to_unit":"oz"`, 1)); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown unit: %d %s", rec.Code, rec.Body)
 	}
+	get := func(h http.Handler, query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/stock/points/"+point+"/conversions/preview?"+query, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	query := "from=" + pack + "&quantity=1&unit=pcs&to=" + coffee
+	if rec := get(stockOnly, query); rec.Code != http.StatusNotFound {
+		t.Errorf("a preview while off: %d", rec.Code)
+	}
+	// A pack that says nothing of what is inside, into grams: nothing is suggested.
+	if rec := get(on, query); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":"2.0000"`) ||
+		strings.Contains(rec.Body.String(), `"comes_out"`) {
+		t.Errorf("a preview: %d %s", rec.Code, rec.Body)
+	}
+	if rec := get(on, query+"&to_unit=oz"); rec.Code != http.StatusBadRequest {
+		t.Errorf("a preview with an unknown unit: %d %s", rec.Code, rec.Body)
+	}
 	rec := do(on, "/conversions", body)
 	var got api.Conversion
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated ||

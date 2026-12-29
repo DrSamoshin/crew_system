@@ -70,3 +70,49 @@ func (s *Server) ConvertStock(w http.ResponseWriter, r *http.Request, orgID api.
 	}
 	writeJSON(w, http.StatusCreated, conversionToAPI(got))
 }
+
+// PreviewConversion says what a conversion would give and cost.
+func (s *Server) PreviewConversion(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	params api.PreviewConversionParams) {
+	if !s.conversion {
+		notFound(w, r)
+		return
+	}
+	subject := s.stockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	if (params.Unit != nil && !params.Unit.Valid()) || (params.ToUnit != nil && !params.ToUnit.Valid()) {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.PreviewDraft{FromProductID: pgtype.UUID{Bytes: params.From, Valid: true}}
+	if params.Quantity != nil {
+		d.FromQuantity = *params.Quantity
+	}
+	if params.Unit != nil {
+		d.FromUnit = string(*params.Unit)
+	}
+	if params.To != nil {
+		d.ToProductID = pgtype.UUID{Bytes: *params.To, Valid: true}
+	}
+	if params.ToQuantity != nil {
+		d.ToQuantity = *params.ToQuantity
+	}
+	if params.ToUnit != nil {
+		d.ToUnit = string(*params.ToUnit)
+	}
+	got, err := stock.PreviewConversion(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, d,
+		s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	out := api.ConversionPreview{FromBaseUnit: api.ConversionPreviewFromBaseUnit(got.FromBaseUnit),
+		Available: got.Available, ComesOut: opt(got.ComesOut), Amount: opt(got.Amount), Price: opt(got.Price)}
+	if got.ToBaseUnit != "" {
+		u := api.ConversionPreviewToBaseUnit(got.ToBaseUnit)
+		out.ToBaseUnit = &u
+	}
+	writeJSON(w, http.StatusOK, out)
+}

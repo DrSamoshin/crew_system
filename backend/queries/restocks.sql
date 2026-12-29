@@ -144,3 +144,7 @@ UPDATE restock_lines
 SET status = @status, decided_quantity = sqlc.narg(decided_quantity), reason = COALESCE(sqlc.narg(reason), reason),
     decided_by = sqlc.narg(decided_by), decided_at = sqlc.narg(decided_at), updated_at = @now
 WHERE id = @id;
+
+-- name: SetRestockLineRequest :exec
+-- The request a line was requested by (#1028).
+UPDATE restock_lines SET request_id = @request_id, updated_at = @now WHERE id = @id;

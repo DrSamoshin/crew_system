@@ -210,3 +210,99 @@ func TestDecisionsAcrossPoints(t *testing.T) {
 		t.Errorf("offer after declining = %+v %v", offer, err)
 	}
 }
+
+// From a point makes requests (#1028). See docs/operations/transfers/requests.md#made-from-a-restock-request.
+func TestFromAPointMakesRequests(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	const user = "00000000-0000-0000-0000-0000000000fa"
+	const harbour = "00000000-0000-0000-0000-00000000fa14"
+	s := withRights(t, pool, user, "Ona", "point.stock.edit", "point.purchasing.edit")
+	viewer := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Ted", "point.purchasing.view")
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Harbour', 'UTC', '2026-01-01', now(), now())`, harbour, orgID); err != nil {
+		t.Fatal(err)
+	}
+	m, h, so, old := uuid(t, mira), uuid(t, harbour), uuid(t, soho), uuid(t, oldTown)
+	flour, croissant := productID(t, pool, "flour"), productID(t, pool, "Croissant")
+	atMira, err := AskToRestock(ctx, pool, s, m, RestockDraft{Lines: []RequestLineDraft{
+		{ProductID: flour, Quantity: "2", Unit: "kg"}, {ProductID: croissant, Quantity: "30", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	atHarbour, err := AskToRestock(ctx, pool, s, h, RestockDraft{Lines: []RequestLineDraft{
+		{ProductID: croissant, Quantity: "12", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drafts := []OrderedDraft{{LineID: atMira[0].ID}, {LineID: atMira[1].ID, Quantity: "25"}, {LineID: atHarbour[0].ID}}
+	needed := day("2026-12-28")
+
+	// The chosen point has Shipment among its order types, is open, and is not an asking point.
+	if _, err := RequestRestockLines(ctx, pool, s, so, needed, drafts, now); !errors.Is(err, ErrOrderNotShipment) {
+		t.Errorf("a point without Shipment: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id IN ($1, $2, $3)`, soho, oldTown,
+		mira); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RequestRestockLines(ctx, pool, s, old, needed, drafts, now); !errors.Is(err, ErrRequestPoint) {
+		t.Errorf("a closed point: %v", err)
+	}
+	if _, err := RequestRestockLines(ctx, pool, s, m, needed, drafts, now); !errors.Is(err, ErrRequestPoint) {
+		t.Errorf("an asking point: %v", err)
+	}
+	if _, err := RequestRestockLines(ctx, pool, viewer, so, needed, drafts, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with purchasing.view: %v", err)
+	}
+	if _, err := RequestRestockLines(ctx, pool, s, so, needed, []OrderedDraft{{LineID: atMira[0].ID, Quantity: "0"}},
+		now); !errors.Is(err, ErrRequestQuantity) {
+		t.Errorf("a quantity of zero: %v", err)
+	}
+	if _, err := RequestRestockLines(ctx, pool, s, uuid(t, orgID), needed, drafts, now); !errors.Is(err, ErrRequestPoint) {
+		t.Errorf("a point outside the organisation: %v", err)
+	}
+	// A product hidden since it was asked for is not requested.
+	if _, err := pool.Exec(ctx, `UPDATE products SET is_active = false WHERE id = $1`, flour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RequestRestockLines(ctx, pool, s, so, needed, drafts, now); !errors.Is(err, ErrRequestProduct) {
+		t.Errorf("a hidden product: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE products SET is_active = true WHERE id = $1`, flour); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM requests`); n != 0 {
+		t.Fatalf("requests after the refusals = %d", n)
+	}
+
+	got, err := RequestRestockLines(ctx, pool, s, so, needed, drafts, now)
+	if err != nil || got.Requests != 2 || len(got.Lines) != 3 {
+		t.Fatalf("from Soho = %+v %v", got, err)
+	}
+	// One new request to Soho for each asking point, asked by it, with the decided quantities.
+	var asked string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(cp.name || ':' || r.status || ':' || r.needed_on::text || ':' ||
+		p.name || '=' || l.quantity::text, ',' ORDER BY cp.name, p.name)
+		FROM requests r JOIN points cp ON cp.id = r.customer_point_id JOIN request_lines l ON l.request_id = r.id
+		JOIN products p ON p.id = l.product_id WHERE r.point_id = $1`, soho).Scan(&asked); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Harbour:new:2026-12-28:Croissant=12.0000,Mira:new:2026-12-28:Croissant=25.0000," +
+		"Mira:new:2026-12-28:flour=2000.0000"; asked != want {
+		t.Errorf("requests = %s, want %s", asked, want)
+	}
+	// Each line is requested with its request's id; what was asked stays.
+	if n := countRows(t, pool, `SELECT count(*) FROM restock_lines l JOIN requests r ON r.id = l.request_id
+		JOIN restocks k ON k.id = l.restock_id
+		WHERE l.status = 'requested' AND r.customer_point_id = k.point_id AND l.decided_by IS NOT NULL`); n != 3 {
+		t.Errorf("requested lines with their requests = %d, want 3", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM restock_lines WHERE quantity = 30 AND decided_quantity = 25`); n != 1 {
+		t.Errorf("the corrected line = %d, want what was asked kept", n)
+	}
+	// Only waiting lines are decided.
+	if _, err := RequestRestockLines(ctx, pool, s, so, needed, drafts[:1], now); !errors.Is(err, ErrRestockNotWaiting) {
+		t.Errorf("deciding again: %v", err)
+	}
+}

@@ -3,7 +3,7 @@ title: Balances and Batches
 type: page
 tags: [crew_system, operations, stock, batches, fifo, negative]
 sources: []
-related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md, conversion.md]
+related: [_index.md, movements.md, inventory.md, ../catalog/product.md, ../catalog/units.md, ../economics/month-close.md, ../supply/supply.md, ../access/rights-and-roles.md, ../selling/refunds.md, ../catalog/products.md, ../supply/_index.md, stock-balances.md, ../selling/order.md, ../transfers/shipment-and-receipt.md, ../transfers/requests.md, ../../web/stock.md, conversion.md, ../supply/restocking.md]
 updated: 2026-12-29
 stable: false
 ---
@@ -51,6 +51,8 @@ Three figures of a product at a point. Decided 2026-12-27:
   may be reserved above what is on hand**: available is then below zero and says what to buy
 - **The reserve is calculated from the open orders** and has no table of its own: a second record of the same
   quantity could disagree with the first. The stock screen shows it, and which orders hold it
+
+A product with [limits](../supply/restocking.md#limits) is low when what is available is below its minimum.
 
 ## A shortage warns and never blocks making or selling
 

@@ -3,8 +3,8 @@ title: requests, request_lines, shipments, shipment_lines
 type: reference
 tags: [crew_system, operations, entity, transfers, requests, shipments]
 sources: []
-related: [_index.md, requests.md, shipment-and-receipt.md, ../stock/stock-movements.md, ../points/points.md, ../catalog/products.md, ../schema.md]
-updated: 2026-12-28
+related: [_index.md, requests.md, shipment-and-receipt.md, ../stock/stock-movements.md, ../points/points.md, ../catalog/products.md, ../schema.md, ../supply/restocks.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -32,6 +32,7 @@ Goods asked for. See [requests](requests.md).
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
+- One made from a [restock request](../supply/restocks.md#restock_lines) is found by `restock_lines.request_id`
 - An accepted request has its [order](../selling/orders.md#orders), found by `orders.request_id`
 
 ## `request_lines`

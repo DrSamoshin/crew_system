@@ -3,7 +3,7 @@ title: stock_movements
 type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
-related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md]
+related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md, ../supply/restocking.md, ../supply/restocks.md]
 updated: 2026-12-29
 stable: false
 ---
@@ -25,6 +25,7 @@ Every change to a balance, and nothing changes a balance without one. See
 | `order_id` | `UUID REFERENCES orders(id)` | |
 | `shipment_id` | `UUID REFERENCES shipments(id)` | |
 | `inventory_id` | `UUID REFERENCES inventories(id)` | |
+| `restock_line_id` | `UUID REFERENCES restock_lines(id)` | On a `supply` entered by [receiving](../supply/restocking.md#receiving-what-was-ordered) an ordered line |
 | `converts_id` | `UUID UNIQUE REFERENCES stock_movements(id)` | On `converted_in`: the `converted_out` it came from, of the same point and day |
 | `cancels_id` | `UUID UNIQUE REFERENCES stock_movements(id)` | The movement it cancels: of a supply, of an order to stock or of a conversion |
 | `occurred_on` | `DATE NOT NULL` | The point's day — see [points](../points/points.md) |

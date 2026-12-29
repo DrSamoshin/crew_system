@@ -3,7 +3,7 @@ title: Receiving Goods
 type: page
 tags: [crew_system, operations, supply, batches, corrections]
 sources: []
-related: [_index.md, ../stock/balances.md, ../stock/inventory.md, ../stock/movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../_todo.md, ../stock/stock-balances.md, ../economics/costs.md, ../selling/order.md, ../stock/_index.md, ../../web/stock.md, ../stock/conversion.md]
+related: [_index.md, ../stock/balances.md, ../stock/inventory.md, ../stock/movements.md, ../access/rights-and-roles.md, ../economics/month-close.md, ../_todo.md, ../stock/stock-balances.md, ../economics/costs.md, ../selling/order.md, ../stock/_index.md, ../../web/stock.md, ../stock/conversion.md, restocking.md]
 updated: 2026-12-29
 stable: false
 ---
@@ -22,6 +22,8 @@ with twelve lines. Confirmed 2026-12-26.
   where a wrong figure comes from. A price of zero is allowed: a gift from a roastery
 - **The date** may be earlier than today and not later, and not before the last count of that product — see
   [movements](../stock/movements.md#the-day-of-a-movement)
+
+A supply may close a line of a [restock request](restocking.md#receiving-what-was-ordered); most fields are then filled in.
 
 ## What it does to stock
 

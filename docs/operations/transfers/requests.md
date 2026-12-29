@@ -3,8 +3,8 @@ title: Requests
 type: page
 tags: [crew_system, operations, transfers, requests, plan]
 sources: []
-related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md]
-updated: 2026-12-28
+related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md, ../supply/restocking.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -46,6 +46,12 @@ new ──► accepted
 - **What was asked stays as it was asked.** Asked for 30, sent 25: both are seen
 - **How far it has got is read from its order and shipment** and is not a status of the request: being made, ready, on the
   way, received, not accepted
+
+## Made from a restock request
+
+Whoever [decides restocking](../supply/restocking.md#deciding) may take a line from another point: that makes an ordinary request here,
+asked by the point that needs the goods. The asking point does not change it, only cancels it while it is new; declined or cancelled, its
+lines wait for another decision. Decided 2026-12-29.
 
 ## A guest's request
 

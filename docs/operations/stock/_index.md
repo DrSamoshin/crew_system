@@ -3,7 +3,7 @@ title: Stock
 type: topic-index
 tags: [crew_system, operations, stock]
 sources: []
-related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md, ../../web/stock.md, ../../first-feature.md, conversion.md]
+related: [../_index.md, balances.md, movements.md, inventory.md, stock-balances.md, stock-movements.md, ../catalog/product.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../schema.md, inventories.md, ../supply/supply.md, ../selling/order.md, ../transfers/_index.md, ../access/rights-and-roles.md, ../_todo.md, ../points/points.md, ../economics/costs.md, ../../web/stock.md, ../../first-feature.md, conversion.md, ../supply/restocking.md]
 updated: 2026-12-29
 stable: false
 ---
@@ -43,6 +43,7 @@ gave to where it goes.
 ## Neighbours
 
 - [Supply](../supply/supply.md) — goods bought
+- [Restocking](../supply/restocking.md) — limits, and asking for what runs out
 - [Order to stock](../selling/order.md#an-order-to-stock) — goods made
 - [Requests and shipments](../transfers/_index.md) — goods asked for and moved, to a point or to a guest
 

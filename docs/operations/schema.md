@@ -3,8 +3,8 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md]
-updated: 2026-12-27
+related: [staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md, supply/restocks.md]
+updated: 2026-12-29
 stable: false
 ---
 
@@ -56,6 +56,9 @@ logic that justifies it.
 | [stock_movements](stock/stock-movements.md) | stock | Every change to a balance, append-only |
 | [inventories](stock/inventories.md) | stock | A count of a point's stock |
 | [inventory_lines](stock/inventories.md#inventory_lines) | stock | What was found of one product |
+| [stock_limits](supply/restocks.md#stock_limits) | supply | The minimum of a product at a point, and up to how much |
+| [restocks](supply/restocks.md#restocks) | supply | What a point asked for at once, from nobody in particular |
+| [restock_lines](supply/restocks.md#restock_lines) | supply | One thing asked for, and what was decided |
 | [requests](transfers/shipments.md#requests) | transfers | Goods asked for by a point or a guest |
 | [request_lines](transfers/shipments.md#request_lines) | transfers | What was asked, and how much |
 | [shipments](transfers/shipments.md#shipments) | transfers | Goods leaving a stock for a point or a guest |
@@ -76,7 +79,7 @@ logic that justifies it.
 | [periods](economics/periods.md) | economics | A month of an organisation, open or closed |
 
 **One block has no tables**, because what it describes already exists as something else: a
-supply **is** a movement ([supply](supply/_index.md#no-tables-of-its-own)). There is no `customers`
+supply **is** a movement ([supply](supply/_index.md#a-supply-has-no-table)). There is no `customers`
 table either — a customer is a person, and the relationship is the orders
 ([loyalty_programmes](customers/loyalty-programmes.md#there-is-no-customers-table)).
 

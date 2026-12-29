@@ -3,19 +3,19 @@ title: Stock
 type: page
 tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
 sources: []
-related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md]
+related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md, ../operations/supply/restocking.md]
 updated: 2026-12-29
 stable: false
 ---
 
 # Stock
 
-A section of its own with five tabs — **Balances, Requests, Orders, Shipments, Counts** — for the point chosen at
-the top; whoever has one point sees it at once. What happens to goods is in
+A section of its own with six tabs — **Balances, Requests, Orders, Shipments, Counts** for the point chosen at
+the top, and **Purchasing** for all points at once; whoever has one point sees it at once. On a phone the tabs scroll sideways. What happens to goods is in
 [stock](../operations/stock/_index.md). Drawn and gone through with the owner 2026-12-27.
 
-The section is shown with `stock` or `inventory` at any point; the first four tabs with `stock`, Counts with
-`inventory`. **Costs and sums appear only with `prices.view`** at the point; without it the columns are absent.
+The section is shown with `stock`, `inventory` or `purchasing` at any point; the first four tabs with `stock`, Counts with
+`inventory`, Purchasing with `purchasing`. **Costs and sums appear only with `prices.view`** at the point; without it the columns are absent.
 See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-catalogue).
 
 ## Balances
@@ -25,7 +25,11 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **A row**: the product with its category, on hand, reserved, available, the [last price](../operations/stock/balances.md#the-last-price) of a
   kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
 - **Search by name and a category**, over the loaded list; a phone has the search only
-- **What is below zero stands first**, and a banner names it
+- **What is below zero stands first**, and a banner names it. After it stands what is [low](../operations/supply/restocking.md#low), with
+  the badge Low, its limits and what is coming: "asked 32 l", "ordered 32 l", "from Kitchen Žirmūnai 30 pcs"
+- **All / Low** narrows the list to what is low, with how many there are. The price and cost columns then give way to the limits and
+  what is coming. **Ask to restock** opens the request with what is offered; it
+  needs `stock.edit`
 - **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which orders reserve it, its
   movements. "Reserved by" stands first, with the order, for whom, whether it takes the product or makes something of it, since when and the quantity; a row opens the order, and
   the section is absent when nothing is reserved. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
@@ -43,10 +47,26 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   Nyeri, 1 kg", with Cancel, confirmed, while it is [possible](../operations/stock/conversion.md#a-mistake); the refusal names what is in the
   way. A cancelled one is shown as a cancelled supply is
 
+### Ask to restock
+
+The products that are [offered](../operations/supply/restocking.md#low), each with what is available, its limits and the quantity up to the upper one. A line is changed,
+removed, and any ingredient added; a comment. When a request is still open, the form says that the lines are added to it.
+"Ask" sends it.
+
+### Limits of a product
+
+On the page of a product at a point its minimum and upper figure stand under the name, "not set" without them. With `purchasing.edit`
+Change opens the two fields. Emptying both removes them.
+
 ## Requests
 
 `/orgs/{org_id}/points/{point_id}/requests`
 
+- **Restocking**, at the top while there is anything: the [lines the point asked for](../operations/supply/restocking.md#a-restock-request), with who and when, the
+  quantity, the status — Waiting, Requested from a point with how far it has got, Ordered, Declined with the reason — and the step:
+  Withdraw while it waits, **Receive** once ordered. Received, declined and withdrawn ones go behind the switch of the list below
+- **Receive** opens [Add a supply](#balances) with the product and the quantity filled in and the price empty. When less came than was ordered, it asks
+  whether the rest is still coming
 - **To make**, above the list at a point that works to stock or ships: for a chosen day each product, how much was ordered, in
   which orders, how much of it is from stock and what is left to make. A row opens the orders it comes from
 - **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline while it is new,
@@ -110,6 +130,29 @@ them one under another in its row. With `prices.view` a completed one shows its 
 - **Cancel** is on a shipment of one's own, while it is not received. The confirmation says that the order stays completed, and can
   be shipped again or refunded
 
+## Purchasing
+
+`/orgs/{org_id}/purchasing`
+
+All points where the reader holds `purchasing`, without the choice of a point; a filter narrows them to one.
+
+- **To decide**: the waiting lines, grouped by product with the sum. Under a product, a line for each point: what is available
+  there with its limits, how much was asked, by whom and when. Beside the product, what is available at the points that can ship it
+- **A decision** is made for one line at the line, or for several that are ticked: **Ordered, From a point, Decline**. The quantity is corrected
+  in place before it
+- **From a point** asks which point, with what is available there, and the day it is needed. It says how many requests it makes: one for
+  each asking point
+- **Decline** asks for a reason, which may be left empty
+- **Coming**: what is ordered or requested and has not come, by point, with since when; Take back on an ordered one while nothing came
+- **Done**: received and declined lines, the latest first
+- With `view` alone there are no steps
+
+### Limits
+
+`/orgs/{org_id}/purchasing/limits` — opened from Purchasing. The ingredients of one chosen point with what is available and two fields each, minimum and
+up to; search, a category, and "Not set only". Each row saves itself, as a count does; with one field filled the row says that the other is
+needed. Seen with `purchasing.view`, changed with `purchasing.edit`.
+
 ## Counts
 
 `/orgs/{org_id}/points/{point_id}/counts`
@@ -132,6 +175,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [stock add a supply desktop](design/screens/stock/stock-add-a-supply-desktop.png)
 - [stock add a supply phone](design/screens/stock/stock-add-a-supply-phone.png)
+- [stock ask to restock desktop](design/screens/stock/stock-ask-to-restock-desktop.png)
+- [stock ask to restock phone](design/screens/stock/stock-ask-to-restock-phone.png)
 - [stock balances desktop](design/screens/stock/stock-balances-desktop.png)
 - [stock balances phone](design/screens/stock/stock-balances-phone.png)
 - [stock complete a guest order desktop](design/screens/stock/stock-complete-a-guest-order-desktop.png)
@@ -142,6 +187,10 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock count phone](design/screens/stock/stock-count-phone.png)
 - [stock counts desktop](design/screens/stock/stock-counts-desktop.png)
 - [stock counts phone](design/screens/stock/stock-counts-phone.png)
+- [stock limits desktop](design/screens/stock/stock-limits-desktop.png)
+- [stock limits phone](design/screens/stock/stock-limits-phone.png)
+- [stock low in stock desktop](design/screens/stock/stock-low-in-stock-desktop.png)
+- [stock low in stock phone](design/screens/stock/stock-low-in-stock-phone.png)
 - [stock new order for a guest desktop](design/screens/stock/stock-new-order-for-a-guest-desktop.png)
 - [stock new order for a guest phone](design/screens/stock/stock-new-order-for-a-guest-phone.png)
 - [stock new request desktop](design/screens/stock/stock-new-request-desktop.png)
@@ -154,13 +203,21 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock orders phone](design/screens/stock/stock-orders-phone.png)
 - [stock product at a point desktop](design/screens/stock/stock-product-at-a-point-desktop.png)
 - [stock product at a point phone](design/screens/stock/stock-product-at-a-point-phone.png)
+- [stock purchasing desktop](design/screens/stock/stock-purchasing-desktop.png)
+- [stock purchasing phone](design/screens/stock/stock-purchasing-phone.png)
 - [stock receive a shipment desktop](design/screens/stock/stock-receive-a-shipment-desktop.png)
 - [stock receive a shipment phone](design/screens/stock/stock-receive-a-shipment-phone.png)
+- [stock receive what was ordered desktop](design/screens/stock/stock-receive-what-was-ordered-desktop.png)
+- [stock receive what was ordered phone](design/screens/stock/stock-receive-what-was-ordered-phone.png)
 - [stock refund desktop](design/screens/stock/stock-refund-desktop.png)
 - [stock refund phone](design/screens/stock/stock-refund-phone.png)
 - [stock request from a guest desktop](design/screens/stock/stock-request-from-a-guest-desktop.png)
 - [stock request from a guest phone](design/screens/stock/stock-request-from-a-guest-phone.png)
 - [stock requests desktop](design/screens/stock/stock-requests-desktop.png)
 - [stock requests phone](design/screens/stock/stock-requests-phone.png)
+- [stock restocking of a point desktop](design/screens/stock/stock-restocking-of-a-point-desktop.png)
+- [stock restocking of a point phone](design/screens/stock/stock-restocking-of-a-point-phone.png)
 - [stock shipments desktop](design/screens/stock/stock-shipments-desktop.png)
 - [stock shipments phone](design/screens/stock/stock-shipments-phone.png)
+- [stock take from a point desktop](design/screens/stock/stock-take-from-a-point-desktop.png)
+- [stock take from a point phone](design/screens/stock/stock-take-from-a-point-phone.png)

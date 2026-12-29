@@ -3,7 +3,7 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md]
+related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md, supply/restocking.md]
 updated: 2026-12-29
 stable: false
 ---
@@ -45,6 +45,9 @@ built now; the rest is under discussion.
 - **Conversion of one ingredient into another** *(2026-12-29)* — raised by the owner while the catalogue was loaded: packs, beans
   by weight and coffee for drinks. Described in [conversion](stock/conversion.md) and in the scope since that day. **A prompt to open
   a pack** when beans by weight run out at a sale comes with guests' orders
+- **Limits and restocking** *(2026-12-29)* — raised by the owner: how much should be in stock, and an order prepared by it. Described in
+  [restocking](supply/restocking.md). **Left for later, over it**: suppliers and what is bought from each, what they sell in (a box of
+  12 l), the text of an order to copy, prices and their comparison, the day goods are expected, one line from two sources
 - **The benefit of each product in the month report** *(2026-12-27)* — described in
   [costs](economics/costs.md#the-benefit-of-each-product); next: mock-ups, then the scope
 - **Left for after stock**: guests' orders on site and takeaway, a guest's own request from a telephone with paying
@@ -57,7 +60,8 @@ built now; the rest is under discussion.
 
 - **A recipe has one output.** A roast yielding beans and loss is unmodelled — see [recipes](catalog/recipes.md#not-decided)
 - **Nothing records who goods were bought from.** A supply carries no supplier, so the system cannot
-  say where the money went or whether one roastery is cheaper than another. Deliberate — see
+  say where the money went or whether one roastery is cheaper than another. Deliberate until suppliers come with
+  [restocking](supply/restocking.md#not-in-it-yet) — see
   [supply](supply/supply.md#there-is-no-supplier)
 - **No traceability of lots.** A batch is keyed by price, so two deliveries at one price merge and
   neither a roast date nor an expiry can be answered. Deliberate, and worth revisiting only if the

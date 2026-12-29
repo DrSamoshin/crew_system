@@ -3,8 +3,8 @@ title: Order Types of a Point
 type: page
 tags: [crew_system, operations, points, orders]
 sources: []
-related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md, ../catalog/product.md, ../catalog/recipes.md, ../transfers/_index.md, ../selling/order.md, ../../web/organisation.md, ../selling/orders.md]
-updated: 2026-12-28
+related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md, ../catalog/product.md, ../catalog/recipes.md, ../transfers/_index.md, ../selling/order.md, ../../web/organisation.md, ../selling/orders.md, ../supply/restocking.md]
+updated: 2026-12-29
 stable: false
 ---
 

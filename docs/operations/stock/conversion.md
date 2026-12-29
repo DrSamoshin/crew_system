@@ -3,7 +3,7 @@ title: Conversion
 type: page
 tags: [crew_system, operations, stock, conversion, packs, coffee]
 sources: []
-related: [_index.md, movements.md, stock-movements.md, balances.md, inventory.md, ../catalog/product.md, ../catalog/products.md, ../catalog/units.md, ../catalog/recipes.md, ../catalog/pricing.md, ../supply/supply.md, ../economics/costs.md, ../access/rights-and-roles.md, ../_todo.md, ../../web/stock.md, ../../web/catalogue.md]
+related: [_index.md, movements.md, stock-movements.md, balances.md, inventory.md, ../catalog/product.md, ../catalog/products.md, ../catalog/units.md, ../catalog/recipes.md, ../catalog/pricing.md, ../supply/supply.md, ../economics/costs.md, ../access/rights-and-roles.md, ../_todo.md, ../../web/stock.md, ../../web/catalogue.md, ../supply/restocking.md]
 updated: 2026-12-29
 stable: false
 ---

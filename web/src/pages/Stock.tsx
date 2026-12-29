@@ -17,6 +17,7 @@ import {
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
+import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
@@ -338,12 +339,20 @@ export function StockLanding() {
   );
 }
 
-/** `/orgs/{org_id}/points/{point_id}/stock`: the balances of the chosen point. */
+/**
+ * `/orgs/{org_id}/points/{point_id}/stock`: the balances of the chosen point. With the stock_limits
+ * feature what is low follows what is below zero with the badge Low, and All / Low narrows the list to
+ * it, saying how many there are; in Low the price and cost columns give way to Minimum and Up to
+ * (#1019). See docs/web/stock.md#balances and docs/operations/supply/restocking.md#low.
+ */
 export function StockBalances({
   conversion = false,
+  limits = false,
 }: {
   // The conversion feature: Convert beside Add a supply (#999).
   conversion?: boolean;
+  // The stock_limits feature: Low and All / Low (#1019).
+  limits?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
@@ -356,6 +365,7 @@ export function StockBalances({
   const [category, setCategory] = useState("");
   const [adding, setAdding] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [lowOnly, setLowOnly] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
   const converts = conversion && edits;
   const navigate = useNavigate();
@@ -401,10 +411,13 @@ export function StockBalances({
     ...new Set((data?.products ?? []).map((b) => b.category_name)),
   ].sort((a, b) => a.localeCompare(b, locale));
   const term = search.trim().toLocaleLowerCase(locale);
+  // The server puts what is low after what is below zero (#1019).
+  const low = limits && lowOnly;
   const shown = (data?.products ?? []).filter(
     (b) =>
       (term === "" || b.name.toLocaleLowerCase(locale).includes(term)) &&
-      (category === "" || b.category_name === category),
+      (category === "" || b.category_name === category) &&
+      (!low || b.low === true),
   );
   const negative = (data?.products ?? []).filter(below);
 
@@ -448,18 +461,39 @@ export function StockBalances({
       />
     );
   } else {
-    const columns = [
-      { label: t.stock.product },
-      { label: t.stock.onHand, align: "right" as const },
-      { label: t.stock.reserved, align: "right" as const },
-      { label: t.stock.available, align: "right" as const },
-      ...(prices
-        ? [
-            { label: t.stock.price, align: "right" as const },
-            { label: t.stock.atCost, align: "right" as const },
-          ]
-        : []),
-    ];
+    const columns = low
+      ? [
+          { label: t.stock.product },
+          { label: t.stock.onHand, align: "right" as const },
+          { label: t.stock.available, align: "right" as const },
+          { label: t.stock.minimum, align: "right" as const },
+          { label: t.stock.upTo, align: "right" as const },
+        ]
+      : [
+          { label: t.stock.product },
+          { label: t.stock.onHand, align: "right" as const },
+          { label: t.stock.reserved, align: "right" as const },
+          { label: t.stock.available, align: "right" as const },
+          ...(prices
+            ? [
+                { label: t.stock.price, align: "right" as const },
+                { label: t.stock.atCost, align: "right" as const },
+              ]
+            : []),
+        ];
+    // The badge Low beside the name of what is low (#1019).
+    const named = (b: Balance) =>
+      limits && b.low === true ? (
+        <span className="inline-flex items-center gap-2">
+          {b.name}
+          <Badge tone="warning">{t.stock.low}</Badge>
+        </span>
+      ) : (
+        b.name
+      );
+    const lowRed = (text: string) => (
+      <span className="text-status-missed-text">{text}</span>
+    );
     body = (
       <>
         {negative.length > 0 && (
@@ -472,11 +506,19 @@ export function StockBalances({
             <span>{t.stock.belowWhy}</span>
           </Banner>
         )}
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div
+          className={
+            limits
+              ? "flex flex-wrap items-center gap-3"
+              : "flex flex-col gap-3 md:flex-row md:items-center"
+          }
+        >
           <Input
             aria-label={t.stock.search}
             placeholder={t.stock.search}
-            className="md:w-75"
+            className={
+              limits ? "max-md:min-w-0 max-md:flex-1 md:w-75" : "md:w-75"
+            }
             value={search}
             maxLength={100}
             onChange={(e) => setSearch(e.target.value)}
@@ -495,8 +537,26 @@ export function StockBalances({
               </option>
             ))}
           </Select>
-          {prices && (
-            <p className="text-body-strong text-text-primary md:ml-auto">
+          {limits && (
+            <Segmented
+              label={t.stock.lowFilter}
+              value={low ? "low" : "all"}
+              onChange={(v) => setLowOnly(v === "low")}
+              options={[
+                { value: "all", label: t.stock.lowAll },
+                {
+                  value: "low",
+                  label: fill(t.stock.lowOnly, {
+                    count: String(data.low ?? 0),
+                  }),
+                },
+              ]}
+            />
+          )}
+          {prices && !low && (
+            <p
+              className={`text-body-strong text-text-primary md:ml-auto ${limits ? "max-md:w-full" : ""}`}
+            >
               {fill(t.stock.total, { sum: money(data.sum) })}
             </p>
           )}
@@ -506,7 +566,7 @@ export function StockBalances({
             title={t.stock.nothingFound}
             help={t.stock.nothingFoundHelp}
           />
-        ) : (
+        ) : low ? (
           <>
             <div className="max-md:hidden">
               <Table opensRows columns={columns}>
@@ -514,6 +574,65 @@ export function StockBalances({
                   <TableRow key={b.product_id} onOpen={() => open(b)}>
                     <TableCell>
                       <RowTitle title={b.name} secondary={b.category_name} />
+                    </TableCell>
+                    <TableCell align="right">
+                      {red(b, quantity(b.on_hand, b.base_unit))}
+                    </TableCell>
+                    <TableCell align="right">
+                      {lowRed(quantity(b.available, b.base_unit))}
+                    </TableCell>
+                    <TableCell align="right">
+                      {b.limits === undefined
+                        ? ""
+                        : quantity(b.limits.minimum, b.base_unit)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {b.limits === undefined
+                        ? ""
+                        : quantity(b.limits.up_to, b.base_unit)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </Table>
+            </div>
+            <ul className="flex flex-col gap-3 md:hidden">
+              {shown.map((b) => (
+                <li key={b.product_id}>
+                  <button
+                    type="button"
+                    aria-label={fill(t.stock.opens, { name: b.name })}
+                    onClick={() => open(b)}
+                    className="flex w-full flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4 text-left hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-accent-default"
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="text-body-strong text-text-primary">
+                        {b.name}
+                      </span>
+                      <span className="text-body-strong tabular-nums">
+                        {lowRed(quantity(b.available, b.base_unit))}
+                      </span>
+                    </span>
+                    {b.limits !== undefined && (
+                      <span className="text-caption text-text-muted">
+                        {fill(t.stock.lowPhoneLine, {
+                          minimum: quantity(b.limits.minimum, b.base_unit),
+                          upTo: quantity(b.limits.up_to, b.base_unit),
+                        })}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <div className="max-md:hidden">
+              <Table opensRows columns={columns}>
+                {shown.map((b) => (
+                  <TableRow key={b.product_id} onOpen={() => open(b)}>
+                    <TableCell>
+                      <RowTitle title={named(b)} secondary={b.category_name} />
                     </TableCell>
                     <TableCell align="right">
                       {red(b, quantity(b.on_hand, b.base_unit))}
@@ -545,7 +664,7 @@ export function StockBalances({
                   >
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-body-strong text-text-primary">
-                        {b.name}
+                        {named(b)}
                       </span>
                       <span className="text-body-strong tabular-nums">
                         {red(b, quantity(b.available, b.base_unit))}
@@ -569,7 +688,7 @@ export function StockBalances({
           </>
         )}
         <p className="text-caption text-text-muted max-md:hidden">
-          {t.stock.footnote}
+          {low ? t.stock.lowFootnote : t.stock.footnote}
         </p>
       </>
     );

@@ -326,3 +326,76 @@ test("with stock.edit and no prices.view, Add a supply gives no last price", asy
   within(dialog).getByText("8.50 per kg.");
   expect(within(dialog).queryByText(/The last price was/)).toBeNull();
 });
+
+// What is low in Balances (#1019). See docs/web/stock.md#balances.
+const withLow = {
+  ...balances,
+  low: 1,
+  products: balances.products.map((b) =>
+    b.product_id === "p2"
+      ? {
+          ...b,
+          limits: { minimum: "15.0000", up_to: "50.0000" },
+          low: true,
+        }
+      : { ...b, low: false },
+  ),
+};
+
+test("what is low has the badge Low, and Low narrows the list to it with its limits", async () => {
+  stub({ "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withLow });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, stockLimits: true });
+
+  const table = await screen.findByRole("table");
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  within(row("Croissant")).getByText("Low");
+  expect(within(row("Butter 82%")).queryByText("Low")).toBeNull();
+  const filter = screen.getByRole("radiogroup", { name: "Show" });
+  within(filter).getByRole("radio", { name: "All" });
+
+  fireEvent.click(within(filter).getByRole("radio", { name: "Low 1" }));
+  const low = await screen.findByRole("table");
+  expect(within(low).queryByText("Butter 82%")).toBeNull();
+  within(low).getByRole("columnheader", { name: "Minimum" });
+  within(low).getByRole("columnheader", { name: "Up to" });
+  expect(within(low).queryByRole("columnheader", { name: "Price" })).toBeNull();
+  expect(
+    within(low).queryByRole("columnheader", { name: "At cost" }),
+  ).toBeNull();
+  const croissant = within(low)
+    .getByText("Croissant")
+    .closest("tr") as HTMLElement;
+  within(croissant).getByText("15 pcs");
+  within(croissant).getByText("50 pcs");
+  expect(screen.queryByText("In stock at cost: 226.36")).toBeNull();
+  screen.getByText("Minimum 15 pcs · up to 50 pcs");
+  screen.getByText("Low: less is available than the minimum");
+
+  // All brings back the whole list with its price and cost columns and the total.
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      {
+        name: "All",
+      },
+    ),
+  );
+  const all = await screen.findByRole("table");
+  within(all).getByText("Butter 82%");
+  within(all).getByRole("columnheader", { name: "Price" });
+  expect(
+    within(all).queryByRole("columnheader", { name: "Minimum" }),
+  ).toBeNull();
+  screen.getByText("In stock at cost: 226.36");
+});
+
+test("without the flag Balances are as before", async () => {
+  stub({ "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withLow });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  const table = await screen.findByRole("table");
+  expect(within(table).queryByText("Low")).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
+  screen.getByText("In stock at cost: 226.36");
+});

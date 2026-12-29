@@ -107,6 +107,15 @@ export const stockEn = {
       "The quantity leaves at the price it came in at, on the supply's own day. What was already used stays used.",
     keep: "Keep it",
     cancelConfirm: "Cancel the supply",
+    // Conversions in what came and went (#1000).
+    convertedInto: "Converted into {name}",
+    convertedFrom: "Converted from {name}",
+    cancelledLaterOf: "{what}, cancelled later",
+    convertedBack: "Conversion cancelled",
+    unconvertTitle: "Cancel the conversion?",
+    unconvertText:
+      "Both products are written back on the conversion's own day, at the figures they had.",
+    unconvertConfirm: "Cancel the conversion",
     priceTitle: "Change the price of the batch",
     priceLabel: { g: "Price per kg", ml: "Price per l", pcs: "Price per pc" },
     priceHelp:
@@ -781,6 +790,14 @@ export const stockRu: typeof stockEn = {
       "Количество уходит по цене, по которой пришло, днём самого поступления. Уже израсходованное остаётся израсходованным.",
     keep: "Оставить",
     cancelConfirm: "Отменить поступление",
+    convertedInto: "Переведено в {name}",
+    convertedFrom: "Переведено из {name}",
+    cancelledLaterOf: "{what}, отменено позже",
+    convertedBack: "Перевод отменён",
+    unconvertTitle: "Отменить перевод?",
+    unconvertText:
+      "Оба продукта записываются обратно днём самого перевода, по тем же цифрам.",
+    unconvertConfirm: "Отменить перевод",
     priceTitle: "Изменить цену партии",
     priceLabel: { g: "Цена за кг", ml: "Цена за л", pcs: "Цена за шт." },
     priceHelp: "Для ошибочно введённой цены. Уже взятое сохраняет старую цену.",

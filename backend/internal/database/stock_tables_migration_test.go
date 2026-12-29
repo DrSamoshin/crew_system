@@ -33,6 +33,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"point_id uuid NOT NULL",
 			"product_id uuid NOT NULL",
 			"quantity numeric(14,4) NOT NULL",
+			// Added by #1022 with restocking.
+			"restock_line_id uuid NULL",
 			// Added by #805 with shipments.
 			"shipment_id uuid NULL",
 			"type character varying(20) NOT NULL",

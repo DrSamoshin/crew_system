@@ -87,3 +87,34 @@ LEFT JOIN LATERAL (SELECT sum(m.quantity) AS quantity FROM stock_movements m
                    WHERE m.restock_line_id = l.id AND m.type = 'supply'
                      AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)) came ON true
 WHERE r.point_id = @point_id AND l.status IN ('waiting', 'requested', 'ordered');
+
+-- name: PurchasingLines :many
+-- The restock lines of the given points in the given statuses, as Purchasing reads them (#1026): each with
+-- its point, product, who asked and when, what was asked and decided, what came by an ordered line — its
+-- supplies, less the cancelled ones —, for a requested line its request with how far it has got — its order,
+-- the live one else the latest, and that order's latest shipment —, and the reason; the line changed last
+-- first, which for a received or declined one is when it closed.
+SELECT l.id, l.restock_id, r.point_id, pt.name AS point_name, l.product_id, p.name AS product_name,
+       c.name AS category_name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.decided_quantity::text, '')::text AS decided_quantity, l.status,
+       COALESCE(l.reason, '')::text AS reason, u.display_name AS asked_by_name, l.created_at, l.decided_at,
+       COALESCE(rp.name, '')::text AS request_point_name, COALESCE(q.status, '')::text AS request_status,
+       COALESCE(lo.status, '')::text AS order_status, COALESCE(ls.status, '')::text AS shipment_status,
+       COALESCE(came.quantity, 0)::text AS came
+FROM restock_lines l
+JOIN restocks r ON r.id = l.restock_id
+JOIN points pt ON pt.id = r.point_id
+JOIN products p ON p.id = l.product_id
+JOIN product_categories c ON c.id = p.category_id
+JOIN users u ON u.id = r.created_by
+LEFT JOIN requests q ON q.id = l.request_id
+LEFT JOIN points rp ON rp.id = q.point_id
+LEFT JOIN LATERAL (SELECT o.id, o.status FROM orders o WHERE o.request_id = q.id
+                   ORDER BY (o.status <> 'cancelled') DESC, o.created_at DESC, o.id LIMIT 1) lo ON true
+LEFT JOIN LATERAL (SELECT s.id, s.status FROM shipments s WHERE s.order_id = lo.id
+                   ORDER BY s.created_at DESC, (s.status IN ('ready', 'on_the_way')) DESC, s.id DESC LIMIT 1) ls ON true
+LEFT JOIN LATERAL (SELECT sum(m.quantity) AS quantity FROM stock_movements m
+                   WHERE m.restock_line_id = l.id AND m.type = 'supply'
+                     AND NOT EXISTS (SELECT 1 FROM stock_movements x WHERE x.cancels_id = m.id)) came ON true
+WHERE r.point_id = ANY(@point_ids::uuid[]) AND l.status = ANY(@statuses::text[])
+ORDER BY l.updated_at DESC, l.id DESC;

@@ -962,3 +962,154 @@ test("once the change is saved the Prices part shows the ended price as empty", 
   await waitFor(() => expect(within(row).queryByText("2.60")).toBeNull());
   within(row).getByText("Not sold here");
 });
+
+const packed = {
+  ...croissant,
+  product: {
+    ...croissant.product,
+    content_quantity: "1000.0000",
+    content_unit: "g",
+  },
+};
+
+function stubPacked() {
+  const get = stub(packed);
+  const base = get.getMockImplementation();
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path === "/v1/orgs/{org_id}/product-categories"
+      ? {
+          data: [{ id: "k3", name: "Bakery", hidden: false, products: 1 }],
+          error: undefined,
+          response: new Response(),
+        }
+      : (base as unknown as (p: string, i: unknown) => unknown)(
+          path,
+          init,
+        )) as never);
+  return get;
+}
+
+test("with pack_contents what is inside one piece stands among the details, a dash when not said", async () => {
+  stub(packed);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [label] = screen.getAllByText("Inside one piece");
+  expect(label?.nextElementSibling?.textContent).toBe("1 kg");
+  cleanup();
+
+  stub();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [none] = screen.getAllByText("Inside one piece");
+  expect(none?.nextElementSibling?.textContent).toBe("—");
+  cleanup();
+
+  // Without the feature it is not shown.
+  stub(packed);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(screen.queryByText("Inside one piece")).toBeNull();
+});
+
+test("Edit changes what is inside one piece while the unit is locked; Hide keeps it", async () => {
+  stubPacked();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: packed.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  await within(dialog).findByRole("option", { name: "Bakery" });
+  // The card was used: its unit is locked, what is inside one is not.
+  const unit = within(dialog).getByRole("radiogroup", { name: "Unit" });
+  expect(
+    (within(unit).getByRole("radio", { name: "Pieces" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  const inside = within(dialog).getByLabelText(
+    "Inside one piece",
+  ) as HTMLInputElement;
+  expect(inside.value).toBe("1000");
+  const units = within(dialog).getByRole("radiogroup", {
+    name: "Unit of what is inside one piece",
+  });
+  within(units).getByRole("radio", { name: "Grams", checked: true });
+  fireEvent.change(inside, { target: { value: "1,5" } });
+  fireEvent.click(within(units).getByRole("radio", { name: "ml" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p3" } },
+        body: {
+          name: "Croissant",
+          category_id: "k3",
+          base_unit: "pcs",
+          ingredient: true,
+          product: true,
+          hidden: false,
+          content_quantity: "1.5",
+          content_unit: "ml",
+        },
+      },
+    ),
+  );
+  put.mockClear();
+  const [hide] = screen.getAllByRole("button", { name: "Hide" });
+  fireEvent.click(hide as HTMLElement);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p3" } },
+        body: {
+          name: "Croissant",
+          category_id: "k3",
+          base_unit: "pcs",
+          ingredient: true,
+          product: true,
+          hidden: true,
+          content_quantity: "1000.0000",
+          content_unit: "g",
+        },
+      },
+    ),
+  );
+});
+
+test("emptied, what is inside one piece is not sent", async () => {
+  stubPacked();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: croissant.product,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  await within(dialog).findByRole("option", { name: "Bakery" });
+  fireEvent.change(within(dialog).getByLabelText("Inside one piece"), {
+    target: { value: "" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  const [, init] = put.mock.calls[0] as [string, { body: object }];
+  expect(init.body).not.toHaveProperty("content_quantity");
+  expect(init.body).not.toHaveProperty("content_unit");
+});
+
+test("without catalog.edit what is inside one piece is shown and not changed", async () => {
+  stub(packed, ["org.catalog.view"]);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  const [label] = screen.getAllByText("Inside one piece");
+  expect(label?.nextElementSibling?.textContent).toBe("1 kg");
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+});

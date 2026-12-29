@@ -96,7 +96,12 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export function CatalogueCard() {
+export function CatalogueCard({
+  packContents = false,
+}: {
+  // The pack_contents feature: what is inside one piece among the details and in Edit (#990).
+  packContents?: boolean;
+}) {
   const { orgId = "", productId = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const point = params.get("point") ?? "";
@@ -169,6 +174,13 @@ export function CatalogueCard() {
             ingredient: p.ingredient,
             product: p.product,
             hidden,
+            // A change replaces the card: what is inside one piece stays as it is.
+            ...(p.content_quantity !== undefined && p.content_unit !== undefined
+              ? {
+                  content_quantity: p.content_quantity,
+                  content_unit: p.content_unit,
+                }
+              : {}),
           },
         },
       );
@@ -224,6 +236,14 @@ export function CatalogueCard() {
   }
   const p = data.product;
   const unused = looksUnused(data);
+  // What is inside one piece, among the details of a card in pieces: `330 ml`, or a dash when not
+  // said (#990).
+  const inside =
+    packContents && p.base_unit === "pcs"
+      ? p.content_quantity !== undefined && p.content_unit !== undefined
+        ? amountOf(p.content_quantity, p.content_unit, t, locale)
+        : "—"
+      : undefined;
   const recipe = data.recipe;
   const chosen = data.points.find((f) => f.point_id === recipe?.point_id);
   const error = hide.error ?? remove.error;
@@ -532,12 +552,17 @@ export function CatalogueCard() {
         )}
       </div>
       {error !== null && <Banner tone="error">{message(error)}</Banner>}
-      <dl className="grid grid-cols-5 gap-4 rounded-card border border-border-default p-5 max-md:hidden">
+      <dl
+        className={`grid ${inside === undefined ? "grid-cols-5" : "grid-cols-6"} gap-4 rounded-card border border-border-default p-5 max-md:hidden`}
+      >
         <Detail label={t.catalogue.card.category} value={p.category_name} />
         <Detail
           label={t.catalogue.card.unit}
           value={t.catalogue.card.unitName[p.base_unit]}
         />
+        {inside !== undefined && (
+          <Detail label={t.catalogue.insideOne} value={inside} />
+        )}
         <Detail
           label={t.catalogue.card.inStock}
           value={inStock(data, t, locale, language)}
@@ -553,6 +578,9 @@ export function CatalogueCard() {
           label={t.catalogue.card.inStock}
           value={inStock(data, t, locale, language)}
         />
+        {inside !== undefined && (
+          <Detail label={t.catalogue.insideOne} value={inside} />
+        )}
         <Detail
           label={t.catalogue.card.whenSold}
           value={t.catalogue.card.sale[data.sale]}
@@ -642,6 +670,7 @@ export function CatalogueCard() {
           )}
           editing={p}
           unitLocked={!unused}
+          packContents={packContents}
           onClose={() => setChanging(false)}
         />
       )}

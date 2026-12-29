@@ -391,8 +391,14 @@ export function routes(flags: Flags): RouteObject[] {
             : []),
           ...(flags.catalogue
             ? [
-                { path: "catalogue", element: <Catalogue /> },
-                { path: "catalogue/:productId", element: <CatalogueCard /> },
+                {
+                  path: "catalogue",
+                  element: <Catalogue packContents={flags.packContents} />,
+                },
+                {
+                  path: "catalogue/:productId",
+                  element: <CatalogueCard packContents={flags.packContents} />,
+                },
               ]
             : []),
           ...(flags.calendar

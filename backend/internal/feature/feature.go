@@ -242,6 +242,12 @@ const PackContents = false
 // and went. Story #986. Declared false 2026-12-29 (#992).
 const Conversion = false
 
+// StockLimits is the stock_limits flag: each point has, for an ingredient, a minimum and an upper
+// figure set by whoever holds purchasing.edit there; a product whose available quantity is below
+// its minimum is low, and Balances marks it, shows its limits and narrows to it with All / Low; the
+// point feature purchasing. Story #1011. Declared false 2026-12-29 (#1013).
+const StockLimits = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -284,6 +290,7 @@ type Flags struct {
 	IngredientsReport       bool
 	PackContents            bool
 	Conversion              bool
+	StockLimits             bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -329,5 +336,6 @@ func Production() Flags {
 		IngredientsReport:       IngredientsReport,
 		PackContents:            PackContents,
 		Conversion:              Conversion,
+		StockLimits:             StockLimits,
 	}
 }

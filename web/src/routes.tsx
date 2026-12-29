@@ -82,6 +82,7 @@ export interface Flags {
   ingredientsReport: boolean;
   packContents: boolean;
   conversion: boolean;
+  stockLimits: boolean;
   deleteEmployee: boolean;
 }
 

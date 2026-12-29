@@ -242,3 +242,9 @@ export const PACK_CONTENTS = false;
 // the stock of a point and on a product at a point, and conversions in what came and went.
 // Story #986. Declared false 2026-12-29 (#992).
 export const CONVERSION = false;
+
+// stock_limits: each point has, for an ingredient, a minimum and an upper figure set by whoever
+// holds purchasing.edit there; a product whose available quantity is below its minimum is low, and
+// Balances marks it, shows its limits and narrows to it with All / Low; the point feature
+// purchasing. Story #1011. Declared false 2026-12-29 (#1013).
+export const STOCK_LIMITS = false;

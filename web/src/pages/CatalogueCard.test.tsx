@@ -8,6 +8,10 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
+import {
+  catalogueEn,
+  catalogueRu,
+} from "../lib/dictionaries/sections/catalogue";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
 import { entryUnits, parse } from "./CatalogueRecipe";
@@ -445,6 +449,8 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
       ) as HTMLSelectElement
     ).value,
   ).toBe("kg");
+  // No note about the oven (#1006).
+  expect(within(dialog).queryByText(/oven/i)).toBeNull();
   // The dialog shows no prices and no cost: they are on the card once the recipe is saved.
   within(dialog).getByText(
     "Applies from now. What was already made keeps what it took",
@@ -524,6 +530,12 @@ test("a recipe needs a quantity to be saved; without ingredients it is removed",
   // Without ingredients the recipe is removed, which may be saved.
   within(dialog).getByText("Without ingredients the recipe is removed");
   expect(save.disabled).toBe(false);
+});
+
+test("the recipe dialog's labels: the minutes say the cooking time in Russian, and no oven", () => {
+  expect(catalogueRu.card.takes).toBe("Время приготовления");
+  expect("ovenIncluded" in catalogueEn.card).toBe(false);
+  expect("ovenIncluded" in catalogueRu.card).toBe(false);
 });
 
 test("units of entry and numbers as typed", () => {

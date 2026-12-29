@@ -192,8 +192,11 @@ export function RecipeDialog({
           save.mutate();
         }}
       >
-        <div className="grid grid-cols-2 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
-          <div className="relative">
+        {/* The two fields stand on the columns of the rows below (#1006): the quantity it is for as
+            wide as the ingredient, the minutes over the quantity and the unit (w-23 + gap-2 + w-17),
+            and the room of the remove button kept on the right. */}
+        <div className="flex items-end gap-2 whitespace-nowrap">
+          <div className="relative min-w-0 flex-1">
             <Input
               label={t.catalogue.card.recipeIsFor}
               inputMode="decimal"
@@ -208,7 +211,7 @@ export function RecipeDialog({
               {unitLabel}
             </span>
           </div>
-          <div className="relative">
+          <div className="relative w-42 shrink-0">
             <Input
               label={t.catalogue.card.takes}
               inputMode="decimal"
@@ -222,14 +225,15 @@ export function RecipeDialog({
               {t.catalogue.card.min}
             </span>
           </div>
-          <p className="pb-2.5 text-caption text-text-muted max-md:hidden">
-            {t.catalogue.card.ovenIncluded}
-          </p>
+          <span aria-hidden="true" className="w-6 shrink-0" />
         </div>
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 flex w-full text-body-strong text-text-primary">
-            <span className="flex-1">{t.catalogue.card.ingredients}</span>
-            <span className="w-55 max-md:hidden">{yieldLabel}</span>
+          <legend className="mb-2 flex w-full gap-2 text-body-strong text-text-primary">
+            <span className="min-w-0 flex-1">
+              {t.catalogue.card.ingredients}
+            </span>
+            <span className="w-42 shrink-0 max-md:hidden">{yieldLabel}</span>
+            <span aria-hidden="true" className="w-6 shrink-0 max-md:hidden" />
           </legend>
           {rows.map((r) => {
             const base = baseOf.get(r.input) ?? "g";
@@ -270,7 +274,7 @@ export function RecipeDialog({
                 </Select>
                 <Input
                   aria-label={fill(t.catalogue.card.quantity, { name })}
-                  className="w-23"
+                  className="w-23 shrink-0"
                   inputMode="decimal"
                   value={r.quantity}
                   onChange={(e) => set(r.key, { quantity: e.target.value })}
@@ -278,7 +282,7 @@ export function RecipeDialog({
                 {units.length > 1 ? (
                   <Select
                     aria-label={fill(t.catalogue.card.unitOf, { name })}
-                    className="w-17"
+                    className="w-17 shrink-0"
                     value={r.unit}
                     onChange={(e) =>
                       set(r.key, { unit: e.target.value as EntryUnit })
@@ -291,7 +295,7 @@ export function RecipeDialog({
                     ))}
                   </Select>
                 ) : (
-                  <span className="w-17 px-3 text-body text-text-muted">
+                  <span className="w-17 shrink-0 px-3 text-body text-text-muted">
                     {t.catalogue.card.entry.pcs}
                   </span>
                 )}
@@ -301,7 +305,7 @@ export function RecipeDialog({
                     setRows(rows.filter((o) => o.key !== r.key));
                     save.reset();
                   }}
-                  className="rounded-control p-1 text-text-muted hover:bg-bg-muted"
+                  className="w-6 shrink-0 rounded-control p-1 text-text-muted hover:bg-bg-muted"
                 >
                   <Icon
                     icon={X}

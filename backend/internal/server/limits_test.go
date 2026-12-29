@@ -318,3 +318,48 @@ func TestComingAndOfferedOverHTTP(t *testing.T) {
 		t.Errorf("balances: %s", rec.Body)
 	}
 }
+
+// What Purchasing reads (#1026), over HTTP: 404 while the restocking flag is off.
+func TestPurchasingOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	limitsOnly := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock().WithStockLimits().
+		WithRestocking(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := do(on, http.MethodPost, "/stock/points/"+point+"/restocks",
+		`{"lines":[{"product_id":"`+milk+`","quantity":"32","unit":"l"}]}`); rec.Code != http.StatusOK {
+		t.Fatalf("ask: %d %s", rec.Code, rec.Body)
+	}
+	for _, target := range []string{"/purchasing/to-decide", "/purchasing/coming", "/purchasing/done"} {
+		if rec := do(limitsOnly, http.MethodGet, target, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("%s while off: %d", target, rec.Code)
+		}
+		if rec := do(on, http.MethodGet, target, ""); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", target, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(on, http.MethodGet, "/purchasing/to-decide?point_id="+point, ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"sum":"32000.0000"`) || !strings.Contains(rec.Body.String(), `"point_name":"Mira"`) {
+		t.Errorf("to decide: %d %s", rec.Code, rec.Body)
+	}
+}

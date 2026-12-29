@@ -2608,6 +2608,132 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/to-decide:
+    get:
+      operationId: listPurchasingToDecide
+      summary: The lines to decide
+      description: >-
+        The waiting lines of every point where the reader holds
+        point.purchasing.view, or of the one given: the same product under one
+        name with the sum asked, by name; each line with what is available at
+        its point, its limits there, how much was asked, by whom and when;
+        beside each product what is available at the points with Shipment
+        among their order types that are not closed. No price. See
+        docs/web/stock.md#purchasing.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: point_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only this point, of those where the reader holds point.purchasing.view
+      responses:
+        "200":
+          description: The lines to decide
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ToDecide"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — the point given is not one where the reader holds
+            point.purchasing.view, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/coming:
+    get:
+      operationId: listPurchasingComing
+      summary: What is coming
+      description: >-
+        The ordered and requested lines of every point where the reader holds
+        point.purchasing.view, or of the one given, that have not come: an
+        ordered one with what has not come by it, a requested one with what
+        was requested and how far its request has got; by point, each with
+        since when. No price. See docs/web/stock.md#purchasing.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: point_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only this point, of those where the reader holds point.purchasing.view
+      responses:
+        "200":
+          description: What is coming
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PurchasingLine"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — the point given is not one where the reader holds
+            point.purchasing.view, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/purchasing/done:
+    get:
+      operationId: listPurchasingDone
+      summary: What is done
+      description: >-
+        The received and declined lines of every point where the reader holds
+        point.purchasing.view, or of the one given, the latest first. No
+        price. See docs/web/stock.md#purchasing.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - name: point_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only this point, of those where the reader holds point.purchasing.view
+      responses:
+        "200":
+          description: What is done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PurchasingLine"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — the point given is not one where the reader holds
+            point.purchasing.view, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/purchasing/points/{point_id}/limits:
     get:
       operationId: listPointLimits
@@ -10603,6 +10729,124 @@ components:
           description: Newest first, in the order they were entered
           items:
             $ref: "#/components/schemas/StockMovement"
+    PurchasingLine:
+      type: object
+      required:
+        [
+          id,
+          point_id,
+          point_name,
+          product_id,
+          product_name,
+          category_name,
+          base_unit,
+          quantity,
+          status,
+          asked_by_name,
+          asked_at,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+          description: The point that asked
+        point_name:
+          type: string
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: >-
+            In the base unit, four decimals: what was asked; in what is coming,
+            what has not come yet
+        decided_quantity:
+          type: string
+          description: What was requested or ordered, in the base unit, four decimals; absent while it waits
+        status:
+          type: string
+          enum: [waiting, requested, ordered, received, declined, withdrawn]
+        reason:
+          type: string
+          description: Why it was declined, or why its request came back; absent when none
+        asked_by_name:
+          type: string
+        asked_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+          description: Since when it is decided; absent while it waits
+        request_point_name:
+          type: string
+          description: For a requested line, the point it was requested from
+        request_status:
+          type: string
+          enum: [new, accepted, declined, cancelled]
+          description: For a requested line, its request's status
+        order_status:
+          type: string
+          enum: [open, assembled, completed, cancelled]
+          description: For a requested line, its request's order's status, the live one else the latest
+        shipment_status:
+          type: string
+          enum: [ready, on_the_way, received, cancelled, not_accepted]
+          description: For a requested line, the status of that order's latest shipment
+        available:
+          type: string
+          description: To decide, what is available at the line's point, in the base unit, four decimals; may be negative
+        limits:
+          $ref: "#/components/schemas/StockLimits"
+    ToDecide:
+      type: object
+      required:
+        [product_id, name, category_name, base_unit, sum, lines, shipping]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        sum:
+          type: string
+          description: All that its lines asked, in the base unit, four decimals
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurchasingLine"
+        shipping:
+          type: array
+          description: What is available at the points with Shipment among their order types
+          items:
+            $ref: "#/components/schemas/PointAvailable"
+    PointAvailable:
+      type: object
+      required: [point_id, point_name, available]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        available:
+          type: string
+          description: On hand less reserved, in the base unit, four decimals; may be negative
     PointLimit:
       type: object
       required: [product_id, name, category_name, base_unit, available]

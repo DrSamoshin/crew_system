@@ -504,3 +504,43 @@ test("the editor offers claude on the organisation and at a point as None or Vie
     expect(within(claude).queryByRole("radio", { name: "Edit" })).toBeNull();
   }
 });
+
+// The purchasing feature has its name and what it covers (#1018). See
+// docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+test("the editor names purchasing and says what it covers at a point", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [...manager, "point.purchasing.edit"].map((right) => ({
+        right,
+        via_platform_role: false,
+      })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/roles": [owner, pointManager, barista, cleaner],
+    "/v1/orgs/{org_id}/rights": [
+      ...catalogue,
+      {
+        feature: "purchasing",
+        level: "point",
+        rights: ["point.purchasing.view", "point.purchasing.edit"],
+      },
+    ],
+  });
+  renderAt("/orgs/o1/roles");
+
+  fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+  const created = await screen.findByRole("dialog", { name: "New role" });
+  const purchasing = within(created).getByRole("radiogroup", {
+    name: "Point Purchasing",
+  });
+  for (const name of ["None", "View", "Edit"]) {
+    within(purchasing).getByRole("radio", { name });
+  }
+  within(created).getByText("Purchasing");
+  within(created).getByText(
+    "Restock requests of the point, deciding them and setting limits",
+  );
+});

@@ -35,7 +35,10 @@ import { ConvertDialog } from "./StockConvert";
 // sums come only with point.prices.view. With the shipments feature "Reserved by" stands first: the open
 // orders that reserve it, for whom, whether each takes it or makes something of it, since when and how much,
 // an order to ship or to stock opening on the Orders tab (#865); absent when nothing is reserved.
-// See docs/web/stock.md#balances and docs/operations/supply/supply.md#a-mistake-in-a-supply.
+// With the stock_limits feature its minimum and upper figure stand under the name, "not set" without
+// them, and with point.purchasing.edit Change opens the two fields (#1018).
+// See docs/web/stock.md#balances, docs/web/stock.md#limits-of-a-product and
+// docs/operations/supply/supply.md#a-mistake-in-a-supply.
 
 type ProductStock = components["schemas"]["ProductStock"];
 type Batch = components["schemas"]["StockBatch"];
@@ -61,9 +64,12 @@ function dayOf(day: string): Date {
 
 export function StockProduct({
   conversion = false,
+  limits = false,
 }: {
   // The conversion feature: Convert beside Add a supply, this product taken (#999).
   conversion?: boolean;
+  // The stock_limits feature: the product's limits under its name, changed with purchasing.edit (#1018).
+  limits?: boolean;
 }) {
   const { orgId = "", pointId = "", productId = "" } = useParams();
   const t = useT();
@@ -77,9 +83,11 @@ export function StockProduct({
   const [repricing, setRepricing] = useState<Batch | null>(null);
   const [cancelling, setCancelling] = useState<Movement | null>(null);
   const [unconverting, setUnconverting] = useState<Movement | null>(null);
+  const [limiting, setLimiting] = useState(false);
   const stocks = holdsAt(access.data, pointId, "point.stock.edit");
   const converts = conversion && stocks;
   const reprices = holdsAt(access.data, pointId, "point.prices.edit");
+  const sets = limits && holdsAt(access.data, pointId, "point.purchasing.edit");
   const shipments = useShipments();
   const product = useQuery({
     queryKey: [
@@ -229,6 +237,27 @@ export function StockProduct({
       ? `/orgs/${orgId}/points/${pointId}/orders/${o.order_id}`
       : undefined;
 
+  // Its limits (#1018): "minimum 5 kg, up to 15 kg", or not set.
+  const limitsText = (phone: boolean) =>
+    b.limits === undefined
+      ? phone
+        ? t.stock.card.limitsNotSetPhone
+        : t.stock.card.limitsNotSet
+      : fill(phone ? t.stock.card.limitsPhone : t.stock.card.limits, {
+          minimum: quantity(b.limits.minimum),
+          upTo: quantity(b.limits.up_to),
+        });
+  const changeLimits = (size: string) =>
+    sets && (
+      <button
+        type="button"
+        className={`${size} text-accent-text`}
+        onClick={() => setLimiting(true)}
+      >
+        {t.stock.card.limitsChange}
+      </button>
+    );
+
   const figure = (label: string, value: ReactNode) => (
     <div className="flex flex-col gap-0.5">
       <span className="text-caption text-text-muted">{label}</span>
@@ -244,9 +273,20 @@ export function StockProduct({
         <div className="flex flex-col gap-1">
           {back}
           <h1 className="text-h1 text-text-primary">{b.name}</h1>
-          <p className="text-small text-text-secondary max-md:hidden">
-            {[b.category_name, pointName].filter(Boolean).join(" · ")}
-          </p>
+          {limits ? (
+            <p className="flex flex-wrap items-baseline gap-x-5 text-small text-text-secondary max-md:hidden">
+              <span>
+                {[b.category_name, pointName, limitsText(false)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              {changeLimits("text-small")}
+            </p>
+          ) : (
+            <p className="text-small text-text-secondary max-md:hidden">
+              {[b.category_name, pointName].filter(Boolean).join(" · ")}
+            </p>
+          )}
         </div>
         {stocks && (
           <div className="flex items-center gap-3 max-md:hidden">
@@ -290,16 +330,36 @@ export function StockProduct({
             )}
           </div>
         </div>
-        <p className="text-caption text-text-muted md:hidden">
-          {[
-            pointName,
-            data.counted_on === undefined
-              ? undefined
-              : fill(t.stock.card.counted, { date: shortDay(data.counted_on) }),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
+        {limits ? (
+          <p className="flex items-baseline justify-between gap-3 text-caption text-text-muted md:hidden">
+            <span>
+              {[
+                limitsText(true),
+                data.counted_on === undefined
+                  ? undefined
+                  : fill(t.stock.card.counted, {
+                      date: shortDay(data.counted_on),
+                    }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {changeLimits("text-caption")}
+          </p>
+        ) : (
+          <p className="text-caption text-text-muted md:hidden">
+            {[
+              pointName,
+              data.counted_on === undefined
+                ? undefined
+                : fill(t.stock.card.counted, {
+                    date: shortDay(data.counted_on),
+                  }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </div>
 
       {reserving.length > 0 && (
@@ -647,6 +707,17 @@ export function StockProduct({
           onClose={() => setAdding(false)}
         />
       )}
+      {limiting && (
+        <LimitsDialog
+          orgId={orgId}
+          pointId={pointId}
+          productId={productId}
+          name={b.name}
+          unit={unit}
+          limits={b.limits}
+          onClose={() => setLimiting(false)}
+        />
+      )}
       {repricing !== null && (
         <PriceDialog
           orgId={orgId}
@@ -674,6 +745,159 @@ export function StockProduct({
         />
       )}
     </section>
+  );
+}
+
+/** A figure in the base unit as the limits' fields show it: kilograms, litres or pieces. */
+function limitField(base: string | undefined, unit: Unit): string {
+  if (base === undefined) {
+    return "";
+  }
+  const n = unit === "pcs" ? Number(base) : Number(base) / 1000;
+  return String(Number(n.toFixed(4)));
+}
+
+/** A figure typed in kilograms, litres or pieces, in the base unit as the API takes it. */
+function limitBase(value: number, unit: Unit): string {
+  return (unit === "pcs" ? value : value * 1000).toFixed(4);
+}
+
+/**
+ * The limits of a product at a point (#1018), with point.purchasing.edit: a minimum and the figure a
+ * restock brings it up to, in kilograms, litres or pieces. Both or neither: emptying both removes them,
+ * one alone says that the other is needed; a refusal of the API is shown as it names it. See
+ * docs/web/stock.md#limits-of-a-product and docs/operations/supply/restocking.md#limits.
+ */
+function LimitsDialog({
+  orgId,
+  pointId,
+  productId,
+  name,
+  unit,
+  limits,
+  onClose,
+}: {
+  orgId: string;
+  pointId: string;
+  productId: string;
+  name: string;
+  unit: Unit;
+  limits: ProductStock["balance"]["limits"];
+  onClose: () => void;
+}) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const [minimum, setMinimum] = useState(limitField(limits?.minimum, unit));
+  const [upTo, setUpTo] = useState(limitField(limits?.up_to, unit));
+  const low = decimalOf(minimum, 3);
+  const high = decimalOf(upTo, 3);
+  const empty = minimum.trim() === "" && upTo.trim() === "";
+  const invalid = (typed: string, value: number | undefined) =>
+    typed.trim() !== "" && (value === undefined || value <= 0);
+  const missing = (typed: string, other: string) =>
+    typed.trim() === "" && other.trim() !== "";
+  // The minimum is below the other, said in the fields' own terms before the API is asked.
+  const disordered =
+    low !== undefined && high !== undefined && low > 0 && high <= low;
+  const ready = empty
+    ? limits !== undefined
+    : low !== undefined &&
+      high !== undefined &&
+      low > 0 &&
+      high > 0 &&
+      !disordered;
+  const save = useMutation({
+    mutationFn: async () => {
+      const path = { org_id: orgId, point_id: pointId, product_id: productId };
+      if (empty) {
+        const { error, response } = await client.DELETE(
+          "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits",
+          { params: { path } },
+        );
+        return response.ok ? null : refused(response, error);
+      }
+      const { data, error, response } = await client.PUT(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits",
+        {
+          params: { path },
+          body: {
+            minimum: limitBase(low ?? 0, unit),
+            up_to: limitBase(high ?? 0, unit),
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+      onClose();
+    },
+  });
+  const error = (typed: string, value: number | undefined, other: string) =>
+    invalid(typed, value)
+      ? { error: t.stock.card.limitsInvalid }
+      : missing(typed, other)
+        ? { error: t.stock.card.limitsOtherNeeded }
+        : {};
+  return (
+    <Modal
+      title={fill(t.stock.card.limitsTitle, { name })}
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {t.stock.card.limitsCancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9"
+            type="submit"
+            form={formId}
+            disabled={!ready || save.isPending}
+          >
+            {t.stock.card.limitsSave}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="flex flex-col gap-4"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          if (ready) {
+            save.mutate();
+          }
+        }}
+      >
+        <Input
+          label={t.stock.card.limitsMinimum[unit]}
+          inputMode="decimal"
+          value={minimum}
+          maxLength={20}
+          onChange={(e) => setMinimum(e.target.value)}
+          {...error(minimum, low, upTo)}
+        />
+        <Input
+          label={t.stock.card.limitsUpTo[unit]}
+          inputMode="decimal"
+          value={upTo}
+          maxLength={20}
+          hint={t.stock.card.limitsHelp}
+          onChange={(e) => setUpTo(e.target.value)}
+          {...(disordered
+            ? { error: t.stock.card.limitsOrder }
+            : error(upTo, high, minimum))}
+        />
+        {save.error !== null && (
+          <Banner tone="error">{message(save.error)}</Banner>
+        )}
+      </form>
+    </Modal>
   );
 }
 

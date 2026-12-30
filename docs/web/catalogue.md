@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
 related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md]
-updated: 2026-12-29
+updated: 2026-12-30
 stable: false
 ---
 
@@ -21,8 +21,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 `/orgs/{org_id}/catalogue`
 
-- **A row**: name with its category, the marks, the unit, what its recipe is for, at how many points it is
-  sold. It opens the card
+- **A row**: name with its category, the marks, the unit, at how many points it is sold. It opens the card.
+  What its recipe is for is said on the card and not here, on a phone either. Decided 2026-12-30
 - **Search by name, a category, All / Ingredients / Products**. Hidden cards stand behind "Show hidden"
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
 - **Add a card**: name, category, unit — grams, millilitres or pieces — and the marks. It says what a sale will

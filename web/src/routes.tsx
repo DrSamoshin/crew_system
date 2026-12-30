@@ -37,6 +37,7 @@ import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
 import { StockProduct } from "./pages/StockProduct";
+import { StockPurchasing } from "./pages/StockPurchasing";
 import { StockRequests } from "./pages/StockRequests";
 import { StockShipments } from "./pages/StockShipments";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
@@ -177,6 +178,7 @@ export function routes(flags: Flags): RouteObject[] {
             equipment={flags.equipment}
             catalogue={flags.catalogue}
             stock={flags.stock}
+            purchasing={flags.restocking}
             claude={flags.claude}
           />
         ),
@@ -338,9 +340,17 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   // The shipments feature reaches the tabs of every Stock page (#813).
-                  element: <ShipmentsScope on={flags.shipments} />,
+                  element: (
+                    <ShipmentsScope
+                      on={flags.shipments}
+                      restocking={flags.restocking}
+                    />
+                  ),
                   children: [
                     { path: "stock", element: <StockLanding /> },
+                    ...(flags.restocking
+                      ? [{ path: "purchasing", element: <StockPurchasing /> }]
+                      : []),
                     {
                       path: "points/:pointId/stock",
                       element: (

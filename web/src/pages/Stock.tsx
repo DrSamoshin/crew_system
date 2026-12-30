@@ -147,18 +147,44 @@ function openedAt(points: readonly StockPoint[]): StockPoint[] {
 }
 
 const ShipmentsOn = createContext(false);
+const RestockingOn = createContext(false);
 
 /**
  * The Stock pages under it show Requests while the shipments feature is on (#813): it reaches the tabs
  * of every page of the section.
  */
-export function ShipmentsScope({ on }: { on: boolean }) {
+export function ShipmentsScope({
+  on,
+  restocking = false,
+}: {
+  on: boolean;
+  // The restocking feature: the Purchasing tab on every page of the section (#1036).
+  restocking?: boolean;
+}) {
   // The frame's context — the section and its tabs — passes through to the pages.
   const context: unknown = useOutletContext();
   return (
     <ShipmentsOn.Provider value={on}>
-      <Outlet context={context} />
+      <RestockingOn.Provider value={restocking}>
+        <Outlet context={context} />
+      </RestockingOn.Provider>
     </ShipmentsOn.Provider>
+  );
+}
+
+/**
+ * Whether the Stock pages show Purchasing: the restocking feature is on and the reader holds purchasing at
+ * any point (#1036).
+ */
+export function usePurchasingTab(orgId: string): boolean {
+  const on = useContext(RestockingOn);
+  const access = useAccess(orgId);
+  const held = (r: string) =>
+    r === "point.purchasing.view" || r === "point.purchasing.edit";
+  return (
+    on &&
+    ((access.data?.rights ?? []).some((r) => held(r.right)) ||
+      (access.data?.points ?? []).some((p) => p.rights.some(held)))
   );
 }
 
@@ -210,6 +236,7 @@ export function stockTabs(
   pointId: string,
   point: StockPoint | undefined,
   requests = false,
+  purchasing = false,
 ): Tab[] {
   const tabs: Tab[] = [];
   if (point === undefined || point.stock) {
@@ -242,6 +269,13 @@ export function stockTabs(
     tabs.push({
       label: t.stock.tabs.counts,
       to: `/orgs/${orgId}/points/${pointId}/counts`,
+    });
+  }
+  // Purchasing, for all the reader's points, with the restocking feature (#1036).
+  if (purchasing) {
+    tabs.push({
+      label: t.stock.tabs.purchasing,
+      to: `/orgs/${orgId}/purchasing`,
     });
   }
   return tabs;
@@ -290,6 +324,15 @@ export function StockLanding() {
   const { orgId = "" } = useParams();
   const t = useT();
   const points = useStockPoints(orgId);
+  const purchasing = usePurchasingTab(orgId);
+  // Whoever holds purchasing and opens no point opens Purchasing (#1036).
+  if (
+    purchasing &&
+    (points.isError ||
+      (points.data !== undefined && openedAt(points.data).length === 0))
+  ) {
+    return <Navigate to={`/orgs/${orgId}/purchasing`} replace />;
+  }
   if (points.isError) {
     return (
       <section>
@@ -390,7 +433,14 @@ export function StockBalances({
   });
   const list = openedAt(points.data ?? []);
   const point = list.find((p) => p.id === pointId);
-  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
+  const tabs = stockTabs(
+    t,
+    orgId,
+    pointId,
+    point,
+    useShipments(),
+    usePurchasingTab(orgId),
+  );
 
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);

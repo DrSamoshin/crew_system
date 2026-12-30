@@ -36,6 +36,7 @@ import {
   quantityOf,
   stockTabs,
   SupplyDialog,
+  usePurchasingTab,
   useShipments,
   useStockPoints,
 } from "./Stock";
@@ -180,7 +181,14 @@ export function StockRequests({
   });
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
+  const tabs = stockTabs(
+    t,
+    orgId,
+    pointId,
+    point,
+    useShipments(),
+    usePurchasingTab(orgId),
+  );
   if (point !== undefined && !point.stock) {
     return <Navigate to={pathOf(orgId, point)} replace />;
   }

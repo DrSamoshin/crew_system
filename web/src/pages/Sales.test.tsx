@@ -1,0 +1,120 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+// The Sales section (#1128): Sales in the menu, a chosen point and three tabs.
+
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Barista"],
+};
+const gedimino = {
+  id: "m1",
+  name: "Gedimino 12",
+  on_site: true,
+  takeaway: true,
+  shipment: false,
+  edit: true,
+};
+const kitchen = {
+  id: "m2",
+  name: "Kitchen",
+  on_site: false,
+  takeaway: false,
+  shipment: true,
+  edit: false,
+};
+
+function stub(points: unknown[], rights = ["point.sales.edit"]) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [],
+      points: [{ point_id: "m1", point_name: "Gedimino 12", rights }],
+    },
+    "/v1/orgs/{org_id}/sales/points": { points },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
+      orders: [],
+      count: 3,
+    },
+  });
+}
+
+test("Sales is in the menu with sales; one point opens In progress at once, with its count", async () => {
+  stub([gedimino]);
+  const router = renderAt("/orgs/o1/sales", { sales: true });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/sales"),
+  );
+  const nav = await screen.findByRole("navigation", { name: "Sales" });
+  await within(nav).findByRole("link", { name: "In progress 3" });
+  within(nav).getByRole("link", { name: "New order" });
+  within(nav).getByRole("link", { name: "Completed" });
+  expect(
+    within(nav).getByRole("link", { name: "Completed" }).getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/sales/completed");
+  expect(screen.getAllByRole("link", { name: "Sales" }).length).toBeGreaterThan(
+    0,
+  );
+});
+
+test("several points ask which; choosing one opens it", async () => {
+  stub([gedimino, kitchen]);
+  const router = renderAt("/orgs/o1/sales", { sales: true });
+  const chooser = await screen.findByLabelText("Point");
+  expect(
+    within(chooser)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["Choose a point", "Gedimino 12", "Kitchen"]);
+  fireEvent.change(chooser, { target: { value: "m2" } });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/sales"),
+  );
+});
+
+test("without sales.edit at the point there is no New order, and its address opens In progress", async () => {
+  stub([kitchen], ["point.sales.view"]);
+  const router = renderAt("/orgs/o1/points/m2/sales/new", { sales: true });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/sales"),
+  );
+  const nav = await screen.findByRole("navigation", { name: "Sales" });
+  await within(nav).findByRole("link", { name: "In progress 3" });
+  expect(within(nav).queryByRole("link", { name: "New order" })).toBeNull();
+});
+
+test("in Russian the tabs follow the glossary", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub([gedimino]);
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  const nav = await screen.findByRole("navigation", { name: "Продажи" });
+  await within(nav).findByRole("link", { name: "В процессе 3" });
+  within(nav).getByRole("link", { name: "Новый заказ" });
+  within(nav).getByRole("link", { name: "Завершённые" });
+});

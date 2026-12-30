@@ -94,6 +94,7 @@ export interface MenuSection {
   key:
     | "mine"
     | "schedule"
+    | "sales"
     | "employees"
     | "stock"
     | "catalogue"
@@ -120,7 +121,8 @@ export interface MenuSection {
  * catalogue (the catalogue feature) Catalogue shows with catalog (docs/web/catalogue.md). With stock
  * (the stock feature) Stock shows after Employees with stock or inventory at any point; its tabs are
  * the chosen point's, so the page draws them (docs/web/stock.md). With purchasing (the restocking feature)
- * Stock shows with purchasing at any point too (#1036).
+ * Stock shows with purchasing at any point too (#1036). With sales (the sales feature) Sales shows after
+ * Schedule with sales at any point; its tabs are the chosen point's (docs/web/sales.md, #1128).
  */
 export function menu(
   orgId: string,
@@ -132,6 +134,7 @@ export function menu(
   catalogue = false,
   stock = false,
   purchasing = false,
+  sales = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -145,6 +148,9 @@ export function menu(
   }
   if (held.has("shifts")) {
     add({ key: "schedule", label: "Schedule", to: `${org}/schedule` });
+  }
+  if (sales && held.has("sales")) {
+    add({ key: "sales", label: "Sales", to: `${org}/sales` });
   }
   const employees: Tab[] = [];
   if (held.has("staff")) {
@@ -244,6 +250,8 @@ export function sectionOf(
       return "employees";
     case "catalogue":
       return "catalogue";
+    case "sales":
+      return "sales";
     case "stock":
     case "purchasing":
       return "stock";
@@ -254,9 +262,11 @@ export function sectionOf(
     case "points":
       return path[2] === "schedule"
         ? "schedule"
-        : path[2] === "stock" || path[2] === "counts" || path[2] === "orders"
-          ? "stock"
-          : "points";
+        : path[2] === "sales"
+          ? "sales"
+          : path[2] === "stock" || path[2] === "counts" || path[2] === "orders"
+            ? "stock"
+            : "points";
     case "settings":
       return "settings";
     default:

@@ -32,6 +32,7 @@ import { DesignEquipment } from "./pages/DesignEquipment";
 import { EquipmentCard } from "./pages/EquipmentCard";
 import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
+import { SalesLanding, SalesPage } from "./pages/Sales";
 import { CatalogueCard } from "./pages/CatalogueCard";
 import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
@@ -183,6 +184,7 @@ export function routes(flags: Flags): RouteObject[] {
             catalogue={flags.catalogue}
             stock={flags.stock}
             purchasing={flags.restocking}
+            sales={flags.sales}
             claude={flags.claude}
           />
         ),
@@ -205,6 +207,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignPoints
                       orderTypes={flags.ordersToStock}
                       shipments={flags.shipments}
+                      sales={flags.sales}
                     />
                   ),
                 },
@@ -217,6 +220,7 @@ export function routes(flags: Flags): RouteObject[] {
                       equipment={flags.costs && flags.equipment}
                       orderTypes={flags.ordersToStock}
                       shipments={flags.shipments}
+                      sales={flags.sales}
                     />
                   ),
                 },
@@ -425,6 +429,24 @@ export function routes(flags: Flags): RouteObject[] {
                         ]
                       : []),
                   ],
+                },
+              ]
+            : []),
+          // The Sales section: a chosen point and three tabs (#1128).
+          ...(flags.sales
+            ? [
+                { path: "sales", element: <SalesLanding /> },
+                {
+                  path: "points/:pointId/sales",
+                  element: <SalesPage tab="inProgress" />,
+                },
+                {
+                  path: "points/:pointId/sales/new",
+                  element: <SalesPage tab="new" />,
+                },
+                {
+                  path: "points/:pointId/sales/completed",
+                  element: <SalesPage tab="completed" />,
                 },
               ]
             : []),

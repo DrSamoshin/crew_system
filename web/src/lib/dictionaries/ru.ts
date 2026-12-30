@@ -12,6 +12,7 @@ import { pointsRu } from "./sections/points";
 import { rolesRu } from "./sections/roles";
 import { staffRu } from "./sections/staff";
 import { discountsRu } from "./sections/discounts";
+import { salesRu } from "./sections/sales";
 import { tagsRu } from "./sections/tags";
 import { taxesRu } from "./sections/taxes";
 
@@ -144,6 +145,7 @@ export const ru: Dictionary = {
   menu: {
     mine: "Моё",
     schedule: "Расписание",
+    sales: "Продажи",
     employees: "Сотрудники",
     stock: "Склад",
     catalogue: "Каталог",
@@ -357,4 +359,5 @@ export const ru: Dictionary = {
   taxes: taxesRu,
   discounts: discountsRu,
   tags: tagsRu,
+  sales: salesRu,
 };

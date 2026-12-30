@@ -194,11 +194,14 @@ function OrderTypesField({
   onChange,
   disabled = false,
   shipments = false,
+  sales = false,
 }: {
   value: OrderTypes;
   onChange: (value: OrderTypes) => void;
   disabled?: boolean;
   shipments?: boolean;
+  // The sales feature: On site and Takeaway no longer only mark the point (#1128).
+  sales?: boolean;
 }) {
   const t = useT();
   const kinds = shipments
@@ -220,12 +223,17 @@ function OrderTypesField({
           />
         ))}
       </div>
-      <p className="text-caption text-text-muted max-md:hidden">
-        {t.points.orderTypesHint}
-      </p>
-      <p className="text-caption text-text-muted md:hidden">
-        {t.points.orderTypesHintPhone}
-      </p>
+      {/* With sales On site and Takeaway take guests' orders: the hint is gone. */}
+      {!sales && (
+        <>
+          <p className="text-caption text-text-muted max-md:hidden">
+            {t.points.orderTypesHint}
+          </p>
+          <p className="text-caption text-text-muted md:hidden">
+            {t.points.orderTypesHintPhone}
+          </p>
+        </>
+      )}
     </fieldset>
   );
 }
@@ -277,6 +285,7 @@ function NewPoint({
   orgId,
   orderTypes = false,
   shipments = false,
+  sales = false,
   onClose,
 }: {
   orgId: string;
@@ -284,6 +293,8 @@ function NewPoint({
   orderTypes?: boolean;
   // The shipments feature: Shipment among them (#941).
   shipments?: boolean;
+  // The sales feature: On site and Takeaway no longer only mark the point (#1128).
+  sales?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -390,6 +401,7 @@ function NewPoint({
             value={types}
             onChange={setTypes}
             shipments={shipments}
+            sales={sales}
           />
         )}
         {create.isError && (
@@ -408,11 +420,14 @@ function NewPoint({
 export function DesignPoints({
   orderTypes = false,
   shipments = false,
+  sales = false,
 }: {
   // The orders_to_stock feature: a new point asks the orders it works with.
   orderTypes?: boolean;
   // The shipments feature: Shipment among them (#941).
   shipments?: boolean;
+  // The sales feature: On site and Takeaway no longer only mark the point (#1128).
+  sales?: boolean;
 }) {
   const t = useT();
   const { orgId = "" } = useParams();
@@ -511,6 +526,7 @@ export function DesignPoints({
           orgId={orgId}
           orderTypes={orderTypes}
           shipments={shipments}
+          sales={sales}
           onClose={() => setCreating(false)}
         />
       )}
@@ -525,6 +541,7 @@ function Details({
   edit,
   orderTypes = false,
   shipments = false,
+  sales = false,
 }: {
   orgId: string;
   point: Point;
@@ -533,6 +550,8 @@ function Details({
   orderTypes?: boolean;
   // The shipments feature: Shipment among them (#941).
   shipments?: boolean;
+  // The sales feature: On site and Takeaway no longer only mark the point (#1128).
+  sales?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -629,6 +648,7 @@ function Details({
             onChange={setTypes}
             disabled={!edit}
             shipments={shipments}
+            sales={sales}
           />
         )}
         {save.isError && <Banner tone="error">{message(save.error)}</Banner>}
@@ -1208,11 +1228,14 @@ export function DesignPointCard({
   equipment = false,
   orderTypes = false,
   shipments = false,
+  sales = false,
 }: {
   // The orders_to_stock feature: the orders the point works with.
   orderTypes?: boolean;
   // The shipments feature: Shipment among them (#941).
   shipments?: boolean;
+  // The sales feature: On site and Takeaway no longer only mark the point (#1128).
+  sales?: boolean;
   // The point_close_names_employee feature.
   namesEmployee?: boolean;
   // The costs feature: the card links to the point's costs, and a refused closing names them.
@@ -1315,6 +1338,7 @@ export function DesignPointCard({
             point={point}
             orderTypes={orderTypes}
             shipments={shipments}
+            sales={sales}
           />
           {edit && point.status !== "closed" && (
             <section className="flex flex-col items-start gap-2 rounded-card border border-status-danger-border bg-bg-canvas p-5">

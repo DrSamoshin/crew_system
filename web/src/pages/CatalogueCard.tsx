@@ -98,9 +98,13 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 
 export function CatalogueCard({
   packContents = false,
+  consumables = false,
 }: {
   // The pack_contents feature: what is inside one piece among the details and in Edit (#990).
   packContents?: boolean;
+  // The consumables feature: the Consumable mark; a consumable's card has no recipe and no prices and
+  // says with which products it goes (#1108).
+  consumables?: boolean;
 }) {
   const { orgId = "", productId = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -282,9 +286,20 @@ export function CatalogueCard({
     <span className="flex flex-wrap items-center gap-2">
       {p.ingredient && <Badge>{t.catalogue.ingredient}</Badge>}
       {p.product && <Badge tone="info">{t.catalogue.product}</Badge>}
+      {consumables && p.consumable === true && (
+        <Badge>{t.catalogue.consumable}</Badge>
+      )}
       {p.hidden && <Badge tone="warning">{t.catalogue.hidden}</Badge>}
     </span>
   );
+
+  // A consumable: no recipe and no prices; its details say with which products it goes.
+  const consumable = consumables && p.consumable === true;
+  const withProducts = data.goes_with ?? [];
+  const goesWith =
+    withProducts.length === 0
+      ? t.catalogue.card.goesWithNothing
+      : withProducts.map((c) => c.name).join(", ");
 
   const goesInto =
     data.goes_into.length === 0
@@ -552,105 +567,134 @@ export function CatalogueCard({
         )}
       </div>
       {error !== null && <Banner tone="error">{message(error)}</Banner>}
-      <dl
-        className={`grid ${inside === undefined ? "grid-cols-5" : "grid-cols-6"} gap-4 rounded-card border border-border-default p-5 max-md:hidden`}
-      >
-        <Detail label={t.catalogue.card.category} value={p.category_name} />
-        <Detail
-          label={t.catalogue.card.unit}
-          value={t.catalogue.card.unitName[p.base_unit]}
-        />
-        {inside !== undefined && (
-          <Detail label={t.catalogue.insideOne} value={inside} />
-        )}
-        <Detail
-          label={t.catalogue.card.inStock}
-          value={inStock(data, t, locale, language)}
-        />
-        <Detail label={t.catalogue.card.goesInto} value={goesInto} />
-        <Detail
-          label={t.catalogue.card.whenSold}
-          value={t.catalogue.card.sale[data.sale]}
-        />
-      </dl>
-      <dl className="grid grid-cols-2 gap-4 md:hidden">
-        <Detail
-          label={t.catalogue.card.inStock}
-          value={inStock(data, t, locale, language)}
-        />
-        {inside !== undefined && (
-          <Detail label={t.catalogue.insideOne} value={inside} />
-        )}
-        <Detail
-          label={t.catalogue.card.whenSold}
-          value={t.catalogue.card.sale[data.sale]}
-        />
-        <Detail label={t.catalogue.card.goesInto} value={goesInto} />
-      </dl>
-      <section
-        aria-label={t.catalogue.card.recipe}
-        className="flex flex-col gap-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h2 className="text-h2 text-text-primary max-md:hidden">
-              {t.catalogue.card.recipe}
-            </h2>
-            {recipe !== undefined && (
-              <>
-                <span className="max-md:hidden">
-                  <Badge>{recipeBadge}</Badge>
-                </span>
-                <h2 className="text-h3 text-text-primary md:hidden">
-                  {`${fill(t.catalogue.card.recipeFor, { amount: yieldAmount })}${
-                    data.recipe_minutes === undefined
-                      ? ""
-                      : ` · ${fill(t.catalogue.card.minutes, {
-                          n: new Intl.NumberFormat(locale).format(
-                            Number(data.recipe_minutes),
-                          ),
-                        })}`
-                  }`}
-                </h2>
-              </>
+      {consumable && (
+        <>
+          <dl className="grid grid-cols-4 gap-4 rounded-card border border-border-default p-5 max-md:hidden">
+            <Detail label={t.catalogue.card.category} value={p.category_name} />
+            <Detail
+              label={t.catalogue.card.unit}
+              value={t.catalogue.card.unitName[p.base_unit]}
+            />
+            <Detail
+              label={t.catalogue.card.inStock}
+              value={inStock(data, t, locale, language)}
+            />
+            <Detail label={t.catalogue.card.goesWith} value={goesWith} />
+          </dl>
+          <dl className="grid grid-cols-2 gap-4 md:hidden">
+            <Detail
+              label={t.catalogue.card.inStock}
+              value={inStock(data, t, locale, language)}
+            />
+            <Detail label={t.catalogue.card.goesWith} value={goesWith} />
+          </dl>
+        </>
+      )}
+      {!consumable && (
+        <>
+          <dl
+            className={`grid ${inside === undefined ? "grid-cols-5" : "grid-cols-6"} gap-4 rounded-card border border-border-default p-5 max-md:hidden`}
+          >
+            <Detail label={t.catalogue.card.category} value={p.category_name} />
+            <Detail
+              label={t.catalogue.card.unit}
+              value={t.catalogue.card.unitName[p.base_unit]}
+            />
+            {inside !== undefined && (
+              <Detail label={t.catalogue.insideOne} value={inside} />
             )}
-            {recipe === undefined && (
-              <h2 className="text-h3 text-text-primary md:hidden">
+            <Detail
+              label={t.catalogue.card.inStock}
+              value={inStock(data, t, locale, language)}
+            />
+            <Detail label={t.catalogue.card.goesInto} value={goesInto} />
+            <Detail
+              label={t.catalogue.card.whenSold}
+              value={t.catalogue.card.sale[data.sale]}
+            />
+          </dl>
+          <dl className="grid grid-cols-2 gap-4 md:hidden">
+            <Detail
+              label={t.catalogue.card.inStock}
+              value={inStock(data, t, locale, language)}
+            />
+            {inside !== undefined && (
+              <Detail label={t.catalogue.insideOne} value={inside} />
+            )}
+            <Detail
+              label={t.catalogue.card.whenSold}
+              value={t.catalogue.card.sale[data.sale]}
+            />
+            <Detail label={t.catalogue.card.goesInto} value={goesInto} />
+          </dl>
+        </>
+      )}
+      {!consumable && (
+        <section
+          aria-label={t.catalogue.card.recipe}
+          className="flex flex-col gap-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="text-h2 text-text-primary max-md:hidden">
                 {t.catalogue.card.recipe}
               </h2>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            {recipe !== undefined && data.points.length > 0 && (
-              <span className="flex items-center gap-2 max-md:hidden">
-                <span className="text-small text-text-secondary">
-                  {t.catalogue.card.costsAt}
+              {recipe !== undefined && (
+                <>
+                  <span className="max-md:hidden">
+                    <Badge>{recipeBadge}</Badge>
+                  </span>
+                  <h2 className="text-h3 text-text-primary md:hidden">
+                    {`${fill(t.catalogue.card.recipeFor, { amount: yieldAmount })}${
+                      data.recipe_minutes === undefined
+                        ? ""
+                        : ` · ${fill(t.catalogue.card.minutes, {
+                            n: new Intl.NumberFormat(locale).format(
+                              Number(data.recipe_minutes),
+                            ),
+                          })}`
+                    }`}
+                  </h2>
+                </>
+              )}
+              {recipe === undefined && (
+                <h2 className="text-h3 text-text-primary md:hidden">
+                  {t.catalogue.card.recipe}
+                </h2>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              {recipe !== undefined && data.points.length > 0 && (
+                <span className="flex items-center gap-2 max-md:hidden">
+                  <span className="text-small text-text-secondary">
+                    {t.catalogue.card.costsAt}
+                  </span>
+                  {pointChoice(false)}
                 </span>
-                {pointChoice(false)}
-              </span>
-            )}
-            {edits && recipe !== undefined && (
-              <>
-                <Button
-                  className="max-md:hidden"
-                  onClick={() => setEditing(true)}
-                >
-                  {t.catalogue.card.editRecipe}
-                </Button>
-                <button
-                  type="button"
-                  className="text-small text-accent-text md:hidden"
-                  onClick={() => setEditing(true)}
-                >
-                  {t.catalogue.card.editRecipe}
-                </button>
-              </>
-            )}
+              )}
+              {edits && recipe !== undefined && (
+                <>
+                  <Button
+                    className="max-md:hidden"
+                    onClick={() => setEditing(true)}
+                  >
+                    {t.catalogue.card.editRecipe}
+                  </Button>
+                  <button
+                    type="button"
+                    className="text-small text-accent-text md:hidden"
+                    onClick={() => setEditing(true)}
+                  >
+                    {t.catalogue.card.editRecipe}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-        {recipeBody}
-      </section>
-      {data.points.length > 0 && (
+          {recipeBody}
+        </section>
+      )}
+      {!consumable && data.points.length > 0 && (
         <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
       )}
       <div className="md:hidden">{hideButton(true)}</div>
@@ -671,6 +715,7 @@ export function CatalogueCard({
           editing={p}
           unitLocked={!unused}
           packContents={packContents}
+          consumables={consumables}
           onClose={() => setChanging(false)}
         />
       )}

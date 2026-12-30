@@ -525,3 +525,122 @@ test("how much a recipe makes is said in the larger unit from 1000", () => {
   expect(saleOf(true, true)).toBe("both");
   expect(saleOf(false, false)).toBe("none");
 });
+
+const cup = {
+  id: "p5",
+  name: "Paper cup, 250 ml",
+  category_id: "k4",
+  category_name: "Drinks",
+  base_unit: "pcs",
+  ingredient: false,
+  product: false,
+  consumable: true,
+  hidden: false,
+  points_sold: 0,
+};
+
+test("with consumables the list filters by Consumables and a row carries the mark", async () => {
+  const get = stub({ "/v1/orgs/{org_id}/products": [...cards, cup] });
+  const router = renderAt("/orgs/o1/catalogue", {
+    catalogue: true,
+    consumables: true,
+  });
+  const table = await screen.findByRole("table");
+  const row = within(table).getByText("Paper cup, 250 ml").closest("tr");
+  within(row as HTMLElement).getByText("Consumable");
+  // The phone's one mark.
+  expect(screen.getAllByText("Consumable").length).toBeGreaterThanOrEqual(2);
+  fireEvent.click(screen.getByRole("radio", { name: "Consumables" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?kind=consumables"),
+  );
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: { path: { org_id: "o1" }, query: { kind: "consumables" } },
+    }),
+  );
+});
+
+test("without consumables there is no Consumables filter", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue?kind=consumables", { catalogue: true });
+  await screen.findByRole("table");
+  expect(screen.queryByRole("radio", { name: "Consumables" })).toBeNull();
+  screen.getByRole("radio", { name: "All", checked: true });
+});
+
+test("Add a card offers Consumable, which takes the other marks off and is taken off by them", async () => {
+  stub();
+  const post = vi.spyOn(client, "POST").mockImplementation((async () => ({
+    data: cup,
+    error: undefined,
+    response: new Response(null, { status: 201 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue?category=k4", {
+    catalogue: true,
+    consumables: true,
+    packContents: true,
+  });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  const ingredient = within(dialog).getByRole("checkbox", {
+    name: /Ingredient/,
+  });
+  const product = within(dialog).getByRole("checkbox", { name: /Product/ });
+  const consumable = within(dialog).getByRole("checkbox", {
+    name: /Consumable/,
+  });
+  within(dialog).getByText("Cups, lids, napkins: go with orders by their type");
+  fireEvent.click(product);
+  fireEvent.click(consumable);
+  expect((ingredient as HTMLInputElement).checked).toBe(false);
+  expect((product as HTMLInputElement).checked).toBe(false);
+  within(dialog).getByText(
+    "Not sold: kept in stock, orders take it by their type",
+  );
+  // A consumable is never converted: what is inside one is not asked.
+  expect(within(dialog).queryByLabelText("Inside one piece")).toBeNull();
+  fireEvent.click(ingredient);
+  expect((consumable as HTMLInputElement).checked).toBe(false);
+  within(dialog).getByLabelText("Inside one piece");
+  fireEvent.click(consumable);
+  fireEvent.change(within(dialog).getByLabelText("Name"), {
+    target: { value: "Paper cup, 250 ml" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
+      params: { path: { org_id: "o1" } },
+      body: {
+        name: "Paper cup, 250 ml",
+        category_id: "k4",
+        base_unit: "pcs",
+        ingredient: false,
+        product: false,
+        consumable: true,
+      },
+    }),
+  );
+});
+
+test("without consumables Add a card has two marks and sends none", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  expect(
+    within(dialog).queryByRole("checkbox", { name: /Consumable/ }),
+  ).toBeNull();
+});
+
+test("Consumable is Расходник in Russian", async () => {
+  expect(saleOf(false, false, true)).toBe("consumable");
+  window.localStorage.setItem("crew.language", "ru");
+  stub({ "/v1/orgs/{org_id}/products": [...cards, cup] });
+  renderAt("/orgs/o1/catalogue", { catalogue: true, consumables: true });
+  const table = await screen.findByRole("table");
+  within(table).getByText("Расходник");
+  screen.getByRole("radio", { name: "Расходники" });
+});

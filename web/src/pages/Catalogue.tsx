@@ -30,22 +30,23 @@ import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
 // with its category, the marks, the unit and at how many points it is sold (what its recipe is for
-// is said on the card only) — filtered by a search, a category, All / Ingredients / Products and
-// Show hidden; a row opens the card. With org.catalog.edit, the categories window
-// (CatalogueCategories) and Add a card. See docs/web/catalogue.md#the-list and docs/web/design.md.
+// is said on the card only) — filtered by a search, a category, All / Ingredients / Products (and
+// Consumables with the consumables feature, #1108) and Show hidden; a row opens the card. With
+// org.catalog.edit, the categories window (CatalogueCategories) and Add a card. See docs/web/catalogue.md#the-list and docs/web/design.md.
 
 type Product = components["schemas"]["Product"];
 type ProductCategory = components["schemas"]["ProductCategory"];
 type Unit = Product["base_unit"];
-type Kind = "all" | "ingredients" | "products";
+type Kind = "all" | "ingredients" | "products" | "consumables";
 
 const KINDS: readonly Kind[] = ["all", "ingredients", "products"];
+const KINDS_WITH_CONSUMABLES: readonly Kind[] = [...KINDS, "consumables"];
 
 /** The category, kind and Show hidden asked for in the address; empty or absent is all of them. */
-function useFilters() {
+function useFilters(kinds: readonly Kind[]) {
   const [params, setParams] = useSearchParams();
   const asked = params.get("kind");
-  const kind: Kind = KINDS.find((k) => k === asked) ?? "all";
+  const kind: Kind = kinds.find((k) => k === asked) ?? "all";
   const category = params.get("category") ?? "";
   const hidden = params.get("hidden") === "true";
   const set = (next: { kind?: Kind; category?: string; hidden?: boolean }) => {
@@ -88,21 +89,25 @@ export function amountOf(
   return fill(t.catalogue.amount[unit], { n: number(n) });
 }
 
-/** The marks of a card as badges: Ingredient grey, Product blue. */
+/** The marks of a card as badges: Ingredient grey, Product blue, Consumable grey. */
 function Marks({ product }: { product: Product }) {
   const t = useT();
   return (
     <span className="flex flex-wrap gap-2">
       {product.ingredient && <Badge>{t.catalogue.ingredient}</Badge>}
       {product.product && <Badge tone="info">{t.catalogue.product}</Badge>}
+      {product.consumable === true && <Badge>{t.catalogue.consumable}</Badge>}
       {product.hidden && <Badge tone="warning">{t.catalogue.hidden}</Badge>}
     </span>
   );
 }
 
-/** The phone's one mark of a card: Ingredient, Product or Both. */
+/** The phone's one mark of a card: Ingredient, Product, Both or Consumable. */
 function PhoneMark({ product }: { product: Product }) {
   const t = useT();
+  if (product.consumable === true) {
+    return <Badge>{t.catalogue.consumable}</Badge>;
+  }
   if (product.ingredient && product.product) {
     return <Badge tone="info">{t.catalogue.both}</Badge>;
   }
@@ -115,12 +120,16 @@ function PhoneMark({ product }: { product: Product }) {
 
 export function Catalogue({
   packContents = false,
+  consumables = false,
 }: {
   // The pack_contents feature: Add a card asks what is inside one piece (#990).
   packContents?: boolean;
+  // The consumables feature: the Consumables filter and the Consumable mark (#1108).
+  consumables?: boolean;
 }) {
   const { orgId = "" } = useParams();
-  const { kind, category, hidden, set } = useFilters();
+  const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
+  const { kind, category, hidden, set } = useFilters(kinds);
   const [search, setSearch] = useState("");
   const t = useT();
   const locale = useLocale();
@@ -214,7 +223,7 @@ export function Catalogue({
         <div className="col-span-2 *:w-full *:*:flex-1 md:*:w-auto">
           <Segmented
             label={t.catalogue.kind}
-            options={KINDS.map((k) => ({
+            options={kinds.map((k) => ({
               value: k,
               label: t.catalogue.kinds[k],
             }))}
@@ -408,6 +417,7 @@ export function Catalogue({
           categories={shownCategories}
           filtered={category}
           packContents={packContents}
+          consumables={consumables}
           onClose={() => setAdding(false)}
           onAdded={open}
         />
@@ -427,7 +437,11 @@ export function Catalogue({
 export function saleOf(
   ingredient: boolean,
   product: boolean,
+  consumable = false,
 ): keyof Dictionary["catalogue"]["sale"] {
+  if (consumable) {
+    return "consumable";
+  }
   if (ingredient && product) {
     return "both";
   }
@@ -485,6 +499,7 @@ export function CardDialog({
   editing,
   unitLocked = false,
   packContents = false,
+  consumables = false,
   onClose,
   onAdded,
 }: {
@@ -498,6 +513,8 @@ export function CardDialog({
   unitLocked?: boolean;
   // The pack_contents feature: a card in pieces asks what is inside one (#990).
   packContents?: boolean;
+  // The consumables feature: the Consumable mark, which takes the other two off (#1108).
+  consumables?: boolean;
   onClose: () => void;
   onAdded?: (p: Product) => void;
 }) {
@@ -512,6 +529,30 @@ export function CardDialog({
   const [unit, setUnit] = useState<Unit>(editing?.base_unit ?? "pcs");
   const [ingredient, setIngredient] = useState(editing?.ingredient ?? true);
   const [product, setProduct] = useState(editing?.product ?? false);
+  const [consumable, setConsumable] = useState(
+    consumables && editing?.consumable === true,
+  );
+  // Consumable excludes the other two: choosing it takes them off, and choosing one of them takes it
+  // off (docs/web/catalogue.md#the-list).
+  const chooseConsumable = (on: boolean) => {
+    setConsumable(on);
+    if (on) {
+      setIngredient(false);
+      setProduct(false);
+    }
+  };
+  const chooseIngredient = (on: boolean) => {
+    setIngredient(on);
+    if (on) {
+      setConsumable(false);
+    }
+  };
+  const chooseProduct = (on: boolean) => {
+    setProduct(on);
+    if (on) {
+      setConsumable(false);
+    }
+  };
   // What is inside one piece: a quantity, empty for none, in grams or millilitres. It is asked of a
   // card in pieces only, whether its unit is locked or not.
   const [contentQuantity, setContentQuantity] = useState(
@@ -522,10 +563,11 @@ export function CardDialog({
   const [contentUnit, setContentUnit] = useState<"g" | "ml">(
     editing?.content_unit ?? "g",
   );
-  const asksContents = packContents && unit === "pcs";
+  // A consumable is never converted, so what is inside one is not asked of it.
+  const asksContents = packContents && unit === "pcs" && !consumable;
   const contents = contentQuantity.trim().replace(",", ".");
   const [endings, setEndings] = useState<Ending[] | null>(null);
-  const sale = saleOf(ingredient, product);
+  const sale = saleOf(ingredient, product, consumable);
   const add = useMutation({
     mutationFn: async () => {
       const body = {
@@ -534,10 +576,20 @@ export function CardDialog({
         base_unit: unit,
         ingredient,
         product,
-        // Left out, or for a card not in pieces, it is none.
+        ...(consumables && { consumable }),
+        // Left out, or for a card not in pieces, it is none. A card changed into a consumable keeps
+        // what it said, as it is not asked any more.
         ...(asksContents && contents !== ""
           ? { content_quantity: contents, content_unit: contentUnit }
-          : {}),
+          : consumable &&
+              unit === "pcs" &&
+              editing?.content_quantity !== undefined &&
+              editing.content_unit !== undefined
+            ? {
+                content_quantity: editing.content_quantity,
+                content_unit: editing.content_unit,
+              }
+            : {}),
       };
       const { data, error, response } =
         editing === undefined
@@ -724,18 +776,29 @@ export function CardDialog({
             label={t.catalogue.ingredient}
             help={t.catalogue.ingredientHelp}
             checked={ingredient}
-            onChange={setIngredient}
+            onChange={chooseIngredient}
           />
           <Mark
             label={t.catalogue.product}
             help={t.catalogue.productHelp}
             checked={product}
-            onChange={setProduct}
+            onChange={chooseProduct}
           />
+          {consumables && (
+            <Mark
+              label={t.catalogue.consumable}
+              help={t.catalogue.consumableHelp}
+              checked={consumable}
+              onChange={chooseConsumable}
+            />
+          )}
         </fieldset>
         <div role="status">
           {sale === "none" ? (
             <Banner tone="warning">{t.catalogue.sale.none}</Banner>
+          ) : sale === "consumable" ? (
+            // A consumable has no recipe and no prices: nothing more is added on the card.
+            <Banner tone="info" title={t.catalogue.sale.consumable} />
           ) : (
             <Banner tone="info" title={t.catalogue.sale[sale]}>
               {t.catalogue.addedOnCard}

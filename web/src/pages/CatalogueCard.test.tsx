@@ -1113,3 +1113,66 @@ test("without catalog.edit what is inside one piece is shown and not changed", a
   expect(label?.nextElementSibling?.textContent).toBe("1 kg");
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 });
+
+const paperCup = {
+  product: {
+    id: "p5",
+    name: "Paper cup, 250 ml",
+    category_id: "k4",
+    category_name: "Packaging",
+    base_unit: "pcs",
+    ingredient: false,
+    product: false,
+    consumable: true,
+    hidden: false,
+    points_sold: 0,
+  },
+  on_hand: "800.0000",
+  on_hand_points: 2,
+  goes_into: [],
+  goes_with: [
+    { id: "p1", name: "Cappuccino" },
+    { id: "p2", name: "Latte" },
+  ],
+  sale: "not_sold",
+  points: [
+    {
+      point_id: "pA",
+      point_name: "Mira",
+      costs_point: "0.05",
+      missing_prices: [],
+      without_minutes: [],
+      production_missing: [],
+    },
+  ],
+};
+
+test("with consumables a consumable's card shows what is in stock and the products it goes with, no recipe and no prices", async () => {
+  stub(paperCup);
+  renderAt("/orgs/o1/catalogue/p5", { catalogue: true, consumables: true });
+  await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
+  screen.getAllByText("Consumable");
+  screen.getAllByText("800 pcs at 2 points");
+  screen.getAllByText("Cappuccino, Latte");
+  screen.getAllByText("Goes with");
+  expect(screen.queryByRole("region", { name: "Recipe" })).toBeNull();
+  expect(screen.queryByText("Add a recipe")).toBeNull();
+  expect(screen.queryByText("When sold")).toBeNull();
+  expect(screen.queryByText("Mira")).toBeNull();
+});
+
+test("a consumable that goes with nothing yet says so", async () => {
+  stub({ ...paperCup, goes_with: [] });
+  renderAt("/orgs/o1/catalogue/p5", { catalogue: true, consumables: true });
+  await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
+  screen.getAllByText("No product yet");
+});
+
+test("without consumables a card is shown as before, with its recipe section", async () => {
+  stub({ ...paperCup, goes_with: undefined });
+  renderAt("/orgs/o1/catalogue/p5", { catalogue: true });
+  await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
+  screen.getByRole("region", { name: "Recipe" });
+  expect(screen.queryByText("Goes with")).toBeNull();
+  expect(screen.queryByText("Consumable")).toBeNull();
+});

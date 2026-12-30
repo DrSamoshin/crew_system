@@ -443,3 +443,80 @@ func TestWhatGoesWithAProduct(t *testing.T) {
 		t.Error("read without catalog.view")
 	}
 }
+
+// A card that loses the Product mark loses what goes with it, in the same write and recorded; giving the mark
+// back does not bring it back, and the consumable and its stock stay (#1175).
+// See docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+func TestWithoutTheProductMarkWhatGoesWithACardIsDeleted(t *testing.T) {
+	pool, s, cups := consumableFixture(t)
+	ctx := context.Background()
+	cup, err := CreateProduct(ctx, pool, s, Draft{Name: "Paper cup", CategoryID: cups.ID, BaseUnit: UnitPiece,
+		Consumables: true, Consumable: true}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cola, err := CreateProduct(ctx, pool, s, Draft{Name: "Cola", CategoryID: cups.ID, BaseUnit: UnitPiece,
+		Ingredient: true, Sold: true, Consumables: true}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveConsumables(ctx, pool, s, cola.ID, []ConsumableLineDraft{
+		{OrderType: OrderTakeaway, ConsumableID: cup.ID, Quantity: "1"},
+		{OrderType: OrderDelivery, ConsumableID: cup.ID, Quantity: "1"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, $2, 0.05, 300, now(), now(), now())`, vilnius, cup.ID)
+	change := func(sold bool, consumables bool) error {
+		t.Helper()
+		_, err := UpdateProduct(ctx, pool, s, cola.ID, Draft{Name: "Cola", CategoryID: cups.ID, BaseUnit: UnitPiece,
+			Ingredient: true, Sold: sold, Consumables: consumables}, now)
+		return err
+	}
+	// Saving the card with the mark kept keeps them; without the feature taking the mark off keeps them too.
+	if err := change(true, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM product_consumables WHERE product_id = $1`, cola.ID); n != 2 {
+		t.Fatalf("%d lines after a change that keeps the mark, want 2", n)
+	}
+	if err := change(false, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM product_consumables WHERE product_id = $1`, cola.ID); n != 2 {
+		t.Fatalf("%d lines after taking the mark off without the feature, want 2", n)
+	}
+	if err := change(true, false); err != nil {
+		t.Fatal(err)
+	}
+	// The confirmation names only the prices that end: Cola has none, so nothing, consumables or not.
+	if ending, err := EndingPrices(ctx, pool, s, cola.ID, true, false, now); err != nil || len(ending) != 0 {
+		t.Errorf("ending prices = %+v, %v; want none", ending, err)
+	}
+	if err := change(false, true); err != nil {
+		t.Fatalf("taking the Product mark off: %v", err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM product_consumables WHERE product_id = $1`, cola.ID); n != 0 {
+		t.Errorf("%d lines left without the Product mark, want none", n)
+	}
+	var deleted int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_records, jsonb_object_keys(payload->'before') k
+		WHERE action = $1 AND target_id = $2 AND k LIKE 'product_consumables/%'`, ActionUpdateProduct,
+		cola.ID).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 2 {
+		t.Errorf("%d deleted lines in the record of the change, want 2", deleted)
+	}
+	// Giving the mark back brings nothing back; the consumable and its stock stay.
+	if err := change(true, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM product_consumables WHERE product_id = $1`, cola.ID); n != 0 {
+		t.Errorf("giving the mark back brought back %d lines", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM products p JOIN stock_balances b ON b.product_id = p.id
+		WHERE p.id = $1 AND p.is_consumable AND b.quantity = 300`, cup.ID); n != 1 {
+		t.Error("the consumable or its stock changed")
+	}
+}

@@ -410,8 +410,8 @@ func lockProduct(ctx context.Context, q *db.Queries, s *access.Subject, id pgtyp
 // UpdateProduct changes a card: its name, category, unit and marks, and hides it or shows it again.
 // The unit does not change once the card was used, and the Ingredient mark stays while a point holds
 // a balance of it. A mark taken off ends the prices that need it from each point's today, in the same
-// write: without the Product mark the external price, without the Ingredient mark the internal one.
-// What is inside one piece is changed or cleared whatever the unit, fixed or not, and a card no longer
+// write: without the Product mark the external price, without the Ingredient mark the internal one;
+// without the Product mark what goes with the card is deleted too (#1175). What is inside one piece is changed or cleared whatever the unit, fixed or not, and a card no longer
 // in pcs keeps none (#989). It needs org.catalog.edit only and is recorded.
 // See docs/operations/catalog/product.md#changing-a-card and units.md#what-is-inside-a-pack.
 func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, d Draft,
@@ -477,6 +477,11 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			now); err != nil {
 			return err
 		}
+		if d.Consumables && before.IsSold && !d.Sold {
+			if err := dropConsumables(ctx, q, change, id); err != nil {
+				return err
+			}
+		}
 		updated = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
 			Ingredient: d.Ingredient, Sold: d.Sold, Consumable: d.Consumable, RecipeYield: before.RecipeYield,
 			Hidden:          d.Hidden,
@@ -487,6 +492,27 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		return Product{}, err
 	}
 	return updated, nil
+}
+
+// dropConsumables deletes what goes with a card that loses the Product mark, in the same write, each row
+// recorded; giving the mark back does not bring them back, and the consumables and their stock are untouched
+// (#1175). See docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+func dropConsumables(ctx context.Context, q *db.Queries, change *audit.Change, id pgtype.UUID) error {
+	old, err := q.ProductConsumableLines(ctx, id)
+	if err != nil {
+		return fmt.Errorf("catalogue: read the consumables: %w", err)
+	}
+	if len(old) == 0 {
+		return nil
+	}
+	if err := q.DeleteProductConsumables(ctx, id); err != nil {
+		return fmt.Errorf("catalogue: remove the consumables: %w", err)
+	}
+	for _, o := range old {
+		change.Deleted("product_consumables", o.ID, audit.Fields{"product_id": id, "order_type": o.OrderType,
+			"consumable_id": o.ConsumableID, "quantity": o.Quantity})
+	}
+	return nil
 }
 
 // keepsStock refuses a change of the marks that would lose what a point holds or what the card stands

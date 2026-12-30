@@ -45,6 +45,17 @@ export const salesEn = {
     paid: "Order {n} is paid",
     toOrder: "{n} · {sum} — to the order",
   },
+  inProgress: {
+    empty: "Nothing is in progress",
+    failed: "The orders could not be loaded",
+    minutes: "{n} min",
+    hours: "{h} h {m} min",
+    delivery: "Delivery",
+    forDay: "For {day}",
+    complete: "Complete",
+    open: "Open order {n}",
+    type: "Type",
+  },
 };
 
 export const salesRu: typeof salesEn = {
@@ -86,5 +97,16 @@ export const salesRu: typeof salesEn = {
     paidAndCompleted: "Оплатить и завершить",
     paid: "Заказ {n} оплачен",
     toOrder: "{n} · {sum} — к заказу",
+  },
+  inProgress: {
+    empty: "В процессе ничего нет",
+    failed: "Не удалось загрузить заказы",
+    minutes: "{n} мин",
+    hours: "{h} ч {m} мин",
+    delivery: "Доставка",
+    forDay: "На {day}",
+    complete: "Завершить",
+    open: "Открыть заказ {n}",
+    type: "Тип",
   },
 };

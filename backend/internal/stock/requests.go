@@ -161,7 +161,7 @@ func requestLines(ctx context.Context, q *db.Queries, s *access.Subject, lines [
 		if err != nil {
 			return nil, fmt.Errorf("stock: read the card: %w", err)
 		}
-		if !card.IsStored || !card.IsActive {
+		if !stocked(ctx, card.IsStored, card.IsConsumable) || !card.IsActive {
 			return nil, ErrRequestProduct
 		}
 		f, ok := factor(l.Unit, card.BaseUnit)

@@ -56,7 +56,8 @@ type RestockLine struct {
 	Status    string
 }
 
-// AskToRestock writes what a point needs. Each line is a shown ingredient with a quantity above zero, on
+// AskToRestock writes what a point needs. Each line is a shown ingredient (or consumable, #1105) with a
+// quantity above zero, on
 // one line. A product with a waiting line at the point, in whichever request, has that quantity changed
 // (the later one by created_at when there are two); the others join the open request, or a new one when none is open. The comment belongs to the open
 // request: a new one begins with it, and on one already open a comment given replaces its own; with no

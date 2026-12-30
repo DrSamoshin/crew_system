@@ -1,0 +1,258 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { formatTime } from "../lib/format";
+import { token } from "../lib/session";
+import { renderAt, stubGet } from "../test/render";
+
+vi.mock("../lib/session", () => ({
+  token: vi.fn(),
+  signOut: vi.fn(),
+  userId: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+// Completed in Sales (#1133): a day, a search by number, filters; what the day brought; the rows.
+
+const coffee = {
+  id: "o1",
+  name: "Coffee",
+  active: true,
+  employee: true,
+  roles: ["Barista"],
+};
+const gedimino = {
+  id: "m1",
+  name: "Gedimino 12",
+  on_site: true,
+  takeaway: true,
+  shipment: true,
+  edit: true,
+};
+const today = new Date().toLocaleDateString("sv");
+const line = (id: string, name: string, quantity: string, unit = "pcs") => ({
+  id,
+  product_id: `p-${id}`,
+  name,
+  category_name: "Coffee",
+  base_unit: unit,
+  quantity,
+  unit_price: "3.00",
+  total: "3.00",
+});
+const done = (o: Record<string, unknown>) => ({
+  status: "completed",
+  paid_on: today,
+  created_by_name: "Tomas",
+  created_at: "2026-12-01T10:30:00Z",
+  completed_at: "2026-12-01T10:38:00Z",
+  tags: [],
+  comment: "",
+  date: today,
+  ...o,
+});
+const day = {
+  date: today,
+  sum: "195.90",
+  count: 31,
+  cash: "42.10",
+  card: "139.30",
+  transfer: "14.50",
+  orders: [
+    done({
+      id: "s13",
+      number: 13,
+      type: "on_site",
+      payment_method: "card",
+      total: "8.80",
+      lines: [
+        line("a", "Flat white", "1.0000"),
+        line("b", "Croissant", "2.0000"),
+      ],
+    }),
+    done({
+      id: "s12",
+      number: 12,
+      type: "takeaway",
+      payment_method: "cash",
+      total: "3.24",
+      tags: [{ id: "t1", name: "Regular guest" }],
+      lines: [line("c", "Brownie", "1.0000")],
+    }),
+    done({
+      id: "s11",
+      number: 11,
+      type: "shipment",
+      payment_method: "transfer",
+      total: "12.50",
+      refunded: "partly_refunded",
+      lines: [line("d", "Beans", "250.0000", "g")],
+    }),
+  ],
+};
+
+function stub() {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [],
+      points: [
+        {
+          point_id: "m1",
+          point_name: "Gedimino 12",
+          rights: ["point.sales.edit"],
+        },
+      ],
+    },
+    "/v1/orgs/{org_id}/sales/points": { points: [gedimino] },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
+      orders: [],
+      count: 0,
+    },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/completed": day,
+    "/v1/orgs/{org_id}/sales/points/{point_id}/tags": {
+      tags: [
+        { id: "t1", name: "Regular guest" },
+        { id: "t2", name: "Staff" },
+      ],
+    },
+  });
+}
+
+/** The query of the latest request for the day. */
+function lastQuery(get: ReturnType<typeof stub>) {
+  const calls = get.mock.calls.filter(
+    (c) =>
+      (c[0] as string) ===
+      "/v1/orgs/{org_id}/sales/points/{point_id}/completed",
+  );
+  const last = calls[calls.length - 1] as unknown as [
+    string,
+    { params: { query: Record<string, unknown> } },
+  ];
+  return last[1].params.query;
+}
+
+const rowOf = (n: string) =>
+  screen
+    .getAllByRole("row")
+    .find(
+      (r) => within(r).queryAllByRole("cell")[0]?.textContent === n,
+    ) as HTMLElement;
+
+test("what the day brought above the list, and a row for each order", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  const summary = await screen.findByRole("region", { name: "Sales" });
+  within(summary).getAllByText("195.90");
+  within(summary).getByText("31");
+  within(summary).getAllByText("42.10");
+  within(summary).getAllByText("139.30");
+  within(summary).getAllByText("14.50");
+  const time = formatTime(new Date("2026-12-01T10:38:00Z"), "en-GB");
+  const row = rowOf("13");
+  within(row).getByText(time);
+  within(row).getByText("Flat white, 2 × Croissant");
+  within(row).getByText("On site");
+  within(row).getByText("Card");
+  within(row).getByText("8.80");
+  within(rowOf("12")).getByText("Regular guest");
+  within(rowOf("11")).getByText("Beans 250 g");
+  within(rowOf("11")).getByText("Delivery");
+  within(rowOf("11")).getByText("Partly refunded");
+});
+
+test("today by default; the arrows, the number and the filters ask for what is shown", async () => {
+  const get = stub();
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  await screen.findByRole("region", { name: "Sales" });
+  expect(lastQuery(get)).toEqual({ date: today });
+  fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
+  const yesterday = new Date(`${today}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  await waitFor(() =>
+    expect(lastQuery(get).date).toBe(yesterday.toISOString().slice(0, 10)),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Number" }), {
+    target: { value: "12" },
+  });
+  const selects = (name: string) =>
+    screen.getAllByRole("combobox", { name })[0] as HTMLElement;
+  fireEvent.change(selects("Type"), { target: { value: "takeaway" } });
+  fireEvent.change(selects("Payment"), { target: { value: "cash" } });
+  fireEvent.change(selects("Tags"), { target: { value: "t2" } });
+  await waitFor(() =>
+    expect(lastQuery(get)).toEqual({
+      date: today,
+      number: 12,
+      type: "takeaway",
+      payment: "cash",
+      tag_id: "t2",
+    }),
+  );
+});
+
+test("the day is chosen from the calendar", async () => {
+  const get = stub();
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  await screen.findByRole("region", { name: "Sales" });
+  const first = `${today.slice(0, 7)}-01`;
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: new Intl.DateTimeFormat("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${today}T00:00:00Z`)),
+    }),
+  );
+  const calendar = await screen.findByRole("dialog", { name: "Choose a day" });
+  fireEvent.click(
+    within(calendar).getByRole("button", {
+      name: new Intl.DateTimeFormat("en-GB", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${first}T00:00:00Z`)),
+    }),
+  );
+  await waitFor(() => expect(lastQuery(get).date).toBe(first));
+});
+
+test("a row opens the order", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/sales/completed", {
+    sales: true,
+  });
+  await screen.findByRole("region", { name: "Sales" });
+  fireEvent.click(rowOf("12"));
+  await waitFor(() => expect(router.state.location.search).toBe("?order=s12"));
+});
+
+test("in Russian the filters and the statuses follow the glossary", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  await screen.findByRole("region", { name: "Продажи" });
+  screen.getAllByRole("option", { name: "Все маркеры" });
+  screen.getAllByRole("option", { name: "Все оплаты" });
+  screen.getAllByText("Частично возвращён");
+  screen.getAllByText("Доставка");
+});

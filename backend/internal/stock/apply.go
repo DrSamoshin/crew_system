@@ -116,7 +116,8 @@ func ApplyCount(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 		}
 		// Only the products of its scope are applied: a card hidden, no longer stored or moved to
 		// another category since its line was saved is not touched, as the count no longer shows it.
-		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, CategoryID: c.CategoryID})
+		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
+			CategoryID: c.CategoryID})
 		if err != nil {
 			return fmt.Errorf("stock: read the count's ingredients: %w", err)
 		}

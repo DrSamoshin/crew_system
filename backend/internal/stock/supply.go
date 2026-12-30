@@ -244,7 +244,7 @@ func EnterSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if err != nil {
 			return fmt.Errorf("stock: find the card: %w", err)
 		}
-		if !p.IsStored {
+		if !stocked(ctx, p.IsStored, p.IsConsumable) {
 			return ErrSupplyNotIngredient
 		}
 		f, ok := factor(d.Unit, p.BaseUnit)

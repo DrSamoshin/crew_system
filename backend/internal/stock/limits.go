@@ -34,7 +34,8 @@ var (
 	ErrLimitsMinimum = errors.New("stock: a minimum is above zero with up to four decimals")
 	// ErrLimitsUpTo is returned for an upper figure not above the minimum or with more than four decimals.
 	ErrLimitsUpTo = errors.New("stock: the upper figure is above the minimum with up to four decimals")
-	// ErrLimitsNotIngredient is returned for a card that is not an ingredient (is_stored).
+	// ErrLimitsNotIngredient is returned for a card that is not an ingredient (is_stored), nor a consumable
+	// with the consumables feature (#1105).
 	ErrLimitsNotIngredient = errors.New("stock: limits are set for an ingredient")
 )
 
@@ -156,7 +157,7 @@ func limitsCard(ctx context.Context, q *db.Queries, s *access.Subject, pointID, 
 	if err != nil {
 		return fmt.Errorf("stock: find the card: %w", err)
 	}
-	if !p.IsStored {
+	if !stocked(ctx, p.IsStored, p.IsConsumable) {
 		return ErrLimitsNotIngredient
 	}
 	return nil
@@ -195,7 +196,7 @@ func PointLimits(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 	if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
 		return nil, err
 	}
-	cards, err := q.StockCards(ctx, s.OrgID)
+	cards, err := q.StockCards(ctx, db.StockCardsParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the ingredients: %w", err)
 	}

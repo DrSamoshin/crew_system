@@ -105,8 +105,8 @@ GROUP BY product_id, type;
 
 -- name: MakeableCard :one
 -- A card of the organisation as an order to stock reads it: its name and unit, whether it is kept in
--- stock and whether it has a recipe.
-SELECT p.id, p.name, p.base_unit, p.is_stored, p.is_active,
+-- stock and whether it has a recipe; whether it is a consumable (#1105).
+SELECT p.id, p.name, p.base_unit, p.is_stored, p.is_active, p.is_consumable,
        (p.recipe_yield IS NOT NULL AND EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id))::boolean
            AS has_recipe
 FROM products p WHERE p.org_id = @org_id AND p.id = @id;

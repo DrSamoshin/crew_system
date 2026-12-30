@@ -41,7 +41,8 @@ func (s *Server) WithPackContents() *Server {
 
 // WithConsumables turns on the consumables feature: a card may carry the Consumable mark, alone, taken
 // when a card is added or changed and answered with it; the list filters by it, and a consumable's
-// card says which products it goes with (#1104). It needs the catalogue (WithCatalogue).
+// card says which products it goes with (#1104); in stock it is kept as an ingredient is (#1105). It
+// needs the catalogue (WithCatalogue).
 // See docs/operations/catalog/consumables.md.
 func (s *Server) WithConsumables() *Server {
 	s.consumables = true

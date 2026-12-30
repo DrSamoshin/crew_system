@@ -10,24 +10,25 @@ WHERE org_id = @org_id
 ORDER BY LOWER(name), id;
 
 -- name: StockCards :many
--- The organisation's shown ingredients: what can be in stock, with its category and unit, by name in
--- any letter case.
+-- The organisation's shown ingredients, and consumables with the consumables feature (#1105): what can
+-- be in stock, with its category and unit, by name in any letter case.
 SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit,
        (p.recipe_yield IS NOT NULL AND EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id))::boolean
            AS has_recipe
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
-WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
+WHERE p.org_id = @org_id AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active
 ORDER BY LOWER(p.name), p.id;
 
 -- name: StockCategories :many
 -- The organisation's shown categories that hold a shown ingredient, by name in any letter case: what a
--- count of one category is chosen from (#880).
+-- count of one category is chosen from (#880); a shown consumable too with the consumables feature (#1105).
 SELECT c.id, c.name
 FROM product_categories c
 WHERE c.org_id = @org_id AND c.is_active
   AND EXISTS (SELECT 1 FROM products p
-              WHERE p.org_id = @org_id AND p.category_id = c.id AND p.is_stored AND p.is_active)
+              WHERE p.org_id = @org_id AND p.category_id = c.id
+                AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active)
 ORDER BY LOWER(c.name), c.id;
 
 -- name: InsertStockMovement :one
@@ -100,8 +101,8 @@ LIMIT 1;
 
 -- name: StockProduct :one
 -- A card of the organisation as a supply reads it (#780): its name, unit and whether it is an
--- ingredient; a conversion also whether it is shown (#994).
-SELECT id, name, base_unit, is_stored, is_active
+-- ingredient; a conversion also whether it is shown (#994); whether it is a consumable (#1105).
+SELECT id, name, base_unit, is_stored, is_active, is_consumable
 FROM products WHERE org_id = @org_id AND id = @id;
 
 -- name: LockSupply :one
@@ -221,10 +222,10 @@ WHERE id = @id;
 
 -- name: CountScope :many
 -- The active ingredients of a count's scope — the whole stock, or one category — by name, those the
--- point never had included (#783).
+-- point never had included (#783); the active consumables too with the consumables feature (#1105).
 SELECT p.id, p.name, c.name AS category_name, p.base_unit
 FROM products p JOIN product_categories c ON c.id = p.category_id
-WHERE p.org_id = @org_id AND p.is_stored AND p.is_active
+WHERE p.org_id = @org_id AND (p.is_stored OR (@consumables::boolean AND p.is_consumable)) AND p.is_active
   AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
 ORDER BY LOWER(p.name), p.id;
 
@@ -311,9 +312,9 @@ WHERE i.point_id = @point_id
 ORDER BY i.counted_on DESC, i.created_at DESC;
 
 -- name: ScopeSize :one
--- How many active ingredients a scope holds.
+-- How many active ingredients a scope holds, and consumables with the consumables feature (#1105).
 SELECT count(*)::bigint FROM products
-WHERE org_id = @org_id AND is_stored AND is_active
+WHERE org_id = @org_id AND (is_stored OR (@consumables::boolean AND is_consumable)) AND is_active
   AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id)::uuid);
 
 -- name: CategoryOfOrg :one

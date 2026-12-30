@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
+import { Badge, type BadgeTone } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
@@ -26,13 +27,16 @@ import {
   useShipments,
   useStockPoints,
 } from "./Stock";
+import { LINE_TONES, REQUEST_TONES } from "./StockRestock";
 
 // Purchasing (#1036, the restocking feature), built from the mock-ups: for all the points where the reader
 // holds purchasing, a filter narrowing them to one. To decide: the waiting lines grouped by product with the
 // sum, a line for each point with what is available there, its limits, how much was asked, by whom and when,
 // and beside the product what the points that ship have. A decision is made at a line or for several ticked:
 // Ordered at once, Decline with a reason that may be left empty; the quantity is corrected in place before
-// it. With view alone there are no steps. No price. See docs/web/stock.md#purchasing.
+// it. With view alone there are no steps. Coming (#1038): what is ordered or requested and has not come, by
+// point, with since when, and Take back at an ordered line by which nothing came. Done: the received and
+// declined lines, the latest first. No price. See docs/web/stock.md#purchasing.
 
 type ToDecide = components["schemas"]["ToDecide"];
 type Line = components["schemas"]["PurchasingLine"];
@@ -60,6 +64,7 @@ export function StockPurchasing() {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [declining, setDeclining] = useState<string[] | null>(null);
   const [taking, setTaking] = useState<string[] | null>(null);
+  const [view, setView] = useState<"decide" | "coming" | "done">("decide");
   const p = t.stock.purchasing;
 
   const read = (point: string) => ({
@@ -93,6 +98,9 @@ export function StockPurchasing() {
       .sort((a, b) => a.name.localeCompare(b.name, locale));
   }, [unfiltered.data, locale]);
   const products: readonly ToDecide[] = toDecide.data ?? [];
+  // What is coming is read at once, for its count on the switch, with the filter as the lists are.
+  const coming = usePurchasingLines(orgId, "coming", only, true);
+  const done = usePurchasingLines(orgId, "done", only, view === "done");
 
   const lines = products.flatMap((d) => d.lines);
   const edits = (l: Line) =>
@@ -415,7 +423,9 @@ export function StockPurchasing() {
   }
 
   return (
-    <section className={anyEdits ? "max-md:pb-36" : undefined}>
+    <section
+      className={anyEdits && view === "decide" ? "max-md:pb-36" : undefined}
+    >
       <SectionHeader
         tabs={tabs}
         action={
@@ -438,11 +448,18 @@ export function StockPurchasing() {
                 value: "decide" as const,
                 label: fill(p.toDecide, { count: String(lines.length) }),
               },
+              {
+                value: "coming" as const,
+                label: fill(p.comingView, {
+                  count: String(coming.data?.length ?? 0),
+                }),
+              },
+              { value: "done" as const, label: p.doneView },
             ]}
-            value="decide"
-            onChange={() => undefined}
+            value={view}
+            onChange={setView}
           />
-          {anyEdits && (
+          {anyEdits && view === "decide" && (
             <div className="flex items-center gap-3 max-md:hidden md:ml-auto">
               {chosen.length > 0 && (
                 <span className="text-small text-text-secondary">
@@ -468,12 +485,18 @@ export function StockPurchasing() {
             </div>
           )}
         </div>
-        {order.error !== null && (
+        {view === "decide" && order.error !== null && (
           <Banner tone="error">{message(order.error)}</Banner>
         )}
-        {body}
+        {view === "decide" ? (
+          body
+        ) : view === "coming" ? (
+          <ComingLines orgId={orgId} lines={coming} edits={edits} />
+        ) : (
+          <DoneLines lines={done} />
+        )}
       </div>
-      {anyEdits && (
+      {anyEdits && view === "decide" && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-3 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
           <Button
             variant="primary"
@@ -787,5 +810,290 @@ function FromPointDialog({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** The lines coming or done, of every point the reader holds purchasing at, or of the one filtered. */
+function usePurchasingLines(
+  orgId: string,
+  which: "coming" | "done",
+  point: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ["orgs", orgId, "purchasing", which, point],
+    enabled,
+    queryFn: async () => {
+      const params = {
+        path: { org_id: orgId },
+        query: point === "" ? {} : { point_id: point },
+      };
+      const { data, error, response } =
+        which === "coming"
+          ? await client.GET("/v1/orgs/{org_id}/purchasing/coming", { params })
+          : await client.GET("/v1/orgs/{org_id}/purchasing/done", { params });
+      return data ?? refused(response, error);
+    },
+  });
+}
+
+type LinesQuery = ReturnType<typeof usePurchasingLines>;
+
+function useLineText() {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const quantity = (q: string, unit: Unit) =>
+    quantityOf(q, unit, t, language, locale);
+  const shortDay = (at: string) =>
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(
+      new Date(at),
+    );
+  // How a line stands: a requested one by how far its request has got, from which point; else its status.
+  const status = (l: Line) => {
+    const s = t.stock.restocking;
+    if (l.status === "requested" && l.request_status !== undefined) {
+      const [tone, state]: [BadgeTone, string] =
+        l.shipment_status !== undefined
+          ? ["info", t.stock.requests.shipmentStatuses[l.shipment_status]]
+          : l.request_status === "accepted" &&
+              (l.order_status === "open" || l.order_status === "assembled")
+            ? ["positive", t.stock.requests.beingMade]
+            : [
+                REQUEST_TONES[l.request_status],
+                t.stock.requests.statuses[l.request_status],
+              ];
+      return (
+        <Badge tone={tone}>
+          {fill(s.fromPoint, { point: l.request_point_name ?? "", state })}
+        </Badge>
+      );
+    }
+    return <Badge tone={LINE_TONES[l.status]}>{s.statuses[l.status]}</Badge>;
+  };
+  return { t, quantity, shortDay, status };
+}
+
+/** Coming: by point, what has not come with since when; Take back at an ordered line by which nothing came. */
+function ComingLines({
+  orgId,
+  lines,
+  edits,
+}: {
+  orgId: string;
+  lines: LinesQuery;
+  edits: (l: Line) => boolean;
+}) {
+  const { t, quantity, shortDay, status } = useLineText();
+  const locale = useLocale();
+  const p = t.stock.purchasing;
+  const queryClient = useQueryClient();
+  const takeBack = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/purchasing/lines/{line_id}/take-back",
+        { params: { path: { org_id: orgId, line_id: id } } },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["orgs", orgId] });
+    },
+  });
+  if (lines.isError) {
+    return (
+      <ErrorPanel title={p.loadFailed} onRetry={() => void lines.refetch()} />
+    );
+  }
+  if (lines.data === undefined) {
+    return <SkeletonRows rows={6} />;
+  }
+  if (lines.data.length === 0) {
+    return <EmptyState title={p.noneComing} help={p.noneComingHelp} />;
+  }
+  const byPoint = new Map<string, Line[]>();
+  for (const l of lines.data) {
+    byPoint.set(l.point_id, [...(byPoint.get(l.point_id) ?? []), l]);
+  }
+  const groups = [...byPoint.values()].sort((a, b) =>
+    (a[0] as Line).point_name.localeCompare((b[0] as Line).point_name, locale),
+  );
+  // An ordered line by which nothing came yet: what has not come is all that was ordered.
+  const takesBack = (l: Line) =>
+    edits(l) &&
+    l.status === "ordered" &&
+    Number(l.quantity) === Number(l.decided_quantity ?? l.quantity);
+  const left = (l: Line) => (
+    <span className="flex flex-col items-end">
+      <span>{quantity(l.quantity, l.base_unit)}</span>
+      {l.decided_quantity !== undefined &&
+        Number(l.decided_quantity) !== Number(l.quantity) && (
+          <span className="text-caption text-text-muted">
+            {fill(p.ofDecided, {
+              quantity: quantity(l.decided_quantity, l.base_unit),
+            })}
+          </span>
+        )}
+    </span>
+  );
+  const step = (l: Line) =>
+    takesBack(l) ? (
+      <button
+        type="button"
+        className="text-small text-accent-text hover:underline disabled:text-text-muted"
+        disabled={takeBack.isPending}
+        onClick={() => takeBack.mutate(l.id)}
+      >
+        {p.takeBack}
+      </button>
+    ) : null;
+  const since = (l: Line) => shortDay(l.decided_at ?? l.asked_at);
+  return (
+    <div className="flex flex-col gap-4">
+      {takeBack.error !== null && (
+        <Banner tone="error">{message(takeBack.error)}</Banner>
+      )}
+      <div className="max-md:hidden">
+        <Table
+          columns={[
+            { label: p.product },
+            { label: p.quantity, align: "right" },
+            { label: p.how },
+            { label: p.since },
+            { label: "", align: "right" },
+          ]}
+        >
+          {groups.map((g) => (
+            <Fragment key={(g[0] as Line).point_id}>
+              <tr className="border-b border-border-default bg-bg-subtle">
+                <td
+                  colSpan={5}
+                  className="px-4 py-2 text-body-strong text-text-primary"
+                >
+                  {(g[0] as Line).point_name}
+                </td>
+              </tr>
+              {g.map((l) => (
+                <TableRow key={l.id}>
+                  <TableCell>{l.product_name}</TableCell>
+                  <TableCell align="right">{left(l)}</TableCell>
+                  <TableCell>{status(l)}</TableCell>
+                  <TableCell>{since(l)}</TableCell>
+                  <TableCell align="right">{step(l)}</TableCell>
+                </TableRow>
+              ))}
+            </Fragment>
+          ))}
+        </Table>
+      </div>
+      <ul className="flex flex-col gap-3 md:hidden">
+        {groups.map((g) => (
+          <li
+            key={(g[0] as Line).point_id}
+            className="flex flex-col gap-3 rounded-card border border-border-default bg-bg-canvas p-4"
+          >
+            <span className="text-body-strong text-text-primary">
+              {(g[0] as Line).point_name}
+            </span>
+            {g.map((l) => (
+              <span
+                key={l.id}
+                className="flex items-start justify-between gap-3 border-t border-border-default pt-3"
+              >
+                <span className="flex flex-col gap-1">
+                  <span className="text-body text-text-primary">
+                    {l.product_name}
+                  </span>
+                  <span className="text-caption text-text-muted">
+                    {fill(p.phoneComing, {
+                      quantity: quantity(l.quantity, l.base_unit),
+                      day: since(l),
+                    })}
+                  </span>
+                  {step(l)}
+                </span>
+                {status(l)}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Done: the received and declined lines, the latest closed first, in the order the server gives them. No day
+ * is shown: the line carries when it was decided, not when it was closed.
+ */
+function DoneLines({ lines }: { lines: LinesQuery }) {
+  const { t, quantity, status } = useLineText();
+  const p = t.stock.purchasing;
+  if (lines.isError) {
+    return (
+      <ErrorPanel title={p.loadFailed} onRetry={() => void lines.refetch()} />
+    );
+  }
+  if (lines.data === undefined) {
+    return <SkeletonRows rows={6} />;
+  }
+  if (lines.data.length === 0) {
+    return <EmptyState title={p.noneDone} help={p.noneDoneHelp} />;
+  }
+  const how = (l: Line) =>
+    quantity(l.decided_quantity ?? l.quantity, l.base_unit);
+  const reason = (l: Line) =>
+    l.reason === undefined ? null : (
+      <span className="text-caption text-text-muted">{l.reason}</span>
+    );
+  return (
+    <>
+      <div className="max-md:hidden">
+        <Table
+          columns={[
+            { label: p.product },
+            { label: p.point },
+            { label: p.quantity, align: "right" },
+            { label: p.status },
+          ]}
+        >
+          {lines.data.map((l) => (
+            <TableRow key={l.id}>
+              <TableCell>
+                <span className="flex flex-col">
+                  <span>{l.product_name}</span>
+                  {l.status === "declined" && reason(l)}
+                </span>
+              </TableCell>
+              <TableCell>{l.point_name}</TableCell>
+              <TableCell align="right">{how(l)}</TableCell>
+              <TableCell>{status(l)}</TableCell>
+            </TableRow>
+          ))}
+        </Table>
+      </div>
+      <ul className="flex flex-col gap-3 md:hidden">
+        {lines.data.map((l) => (
+          <li
+            key={l.id}
+            className="flex items-start justify-between gap-3 rounded-card border border-border-default bg-bg-canvas p-4"
+          >
+            <span className="flex flex-col gap-1">
+              <span className="text-body text-text-primary">
+                {l.product_name}
+              </span>
+              <span className="text-caption text-text-muted">
+                {fill(p.phoneDone, {
+                  point: l.point_name,
+                  quantity: how(l),
+                })}
+              </span>
+              {l.status === "declined" && reason(l)}
+            </span>
+            {status(l)}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

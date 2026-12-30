@@ -610,3 +610,36 @@ func TestProductConsumablesOverHTTP(t *testing.T) {
 		}
 	}
 }
+
+// A product without a recipe (#1127): its card says it cannot be sold yet without the sales feature, and that
+// a sale takes no ingredients with it.
+func TestAProductWithoutARecipeOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	var id string
+	if err := pool.QueryRow(context.Background(), `WITH c AS (INSERT INTO product_categories (id, org_id, name,
+			created_at, updated_at) VALUES (gen_random_uuid(), $1, 'Drinks', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_sold, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Tea', 'pcs', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		sales bool
+		want  string
+	}{{false, "needs_recipe"}, {true, "no_ingredients"}} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue()
+		if c.sales {
+			srv.WithSales()
+		}
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/products/"+id, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(srv, web).ServeHTTP(rec, r)
+		var card struct {
+			Sale string `json:"sale"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &card); err != nil || rec.Code != http.StatusOK || card.Sale != c.want {
+			t.Errorf("sales %v: %d %s, want sale %s", c.sales, rec.Code, rec.Body, c.want)
+		}
+	}
+}

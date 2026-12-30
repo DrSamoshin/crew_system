@@ -266,3 +266,10 @@ export const CONSUMABLES = false;
 // discounts (a name and a percentage or a sum) and tags for orders, the lists the till chooses
 // from. Story #1099. Declared false 2026-12-30 (#1100).
 export const DISCOUNTS_AND_TAGS = false;
+
+// sales: guests' orders on site, to go and by delivery, written when the guest pays, in progress
+// and then completed; a discount on a line or on the whole order, tags and a comment; refunds with
+// an optional reason; a guest's request that may be paid at once; the new point feature sales,
+// apart from stock; deliveries to guests move from Stock to Sales; a product without a recipe is
+// sold; sales to guests in the month report. Story #1101. Declared false 2026-12-30 (#1102).
+export const SALES = false;

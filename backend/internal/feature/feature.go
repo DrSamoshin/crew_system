@@ -268,6 +268,14 @@ const Consumables = false
 // the lists the till chooses from. Story #1099. Declared false 2026-12-30 (#1100).
 const DiscountsAndTags = false
 
+// Sales is the sales flag: guests' orders on site, to go and by delivery, written when the guest
+// pays, in progress and then completed; a discount on a line or on the whole order, tags and a
+// comment; refunds with an optional reason; a guest's request that may be paid at once; the new
+// point feature sales, apart from stock; deliveries to guests move from Stock to Sales; a product
+// without a recipe is sold; sales to guests in the month report. Story #1101. Declared false
+// 2026-12-30 (#1102).
+const Sales = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -314,6 +322,7 @@ type Flags struct {
 	Restocking              bool
 	Consumables             bool
 	DiscountsAndTags        bool
+	Sales                   bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -363,5 +372,6 @@ func Production() Flags {
 		Restocking:              Restocking,
 		Consumables:             Consumables,
 		DiscountsAndTags:        DiscountsAndTags,
+		Sales:                   Sales,
 	}
 }

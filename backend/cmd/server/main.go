@@ -104,6 +104,9 @@ func run() error {
 				if flags.PackContents {
 					api.WithPackContents()
 				}
+				if flags.Consumables {
+					api.WithConsumables()
+				}
 			}
 			if flags.Stock {
 				api.WithStock()

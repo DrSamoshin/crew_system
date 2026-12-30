@@ -117,9 +117,12 @@ type Card struct {
 	OnHand        string
 	OnHandPoints  int64
 	GoesInto      []Named
-	Sale          string
-	Recipe        *PricedRecipe
-	Points        []PointFigures
+	// GoesWith is, on a consumable's card, the products it goes with, by name; nil without the
+	// consumables feature (#1104). See docs/web/catalogue.md#a-card.
+	GoesWith []Named
+	Sale     string
+	Recipe   *PricedRecipe
+	Points   []PointFigures
 }
 
 // node is a recipe in the calculation: how much it makes, the minutes it takes (nil — not said) and
@@ -487,6 +490,13 @@ type CardOption func(*cardOptions)
 
 type cardOptions struct {
 	ordersToStock bool
+	consumables   bool
+}
+
+// WithConsumables is the consumables feature (#1104): the card carries the Consumable mark, and a
+// consumable's card the products it goes with. See docs/web/catalogue.md#a-card.
+func WithConsumables() CardOption {
+	return func(o *cardOptions) { o.consumables = true }
 }
 
 // WithOrdersToStock is the orders_to_stock feature (#847): a card that last came to a point from an
@@ -540,8 +550,8 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 	}
 
 	out := Card{Product: Product{ID: p.ID, CategoryID: p.CategoryID, CategoryName: p.CategoryName, Name: p.Name,
-		BaseUnit: p.BaseUnit, Ingredient: p.IsStored, Sold: p.IsSold, RecipeYield: p.RecipeYield,
-		Hidden: !p.IsActive, PointsSold: p.PointsSold, ContentQuantity: p.ContentQuantity,
+		BaseUnit: p.BaseUnit, Ingredient: p.IsStored, Sold: p.IsSold, Consumable: p.IsConsumable,
+		RecipeYield: p.RecipeYield, Hidden: !p.IsActive, PointsSold: p.PointsSold, ContentQuantity: p.ContentQuantity,
 		ContentUnit: p.ContentUnit}, RecipeMinutes: p.RecipeMinutes,
 		Sale: sale(p.IsStored, p.IsSold, p.RecipeYield != ""), GoesInto: []Named{}, Points: []PointFigures{}}
 	held, err := q.ProductOnHand(ctx, id)
@@ -559,6 +569,18 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 	}
 	for _, r := range into {
 		out.GoesInto = append(out.GoesInto, Named{ID: r.ID, Name: r.Name})
+	}
+	if opts.consumables {
+		out.GoesWith = []Named{}
+		if p.IsConsumable {
+			with, err := q.ProductGoesWith(ctx, id)
+			if err != nil {
+				return Card{}, fmt.Errorf("catalogue: read the products it goes with: %w", err)
+			}
+			for _, r := range with {
+				out.GoesWith = append(out.GoesWith, Named{ID: r.ID, Name: r.Name})
+			}
+		}
 	}
 
 	recipes, err := loadRecipes(ctx, q, id)

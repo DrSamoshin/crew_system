@@ -20,10 +20,11 @@ RETURNING id;
 -- name: Products :many
 -- The organisation's cards with their category, by name in any letter case: filtered by a part of
 -- the name (a LIKE pattern, escaped by the caller), a category and a mark; hidden ones only on
--- request. points_sold counts the points working today — from opens_on up to the day before
--- closes_on — where an external price is in force today and is not empty, today in each point's own
--- timezone.
+-- request; only_consumable is the Consumables filter (#1104). points_sold counts the points working
+-- today — from opens_on up to the day before closes_on — where an external price is in force today and
+-- is not empty, today in each point's own timezone.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
+       p.is_consumable,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
        COALESCE(p.content_unit, '')::text AS content_unit,
@@ -42,6 +43,7 @@ WHERE p.org_id = @org_id
   AND (sqlc.narg(category_id)::uuid IS NULL OR p.category_id = sqlc.narg(category_id)::uuid)
   AND (NOT @only_stored::boolean OR p.is_stored)
   AND (NOT @only_sold::boolean OR p.is_sold)
+  AND (NOT @only_consumable::boolean OR p.is_consumable)
   AND (@with_hidden::boolean OR p.is_active)
 ORDER BY LOWER(p.name), p.id;
 
@@ -83,8 +85,10 @@ SELECT EXISTS (
 -- name: LockProduct :one
 -- The card of the organisation, locked until the transaction ends, with its category's name and
 -- whether it was used: in a recipe, as its output or an input, in a price, in stock, in an order or a request
--- (#812); whether a point holds a balance of it, and whether an open shipment carries it.
+-- (#812), or in what goes with a product (#1104); whether a point holds a balance of it, and whether an
+-- open shipment carries it.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
+       p.is_consumable,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
        COALESCE(p.content_unit, '')::text AS content_unit,
@@ -94,7 +98,9 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
         OR EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = p.id)
         OR EXISTS (SELECT 1 FROM inventory_lines l WHERE l.product_id = p.id)
         OR EXISTS (SELECT 1 FROM order_lines l WHERE l.product_id = p.id)
-        OR EXISTS (SELECT 1 FROM request_lines l WHERE l.product_id = p.id))::boolean AS used,
+        OR EXISTS (SELECT 1 FROM request_lines l WHERE l.product_id = p.id)
+        OR EXISTS (SELECT 1 FROM product_consumables pc
+                   WHERE pc.product_id = p.id OR pc.consumable_id = p.id))::boolean AS used,
        EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id
                GROUP BY b.point_id HAVING sum(b.quantity) <> 0)::boolean AS in_stock,
        EXISTS (SELECT 1 FROM shipment_lines l JOIN shipments s ON s.id = l.shipment_id
@@ -105,21 +111,21 @@ WHERE p.org_id = @org_id AND p.id = @id
 FOR UPDATE OF p;
 
 -- name: UpdateProduct :exec
--- What is inside one piece (#989) is set with the rest: null — not said.
+-- What is inside one piece (#989) is set with the rest: null — not said. The Consumable mark (#1104) too.
 UPDATE products
 SET category_id = @category_id, name = @name, base_unit = @base_unit, is_stored = @is_stored,
-    is_sold = @is_sold, is_active = @is_active, content_quantity = sqlc.narg(content_quantity)::numeric,
-    content_unit = sqlc.narg(content_unit)::text, updated_at = @now
+    is_sold = @is_sold, is_consumable = @is_consumable, is_active = @is_active,
+    content_quantity = sqlc.narg(content_quantity)::numeric, content_unit = sqlc.narg(content_unit)::text, updated_at = @now
 WHERE id = @id;
 
 -- name: DeleteProduct :exec
 DELETE FROM products WHERE id = $1;
 
 -- name: InsertProduct :one
-INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_active,
+INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_consumable, is_active,
                       content_quantity, content_unit, created_at, updated_at)
-VALUES (gen_random_uuid(), @org_id, @category_id, @name, @base_unit, @is_stored, @is_sold, true,
-        sqlc.narg(content_quantity)::numeric, sqlc.narg(content_unit)::text, @now, @now)
+VALUES (gen_random_uuid(), @org_id, @category_id, @name, @base_unit, @is_stored, @is_sold, @is_consumable,
+        true, sqlc.narg(content_quantity)::numeric, sqlc.narg(content_unit)::text, @now, @now)
 RETURNING id;
 
 -- name: ProductRecipe :one
@@ -227,6 +233,7 @@ LIMIT 1;
 -- recipe makes and at how many points an external price is in force today, as in Products, with the
 -- minutes its recipe takes.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
+       p.is_consumable,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield,
        COALESCE(p.recipe_minutes::text, '')::text AS recipe_minutes, p.is_active,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
@@ -258,6 +265,16 @@ SELECT p.id, p.name
 FROM recipe_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.input_product_id = $1
+ORDER BY LOWER(p.name), p.id;
+
+-- name: ProductGoesWith :many
+-- The products a consumable goes with, for any type of order, by name in any letter case (#1104). See
+-- docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+SELECT p.id, p.name
+FROM product_consumables pc
+JOIN products p ON p.id = pc.product_id
+WHERE pc.consumable_id = $1
+GROUP BY p.id, p.name
 ORDER BY LOWER(p.name), p.id;
 
 -- name: RecipeTree :many

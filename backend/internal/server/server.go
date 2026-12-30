@@ -72,6 +72,9 @@ type Server struct {
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,
 	// taken and answered by the catalogue and answered by a product at a point (#989).
 	packContents bool
+	// consumables turns on the consumables feature: the Consumable mark on a card, taken and answered by
+	// the catalogue, with the products a consumable goes with on its card (#1104).
+	consumables bool
 	// conversion turns on the conversion feature: converting one ingredient into another at a point
 	// (#994).
 	conversion bool

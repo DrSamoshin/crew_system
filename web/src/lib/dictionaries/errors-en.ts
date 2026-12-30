@@ -432,6 +432,8 @@ const sentences: Sentences = {
   product_name_taken: "The catalogue already has a card with this name.",
   product_unit: "A card's unit is grams, millilitres or pieces.",
   product_marks: "Mark the card as an ingredient, a product or both.",
+  product_consumable_alone:
+    "A consumable is neither an ingredient nor a product. Choose Consumable alone.",
   product_category_unknown:
     "That category is not one of the organisation's. Reload the page and try again.",
   product_category_hidden:
@@ -444,6 +446,24 @@ const sentences: Sentences = {
     "A point still has this card in stock, so it stays an ingredient.",
   product_ingredient_shipped:
     "An open shipment carries this card, so it stays an ingredient.",
+  product_consumable_recipe:
+    "A consumable has no recipe. Remove the recipe first.",
+  product_consumable_in_stock:
+    "A point still has this card in stock, so it stays a consumable or becomes an ingredient.",
+  product_consumable_shipped:
+    "An open shipment carries this card, so it stays a consumable or becomes an ingredient.",
+  product_consumable_in_recipes: (p, say) =>
+    `This card stands in recipes: ${say.listed(
+      (Array.isArray(p.recipes) ? p.recipes : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Take it out of them first.`,
+  product_consumable_goes_with: (p, say) =>
+    `This consumable goes with products: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Take it off them first.`,
   product_used:
     "This card has already been used, so it cannot be deleted. Hide it instead.",
   recipe_yield:

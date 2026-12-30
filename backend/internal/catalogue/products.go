@@ -37,8 +37,27 @@ var (
 	ErrNameTaken = errors.New("catalogue: another card of the organisation has the name")
 	// ErrUnit is returned for a base unit other than g, ml or pcs.
 	ErrUnit = errors.New("catalogue: a card's unit is g, ml or pcs")
-	// ErrMarks is returned for a card with neither the Ingredient nor the Product mark.
+	// ErrMarks is returned for a card with no mark, or with the Consumable mark while the consumables
+	// feature is off.
 	ErrMarks = errors.New("catalogue: a card is an ingredient, a product or both")
+	// ErrConsumableAlone is returned for the Consumable mark with the Ingredient or the Product mark
+	// (#1104). See docs/operations/catalog/product.md#three-marks.
+	ErrConsumableAlone = errors.New("catalogue: a consumable is neither an ingredient nor a product")
+	// ErrConsumableRecipe is returned for a recipe on a consumable, and for making a card with a recipe
+	// a consumable (#1104). See docs/operations/catalog/consumables.md#a-mark-of-its-own.
+	ErrConsumableRecipe = errors.New("catalogue: a consumable has no recipe")
+	// ErrConsumableInStock is returned for taking the Consumable mark off, other than to make it an
+	// ingredient, while a point holds a balance of the card (#1104).
+	ErrConsumableInStock = errors.New("catalogue: a point holds a balance of the consumable")
+	// ErrConsumableShipped is returned for taking the Consumable mark off, other than to make it an
+	// ingredient, while an open shipment carries the card (#1104).
+	ErrConsumableShipped = errors.New("catalogue: an open shipment carries the consumable")
+	// ErrConsumableInRecipes stands for InRecipesError: making a card that stands in recipes a
+	// consumable.
+	ErrConsumableInRecipes = errors.New("catalogue: the card stands in recipes")
+	// ErrConsumableGoesWith stands for GoesWithError: taking the Consumable mark off a card that goes
+	// with products.
+	ErrConsumableGoesWith = errors.New("catalogue: the consumable goes with products")
 	// ErrCategoryUnknown is returned for a category that is not one of the organisation's.
 	ErrCategoryUnknown = errors.New("catalogue: the category is not one of the organisation's")
 	// ErrCategoryHidden is returned for putting a card into a hidden category.
@@ -60,6 +79,63 @@ var (
 	ErrUsed = errors.New("catalogue: the card was used")
 )
 
+// NamedCard is a card named in a refusal: its id and name.
+type NamedCard struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func namedCards(list []Named) []NamedCard {
+	out := make([]NamedCard, 0, len(list))
+	for _, n := range list {
+		out = append(out, NamedCard{ID: uuidString(n.ID), Name: n.Name})
+	}
+	return out
+}
+
+func uuidString(id pgtype.UUID) string {
+	b := id.Bytes
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func joinNames(list []NamedCard) string {
+	names := make([]string, 0, len(list))
+	for _, n := range list {
+		names = append(names, n.Name)
+	}
+	return strings.Join(names, "; ")
+}
+
+// InRecipesError refuses making a card a consumable while it stands in recipes: they are named, and
+// it is taken out of them first (#1104). See docs/operations/catalog/product.md#changing-a-card.
+type InRecipesError struct {
+	Recipes []NamedCard
+}
+
+func (e *InRecipesError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrConsumableInRecipes, joinNames(e.Recipes))
+}
+
+func (e *InRecipesError) Unwrap() error { return ErrConsumableInRecipes }
+
+// Params are the error's parameters for the answer with a code: the recipes it stands in.
+func (e *InRecipesError) Params() map[string]any { return map[string]any{"recipes": e.Recipes} }
+
+// GoesWithError refuses taking the Consumable mark off a card while it goes with products: they are
+// named, and it is taken off them first (#1104). See docs/operations/catalog/product.md#changing-a-card.
+type GoesWithError struct {
+	Products []NamedCard
+}
+
+func (e *GoesWithError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrConsumableGoesWith, joinNames(e.Products))
+}
+
+func (e *GoesWithError) Unwrap() error { return ErrConsumableGoesWith }
+
+// Params are the error's parameters for the answer with a code: the products it goes with.
+func (e *GoesWithError) Params() map[string]any { return map[string]any{"products": e.Products} }
+
 // Product is a card of the catalogue as the list answers it.
 type Product struct {
 	ID           pgtype.UUID
@@ -68,9 +144,11 @@ type Product struct {
 	Name         string
 	// BaseUnit is g, ml or pcs.
 	BaseUnit string
-	// Ingredient is the Ingredient mark (is_stored), Sold the Product mark (is_sold).
+	// Ingredient is the Ingredient mark (is_stored), Sold the Product mark (is_sold), Consumable the
+	// Consumable mark (is_consumable, #1104).
 	Ingredient bool
 	Sold       bool
+	Consumable bool
 	// RecipeYield is how much its recipe makes, in the base unit; empty without a recipe.
 	RecipeYield string
 	Hidden      bool
@@ -85,11 +163,13 @@ type Product struct {
 // Kind filters the list by a mark.
 type Kind string
 
-// The filters of the list: All, Ingredients, Products.
+// The filters of the list: All, Ingredients, Products, and Consumables with the consumables feature
+// (#1104).
 const (
 	KindAll         Kind = "all"
 	KindIngredients Kind = "ingredients"
 	KindProducts    Kind = "products"
+	KindConsumables Kind = "consumables"
 )
 
 // Filter narrows the list: a part of the name, a category, a mark, and hidden cards too.
@@ -108,6 +188,11 @@ type Draft struct {
 	Ingredient bool
 	Sold       bool
 	Hidden     bool
+	// Consumables says whether the draft may carry the Consumable mark: the consumables feature
+	// (#1104). Without it Consumable is refused: no card is a consumable while the feature is off.
+	// See docs/operations/catalog/consumables.md.
+	Consumables bool
+	Consumable  bool
 	// Contents says whether the draft carries what is inside one piece: the pack_contents feature
 	// (#989). Without it a new card has none and a changed one keeps its own, untouched.
 	// ContentQuantity and ContentUnit are both empty for none.
@@ -124,7 +209,8 @@ func Products(ctx context.Context, conn db.DBTX, s *access.Subject, f Filter, no
 		return nil, err
 	}
 	p := db.ProductsParams{Now: ts(now), OrgID: s.OrgID, CategoryID: f.CategoryID, WithHidden: f.WithHidden,
-		OnlyStored: f.Kind == KindIngredients, OnlySold: f.Kind == KindProducts}
+		OnlyStored: f.Kind == KindIngredients, OnlySold: f.Kind == KindProducts,
+		OnlyConsumable: f.Kind == KindConsumables}
 	if search := strings.TrimSpace(f.Search); search != "" {
 		p.NameLike = pgtype.Text{String: "%" + access.EscapeLike(search) + "%", Valid: true}
 	}
@@ -135,8 +221,8 @@ func Products(ctx context.Context, conn db.DBTX, s *access.Subject, f Filter, no
 	out := make([]Product, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Product{ID: r.ID, CategoryID: r.CategoryID, CategoryName: r.CategoryName, Name: r.Name,
-			BaseUnit: r.BaseUnit, Ingredient: r.IsStored, Sold: r.IsSold, RecipeYield: r.RecipeYield,
-			Hidden: !r.IsActive, PointsSold: r.PointsSold, ContentQuantity: r.ContentQuantity,
+			BaseUnit: r.BaseUnit, Ingredient: r.IsStored, Sold: r.IsSold, Consumable: r.IsConsumable,
+			RecipeYield: r.RecipeYield, Hidden: !r.IsActive, PointsSold: r.PointsSold, ContentQuantity: r.ContentQuantity,
 			ContentUnit: r.ContentUnit})
 	}
 	return out, nil
@@ -154,8 +240,14 @@ func check(d *Draft) error {
 	default:
 		return ErrUnit
 	}
-	if !d.Ingredient && !d.Sold {
+	if d.Consumable && !d.Consumables {
 		return ErrMarks
+	}
+	if !d.Ingredient && !d.Sold && !d.Consumable {
+		return ErrMarks
+	}
+	if d.Consumable && (d.Ingredient || d.Sold) {
+		return ErrConsumableAlone
 	}
 	if d.Contents {
 		return checkContents(d)
@@ -224,18 +316,26 @@ func category(ctx context.Context, q *db.Queries, s *access.Subject, id, current
 }
 
 // fields are a card's columns as recorded; what is inside one piece only with the pack_contents
-// feature, so that the records stay as they were without it.
+// feature, and the Consumable mark only with the consumables feature, so that the records stay as they
+// were without them.
 func fields(d Draft) audit.Fields {
 	f := audit.Fields{"category_id": d.CategoryID, "name": d.Name, "base_unit": d.BaseUnit,
 		"is_stored": d.Ingredient, "is_sold": d.Sold, "is_active": !d.Hidden}
+	if d.Consumables {
+		f["is_consumable"] = d.Consumable
+	}
 	if d.Contents {
 		f["content_quantity"], f["content_unit"] = orNil(d.ContentQuantity), orNil(d.ContentUnit)
 	}
 	return f
 }
 
-// request adds what is inside one piece to a write's request, with the pack_contents feature.
+// request adds what is inside one piece to a write's request, with the pack_contents feature, and the
+// Consumable mark with the consumables feature.
 func request(r map[string]any, d Draft) map[string]any {
+	if d.Consumables {
+		r["consumable"] = d.Consumable
+	}
 	if d.Contents {
 		r["content_quantity"], r["content_unit"] = orNil(d.ContentQuantity), orNil(d.ContentUnit)
 	}
@@ -274,8 +374,8 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			return err
 		}
 		id, err := q.InsertProduct(ctx, db.InsertProductParams{OrgID: s.OrgID, CategoryID: d.CategoryID, Name: d.Name,
-			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, ContentQuantity: cq, ContentUnit: cu,
-			Now: ts(now)})
+			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsConsumable: d.Consumable,
+			ContentQuantity: cq, ContentUnit: cu, Now: ts(now)})
 		if err != nil {
 			return fmt.Errorf("catalogue: create the card: %w", err)
 		}
@@ -284,7 +384,8 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		change.Target("products", id)
 		change.Created("products", id, after)
 		created = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
-			Ingredient: d.Ingredient, Sold: d.Sold, ContentQuantity: d.ContentQuantity, ContentUnit: d.ContentUnit}
+			Ingredient: d.Ingredient, Sold: d.Sold, Consumable: d.Consumable, ContentQuantity: d.ContentQuantity,
+			ContentUnit: d.ContentUnit}
 		return nil
 	})
 	if err != nil {
@@ -345,13 +446,8 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if d.BaseUnit != before.BaseUnit && before.Used {
 			return ErrUnitFixed
 		}
-		// A balance is a point's batches of the card adding up to anything but zero, below zero
-		// included: it would be lost with the mark. See docs/operations/catalog/product.md#changing-a-card.
-		if before.IsStored && !d.Ingredient && before.InStock {
-			return ErrIngredientInStock
-		}
-		if before.IsStored && !d.Ingredient && before.Shipped {
-			return ErrIngredientShipped
+		if err := keepsStock(ctx, q, before, d); err != nil {
+			return err
 		}
 		// Without the feature the card keeps what it says: nothing of the feature runs while it is off.
 		if !d.Contents {
@@ -362,15 +458,18 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			return err
 		}
 		if err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, CategoryID: d.CategoryID, Name: d.Name,
-			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsActive: !d.Hidden, ContentQuantity: cq,
+			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsConsumable: d.Consumable,
+			IsActive: !d.Hidden, ContentQuantity: cq,
 			ContentUnit: cu, Now: ts(now)}); err != nil {
 			return fmt.Errorf("catalogue: change the card: %w", err)
 		}
 		change.Target("products", id)
-		// Before and after carry the same keys: the contents only with the feature, as fields says.
+		// Before and after carry the same keys: the contents and the Consumable mark only with their
+		// features, as fields says.
 		if err := change.Updated("products", id, fields(Draft{Name: before.Name, CategoryID: before.CategoryID,
 			BaseUnit: before.BaseUnit, Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive,
-			Contents: d.Contents, ContentQuantity: before.ContentQuantity, ContentUnit: before.ContentUnit}),
+			Consumables: d.Consumables, Consumable: before.IsConsumable, Contents: d.Contents,
+			ContentQuantity: before.ContentQuantity, ContentUnit: before.ContentUnit}),
 			fields(d)); err != nil {
 			return err
 		}
@@ -379,7 +478,8 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			return err
 		}
 		updated = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
-			Ingredient: d.Ingredient, Sold: d.Sold, RecipeYield: before.RecipeYield, Hidden: d.Hidden,
+			Ingredient: d.Ingredient, Sold: d.Sold, Consumable: d.Consumable, RecipeYield: before.RecipeYield,
+			Hidden:          d.Hidden,
 			ContentQuantity: d.ContentQuantity, ContentUnit: d.ContentUnit}
 		return nil
 	})
@@ -387,6 +487,63 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		return Product{}, err
 	}
 	return updated, nil
+}
+
+// keepsStock refuses a change of the marks that would lose what a point holds or what the card stands
+// in. A balance is a point's batches of the card adding up to anything but zero, below zero included:
+// it would be lost with the last mark that keeps one, Ingredient or Consumable, and so would what an
+// open shipment carries. An ingredient that is not a product may become a consumable, and a consumable
+// an ingredient, whatever its balance; a card with a recipe or in recipes does not become a consumable,
+// and a consumable that goes with products stays one (#1104).
+// See docs/operations/catalog/product.md#changing-a-card.
+func keepsStock(ctx context.Context, q *db.Queries, before db.LockProductRow, d Draft) error {
+	switched := (before.IsStored && !before.IsSold && d.Consumable) || (before.IsConsumable && d.Ingredient)
+	if before.IsStored && !d.Ingredient && !switched {
+		if before.InStock {
+			return ErrIngredientInStock
+		}
+		if before.Shipped {
+			return ErrIngredientShipped
+		}
+	}
+	if before.IsConsumable && !d.Consumable && !switched {
+		if before.InStock {
+			return ErrConsumableInStock
+		}
+		if before.Shipped {
+			return ErrConsumableShipped
+		}
+	}
+	if !before.IsConsumable && d.Consumable {
+		if before.RecipeYield != "" {
+			return ErrConsumableRecipe
+		}
+		into, err := q.ProductGoesInto(ctx, before.ID)
+		if err != nil {
+			return fmt.Errorf("catalogue: read the recipes it goes into: %w", err)
+		}
+		if len(into) > 0 {
+			list := make([]Named, 0, len(into))
+			for _, r := range into {
+				list = append(list, Named{ID: r.ID, Name: r.Name})
+			}
+			return &InRecipesError{Recipes: namedCards(list)}
+		}
+	}
+	if before.IsConsumable && !d.Consumable {
+		with, err := q.ProductGoesWith(ctx, before.ID)
+		if err != nil {
+			return fmt.Errorf("catalogue: read the products it goes with: %w", err)
+		}
+		if len(with) > 0 {
+			list := make([]Named, 0, len(with))
+			for _, r := range with {
+				list = append(list, Named{ID: r.ID, Name: r.Name})
+			}
+			return &GoesWithError{Products: namedCards(list)}
+		}
+	}
+	return nil
 }
 
 // DeleteProduct deletes a card used nowhere; one used in a recipe, a price or stock is refused, to
@@ -412,7 +569,8 @@ func DeleteProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			return fmt.Errorf("catalogue: delete the card: %w", err)
 		}
 		after := fields(Draft{Name: before.Name, CategoryID: before.CategoryID, BaseUnit: before.BaseUnit,
-			Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive})
+			Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive,
+			Consumables: before.IsConsumable, Consumable: before.IsConsumable})
 		after["org_id"] = s.OrgID
 		change.Target("products", id)
 		change.Deleted("products", id, after)

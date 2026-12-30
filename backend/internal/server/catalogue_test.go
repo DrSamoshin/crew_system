@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The product categories and products endpoints (#767). costsFixture seeds the platform
@@ -405,4 +407,139 @@ func TestPackContentsOverHTTP(t *testing.T) {
 			t.Errorf("on: cleared: %d %s, stored %q", rec.Code, rec.Body, stored)
 		}
 	}
+}
+
+// The Consumable mark on a card, the consumables feature (#1104): taken and answered with it, the list
+// filtered by it and a consumable's card naming the products it goes with; refused and not answered
+// without it.
+func TestConsumablesOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	for _, on := range []bool{false, true} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue()
+		suffix := " off"
+		if on {
+			srv.WithConsumables()
+			suffix = " on"
+		}
+		h := Handler(srv, web)
+		do := func(method, target, body string) *httptest.ResponseRecorder {
+			t.Helper()
+			r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+bearer)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			return rec
+		}
+		code := func(rec *httptest.ResponseRecorder) string {
+			var body struct {
+				Code string `json:"code"`
+			}
+			_ = json.Unmarshal(rec.Body.Bytes(), &body)
+			return body.Code
+		}
+		var category struct {
+			ID string `json:"id"`
+		}
+		rec := do(http.MethodPost, "/product-categories", `{"name":"Packaging`+suffix+`"}`)
+		if err := json.Unmarshal(rec.Body.Bytes(), &category); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("a category: %d %s", rec.Code, rec.Body)
+		}
+		card := func(name, marks string) string {
+			return `{"name":"` + name + suffix + `","category_id":"` + category.ID + `","base_unit":"pcs",` + marks + `}`
+		}
+
+		if !on {
+			rec = do(http.MethodPost, "/products", card("Cup", `"ingredient":false,"product":false,"consumable":true`))
+			if rec.Code != http.StatusBadRequest || code(rec) != "product_marks" {
+				t.Errorf("off: a consumable: %d %s, want 400 product_marks", rec.Code, rec.Body)
+			}
+			rec = do(http.MethodPost, "/products", card("Lid", `"ingredient":true,"product":false`))
+			if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "consumable") {
+				t.Errorf("off: an ingredient: %d %s", rec.Code, rec.Body)
+			}
+			rec = do(http.MethodGet, "/products?kind=consumables", "")
+			if rec.Code != http.StatusBadRequest || code(rec) != "invalid_request" {
+				t.Errorf("off: the Consumables filter: %d %s", rec.Code, rec.Body)
+			}
+			if n := countRows(t, pool, `SELECT count(*) FROM products WHERE is_consumable`); n != 0 {
+				t.Errorf("off: %d consumables were written", n)
+			}
+			continue
+		}
+
+		rec = do(http.MethodPost, "/products", card("Cup", `"ingredient":false,"product":false,"consumable":true`))
+		var cup map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &cup); err != nil || rec.Code != http.StatusCreated ||
+			cup["consumable"] != true || cup["ingredient"] != false || cup["product"] != false {
+			t.Fatalf("on: a consumable: %d %s", rec.Code, rec.Body)
+		}
+		rec = do(http.MethodPost, "/products", card("Latte", `"ingredient":false,"product":true`))
+		var latte map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &latte); err != nil || rec.Code != http.StatusCreated ||
+			latte["consumable"] != false {
+			t.Fatalf("on: a product: %d %s", rec.Code, rec.Body)
+		}
+		rec = do(http.MethodPost, "/products", card("Lid", `"ingredient":true,"product":false,"consumable":true`))
+		if rec.Code != http.StatusBadRequest || code(rec) != "product_consumable_alone" {
+			t.Errorf("on: Consumable with Ingredient: %d %s, want 400 product_consumable_alone", rec.Code, rec.Body)
+		}
+
+		rec = do(http.MethodGet, "/products?kind=consumables", "")
+		var list []map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list) != 1 ||
+			list[0]["id"] != cup["id"] {
+			t.Errorf("on: the Consumables filter: %d %s", rec.Code, rec.Body)
+		}
+
+		if _, err := pool.Exec(context.Background(), `INSERT INTO product_consumables (id, product_id, order_type,
+			consumable_id, quantity, created_at, updated_at) VALUES (gen_random_uuid(), $1, 'takeaway', $2, 1, now(),
+			now())`, latte["id"], cup["id"]); err != nil {
+			t.Fatal(err)
+		}
+		rec = do(http.MethodGet, "/products/"+cup["id"].(string), "")
+		var opened struct {
+			Product  map[string]any      `json:"product"`
+			GoesWith []map[string]string `json:"goes_with"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &opened); err != nil || rec.Code != http.StatusOK ||
+			opened.Product["consumable"] != true || len(opened.GoesWith) != 1 ||
+			opened.GoesWith[0]["name"] != "Latte"+suffix {
+			t.Errorf("on: the consumable's card: %d %s", rec.Code, rec.Body)
+		}
+
+		// Taking the mark off while it goes with a product names the product.
+		rec = do(http.MethodPut, "/products/"+cup["id"].(string),
+			card("Cup", `"ingredient":true,"product":false,"consumable":false,"hidden":false`))
+		var refused struct {
+			Code   string `json:"code"`
+			Params struct {
+				Products []map[string]string `json:"products"`
+			} `json:"params"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &refused); err != nil || rec.Code != http.StatusConflict ||
+			refused.Code != "product_consumable_goes_with" || len(refused.Params.Products) != 1 ||
+			refused.Params.Products[0]["name"] != "Latte"+suffix || refused.Params.Products[0]["id"] != latte["id"] {
+			t.Errorf("on: taking the mark off: %d %s", rec.Code, rec.Body)
+		}
+		// A recipe on a consumable is refused.
+		rec = do(http.MethodPost, "/products", card("Sugar", `"ingredient":true,"product":false`))
+		var sugar map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &sugar); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("on: an ingredient: %d %s", rec.Code, rec.Body)
+		}
+		rec = do(http.MethodPut, "/products/"+cup["id"].(string)+"/recipe",
+			`{"yield":"1","lines":[{"input_product_id":"`+sugar["id"].(string)+`","quantity":"1","unit":"pcs"}]}`)
+		if rec.Code != http.StatusConflict || code(rec) != "product_consumable_recipe" {
+			t.Errorf("on: a recipe on a consumable: %d %s, want 409 product_consumable_recipe", rec.Code, rec.Body)
+		}
+	}
+}
+
+func countRows(t *testing.T, pool *pgxpool.Pool, sql string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), sql).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

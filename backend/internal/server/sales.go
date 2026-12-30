@@ -205,6 +205,22 @@ func (s *Server) CompleteSaleOrder(w http.ResponseWriter, r *http.Request, orgID
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// ShipSaleOrderAgain ships a guest's delivery again from Sales (#1154).
+func (s *Server) ShipSaleOrderAgain(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ShipSaleOrderAgain(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
 // ChangeSaleOrderType changes the type of a guest's order in progress between on site and takeaway (#1120).
 func (s *Server) ChangeSaleOrderType(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
 	orderID openapi_types.UUID) {

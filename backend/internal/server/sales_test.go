@@ -296,6 +296,13 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 			t.Errorf("%s %s after completion: %d %s", c.method, c.target, rec.Code, rec.Body)
 		}
 	}
+	// Ship again (#1154): 404 while off; with it on only a delivery is shipped again, so an order on site is not found.
+	if rec := do(off, http.MethodPost, base+"/ship-again", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("shipping again while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodPost, base+"/ship-again", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("shipping again an order on site: %d %s", rec.Code, rec.Body)
+	}
 	// Paid and completed in one act.
 	rec = do(on, http.MethodPost, "/orders", `{"type":"on_site","payment_method":"card","complete":true,"lines":[{"product_id":"`+
 		tea+`","quantity":"1","unit":"pcs"}]}`)

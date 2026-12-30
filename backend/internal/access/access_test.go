@@ -35,6 +35,7 @@ func TestCatalogueIsTheFirstFeature(t *testing.T) {
 		"point.inventory.edit", "point.inventory.view",
 		"point.payroll.edit", "point.payroll.view", "point.prices.edit", "point.prices.view",
 		"point.purchasing.edit", "point.purchasing.view",
+		"point.sales.edit", "point.sales.view",
 		"point.shifts.edit", "point.shifts.view",
 		"point.staff.edit", "point.staff.view", "point.stock.edit", "point.stock.view",
 	}
@@ -193,6 +194,45 @@ func TestPurchasingRightsAtAPoint(t *testing.T) {
 	}
 	if s := (rightSet{PointStockEdit: true}); s.has(PointPurchasingView) {
 		t.Error("point.stock.edit grants point.purchasing.view")
+	}
+}
+
+// The sales rights act at a point, Owner holds them, edit includes view, and they grant nothing of stock
+// or prices: selling is apart from stock and sees no balances and no costs (#1116). See
+// docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+func TestSalesRightsAtAPoint(t *testing.T) {
+	for _, r := range []Right{PointSalesView, PointSalesEdit} {
+		if l, ok := LevelOf(r); !ok || l != Point {
+			t.Errorf("level of %s = %v %v, want Point", r, l, ok)
+		}
+		if FeatureOf(r) != FeatureSales {
+			t.Errorf("feature of %s = %q, want %q", r, FeatureOf(r), FeatureSales)
+		}
+		if !slices.Contains(OwnerRights(), r) {
+			t.Errorf("Owner does not hold %s", r)
+		}
+	}
+	var got []Feature
+	for _, f := range Features() {
+		if f.Name == FeatureSales {
+			got = append(got, f)
+		}
+	}
+	if len(got) != 1 || got[0].Level != Point ||
+		!slices.Equal(got[0].Rights, []Right{PointSalesView, PointSalesEdit}) {
+		t.Errorf("sales features = %v, want view and edit at a point only", got)
+	}
+	s := rightSet{PointSalesEdit: true}
+	if !s.has(PointSalesView) {
+		t.Error("point.sales.edit does not grant point.sales.view")
+	}
+	for _, r := range []Right{PointStockView, PointStockEdit, PointPricesView, PointCostsView, PointInventoryView} {
+		if s.has(r) {
+			t.Errorf("point.sales.edit grants %s", r)
+		}
+	}
+	if s := (rightSet{PointStockEdit: true}); s.has(PointSalesView) {
+		t.Error("point.stock.edit grants point.sales.view")
 	}
 }
 

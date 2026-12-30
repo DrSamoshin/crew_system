@@ -121,11 +121,14 @@ function PhoneMark({ product }: { product: Product }) {
 export function Catalogue({
   packContents = false,
   consumables = false,
+  sales = false,
 }: {
   // The pack_contents feature: Add a card asks what is inside one piece (#990).
   packContents?: boolean;
   // The consumables feature: the Consumables filter and the Consumable mark (#1108).
   consumables?: boolean;
+  // The sales feature: a product without a recipe is sold and takes no ingredients (#1137).
+  sales?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
@@ -418,6 +421,7 @@ export function Catalogue({
           filtered={category}
           packContents={packContents}
           consumables={consumables}
+          sales={sales}
           onClose={() => setAdding(false)}
           onAdded={open}
         />
@@ -433,11 +437,15 @@ export function Catalogue({
   );
 }
 
-/** What a sale will take with the marks chosen (docs/operations/catalog/product.md#what-the-marks-decide). */
+/**
+ * What a sale will take with the marks chosen (docs/operations/catalog/product.md#what-the-marks-decide). With
+ * the sales feature a product without a recipe is sold and takes no ingredients (#1137).
+ */
 export function saleOf(
   ingredient: boolean,
   product: boolean,
   consumable = false,
+  sales = false,
 ): keyof Dictionary["catalogue"]["sale"] {
   if (consumable) {
     return "consumable";
@@ -448,7 +456,10 @@ export function saleOf(
   if (ingredient) {
     return "ingredient";
   }
-  return product ? "product" : "none";
+  if (product) {
+    return sales ? "productSales" : "product";
+  }
+  return "none";
 }
 
 /** A mark of the card as a box with its checkbox, its name and what it grants. */
@@ -500,6 +511,7 @@ export function CardDialog({
   unitLocked = false,
   packContents = false,
   consumables = false,
+  sales = false,
   onClose,
   onAdded,
 }: {
@@ -515,6 +527,8 @@ export function CardDialog({
   packContents?: boolean;
   // The consumables feature: the Consumable mark, which takes the other two off (#1108).
   consumables?: boolean;
+  // The sales feature: a product without a recipe is sold (#1137).
+  sales?: boolean;
   onClose: () => void;
   onAdded?: (p: Product) => void;
 }) {
@@ -574,7 +588,7 @@ export function CardDialog({
   const asksContents = packContents && unit === "pcs" && !consumable;
   const contents = contentQuantity.trim().replace(",", ".");
   const [endings, setEndings] = useState<Ending[] | null>(null);
-  const sale = saleOf(ingredient, product, consumable);
+  const sale = saleOf(ingredient, product, consumable, sales);
   const add = useMutation({
     mutationFn: async () => {
       const body = {

@@ -524,6 +524,28 @@ test("how much a recipe makes is said in the larger unit from 1000", () => {
   expect(amountOf("2000.0000", "ml", en, "en-GB")).toBe("2 l");
   expect(saleOf(true, true)).toBe("both");
   expect(saleOf(false, false)).toBe("none");
+  // With sales a product without a recipe is sold (#1137).
+  expect(saleOf(false, true)).toBe("product");
+  expect(saleOf(false, true, false, true)).toBe("productSales");
+  expect(saleOf(true, true, false, true)).toBe("both");
+});
+
+test("with sales Add a card says a product without a recipe takes no ingredients (#1137)", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true, sales: true });
+  const [add] = await screen.findAllByRole("button", { name: "Add a card" });
+  fireEvent.click(add as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "New card" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Product/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ingredient/ }));
+  within(dialog).getByText(
+    "A sale runs its recipe; without one it takes no ingredients",
+  );
+  expect(
+    within(dialog).queryByText(
+      "A sale runs its recipe: it can be sold once it has one",
+    ),
+  ).toBeNull();
 });
 
 const cup = {

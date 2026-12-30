@@ -45,6 +45,8 @@ func TestCatalogueTablesAsDocumented(t *testing.T) {
 			"created_at timestamp with time zone NOT NULL",
 			"id uuid NOT NULL",
 			"is_active boolean NOT NULL",
+			// Added by #1103 with consumables.
+			"is_consumable boolean NOT NULL",
 			"is_sold boolean NOT NULL",
 			"is_stored boolean NOT NULL",
 			"name character varying(100) NOT NULL",

@@ -12,6 +12,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -23,6 +24,12 @@ import (
 // and reserves as every open order does: a product kept in stock itself, one made by its recipe its
 // ingredients, one without a recipe nothing. Its lines are fixed and it is never cancelled. See
 // docs/operations/selling/order.md#a-guests-order.
+//
+// A line carries one discount of the organisation's shown list or none (#1118): a percentage or a sum taken off
+// the line, never below zero. One on the whole order replaces those of the lines: a percentage goes to every
+// line, a sum is spread over the lines in proportion to their totals, the last line taking the rest of the
+// rounding. The line keeps the discount, its name and the money taken off. See
+// docs/operations/discounts/directory.md#what-an-entry-carries.
 
 // ActionCreateSaleOrder is the operationId of writing a guest's order, recorded as its action.
 const ActionCreateSaleOrder = "createSaleOrder"
@@ -45,6 +52,8 @@ var (
 	// ErrSaleProduct is returned for a line of a card that is not a shown product of the organisation with
 	// an external price at the point that day.
 	ErrSaleProduct = errors.New("stock: only a shown product with an external price at the point is sold")
+	// ErrSaleDiscount is returned for a discount that is not a shown one of the organisation's list.
+	ErrSaleDiscount = errors.New("stock: a discount comes from the organisation's shown list")
 )
 
 // SaleLineDraft is a line as it is entered: a product and how many, in its unit or in kg / l.
@@ -52,6 +61,8 @@ type SaleLineDraft struct {
 	ProductID pgtype.UUID
 	Quantity  string
 	Unit      string
+	// DiscountID is the discount of the line, none when not valid (#1118).
+	DiscountID pgtype.UUID
 }
 
 // SaleOrderDraft is a guest's order as it is entered: its type, the method of payment and its lines.
@@ -59,6 +70,16 @@ type SaleOrderDraft struct {
 	Type          string
 	PaymentMethod string
 	Lines         []SaleLineDraft
+	// DiscountID is a discount on the whole order, none when not valid; it replaces those of the lines (#1118).
+	DiscountID pgtype.UUID
+}
+
+// SaleDiscount is a shown discount of the organisation's list: its name, and a percentage or a sum.
+type SaleDiscount struct {
+	ID    pgtype.UUID
+	Name  string
+	Kind  string
+	Value string
 }
 
 // SaleProduct is a product sold at a point, for a tile: its name, unit and category, and the external
@@ -83,6 +104,10 @@ type SaleLine struct {
 	Quantity     string
 	UnitPrice    string
 	Total        string
+	// The discount the line took, its name and the money taken off (#1118); empty for none.
+	DiscountID     pgtype.UUID
+	DiscountName   string
+	DiscountAmount string
 }
 
 // SaleOrder is a guest's order: its number on its day, its type and status, how and on which day it was
@@ -139,13 +164,135 @@ func SaleProducts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID 
 	return out, nil
 }
 
-// saleLine is a checked line of a guest's order.
+// SaleDiscounts answers the shown discounts of the organisation's list, by name: what the till chooses from.
+// It needs point.sales.edit at the point, and not settings.view. See
+// docs/operations/discounts/directory.md#what-an-entry-carries.
+func SaleDiscounts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID,
+	now time.Time) ([]SaleDiscount, error) {
+	q := db.New(conn)
+	if _, err := salesAt(ctx, q, s, access.PointSalesEdit, pointID, now); err != nil {
+		return nil, err
+	}
+	rows, err := q.SaleDiscounts(ctx, s.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the discounts: %w", err)
+	}
+	out := make([]SaleDiscount, 0, len(rows))
+	for _, r := range rows {
+		v, err := parseDec(r.Value)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, SaleDiscount{ID: r.ID, Name: r.Name, Kind: r.Kind, Value: v.StringFixed(2)})
+	}
+	return out, nil
+}
+
+// saleLine is a checked line of a guest's order: gross is the price of its quantity before rounding.
 type saleLine struct {
 	draft    SaleLineDraft
 	card     db.SaleProductRow
 	quantity decimal.Decimal
 	price    decimal.Decimal
+	gross    decimal.Decimal
 	total    decimal.Decimal
+	discount *db.SaleDiscountRow
+	off      decimal.Decimal
+}
+
+// saleDiscount finds a shown discount of the organisation, refusing any other.
+func saleDiscount(ctx context.Context, q *db.Queries, s *access.Subject, id pgtype.UUID) (*db.SaleDiscountRow, error) {
+	d, err := q.SaleDiscount(ctx, db.SaleDiscountParams{OrgID: s.OrgID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrSaleDiscount
+	}
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the discount: %w", err)
+	}
+	if !d.IsActive {
+		return nil, ErrSaleDiscount
+	}
+	return &d, nil
+}
+
+// applyDiscounts takes the discounts off the lines: each line's own, or the whole order's in place of them. A
+// percentage is taken off each line; a sum off a line, never below zero, and a sum on the whole order is spread
+// in proportion to the lines' totals, the last line taking the rest of the rounding. Each total is then
+// round(price × quantity − discount), half up.
+func applyDiscounts(ctx context.Context, q *db.Queries, s *access.Subject, lines []saleLine, whole pgtype.UUID) error {
+	hundred := decimal.NewFromInt(100)
+	percentOff := func(l *saleLine, d *db.SaleDiscountRow) error {
+		v, err := parseDec(d.Value)
+		if err != nil {
+			return err
+		}
+		l.off = l.gross.Mul(v).Div(hundred).Round(2)
+		return nil
+	}
+	if whole.Valid {
+		d, err := saleDiscount(ctx, q, s, whole)
+		if err != nil {
+			return err
+		}
+		for i := range lines {
+			lines[i].discount = d
+		}
+		if d.Kind == discounts.KindPercent {
+			for i := range lines {
+				if err := percentOff(&lines[i], d); err != nil {
+					return err
+				}
+			}
+		} else {
+			v, err := parseDec(d.Value)
+			if err != nil {
+				return err
+			}
+			sum := decimal.Zero
+			for _, l := range lines {
+				sum = sum.Add(l.gross.Round(2))
+			}
+			v = decimal.Min(v, sum)
+			left := v
+			for i := range lines {
+				l := &lines[i]
+				share := left
+				if i < len(lines)-1 && sum.IsPositive() {
+					share = v.Mul(l.gross.Round(2)).Div(sum).Round(2)
+				}
+				l.off = decimal.Min(share, l.gross.Round(2))
+				left = left.Sub(l.off)
+			}
+		}
+	} else {
+		for i := range lines {
+			l := &lines[i]
+			if !l.draft.DiscountID.Valid {
+				continue
+			}
+			d, err := saleDiscount(ctx, q, s, l.draft.DiscountID)
+			if err != nil {
+				return err
+			}
+			l.discount = d
+			if d.Kind == discounts.KindPercent {
+				if err := percentOff(l, d); err != nil {
+					return err
+				}
+				continue
+			}
+			v, err := parseDec(d.Value)
+			if err != nil {
+				return err
+			}
+			l.off = decimal.Min(v, l.gross.Round(2))
+		}
+	}
+	for i := range lines {
+		l := &lines[i]
+		l.total = decimal.Max(l.gross.Sub(l.off).Round(2), decimal.Zero)
+	}
+	return nil
 }
 
 // saleLines checks the lines of a guest's order: each a shown product of the organisation sold with an
@@ -199,6 +346,7 @@ func saleLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pg
 		}
 		quantity := base.Round(4)
 		out = append(out, saleLine{draft: l, card: card, quantity: quantity, price: price,
+			gross: price.Mul(quantity).Div(perPriceUnit(card.BaseUnit)),
 			total: lineWorth(price, quantity, card.BaseUnit)})
 	}
 	return out, nil
@@ -237,11 +385,18 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 	}
 	lines := make([]map[string]any, 0, len(d.Lines))
 	for _, l := range d.Lines {
-		lines = append(lines, map[string]any{"product_id": l.ProductID, "quantity": l.Quantity, "unit": l.Unit})
+		line := map[string]any{"product_id": l.ProductID, "quantity": l.Quantity, "unit": l.Unit}
+		if l.DiscountID.Valid {
+			line["discount_id"] = l.DiscountID
+		}
+		lines = append(lines, line)
+	}
+	request := map[string]any{"point_id": pointID, "type": d.Type, "payment_method": d.PaymentMethod, "lines": lines}
+	if d.DiscountID.Valid {
+		request["discount_id"] = d.DiscountID
 	}
 	op := audit.Operation{Action: ActionCreateSaleOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		PointID: pointID, Request: map[string]any{"point_id": pointID, "type": d.Type,
-			"payment_method": d.PaymentMethod, "lines": lines}}
+		PointID: pointID, Request: request}
 	var out SaleOrder
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -263,6 +418,9 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		}
 		checked, err := saleLines(ctx, q, s, pointID, d.Lines, today)
 		if err != nil {
+			return err
+		}
+		if err := applyDiscounts(ctx, q, s, checked, d.DiscountID); err != nil {
 			return err
 		}
 		total := decimal.Zero
@@ -297,6 +455,17 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 				"quantity": l.quantity.StringFixed(4), "from_stock": fromStock.StringFixed(4), "name": l.card.Name,
 				"category_name": l.card.CategoryName, "unit_price": l.price.StringFixed(2),
 				"total": l.total.StringFixed(2)}
+			params := db.InsertGuestOrderLineParams{}
+			if l.discount != nil {
+				fields["discount_id"], fields["discount_name"] = l.discount.ID, l.discount.Name
+				fields["discount_amount"] = l.off.StringFixed(2)
+				off, err := numeric(l.off, 2)
+				if err != nil {
+					return err
+				}
+				params.DiscountID, params.DiscountName = l.discount.ID, pgtype.Text{String: l.discount.Name, Valid: true}
+				params.DiscountAmount = off
+			}
 			qn, err := numeric(l.quantity, 4)
 			if err != nil {
 				return err
@@ -313,10 +482,11 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 			if err != nil {
 				return err
 			}
-			id, err := q.InsertGuestOrderLine(ctx, db.InsertGuestOrderLineParams{OrderID: row.ID, Position: int32(i + 1),
-				ProductID: l.card.ID, Quantity: qn, FromStock: fs, Name: pgtype.Text{String: l.card.Name, Valid: true},
-				CategoryName: pgtype.Text{String: l.card.CategoryName, Valid: true}, UnitPrice: price, Total: lt,
-				Now: ts(now)})
+			params.OrderID, params.Position, params.ProductID, params.Quantity = row.ID, int32(i+1), l.card.ID, qn
+			params.FromStock, params.Name = fs, pgtype.Text{String: l.card.Name, Valid: true}
+			params.CategoryName = pgtype.Text{String: l.card.CategoryName, Valid: true}
+			params.UnitPrice, params.Total, params.Now = price, lt, ts(now)
+			id, err := q.InsertGuestOrderLine(ctx, params)
 			if err != nil {
 				return fmt.Errorf("stock: write the line: %w", err)
 			}
@@ -354,7 +524,8 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 		}
 		out.Lines = append(out.Lines, SaleLine{ID: r.ID, ProductID: r.ProductID, Name: r.Name,
 			CategoryName: r.CategoryName, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4),
-			UnitPrice: r.UnitPrice, Total: r.Total})
+			UnitPrice: r.UnitPrice, Total: r.Total, DiscountID: r.DiscountID, DiscountName: r.DiscountName,
+			DiscountAmount: r.DiscountAmount})
 	}
 	return out, nil
 }

@@ -92,10 +92,34 @@ func TestASaleOrderOverHTTP(t *testing.T) {
 		tiles.Products[0].Price != "2.50" {
 		t.Fatalf("the tiles: %d %s", rec.Code, rec.Body)
 	}
+	// The discounts the till chooses from (#1118): shown ones only.
+	if _, err := pool.Exec(ctx, `INSERT INTO discounts (id, org_id, name, kind, value, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Staff', 'percent', 10, true, now(), now()),
+		       (gen_random_uuid(), $1, 'Old', 'percent', 50, false, now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(off, http.MethodGet, "/discounts", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("the discounts while off: %d", rec.Code)
+	}
+	rec = do(on, http.MethodGet, "/discounts", "")
+	var discounts api.SaleDiscountList
+	if err := json.Unmarshal(rec.Body.Bytes(), &discounts); err != nil || rec.Code != http.StatusOK ||
+		len(discounts.Discounts) != 1 || discounts.Discounts[0].Name != "Staff" || discounts.Discounts[0].Value != "10.00" {
+		t.Fatalf("the discounts: %d %s", rec.Code, rec.Body)
+	}
+	staff := discounts.Discounts[0].Id.String()
+	rec = do(on, http.MethodPost, "/orders", `{"type":"on_site","payment_method":"cash","discount_id":"`+staff+
+		`","lines":[{"product_id":"`+tea+`","quantity":"2","unit":"pcs"}]}`)
+	var discounted api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &discounted); err != nil || rec.Code != http.StatusCreated ||
+		discounted.Total != "4.50" || discounted.Lines[0].DiscountName == nil || *discounted.Lines[0].DiscountName != "Staff" ||
+		discounted.Lines[0].DiscountAmount == nil || *discounted.Lines[0].DiscountAmount != "0.50" {
+		t.Fatalf("a discounted order: %d %s", rec.Code, rec.Body)
+	}
 	rec = do(on, http.MethodPost, "/orders", body)
 	var got api.SaleOrder
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated ||
-		got.Number != 1 || got.Status != api.SaleOrderStatusOpen || got.PaymentMethod != api.SaleOrderPaymentMethodCard ||
+		got.Number != 2 || got.Status != api.SaleOrderStatusOpen || got.PaymentMethod != api.SaleOrderPaymentMethodCard ||
 		got.Total != "5.00" || len(got.Lines) != 1 || got.Lines[0].Name != "Tea" || got.Lines[0].Total != "5.00" {
 		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -222,6 +223,138 @@ func TestAGuestsOrderIsWrittenWhenTheGuestPays(t *testing.T) {
 	for name, who := range map[string]*access.Subject{"sales.view": reader, "stock.edit": keeper} {
 		if _, err := CreateSaleOrder(ctx, pool, who, point, d, now); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("writing with %s: %v", name, err)
+		}
+	}
+}
+
+// Discounts on a guest's order (#1118): one of the shown list per line, or one on the whole order in place of
+// them; a percentage or a sum, never below zero; a sum on the whole order spread by the lines' totals, the last
+// line taking the rest. See docs/operations/discounts/directory.md#what-an-entry-carries.
+func TestDiscountsOnAGuestsOrder(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_on_site = true WHERE id = $1`, mira)
+	exec(`INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_active, created_at,
+		updated_at) SELECT gen_random_uuid(), $1, c.id, 'Cookies', 'g', true, true, true, now(), now()
+		FROM product_categories c WHERE c.org_id = $1`, orgID)
+	for product, amount := range map[string]string{"Croissant": "2.60", "Cappuccino": "3.35", "Cookies": "12.35"} {
+		exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+			SELECT gen_random_uuid(), p.id, $2, 'external', $3::numeric, '2026-01-01', now(), now()
+			FROM products p WHERE p.name = $1`, product, mira, amount)
+	}
+	discount := func(name, kind, value string, active bool) pgtype.UUID {
+		t.Helper()
+		var id pgtype.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO discounts (id, org_id, name, kind, value, is_active, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, $2, $3, $4::numeric, $5, now(), now()) RETURNING id`,
+			orgID, name, kind, value, active).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	staff := discount("Staff 10%", discounts.KindPercent, "10", true)
+	five := discount("Five off", discounts.KindAmount, "5", true)
+	big := discount("Big", discounts.KindAmount, "100", true)
+	old := discount("Old", discounts.KindPercent, "50", false)
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view")
+	point := uuid(t, mira)
+	croissant, cappuccino, cookies := productID(t, pool, "Croissant"), productID(t, pool, "Cappuccino"),
+		productID(t, pool, "Cookies")
+
+	// The list the till chooses from: shown ones, by name.
+	list, err := SaleDiscounts(ctx, pool, seller, point, now)
+	if err != nil || len(list) != 3 || list[0].Name != "Big" || list[1].Name != "Five off" ||
+		list[2].Name != "Staff 10%" || list[2].Kind != discounts.KindPercent || list[2].Value != "10.00" ||
+		list[1].Kind != discounts.KindAmount || list[1].Value != "5.00" {
+		t.Errorf("the discounts = %+v %v", list, err)
+	}
+	if _, err := SaleDiscounts(ctx, pool, reader, point, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("the discounts with sales.view: %v", err)
+	}
+
+	write := func(whole pgtype.UUID, lines ...SaleLineDraft) SaleOrder {
+		t.Helper()
+		o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite,
+			PaymentMethod: PaymentCard, Lines: lines, DiscountID: whole}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	type got struct{ off, total, name string }
+	check := func(what string, o SaleOrder, total string, want ...got) {
+		t.Helper()
+		if o.Total != total || len(o.Lines) != len(want) {
+			t.Errorf("%s: total %s, lines %+v; want %s", what, o.Total, o.Lines, total)
+			return
+		}
+		for i, w := range want {
+			l := o.Lines[i]
+			if l.DiscountAmount != w.off || l.Total != w.total || l.DiscountName != w.name ||
+				l.DiscountID.Valid != (w.name != "") {
+				t.Errorf("%s: line %d = %+v, want %+v", what, i+1, l, w)
+			}
+		}
+	}
+	none := pgtype.UUID{}
+	// On a line: 10% of 7.80 is 0.78; of 12.35 × 0.333 = 4.11255 it is 0.41, and 4.11255 − 0.41 rounds to 3.70.
+	check("a percentage on lines", write(none,
+		SaleLineDraft{ProductID: croissant, Quantity: "3", Unit: "pcs", DiscountID: staff},
+		SaleLineDraft{ProductID: cappuccino, Quantity: "2", Unit: "pcs"},
+		SaleLineDraft{ProductID: cookies, Quantity: "333", Unit: "g", DiscountID: staff}),
+		"17.42", got{"0.78", "7.02", "Staff 10%"}, got{"", "6.70", ""}, got{"0.41", "3.70", "Staff 10%"})
+	// A sum is taken off a line, never below zero.
+	check("a sum on a line", write(none, SaleLineDraft{ProductID: cappuccino, Quantity: "1", Unit: "pcs", DiscountID: five}),
+		"0.00", got{"3.35", "0.00", "Five off"})
+	// On the whole order, in place of the lines' own: a sum of 5 over 7.80, 6.70 and 4.11 (18.61) is 2.10 and 1.80,
+	// the last line taking the rest, 1.10.
+	check("a sum on the order", write(five,
+		SaleLineDraft{ProductID: croissant, Quantity: "3", Unit: "pcs", DiscountID: staff},
+		SaleLineDraft{ProductID: cappuccino, Quantity: "2", Unit: "pcs"},
+		SaleLineDraft{ProductID: cookies, Quantity: "333", Unit: "g"}),
+		"13.61", got{"2.10", "5.70", "Five off"}, got{"1.80", "4.90", "Five off"}, got{"1.10", "3.01", "Five off"})
+	// A percentage on the whole order goes to every line.
+	check("a percentage on the order", write(staff,
+		SaleLineDraft{ProductID: croissant, Quantity: "3", Unit: "pcs"},
+		SaleLineDraft{ProductID: cappuccino, Quantity: "2", Unit: "pcs"},
+		SaleLineDraft{ProductID: cookies, Quantity: "333", Unit: "g"}),
+		"16.75", got{"0.78", "7.02", "Staff 10%"}, got{"0.67", "6.03", "Staff 10%"}, got{"0.41", "3.70", "Staff 10%"})
+	// A sum above the order takes every line to zero, and no further.
+	check("a sum above the order", write(big,
+		SaleLineDraft{ProductID: croissant, Quantity: "3", Unit: "pcs"},
+		SaleLineDraft{ProductID: cookies, Quantity: "333", Unit: "g"}),
+		"0.00", got{"7.80", "0.00", "Big"}, got{"4.11", "0.00", "Big"})
+
+	// A later change of the list moves nothing already sold.
+	first := write(none, SaleLineDraft{ProductID: croissant, Quantity: "1", Unit: "pcs", DiscountID: staff})
+	exec(`UPDATE discounts SET name = 'Team', value = 20 WHERE id = $1`, staff)
+	again, err := readSaleOrder(ctx, db.New(pool), point, first.ID)
+	if err != nil || again.Lines[0].DiscountName != "Staff 10%" || again.Lines[0].DiscountAmount != "0.26" ||
+		again.Lines[0].Total != "2.34" {
+		t.Errorf("after the list changed = %+v %v", again.Lines, err)
+	}
+
+	// A hidden or unknown discount is refused, on a line and on the whole order.
+	for name, c := range map[string]struct {
+		line, whole pgtype.UUID
+	}{
+		"hidden on a line":     {old, none},
+		"unknown on a line":    {uuid(t, orgID), none},
+		"hidden on the order":  {none, old},
+		"unknown on the order": {none, uuid(t, orgID)},
+	} {
+		_, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCash,
+			Lines:      []SaleLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs", DiscountID: c.line}},
+			DiscountID: c.whole}, now)
+		if !errors.Is(err, ErrSaleDiscount) {
+			t.Errorf("%s: error %v, want %v", name, err, ErrSaleDiscount)
 		}
 	}
 }

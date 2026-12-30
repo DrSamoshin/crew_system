@@ -451,6 +451,8 @@ const sentences: Sentences = {
   sale_order_type:
     "This point does not take orders of this type. Choose another type.",
   sale_payment: "Choose how the guest pays: cash, card or transfer.",
+  sale_discount:
+    "That discount is not in the list any more. Reload the page and choose another.",
   sale_product:
     "A product is not sold here today: it has no price at this point. Reload the page and try again.",
   product_name: "A card needs a name of 1 to 100 characters.",

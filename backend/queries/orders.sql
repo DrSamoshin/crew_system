@@ -300,11 +300,13 @@ RETURNING id, number;
 
 -- name: InsertGuestOrderLine :one
 -- A line of a guest's order: the snapshots of the name, the category and the price, the total, and what it
--- takes from stock — all of a product kept in stock, none of one made by its recipe (#1117).
+-- takes from stock — all of a product kept in stock, none of one made by its recipe (#1117); the discount it
+-- took, its name and the money taken off (#1118).
 INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, name, category_name, unit_price,
-                         total, created_at)
+                         discount_id, discount_name, discount_amount, total, created_at)
 VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric, @name,
-        @category_name, @unit_price::numeric, @total::numeric, @now)
+        @category_name, @unit_price::numeric, sqlc.narg(discount_id), sqlc.narg(discount_name),
+        sqlc.narg(discount_amount)::numeric, @total::numeric, @now)
 RETURNING id;
 
 -- name: GuestOrder :one
@@ -320,8 +322,24 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type 
 -- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
 SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
-       COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total
+       COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
+       l.discount_id, COALESCE(l.discount_name, '')::text AS discount_name,
+       COALESCE(l.discount_amount::text, '')::text AS discount_amount
 FROM order_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.order_id = $1 AND NOT l.is_refund
 ORDER BY l.position;
+
+-- name: SaleDiscounts :many
+-- The organisation's shown discounts, by name in any letter case: what the till chooses from (#1118). See
+-- docs/operations/discounts/directory.md.
+SELECT id, name, kind, value::text AS value
+FROM discounts
+WHERE org_id = $1 AND is_active
+ORDER BY LOWER(name), id;
+
+-- name: SaleDiscount :one
+-- A discount of the organisation as a guest's order takes it (#1118).
+SELECT id, name, kind, value::text AS value, is_active
+FROM discounts
+WHERE org_id = @org_id AND id = @id;

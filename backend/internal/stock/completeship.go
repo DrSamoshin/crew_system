@@ -145,10 +145,29 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	if len(absent.Products) > 0 {
 		return nil, absent
 	}
-	// Every batch the order moves — its products and their ingredients — locked up front, in the order of the
-	// ids, so two completions never wait on each other.
+	// A delivery takes what goes with its products under Delivery, with the consumables feature (#1107).
+	var consumables []orderConsumable
+	if toGuest {
+		ordered := make([]orderLine, 0, len(lines))
+		for _, l := range lines {
+			quantity, err := parseDec(l.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			ordered = append(ordered, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
+		}
+		if consumables, err = consumablesOf(ctx, q, catalogue.OrderDelivery, ordered); err != nil {
+			return nil, err
+		}
+	}
+	// Every batch the order moves — its products, their ingredients and its consumables — locked up front,
+	// in the order of the ids, so two completions never wait on each other.
 	seen := map[pgtype.UUID]bool{}
 	locking := []pgtype.UUID{}
+	for _, c := range consumables {
+		seen[c.id] = true
+		locking = append(locking, c.id)
+	}
 	for _, p := range products {
 		ids := []pgtype.UUID{p}
 		recipe, _ := making.Recipe(p)
@@ -281,6 +300,10 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 			return nil, err
 		}
 		total = total.Add(lineTotal)
+	}
+	// Its consumables leave stock too; they never stop the order and may go below zero.
+	if err := takeConsumables(ctx, q, s, change, pointID, orderID, consumables, day, now); err != nil {
+		return nil, err
 	}
 	n, err := numeric(total, 2)
 	if err != nil {

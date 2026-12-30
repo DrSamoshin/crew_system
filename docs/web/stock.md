@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
 sources: []
 related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md, ../operations/supply/restocking.md]
-updated: 2026-12-29
+updated: 2026-12-30
 stable: false
 ---
 
@@ -26,9 +26,10 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
 - **Search by name and a category**, over the loaded list; a phone has the search only
 - **What is below zero stands first**, and a banner names it. After it stands what is [low](../operations/supply/restocking.md#low), with
-  the badge Low, its limits and what is coming: "asked 32 l", "ordered 32 l", "from Kitchen Žirmūnai 30 pcs"
+  the badge Low and nothing more: its limits and what is coming are seen in Low and on the product
 - **All / Low** narrows the list to what is low, with how many there are. The price and cost columns then give way to the limits and
-  what is coming. **Ask to restock** opens the request with what is offered; it
+  what is coming: "Asked 32 l", "Ordered 32 l", "30 pcs from Kitchen Žirmūnai", with the unit on a phone too. When nothing is low, it says "Nothing is low", and
+  under it "Limits are set on a product's page"; a search that finds nothing says so as in All. **Ask to restock** opens the request with what is offered; it
   needs `stock.edit`
 - **A row opens the product at this point** (`.../stock/{product_id}`): its batches with their prices, which orders reserve it, its
   movements. "Reserved by" stands first, with the order, for whom, whether it takes the product or makes something of it, since when and the quantity; a row opens the order, and
@@ -64,7 +65,7 @@ Change opens the two fields. Emptying both removes them.
 
 - **Restocking**, at the top while there is anything: the [lines the point asked for](../operations/supply/restocking.md#a-restock-request), with who and when, the
   quantity, the status — Waiting, Requested from a point with how far it has got, Ordered, Declined with the reason — and the step:
-  Withdraw while it waits, **Receive** once ordered. Received, declined and withdrawn ones go behind the switch of the list below
+  Withdraw while it waits, **Receive** once ordered. A requested one has no step: its request stands in the list below. Received, declined and withdrawn ones go behind the switch of the list below
 - **Receive** opens [Add a supply](#balances) with the product and the quantity filled in and the price empty. When less came than was ordered, it asks
   whether the rest is still coming
 - **To make**, above the list at a point that works to stock or ships: for a chosen day each product, how much was ordered, in
@@ -141,7 +142,8 @@ All points where the reader holds `purchasing`, without the choice of a point; a
 - **A decision** is made for one line at the line, or for several that are ticked: **Ordered, From a point, Decline**. The quantity is corrected
   in place before it
 - **From a point** asks which point, with what is available there, and the day it is needed. It says how many requests it makes: one for
-  each asking point
+  each asking point. A point that ships only some of the products is offered too; when no other ships any, it says "No other point
+  ships these products" and nothing can be sent
 - **Decline** asks for a reason, which may be left empty
 - **Coming**: what is ordered or requested and has not come, by point, with since when; Take back on an ordered one while nothing came
 - **Done**: received and declined lines, the latest first

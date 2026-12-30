@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, supply, limits, restocking, purchasing]
 sources: []
 related: [_index.md, supply.md, restocks.md, ../stock/_index.md, ../stock/balances.md, ../stock/conversion.md, ../stock/stock-movements.md, ../transfers/requests.md, ../access/rights-and-roles.md, ../points/capabilities.md, ../_todo.md, ../../web/stock.md]
-updated: 2026-12-29
+updated: 2026-12-30
 stable: false
 ---
 
@@ -46,13 +46,14 @@ request when what is available and what is coming together are below the minimum
 the upper figure:
 
 ```
-offered = up to − available − coming          whole pieces for a card in pieces
+offered = up to − available − coming          whole pieces, rounded up, for a card in pieces
 ```
 
 8 l available and nothing coming: 32 l. Both are calculated when read and stored nowhere.
 
-**Coffee for drinks** has limits as any other: low there means a pack is to be opened. It is not asked for but
-[converted](../stock/conversion.md), so its line is taken out of the request.
+**What has no limits is never offered.** That is how a product nobody buys is kept out: coffee for drinks is
+[converted](../stock/conversion.md) from packs, so limits are set on the packs and not on it. Nothing on the card marks such a
+product. The price of it: it is never shown as low either. Decided 2026-12-30.
 
 ## A restock request
 
@@ -60,7 +61,7 @@ The point says what it needs and not from whom. That is how it differs from a [r
 point.
 
 - **Lines**: an ingredient and a quantity, filled in with what is low. Each can be changed or removed, and any other ingredient added. A
-  comment for all of it
+  comment for all of it: one given while a request is open replaces its comment
 - **One is open at a point at a time.** Until a line of it is decided, new lines are added to it, and a product already in it has its quantity
   changed. After that a new one begins. A product still waiting in an earlier one is not added again: its quantity is changed there
 - **A line is withdrawn** by the point while it waits
@@ -80,7 +81,8 @@ decision is the same. The quantity can be corrected; what was asked stays seen.
 
 - **One line, one decision.** A part from a neighbour and the rest bought is not split: what is still short is offered again
 - **A request made so is not changed by the asking point, only cancelled** while it is new. Declined or cancelled, it gives its lines back
-  to waiting, with the reason. Otherwise the line shows how far the request has got, and is received with its shipment
+  to waiting, with the reason. When the point has meanwhile asked for the same product again, both lines wait and each is
+  decided by itself; asking once more changes the later one. Decided 2026-12-30. Otherwise the line shows how far the request has got, and is received with its shipment
 - **Ordered is taken back** while nothing came by it: the line waits again
 - **A declined line** is closed. What is still low is offered again
 

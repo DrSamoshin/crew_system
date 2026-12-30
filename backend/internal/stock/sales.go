@@ -1,0 +1,360 @@
+package stock
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
+)
+
+// Guests' orders on site and to go (#1117, the sales feature, story #1101): an order is written when the
+// guest pays, with point.sales.edit at a point that has the order type, apart from stock — no stock right
+// and no price right is needed. Its lines snapshot the name, the category and the external price in force
+// at the point that day; a line's total is rounded on its own and the order is the sum of its lines. The
+// method is required and the point's day is the day it was paid. It is open — In progress on the screens —
+// and reserves as every open order does: a product kept in stock itself, one made by its recipe its
+// ingredients, one without a recipe nothing. Its lines are fixed and it is never cancelled. See
+// docs/operations/selling/order.md#a-guests-order.
+
+// ActionCreateSaleOrder is the operationId of writing a guest's order, recorded as its action.
+const ActionCreateSaleOrder = "createSaleOrder"
+
+// The order types a guest's order is written with here, and its methods of payment.
+const (
+	OrderTypeOnSite   = "on_site"
+	OrderTypeTakeaway = "takeaway"
+	PaymentCash       = "cash"
+	PaymentCard       = "card"
+	PaymentTransfer   = "transfer"
+)
+
+var (
+	// ErrSaleOrderType is returned for a type other than on site or takeaway, or one the point does not
+	// work with.
+	ErrSaleOrderType = errors.New("stock: the point does not take orders of this type")
+	// ErrSalePayment is returned for a method of payment that is missing or is not cash, card or transfer.
+	ErrSalePayment = errors.New("stock: a guest's order is paid by cash, card or transfer")
+	// ErrSaleProduct is returned for a line of a card that is not a shown product of the organisation with
+	// an external price at the point that day.
+	ErrSaleProduct = errors.New("stock: only a shown product with an external price at the point is sold")
+)
+
+// SaleLineDraft is a line as it is entered: a product and how many, in its unit or in kg / l.
+type SaleLineDraft struct {
+	ProductID pgtype.UUID
+	Quantity  string
+	Unit      string
+}
+
+// SaleOrderDraft is a guest's order as it is entered: its type, the method of payment and its lines.
+type SaleOrderDraft struct {
+	Type          string
+	PaymentMethod string
+	Lines         []SaleLineDraft
+}
+
+// SaleProduct is a product sold at a point, for a tile: its name, unit and category, and the external
+// price of a kilogram, litre or piece.
+type SaleProduct struct {
+	ID           pgtype.UUID
+	Name         string
+	BaseUnit     string
+	CategoryID   pgtype.UUID
+	CategoryName string
+	Price        string
+}
+
+// SaleLine is a line of a guest's order as it was written: the snapshots, how many in the base unit, the
+// price of a kilogram, litre or piece, and the line's total.
+type SaleLine struct {
+	ID           pgtype.UUID
+	ProductID    pgtype.UUID
+	Name         string
+	CategoryName string
+	BaseUnit     string
+	Quantity     string
+	UnitPrice    string
+	Total        string
+}
+
+// SaleOrder is a guest's order: its number on its day, its type and status, how and on which day it was
+// paid, its total, who wrote it and when, and its lines in their order.
+type SaleOrder struct {
+	ID            pgtype.UUID
+	PointID       pgtype.UUID
+	Number        int32
+	Day           time.Time
+	Type          string
+	Status        string
+	PaymentMethod string
+	PaidOn        time.Time
+	Total         string
+	CreatedByName string
+	CreatedAt     time.Time
+	Lines         []SaleLine
+}
+
+// salesAt finds the point and answers its today, for whoever holds the right there.
+func salesAt(ctx context.Context, q *db.Queries, s *access.Subject, right access.Right, pointID pgtype.UUID,
+	now time.Time) (time.Time, error) {
+	if _, err := s.Can(right, access.PointResource{ID: pointID, OrgID: s.OrgID}); err != nil {
+		return time.Time{}, err
+	}
+	return pointToday(ctx, q, s, pointID, now)
+}
+
+// SaleProducts answers what is sold at the point today, for the tiles: the shown products of the
+// organisation with an external price in force there, with a recipe or without, by category and name, each
+// with its category and that price. It needs point.sales.edit, and neither catalog.view nor prices.view: an
+// external price is known to everybody. See docs/web/sales.md#new-order.
+func SaleProducts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID,
+	now time.Time) ([]SaleProduct, error) {
+	q := db.New(conn)
+	today, err := salesAt(ctx, q, s, access.PointSalesEdit, pointID, now)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.SaleProducts(ctx, db.SaleProductsParams{PointID: pointID, Day: pgtype.Date{Time: today, Valid: true},
+		OrgID: s.OrgID})
+	if err != nil {
+		return nil, fmt.Errorf("stock: read what is sold: %w", err)
+	}
+	out := make([]SaleProduct, 0, len(rows))
+	for _, r := range rows {
+		price, err := parseDec(r.Price)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, SaleProduct{ID: r.ID, Name: r.Name, BaseUnit: r.BaseUnit, CategoryID: r.CategoryID,
+			CategoryName: r.CategoryName, Price: price.StringFixed(2)})
+	}
+	return out, nil
+}
+
+// saleLine is a checked line of a guest's order.
+type saleLine struct {
+	draft    SaleLineDraft
+	card     db.SaleProductRow
+	quantity decimal.Decimal
+	price    decimal.Decimal
+	total    decimal.Decimal
+}
+
+// saleLines checks the lines of a guest's order: each a shown product of the organisation sold with an
+// external price in force at the point on day, on one line, how many above zero in its unit or in kg / l.
+// Each takes that price, and its total is rounded on its own.
+func saleLines(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID, lines []SaleLineDraft,
+	day time.Time) ([]saleLine, error) {
+	if len(lines) == 0 {
+		return nil, ErrOrderNoLines
+	}
+	out := make([]saleLine, 0, len(lines))
+	seen := map[pgtype.UUID]bool{}
+	for _, l := range lines {
+		if seen[l.ProductID] {
+			return nil, ErrOrderProductTwice
+		}
+		seen[l.ProductID] = true
+		n, ok := number(l.Quantity, 4, 10, true)
+		if !ok {
+			return nil, ErrOrderQuantity
+		}
+		card, err := q.SaleProduct(ctx, db.SaleProductParams{OrgID: s.OrgID, ID: l.ProductID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrSaleProduct
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stock: read the card: %w", err)
+		}
+		if !card.IsSold || !card.IsActive {
+			return nil, ErrSaleProduct
+		}
+		f, ok := factor(l.Unit, card.BaseUnit)
+		if !ok {
+			return nil, ErrSupplyUnit
+		}
+		base := n.Mul(f)
+		if base.GreaterThanOrEqual(decimal.New(1, 10)) || !base.Round(4).IsPositive() {
+			return nil, ErrOrderQuantity
+		}
+		row, err := q.ProductPointPriceInForce(ctx, db.ProductPointPriceInForceParams{ProductID: card.ID,
+			PointID: pointID, Kind: "external", Day: pgtype.Date{Time: day, Valid: true}})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && row.Price == "" {
+			return nil, ErrSaleProduct
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stock: read the external price: %w", err)
+		}
+		price, err := parseDec(row.Price)
+		if err != nil {
+			return nil, err
+		}
+		quantity := base.Round(4)
+		out = append(out, saleLine{draft: l, card: card, quantity: quantity, price: price,
+			total: lineWorth(price, quantity, card.BaseUnit)})
+	}
+	return out, nil
+}
+
+// saleTakes says whether the point works with the order type.
+func saleTakes(ctx context.Context, q *db.Queries, pointID pgtype.UUID, kind string) (bool, error) {
+	types, err := q.PointOrderTypes(ctx, []pgtype.UUID{pointID})
+	if err != nil {
+		return false, fmt.Errorf("stock: read the order types: %w", err)
+	}
+	if len(types) == 0 {
+		return false, nil
+	}
+	switch kind {
+	case OrderTypeOnSite:
+		return types[0].OrdersOnSite, nil
+	case OrderTypeTakeaway:
+		return types[0].OrdersTakeaway, nil
+	}
+	return false, nil
+}
+
+// CreateSaleOrder writes a guest's order on site or to go at a point that works with its type, when the
+// guest pays: its lines (see saleLines), the method — cash, card or transfer — and the point's today as the
+// day it is written and paid. It is open; its total is the sum of the lines; the number is taken inside the
+// insert, per point and day, one sequence for every type. Each line takes from stock all of a product kept
+// in stock and nothing of one made by its recipe, so it reserves as every open order does. Nothing leaves
+// stock. It needs point.sales.edit and is recorded. See docs/operations/selling/order.md#a-guest-pays-first,
+// #lines, #payment and #numbering.
+func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID pgtype.UUID,
+	d SaleOrderDraft, now time.Time) (SaleOrder, error) {
+	g, err := s.Can(access.PointSalesEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return SaleOrder{}, err
+	}
+	lines := make([]map[string]any, 0, len(d.Lines))
+	for _, l := range d.Lines {
+		lines = append(lines, map[string]any{"product_id": l.ProductID, "quantity": l.Quantity, "unit": l.Unit})
+	}
+	op := audit.Operation{Action: ActionCreateSaleOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "type": d.Type,
+			"payment_method": d.PaymentMethod, "lines": lines}}
+	var out SaleOrder
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		today, err := pointToday(ctx, q, s, pointID, now)
+		if err != nil {
+			return err
+		}
+		takes, err := saleTakes(ctx, q, pointID, d.Type)
+		if err != nil {
+			return err
+		}
+		if !takes {
+			return ErrSaleOrderType
+		}
+		switch d.PaymentMethod {
+		case PaymentCash, PaymentCard, PaymentTransfer:
+		default:
+			return ErrSalePayment
+		}
+		checked, err := saleLines(ctx, q, s, pointID, d.Lines, today)
+		if err != nil {
+			return err
+		}
+		total := decimal.Zero
+		for _, l := range checked {
+			total = total.Add(l.total)
+		}
+		totalN, err := numeric(total, 2)
+		if err != nil {
+			return err
+		}
+		if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
+			return fmt.Errorf("stock: lock the point: %w", err)
+		}
+		day := pgtype.Date{Time: today, Valid: true}
+		row, err := q.InsertGuestOrder(ctx, db.InsertGuestOrderParams{PointID: pointID, OccurredOn: day, Type: d.Type,
+			PaymentMethod: pgtype.Text{String: d.PaymentMethod, Valid: true}, Total: totalN, CreatedBy: s.UserID,
+			Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("stock: write the order: %w", err)
+		}
+		change.Target("orders", row.ID)
+		on := today.Format(time.DateOnly)
+		change.Created("orders", row.ID, audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": on,
+			"type": d.Type, "customer": CustomerGuest, "status": OrderOpen, "payment_method": d.PaymentMethod,
+			"paid_on": on, "total": total.StringFixed(2), "created_by": s.UserID})
+		for i, l := range checked {
+			fromStock := decimal.Zero
+			if l.card.IsStored {
+				fromStock = l.quantity
+			}
+			fields := audit.Fields{"order_id": row.ID, "position": i + 1, "product_id": l.card.ID,
+				"quantity": l.quantity.StringFixed(4), "from_stock": fromStock.StringFixed(4), "name": l.card.Name,
+				"category_name": l.card.CategoryName, "unit_price": l.price.StringFixed(2),
+				"total": l.total.StringFixed(2)}
+			qn, err := numeric(l.quantity, 4)
+			if err != nil {
+				return err
+			}
+			fs, err := numeric(fromStock, 4)
+			if err != nil {
+				return err
+			}
+			price, err := numeric(l.price, 2)
+			if err != nil {
+				return err
+			}
+			lt, err := numeric(l.total, 2)
+			if err != nil {
+				return err
+			}
+			id, err := q.InsertGuestOrderLine(ctx, db.InsertGuestOrderLineParams{OrderID: row.ID, Position: int32(i + 1),
+				ProductID: l.card.ID, Quantity: qn, FromStock: fs, Name: pgtype.Text{String: l.card.Name, Valid: true},
+				CategoryName: pgtype.Text{String: l.card.CategoryName, Valid: true}, UnitPrice: price, Total: lt,
+				Now: ts(now)})
+			if err != nil {
+				return fmt.Errorf("stock: write the line: %w", err)
+			}
+			change.Created("order_lines", id, fields)
+		}
+		out, err = readSaleOrder(ctx, q, pointID, row.ID)
+		return err
+	})
+	if err != nil {
+		return SaleOrder{}, err
+	}
+	return out, nil
+}
+
+// readSaleOrder answers a guest's order of the point on site or to go, with its lines.
+func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.UUID) (SaleOrder, error) {
+	o, err := q.GuestOrder(ctx, db.GuestOrderParams{ID: orderID, PointID: pointID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SaleOrder{}, access.ErrNotFound
+	}
+	if err != nil {
+		return SaleOrder{}, fmt.Errorf("stock: find the order: %w", err)
+	}
+	out := SaleOrder{ID: o.ID, PointID: pointID, Number: o.Number, Day: o.OccurredOn.Time, Type: o.Type,
+		Status: o.Status, PaymentMethod: o.PaymentMethod, PaidOn: o.PaidOn.Time, Total: o.Total,
+		CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt.Time, Lines: []SaleLine{}}
+	rows, err := q.GuestOrderLines(ctx, orderID)
+	if err != nil {
+		return SaleOrder{}, fmt.Errorf("stock: read the lines: %w", err)
+	}
+	for _, r := range rows {
+		quantity, err := parseDec(r.Quantity)
+		if err != nil {
+			return SaleOrder{}, err
+		}
+		out.Lines = append(out.Lines, SaleLine{ID: r.ID, ProductID: r.ProductID, Name: r.Name,
+			CategoryName: r.CategoryName, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4),
+			UnitPrice: r.UnitPrice, Total: r.Total})
+	}
+	return out, nil
+}

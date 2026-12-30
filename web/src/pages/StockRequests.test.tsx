@@ -730,6 +730,7 @@ const restockLine = (over: object) => ({
   status: "waiting",
   asked_by_name: "Rasa",
   asked_at: "2026-12-01T09:00:00Z",
+  came: "0.0000",
   ...over,
 });
 const openLines = [
@@ -847,7 +848,7 @@ test("without stock.edit there is no step; without the feature no Restocking", a
   expect(screen.queryByRole("heading", { name: "Restocking" })).toBeNull();
 });
 
-test("Restocking is absent while there is nothing; Receive opens a supply of the product", async () => {
+test("Restocking is absent while there is nothing", async () => {
   const get = stub();
   const before = get.getMockImplementation() as (
     path: string,
@@ -865,8 +866,29 @@ test("Restocking is absent while there is nothing; Receive opens a supply of the
   await screen.findAllByRole("table");
   expect(screen.queryByRole("heading", { name: "Restocking" })).toBeNull();
   cleanup();
+});
 
-  withRestocking(stub());
+// Receive what was ordered (#1035). See docs/web/stock.md#requests.
+test("Receive opens the supply with the product and the quantity filled in; less asks about the rest", async () => {
+  const get = stub();
+  const before = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  const ordered = restockLine({
+    id: "l7",
+    product_id: "p1",
+    product_name: "Croissant",
+    quantity: "30.0000",
+    status: "ordered",
+    decided_quantity: "30.0000",
+    decided_at: "2026-12-01T09:00:00Z",
+  });
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path === "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines"
+      ? { data: [ordered], error: undefined, response: new Response() }
+      : before(path, init)) as never);
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok({}));
   renderAt("/orgs/o1/points/m1/requests", {
     stock: true,
     shipments: true,
@@ -876,6 +898,103 @@ test("Restocking is absent while there is nothing; Receive opens a supply of the
   fireEvent.click(
     screen.getAllByRole("button", { name: "Receive" })[0] as HTMLElement,
   );
-  const dialog = await screen.findByRole("dialog", { name: "Add a supply" });
-  expect(dialog).toBeTruthy();
+  const dialog = await screen.findByRole("dialog", { name: "Receive" });
+  const quantity = await within(dialog).findByLabelText("Quantity");
+  await waitFor(() => expect((quantity as HTMLInputElement).value).toBe("30"));
+  within(dialog).getByText("Ordered 30 pcs on 1 Dec. Now 4 pcs at Kitchen");
+  expect(within(dialog).queryByText(/The other/)).toBeNull();
+  // Less came: it asks whether the rest is still coming.
+  fireEvent.change(quantity, { target: { value: "20" } });
+  within(dialog).getByText("The other 10 pcs");
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Will not come" }));
+  fireEvent.change(within(dialog).getByLabelText("Price"), {
+    target: { value: "35" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Receive" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/supplies",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          product_id: "p1",
+          quantity: "20",
+          unit: "pcs",
+          total: "35",
+          restock_line_id: "l7",
+          rest_coming: false,
+        },
+      },
+    ),
+  );
+});
+
+test("a second Receive fills in what is left; more asks nothing; the lines are read again", async () => {
+  const get = stub();
+  const before = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  const ordered = restockLine({
+    id: "l8",
+    product_id: "p1",
+    product_name: "Croissant",
+    quantity: "30.0000",
+    status: "ordered",
+    decided_quantity: "30.0000",
+    decided_at: "2026-12-01T09:00:00Z",
+    came: "10.0000",
+  });
+  let reads = 0;
+  get.mockImplementation((async (path: string, init: unknown) => {
+    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines") {
+      reads++;
+      return { data: [ordered], error: undefined, response: new Response() };
+    }
+    return before(path, init);
+  }) as never);
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok({}));
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    shipments: true,
+    restocking: true,
+  });
+  await screen.findByRole("heading", { name: "Restocking" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Receive" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Receive" });
+  const quantity = await within(dialog).findByLabelText("Quantity");
+  // 10 of 30 came: the other 20 are filled in, and the order is said whole.
+  await waitFor(() => expect((quantity as HTMLInputElement).value).toBe("20"));
+  within(dialog).getByText("Ordered 30 pcs on 1 Dec. Now 4 pcs at Kitchen");
+  // More came: nothing is asked.
+  fireEvent.change(quantity, { target: { value: "25" } });
+  expect(within(dialog).queryByText(/The other/)).toBeNull();
+  // Less came, and the rest is still coming by default.
+  fireEvent.change(quantity, { target: { value: "15" } });
+  within(dialog).getByText("The other 5 pcs");
+  fireEvent.change(within(dialog).getByLabelText("Price"), {
+    target: { value: "20" },
+  });
+  const before_ = reads;
+  fireEvent.click(within(dialog).getByRole("button", { name: "Receive" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/supplies",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          product_id: "p1",
+          quantity: "15",
+          unit: "pcs",
+          total: "20",
+          restock_line_id: "l8",
+          rest_coming: true,
+        },
+      },
+    ),
+  );
+  // The Restocking part reads its lines again, to show the line as it now is.
+  await waitFor(() => expect(reads).toBeGreaterThan(before_));
 });

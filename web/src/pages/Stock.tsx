@@ -915,6 +915,7 @@ export function SupplyDialog({
   pointName,
   balances,
   product = "",
+  ordered,
   onClose,
 }: {
   orgId: string;
@@ -923,6 +924,9 @@ export function SupplyDialog({
   balances: readonly Balance[];
   // The ingredient chosen at first, on the page of a product.
   product?: string;
+  // Receive (#1035): an ordered restock line received by the supply — its product, fixed, and what is left of
+  // the order in the base unit, filled in; when less came it asks whether the rest is still coming.
+  ordered?: { lineId: string; quantity: string; total: string; on: string };
   onClose: () => void;
 }) {
   const t = useT();
@@ -943,6 +947,9 @@ export function SupplyDialog({
   });
   const [productId, setProductId] = useState(product);
   const [amount, setAmount] = useState("");
+  // Received, the quantity is filled in until it is typed.
+  const [touched, setTouched] = useState(false);
+  const [rest, setRest] = useState<"coming" | "not">("coming");
   const [unit, setUnit] = useState<SupplyUnit | "">("");
   const [kind, setKind] = useState<"total" | "price">("total");
   const [price, setPrice] = useState("");
@@ -955,7 +962,20 @@ export function SupplyDialog({
   const chosenUnit: SupplyUnit | undefined =
     unit !== "" && units.includes(unit) ? unit : units[0];
   const balance = balances.find((b) => b.product_id === productId);
-  const q = decimalOf(amount, 4);
+  // Received, what is left of the order is filled in once the card is known, in the unit chosen.
+  const orderedField =
+    ordered !== undefined && card !== undefined && chosenUnit !== undefined
+      ? String(
+          Number((Number(ordered.quantity) / factorOf(chosenUnit)).toFixed(4)),
+        )
+      : "";
+  const typed = ordered !== undefined && !touched ? orderedField : amount;
+  const q = decimalOf(typed, 4);
+  // What has not come of the order when less came, in the base unit to four decimals.
+  const restLeft =
+    ordered !== undefined && chosenUnit !== undefined && q !== undefined
+      ? Number((Number(ordered.quantity) - q * factorOf(chosenUnit)).toFixed(4))
+      : 0;
   const p = decimalOf(price, 2);
   const valid =
     card !== undefined &&
@@ -1004,10 +1024,14 @@ export function SupplyDialog({
           params: { path: { org_id: orgId, point_id: pointId } },
           body: {
             product_id: card.id,
-            quantity: amount.trim().replace(",", "."),
+            quantity: typed.trim().replace(",", "."),
             unit: chosenUnit,
             ...(kind === "total" ? { total: value } : { price: value }),
             ...(date !== "" && { date }),
+            ...(ordered !== undefined && {
+              restock_line_id: ordered.lineId,
+              rest_coming: restLeft > 0 && rest === "coming",
+            }),
           },
         },
       );
@@ -1038,21 +1062,25 @@ export function SupplyDialog({
 
   return (
     <Modal
-      title={t.stock.supply.title}
+      title={
+        ordered === undefined ? t.stock.supply.title : t.stock.receive.title
+      }
       onClose={onClose}
       footer={
         <div className="flex w-full flex-col gap-3 md:flex-row md:justify-end">
           <Button className="max-md:hidden" onClick={onClose}>
             {t.stock.supply.cancel}
           </Button>
-          <Button
-            large
-            className="md:h-9"
-            disabled={!valid || save.isPending}
-            onClick={() => submit(true)}
-          >
-            {t.stock.supply.submitAnother}
-          </Button>
+          {ordered === undefined && (
+            <Button
+              large
+              className="md:h-9"
+              disabled={!valid || save.isPending}
+              onClick={() => submit(true)}
+            >
+              {t.stock.supply.submitAnother}
+            </Button>
+          )}
           <Button
             variant="primary"
             large
@@ -1061,7 +1089,9 @@ export function SupplyDialog({
             form={formId}
             disabled={!valid || save.isPending}
           >
-            {t.stock.supply.submit}
+            {ordered === undefined
+              ? t.stock.supply.submit
+              : t.stock.receive.submit}
           </Button>
         </div>
       }
@@ -1092,18 +1122,32 @@ export function SupplyDialog({
             label={t.stock.supply.what}
             placeholder={t.stock.supply.choose}
             value={productId}
+            disabled={ordered !== undefined}
             onChange={(e) => setProductId(e.target.value)}
             {...(card !== undefined && {
-              hint: fill(t.stock.supply.now, {
-                quantity: quantityOf(
-                  balance?.on_hand ?? "0",
-                  card.base_unit,
-                  t,
-                  language,
-                  locale,
-                ),
-                point: pointName,
-              }),
+              hint: fill(
+                ordered === undefined
+                  ? t.stock.supply.now
+                  : t.stock.receive.orderedNow,
+                {
+                  ordered: quantityOf(
+                    ordered?.total ?? "0",
+                    card.base_unit,
+                    t,
+                    language,
+                    locale,
+                  ),
+                  on: ordered?.on ?? "",
+                  quantity: quantityOf(
+                    balance?.on_hand ?? "0",
+                    card.base_unit,
+                    t,
+                    language,
+                    locale,
+                  ),
+                  point: pointName,
+                },
+              ),
             })}
           >
             {cards.map((c) => (
@@ -1116,10 +1160,13 @@ export function SupplyDialog({
             <Input
               label={t.stock.supply.quantity}
               inputMode="decimal"
-              value={amount}
+              value={typed}
               maxLength={20}
-              onChange={(e) => setAmount(e.target.value)}
-              {...(amount !== "" &&
+              onChange={(e) => {
+                setTouched(true);
+                setAmount(e.target.value);
+              }}
+              {...(typed !== "" &&
                 (q === undefined || q <= 0) && {
                   error: t.stock.supply.quantityInvalid,
                 })}
@@ -1139,6 +1186,32 @@ export function SupplyDialog({
               ))}
             </Select>
           </div>
+          {ordered !== undefined && card !== undefined && restLeft > 0 && (
+            <div className="flex flex-col gap-2">
+              <span className="text-body-strong text-text-primary">
+                {fill(t.stock.receive.rest, {
+                  quantity: quantityOf(
+                    String(restLeft),
+                    card.base_unit,
+                    t,
+                    language,
+                    locale,
+                  ),
+                })}
+              </span>
+              <div className="*:w-full *:*:flex-1">
+                <Segmented
+                  label={t.stock.receive.restLabel}
+                  options={[
+                    { value: "coming" as const, label: t.stock.receive.coming },
+                    { value: "not" as const, label: t.stock.receive.notComing },
+                  ]}
+                  value={rest}
+                  onChange={setRest}
+                />
+              </div>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <span className="text-body-strong text-text-primary">
               {t.stock.supply.priceLabel}

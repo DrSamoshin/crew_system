@@ -11531,6 +11531,7 @@ components:
           status,
           asked_by_name,
           asked_at,
+          came,
         ]
       properties:
         id:
@@ -11570,6 +11571,12 @@ components:
         decided_at:
           type: string
           format: date-time
+        came:
+          type: string
+          description: >-
+            What came by the line, in the base unit, four decimals: its
+            supplies, less the cancelled ones; what is left of an ordered line
+            is the decided quantity less this
         request:
           $ref: "#/components/schemas/RestockLineRequest"
     RestockLineRequest:

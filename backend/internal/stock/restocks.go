@@ -205,6 +205,9 @@ type AskedRestockLine struct {
 	AskedAt         time.Time
 	DecidedAt       *time.Time
 	Request         *RestockLineRequest
+	// Came is what came by the line, in the base unit with four decimals: its supplies, less the cancelled
+	// ones (#1035).
+	Came string
 }
 
 // RestockLineRequest is the request a line was requested by: the point asked, its status, and its order's
@@ -237,7 +240,8 @@ func RestockLines(ctx context.Context, conn db.DBTX, s *access.Subject, pointID 
 	for _, r := range rows {
 		l := AskedRestockLine{RestockLine: RestockLine{ID: r.ID, RestockID: r.RestockID, ProductID: r.ProductID,
 			Quantity: fixed4(r.Quantity), Status: r.Status}, ProductName: r.ProductName, BaseUnit: r.BaseUnit,
-			Reason: r.Reason, Comment: r.Comment, AskedByName: r.CreatedByName, AskedAt: r.CreatedAt.Time}
+			Reason: r.Reason, Comment: r.Comment, AskedByName: r.CreatedByName, AskedAt: r.CreatedAt.Time,
+			Came: fixed4(r.Came)}
 		if r.DecidedQuantity != "" {
 			l.DecidedQuantity = fixed4(r.DecidedQuantity)
 		}

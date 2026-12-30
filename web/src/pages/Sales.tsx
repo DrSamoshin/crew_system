@@ -11,6 +11,7 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { CodedError, refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
 import type { Tab } from "../lib/sections";
+import { inProgressKey, SalesInProgress } from "./SalesInProgress";
 import { SalesNewOrder } from "./SalesNew";
 
 // The Sales section (the sales feature, #1128): the orders of guests at a chosen point. The point is chosen at
@@ -54,10 +55,10 @@ export function useSalePoints(orgId: string) {
   });
 }
 
-/** How many orders are in progress at the point, for the tab. */
+/** The orders in progress at the point, and how many, for the tab. */
 function useInProgressCount(orgId: string, pointId: string) {
   return useQuery({
-    queryKey: ["orgs", orgId, "sales", "points", pointId, "orders"],
+    queryKey: inProgressKey(orgId, pointId),
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/sales/points/{point_id}/orders",
@@ -203,8 +204,8 @@ export function SalesLanding() {
 
 /**
  * A tab of Sales at the chosen point: the header with the point chosen and the tabs, and under them New order —
- * the till (#1129). What In progress and Completed show comes with their own tasks (#1132, #1133); until then
- * they stand empty, with no explanation.
+ * the till (#1129) — or In progress, the cards (#1132). What Completed shows comes with its own task (#1133);
+ * until then it stands empty, with no explanation.
  */
 export function SalesPage({ tab }: { tab: SalesTab }) {
   const { orgId = "", pointId = "" } = useParams();
@@ -249,6 +250,22 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
       {tab === "new" && point?.edit === true && (
         <SalesNewOrder key={point.id} orgId={orgId} point={point} />
       )}
+      {tab === "inProgress" &&
+        point !== undefined &&
+        (count.isError ? (
+          <ErrorPanel
+            title={t.sales.inProgress.failed}
+            onRetry={() => void count.refetch()}
+          />
+        ) : count.data === undefined ? (
+          <SkeletonRows rows={4} />
+        ) : (
+          <SalesInProgress
+            orgId={orgId}
+            point={point}
+            orders={count.data.orders}
+          />
+        ))}
     </section>
   );
 }

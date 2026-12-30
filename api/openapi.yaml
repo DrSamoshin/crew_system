@@ -5796,7 +5796,81 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}:
+    get:
+      operationId: getSaleOrder
+      summary: A guest's order with everything it carries
+      description: >-
+        Needs point.sales.view at the point; the sales feature. Its number,
+        day and time, type, who took it, the lines with their discounts and
+        what was given back of each, the total and the payment, tags and the
+        comment, and its refunds with who made each, when and the reason; how
+        far it is refunded, whether anything is left to refund, and what it
+        brings now. No cost. See docs/web/sales.md#an-order.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's order there, no sales.view at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/orders:
+    get:
+      operationId: listSaleOrders
+      summary: The guests' orders in progress at a point
+      description: >-
+        Needs point.sales.view at the point; the sales feature. The guests'
+        orders on site or to go that are in progress, the oldest first — an
+        earlier day before all, each with its date — with their lines, tags
+        and comment, and how many there are. No cost. See
+        docs/web/sales.md#in-progress.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The orders in progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrderList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.view at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
     post:
       operationId: createSaleOrder
       summary: Writes a guest's order when the guest pays
@@ -13296,6 +13370,12 @@ components:
         discount_amount:
           type: string
           description: The money taken off, two decimals; absent for none
+        refunded:
+          type: string
+          description: >-
+            How much of it was given back, in the base unit, four decimals;
+            quantity and total are then what is left, and a line given back
+            whole is left out
     SaleDiscount:
       type: object
       required: [id, name, kind, value]
@@ -13329,6 +13409,70 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SaleTag"
+    SaleOrderList:
+      type: object
+      required: [orders, count]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleOrder"
+        count:
+          type: integer
+          description: How many are in progress
+    SaleRefund:
+      type: object
+      required:
+        [
+          id,
+          line_id,
+          product_id,
+          name,
+          base_unit,
+          quantity,
+          total,
+          back_in_stock,
+          date,
+          refunded_at,
+          refunded_by_name,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        line_id:
+          type: string
+          format: uuid
+          description: The line it gives back
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+        total:
+          type: string
+          description: The sum given back, two decimals
+        back_in_stock:
+          type: boolean
+        date:
+          type: string
+          format: date
+          description: The point's day it is dated
+        reason:
+          type: string
+          description: Absent when none was written
+        refunded_at:
+          type: string
+          format: date-time
+        refunded_by_name:
+          type: string
+          description: Who made it, as the audit log records the write; empty when unknown
     SaleOrderTypeChange:
       type: object
       required: [type]
@@ -13373,6 +13517,9 @@ components:
           lines,
           tags,
           comment,
+          refunds,
+          refundable,
+          brings_now,
         ]
       properties:
         id:
@@ -13427,6 +13574,23 @@ components:
           type: string
           format: date
           description: The point's day its cost stands on; absent while in progress
+        refunds:
+          type: array
+          description: Its refund rows in the order they were made
+          items:
+            $ref: "#/components/schemas/SaleRefund"
+        refunded:
+          type: string
+          enum: [partly_refunded, refunded]
+          description: Partly refunded or Refunded; absent when nothing was given back
+        refundable:
+          type: boolean
+          description: A completed order with something left to refund
+        brings_now:
+          type: string
+          description: >-
+            Its total less what was given back, two decimals; total stays what
+            was sold
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]

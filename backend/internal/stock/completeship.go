@@ -145,20 +145,30 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 	if len(absent.Products) > 0 {
 		return nil, absent
 	}
-	// A delivery takes what goes with its products under Delivery, with the consumables feature (#1107).
+	// With the consumables feature a delivery takes what goes with its products under Delivery (#1107); an
+	// order for another point takes the To stock consumables of what it makes, and none for what it takes
+	// from the shelf (#1144).
 	var consumables []orderConsumable
-	if toGuest {
-		ordered := make([]orderLine, 0, len(lines))
-		for _, l := range lines {
-			quantity, err := parseDec(l.Quantity)
-			if err != nil {
-				return nil, err
-			}
-			ordered = append(ordered, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
-		}
-		if consumables, err = consumablesOf(ctx, q, catalogue.OrderDelivery, ordered); err != nil {
+	ordered := make([]orderLine, 0, len(lines))
+	for i, l := range lines {
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
 			return nil, err
 		}
+		if !toGuest {
+			quantity = quantity.Sub(fromStock[i])
+			if !quantity.IsPositive() {
+				continue
+			}
+		}
+		ordered = append(ordered, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
+	}
+	orderType := catalogue.OrderToStock
+	if toGuest {
+		orderType = catalogue.OrderDelivery
+	}
+	if consumables, err = consumablesOf(ctx, q, orderType, ordered); err != nil {
+		return nil, err
 	}
 	// Every batch the order moves — its products, their ingredients and its consumables — locked up front,
 	// in the order of the ids, so two completions never wait on each other.

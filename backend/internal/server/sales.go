@@ -69,16 +69,44 @@ func (s *Server) CreateSaleOrder(w http.ResponseWriter, r *http.Request, orgID a
 			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 			return
 		}
-		lines = append(lines, stock.SaleLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true},
-			Quantity: l.Quantity, Unit: string(l.Unit)})
+		line := stock.SaleLineDraft{ProductID: pgtype.UUID{Bytes: l.ProductId, Valid: true},
+			Quantity: l.Quantity, Unit: string(l.Unit)}
+		if l.DiscountId != nil {
+			line.DiscountID = pgtype.UUID{Bytes: *l.DiscountId, Valid: true}
+		}
+		lines = append(lines, line)
+	}
+	d := stock.SaleOrderDraft{Type: string(body.Type), PaymentMethod: body.PaymentMethod, Lines: lines}
+	if body.DiscountId != nil {
+		d.DiscountID = pgtype.UUID{Bytes: *body.DiscountId, Valid: true}
 	}
 	got, err := stock.CreateSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		stock.SaleOrderDraft{Type: string(body.Type), PaymentMethod: body.PaymentMethod, Lines: lines}, s.orgs.Now())
+		d, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, saleOrderToAPI(got))
+}
+
+// ListSaleDiscounts answers the shown discounts the till chooses from (#1118).
+func (s *Server) ListSaleDiscounts(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.SaleDiscounts(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SaleDiscountList{Discounts: make([]api.SaleDiscount, 0, len(got))}
+	for _, d := range got {
+		out.Discounts = append(out.Discounts, api.SaleDiscount{Id: d.ID.Bytes, Name: d.Name,
+			Kind: api.SaleDiscountKind(d.Kind), Value: d.Value})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
@@ -88,9 +116,14 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 		Total: o.Total, CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt,
 		Lines: make([]api.SaleLine, 0, len(o.Lines))}
 	for _, l := range o.Lines {
-		out.Lines = append(out.Lines, api.SaleLine{Id: l.ID.Bytes, ProductId: l.ProductID.Bytes, Name: l.Name,
+		line := api.SaleLine{Id: l.ID.Bytes, ProductId: l.ProductID.Bytes, Name: l.Name,
 			CategoryName: l.CategoryName, BaseUnit: api.SaleLineBaseUnit(l.BaseUnit), Quantity: l.Quantity,
-			UnitPrice: l.UnitPrice, Total: l.Total})
+			UnitPrice: l.UnitPrice, Total: l.Total}
+		if l.DiscountID.Valid {
+			id := openapi_types.UUID(l.DiscountID.Bytes)
+			line.DiscountId, line.DiscountName, line.DiscountAmount = &id, opt(l.DiscountName), opt(l.DiscountAmount)
+		}
+		out.Lines = append(out.Lines, line)
 	}
 	return out
 }

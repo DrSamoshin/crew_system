@@ -5558,6 +5558,39 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/discounts:
+    get:
+      operationId: listSaleDiscounts
+      summary: The discounts the till chooses from
+      description: >-
+        Needs point.sales.edit at the point; the sales feature; not
+        settings.view. The organisation's shown discounts, by name, each a
+        percentage or a sum. See
+        docs/operations/discounts/directory.md#what-an-entry-carries.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The discounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleDiscountList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.edit at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/orders:
     post:
       operationId: createSaleOrder
@@ -5574,8 +5607,16 @@ paths:
         is taken inside the insert, per point and day, one sequence for every
         type. It is open — In progress — and reserves as an open order does:
         a product kept in stock itself, one made by its recipe its ingredients.
-        Its lines are fixed and it is never cancelled. It is recorded in the
-        audit log. See docs/operations/selling/order.md#a-guest-pays-first.
+        Its lines are fixed and it is never cancelled. A line may carry one
+        shown discount of the organisation's list; one on the whole order
+        replaces those of the lines. A percentage is taken off each line; a
+        sum off a line, never below zero, and a sum on the whole order is
+        spread over the lines in proportion to their totals, the last line
+        taking the rest of the rounding; a line's total is then round(price ×
+        quantity − discount), half up, and keeps the discount, its name and the
+        money taken off. It is recorded in the
+        audit log. See docs/operations/selling/order.md#a-guest-pays-first and
+        docs/operations/discounts/directory.md#what-an-entry-carries.
       security:
         - bearer: []
       parameters:
@@ -5618,9 +5659,11 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work with the type, or a product is not a shown
-            one with an external price at the point today, or is on two lines.
-            Codes: `sale_order_type`, `sale_product`, `order_product_twice`
+            The point does not work with the type, a product is not a shown
+            one with an external price at the point today, or is on two lines,
+            or a discount is not a shown one of the organisation's list. Codes:
+            `sale_order_type`, `sale_product`, `order_product_twice`,
+            `sale_discount`
           content:
             application/json:
               schema:
@@ -12961,6 +13004,10 @@ components:
         unit:
           type: string
           enum: [g, kg, ml, l, pcs]
+        discount_id:
+          type: string
+          format: uuid
+          description: The line's discount, a shown one of the list; ignored when the order has one
     NewSaleOrder:
       type: object
       required: [type, payment_method, lines]
@@ -12977,6 +13024,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SaleLineDraft"
+        discount_id:
+          type: string
+          format: uuid
+          description: A discount on the whole order, a shown one of the list; it replaces those of the lines
     SaleLine:
       type: object
       required:
@@ -13015,6 +13066,39 @@ components:
         total:
           type: string
           description: The line's total, rounded half up on its own, two decimals
+        discount_id:
+          type: string
+          format: uuid
+          description: The discount it took; absent for none
+        discount_name:
+          type: string
+          description: Snapshot of the discount's name; absent for none
+        discount_amount:
+          type: string
+          description: The money taken off, two decimals; absent for none
+    SaleDiscount:
+      type: object
+      required: [id, name, kind, value]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [percent, amount]
+        value:
+          type: string
+          description: Per cent, or money, two decimals
+    SaleDiscountList:
+      type: object
+      required: [discounts]
+      properties:
+        discounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleDiscount"
     SaleOrder:
       type: object
       required:
@@ -15473,6 +15557,7 @@ components:
         - sale_order_type
         - sale_payment
         - sale_product
+        - sale_discount
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

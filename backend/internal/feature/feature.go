@@ -260,8 +260,8 @@ const Restocking = true
 // a napkin that an order uses up without being part of the product; it lives in stock as an
 // ingredient does, a product's card says which consumables go with it for each type of order, they
 // leave stock when the order is completed and are in the price of nothing. Story #1097. Declared
-// false 2026-12-30 (#1098).
-const Consumables = false
+// false 2026-12-30 (#1098); released 2026-12-30 (#1138).
+const Consumables = true
 
 // DiscountsAndTags is the discounts_and_tags flag: the organisation keeps two lists in its
 // settings, with settings.edit: discounts (a name and a percentage or a sum) and tags for orders,

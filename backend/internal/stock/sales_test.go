@@ -908,12 +908,20 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 
 	// The rest, lost: the last part of the line takes what is left of its sum and discount; nothing comes back.
 	got, err = RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
-		{LineID: croissantLine, Quantity: "2", Unit: "pcs"}, {LineID: cappuccinoLine, Quantity: "1", Unit: "pcs"}}}, now)
+		{LineID: croissantLine, Quantity: "2", Unit: "pcs"}, {LineID: cappuccinoLine, Quantity: "1", Unit: "pcs"}}},
+		now.Add(time.Minute))
 	if err != nil || got.Refunded != RefundedWhole || got.BringsNow != "0.00" || got.Refundable || len(got.Refunds) != 3 {
 		t.Fatalf("refunded whole = %+v %v", got, err)
 	}
-	if got.Refunds[1].Total != "4.68" || got.Refunds[1].Reason != "" || got.Refunds[2].Total != "3.00" {
-		t.Errorf("the rest = %+v", got.Refunds)
+	// The rows of one refund share its time: read them by their line.
+	for _, f := range got.Refunds[1:] {
+		want := "4.68"
+		if f.LineID == cappuccinoLine {
+			want = "3.00"
+		}
+		if f.Total != want || f.Reason != "" || f.RefundedByName != "Tomas" {
+			t.Errorf("the rest = %+v", got.Refunds)
+		}
 	}
 	var off string
 	if err := pool.QueryRow(ctx, `SELECT sum(discount_amount)::text FROM order_lines WHERE order_id = $1 AND is_refund`,

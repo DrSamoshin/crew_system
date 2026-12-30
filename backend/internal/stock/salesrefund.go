@@ -160,5 +160,9 @@ func RefundSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 	if err != nil {
 		return SaleOrder{}, err
 	}
+	// Who made the refund is in the audit record, written as the transaction ends: read the order again.
+	if read, ok := conn.(db.DBTX); ok {
+		return readSaleOrder(ctx, db.New(read), pointID, orderID)
+	}
 	return out, nil
 }

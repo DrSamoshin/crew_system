@@ -945,3 +945,122 @@ func TestRefundingAGuestsOrder(t *testing.T) {
 		t.Errorf("refunded beyond what is left: %v", err)
 	}
 }
+
+// A point's day in Sales (#1122): the orders completed on it, the latest first, of the filters; and what the day
+// brought — money on the day it was paid, refunds on the day they were made. See docs/web/sales.md#completed.
+func TestWhatADayBrought(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_on_site = true, orders_takeaway = true WHERE id = $1`, mira)
+	exec(`INSERT INTO products (id, org_id, category_id, name, base_unit, is_sold, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Tea', 'pcs', true, now(), now() FROM product_categories c WHERE c.org_id = $1`, orgID)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', CASE WHEN p.name = 'Croissant' THEN 2.60 ELSE 2.00 END,
+			'2026-01-01', now(), now() FROM products p WHERE p.name IN ('Croissant', 'Tea')`, mira)
+	var staff pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO tags (id, org_id, name, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Staff', true, now(), now()) RETURNING id`, orgID).Scan(&staff); err != nil {
+		t.Fatal(err)
+	}
+	point := uuid(t, mira)
+	croissant, tea := productID(t, pool, "Croissant"), productID(t, pool, "Tea")
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: croissant, Type: MoveSupply, Day: day("2026-12-25")},
+		dec("10"), dec("0.50"), nil, now.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view")
+	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Ola", "point.stock.view")
+	write := func(at time.Time, kind, payment string, product pgtype.UUID, qty string, tags ...pgtype.UUID) SaleOrder {
+		t.Helper()
+		o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: kind, PaymentMethod: payment,
+			Lines: []SaleLineDraft{{ProductID: product, Quantity: qty, Unit: "pcs"}}, TagIDs: tags}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	complete := func(o SaleOrder, at time.Time) {
+		t.Helper()
+		if _, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yesterday := now.Add(-24 * time.Hour)
+	// Yesterday: two croissants by cash, completed yesterday; a tea by card, completed today.
+	d := write(yesterday, OrderTypeOnSite, PaymentCash, croissant, "2")
+	complete(d, yesterday.Add(time.Minute))
+	e := write(yesterday.Add(2*time.Minute), OrderTypeOnSite, PaymentCard, tea, "1")
+	// Today: a croissant by cash, two teas to go by card for staff, both completed; a tea by transfer in progress.
+	a := write(now, OrderTypeOnSite, PaymentCash, croissant, "1")
+	b := write(now, OrderTypeTakeaway, PaymentCard, tea, "2", staff)
+	write(now, OrderTypeOnSite, PaymentTransfer, tea, "1")
+	complete(a, now)
+	complete(b, now.Add(time.Minute))
+	complete(e, now.Add(2*time.Minute))
+	// Today one of yesterday's croissants is given back.
+	if _, err := RefundSaleOrder(ctx, pool, seller, point, d.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
+		{LineID: d.Lines[0].ID, Quantity: "1", Unit: "pcs"}}}, now.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	numbers := func(day SaleDay) []int32 {
+		out := []int32{}
+		for _, o := range day.Orders {
+			out = append(out, o.Number)
+		}
+		return out
+	}
+	read := func(f SaleDayFilter) SaleDay {
+		t.Helper()
+		got, err := ReadSaleDay(ctx, pool, reader, point, f, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// Today: what was completed, the latest first — yesterday's tea included; the tea in progress is in the sums
+	// of the day it was paid, and the refund is in today's, though the order was paid yesterday.
+	got := read(SaleDayFilter{})
+	if got.Day.Format(time.DateOnly) != "2026-12-27" || len(got.Orders) != 3 || got.Orders[0].ID != e.ID ||
+		got.Orders[1].ID != b.ID || got.Orders[2].ID != a.ID || got.Sum != "6.00" || got.Count != 3 ||
+		got.Cash != "0.00" || got.Card != "4.00" || got.Transfer != "2.00" {
+		t.Errorf("today = %v %+v", numbers(got), got)
+	}
+	// Yesterday: the croissants, and what was paid then.
+	y := day("2026-12-26")
+	if got := read(SaleDayFilter{Day: &y}); len(got.Orders) != 1 || got.Orders[0].ID != d.ID || got.Sum != "7.20" ||
+		got.Count != 2 || got.Cash != "5.20" || got.Card != "2.00" || got.Orders[0].Refunded != RefundedPartly {
+		t.Errorf("yesterday = %+v", got)
+	}
+	// The filters narrow the list and the sums alike.
+	if got := read(SaleDayFilter{Payment: PaymentCard}); len(got.Orders) != 2 || got.Sum != "4.00" || got.Count != 1 ||
+		got.Cash != "0.00" {
+		t.Errorf("by card = %v %+v", numbers(got), got)
+	}
+	if got := read(SaleDayFilter{TagID: staff}); len(got.Orders) != 1 || got.Orders[0].ID != b.ID || got.Sum != "4.00" ||
+		len(got.Orders[0].Tags) != 1 {
+		t.Errorf("by tag = %+v", got)
+	}
+	if got := read(SaleDayFilter{Type: OrderTypeTakeaway}); len(got.Orders) != 1 || got.Orders[0].ID != b.ID ||
+		got.Sum != "4.00" || got.Count != 1 {
+		t.Errorf("to go = %+v", got)
+	}
+	// Numbers restart each day: today's tea to go and yesterday's tea, completed today, are both number 2.
+	two := int32(2)
+	if got := read(SaleDayFilter{Number: &two}); len(got.Orders) != 2 || got.Count != 1 || got.Sum != "4.00" {
+		t.Errorf("number 2 = %v %+v", numbers(got), got)
+	}
+	if _, err := ReadSaleDay(ctx, pool, reader, point, SaleDayFilter{Type: "shipment"}, now); !errors.Is(err, ErrSaleDayFilter) {
+		t.Errorf("an unknown type: %v", err)
+	}
+	if _, err := ReadSaleDay(ctx, pool, keeper, point, SaleDayFilter{}, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with stock.view: %v", err)
+	}
+}

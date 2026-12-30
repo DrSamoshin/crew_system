@@ -419,3 +419,45 @@ LEFT JOIN LATERAL (
 ) w ON true
 WHERE l.order_id = $1 AND l.is_refund
 ORDER BY l.created_at, l.id;
+
+-- name: SaleOrdersOfDay :many
+-- The guests' orders of a point on site or to go completed on the point's day, the latest first, of the number,
+-- type, payment method and tag when given (#1122). See docs/web/sales.md#completed.
+SELECT o.id FROM orders o
+WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway')
+  AND o.status = 'completed' AND o.completed_on = @day
+  AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
+  AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
+  AND (sqlc.narg(payment)::text IS NULL OR o.payment_method = sqlc.narg(payment)::text)
+  AND (sqlc.narg(tag_id)::uuid IS NULL
+       OR EXISTS (SELECT 1 FROM order_tags t WHERE t.order_id = o.id AND t.tag_id = sqlc.narg(tag_id)::uuid))
+ORDER BY o.completed_at DESC, o.number DESC, o.id DESC;
+
+-- name: SaleDayPaid :many
+-- What the guests' orders of a point on site or to go paid on the point's day, in progress or completed, by
+-- method: their totals and how many, of the number, type, payment method and tag when given (#1122).
+SELECT COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(sum(o.total), 0)::text AS total,
+       count(*)::integer AS orders
+FROM orders o
+WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway') AND o.paid_on = @day
+  AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
+  AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
+  AND (sqlc.narg(payment)::text IS NULL OR o.payment_method = sqlc.narg(payment)::text)
+  AND (sqlc.narg(tag_id)::uuid IS NULL
+       OR EXISTS (SELECT 1 FROM order_tags t WHERE t.order_id = o.id AND t.tag_id = sqlc.narg(tag_id)::uuid))
+GROUP BY o.payment_method;
+
+-- name: SaleDayRefunded :many
+-- What refunds made on the point's day gave back of the guests' orders of a point on site or to go, whatever day
+-- they were paid, by the order's method, of the number, type, payment method and tag when given (#1122).
+SELECT COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(sum(l.total), 0)::text AS total
+FROM order_lines l
+JOIN orders o ON o.id = l.order_id
+WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway')
+  AND l.is_refund AND l.refunded_on = @day
+  AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
+  AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
+  AND (sqlc.narg(payment)::text IS NULL OR o.payment_method = sqlc.narg(payment)::text)
+  AND (sqlc.narg(tag_id)::uuid IS NULL
+       OR EXISTS (SELECT 1 FROM order_tags t WHERE t.order_id = o.id AND t.tag_id = sqlc.narg(tag_id)::uuid))
+GROUP BY o.payment_method;

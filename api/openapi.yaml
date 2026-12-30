@@ -5562,6 +5562,83 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/completed:
+    get:
+      operationId: getSaleDay
+      summary: A point's completed orders of a day and what the day brought
+      description: >-
+        Needs point.sales.view at the point; the sales feature. The guests'
+        orders on site or to go completed on the point's day — today when no
+        date is given — the latest first, of the number, type, payment method
+        and tag when given, each with everything it carries and Refunded or
+        Partly refunded. What the day brought, of the same filters: money
+        stands on the day it was paid and refunds on the day they were made,
+        so the sum is what orders paid that day came to — an order still in
+        progress included — less what refunds made that day gave back, how
+        many orders were paid, and cash, card and transfer apart by the
+        method each order was paid with. No cost. See
+        docs/web/sales.md#completed.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: number
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [on_site, takeaway]
+        - name: payment
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [cash, card, transfer]
+        - name: tag_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The day
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleDay"
+        "400":
+          description: A type or a method not of the list. Code `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.view at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/discounts:
     get:
       operationId: listSaleDiscounts
@@ -13480,6 +13557,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SaleTag"
+    SaleDay:
+      type: object
+      required: [date, orders, sum, count, cash, card, transfer]
+      properties:
+        date:
+          type: string
+          format: date
+        orders:
+          type: array
+          description: Completed on the day, the latest first
+          items:
+            $ref: "#/components/schemas/SaleOrder"
+        sum:
+          type: string
+          description: Paid on the day less refunded on the day, two decimals
+        count:
+          type: integer
+          description: How many orders were paid on the day
+        cash:
+          type: string
+        card:
+          type: string
+        transfer:
+          type: string
     SaleOrderList:
       type: object
       required: [orders, count]

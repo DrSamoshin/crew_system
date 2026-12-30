@@ -304,6 +304,19 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 		len(refunded.Refunds) != 1 || refunded.Refunds[0].Reason == nil || *refunded.Refunds[0].Reason != "Cold" {
 		t.Fatalf("refunded: %d %s", rec.Code, rec.Body)
 	}
+	// The day (#1122): 404 while off; the completed orders and what the day brought, by card.
+	if rec := do(off, http.MethodGet, "/completed", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("the day while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodGet, "/completed?type=shipment", ""); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unknown type: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodGet, "/completed?payment=card", "")
+	var day api.SaleDay
+	if err := json.Unmarshal(rec.Body.Bytes(), &day); err != nil || rec.Code != http.StatusOK || len(day.Orders) != 1 ||
+		day.Count != 1 || day.Card != "2.50" || day.Cash != "0.00" {
+		t.Fatalf("the day by card: %d %s", rec.Code, rec.Body)
+	}
 	// What the screens read (#1121): 404 while off; the orders in progress and an order.
 	if rec := do(off, http.MethodGet, "/orders", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("in progress while off: %d", rec.Code)

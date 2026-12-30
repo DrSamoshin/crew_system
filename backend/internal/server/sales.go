@@ -198,6 +198,56 @@ func (s *Server) ChangeSaleOrderType(w http.ResponseWriter, r *http.Request, org
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// GetSaleDay answers a point's completed orders of a day and what the day brought (#1122).
+func (s *Server) GetSaleDay(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	params api.GetSaleDayParams) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var f stock.SaleDayFilter
+	if params.Date != nil {
+		f.Day = &params.Date.Time
+	}
+	if params.Number != nil {
+		if *params.Number < 1 || *params.Number > 1000000 {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		n := int32(*params.Number)
+		f.Number = &n
+	}
+	if params.Type != nil {
+		if !params.Type.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		f.Type = string(*params.Type)
+	}
+	if params.Payment != nil {
+		if !params.Payment.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		f.Payment = string(*params.Payment)
+	}
+	if params.TagId != nil {
+		f.TagID = pgtype.UUID{Bytes: *params.TagId, Valid: true}
+	}
+	got, err := stock.ReadSaleDay(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, f,
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SaleDay{Date: openapi_types.Date{Time: got.Day}, Orders: make([]api.SaleOrder, 0, len(got.Orders)),
+		Sum: got.Sum, Count: got.Count, Cash: got.Cash, Card: got.Card, Transfer: got.Transfer}
+	for _, o := range got.Orders {
+		out.Orders = append(out.Orders, saleOrderToAPI(o))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // ListSaleOrders answers the guests' orders in progress at a point (#1121).
 func (s *Server) ListSaleOrders(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
 	subject := s.salesSubject(w, r, orgID)

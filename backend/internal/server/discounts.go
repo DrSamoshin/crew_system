@@ -12,16 +12,17 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
 
-// WithDiscountsAndTags turns on the discounts_and_tags feature: the organisation's list of discounts,
-// read with org.settings.view and kept with org.settings.edit (#1111). See
-// docs/operations/discounts/directory.md.
+// WithDiscountsAndTags turns on the discounts_and_tags feature: the organisation's lists of discounts
+// (#1111) and of tags (#1112), read with org.settings.view and kept with org.settings.edit. See
+// docs/operations/discounts/directory.md and docs/operations/selling/tags.md.
 func (s *Server) WithDiscountsAndTags() *Server {
 	s.discountsAndTags = true
 	return s
 }
 
-// discountsSubject returns the subject for the discounts endpoints: 404 while the feature is off.
-func (s *Server) discountsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
+// discountsAndTagsSubject returns the subject for the discounts and tags endpoints: 404 while the feature is
+// off.
+func (s *Server) discountsAndTagsSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.discountsAndTags {
 		notFound(w, r)
 		return nil
@@ -36,7 +37,7 @@ func discount(d discounts.Discount) api.Discount {
 
 // ListDiscounts lists the organisation's discounts, hidden ones last.
 func (s *Server) ListDiscounts(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
-	subject := s.discountsSubject(w, r, orgID)
+	subject := s.discountsAndTagsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
@@ -77,7 +78,7 @@ func readDiscount(w http.ResponseWriter, r *http.Request, withHidden bool) (disc
 
 // CreateDiscount adds a discount.
 func (s *Server) CreateDiscount(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
-	subject := s.discountsSubject(w, r, orgID)
+	subject := s.discountsAndTagsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
@@ -95,7 +96,7 @@ func (s *Server) CreateDiscount(w http.ResponseWriter, r *http.Request, orgID ap
 
 // UpdateDiscount changes a discount, hides it or shows it again.
 func (s *Server) UpdateDiscount(w http.ResponseWriter, r *http.Request, orgID api.OrgId, discountID api.DiscountId) {
-	subject := s.discountsSubject(w, r, orgID)
+	subject := s.discountsAndTagsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}
@@ -114,7 +115,7 @@ func (s *Server) UpdateDiscount(w http.ResponseWriter, r *http.Request, orgID ap
 
 // DeleteDiscount deletes a discount no order took.
 func (s *Server) DeleteDiscount(w http.ResponseWriter, r *http.Request, orgID api.OrgId, discountID api.DiscountId) {
-	subject := s.discountsSubject(w, r, orgID)
+	subject := s.discountsAndTagsSubject(w, r, orgID)
 	if subject == nil {
 		return
 	}

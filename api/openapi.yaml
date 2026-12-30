@@ -1999,6 +1999,173 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/tags:
+    get:
+      operationId: listTags
+      summary: Lists the organisation's tags for orders
+      description: >-
+        Needs org.settings.view; with the discounts_and_tags feature. The list
+        an order of a guest takes its tags from, each with its name as
+        entered, whether it is hidden and whether an order carries it; shown
+        ones first, hidden ones last, each by name. See
+        docs/operations/selling/tags.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tag"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createTag
+      summary: Adds a tag
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The tag
+        is shown. A name is not repeated in the organisation, whatever its
+        case. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTag"
+      responses:
+        "201":
+          description: The tag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "400":
+          description: A name of 1 to 50 characters is missing. Code `tag_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another tag of the organisation has the name, in any letter case.
+            Code `tag_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/tags/{tag_id}:
+    put:
+      operationId: updateTag
+      summary: Renames, hides or shows again a tag
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The tag
+        takes the given name and whether it is hidden. Orders refer to it, so a
+        new name shows on past orders too; a hidden tag is no longer offered
+        and stays on the orders that carry it. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/TagId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagChange"
+      responses:
+        "200":
+          description: The tag as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "400":
+          description: A name of 1 to 50 characters is missing. Code `tag_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such tag in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another tag of the organisation has the name, in any letter case.
+            Code `tag_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteTag
+      summary: Deletes a tag no order carries
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. A tag an
+        order carries is refused and stays as it is; it can be hidden instead.
+        It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/TagId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such tag in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: An order carries the tag. Code `tag_used`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/product-categories:
     get:
       operationId: listProductCategories
@@ -8928,6 +9095,13 @@ components:
       schema:
         type: string
         format: uuid
+    TagId:
+      name: tag_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProductCategoryId:
       name: product_category_id
       in: path
@@ -10559,6 +10733,42 @@ components:
         hidden:
           type: boolean
           description: A hidden discount is not offered at a till
+    Tag:
+      type: object
+      required: [id, name, hidden, used]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hidden:
+          type: boolean
+          description: A hidden tag is not offered and stays on the orders that carry it
+        used:
+          type: boolean
+          description: Whether an order carries it; a used tag is hidden, never deleted
+    NewTag:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+    TagChange:
+      type: object
+      required: [name, hidden]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        hidden:
+          type: boolean
+          description: A hidden tag is not offered and stays on the orders that carry it
     ProductCategory:
       type: object
       required: [id, name, hidden, products]
@@ -14809,6 +15019,9 @@ components:
         - discount_name_taken
         - discount_value
         - discount_used
+        - tag_name
+        - tag_name_taken
+        - tag_used
         - product_category_name
         - product_category_name_taken
         - product_category_has_products

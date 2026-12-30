@@ -73,7 +73,7 @@ type Server struct {
 	// taken and answered by the catalogue and answered by a product at a point (#989).
 	packContents bool
 	// discountsAndTags turns on the discounts_and_tags feature: the organisation's lists of discounts
-	// (#1111) and of tags, kept in its settings.
+	// (#1111) and of tags (#1112), kept in its settings.
 	discountsAndTags bool
 	// consumables turns on the consumables feature: the Consumable mark on a card, taken and answered by
 	// the catalogue, with the products a consumable goes with on its card (#1104).

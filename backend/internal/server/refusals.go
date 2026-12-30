@@ -22,6 +22,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 	"github.com/DrSamoshin/crew_system/backend/internal/staff"
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
+	"github.com/DrSamoshin/crew_system/backend/internal/tags"
 )
 
 // refusal is a reason the API refuses a request with: the status it answers and its code.
@@ -213,6 +214,9 @@ var refusals = []refusal{
 	{discounts.ErrValue, http.StatusBadRequest, api.ErrorCodeDiscountValue},
 	{discounts.ErrNameTaken, http.StatusConflict, api.ErrorCodeDiscountNameTaken},
 	{discounts.ErrUsed, http.StatusConflict, api.ErrorCodeDiscountUsed},
+	{tags.ErrName, http.StatusBadRequest, api.ErrorCodeTagName},
+	{tags.ErrNameTaken, http.StatusConflict, api.ErrorCodeTagNameTaken},
+	{tags.ErrUsed, http.StatusConflict, api.ErrorCodeTagUsed},
 
 	{catalogue.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeProductCategoryName},
 	{catalogue.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeProductCategoryNameTaken},

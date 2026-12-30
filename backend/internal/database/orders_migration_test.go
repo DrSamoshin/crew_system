@@ -48,6 +48,8 @@ func TestOrderTablesAsDocumented(t *testing.T) {
 		},
 		"order_lines": {
 			"created_at timestamp with time zone NOT NULL",
+			// Added by #1110 with discounts and tags.
+			"discount_id uuid NULL",
 			"from_stock numeric(14,4) NULL",
 			"id uuid NOT NULL",
 			"is_refund boolean NOT NULL",

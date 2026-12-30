@@ -574,7 +574,7 @@ export function RestockingOfPoint({
   );
 }
 
-const LINE_TONES: Record<AskedLine["status"], BadgeTone> = {
+export const LINE_TONES: Record<AskedLine["status"], BadgeTone> = {
   waiting: "neutral",
   requested: "positive",
   ordered: "info",
@@ -583,7 +583,7 @@ const LINE_TONES: Record<AskedLine["status"], BadgeTone> = {
   withdrawn: "neutral",
 };
 
-const REQUEST_TONES: Record<
+export const REQUEST_TONES: Record<
   NonNullable<AskedLine["request"]>["status"],
   BadgeTone
 > = {

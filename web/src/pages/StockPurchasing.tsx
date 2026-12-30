@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { useParams } from "react-router";
 
 import type { components } from "../api/schema";
@@ -61,38 +61,37 @@ export function StockPurchasing() {
   const [declining, setDeclining] = useState<string[] | null>(null);
   const p = t.stock.purchasing;
 
-  const toDecide = useQuery({
-    queryKey: ["orgs", orgId, "purchasing", "to-decide", only],
+  const read = (point: string) => ({
+    queryKey: ["orgs", orgId, "purchasing", "to-decide", point],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/purchasing/to-decide",
         {
           params: {
             path: { org_id: orgId },
-            query: only === "" ? {} : { point_id: only },
+            query: point === "" ? {} : { point_id: point },
           },
         },
       );
       return data ?? refused(response, error);
     },
   });
-  // The points the filter offers: those whose lines were read without it.
-  const [known, setKnown] = useState<{ id: string; name: string }[]>([]);
-  const products: readonly ToDecide[] = toDecide.data ?? [];
-  useEffect(() => {
-    if (only !== "" || toDecide.data === undefined) {
-      return;
-    }
+  const toDecide = useQuery(read(only));
+  // The points the filter offers: those of the lines read without it (the same query while no point is
+  // chosen).
+  const unfiltered = useQuery(read(""));
+  const known = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const d of toDecide.data) {
+    for (const d of unfiltered.data ?? []) {
       for (const l of d.lines) {
         seen.set(l.point_id, l.point_name);
       }
     }
-    const next = [...seen].map(([id, name]) => ({ id, name }));
-    next.sort((a, b) => a.name.localeCompare(b.name, locale));
-    setKnown(next);
-  }, [only, toDecide.data, locale]);
+    return [...seen]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, locale));
+  }, [unfiltered.data, locale]);
+  const products: readonly ToDecide[] = toDecide.data ?? [];
 
   const lines = products.flatMap((d) => d.lines);
   const edits = (l: Line) =>

@@ -36,6 +36,12 @@ import (
 // chosen when it is written and changed at any time with point.sales.edit, a completed order too. A hidden tag
 // is not offered and stays on the orders that carry it. Tags move no price, no discount and no stock. See
 // docs/operations/selling/tags.md.
+//
+// A delivery to a guest is a guest's order of Sales too (#1124): written paid at a point with the order type
+// Shipment, with the guest's name, telephone and address, the day it is needed, the delivery price and the
+// method; its lines are anything with an external price at the point, priced, discounted and tagged as any
+// guest's. It has no Paid and completed: its shipment is made when it is completed. See
+// docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
 
 // The operationIds of a guest's order's writes, recorded as their actions.
 const (
@@ -68,6 +74,9 @@ var (
 	ErrSaleTag = errors.New("stock: a tag comes from the organisation's shown list")
 	// ErrSaleComment is returned for a comment over 500 characters.
 	ErrSaleComment = errors.New("stock: an order's comment has up to 500 characters")
+	// ErrSaleDeliveryComplete is returned for a delivery written and completed in one act: it has no Paid and
+	// completed (#1124).
+	ErrSaleDeliveryComplete = errors.New("stock: a delivery is completed when its shipment is made, not when it is paid")
 )
 
 // SaleLineDraft is a line as it is entered: a product and how many, in its unit or in kg / l.
@@ -91,6 +100,18 @@ type SaleOrderDraft struct {
 	Comment string
 	// Complete writes and completes it in one act: Paid and completed (#1120).
 	Complete bool
+	// Delivery is the guest a delivery goes to, with the order type Shipment (#1124).
+	Delivery *SaleDelivery
+}
+
+// SaleDelivery is a delivery's guest: name, telephone and address, the day it is needed and the delivery price,
+// zero or more.
+type SaleDelivery struct {
+	Name          string
+	Phone         string
+	Address       string
+	NeededOn      time.Time
+	DeliveryPrice string
 }
 
 // SaleTag is a tag of the organisation's list, by its name now.
@@ -159,6 +180,13 @@ type SaleOrder struct {
 	// CompletedAt and CompletedOn say when it was completed and the point's day its cost stands on (#1120).
 	CompletedAt *time.Time
 	CompletedOn *time.Time
+	// Of a delivery (#1124): the guest, the day needed, the delivery price and the day it was given back.
+	GuestName          string
+	GuestPhone         string
+	GuestAddress       string
+	NeededOn           *time.Time
+	DeliveryPrice      string
+	DeliveryRefundedOn *time.Time
 	// Its refunds; Refunded says how far it is refunded (RefundedPartly, RefundedWhole or nothing), Refundable
 	// whether anything is left to refund of a completed one, BringsNow its total less what was given back (#1121).
 	Refunds    []SaleRefund
@@ -316,7 +344,7 @@ func ChangeSaleOrderTags(ctx context.Context, conn audit.Beginner, s *access.Sub
 		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
 			return err
 		}
-		o, err := q.LockGuestOrder(ctx, db.LockGuestOrderParams{ID: orderID, PointID: pointID})
+		o, err := q.LockGuestOrderAny(ctx, db.LockGuestOrderAnyParams{ID: orderID, PointID: pointID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrNotFound
 		}
@@ -543,6 +571,8 @@ func saleTakes(ctx context.Context, q *db.Queries, pointID pgtype.UUID, kind str
 		return types[0].OrdersOnSite, nil
 	case OrderTypeTakeaway:
 		return types[0].OrdersTakeaway, nil
+	case OrderTypeShipment:
+		return types[0].OrdersShipment, nil
 	}
 	return false, nil
 }
@@ -594,6 +624,21 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		default:
 			return ErrSalePayment
 		}
+		// A delivery goes to a guest with a name, telephone and address, and is never paid and completed at once.
+		delivering := d.Type == OrderTypeShipment
+		if delivering != (d.Delivery != nil) {
+			return ErrOrderCustomer
+		}
+		var deliveryPrice decimal.Decimal
+		if delivering {
+			if d.Complete {
+				return ErrSaleDeliveryComplete
+			}
+			if deliveryPrice, err = checkShipGuest(Guest{Name: d.Delivery.Name, Phone: d.Delivery.Phone,
+				Address: d.Delivery.Address, DeliveryPrice: d.Delivery.DeliveryPrice}); err != nil {
+				return err
+			}
+		}
 		checked, err := saleLines(ctx, q, s, pointID, d.Lines, today)
 		if err != nil {
 			return err
@@ -608,7 +653,8 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if err != nil {
 			return err
 		}
-		total := decimal.Zero
+		// The order is the sum of its lines, and a delivery's price.
+		total := deliveryPrice
 		for _, l := range checked {
 			total = total.Add(l.total)
 		}
@@ -620,9 +666,19 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 			return fmt.Errorf("stock: lock the point: %w", err)
 		}
 		day := pgtype.Date{Time: today, Valid: true}
-		row, err := q.InsertGuestOrder(ctx, db.InsertGuestOrderParams{PointID: pointID, OccurredOn: day, Type: d.Type,
+		params := db.InsertGuestOrderParams{PointID: pointID, OccurredOn: day, Type: d.Type,
 			PaymentMethod: pgtype.Text{String: d.PaymentMethod, Valid: true}, Total: totalN, CreatedBy: s.UserID,
-			Now: ts(now)})
+			Now: ts(now)}
+		if delivering {
+			price, err := numeric(deliveryPrice, 2)
+			if err != nil {
+				return err
+			}
+			params.GuestName, params.GuestPhone = textOf(d.Delivery.Name), textOf(d.Delivery.Phone)
+			params.GuestAddress, params.DeliveryPrice = textOf(d.Delivery.Address), price
+			params.NeededOn = pgtype.Date{Time: dateOf(d.Delivery.NeededOn), Valid: true}
+		}
+		row, err := q.InsertGuestOrder(ctx, params)
 		if err != nil {
 			return fmt.Errorf("stock: write the order: %w", err)
 		}
@@ -632,6 +688,12 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 			"type": d.Type, "customer": CustomerGuest, "status": OrderOpen, "payment_method": d.PaymentMethod,
 			"paid_on": on, "total": total.StringFixed(2), "created_by": s.UserID, "comment": d.Comment,
 			"tag_ids": tags}
+		if delivering {
+			created["guest_name"], created["guest_phone"], created["guest_address"] = d.Delivery.Name,
+				d.Delivery.Phone, d.Delivery.Address
+			created["delivery_price"] = deliveryPrice.StringFixed(2)
+			created["needed_on"] = dateOf(d.Delivery.NeededOn).Format(time.DateOnly)
+		}
 		change.Created("orders", row.ID, created)
 		for i, l := range checked {
 			fromStock := decimal.Zero
@@ -719,6 +781,18 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 	if o.CompletedOn.Valid {
 		on := o.CompletedOn.Time
 		out.CompletedOn = &on
+	}
+	out.GuestName, out.GuestPhone, out.GuestAddress = o.GuestName, o.GuestPhone, o.GuestAddress
+	if o.DeliveryPrice != "" {
+		out.DeliveryPrice = fixed2(o.DeliveryPrice)
+	}
+	if o.NeededOn.Valid {
+		needed := o.NeededOn.Time
+		out.NeededOn = &needed
+	}
+	if o.DeliveryRefundedOn.Valid {
+		back := o.DeliveryRefundedOn.Time
+		out.DeliveryRefundedOn = &back
 	}
 	tags, err := q.OrderTagsOf(ctx, orderID)
 	if err != nil {

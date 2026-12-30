@@ -104,6 +104,10 @@ func completeShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject
 		return nil, ErrOrderNotOpen
 	}
 	toGuest := o.Customer == CustomerGuest
+	// With sales a guest's order is completed in Sales, not in Stock (#1124, #1125).
+	if toGuest && salesOn(ctx) {
+		return nil, ErrOrderGuestInSales
+	}
 	if toGuest != (payment != "") || toGuest && !paymentMethods[payment] {
 		return nil, ErrRequestPaymentMethod
 	}

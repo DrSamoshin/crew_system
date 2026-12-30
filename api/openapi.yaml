@@ -4236,7 +4236,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, each named with what is available (`products`); of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, each named with what is available (`products`); of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`
           content:
             application/json:
               schema:
@@ -4371,7 +4371,8 @@ paths:
             The order is not open, or as openOrder answers for the type given.
             Codes: `order_not_open`, `order_not_to_stock`, `order_not_shipment`,
             `order_product`, `order_product_twice`, `request_product`,
-            `request_no_price`, `order_from_stock`, `stock_before_count`
+            `request_no_price`, `order_from_stock`, `stock_before_count`,
+            `order_guest_in_sales`
           content:
             application/json:
               schema:
@@ -5601,7 +5602,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [on_site, takeaway]
+            enum: [on_site, takeaway, shipment]
         - name: payment
           in: query
           required: false
@@ -6044,7 +6045,11 @@ paths:
         money taken off. Any number of shown tags of the organisation's list
         and a comment of up to 500 characters may be given. With complete, Paid
         and completed: it is written and completed in one act, as
-        completeSaleOrder completes it. It is recorded in
+        completeSaleOrder completes it. A delivery (type shipment, #1124) is
+        written at a point with the order type Shipment with the guest's name,
+        telephone and address, the day it is needed and the delivery price —
+        zero allowed — which is in its total; its lines are anything with an
+        external price, as any guest's; it has no Paid and completed. It is recorded in
         the audit log. See docs/operations/selling/order.md#a-guest-pays-first and
         docs/operations/discounts/directory.md#what-an-entry-carries.
       security:
@@ -6070,9 +6075,13 @@ paths:
             A type other than on_site or takeaway, or a unit not of the list
             (`invalid_request`); no line, a quantity not above zero with up to
             four decimals, a unit neither the card's nor kg / l, or a method
-            that is missing or not cash, card or transfer, or a comment over 500
-            characters. Codes: `invalid_request`, `order_no_lines`,
-            `order_quantity`, `supply_unit`, `sale_payment`, `sale_comment`
+            that is missing or not cash, card or transfer, a comment over 500
+            characters, a delivery without its guest or a guest without a
+            delivery, an empty or too long name, telephone or address, or a
+            delivery price that is not zero or more with up to two decimals.
+            Codes: `invalid_request`, `order_no_lines`, `order_quantity`,
+            `supply_unit`, `sale_payment`, `sale_comment`, `order_customer`,
+            `request_delivery_price`
           content:
             application/json:
               schema:
@@ -6092,8 +6101,9 @@ paths:
             The point does not work with the type, a product is not a shown
             one with an external price at the point today, or is on two lines,
             or a discount or a tag is not a shown one of the organisation's
-            list. Codes: `sale_order_type`, `sale_product`,
-            `order_product_twice`, `sale_discount`, `sale_tag`
+            list, or a delivery is to be paid and completed at once. Codes:
+            `sale_order_type`, `sale_product`, `order_product_twice`,
+            `sale_discount`, `sale_tag`, `sale_delivery_complete`
           content:
             application/json:
               schema:
@@ -13444,7 +13454,7 @@ components:
       properties:
         type:
           type: string
-          enum: [on_site, takeaway]
+          enum: [on_site, takeaway, shipment]
         payment_method:
           type: string
           description: >-
@@ -13469,7 +13479,9 @@ components:
           description: Up to 500 characters
         complete:
           type: boolean
-          description: Paid and completed — written and completed in one act
+          description: Paid and completed — written and completed in one act; not for a delivery
+        delivery:
+          $ref: "#/components/schemas/SaleDelivery"
     SaleLine:
       type: object
       required:
@@ -13524,6 +13536,27 @@ components:
             How much of it was given back, in the base unit, four decimals;
             quantity and total are then what is left, and a line given back
             whole is left out
+    SaleDelivery:
+      type: object
+      description: The guest of a delivery, exactly with the type shipment
+      required:
+        [guest_name, guest_phone, guest_address, needed_on, delivery_price]
+      properties:
+        guest_name:
+          type: string
+          description: 1 to 100 characters
+        guest_phone:
+          type: string
+          description: 1 to 30 characters
+        guest_address:
+          type: string
+          description: 1 to 300 characters
+        needed_on:
+          type: string
+          format: date
+        delivery_price:
+          type: string
+          description: Zero or more, up to two decimals
     SaleDiscount:
       type: object
       required: [id, name, kind, value]
@@ -13733,7 +13766,7 @@ components:
           description: The point's day it was written
         type:
           type: string
-          enum: [on_site, takeaway]
+          enum: [on_site, takeaway, shipment]
         status:
           type: string
           enum: [open, completed]
@@ -13773,6 +13806,26 @@ components:
           type: string
           format: date
           description: The point's day its cost stands on; absent while in progress
+        guest_name:
+          type: string
+          description: Of a delivery
+        guest_phone:
+          type: string
+          description: Of a delivery
+        guest_address:
+          type: string
+          description: Of a delivery
+        needed_on:
+          type: string
+          format: date
+          description: Of a delivery, the day it is needed
+        delivery_price:
+          type: string
+          description: Of a delivery, in its total, two decimals
+        delivery_refunded_on:
+          type: string
+          format: date
+          description: Of a delivery, the day its price was given back
         refunds:
           type: array
           description: Its refund rows in the order they were made
@@ -16202,6 +16255,8 @@ components:
         - sale_tag
         - sale_comment
         - sale_order_not_open
+        - sale_delivery_complete
+        - order_guest_in_sales
         - refund_reason
         - recipe_yield
         - recipe_minutes

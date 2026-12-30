@@ -41,6 +41,9 @@ var (
 	// ErrOrderCustomer is returned for an order to ship for a point that is not another open point of the
 	// organisation, or for a guest without a name, telephone and address within their lengths.
 	ErrOrderCustomer = errors.New("stock: an order ships to another open point of the organisation or to a guest with a name, telephone and address")
+	// ErrOrderGuestInSales is returned for an order to ship to a guest written or changed in Stock while sales are
+	// on: a delivery is written in Sales, paid (#1124).
+	ErrOrderGuestInSales = errors.New("stock: with sales a delivery to a guest is written in Sales")
 	// ErrOrderFromStock is the reason of a FromStockError.
 	ErrOrderFromStock = errors.New("stock: a line takes from stock no more than is available and than its quantity")
 )
@@ -321,6 +324,10 @@ func OpenShipmentOrder(ctx context.Context, conn audit.Beginner, s *access.Subje
 		day, err := pointToday(ctx, q, s, pointID, now)
 		if err != nil {
 			return err
+		}
+		// With sales an order to ship in Stock is for another point only (#1124).
+		if salesOn(ctx) && d.Guest != nil {
+			return ErrOrderGuestInSales
 		}
 		id, err := openShipOrder(ctx, q, s, change, pointID, d, pgtype.UUID{}, nil, day, now)
 		if err != nil {

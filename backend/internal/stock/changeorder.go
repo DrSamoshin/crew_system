@@ -64,6 +64,10 @@ func ChangeOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if o.Status != OrderOpen {
 			return ErrOrderNotOpen
 		}
+		// With sales a guest's order is Sales', not Stock's (#1124).
+		if salesOn(ctx) && o.Customer == CustomerGuest {
+			return ErrOrderGuestInSales
+		}
 		before, err := q.OrderLines(ctx, orderID)
 		if err != nil {
 			return fmt.Errorf("stock: read the lines: %w", err)
@@ -194,6 +198,10 @@ func changeToShip(ctx context.Context, q *db.Queries, s *access.Subject, change 
 	toGuest := d.Guest != nil
 	if toGuest == d.CustomerPointID.Valid {
 		return nil, ErrOrderCustomer
+	}
+	// With sales an order to ship in Stock is for another point only (#1124).
+	if salesOn(ctx) && toGuest {
+		return nil, ErrOrderGuestInSales
 	}
 	var delivery decimal.Decimal
 	var err error

@@ -212,7 +212,7 @@ func ChangeSaleOrderType(ctx context.Context, conn audit.Beginner, s *access.Sub
 		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
 			return err
 		}
-		o, err := q.LockGuestOrder(ctx, db.LockGuestOrderParams{ID: orderID, PointID: pointID})
+		o, err := q.LockGuestOrderAny(ctx, db.LockGuestOrderAnyParams{ID: orderID, PointID: pointID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrNotFound
 		}
@@ -221,6 +221,10 @@ func ChangeSaleOrderType(ctx context.Context, conn audit.Beginner, s *access.Sub
 		}
 		if o.Status != OrderOpen {
 			return ErrSaleOrderNotOpen
+		}
+		// Only on site and takeaway change one into the other; a delivery stays one.
+		if o.Type == OrderTypeShipment || (kind != OrderTypeOnSite && kind != OrderTypeTakeaway) {
+			return ErrSaleOrderType
 		}
 		takes, err := saleTakes(ctx, q, pointID, kind)
 		if err != nil {

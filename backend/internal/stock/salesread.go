@@ -165,9 +165,9 @@ type SaleDay struct {
 	Transfer string
 }
 
-// ErrSaleDayFilter is returned for a type other than on site or takeaway, or a method other than cash, card or
-// transfer, in the filters of a day.
-var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site or takeaway and by cash, card or transfer")
+// ErrSaleDayFilter is returned for a type other than on site, takeaway or a delivery, or a method other than
+// cash, card or transfer, in the filters of a day.
+var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site, takeaway or delivery and by cash, card or transfer")
 
 // ReadSaleDay answers a point's day in Sales (#1122): the guests' orders on site or to go completed on the day,
 // of the filters, the latest first; and what the day brought of the same filters. Money stands on the day it was
@@ -182,7 +182,7 @@ func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 		return SaleDay{}, err
 	}
 	switch f.Type {
-	case "", OrderTypeOnSite, OrderTypeTakeaway:
+	case "", OrderTypeOnSite, OrderTypeTakeaway, OrderTypeShipment:
 	default:
 		return SaleDay{}, ErrSaleDayFilter
 	}

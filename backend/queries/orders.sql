@@ -297,11 +297,15 @@ WHERE p.org_id = @org_id AND p.id = @id;
 
 -- name: InsertGuestOrder :one
 -- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
--- takes it (#1117). See docs/operations/selling/order.md#a-guest-pays-first.
+-- takes it (#1117); a delivery with the guest, the day needed and the delivery price (#1124). See
+-- docs/operations/selling/order.md#a-guest-pays-first.
 INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on, total,
-                    created_by, created_at, updated_at)
+                    guest_name, guest_phone, guest_address, delivery_price, needed_on, created_by, created_at,
+                    updated_at)
 SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, @type, 'guest', 'open',
-       @payment_method, @occurred_on, @total::numeric, sqlc.narg(created_by), @now, @now
+       @payment_method, @occurred_on, @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
+       sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on), sqlc.narg(created_by),
+       @now, @now
 FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
 
@@ -317,13 +321,18 @@ VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric
 RETURNING id;
 
 -- name: GuestOrder :one
--- A guest's order of the point, on site or to go, with who wrote it (#1117).
+-- A guest's order of the point, on site, to go or delivered, with who wrote it (#1117); a delivery's guest, day
+-- needed and delivery price (#1124).
 SELECT o.id, o.number, o.occurred_on, o.type, o.status, COALESCE(o.payment_method, '')::text AS payment_method,
        o.paid_on, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
-       o.created_at, COALESCE(o.comment, '')::text AS comment, o.completed_at, o.completed_on
+       o.created_at, COALESCE(o.comment, '')::text AS comment, o.completed_at, o.completed_on,
+       COALESCE(o.guest_name, '')::text AS guest_name, COALESCE(o.guest_phone, '')::text AS guest_phone,
+       COALESCE(o.guest_address, '')::text AS guest_address,
+       COALESCE(o.delivery_price::text, '')::text AS delivery_price, o.needed_on, o.delivery_refunded_on
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
-WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway');
+WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment')
+  AND o.paid_on IS NOT NULL;
 
 -- name: GuestOrderLines :many
 -- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
@@ -395,10 +404,11 @@ WHERE id = @id;
 UPDATE orders SET type = @type, updated_at = @now WHERE id = @id;
 
 -- name: SaleOrdersInProgress :many
--- The guests' orders of a point on site or to go that are in progress, the oldest first: an earlier day before
+-- The guests' orders of a point written in Sales — on site, to go or delivered (#1124) — that are in progress, the oldest first: an earlier day before
 -- all (#1121). See docs/web/sales.md#in-progress.
 SELECT id FROM orders
-WHERE point_id = $1 AND customer = 'guest' AND type IN ('on_site', 'takeaway') AND status = 'open'
+WHERE point_id = $1 AND customer = 'guest' AND type IN ('on_site', 'takeaway', 'shipment') AND status = 'open'
+  AND paid_on IS NOT NULL
 ORDER BY occurred_on, created_at, number, id;
 
 -- name: SaleOrderRefunds :many
@@ -421,11 +431,11 @@ WHERE l.order_id = $1 AND l.is_refund
 ORDER BY l.created_at, l.id;
 
 -- name: SaleOrdersOfDay :many
--- The guests' orders of a point on site or to go completed on the point's day, the latest first, of the number,
+-- The guests' orders of a point written in Sales — on site, to go or delivered (#1124) — completed on the point's day, the latest first, of the number,
 -- type, payment method and tag when given (#1122). See docs/web/sales.md#completed.
 SELECT o.id FROM orders o
-WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway')
-  AND o.status = 'completed' AND o.completed_on = @day
+WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment')
+  AND o.status = 'completed' AND o.completed_on = @day AND o.paid_on IS NOT NULL
   AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
   AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
   AND (sqlc.narg(payment)::text IS NULL OR o.payment_method = sqlc.narg(payment)::text)
@@ -434,12 +444,12 @@ WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 
 ORDER BY o.completed_at DESC, o.number DESC, o.id DESC;
 
 -- name: SaleDayPaid :many
--- What the guests' orders of a point on site or to go paid on the point's day, in progress or completed, by
+-- What the guests' orders of a point on site, to go or delivered (#1124) paid on the point's day, in progress or completed, by
 -- method: their totals and how many, of the number, type, payment method and tag when given (#1122).
 SELECT COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(sum(o.total), 0)::text AS total,
        count(*)::integer AS orders
 FROM orders o
-WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway') AND o.paid_on = @day
+WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment') AND o.paid_on = @day
   AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
   AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
   AND (sqlc.narg(payment)::text IS NULL OR o.payment_method = sqlc.narg(payment)::text)
@@ -448,16 +458,30 @@ WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 
 GROUP BY o.payment_method;
 
 -- name: SaleDayRefunded :many
--- What refunds made on the point's day gave back of the guests' orders of a point on site or to go, whatever day
--- they were paid, by the order's method, of the number, type, payment method and tag when given (#1122).
+-- What refunds made on the point's day gave back of the guests' orders of a point on site, to go or delivered,
+-- whatever day they were paid, by the order's method, of the number, type, payment method and tag when given
+-- (#1122); a delivery price given back that day too (#1124).
 SELECT COALESCE(o.payment_method, '')::text AS payment_method, COALESCE(sum(l.total), 0)::text AS total
-FROM order_lines l
+FROM (
+    SELECT order_id, total FROM order_lines WHERE is_refund AND refunded_on = @day
+    UNION ALL
+    SELECT id, delivery_price FROM orders WHERE delivery_refunded_on = @day AND delivery_price IS NOT NULL
+) l
 JOIN orders o ON o.id = l.order_id
-WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway')
-  AND l.is_refund AND l.refunded_on = @day
+WHERE o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway', 'shipment')
+  AND o.paid_on IS NOT NULL
   AND (sqlc.narg(number)::integer IS NULL OR o.number = sqlc.narg(number)::integer)
   AND (sqlc.narg(type)::text IS NULL OR o.type = sqlc.narg(type)::text)
   AND (sqlc.narg(payment)::text IS NULL OR o.payment_method = sqlc.narg(payment)::text)
   AND (sqlc.narg(tag_id)::uuid IS NULL
        OR EXISTS (SELECT 1 FROM order_tags t WHERE t.order_id = o.id AND t.tag_id = sqlc.narg(tag_id)::uuid))
 GROUP BY o.payment_method;
+
+-- name: LockGuestOrderAny :one
+-- A guest's order of the point written in Sales — on site, to go or delivered — locked until the transaction ends
+-- (#1124): what its tags and comment are changed on.
+SELECT id, type, status, COALESCE(comment, '')::text AS comment
+FROM orders
+WHERE id = @id AND point_id = @point_id AND customer = 'guest' AND type IN ('on_site', 'takeaway', 'shipment')
+  AND paid_on IS NOT NULL
+FOR UPDATE;

@@ -29,6 +29,9 @@ type Money struct {
 	// Ingredients says the report carries the ingredients and what the points earned (the ingredients_report
 	// feature, #823), which its description then names.
 	Ingredients bool
+	// Consumables says the report also carries the points' consumables (the consumables feature, #1145), which its
+	// description then names.
+	Consumables bool
 }
 
 // Listing is a list that may come in pages, and what is answered around one page of it.
@@ -194,6 +197,10 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 				"site or takeaway has its profit before and after distribution, with the payroll right; any other " +
 				"point and the organisation show none. The organisation's total takes the profit on shipments off " +
 				"the ingredients."
+			if m.Consumables {
+				about += " Each point also has its consumables — cups, lids, napkins that orders took and that counts " +
+					"found missing, at cost — a line of its own in what it costs and in every total."
+			}
 		}
 		tool(s, cfg, id, "get_month_report", "Month report",
 			about,

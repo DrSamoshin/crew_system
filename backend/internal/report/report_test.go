@@ -722,3 +722,84 @@ func TestWhatThePointsEarnedIsInTheMonthReport(t *testing.T) {
 		}
 	}
 }
+
+// Consumables in the month report (#1145): what orders took and count differences of consumable cards, at cost, a
+// line of each point in what it costs and in every total, and their count differences out of Ingredients. See
+// docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func TestConsumablesAreInTheMonthReport(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var flour, cup string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Flour', 'g', true, now(), now() FROM c RETURNING id::text`,
+		orgID).Scan(&flour); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable,
+		created_at, updated_at) SELECT gen_random_uuid(), org_id, category_id, 'Cup', 'pcs', true, now(), now()
+		FROM products WHERE id = $1 RETURNING id::text`, flour).Scan(&cup); err != nil {
+		t.Fatal(err)
+	}
+	move := func(product, kind, quantity, amount, on string) {
+		t.Helper()
+		exec(`INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, occurred_on, created_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, now())`, pointA, product, kind, quantity, amount, on)
+	}
+	move(flour, "inventory", "-3", "-6", "2026-11-10")     // an ingredient's shortage: 6.00
+	move(cup, "consumable", "-20", "-1.005", "2026-11-12") // what orders took: 1.005
+	move(cup, "consumable", "4", "0.2", "2026-11-13")      // brought back by a cancelled order: less 0.20
+	move(cup, "inventory", "-10", "-0.5", "2026-11-20")    // a consumable's shortage: 0.50, not in ingredients
+	move(cup, "consumable", "-100", "-5", "2026-12-01")    // another month
+	reader := subject(t, pool, owner)
+
+	off, err := Read(ctx, pool, reader, 2026, time.November, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Read(ctx, pool, reader, 2026, time.November, false, true, WithConsumables())
+	if err != nil || len(m.Points) != len(off.Points) {
+		t.Fatalf("the report = %+v %v", m, err)
+	}
+	for i, p := range m.Points {
+		was := off.Points[i]
+		if was.Consumables != nil {
+			t.Errorf("without the feature %s = %+v", was.Name, was)
+		}
+		if p.Name != "A" {
+			continue
+		}
+		// Without the feature the cup's shortage was in the ingredients: 6.00 + 0.50.
+		if was.Ingredients == nil || was.Ingredients.StringFixed(2) != "6.50" {
+			t.Errorf("A's ingredients without the feature = %v", was.Ingredients)
+		}
+		if p.Ingredients == nil || p.Ingredients.StringFixed(2) != "6.00" || p.Consumables == nil ||
+			p.Consumables.StringFixed(2) != "1.31" ||
+			!p.Before.Equal(was.Before.Sub(*was.Ingredients).Add(*p.Ingredients).Add(*p.Consumables)) ||
+			!p.After.Equal(p.Before.Add(*p.Share)) {
+			t.Errorf("A = %+v", p)
+		}
+	}
+	if m.Totals.Consumables == nil || m.Totals.Consumables.StringFixed(2) != "1.31" ||
+		!m.Totals.Own.Equal(off.Totals.Own.Add(decimal.RequireFromString("0.81"))) ||
+		!m.Totals.Total.Equal(off.Totals.Total.Add(decimal.RequireFromString("0.81"))) {
+		t.Errorf("totals = %+v, without the feature own %s", m.Totals, off.Totals.Own)
+	}
+	// Without ingredients there are no consumables either: the hour of a point leaves goods out.
+	plain, err := Read(ctx, pool, reader, 2026, time.November, false, false, WithConsumables())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range plain.Points {
+		if p.Consumables != nil || p.Ingredients != nil {
+			t.Errorf("without ingredients %s = %+v", p.Name, p)
+		}
+	}
+}

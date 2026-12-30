@@ -347,11 +347,15 @@ GROUP BY product_id, type;
 -- What left the stock of each point of an organisation for good between two days (#821): count shortages less
 -- surpluses, the goods of completed orders delivered to guests on the day they were completed, less what refunds
 -- returned on their own day. Not openings, what orders made, or what shipments moved to other points. By movement
--- amounts, which carry the sign of the quantity: what left is the negated sum.
+-- amounts, which carry the sign of the quantity: what left is the negated sum. With the consumables feature a
+-- consumable card is left out — its count differences, the only movements of these types it has, stand in
+-- MonthConsumables (#1145).
 SELECT m.point_id, (-sum(m.amount))::text AS ingredients
 FROM stock_movements m
 JOIN points p ON p.id = m.point_id
+JOIN products pr ON pr.id = m.product_id
 WHERE p.org_id = @org_id AND m.type IN ('inventory', 'sale', 'refund')
+  AND NOT (@consumables::boolean AND pr.is_consumable)
   AND m.occurred_on BETWEEN @from_day AND @to_day
   -- What a refund of an order to another point brings back never left as ingredients (#822).
   AND (m.type <> 'refund'
@@ -443,3 +447,15 @@ WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'converted_out';
 SELECT pc.product_id, pc.consumable_id, pc.quantity::text AS quantity
 FROM product_consumables pc
 WHERE pc.product_id = ANY(@ids::uuid[]) AND pc.order_type = @order_type;
+
+-- name: MonthConsumables :many
+-- The consumables each point of an organisation used between two days (#1145): what orders took, less what
+-- cancelling them brought back, and count shortages less surpluses of consumable cards, at cost, on their days.
+-- See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+SELECT m.point_id, (-sum(m.amount))::text AS consumables
+FROM stock_movements m
+JOIN points p ON p.id = m.point_id
+JOIN products pr ON pr.id = m.product_id
+WHERE p.org_id = @org_id AND pr.is_consumable AND m.type IN ('consumable', 'inventory')
+  AND m.occurred_on BETWEEN @from_day AND @to_day
+GROUP BY m.point_id;

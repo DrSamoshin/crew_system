@@ -220,6 +220,7 @@ func (s *Server) claudeMoney() mcpserver.Money {
 				return rep, rep.WithLabour, nil
 			}
 			m.Ingredients = s.ingredientsReport
+			m.Consumables = s.ingredientsReport && s.consumables
 		}
 	}
 	if s.equipment {

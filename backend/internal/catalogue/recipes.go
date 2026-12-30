@@ -222,8 +222,13 @@ func SaveRecipe(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 		if err := lockOrganisation(ctx, q, s.OrgID); err != nil {
 			return err
 		}
-		if _, err := lockProduct(ctx, q, s, id); err != nil {
+		card, err := lockProduct(ctx, q, s, id)
+		if err != nil {
 			return err
+		}
+		// A consumable has no recipe (#1104). See docs/operations/catalog/consumables.md#a-mark-of-its-own.
+		if card.IsConsumable && len(d.Lines) > 0 {
+			return ErrConsumableRecipe
 		}
 		inputs, err := q.RecipeInputs(ctx, db.RecipeInputsParams{OrgID: s.OrgID, Ids: ids})
 		if err != nil {

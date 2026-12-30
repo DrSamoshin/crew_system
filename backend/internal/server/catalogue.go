@@ -39,6 +39,15 @@ func (s *Server) WithPackContents() *Server {
 	return s
 }
 
+// WithConsumables turns on the consumables feature: a card may carry the Consumable mark, alone, taken
+// when a card is added or changed and answered with it; the list filters by it, and a consumable's
+// card says which products it goes with (#1104). It needs the catalogue (WithCatalogue).
+// See docs/operations/catalog/consumables.md.
+func (s *Server) WithConsumables() *Server {
+	s.consumables = true
+	return s
+}
+
 func (s *Server) product(p catalogue.Product) api.Product {
 	out := api.Product{Id: p.ID.Bytes, Name: p.Name, CategoryId: p.CategoryID.Bytes, CategoryName: p.CategoryName,
 		BaseUnit: api.ProductBaseUnit(p.BaseUnit), Ingredient: p.Ingredient, Product: p.Sold, Hidden: p.Hidden,
@@ -50,6 +59,10 @@ func (s *Server) product(p catalogue.Product) api.Product {
 	if s.packContents && p.ContentQuantity != "" {
 		q, u := p.ContentQuantity, api.ProductContentUnit(p.ContentUnit)
 		out.ContentQuantity, out.ContentUnit = &q, &u
+	}
+	if s.consumables {
+		c := p.Consumable
+		out.Consumable = &c
 	}
 	return out
 }
@@ -152,7 +165,8 @@ func (s *Server) ListProducts(w http.ResponseWriter, r *http.Request, orgID api.
 		f.CategoryID = catalogueID(*params.Category)
 	}
 	if params.Kind != nil {
-		if !params.Kind.Valid() {
+		// Consumables is a filter of the consumables feature only.
+		if !params.Kind.Valid() || (*params.Kind == api.Consumables && !s.consumables) {
 			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
 			return
 		}
@@ -174,20 +188,22 @@ func (s *Server) ListProducts(w http.ResponseWriter, r *http.Request, orgID api.
 }
 
 // productBody is a card as sent, the marks and hidden as pointers: a body that leaves one out is
-// refused rather than read as false. What is inside one piece may be left out: none.
+// refused rather than read as false. What is inside one piece may be left out: none; so may the
+// Consumable mark: false.
 type productBody struct {
 	Name            string             `json:"name"`
 	CategoryID      openapi_types.UUID `json:"category_id"`
 	BaseUnit        string             `json:"base_unit"`
 	Ingredient      *bool              `json:"ingredient"`
 	Product         *bool              `json:"product"`
+	Consumable      bool               `json:"consumable"`
 	Hidden          *bool              `json:"hidden"`
 	ContentQuantity string             `json:"content_quantity"`
 	ContentUnit     string             `json:"content_unit"`
 }
 
 // readProduct reads a card as sent; what is inside one piece only with the pack_contents feature,
-// ignored without it.
+// ignored without it. The Consumable mark is read always and refused without the consumables feature.
 func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden bool) (catalogue.Draft, bool) {
 	var body productBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
@@ -196,7 +212,7 @@ func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden 
 		return catalogue.Draft{}, false
 	}
 	d := catalogue.Draft{Name: body.Name, CategoryID: catalogueID(body.CategoryID), BaseUnit: body.BaseUnit,
-		Ingredient: *body.Ingredient, Sold: *body.Product}
+		Ingredient: *body.Ingredient, Sold: *body.Product, Consumables: s.consumables, Consumable: body.Consumable}
 	if withHidden {
 		d.Hidden = *body.Hidden
 	}
@@ -416,6 +432,10 @@ func (s *Server) productCard(c catalogue.Card) api.ProductCard {
 	out := api.ProductCard{Product: s.product(c.Product), RecipeMinutes: opt(c.RecipeMinutes), OnHand: c.OnHand,
 		OnHandPoints: int(c.OnHandPoints), GoesInto: namedCards(c.GoesInto), Sale: api.ProductCardSale(c.Sale),
 		Points: make([]api.PointFigures, 0, len(c.Points))}
+	if c.GoesWith != nil {
+		with := namedCards(c.GoesWith)
+		out.GoesWith = &with
+	}
 	if r := c.Recipe; r != nil {
 		pr := api.PricedRecipe{Lines: make([]api.PricedRecipeLine, 0, len(r.Lines)), MaterialCost: opt(r.MaterialCost),
 			MissingPrices: namedCards(r.MissingPrices), WithoutMinutes: namedCards(r.WithoutMinutes)}
@@ -467,6 +487,9 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	var options []catalogue.CardOption
 	if s.ordersToStock {
 		options = append(options, catalogue.WithOrdersToStock())
+	}
+	if s.consumables {
+		options = append(options, catalogue.WithConsumables())
 	}
 	got, err := catalogue.ReadCard(r.Context(), s.orgs.Pool, subject, catalogueID(productID), point, s.orgs.Now(),
 		hourOf, options...)

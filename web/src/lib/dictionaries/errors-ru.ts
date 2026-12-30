@@ -437,6 +437,8 @@ const sentences: Sentences = {
   product_name_taken: "В каталоге уже есть карточка с таким названием.",
   product_unit: "Единица карточки — граммы, миллилитры или штуки.",
   product_marks: "Отметьте карточку как ингредиент, продукт или и то и другое.",
+  product_consumable_alone:
+    "Расходник — не ингредиент и не продукт. Выберите только «Расходник».",
   product_category_unknown:
     "Эта категория не из вашей организации. Обновите страницу и попробуйте снова.",
   product_category_hidden:
@@ -449,6 +451,24 @@ const sentences: Sentences = {
     "На точке ещё есть остаток этой карточки, поэтому она остаётся ингредиентом.",
   product_ingredient_shipped:
     "Эту карточку везёт открытая отгрузка, поэтому она остаётся ингредиентом.",
+  product_consumable_recipe:
+    "У расходника нет рецепта. Сначала удалите рецепт.",
+  product_consumable_in_stock:
+    "На точке ещё есть остаток этой карточки, поэтому она остаётся расходником или становится ингредиентом.",
+  product_consumable_shipped:
+    "Эту карточку везёт открытая отгрузка, поэтому она остаётся расходником или становится ингредиентом.",
+  product_consumable_in_recipes: (p, say) =>
+    `Эта карточка входит в рецепты: ${say.listed(
+      (Array.isArray(p.recipes) ? p.recipes : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Сначала уберите её из них.`,
+  product_consumable_goes_with: (p, say) =>
+    `Этот расходник идёт с товарами: ${say.listed(
+      (Array.isArray(p.products) ? p.products : [])
+        .map((c) => say.text((c as Record<string, unknown>).name))
+        .join("; "),
+    )}. Сначала уберите его у них.`,
   product_used:
     "Эта карточка уже использовалась, поэтому её нельзя удалить. Скройте её.",
   recipe_yield:

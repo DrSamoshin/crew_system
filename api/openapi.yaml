@@ -2023,10 +2023,12 @@ paths:
           required: false
           description: >-
             all, the default; ingredients — cards with the Ingredient mark;
-            products — cards with the Product mark
+            products — cards with the Product mark; consumables — with the
+            consumables feature, cards with the Consumable mark, refused as
+            invalid_request without it
           schema:
             type: string
-            enum: [all, ingredients, products]
+            enum: [all, ingredients, products, consumables]
         - name: hidden
           in: query
           required: false
@@ -2065,7 +2067,8 @@ paths:
         Needs org.catalog.edit. The card is shown, with no recipe and no
         prices: they are added on the card. It has a name not repeated in the
         organisation whatever its case, a shown category of the organisation,
-        a base unit and at least one of the two marks. It is recorded in the
+        a base unit and at least one of the two marks, or, with the
+        consumables feature, the Consumable mark alone. It is recorded in the
         audit log.
       security:
         - bearer: []
@@ -2088,7 +2091,9 @@ paths:
           description: >-
             Codes: `product_name` — a name of 1 to 100 characters is missing;
             `product_unit` — the unit is not g, ml or pcs; `product_marks` —
-            neither Ingredient nor Product is marked; `product_contents` — with
+            no mark is given, or Consumable without the consumables feature;
+            `product_consumable_alone` — Consumable with Ingredient or Product;
+            `product_contents` — with
             the pack_contents feature, what is inside one is not a quantity
             above zero with up to four decimals in g or ml, one is given
             without the other, or the card is not in pcs
@@ -2123,7 +2128,8 @@ paths:
       description: >-
         Needs org.catalog.view. The card's details — category, unit, marks,
         how much is on hand at all points together and at how many points,
-        which recipes it goes into and what a sale takes — its recipe with
+        which recipes it goes into, with the consumables feature which
+        products a consumable goes with, and what a sale takes — its recipe with
         each ingredient priced at the chosen point and the material cost of
         one, and, for each point the reader sees prices at, what the card
         costs the point, its material cost and production price, calculated,
@@ -2185,8 +2191,14 @@ paths:
         price without the Product mark, the internal one without the Ingredient
         mark; no point.prices.edit is needed. With the pack_contents feature it
         also takes what is inside one piece, changed or cleared whether or not
-        the unit is fixed; a card not in pcs keeps none. It is recorded in the
-        audit log.
+        the unit is fixed; a card not in pcs keeps none. With the consumables
+        feature it takes the Consumable mark, alone: the Consumable mark stays
+        while a point holds a balance or an open shipment carries the card, as
+        the Ingredient mark does, but an ingredient that is not a product may
+        become a consumable and a consumable an ingredient whatever its
+        balance; a card with a recipe or in recipes does not become a
+        consumable, and a consumable that goes with products stays one. It is
+        recorded in the audit log.
       security:
         - bearer: []
       parameters:
@@ -2208,7 +2220,7 @@ paths:
         "400":
           description: >-
             Codes: `product_name`, `product_unit`, `product_marks`,
-            `product_contents`, as when created
+            `product_consumable_alone`, `product_contents`, as when created
           content:
             application/json:
               schema:
@@ -2231,7 +2243,13 @@ paths:
             `product_ingredient_in_stock` — a point holds a balance of it, so it
             stays an ingredient; `product_ingredient_shipped` — with the
             shipments feature, an open shipment carries it, so it stays an
-            ingredient
+            ingredient; with the consumables feature
+            `product_consumable_in_stock` and `product_consumable_shipped` — the
+            same for a consumable; `product_consumable_recipe` — the card has a
+            recipe, so it does not become a consumable;
+            `product_consumable_in_recipes` — it stands in the recipes named in
+            `recipes`; `product_consumable_goes_with` — it goes with the
+            products named in `products`
           content:
             application/json:
               schema:
@@ -2363,8 +2381,10 @@ paths:
           description: >-
             Codes: `recipe_input_unknown` — an input is not one of the
             organisation's cards; `recipe_input_not_ingredient` — an input has
-            no Ingredient mark; `recipe_cycle` — the recipe contains its own
-            output through other recipes
+            no Ingredient mark, a consumable included; `recipe_cycle` — the
+            recipe contains its own output through other recipes;
+            `product_consumable_recipe` — the card is a consumable, which has
+            no recipe
           content:
             application/json:
               schema:
@@ -10369,6 +10389,12 @@ components:
         product:
           type: boolean
           description: The Product mark — may have an external price and be sold
+        consumable:
+          type: boolean
+          description: >-
+            With the consumables feature, the Consumable mark — has a balance,
+            goes with orders by their type, never with another mark; absent
+            without the feature. See docs/operations/catalog/consumables.md
         recipe_yield:
           type: string
           description: >-
@@ -10411,6 +10437,13 @@ components:
         goes_into:
           type: array
           description: The cards whose recipe takes it, by name
+          items:
+            $ref: "#/components/schemas/NamedCard"
+        goes_with:
+          type: array
+          description: >-
+            With the consumables feature, the products a consumable goes with,
+            by name; empty for any other card; absent without the feature
           items:
             $ref: "#/components/schemas/NamedCard"
         sale:
@@ -10603,6 +10636,11 @@ components:
           type: boolean
         product:
           type: boolean
+        consumable:
+          type: boolean
+          description: >-
+            The Consumable mark, alone; absent — false. Refused with
+            product_marks without the consumables feature
         content_quantity:
           type: string
           description: >-
@@ -10634,6 +10672,11 @@ components:
           type: boolean
         product:
           type: boolean
+        consumable:
+          type: boolean
+          description: >-
+            The Consumable mark, alone; absent — false. Refused with
+            product_marks without the consumables feature
         hidden:
           type: boolean
           description: A hidden card is listed only on request
@@ -14301,7 +14344,8 @@ components:
         audit_limit, `costs` (each with id and name) for
         costs_after_closing, `equipment` (each with id and name) for
         equipment_after_closing, `products` (each with id and name) for
-        stock_after_closing, count_price_missing, order_counted, order_made_gone and conversion_counted, `products` (each
+        stock_after_closing, count_price_missing, order_counted, order_made_gone, conversion_counted and
+        product_consumable_goes_with, `recipes` (each with id and name) for product_consumable_in_recipes, `products` (each
         with id, name and available) for order_from_stock, conversion_available and conversion_gone, `products` (each
         with id, name, from_stock and on_hand) for order_not_on_hand, `products` (each
         with id, name and missing) for order_missing, `last_day` (YYYY-MM-DD, the day before the
@@ -14529,12 +14573,18 @@ components:
         - product_name_taken
         - product_unit
         - product_marks
+        - product_consumable_alone
         - product_category_unknown
         - product_category_hidden
         - product_unit_fixed
         - product_contents
         - product_ingredient_in_stock
         - product_ingredient_shipped
+        - product_consumable_recipe
+        - product_consumable_in_stock
+        - product_consumable_shipped
+        - product_consumable_in_recipes
+        - product_consumable_goes_with
         - product_used
         - recipe_yield
         - recipe_minutes

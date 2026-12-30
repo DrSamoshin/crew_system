@@ -98,7 +98,7 @@ func ChangeDeliveryGuest(ctx context.Context, conn audit.Beginner, s *access.Sub
 // sales feature point.sales.edit does as well (#1125) — and is recorded.
 func DeliverShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	r, err := shipmentRights(ctx, s, pointID, true)
+	r, err := guestRights(ctx, s, pointID, true)
 	if err != nil {
 		return Shipment{}, err
 	}
@@ -116,7 +116,7 @@ func DeliverShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if err != nil {
 			return err
 		}
-		if err := r.allow(sh); err != nil {
+		if err := r.allow(sh.Customer); err != nil {
 			return err
 		}
 		if sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay {

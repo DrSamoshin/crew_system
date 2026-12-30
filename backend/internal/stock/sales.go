@@ -653,106 +653,25 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if err != nil {
 			return err
 		}
-		// The order is the sum of its lines, and a delivery's price.
-		total := deliveryPrice
-		for _, l := range checked {
-			total = total.Add(l.total)
+		w := saleWrite{kind: d.Type, method: d.PaymentMethod, day: today, paidOn: today, lines: checked,
+			comment: d.Comment, tags: tags}
+		if delivering {
+			w.delivery, w.deliveryPrice = d.Delivery, deliveryPrice
 		}
-		totalN, err := numeric(total, 2)
+		orderID, created, err := writeSaleOrder(ctx, q, s, change, pointID, w, now)
 		if err != nil {
 			return err
 		}
-		if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
-			return fmt.Errorf("stock: lock the point: %w", err)
-		}
-		day := pgtype.Date{Time: today, Valid: true}
-		params := db.InsertGuestOrderParams{PointID: pointID, OccurredOn: day, Type: d.Type,
-			PaymentMethod: pgtype.Text{String: d.PaymentMethod, Valid: true}, Total: totalN, CreatedBy: s.UserID,
-			Now: ts(now)}
-		if delivering {
-			price, err := numeric(deliveryPrice, 2)
-			if err != nil {
-				return err
-			}
-			params.GuestName, params.GuestPhone = textOf(d.Delivery.Name), textOf(d.Delivery.Phone)
-			params.GuestAddress, params.DeliveryPrice = textOf(d.Delivery.Address), price
-			params.NeededOn = pgtype.Date{Time: dateOf(d.Delivery.NeededOn), Valid: true}
-		}
-		row, err := q.InsertGuestOrder(ctx, params)
-		if err != nil {
-			return fmt.Errorf("stock: write the order: %w", err)
-		}
-		change.Target("orders", row.ID)
 		on := today.Format(time.DateOnly)
-		created := audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": on,
-			"type": d.Type, "customer": CustomerGuest, "status": OrderOpen, "payment_method": d.PaymentMethod,
-			"paid_on": on, "total": total.StringFixed(2), "created_by": s.UserID, "comment": d.Comment,
-			"tag_ids": tags}
-		if delivering {
-			created["guest_name"], created["guest_phone"], created["guest_address"] = d.Delivery.Name,
-				d.Delivery.Phone, d.Delivery.Address
-			created["delivery_price"] = deliveryPrice.StringFixed(2)
-			created["needed_on"] = dateOf(d.Delivery.NeededOn).Format(time.DateOnly)
-		}
-		change.Created("orders", row.ID, created)
-		for i, l := range checked {
-			fromStock := decimal.Zero
-			if l.card.IsStored {
-				fromStock = l.quantity
-			}
-			fields := audit.Fields{"order_id": row.ID, "position": i + 1, "product_id": l.card.ID,
-				"quantity": l.quantity.StringFixed(4), "from_stock": fromStock.StringFixed(4), "name": l.card.Name,
-				"category_name": l.card.CategoryName, "unit_price": l.price.StringFixed(2),
-				"total": l.total.StringFixed(2)}
-			params := db.InsertGuestOrderLineParams{}
-			if l.discount != nil {
-				fields["discount_id"], fields["discount_name"] = l.discount.ID, l.discount.Name
-				fields["discount_amount"] = l.off.StringFixed(2)
-				off, err := numeric(l.off, 2)
-				if err != nil {
-					return err
-				}
-				params.DiscountID, params.DiscountName = l.discount.ID, pgtype.Text{String: l.discount.Name, Valid: true}
-				params.DiscountAmount = off
-			}
-			qn, err := numeric(l.quantity, 4)
-			if err != nil {
-				return err
-			}
-			fs, err := numeric(fromStock, 4)
-			if err != nil {
-				return err
-			}
-			price, err := numeric(l.price, 2)
-			if err != nil {
-				return err
-			}
-			lt, err := numeric(l.total, 2)
-			if err != nil {
-				return err
-			}
-			params.OrderID, params.Position, params.ProductID, params.Quantity = row.ID, int32(i+1), l.card.ID, qn
-			params.FromStock, params.Name = fs, pgtype.Text{String: l.card.Name, Valid: true}
-			params.CategoryName = pgtype.Text{String: l.card.CategoryName, Valid: true}
-			params.UnitPrice, params.Total, params.Now = price, lt, ts(now)
-			id, err := q.InsertGuestOrderLine(ctx, params)
-			if err != nil {
-				return fmt.Errorf("stock: write the line: %w", err)
-			}
-			change.Created("order_lines", id, fields)
-		}
-		if err := writeTags(ctx, q, row.ID, tags, d.Comment, now); err != nil {
-			return err
-		}
 		if d.Complete {
-			if err := completeSaleOrder(ctx, q, s, change, pointID, row.ID, today, now, false); err != nil {
+			if err := completeSaleOrder(ctx, q, s, change, pointID, orderID, today, now, false); err != nil {
 				return err
 			}
 			// Recorded once, as it stands at the end of the write: created, and completed.
 			created["status"], created["completed_at"], created["completed_on"] = OrderCompleted, now, on
-			change.Created("orders", row.ID, created)
+			change.Created("orders", orderID, created)
 		}
-		out, err = readSaleOrder(ctx, q, pointID, row.ID)
+		out, err = readSaleOrder(ctx, q, pointID, orderID)
 		return err
 	})
 	if err != nil {
@@ -819,4 +738,120 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 		return SaleOrder{}, err
 	}
 	return out, nil
+}
+
+// saleWrite is a guest's order as it is written paid: its type, how and on which day it was paid, the day it is
+// written, a delivery's guest and price, the checked lines, the tags and comment, and the request it comes
+// from, if any (#1126).
+type saleWrite struct {
+	kind, method  string
+	day, paidOn   time.Time
+	delivery      *SaleDelivery
+	deliveryPrice decimal.Decimal
+	lines         []saleLine
+	comment       string
+	tags          []pgtype.UUID
+	requestID     pgtype.UUID
+}
+
+// writeSaleOrder writes a guest's order paid and open, on w.day, with its lines, tags and comment, and records
+// it. Its total is the sum of the lines and a delivery's price; each line takes from stock all of a product kept
+// in stock and nothing of one made by its recipe. It answers the order's id and the fields it was recorded with.
+func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
+	pointID pgtype.UUID, w saleWrite, now time.Time) (pgtype.UUID, audit.Fields, error) {
+	none := pgtype.UUID{}
+	// The order is the sum of its lines, and a delivery's price.
+	total := w.deliveryPrice
+	for _, l := range w.lines {
+		total = total.Add(l.total)
+	}
+	totalN, err := numeric(total, 2)
+	if err != nil {
+		return none, nil, err
+	}
+	if _, err := q.LockPointForOrder(ctx, pointID); err != nil {
+		return none, nil, fmt.Errorf("stock: lock the point: %w", err)
+	}
+	params := db.InsertGuestOrderParams{PointID: pointID, OccurredOn: pgtype.Date{Time: w.day, Valid: true},
+		Type: w.kind, PaymentMethod: pgtype.Text{String: w.method, Valid: true},
+		PaidOn: pgtype.Date{Time: w.paidOn, Valid: true}, Total: totalN, RequestID: w.requestID,
+		CreatedBy: s.UserID, Now: ts(now)}
+	if w.delivery != nil {
+		price, err := numeric(w.deliveryPrice, 2)
+		if err != nil {
+			return none, nil, err
+		}
+		params.GuestName, params.GuestPhone = textOf(w.delivery.Name), textOf(w.delivery.Phone)
+		params.GuestAddress, params.DeliveryPrice = textOf(w.delivery.Address), price
+		params.NeededOn = pgtype.Date{Time: dateOf(w.delivery.NeededOn), Valid: true}
+	}
+	row, err := q.InsertGuestOrder(ctx, params)
+	if err != nil {
+		return none, nil, fmt.Errorf("stock: write the order: %w", err)
+	}
+	change.Target("orders", row.ID)
+	created := audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": w.day.Format(time.DateOnly),
+		"type": w.kind, "customer": CustomerGuest, "status": OrderOpen, "payment_method": w.method,
+		"paid_on": w.paidOn.Format(time.DateOnly), "total": total.StringFixed(2), "created_by": s.UserID,
+		"comment": w.comment, "tag_ids": w.tags}
+	if w.delivery != nil {
+		created["guest_name"], created["guest_phone"], created["guest_address"] = w.delivery.Name,
+			w.delivery.Phone, w.delivery.Address
+		created["delivery_price"] = w.deliveryPrice.StringFixed(2)
+		created["needed_on"] = dateOf(w.delivery.NeededOn).Format(time.DateOnly)
+	}
+	if w.requestID.Valid {
+		created["request_id"] = w.requestID
+	}
+	change.Created("orders", row.ID, created)
+	for i, l := range w.lines {
+		fromStock := decimal.Zero
+		if l.card.IsStored {
+			fromStock = l.quantity
+		}
+		fields := audit.Fields{"order_id": row.ID, "position": i + 1, "product_id": l.card.ID,
+			"quantity": l.quantity.StringFixed(4), "from_stock": fromStock.StringFixed(4), "name": l.card.Name,
+			"category_name": l.card.CategoryName, "unit_price": l.price.StringFixed(2),
+			"total": l.total.StringFixed(2)}
+		params := db.InsertGuestOrderLineParams{}
+		if l.discount != nil {
+			fields["discount_id"], fields["discount_name"] = l.discount.ID, l.discount.Name
+			fields["discount_amount"] = l.off.StringFixed(2)
+			off, err := numeric(l.off, 2)
+			if err != nil {
+				return none, nil, err
+			}
+			params.DiscountID, params.DiscountName = l.discount.ID, pgtype.Text{String: l.discount.Name, Valid: true}
+			params.DiscountAmount = off
+		}
+		qn, err := numeric(l.quantity, 4)
+		if err != nil {
+			return none, nil, err
+		}
+		fs, err := numeric(fromStock, 4)
+		if err != nil {
+			return none, nil, err
+		}
+		price, err := numeric(l.price, 2)
+		if err != nil {
+			return none, nil, err
+		}
+		lt, err := numeric(l.total, 2)
+		if err != nil {
+			return none, nil, err
+		}
+		params.OrderID, params.Position, params.ProductID, params.Quantity = row.ID, int32(i+1), l.card.ID, qn
+		params.FromStock, params.Name = fs, pgtype.Text{String: l.card.Name, Valid: true}
+		params.CategoryName = pgtype.Text{String: l.card.CategoryName, Valid: true}
+		params.UnitPrice, params.Total, params.Now = price, lt, ts(now)
+		id, err := q.InsertGuestOrderLine(ctx, params)
+		if err != nil {
+			return none, nil, fmt.Errorf("stock: write the line: %w", err)
+		}
+		change.Created("order_lines", id, fields)
+	}
+	if err := writeTags(ctx, q, row.ID, w.tags, w.comment, now); err != nil {
+		return none, nil, err
+	}
+	return row.ID, created, nil
 }

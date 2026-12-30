@@ -45,7 +45,7 @@ func TestWhatAPointHasToMake(t *testing.T) {
 			t.Fatal(err)
 		}
 		if accept {
-			if r, err = AcceptRequest(ctx, pool, s, workshop, r.ID, now.Add(at)); err != nil {
+			if r, err = AcceptRequest(ctx, pool, s, workshop, r.ID, "", now.Add(at)); err != nil {
 				t.Fatal(err)
 			}
 		}

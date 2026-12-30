@@ -363,6 +363,8 @@ const sentences: Sentences = {
   request_no_price:
     "A product with no external price at this point is not offered to a guest.",
   request_payment_method: "A guest pays in cash, by card or by transfer.",
+  request_paid:
+    "A paid request is not changed, declined or cancelled: it is accepted.",
   request_ordered:
     "Only an accepted request whose order was cancelled gets a new order.",
   shipment_not_on_the_way:

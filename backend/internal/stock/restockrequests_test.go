@@ -96,7 +96,7 @@ func TestARequestMadeFromRestocking(t *testing.T) {
 
 	// Declined after its order was cancelled, its lines wait again with the reason too.
 	reordered, request := ask(croissant, "5", "pcs")
-	opened, err := AcceptRequest(ctx, pool, s, kitchen, request, now)
+	opened, err := AcceptRequest(ctx, pool, s, kitchen, request, "", now)
 	if err != nil || !opened.OrderID.Valid {
 		t.Fatalf("accepted = %+v %v", opened, err)
 	}
@@ -112,7 +112,7 @@ func TestARequestMadeFromRestocking(t *testing.T) {
 
 	// When its shipment is received its lines become received and keep the request's id.
 	received, request := ask(croissant, "10", "pcs")
-	accepted, err := AcceptRequest(ctx, pool, s, kitchen, request, now)
+	accepted, err := AcceptRequest(ctx, pool, s, kitchen, request, "", now)
 	if err != nil || !accepted.OrderID.Valid {
 		t.Fatalf("accepted = %+v %v", accepted, err)
 	}

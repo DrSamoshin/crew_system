@@ -103,7 +103,7 @@ func TestAProductWithoutARecipeIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accepted, err := AcceptRequest(ctx, pool, s, point, r.ID, now)
+	accepted, err := AcceptRequest(ctx, pool, s, point, r.ID, "", now)
 	if err != nil || !accepted.OrderID.Valid {
 		t.Fatalf("accepted = %+v %v", accepted, err)
 	}

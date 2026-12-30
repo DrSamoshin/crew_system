@@ -298,14 +298,15 @@ WHERE p.org_id = @org_id AND p.id = @id;
 -- name: InsertGuestOrder :one
 -- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
 -- takes it (#1117); a delivery with the guest, the day needed and the delivery price (#1124). See
--- docs/operations/selling/order.md#a-guest-pays-first.
+-- docs/operations/selling/order.md#a-guest-pays-first. A delivery from a guest's request carries the request and
+-- the day it was paid, which may be before the day it is written (#1126).
 INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on, total,
-                    guest_name, guest_phone, guest_address, delivery_price, needed_on, created_by, created_at,
-                    updated_at)
+                    guest_name, guest_phone, guest_address, delivery_price, needed_on, request_id, created_by,
+                    created_at, updated_at)
 SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, @type, 'guest', 'open',
-       @payment_method, @occurred_on, @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
-       sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on), sqlc.narg(created_by),
-       @now, @now
+       @payment_method, @paid_on, @total::numeric, sqlc.narg(guest_name), sqlc.narg(guest_phone),
+       sqlc.narg(guest_address), sqlc.narg(delivery_price)::numeric, sqlc.narg(needed_on), sqlc.narg(request_id),
+       sqlc.narg(created_by), @now, @now
 FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
 RETURNING id, number;
 

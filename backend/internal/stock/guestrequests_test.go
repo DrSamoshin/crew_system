@@ -140,7 +140,7 @@ func TestAGuestsRequestIsWrittenDownPricedAndAccepted(t *testing.T) {
 		dec("1000"), dec("0.001"), nil, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	accepted, err := AcceptRequest(ctx, pool, s, point, r.ID, now)
+	accepted, err := AcceptRequest(ctx, pool, s, point, r.ID, "", now)
 	if err != nil || accepted.Status != RequestAccepted || !accepted.OrderID.Valid {
 		t.Fatalf("accepted = %+v %v", accepted, err)
 	}

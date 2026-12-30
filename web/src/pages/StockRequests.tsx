@@ -35,10 +35,12 @@ import {
   PointChooser,
   quantityOf,
   stockTabs,
+  SupplyDialog,
   useShipments,
   useStockPoints,
 } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
+import { RestockingOfPoint } from "./StockRestock";
 
 // The Requests tab of Stock (the shipments feature, #813), built from the mock-ups: at a point that
 // works to stock or ships, To make for a chosen day — from the open orders (#928), each product with what is ordered,
@@ -102,7 +104,12 @@ function useDirectory(orgId: string) {
 }
 
 /** `.../points/{point_id}/requests`: To make and the requests of the chosen point. */
-export function StockRequests() {
+export function StockRequests({
+  restocking = false,
+}: {
+  // The restocking feature: the lines the point asked for, at the top (#1034).
+  restocking?: boolean;
+}) {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
   const locale = useLocale();
@@ -115,6 +122,19 @@ export function StockRequests() {
   const [changing, setChanging] = useState<Request | undefined>();
   const [declining, setDeclining] = useState<Request | undefined>();
   const [cancelling, setCancelling] = useState<Request | undefined>();
+  const [receiving, setReceiving] = useState<string | undefined>();
+  // The point's balances, for what is there of a product received (#1034).
+  const receivingBalances = useQuery({
+    queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
+    enabled: receiving !== undefined,
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/balances",
+        { params: { path: { org_id: orgId, point_id: pointId } } },
+      );
+      return data ?? refused(response, error);
+    },
+  });
   const requests = useQuery({
     queryKey: ["orgs", orgId, "stock", "points", pointId, "requests", filter],
     queryFn: async () => {
@@ -435,12 +455,23 @@ export function StockRequests() {
             />
           </div>
         )}
+        {restocking && (
+          <RestockingOfPoint
+            orgId={orgId}
+            pointId={pointId}
+            closed={filter === "closed"}
+            edits={edits}
+            onReceive={(l) => setReceiving(l.product_id)}
+          />
+        )}
         {point !== undefined && hasOrders(point) && (
           <ToMake orgId={orgId} pointId={pointId} />
         )}
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <h2 className="text-h3 text-text-primary max-md:hidden">
+            <h2
+              className={`text-h3 text-text-primary ${restocking ? "" : "max-md:hidden"}`}
+            >
               {t.stock.requests.title}
             </h2>
             <div className="*:w-full *:*:flex-1 md:*:w-auto">
@@ -465,6 +496,16 @@ export function StockRequests() {
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
           {newRequest(true)}
         </div>
+      )}
+      {receiving !== undefined && (
+        <SupplyDialog
+          orgId={orgId}
+          pointId={pointId}
+          pointName={point?.name ?? ""}
+          balances={receivingBalances.data?.products ?? []}
+          product={receiving}
+          onClose={() => setReceiving(undefined)}
+        />
       )}
       {(asking || changing !== undefined) && (
         <RequestDialog

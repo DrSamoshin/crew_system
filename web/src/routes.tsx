@@ -388,7 +388,9 @@ export function routes(flags: Flags): RouteObject[] {
                       ? [
                           {
                             path: "points/:pointId/requests",
-                            element: <StockRequests />,
+                            element: (
+                              <StockRequests restocking={flags.restocking} />
+                            ),
                           },
                           {
                             path: "points/:pointId/shipments",

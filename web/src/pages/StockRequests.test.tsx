@@ -718,3 +718,164 @@ test("To make is not asked for at a point that neither works to stock nor ships 
     expect.anything(),
   );
 });
+
+// The Restocking part of a point's Requests (#1034). See docs/web/stock.md#requests.
+const restockLine = (over: object) => ({
+  id: "l1",
+  restock_id: "r1",
+  product_id: "p1",
+  product_name: "Croissant",
+  base_unit: "pcs",
+  quantity: "26.0000",
+  status: "waiting",
+  asked_by_name: "Rasa",
+  asked_at: "2026-12-01T09:00:00Z",
+  ...over,
+});
+const openLines = [
+  restockLine({
+    id: "l1",
+    product_name: "Paper cup",
+    product_id: "c9",
+    quantity: "880.0000",
+    status: "ordered",
+    decided_quantity: "880.0000",
+  }),
+  restockLine({
+    id: "l2",
+    status: "requested",
+    decided_quantity: "26.0000",
+    request: {
+      id: "q9",
+      point_name: "Kitchen Žirmūnai",
+      status: "accepted",
+      order_status: "open",
+    },
+  }),
+  restockLine({
+    id: "l3",
+    product_name: "Milk",
+    product_id: "m9",
+    base_unit: "ml",
+    quantity: "32000.0000",
+    asked_by_name: "Tomas",
+  }),
+];
+const closedLines = [
+  restockLine({
+    id: "l4",
+    product_name: "Vanilla syrup",
+    status: "declined",
+    reason: "Out of season",
+  }),
+];
+
+function withRestocking(get: ReturnType<typeof stub>) {
+  const before = get.getMockImplementation() as (
+    path: string,
+    init: { params?: { query?: { closed?: boolean } } },
+  ) => Promise<unknown>;
+  get.mockImplementation((async (
+    path: string,
+    init: { params?: { query?: { closed?: boolean } } },
+  ) => {
+    if (path === "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines") {
+      return {
+        data: init.params?.query?.closed === true ? closedLines : openLines,
+        error: undefined,
+        response: new Response(),
+      };
+    }
+    return before(path, init);
+  }) as never);
+}
+
+test("Restocking stands at the top: the lines with who and when, the status and the step", async () => {
+  withRestocking(stub());
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok({}));
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    shipments: true,
+    restocking: true,
+  });
+  await screen.findByRole("heading", { name: "Restocking" });
+  const table = screen
+    .getAllByRole("table")
+    .find((t) => within(t).queryByText("When and who") !== null) as HTMLElement;
+  const row = (name: string) =>
+    within(table).getByText(name).closest("tr") as HTMLElement;
+  within(row("Paper cup")).getByText("880 pcs");
+  within(row("Paper cup")).getByText("Ordered");
+  within(row("Paper cup")).getByRole("button", { name: "Receive" });
+  within(row("Croissant")).getByText("Kitchen Žirmūnai: Being made");
+  within(row("Milk")).getByText("32 l");
+  within(row("Milk")).getByText("1 Dec, Tomas");
+  within(row("Milk")).getByText("Waiting");
+  screen.getByText("26 pcs · from Kitchen Žirmūnai");
+  // Withdraw at a waiting line.
+  fireEvent.click(
+    within(row("Milk")).getByRole("button", { name: "Withdraw" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines/{line_id}/withdraw",
+      { params: { path: { org_id: "o1", point_id: "m1", line_id: "l3" } } },
+    ),
+  );
+  // Received, declined and withdrawn lines stand behind the switch of the requests below.
+  expect(screen.queryByText("Vanilla syrup")).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "Done and declined" }));
+  await screen.findAllByText("Vanilla syrup");
+  screen.getAllByText("Declined: Out of season");
+});
+
+test("without stock.edit there is no step; without the feature no Restocking", async () => {
+  withRestocking(stub(["point.stock.view"]));
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    shipments: true,
+    restocking: true,
+  });
+  await screen.findByRole("heading", { name: "Restocking" });
+  expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Receive" })).toBeNull();
+  cleanup();
+
+  withRestocking(stub());
+  renderAt("/orgs/o1/points/m1/requests", { stock: true, shipments: true });
+  await screen.findAllByRole("table");
+  expect(screen.queryByRole("heading", { name: "Restocking" })).toBeNull();
+});
+
+test("Restocking is absent while there is nothing; Receive opens a supply of the product", async () => {
+  const get = stub();
+  const before = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path === "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines"
+      ? { data: [], error: undefined, response: new Response() }
+      : before(path, init)) as never);
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    shipments: true,
+    restocking: true,
+  });
+  await screen.findAllByRole("table");
+  expect(screen.queryByRole("heading", { name: "Restocking" })).toBeNull();
+  cleanup();
+
+  withRestocking(stub());
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    shipments: true,
+    restocking: true,
+  });
+  await screen.findByRole("heading", { name: "Restocking" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Receive" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Add a supply" });
+  expect(dialog).toBeTruthy();
+});

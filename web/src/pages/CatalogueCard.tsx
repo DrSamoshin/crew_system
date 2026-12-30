@@ -25,6 +25,7 @@ import {
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { amountOf, CardDialog } from "./Catalogue";
+import { CardConsumables } from "./CatalogueConsumables";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
 import { message, refused } from "../lib/errors";
@@ -693,6 +694,14 @@ export function CatalogueCard({
           </div>
           {recipeBody}
         </section>
+      )}
+      {consumables && p.product && (
+        <CardConsumables
+          orgId={orgId}
+          productId={p.id}
+          name={p.name}
+          edits={edits}
+        />
       )}
       {!consumable && data.points.length > 0 && (
         <CardPrices orgId={orgId} card={data} editsAt={editsAt} />

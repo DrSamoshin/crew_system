@@ -93,6 +93,67 @@ const toDecide = [
   },
 ];
 
+const coming = [
+  line({
+    id: "c1",
+    status: "ordered",
+    quantity: "32000.0000",
+    decided_quantity: "32000.0000",
+    decided_at: "2026-12-02T10:00:00Z",
+    available: undefined,
+    limits: undefined,
+  }),
+  line({
+    id: "c2",
+    product_id: "syrup",
+    product_name: "Vanilla syrup",
+    status: "ordered",
+    quantity: "2000.0000",
+    decided_quantity: "5000.0000",
+    decided_at: "2026-12-03T10:00:00Z",
+    available: undefined,
+    limits: undefined,
+  }),
+  line({
+    id: "c3",
+    point_id: "p4",
+    point_name: "Pilies",
+    status: "requested",
+    quantity: "24000.0000",
+    decided_quantity: "24000.0000",
+    decided_at: "2026-12-04T10:00:00Z",
+    request_point_name: "Kitchen",
+    request_status: "accepted",
+    order_status: "assembled",
+    shipment_status: "on_the_way",
+    available: undefined,
+    limits: undefined,
+  }),
+];
+
+const done = [
+  line({
+    id: "d1",
+    status: "declined",
+    reason: "Out of season",
+    quantity: "5000.0000",
+    decided_at: "2026-12-05T10:00:00Z",
+    available: undefined,
+    limits: undefined,
+  }),
+  line({
+    id: "d2",
+    point_id: "p4",
+    point_name: "Pilies",
+    status: "received",
+    quantity: "24000.0000",
+    decided_quantity: "20000.0000",
+    decided_at: "2026-12-01T10:00:00Z",
+    available: undefined,
+    limits: undefined,
+  }),
+];
+
 function stub(
   access: object,
   stockPoints: unknown = [
@@ -107,6 +168,8 @@ function stub(
       "/v1/orgs/{org_id}/stock/points": stockPoints,
     }),
     "/v1/orgs/{org_id}/purchasing/to-decide": toDecide,
+    "/v1/orgs/{org_id}/purchasing/coming": coming,
+    "/v1/orgs/{org_id}/purchasing/done": done,
   });
 }
 
@@ -394,4 +457,72 @@ test("From a point for several ticked says how many requests; a refusal is shown
     ),
   );
   await within(dialog).findByText(/another point of the organisation/i);
+});
+
+// Coming and Done (#1038). See docs/web/stock.md#purchasing.
+test("Coming: by point with since when; Take back only at an ordered line by which nothing came", async () => {
+  stub(buyer);
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: {},
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/purchasing", flags);
+  fireEvent.click(await screen.findByRole("radio", { name: "Coming 3" }));
+  const table = await screen.findByRole("table");
+  const row = (name: string) =>
+    within(table).getAllByText(name)[0]?.closest("tr") as HTMLElement;
+  within(table).getByText("Gedimino");
+  within(table).getByText("Pilies");
+  within(row("Milk")).getByText("2 Dec");
+  within(row("Milk")).getByText("Ordered");
+  // Something came by the syrup: what is left of what was ordered, and no Take back.
+  within(row("Vanilla syrup")).getByText("of 5 l");
+  expect(
+    within(row("Vanilla syrup")).queryByRole("button", { name: "Take back" }),
+  ).toBeNull();
+  const pilies = within(table)
+    .getAllByText("Milk")[1]
+    ?.closest("tr") as HTMLElement;
+  within(pilies).getByText("Kitchen: On the way");
+  expect(
+    within(pilies).queryByRole("button", { name: "Take back" }),
+  ).toBeNull();
+  fireEvent.click(
+    within(row("Milk")).getByRole("button", { name: "Take back" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/purchasing/lines/{line_id}/take-back",
+      { params: { path: { org_id: "o1", line_id: "c1" } } },
+    ),
+  );
+});
+
+test("Coming with view alone has no Take back", async () => {
+  stub({
+    rights: [{ right: "point.purchasing.view", via_platform_role: false }],
+    points: [],
+  });
+  renderAt("/orgs/o1/purchasing", flags);
+  fireEvent.click(await screen.findByRole("radio", { name: "Coming 3" }));
+  await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: "Take back" })).toBeNull();
+});
+
+test("Done: received and declined lines in the order the server gives (the latest closed first), with the reason", async () => {
+  stub(buyer);
+  renderAt("/orgs/o1/purchasing", flags);
+  fireEvent.click(await screen.findByRole("radio", { name: "Done" }));
+  const table = await screen.findByRole("table");
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(
+    rows.map((r) => within(r).getAllByRole("cell")[1]?.textContent),
+  ).toEqual(["Gedimino", "Pilies"]);
+  within(rows[0] as HTMLElement).getByText("Out of season");
+  within(rows[0] as HTMLElement).getByText("Declined");
+  within(rows[1] as HTMLElement).getByText("Received");
+  within(rows[1] as HTMLElement).getByText("20 l");
+  // No steps of To decide here.
+  expect(screen.queryByRole("button", { name: "Ordered" })).toBeNull();
 });

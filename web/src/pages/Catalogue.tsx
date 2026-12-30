@@ -29,10 +29,10 @@ import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
 import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
-// with its category, the marks, the unit, what the recipe is for and at how many points it is sold —
-// filtered by a search, a category, All / Ingredients / Products and Show hidden; a row opens the
-// card. With org.catalog.edit, the categories window (CatalogueCategories) and Add a card. See
-// docs/web/catalogue.md#the-list and docs/web/design.md.
+// with its category, the marks, the unit and at how many points it is sold (what its recipe is for
+// is said on the card only) — filtered by a search, a category, All / Ingredients / Products and
+// Show hidden; a row opens the card. With org.catalog.edit, the categories window
+// (CatalogueCategories) and Add a card. See docs/web/catalogue.md#the-list and docs/web/design.md.
 
 type Product = components["schemas"]["Product"];
 type ProductCategory = components["schemas"]["ProductCategory"];
@@ -178,22 +178,9 @@ export function Catalogue({
   const canAdd = edits && shownCategories.length > 0;
   const open = (p: Product) => navigate(`/orgs/${orgId}/catalogue/${p.id}`);
 
-  // What the recipe is for, and on a phone the unit of a card with none to sell.
-  const recipeOf = (p: Product) =>
-    p.recipe_yield === undefined
-      ? "—"
-      : fill(t.catalogue.recipeFor, {
-          amount: amountOf(p.recipe_yield, p.base_unit, t, locale),
-        });
-  const phoneLine = (p: Product) => {
-    const what =
-      p.recipe_yield !== undefined
-        ? recipeOf(p)
-        : p.product
-          ? t.catalogue.noRecipe
-          : t.catalogue.unitsShort[p.base_unit];
-    return `${p.category_name} · ${what}`;
-  };
+  // The second line of a row on a phone: the category and the unit.
+  const phoneLine = (p: Product) =>
+    `${p.category_name} · ${t.catalogue.unitsShort[p.base_unit]}`;
   const soldAt = (p: Product) =>
     p.points_sold === 0
       ? "—"
@@ -326,7 +313,6 @@ export function Catalogue({
               { label: t.catalogue.name },
               { label: t.catalogue.marks },
               { label: t.catalogue.unit },
-              { label: t.catalogue.recipe },
               { label: t.catalogue.soldAt },
             ]}
           >
@@ -339,7 +325,6 @@ export function Catalogue({
                   <Marks product={p} />
                 </TableCell>
                 <TableCell>{t.catalogue.units[p.base_unit]}</TableCell>
-                <TableCell>{recipeOf(p)}</TableCell>
                 <TableCell>{soldAt(p)}</TableCell>
               </TableRow>
             ))}

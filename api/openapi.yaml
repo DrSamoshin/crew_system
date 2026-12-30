@@ -5523,6 +5523,110 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/products:
+    get:
+      operationId: listSaleProducts
+      summary: What is sold at a point
+      description: >-
+        Needs point.sales.edit at the point; the sales feature; neither
+        catalog.view nor prices.view: an external price is known to everybody.
+        The shown products of the organisation with an external price in force
+        at the point today, with a recipe or without, by category and name,
+        each with its category and that price of a kilogram, litre or piece:
+        the tiles of a new order. See docs/web/sales.md#new-order.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The products
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleProductList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.edit at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders:
+    post:
+      operationId: createSaleOrder
+      summary: Writes a guest's order when the guest pays
+      description: >-
+        Needs point.sales.edit at the point; the sales feature; no stock or
+        prices right. A guest's order on site or to go, of a type the point
+        works with, written when the guest pays: the method — cash, card or
+        transfer — and lines, each a shown product with an external price at
+        the point today, with or without a recipe, and how many. A line
+        snapshots the product's name, its category and that price; its total is
+        rounded half up on its own and the order's total is the sum of its
+        lines. The point's today is the day it is written and paid. Its number
+        is taken inside the insert, per point and day, one sequence for every
+        type. It is open — In progress — and reserves as an open order does:
+        a product kept in stock itself, one made by its recipe its ingredients.
+        Its lines are fixed and it is never cancelled. It is recorded in the
+        audit log. See docs/operations/selling/order.md#a-guest-pays-first.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSaleOrder"
+      responses:
+        "201":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "400":
+          description: >-
+            A type other than on_site or takeaway, or a unit not of the list
+            (`invalid_request`); no line, a quantity not above zero with up to
+            four decimals, a unit neither the card's nor kg / l, or a method
+            that is missing or not cash, card or transfer. Codes:
+            `invalid_request`, `order_no_lines`, `order_quantity`,
+            `supply_unit`, `sale_payment`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.edit at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The point does not work with the type, or a product is not a shown
+            one with an external price at the point today, or is on two lines.
+            Codes: `sale_order_type`, `sale_product`, `order_product_twice`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/stock/points/{point_id}/guest-requests:
     post:
       operationId: createGuestRequest
@@ -12814,6 +12918,154 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GuestProduct"
+    SaleProduct:
+      type: object
+      required: [id, name, base_unit, category_id, category_name, price]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        category_id:
+          type: string
+          format: uuid
+        category_name:
+          type: string
+        price:
+          type: string
+          description: The external price of a kilogram, litre or piece, two decimals
+    SaleProductList:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleProduct"
+    SaleLineDraft:
+      type: object
+      required: [product_id, quantity, unit]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+    NewSaleOrder:
+      type: object
+      required: [type, payment_method, lines]
+      properties:
+        type:
+          type: string
+          enum: [on_site, takeaway]
+        payment_method:
+          type: string
+          description: >-
+            cash, card or transfer; required. A free string, so a missing or
+            unknown method is refused as `sale_payment`, not as invalid_request
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleLineDraft"
+    SaleLine:
+      type: object
+      required:
+        [
+          id,
+          product_id,
+          name,
+          category_name,
+          base_unit,
+          quantity,
+          unit_price,
+          total,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Snapshot, as it was when the line was written
+        category_name:
+          type: string
+          description: Snapshot
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        quantity:
+          type: string
+          description: In the base unit, four decimals
+        unit_price:
+          type: string
+          description: Snapshot, the external price of a kilogram, litre or piece, two decimals
+        total:
+          type: string
+          description: The line's total, rounded half up on its own, two decimals
+    SaleOrder:
+      type: object
+      required:
+        [
+          id,
+          number,
+          date,
+          type,
+          status,
+          payment_method,
+          paid_on,
+          total,
+          created_by_name,
+          created_at,
+          lines,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          description: Per point and day
+        date:
+          type: string
+          format: date
+          description: The point's day it was written
+        type:
+          type: string
+          enum: [on_site, takeaway]
+        status:
+          type: string
+          enum: [open, completed]
+          description: open is In progress on the screens
+        payment_method:
+          type: string
+          enum: [cash, card, transfer]
+        paid_on:
+          type: string
+          format: date
+          description: The point's day the guest paid
+        total:
+          type: string
+          description: The sum of the lines' totals, two decimals
+        created_by_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleLine"
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -15216,6 +15468,9 @@ components:
         - consumables_twice
         - consumables_not_product
         - consumables_not_consumable
+        - sale_order_type
+        - sale_payment
+        - sale_product
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

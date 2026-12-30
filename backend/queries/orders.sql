@@ -264,3 +264,64 @@ ORDER BY created_at DESC, (status IN ('ready', 'on_the_way')) DESC, id DESC;
 -- name: SetDeliveryRefunded :exec
 -- A guest's delivery price given back, whole, on the point's day (#927).
 UPDATE orders SET delivery_refunded_on = @day, updated_at = @now WHERE id = @id;
+
+-- name: SaleProducts :many
+-- The shown products of the organisation with an external price in force at the point on the day, not empty,
+-- by category and name, with their category: what is sold at the point (#1117). With a recipe or without.
+-- See docs/web/sales.md#new-order.
+SELECT p.id, p.name, p.base_unit, p.category_id, c.name AS category_name, x.price::text AS price
+FROM products p
+JOIN product_categories c ON c.id = p.category_id
+JOIN LATERAL (
+    SELECT pp.price FROM product_point_prices pp
+    WHERE pp.product_id = p.id AND pp.point_id = @point_id AND pp.kind = 'external' AND pp.starts_on <= @day
+    ORDER BY pp.starts_on DESC LIMIT 1
+) x ON x.price IS NOT NULL
+WHERE p.org_id = @org_id AND p.is_sold AND p.is_active
+ORDER BY LOWER(c.name), c.id, LOWER(p.name), p.id;
+
+-- name: SaleProduct :one
+-- A product of the organisation as a guest's order reads it: whether it is sold and shown, kept in stock, and
+-- its category's name (#1117).
+SELECT p.id, p.name, p.base_unit, p.is_sold, p.is_active, p.is_stored, c.name AS category_name
+FROM products p
+JOIN product_categories c ON c.id = p.category_id
+WHERE p.org_id = @org_id AND p.id = @id;
+
+-- name: InsertGuestOrder :one
+-- A guest's order on site or to go, written paid and open, its number taken inside the insert as InsertOrder
+-- takes it (#1117). See docs/operations/selling/order.md#a-guest-pays-first.
+INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, payment_method, paid_on, total,
+                    created_by, created_at, updated_at)
+SELECT gen_random_uuid(), @point_id, COALESCE(max(o.number), 0) + 1, @occurred_on, @type, 'guest', 'open',
+       @payment_method, @occurred_on, @total::numeric, sqlc.narg(created_by), @now, @now
+FROM orders o WHERE o.point_id = @point_id AND o.occurred_on = @occurred_on
+RETURNING id, number;
+
+-- name: InsertGuestOrderLine :one
+-- A line of a guest's order: the snapshots of the name, the category and the price, the total, and what it
+-- takes from stock — all of a product kept in stock, none of one made by its recipe (#1117).
+INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, name, category_name, unit_price,
+                         total, created_at)
+VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric, @name,
+        @category_name, @unit_price::numeric, @total::numeric, @now)
+RETURNING id;
+
+-- name: GuestOrder :one
+-- A guest's order of the point, on site or to go, with who wrote it (#1117).
+SELECT o.id, o.number, o.occurred_on, o.type, o.status, COALESCE(o.payment_method, '')::text AS payment_method,
+       o.paid_on, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
+       o.created_at
+FROM orders o
+LEFT JOIN users u ON u.id = o.created_by
+WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway');
+
+-- name: GuestOrderLines :many
+-- The lines of a guest's order in their order, as they were snapshotted; refund rows left out (#1117).
+SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
+       COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
+       COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total
+FROM order_lines l
+JOIN products p ON p.id = l.product_id
+WHERE l.order_id = $1 AND NOT l.is_refund
+ORDER BY l.position;

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -44,6 +45,73 @@ func TestSalesOfferedWithTheFlag(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("sales %v: sales offered = %q, want %q", c.on, got, c.want)
+		}
+	}
+}
+
+// A guest's order (#1117): 404 while the flag is off; with it on the tiles are read and an order is written
+// paid and in progress, with no stock feature.
+func TestASaleOrderOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	var tea string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_on_site, created_at,
+		updated_at) VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', true, now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Drinks', now(), now()) RETURNING id),
+		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_sold, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, 'Tea', 'pcs', true, now(), now() FROM c RETURNING id)
+		INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $2, 'external', 2.50, '2026-01-01', now(), now() FROM p
+		RETURNING product_id::text`, costsOrgID, point).Scan(&tea); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithSales(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/sales/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	body := `{"type":"on_site","payment_method":"card","lines":[{"product_id":"` + tea + `","quantity":"2","unit":"pcs"}]}`
+	if rec := do(off, http.MethodGet, "/products", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("the tiles while off: %d", rec.Code)
+	}
+	if rec := do(off, http.MethodPost, "/orders", body); rec.Code != http.StatusNotFound {
+		t.Errorf("an order while off: %d", rec.Code)
+	}
+	rec := do(on, http.MethodGet, "/products", "")
+	var tiles api.SaleProductList
+	if err := json.Unmarshal(rec.Body.Bytes(), &tiles); err != nil || rec.Code != http.StatusOK ||
+		len(tiles.Products) != 1 || tiles.Products[0].Name != "Tea" || tiles.Products[0].CategoryName != "Drinks" ||
+		tiles.Products[0].Price != "2.50" {
+		t.Fatalf("the tiles: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, "/orders", body)
+	var got api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated ||
+		got.Number != 1 || got.Status != api.SaleOrderStatusOpen || got.PaymentMethod != api.SaleOrderPaymentMethodCard ||
+		got.Total != "5.00" || len(got.Lines) != 1 || got.Lines[0].Name != "Tea" || got.Lines[0].Total != "5.00" {
+		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		body string
+		code int
+		want string
+	}{
+		{`{"type":"takeaway","payment_method":"card","lines":[{"product_id":"` + tea + `","quantity":"1","unit":"pcs"}]}`,
+			http.StatusConflict, "sale_order_type"},
+		{`{"type":"on_site","payment_method":"","lines":[{"product_id":"` + tea + `","quantity":"1","unit":"pcs"}]}`,
+			http.StatusBadRequest, "sale_payment"},
+		{`{"type":"shipment","payment_method":"card","lines":[]}`, http.StatusBadRequest, "invalid_request"},
+	} {
+		if rec := do(on, http.MethodPost, "/orders", c.body); rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s: %d %s", c.body, rec.Code, rec.Body)
 		}
 	}
 }

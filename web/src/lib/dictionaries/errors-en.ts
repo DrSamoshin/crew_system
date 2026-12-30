@@ -448,6 +448,11 @@ const sentences: Sentences = {
   consumables_not_product: "Only a card marked as a product has consumables.",
   consumables_not_consumable:
     "A line is not a consumable of the catalogue. Reload the page and try again.",
+  sale_order_type:
+    "This point does not take orders of this type. Choose another type.",
+  sale_payment: "Choose how the guest pays: cash, card or transfer.",
+  sale_product:
+    "A product is not sold here today: it has no price at this point. Reload the page and try again.",
   product_name: "A card needs a name of 1 to 100 characters.",
   product_name_taken: "The catalogue already has a card with this name.",
   product_unit: "A card's unit is grams, millilitres or pieces.",

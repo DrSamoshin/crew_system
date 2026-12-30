@@ -492,6 +492,9 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	if s.consumables {
 		options = append(options, catalogue.WithConsumables())
 	}
+	if s.sales {
+		options = append(options, catalogue.WithSales())
+	}
 	got, err := catalogue.ReadCard(r.Context(), s.orgs.Pool, subject, catalogueID(productID), point, s.orgs.Now(),
 		hourOf, options...)
 	if err != nil {

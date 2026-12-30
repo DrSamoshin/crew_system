@@ -11111,11 +11111,13 @@ components:
             $ref: "#/components/schemas/NamedCard"
         sale:
           type: string
-          enum: [itself, recipe, needs_recipe, not_sold]
+          enum: [itself, recipe, needs_recipe, no_ingredients, not_sold]
           description: >-
             What a sale takes: itself — the item leaves stock; recipe — its
             recipe runs; needs_recipe — a product with no balance and no recipe
-            cannot be sold yet; not_sold — no Product mark
+            cannot be sold yet; no_ingredients — such a product is sold like
+            any other and takes no ingredients, only its consumables, once
+            sales are released; not_sold — no Product mark
         recipe:
           $ref: "#/components/schemas/PricedRecipe"
         points:

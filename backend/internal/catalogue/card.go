@@ -24,8 +24,12 @@ const (
 	SaleItself = "itself"
 	// SaleRecipe — a product that is not an ingredient: a sale runs its recipe at that moment.
 	SaleRecipe = "recipe"
-	// SaleNeedsRecipe — a product that is not an ingredient and has no recipe yet: it cannot be sold.
+	// SaleNeedsRecipe — without the sales feature, a product that is not an ingredient and has no recipe
+	// yet: it cannot be sold.
 	SaleNeedsRecipe = "needs_recipe"
+	// SaleNoIngredients — with the sales feature (#1127), a product that is not an ingredient and has no
+	// recipe: it is sold like any other and a sale takes no ingredients, only its consumables.
+	SaleNoIngredients = "no_ingredients"
 	// SaleNotSold — no Product mark.
 	SaleNotSold = "not_sold"
 )
@@ -255,8 +259,9 @@ func markup(price string, base decimal.Decimal) string {
 	return p.Div(base).Sub(decimal.NewFromInt(1)).Mul(decimal.NewFromInt(100)).Round(0).StringFixed(0)
 }
 
-// sale is what a sale of a card takes, by its marks and recipe.
-func sale(stored, sold, recipe bool) string {
+// sale is what a sale of a card takes, by its marks and recipe. With the sales feature a product without a
+// recipe that is not an ingredient takes no ingredients; without it, it cannot be sold yet.
+func sale(stored, sold, recipe, sales bool) string {
 	switch {
 	case !sold:
 		return SaleNotSold
@@ -264,6 +269,8 @@ func sale(stored, sold, recipe bool) string {
 		return SaleItself
 	case recipe:
 		return SaleRecipe
+	case sales:
+		return SaleNoIngredients
 	}
 	return SaleNeedsRecipe
 }
@@ -491,6 +498,13 @@ type CardOption func(*cardOptions)
 type cardOptions struct {
 	ordersToStock bool
 	consumables   bool
+	sales         bool
+}
+
+// WithSales is the sales feature (#1127): a product without a recipe that is not an ingredient is sold like any
+// other, and its card says a sale takes no ingredients. See docs/operations/catalog/product.md#what-the-marks-decide.
+func WithSales() CardOption {
+	return func(o *cardOptions) { o.sales = true }
 }
 
 // WithConsumables is the consumables feature (#1104): the card carries the Consumable mark, and a
@@ -553,7 +567,7 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 		BaseUnit: p.BaseUnit, Ingredient: p.IsStored, Sold: p.IsSold, Consumable: p.IsConsumable,
 		RecipeYield: p.RecipeYield, Hidden: !p.IsActive, PointsSold: p.PointsSold, ContentQuantity: p.ContentQuantity,
 		ContentUnit: p.ContentUnit}, RecipeMinutes: p.RecipeMinutes,
-		Sale: sale(p.IsStored, p.IsSold, p.RecipeYield != ""), GoesInto: []Named{}, Points: []PointFigures{}}
+		Sale: sale(p.IsStored, p.IsSold, p.RecipeYield != "", opts.sales), GoesInto: []Named{}, Points: []PointFigures{}}
 	held, err := q.ProductOnHand(ctx, id)
 	if err != nil {
 		return Card{}, fmt.Errorf("catalogue: read what is on hand: %w", err)

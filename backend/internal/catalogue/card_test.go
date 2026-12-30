@@ -203,17 +203,22 @@ func TestACardWithoutARecipeHasNoProductionPrice(t *testing.T) {
 
 func TestWhatASaleTakes(t *testing.T) {
 	for _, c := range []struct {
-		stored, sold, recipe bool
-		want                 string
+		stored, sold, recipe, sales bool
+		want                        string
 	}{
-		{true, false, false, SaleNotSold},
-		{true, true, false, SaleItself},
-		{true, true, true, SaleItself},
-		{false, true, true, SaleRecipe},
-		{false, true, false, SaleNeedsRecipe},
+		{true, false, false, false, SaleNotSold},
+		{true, true, false, false, SaleItself},
+		{true, true, true, false, SaleItself},
+		{false, true, true, false, SaleRecipe},
+		{false, true, false, false, SaleNeedsRecipe},
+		// With sales (#1127) a product without a recipe takes no ingredients; the rest is as before.
+		{false, true, false, true, SaleNoIngredients},
+		{true, false, false, true, SaleNotSold},
+		{true, true, false, true, SaleItself},
+		{false, true, true, true, SaleRecipe},
 	} {
-		if got := sale(c.stored, c.sold, c.recipe); got != c.want {
-			t.Errorf("sale(%v, %v, %v) = %s, want %s", c.stored, c.sold, c.recipe, got, c.want)
+		if got := sale(c.stored, c.sold, c.recipe, c.sales); got != c.want {
+			t.Errorf("sale(%v, %v, %v, %v) = %s, want %s", c.stored, c.sold, c.recipe, c.sales, got, c.want)
 		}
 	}
 }
@@ -333,6 +338,11 @@ func TestACardIsOpenedWithItsRecipePricedAtAPoint(t *testing.T) {
 	if c, err = ReadCard(ctx, pool, s, cards["Cappuccino"].ID, pgtype.UUID{}, now, hourOf); err != nil ||
 		c.Sale != SaleNeedsRecipe {
 		t.Errorf("cappuccino = %+v %v", c, err)
+	}
+	// With sales (#1127) it is sold and takes no ingredients.
+	if c, err = ReadCard(ctx, pool, s, cards["Cappuccino"].ID, pgtype.UUID{}, now, hourOf, WithSales()); err != nil ||
+		c.Sale != SaleNoIngredients {
+		t.Errorf("cappuccino with sales = %+v %v", c, err)
 	}
 }
 

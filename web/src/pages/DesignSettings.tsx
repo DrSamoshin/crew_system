@@ -27,6 +27,7 @@ import {
   utcToday,
 } from "./Settings";
 import { SettingsDiscounts } from "./SettingsDiscounts";
+import { SettingsTags } from "./SettingsTags";
 import { PayTaxes } from "./SettingsTaxes";
 
 // The Settings section built from the mock-ups (the design flag): the organisation's name and its
@@ -300,7 +301,7 @@ function VacationNorm({
  * `/orgs/{org_id}/settings` from the mock-ups: the organisation's name and its vacation norm —
  * settings.view to see, settings.edit to change; without it the values are read-only and no
  * action is shown. With payTaxes (the pay_taxes feature) also the taxes on pay; with discountsAndTags
- * the list of discounts. See
+ * the lists of discounts and tags. See
  * docs/web/organisation.md#settings.
  */
 export function DesignSettings({
@@ -308,7 +309,7 @@ export function DesignSettings({
   discountsAndTags = false,
 }: {
   payTaxes?: boolean;
-  // The discounts_and_tags feature: the lists of discounts (#1113) and tags.
+  // The discounts_and_tags feature: the lists of discounts (#1113) and tags (#1114).
   discountsAndTags?: boolean;
 }) {
   const { orgId = "" } = useParams();
@@ -349,6 +350,7 @@ export function DesignSettings({
           <PayTaxes edit={edit} orgId={orgId} settings={settings.data} />
         )}
         {discountsAndTags && <SettingsDiscounts edit={edit} orgId={orgId} />}
+        {discountsAndTags && <SettingsTags edit={edit} orgId={orgId} />}
         <p className="text-caption text-text-muted">
           {t.settings.deactivatedByCrew}
         </p>

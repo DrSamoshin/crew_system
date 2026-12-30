@@ -11,6 +11,7 @@ import { pointsEn } from "./sections/points";
 import { rolesEn } from "./sections/roles";
 import { staffEn } from "./sections/staff";
 import { discountsEn } from "./sections/discounts";
+import { tagsEn } from "./sections/tags";
 import { taxesEn } from "./sections/taxes";
 
 // The English dictionary: every key the web writes exists here first. Russian must have each of
@@ -365,6 +366,7 @@ export const en = {
   claude: claudeEn,
   taxes: taxesEn,
   discounts: discountsEn,
+  tags: tagsEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

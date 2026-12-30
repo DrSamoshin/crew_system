@@ -12,6 +12,7 @@ import { pointsRu } from "./sections/points";
 import { rolesRu } from "./sections/roles";
 import { staffRu } from "./sections/staff";
 import { discountsRu } from "./sections/discounts";
+import { tagsRu } from "./sections/tags";
 import { taxesRu } from "./sections/taxes";
 
 // The Russian dictionary. Typed as the English one, so a key missing here, or one English does not
@@ -355,4 +356,5 @@ export const ru: Dictionary = {
   claude: claudeRu,
   taxes: taxesRu,
   discounts: discountsRu,
+  tags: tagsRu,
 };

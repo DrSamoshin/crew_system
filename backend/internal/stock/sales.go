@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -30,9 +31,17 @@ import (
 // line, a sum is spread over the lines in proportion to their totals, the last line taking the rest of the
 // rounding. The line keeps the discount, its name and the money taken off. See
 // docs/operations/discounts/directory.md#what-an-entry-carries.
+//
+// An order carries any number of tags of the organisation's list and a comment of up to 500 characters (#1119),
+// chosen when it is written and changed at any time with point.sales.edit, a completed order too. A hidden tag
+// is not offered and stays on the orders that carry it. Tags move no price, no discount and no stock. See
+// docs/operations/selling/tags.md.
 
-// ActionCreateSaleOrder is the operationId of writing a guest's order, recorded as its action.
-const ActionCreateSaleOrder = "createSaleOrder"
+// The operationIds of a guest's order's writes, recorded as their actions.
+const (
+	ActionCreateSaleOrder     = "createSaleOrder"
+	ActionChangeSaleOrderTags = "changeSaleOrderTags"
+)
 
 // The order types a guest's order is written with here, and its methods of payment.
 const (
@@ -54,6 +63,11 @@ var (
 	ErrSaleProduct = errors.New("stock: only a shown product with an external price at the point is sold")
 	// ErrSaleDiscount is returned for a discount that is not a shown one of the organisation's list.
 	ErrSaleDiscount = errors.New("stock: a discount comes from the organisation's shown list")
+	// ErrSaleTag is returned for a tag that is not a shown one of the organisation's list, unless the order
+	// already carries it.
+	ErrSaleTag = errors.New("stock: a tag comes from the organisation's shown list")
+	// ErrSaleComment is returned for a comment over 500 characters.
+	ErrSaleComment = errors.New("stock: an order's comment has up to 500 characters")
 )
 
 // SaleLineDraft is a line as it is entered: a product and how many, in its unit or in kg / l.
@@ -72,6 +86,15 @@ type SaleOrderDraft struct {
 	Lines         []SaleLineDraft
 	// DiscountID is a discount on the whole order, none when not valid; it replaces those of the lines (#1118).
 	DiscountID pgtype.UUID
+	// TagIDs are the tags it carries and Comment its comment (#1119).
+	TagIDs  []pgtype.UUID
+	Comment string
+}
+
+// SaleTag is a tag of the organisation's list, by its name now.
+type SaleTag struct {
+	ID   pgtype.UUID
+	Name string
 }
 
 // SaleDiscount is a shown discount of the organisation's list: its name, and a percentage or a sum.
@@ -125,6 +148,9 @@ type SaleOrder struct {
 	CreatedByName string
 	CreatedAt     time.Time
 	Lines         []SaleLine
+	// Tags are the tags it carries, by name, and Comment its comment (#1119).
+	Tags    []SaleTag
+	Comment string
 }
 
 // salesAt finds the point and answers its today, for whoever holds the right there.
@@ -186,6 +212,143 @@ func SaleDiscounts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID
 		out = append(out, SaleDiscount{ID: r.ID, Name: r.Name, Kind: r.Kind, Value: v.StringFixed(2)})
 	}
 	return out, nil
+}
+
+// SaleTags answers the shown tags of the organisation's list, by name: what the till chooses from. It needs
+// point.sales.edit at the point, and not settings.view. See docs/operations/selling/tags.md.
+func SaleTags(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, now time.Time) ([]SaleTag, error) {
+	q := db.New(conn)
+	if _, err := salesAt(ctx, q, s, access.PointSalesEdit, pointID, now); err != nil {
+		return nil, err
+	}
+	rows, err := q.SaleTags(ctx, s.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the tags: %w", err)
+	}
+	out := make([]SaleTag, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, SaleTag{ID: r.ID, Name: r.Name})
+	}
+	return out, nil
+}
+
+// saleTags checks the tags of an order: each a shown tag of the organisation, or one the order already carries
+// (kept), each once in the answer, in the order given.
+func saleTags(ctx context.Context, q *db.Queries, s *access.Subject, ids []pgtype.UUID,
+	kept map[pgtype.UUID]bool) ([]pgtype.UUID, error) {
+	out := make([]pgtype.UUID, 0, len(ids))
+	seen := map[pgtype.UUID]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		t, err := q.SaleTag(ctx, db.SaleTagParams{OrgID: s.OrgID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrSaleTag
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stock: read the tag: %w", err)
+		}
+		if !t.IsActive && !kept[id] {
+			return nil, ErrSaleTag
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// writeTags puts the tags and the comment on an order.
+func writeTags(ctx context.Context, q *db.Queries, orderID pgtype.UUID, tags []pgtype.UUID, comment string,
+	now time.Time) error {
+	if err := q.DeleteOrderTags(ctx, orderID); err != nil {
+		return fmt.Errorf("stock: take the tags off: %w", err)
+	}
+	for _, id := range tags {
+		if err := q.InsertOrderTag(ctx, db.InsertOrderTagParams{OrderID: orderID, TagID: id}); err != nil {
+			return fmt.Errorf("stock: put the tag on: %w", err)
+		}
+	}
+	if err := q.SetOrderComment(ctx, db.SetOrderCommentParams{Comment: textOf(comment), Now: ts(now), ID: orderID}); err != nil {
+		return fmt.Errorf("stock: write the comment: %w", err)
+	}
+	return nil
+}
+
+// tagsOf is the tags as the audit log records them.
+func tagsOf(ids []pgtype.UUID) []pgtype.UUID {
+	if ids == nil {
+		return []pgtype.UUID{}
+	}
+	return ids
+}
+
+// ChangeSaleOrderTags replaces the tags and the comment of a guest's order on site or to go, at any time, a
+// completed one included: each tag a shown one of the list or one the order already carries, the comment up to
+// 500 characters. Nothing else of the order changes: no price, no discount, no stock. It needs point.sales.edit
+// and is recorded. See docs/operations/selling/tags.md and docs/operations/selling/order.md#tags-and-a-comment.
+func ChangeSaleOrderTags(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
+	tagIDs []pgtype.UUID, comment string, now time.Time) (SaleOrder, error) {
+	g, err := s.Can(access.PointSalesEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return SaleOrder{}, err
+	}
+	op := audit.Operation{Action: ActionChangeSaleOrderTags, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID, "tag_ids": tagsOf(tagIDs),
+			"comment": comment}}
+	var out SaleOrder
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+			return err
+		}
+		o, err := q.LockGuestOrder(ctx, db.LockGuestOrderParams{ID: orderID, PointID: pointID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("stock: find the order: %w", err)
+		}
+		if err := checkSaleComment(comment); err != nil {
+			return err
+		}
+		carried, err := q.OrderTagsOf(ctx, orderID)
+		if err != nil {
+			return fmt.Errorf("stock: read the tags: %w", err)
+		}
+		kept := map[pgtype.UUID]bool{}
+		before := make([]pgtype.UUID, 0, len(carried))
+		for _, t := range carried {
+			kept[t.ID] = true
+			before = append(before, t.ID)
+		}
+		tags, err := saleTags(ctx, q, s, tagIDs, kept)
+		if err != nil {
+			return err
+		}
+		if err := writeTags(ctx, q, orderID, tags, comment, now); err != nil {
+			return err
+		}
+		change.Target("orders", orderID)
+		if err := change.Updated("orders", orderID, audit.Fields{"tag_ids": before, "comment": o.Comment},
+			audit.Fields{"tag_ids": tags, "comment": comment}); err != nil {
+			return err
+		}
+		out, err = readSaleOrder(ctx, q, pointID, orderID)
+		return err
+	})
+	if err != nil {
+		return SaleOrder{}, err
+	}
+	return out, nil
+}
+
+// checkSaleComment refuses a comment over 500 characters.
+func checkSaleComment(comment string) error {
+	if utf8.RuneCountInString(comment) > 500 {
+		return ErrSaleComment
+	}
+	return nil
 }
 
 // saleLine is a checked line of a guest's order: gross is the price of its quantity before rounding.
@@ -391,7 +554,8 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		}
 		lines = append(lines, line)
 	}
-	request := map[string]any{"point_id": pointID, "type": d.Type, "payment_method": d.PaymentMethod, "lines": lines}
+	request := map[string]any{"point_id": pointID, "type": d.Type, "payment_method": d.PaymentMethod, "lines": lines,
+		"tag_ids": tagsOf(d.TagIDs), "comment": d.Comment}
 	if d.DiscountID.Valid {
 		request["discount_id"] = d.DiscountID
 	}
@@ -423,6 +587,13 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if err := applyDiscounts(ctx, q, s, checked, d.DiscountID); err != nil {
 			return err
 		}
+		if err := checkSaleComment(d.Comment); err != nil {
+			return err
+		}
+		tags, err := saleTags(ctx, q, s, d.TagIDs, nil)
+		if err != nil {
+			return err
+		}
 		total := decimal.Zero
 		for _, l := range checked {
 			total = total.Add(l.total)
@@ -445,7 +616,8 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		on := today.Format(time.DateOnly)
 		change.Created("orders", row.ID, audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": on,
 			"type": d.Type, "customer": CustomerGuest, "status": OrderOpen, "payment_method": d.PaymentMethod,
-			"paid_on": on, "total": total.StringFixed(2), "created_by": s.UserID})
+			"paid_on": on, "total": total.StringFixed(2), "created_by": s.UserID, "comment": d.Comment,
+			"tag_ids": tags})
 		for i, l := range checked {
 			fromStock := decimal.Zero
 			if l.card.IsStored {
@@ -492,6 +664,9 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 			}
 			change.Created("order_lines", id, fields)
 		}
+		if err := writeTags(ctx, q, row.ID, tags, d.Comment, now); err != nil {
+			return err
+		}
 		out, err = readSaleOrder(ctx, q, pointID, row.ID)
 		return err
 	})
@@ -512,7 +687,15 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 	}
 	out := SaleOrder{ID: o.ID, PointID: pointID, Number: o.Number, Day: o.OccurredOn.Time, Type: o.Type,
 		Status: o.Status, PaymentMethod: o.PaymentMethod, PaidOn: o.PaidOn.Time, Total: o.Total,
-		CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt.Time, Lines: []SaleLine{}}
+		CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt.Time, Lines: []SaleLine{}, Tags: []SaleTag{},
+		Comment: o.Comment}
+	tags, err := q.OrderTagsOf(ctx, orderID)
+	if err != nil {
+		return SaleOrder{}, fmt.Errorf("stock: read the tags: %w", err)
+	}
+	for _, t := range tags {
+		out.Tags = append(out.Tags, SaleTag{ID: t.ID, Name: t.Name})
+	}
 	rows, err := q.GuestOrderLines(ctx, orderID)
 	if err != nil {
 		return SaleOrder{}, fmt.Errorf("stock: read the lines: %w", err)

@@ -5591,6 +5591,100 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/tags:
+    get:
+      operationId: listSaleTags
+      summary: The tags the till chooses from
+      description: >-
+        Needs point.sales.edit at the point; the sales feature; not
+        settings.view. The organisation's shown tags, by name. See
+        docs/operations/selling/tags.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+      responses:
+        "200":
+          description: The tags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleTagList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.edit at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/tags:
+    put:
+      operationId: changeSaleOrderTags
+      summary: Replaces the tags and the comment of a guest's order
+      description: >-
+        Needs point.sales.edit at the point; the sales feature. At any time, a
+        completed order included: the tags — each a shown one of the
+        organisation's list, or one the order already carries, which stays
+        though hidden — and a comment of up to 500 characters, empty for none.
+        Nothing else changes: no price, no discount, no stock. It answers the
+        order and is recorded in the audit log. See
+        docs/operations/selling/tags.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaleOrderTags"
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "400":
+          description: A comment over 500 characters. Code `sale_comment`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's order there, no sales.edit at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A tag is not a shown one of the list and the order does not carry
+            it. Code `sale_tag`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/orders:
     post:
       operationId: createSaleOrder
@@ -5614,8 +5708,9 @@ paths:
         spread over the lines in proportion to their totals, the last line
         taking the rest of the rounding; a line's total is then round(price ×
         quantity − discount), half up, and keeps the discount, its name and the
-        money taken off. It is recorded in the
-        audit log. See docs/operations/selling/order.md#a-guest-pays-first and
+        money taken off. Any number of shown tags of the organisation's list
+        and a comment of up to 500 characters may be given. It is recorded in
+        the audit log. See docs/operations/selling/order.md#a-guest-pays-first and
         docs/operations/discounts/directory.md#what-an-entry-carries.
       security:
         - bearer: []
@@ -5640,9 +5735,9 @@ paths:
             A type other than on_site or takeaway, or a unit not of the list
             (`invalid_request`); no line, a quantity not above zero with up to
             four decimals, a unit neither the card's nor kg / l, or a method
-            that is missing or not cash, card or transfer. Codes:
-            `invalid_request`, `order_no_lines`, `order_quantity`,
-            `supply_unit`, `sale_payment`
+            that is missing or not cash, card or transfer, or a comment over 500
+            characters. Codes: `invalid_request`, `order_no_lines`,
+            `order_quantity`, `supply_unit`, `sale_payment`, `sale_comment`
           content:
             application/json:
               schema:
@@ -5661,9 +5756,9 @@ paths:
           description: >-
             The point does not work with the type, a product is not a shown
             one with an external price at the point today, or is on two lines,
-            or a discount is not a shown one of the organisation's list. Codes:
-            `sale_order_type`, `sale_product`, `order_product_twice`,
-            `sale_discount`
+            or a discount or a tag is not a shown one of the organisation's
+            list. Codes: `sale_order_type`, `sale_product`,
+            `order_product_twice`, `sale_discount`, `sale_tag`
           content:
             application/json:
               schema:
@@ -13028,6 +13123,15 @@ components:
           type: string
           format: uuid
           description: A discount on the whole order, a shown one of the list; it replaces those of the lines
+        tag_ids:
+          type: array
+          description: Shown tags of the list; one given twice is kept once
+          items:
+            type: string
+            format: uuid
+        comment:
+          type: string
+          description: Up to 500 characters
     SaleLine:
       type: object
       required:
@@ -13091,6 +13195,36 @@ components:
         value:
           type: string
           description: Per cent, or money, two decimals
+    SaleTag:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: As it is named now
+    SaleTagList:
+      type: object
+      required: [tags]
+      properties:
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleTag"
+    SaleOrderTags:
+      type: object
+      required: [tag_ids, comment]
+      properties:
+        tag_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        comment:
+          type: string
+          description: Up to 500 characters; empty for none
     SaleDiscountList:
       type: object
       required: [discounts]
@@ -13114,6 +13248,8 @@ components:
           created_by_name,
           created_at,
           lines,
+          tags,
+          comment,
         ]
       properties:
         id:
@@ -13152,6 +13288,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SaleLine"
+        tags:
+          type: array
+          description: The tags it carries, by name
+          items:
+            $ref: "#/components/schemas/SaleTag"
+        comment:
+          type: string
+          description: Empty for none
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -15558,6 +15702,8 @@ components:
         - sale_payment
         - sale_product
         - sale_discount
+        - sale_tag
+        - sale_comment
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

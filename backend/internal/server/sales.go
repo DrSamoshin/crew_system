@@ -108,6 +108,11 @@ func (s *Server) CreateSaleOrder(w http.ResponseWriter, r *http.Request, orgID a
 	}
 	d.Comment = deref(body.Comment)
 	d.Complete = body.Complete != nil && *body.Complete
+	if body.Delivery != nil {
+		d.Delivery = &stock.SaleDelivery{Name: body.Delivery.GuestName, Phone: body.Delivery.GuestPhone,
+			Address: body.Delivery.GuestAddress, NeededOn: body.Delivery.NeededOn.Time,
+			DeliveryPrice: body.Delivery.DeliveryPrice}
+	}
 	got, err := stock.CreateSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -221,6 +226,56 @@ func (s *Server) ChangeSaleOrderType(w http.ResponseWriter, r *http.Request, org
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// GetSaleDay answers a point's completed orders of a day and what the day brought (#1122).
+func (s *Server) GetSaleDay(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	params api.GetSaleDayParams) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var f stock.SaleDayFilter
+	if params.Date != nil {
+		f.Day = &params.Date.Time
+	}
+	if params.Number != nil {
+		if *params.Number < 1 || *params.Number > 1000000 {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		n := int32(*params.Number)
+		f.Number = &n
+	}
+	if params.Type != nil {
+		if !params.Type.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		f.Type = string(*params.Type)
+	}
+	if params.Payment != nil {
+		if !params.Payment.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		f.Payment = string(*params.Payment)
+	}
+	if params.TagId != nil {
+		f.TagID = pgtype.UUID{Bytes: *params.TagId, Valid: true}
+	}
+	got, err := stock.ReadSaleDay(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, f,
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SaleDay{Date: openapi_types.Date{Time: got.Day}, Orders: make([]api.SaleOrder, 0, len(got.Orders)),
+		Sum: got.Sum, Count: got.Count, Cash: got.Cash, Card: got.Card, Transfer: got.Transfer}
+	for _, o := range got.Orders {
+		out.Orders = append(out.Orders, saleOrderToAPI(o))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // ListSaleOrders answers the guests' orders in progress at a point (#1121).
 func (s *Server) ListSaleOrders(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
 	subject := s.salesSubject(w, r, orgID)
@@ -255,6 +310,36 @@ func (s *Server) GetSaleOrder(w http.ResponseWriter, r *http.Request, orgID api.
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// RefundSaleOrder refunds a completed guest's order by line and quantity, with an optional reason (#1123).
+func (s *Server) RefundSaleOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.SaleRefundDraft
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.SaleRefundDraft{Lines: make([]stock.SaleRefundLineDraft, 0, len(body.Lines)), Reason: deref(body.Reason)}
+	for _, l := range body.Lines {
+		if !l.Unit.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		d.Lines = append(d.Lines, stock.SaleRefundLineDraft{LineID: pgtype.UUID{Bytes: l.LineId, Valid: true},
+			Quantity: l.Quantity, Unit: string(l.Unit), BackInStock: l.BackInStock != nil && *l.BackInStock})
+	}
+	got, err := stock.RefundSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, d, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
 func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	out := api.SaleOrder{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 		Type: api.SaleOrderType(o.Type), Status: api.SaleOrderStatus(o.Status),
@@ -267,6 +352,14 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	}
 	out.CompletedAt = o.CompletedAt
 	out.Refundable, out.BringsNow = o.Refundable, o.BringsNow
+	out.GuestName, out.GuestPhone, out.GuestAddress = opt(o.GuestName), opt(o.GuestPhone), opt(o.GuestAddress)
+	out.DeliveryPrice = opt(o.DeliveryPrice)
+	if o.NeededOn != nil {
+		out.NeededOn = &openapi_types.Date{Time: *o.NeededOn}
+	}
+	if o.DeliveryRefundedOn != nil {
+		out.DeliveryRefundedOn = &openapi_types.Date{Time: *o.DeliveryRefundedOn}
+	}
 	if o.Refunded != "" {
 		state := api.SaleOrderRefunded(o.Refunded)
 		out.Refunded = &state

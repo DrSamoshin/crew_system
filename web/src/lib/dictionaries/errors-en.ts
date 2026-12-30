@@ -454,6 +454,11 @@ const sentences: Sentences = {
   sale_tag:
     "That tag is not in the list any more. Reload the page and choose another.",
   sale_comment: "A comment has up to 500 characters.",
+  refund_reason: "A refund's reason has up to 300 characters.",
+  sale_delivery_complete:
+    "A delivery is completed when its shipment is made. Take payment instead.",
+  order_guest_in_sales:
+    "A delivery to a guest is written in Sales. Here an order ships to another point.",
   sale_order_not_open:
     "This order is completed already. Reload the page to see it.",
   sale_discount:

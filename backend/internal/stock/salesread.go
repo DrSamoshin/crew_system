@@ -2,6 +2,7 @@ package stock
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -140,6 +141,112 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 	}
 	out.BringsNow = total.Sub(given).StringFixed(2)
 	return nil
+}
+
+// SaleDayFilter is what the Completed tab narrows a day to: the day — the point's today when nil — and, when
+// given, an order's number, a type, a method of payment and a tag.
+type SaleDayFilter struct {
+	Day     *time.Time
+	Number  *int32
+	Type    string
+	Payment string
+	TagID   pgtype.UUID
+}
+
+// SaleDay is a point's day in Sales: the orders completed on it, the latest first, and what the day brought for
+// what is shown — the sum less refunds, how many orders, and cash, card and transfer apart.
+type SaleDay struct {
+	Day      time.Time
+	Orders   []SaleOrder
+	Sum      string
+	Count    int
+	Cash     string
+	Card     string
+	Transfer string
+}
+
+// ErrSaleDayFilter is returned for a type other than on site, takeaway or a delivery, or a method other than
+// cash, card or transfer, in the filters of a day.
+var ErrSaleDayFilter = errors.New("stock: a day is filtered by on site, takeaway or delivery and by cash, card or transfer")
+
+// ReadSaleDay answers a point's day in Sales (#1122): the guests' orders on site or to go completed on the day,
+// of the filters, the latest first; and what the day brought of the same filters. Money stands on the day it was
+// paid and refunds on the day they were made: the sum is what orders paid that day came to, an order still in
+// progress included, less what refunds made that day gave back, whatever day those orders were paid; each method
+// apart by the method the order was paid with. It needs point.sales.view. See docs/web/sales.md#completed.
+func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID, f SaleDayFilter,
+	now time.Time) (SaleDay, error) {
+	q := db.New(conn)
+	today, err := salesAt(ctx, q, s, access.PointSalesView, pointID, now)
+	if err != nil {
+		return SaleDay{}, err
+	}
+	switch f.Type {
+	case "", OrderTypeOnSite, OrderTypeTakeaway, OrderTypeShipment:
+	default:
+		return SaleDay{}, ErrSaleDayFilter
+	}
+	switch f.Payment {
+	case "", PaymentCash, PaymentCard, PaymentTransfer:
+	default:
+		return SaleDay{}, ErrSaleDayFilter
+	}
+	day := today
+	if f.Day != nil {
+		day = dateOf(*f.Day)
+	}
+	on := pgtype.Date{Time: day, Valid: true}
+	var number pgtype.Int4
+	if f.Number != nil {
+		number = pgtype.Int4{Int32: *f.Number, Valid: true}
+	}
+	typ, payment := textOf(f.Type), textOf(f.Payment)
+	ids, err := q.SaleOrdersOfDay(ctx, db.SaleOrdersOfDayParams{PointID: pointID, Day: on, Number: number, Type: typ,
+		Payment: payment, TagID: f.TagID})
+	if err != nil {
+		return SaleDay{}, fmt.Errorf("stock: read the day's orders: %w", err)
+	}
+	out := SaleDay{Day: day, Orders: make([]SaleOrder, 0, len(ids))}
+	for _, id := range ids {
+		o, err := readSaleOrder(ctx, q, pointID, id)
+		if err != nil {
+			return SaleDay{}, err
+		}
+		out.Orders = append(out.Orders, o)
+	}
+	paid, err := q.SaleDayPaid(ctx, db.SaleDayPaidParams{PointID: pointID, Day: on, Number: number, Type: typ,
+		Payment: payment, TagID: f.TagID})
+	if err != nil {
+		return SaleDay{}, fmt.Errorf("stock: read what the day was paid: %w", err)
+	}
+	refunded, err := q.SaleDayRefunded(ctx, db.SaleDayRefundedParams{PointID: pointID, Day: on, Number: number,
+		Type: typ, Payment: payment, TagID: f.TagID})
+	if err != nil {
+		return SaleDay{}, fmt.Errorf("stock: read what the day gave back: %w", err)
+	}
+	by := map[string]decimal.Decimal{}
+	for _, r := range paid {
+		t, err := parseDec(r.Total)
+		if err != nil {
+			return SaleDay{}, err
+		}
+		by[r.PaymentMethod] = by[r.PaymentMethod].Add(t)
+		out.Count += int(r.Orders)
+	}
+	for _, r := range refunded {
+		t, err := parseDec(r.Total)
+		if err != nil {
+			return SaleDay{}, err
+		}
+		by[r.PaymentMethod] = by[r.PaymentMethod].Sub(t)
+	}
+	sum := decimal.Zero
+	for _, v := range by {
+		sum = sum.Add(v)
+	}
+	out.Sum, out.Cash = sum.StringFixed(2), by[PaymentCash].StringFixed(2)
+	out.Card, out.Transfer = by[PaymentCard].StringFixed(2), by[PaymentTransfer].StringFixed(2)
+	return out, nil
 }
 
 // SalePoint is a point the reader opens in Sales: its name, its closing date, the order types it works with

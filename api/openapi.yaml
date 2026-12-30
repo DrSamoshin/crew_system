@@ -4236,7 +4236,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, each named with what is available (`products`); of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`
+            The point does not work to stock, a product is not a shown one kept in stock with a recipe or is on two lines, or the day is before the last count of what it makes or takes, named with its day (`date`). Codes: `order_not_to_stock`, `order_product`, `order_product_twice`, `stock_before_count`. For an order to ship: the point does not have the order type Shipment, a product is not a shown one kept in stock, has no external price at the point for a guest, or takes from stock more than is available or than its quantity, each named with what is available (`products`); of a product without a recipe the rest is missing and does not refuse it (#954). Codes: `order_not_shipment`, `request_product`, `request_no_price`, `order_from_stock`. With the sales feature an order to ship is for another point only: a delivery is written in Sales (#1124). Code: `order_guest_in_sales`
           content:
             application/json:
               schema:
@@ -4371,7 +4371,8 @@ paths:
             The order is not open, or as openOrder answers for the type given.
             Codes: `order_not_open`, `order_not_to_stock`, `order_not_shipment`,
             `order_product`, `order_product_twice`, `request_product`,
-            `request_no_price`, `order_from_stock`, `stock_before_count`
+            `request_no_price`, `order_from_stock`, `stock_before_count`,
+            `order_guest_in_sales`
           content:
             application/json:
               schema:
@@ -4631,7 +4632,10 @@ paths:
         repeated until nothing is left. Refused while the order's shipment is
         ready or on the way, and for an order whose shipment another point
         received; a guest's delivered one is refunded. It answers the order
-        and is recorded in the audit log (#927). See
+        and is recorded in the audit log (#927). With the sales feature a
+        guest's order is refunded with point.sales.edit instead of
+        point.stock.edit, and a reason of up to 300 characters may be given,
+        the same on every row (#1123). See
         docs/operations/selling/refunds.md#any-completed-order-whole-or-in-part.
       security:
         - bearer: []
@@ -4661,8 +4665,9 @@ paths:
           description: >-
             Nothing is given back, a product is not on the order or is given
             twice, a quantity is not above zero or is above what is left of the
-            line, or the delivery price is not a guest's or was given back
-            already. Codes: `order_refund`, `supply_unit`
+            line, the delivery price is not a guest's or was given back
+            already, or a reason is over 300 characters. Codes: `order_refund`,
+            `supply_unit`, `refund_reason`
           content:
             application/json:
               schema:
@@ -5591,6 +5596,83 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/completed:
+    get:
+      operationId: getSaleDay
+      summary: A point's completed orders of a day and what the day brought
+      description: >-
+        Needs point.sales.view at the point; the sales feature. The guests'
+        orders on site or to go completed on the point's day — today when no
+        date is given — the latest first, of the number, type, payment method
+        and tag when given, each with everything it carries and Refunded or
+        Partly refunded. What the day brought, of the same filters: money
+        stands on the day it was paid and refunds on the day they were made,
+        so the sum is what orders paid that day came to — an order still in
+        progress included — less what refunds made that day gave back, how
+        many orders were paid, and cash, card and transfer apart by the
+        method each order was paid with. No cost. See
+        docs/web/sales.md#completed.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: number
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [on_site, takeaway, shipment]
+        - name: payment
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [cash, card, transfer]
+        - name: tag_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The day
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleDay"
+        "400":
+          description: A type or a method not of the list. Code `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point, no sales.view at the point, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/discounts:
     get:
       operationId: listSaleDiscounts
@@ -5712,6 +5794,73 @@ paths:
           description: >-
             A tag is not a shown one of the list and the order does not carry
             it. Code `sale_tag`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/refund:
+    post:
+      operationId: refundSaleOrder
+      summary: Refunds a completed guest's order
+      description: >-
+        Needs point.sales.edit at the point; the sales feature. A completed
+        order on site or to go, by line and quantity — never above the
+        original less what was given back — several times until nothing is
+        left. Each line given back is a refund row dated the point's day,
+        copying the name, the price and the discount, at its share of the
+        line's sum; a reason of up to 300 characters may be written, the same
+        on every row. For a product kept in stock the goods are lost, the
+        default, or back in stock at the last price; consumables never come
+        back. It answers the order and is recorded in the audit log, which
+        says who made it. See docs/operations/selling/refunds.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaleRefundDraft"
+      responses:
+        "200":
+          description: The order with its refunds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "400":
+          description: >-
+            Nothing is given back, a line is not the order's or is given twice,
+            a quantity is not above zero or is above what is left of the line,
+            back in stock for a product not kept there, or a reason over 300
+            characters. Codes: `order_refund`, `supply_unit`, `refund_reason`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's order there, no sales.edit at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The order is not completed. Code `order_not_completed`
           content:
             application/json:
               schema:
@@ -5929,7 +6078,11 @@ paths:
         money taken off. Any number of shown tags of the organisation's list
         and a comment of up to 500 characters may be given. With complete, Paid
         and completed: it is written and completed in one act, as
-        completeSaleOrder completes it. It is recorded in
+        completeSaleOrder completes it. A delivery (type shipment, #1124) is
+        written at a point with the order type Shipment with the guest's name,
+        telephone and address, the day it is needed and the delivery price —
+        zero allowed — which is in its total; its lines are anything with an
+        external price, as any guest's; it has no Paid and completed. It is recorded in
         the audit log. See docs/operations/selling/order.md#a-guest-pays-first and
         docs/operations/discounts/directory.md#what-an-entry-carries.
       security:
@@ -5955,9 +6108,13 @@ paths:
             A type other than on_site or takeaway, or a unit not of the list
             (`invalid_request`); no line, a quantity not above zero with up to
             four decimals, a unit neither the card's nor kg / l, or a method
-            that is missing or not cash, card or transfer, or a comment over 500
-            characters. Codes: `invalid_request`, `order_no_lines`,
-            `order_quantity`, `supply_unit`, `sale_payment`, `sale_comment`
+            that is missing or not cash, card or transfer, a comment over 500
+            characters, a delivery without its guest or a guest without a
+            delivery, an empty or too long name, telephone or address, or a
+            delivery price that is not zero or more with up to two decimals.
+            Codes: `invalid_request`, `order_no_lines`, `order_quantity`,
+            `supply_unit`, `sale_payment`, `sale_comment`, `order_customer`,
+            `request_delivery_price`
           content:
             application/json:
               schema:
@@ -5977,8 +6134,9 @@ paths:
             The point does not work with the type, a product is not a shown
             one with an external price at the point today, or is on two lines,
             or a discount or a tag is not a shown one of the organisation's
-            list. Codes: `sale_order_type`, `sale_product`,
-            `order_product_twice`, `sale_discount`, `sale_tag`
+            list, or a delivery is to be paid and completed at once. Codes:
+            `sale_order_type`, `sale_product`, `order_product_twice`,
+            `sale_discount`, `sale_tag`, `sale_delivery_complete`
           content:
             application/json:
               schema:
@@ -13359,7 +13517,7 @@ components:
       properties:
         type:
           type: string
-          enum: [on_site, takeaway]
+          enum: [on_site, takeaway, shipment]
         payment_method:
           type: string
           description: >-
@@ -13384,7 +13542,9 @@ components:
           description: Up to 500 characters
         complete:
           type: boolean
-          description: Paid and completed — written and completed in one act
+          description: Paid and completed — written and completed in one act; not for a delivery
+        delivery:
+          $ref: "#/components/schemas/SaleDelivery"
     SaleLine:
       type: object
       required:
@@ -13439,6 +13599,27 @@ components:
             How much of it was given back, in the base unit, four decimals;
             quantity and total are then what is left, and a line given back
             whole is left out
+    SaleDelivery:
+      type: object
+      description: The guest of a delivery, exactly with the type shipment
+      required:
+        [guest_name, guest_phone, guest_address, needed_on, delivery_price]
+      properties:
+        guest_name:
+          type: string
+          description: 1 to 100 characters
+        guest_phone:
+          type: string
+          description: 1 to 30 characters
+        guest_address:
+          type: string
+          description: 1 to 300 characters
+        needed_on:
+          type: string
+          format: date
+        delivery_price:
+          type: string
+          description: Zero or more, up to two decimals
     SaleDiscount:
       type: object
       required: [id, name, kind, value]
@@ -13472,6 +13653,30 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SaleTag"
+    SaleDay:
+      type: object
+      required: [date, orders, sum, count, cash, card, transfer]
+      properties:
+        date:
+          type: string
+          format: date
+        orders:
+          type: array
+          description: Completed on the day, the latest first
+          items:
+            $ref: "#/components/schemas/SaleOrder"
+        sum:
+          type: string
+          description: Paid on the day less refunded on the day, two decimals
+        count:
+          type: integer
+          description: How many orders were paid on the day
+        cash:
+          type: string
+        card:
+          type: string
+        transfer:
+          type: string
     SaleOrderList:
       type: object
       required: [orders, count]
@@ -13536,6 +13741,33 @@ components:
         refunded_by_name:
           type: string
           description: Who made it, as the audit log records the write; empty when unknown
+    SaleRefundDraft:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleRefundLineDraft"
+        reason:
+          type: string
+          description: Optional, up to 300 characters, the same on every row
+    SaleRefundLineDraft:
+      type: object
+      required: [line_id, quantity, unit]
+      properties:
+        line_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+        back_in_stock:
+          type: boolean
+          description: Only for a product kept in stock; lost when absent
     SaleOrderTypeChange:
       type: object
       required: [type]
@@ -13597,7 +13829,7 @@ components:
           description: The point's day it was written
         type:
           type: string
-          enum: [on_site, takeaway]
+          enum: [on_site, takeaway, shipment]
         status:
           type: string
           enum: [open, completed]
@@ -13637,6 +13869,26 @@ components:
           type: string
           format: date
           description: The point's day its cost stands on; absent while in progress
+        guest_name:
+          type: string
+          description: Of a delivery
+        guest_phone:
+          type: string
+          description: Of a delivery
+        guest_address:
+          type: string
+          description: Of a delivery
+        needed_on:
+          type: string
+          format: date
+          description: Of a delivery, the day it is needed
+        delivery_price:
+          type: string
+          description: Of a delivery, in its total, two decimals
+        delivery_refunded_on:
+          type: string
+          format: date
+          description: Of a delivery, the day its price was given back
         refunds:
           type: array
           description: Its refund rows in the order they were made
@@ -14041,6 +14293,9 @@ components:
         delivery:
           type: boolean
           description: For a guest, the delivery price given back, whole
+        reason:
+          type: string
+          description: Optional, up to 300 characters, the same on every row; with the sales feature
     RefundLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -16063,6 +16318,9 @@ components:
         - sale_tag
         - sale_comment
         - sale_order_not_open
+        - sale_delivery_complete
+        - order_guest_in_sales
+        - refund_reason
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

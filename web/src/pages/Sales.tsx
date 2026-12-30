@@ -154,7 +154,7 @@ export function SalesLanding() {
       <section>
         <SectionHeader />
         {none ? (
-          <EmptyState title={t.sales.noPoints} />
+          <EmptyState title={t.sales.noPoints} help={null} />
         ) : (
           <ErrorPanel
             title={t.sales.pointsFailed}
@@ -194,6 +194,7 @@ export function SalesLanding() {
         title={
           points.data.length === 0 ? t.sales.noPoints : t.sales.choosePoint
         }
+        help={null}
       />
     </section>
   );

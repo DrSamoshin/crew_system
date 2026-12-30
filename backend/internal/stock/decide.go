@@ -376,7 +376,12 @@ func RequestRestockLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 			change.Created("requests", requestID, audit.Fields{"point_id": fromID, "customer": "point",
 				"customer_point_id": p, "needed_on": day.Format(time.DateOnly), "status": RequestNew,
 				"created_by": s.UserID})
+			// A request has one line of a product. Two waiting lines of one product at a point (one given back
+			// next to one asked again) decided together make one request line with both quantities; each
+			// restock line keeps its own decided quantity and links to the request, so nothing asked is lost.
 			drafts := make([]RequestLineDraft, 0, len(byPoint[p]))
+			summed := make([]decimal.Decimal, 0, len(byPoint[p]))
+			at := map[pgtype.UUID]int{}
 			decided := make([]decimal.Decimal, 0, len(byPoint[p]))
 			for _, l := range byPoint[p] {
 				n := quantities[l.ID]
@@ -387,10 +392,16 @@ func RequestRestockLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 					}
 					n = &asked
 				}
-				drafts = append(drafts, RequestLineDraft{ProductID: l.ProductID})
 				decided = append(decided, *n)
+				if i, ok := at[l.ProductID]; ok {
+					summed[i] = summed[i].Add(*n)
+					continue
+				}
+				at[l.ProductID] = len(drafts)
+				drafts = append(drafts, RequestLineDraft{ProductID: l.ProductID})
+				summed = append(summed, *n)
 			}
-			if err := writeRequestLines(ctx, q, change, requestID, drafts, decided, nil, now); err != nil {
+			if err := writeRequestLines(ctx, q, change, requestID, drafts, summed, nil, now); err != nil {
 				return err
 			}
 			for i, l := range byPoint[p] {

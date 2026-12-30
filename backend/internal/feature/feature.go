@@ -252,8 +252,9 @@ const StockLimits = true
 // it needs and not from whom; whoever holds purchasing.edit sees the waiting lines of all their
 // points in Purchasing and decides each: from a point, ordered (then received as a supply with
 // Receive) or declined; what is coming is shown beside what is low, and limits are kept for a whole
-// point on the Limits screen. Story #1012. Declared false 2026-12-29 (#1021).
-const Restocking = false
+// point on the Limits screen. Story #1012. Declared false 2026-12-29 (#1021); released 2026-12-30
+// (#1040).
+const Restocking = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

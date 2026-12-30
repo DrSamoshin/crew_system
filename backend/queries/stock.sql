@@ -53,12 +53,13 @@ ORDER BY created_at, id
 FOR UPDATE;
 
 -- name: InsertBatch :one
-INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, quantity, last_in_at,
-                            created_at, updated_at)
+-- Goods from an own point are not written yet: every batch is the point's own (#1147).
+INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, quantity,
+                            last_in_at, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
-        @quantity::numeric, @now, @now, @now)
+        false, @quantity::numeric, @now, @now, @now)
 -- Two first arrivals, or two first deductions, at once: the second tops up the batch the first made.
-ON CONFLICT (point_id, product_id, unit_price, internal_price)
+ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal)
 DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity, last_in_at = EXCLUDED.last_in_at,
               updated_at = EXCLUDED.updated_at
 RETURNING id;

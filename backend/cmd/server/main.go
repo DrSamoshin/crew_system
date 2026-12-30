@@ -111,6 +111,9 @@ func run() error {
 			if flags.DiscountsAndTags {
 				api.WithDiscountsAndTags()
 			}
+			if flags.Sales {
+				api.WithSales()
+			}
 			if flags.Stock {
 				api.WithStock()
 				if flags.Conversion {

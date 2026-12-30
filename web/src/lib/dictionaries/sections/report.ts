@@ -26,6 +26,7 @@ export const reportEn = {
   opens: "A figure opens what it is made of",
   withoutLabour: "Without labour",
   ingredients: "Ingredients",
+  consumables: "Consumables",
   monthCostNoteWithIngredients:
     "Labour, ingredients, costs and equipment of the organisation",
   monthCostNoteWithTaxesAndIngredients:
@@ -116,6 +117,7 @@ export const reportRu: typeof reportEn = {
   opens: "Сумма открывает, из чего она складывается",
   withoutLabour: "Без оплаты труда",
   ingredients: "Ингредиенты",
+  consumables: "Расходники",
   monthCostNoteWithIngredients:
     "Оплата труда, ингредиенты, расходы и оборудование организации",
   monthCostNoteWithTaxesAndIngredients:

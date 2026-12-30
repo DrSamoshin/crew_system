@@ -1211,6 +1211,11 @@ function stubSwitch(card: unknown, endings: unknown[] = []) {
       { id: "k3", name: "Bakery", hidden: false, products: 1 },
     ],
     "/v1/orgs/{org_id}/products/{product_id}/ending-prices": endings,
+    // A Product card shows its consumables with the feature.
+    "/v1/orgs/{org_id}/products/{product_id}/consumables": {
+      product_id: "p3",
+      lines: [],
+    },
   });
 }
 
@@ -1343,4 +1348,163 @@ test("a refused switch back names the products the consumable goes with", async 
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ingredient/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await within(dialog).findByText(/This consumable goes with products: Latte/);
+});
+
+const latteConsumables = {
+  product_id: "p3",
+  lines: [
+    {
+      order_type: "on_site",
+      consumable_id: "c3",
+      consumable_name: "Napkin",
+      base_unit: "pcs",
+      quantity: "1.0000",
+    },
+    {
+      order_type: "takeaway",
+      consumable_id: "c1",
+      consumable_name: "Paper cup, 250 ml",
+      base_unit: "pcs",
+      quantity: "1.0000",
+    },
+    {
+      order_type: "takeaway",
+      consumable_id: "c3",
+      consumable_name: "Napkin",
+      base_unit: "pcs",
+      quantity: "1.0000",
+    },
+  ],
+};
+
+const consumableCards = [
+  {
+    id: "c1",
+    name: "Paper cup, 250 ml",
+    category_id: "k9",
+    category_name: "Packaging",
+    base_unit: "pcs",
+    ingredient: false,
+    product: false,
+    consumable: true,
+    hidden: false,
+    points_sold: 0,
+  },
+  {
+    id: "c2",
+    name: "Lid, 80 mm",
+    category_id: "k9",
+    category_name: "Packaging",
+    base_unit: "pcs",
+    ingredient: false,
+    product: false,
+    consumable: true,
+    hidden: false,
+    points_sold: 0,
+  },
+];
+
+function stubConsumables(rights = ["org.catalog.edit", "org.catalog.view"]) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: rights.map((right) => ({ right, via_platform_role: false })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/products/{product_id}": croissant,
+    "/v1/orgs/{org_id}/products/{product_id}/consumables": latteConsumables,
+    "/v1/orgs/{org_id}/products": consumableCards,
+  });
+}
+
+test("with consumables a Product card shows a row for each consumable and a column for each type of order", async () => {
+  stubConsumables();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
+  const section = await screen.findByRole("region", { name: "Consumables" });
+  const table = await within(section).findByRole("table");
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["Consumable", "On site", "Takeaway", "Delivery", "To stock"]);
+  const napkin = within(table).getByText("Napkin").closest("tr") as HTMLElement;
+  expect(
+    within(napkin)
+      .getAllByRole("cell")
+      .map((c) => c.textContent),
+  ).toEqual(["Napkin", "1", "1", "—", "—"]);
+  // A phone shows a box for each type of order that has any.
+  within(section).getByText("Paper cup, 250 ml", { selector: "span" });
+});
+
+test("Edit opens the dialog: a consumable is chosen and its quantity typed under each type, empty for none", async () => {
+  stubConsumables();
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: latteConsumables,
+    error: undefined,
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
+  const section = await screen.findByRole("region", { name: "Consumables" });
+  await within(section).findByRole("table");
+  const [edit] = within(section).getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Consumables of Croissant",
+  });
+  expect(
+    (within(dialog).getByLabelText("Napkin, On site") as HTMLInputElement)
+      .value,
+  ).toBe("1");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: /Add a consumable/ }),
+  );
+  const choose = within(dialog).getByLabelText("Consumable");
+  await waitFor(() =>
+    expect(
+      within(choose)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Choose a consumable", "Lid, 80 mm"]),
+  );
+  fireEvent.change(choose, { target: { value: "c2" } });
+  fireEvent.change(within(dialog).getByLabelText("Lid, 80 mm, Delivery"), {
+    target: { value: "1" },
+  });
+  // The phone's and the desktop's remove buttons are both there; either removes the row.
+  const [remove] = within(dialog).getAllByRole("button", {
+    name: "Remove Napkin",
+  });
+  fireEvent.click(remove as HTMLElement);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}/consumables",
+      {
+        params: { path: { org_id: "o1", product_id: "p3" } },
+        body: {
+          lines: [
+            { order_type: "takeaway", consumable_id: "c1", quantity: "1" },
+            { order_type: "delivery", consumable_id: "c2", quantity: "1" },
+          ],
+        },
+      },
+    ),
+  );
+});
+
+test("without catalog.edit there is no Edit, and without consumables no section", async () => {
+  stubConsumables(["org.catalog.view"]);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
+  const section = await screen.findByRole("region", { name: "Consumables" });
+  await within(section).findByRole("table");
+  expect(within(section).queryByRole("button", { name: "Edit" })).toBeNull();
+  cleanup();
+
+  stubConsumables();
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(screen.queryByRole("region", { name: "Consumables" })).toBeNull();
 });

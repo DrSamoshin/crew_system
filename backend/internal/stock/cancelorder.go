@@ -149,35 +149,46 @@ func sortedNamed(list []NamedProduct) []NamedProduct {
 }
 
 // putBack returns what a used movement took into the batch at its price, without making it an
-// arrival; with no batch at that price, one is created that holds no last price.
-func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal, now time.Time) (pgtype.UUID, error) {
+// arrival; with no batch at that price, one is created that holds no last price. The part it took from goods of
+// own points (#1149) goes back into a batch of such goods, the rest into the point's own. That part is non-zero
+// only for movements written while sales were on, so with the feature off everything goes back as before.
+func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPoints decimal.Decimal,
+	now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	price := unitPrice(quantity, amount)
-	qn, err := numeric(quantity, 4)
-	if err != nil {
-		return pgtype.UUID{}, err
-	}
-	var at *batch
-	for i := range batches {
-		if makes(quantity, batches[i].price, amount) {
-			at = &batches[i]
-			break
+	ownQty, ownAmount, pointQty, pointAmount := splitBack(quantity, amount, fromPoints)
+	for _, part := range []struct {
+		quantity, amount decimal.Decimal
+		fromPoint        bool
+	}{{ownQty, ownAmount, false}, {pointQty, pointAmount, true}} {
+		if part.quantity.IsZero() {
+			continue
 		}
-	}
-	if at != nil {
-		if err := q.ReturnToBatch(ctx, db.ReturnToBatchParams{ID: at.id, Quantity: qn, Now: ts(now)}); err != nil {
-			return pgtype.UUID{}, fmt.Errorf("stock: put the goods back: %w", err)
+		qn, err := numeric(part.quantity, 4)
+		if err != nil {
+			return pgtype.UUID{}, err
 		}
-	} else {
-		pn, err := numeric(price, 6)
+		var at *batch
+		for i := range batches {
+			if batches[i].fromPoint == part.fromPoint && makes(part.quantity, batches[i].price, part.amount) {
+				at = &batches[i]
+				break
+			}
+		}
+		if at != nil {
+			if err := q.ReturnToBatch(ctx, db.ReturnToBatchParams{ID: at.id, Quantity: qn, Now: ts(now)}); err != nil {
+				return pgtype.UUID{}, fmt.Errorf("stock: put the goods back: %w", err)
+			}
+			continue
+		}
+		pn, err := numeric(unitPrice(part.quantity, part.amount), 6)
 		if err != nil {
 			return pgtype.UUID{}, err
 		}
 		id, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID, UnitPrice: pn,
-			Quantity: qn, Now: ts(now)})
+			IsInternal: part.fromPoint, Quantity: qn, Now: ts(now)})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: put the goods back: %w", err)
 		}
@@ -185,7 +196,7 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decima
 			return pgtype.UUID{}, fmt.Errorf("stock: mark the batch as no arrival: %w", err)
 		}
 	}
-	return record(ctx, q, m, quantity, amount, now)
+	return record(ctx, q, m, quantity, amount, pointAmount, now)
 }
 
 // cancelCompleted cancels a locked completed order: newest movement first, its products leave at what
@@ -224,6 +235,10 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 		if err != nil {
 			return err
 		}
+		fromPoints, err := parseDec(r.InternalAmount)
+		if err != nil {
+			return err
+		}
 		before, err := snapshot(ctx, q, pointID, r.ProductID)
 		if err != nil {
 			return err
@@ -234,7 +249,7 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 		if r.Type == MoveMade {
 			id, err = takeBackOf(ctx, q, m, qty, amount, true, now)
 		} else {
-			id, err = putBack(ctx, q, m, qty.Neg(), amount.Neg(), now)
+			id, err = putBack(ctx, q, m, qty.Neg(), amount.Neg(), fromPoints.Neg(), now)
 		}
 		if err != nil {
 			return err

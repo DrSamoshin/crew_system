@@ -239,8 +239,9 @@ func receiveOrderLine(ctx context.Context, q *db.Queries, s *access.Subject, cha
 		if err != nil {
 			return err
 		}
+		// Goods from an own point: with the sales feature they keep to batches of their own (#1149).
 		in := Move{PointID: receiverID, ProductID: productID, Type: MoveTransferIn, Day: receiverDay, UserID: s.UserID,
-			ShipmentID: shipmentID}
+			ShipmentID: shipmentID, FromPoint: true}
 		id, err := PutPaid(ctx, q, in, accepted, pays.Div(accepted).Round(6), pays, now)
 		if err != nil {
 			return err

@@ -191,7 +191,18 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	if s.consumables {
 		h = consumablesInStock(h)
 	}
+	if s.sales {
+		h = goodsFromPoints(h)
+	}
 	return noFraming(h)
+}
+
+// goodsFromPoints marks every request while the sales feature is on: batches and movements remember goods from
+// own points (#1149). See stock.WithSales.
+func goodsFromPoints(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(stock.WithSales(r.Context())))
+	})
 }
 
 // consumablesInStock marks every request while the consumables feature is on: a consumable is kept in

@@ -74,6 +74,9 @@ type Move struct {
 	ConvertsID pgtype.UUID
 	// RestockLineID is, on a supply entered by receiving an ordered line, that line (#1030).
 	RestockLineID pgtype.UUID
+	// FromPoint says the goods came from another point of the organisation: with the sales feature they come
+	// into batches that are is_internal, apart from the point's own goods at the same price (#1149).
+	FromPoint bool
 }
 
 // Taken is a part of what left the stock: how much, from a batch at which price and internal price
@@ -82,6 +85,8 @@ type Taken struct {
 	Quantity      decimal.Decimal
 	UnitPrice     decimal.Decimal
 	InternalPrice *decimal.Decimal
+	// FromPoint says the batch holds goods from an own point (#1149).
+	FromPoint bool
 }
 
 // batch is a batch as the walk reads it.
@@ -91,6 +96,8 @@ type batch struct {
 	internal *decimal.Decimal
 	quantity decimal.Decimal
 	lastIn   time.Time
+	// fromPoint is is_internal: goods from an own point (#1149).
+	fromPoint bool
 }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
@@ -137,7 +144,7 @@ func lockBatches(ctx context.Context, q *db.Queries, point, product pgtype.UUID)
 	}
 	out := make([]batch, 0, len(rows))
 	for _, r := range rows {
-		b := batch{id: r.ID, lastIn: r.LastInAt.Time}
+		b := batch{id: r.ID, lastIn: r.LastInAt.Time, fromPoint: r.IsInternal}
 		if b.price, err = decimal.NewFromString(r.UnitPrice); err != nil {
 			return nil, fmt.Errorf("stock: a batch's price %q: %w", r.UnitPrice, err)
 		}
@@ -170,8 +177,8 @@ func checkDay(ctx context.Context, q *db.Queries, m Move) error {
 }
 
 // record writes the movement of a change: its signed quantity and its amount with the same sign, at
-// four decimals.
-func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
+// four decimals, and the part of the amount from goods of own points (#1149), with the same sign.
+func record(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPoints decimal.Decimal,
 	now time.Time) (pgtype.UUID, error) {
 	qn, err := numeric(quantity, 4)
 	if err != nil {
@@ -181,8 +188,12 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
+	fn, err := numeric(fromPoints, 4)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
 	id, err := q.InsertStockMovement(ctx, db.InsertStockMovementParams{PointID: m.PointID, ProductID: m.ProductID,
-		Type: m.Type, Quantity: qn, Amount: an, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
+		Type: m.Type, Quantity: qn, Amount: an, InternalAmount: fn, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
 		OrderID: m.OrderID, ShipmentID: m.ShipmentID, ConvertsID: m.ConvertsID, RestockLineID: m.RestockLineID,
 		OccurredOn: pgtype.Date{Time: m.Day, Valid: true}, Now: ts(now)})
 	if err != nil {
@@ -239,10 +250,12 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
+	// Goods from an own point keep to batches of their own while sales are on (#1149).
+	fromPoint := m.FromPoint && salesOn(ctx)
 	var same, negative *batch
 	for i := range batches {
 		b := &batches[i]
-		if b.price.Equal(price) && sameInternal(b.internal, internal) {
+		if b.price.Equal(price) && sameInternal(b.internal, internal) && b.fromPoint == fromPoint {
 			same = b
 		}
 		if b.quantity.IsNegative() && negative == nil {
@@ -277,7 +290,7 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 		}
 	default:
 		if _, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID, UnitPrice: pn,
-			InternalPrice: in, Quantity: qn, Now: ts(now)}); err != nil {
+			InternalPrice: in, IsInternal: fromPoint, Quantity: qn, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: create the batch: %w", err)
 		}
 	}
@@ -285,7 +298,11 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 	if paid != nil {
 		amount = *paid
 	}
-	return record(ctx, q, m, quantity, amount, now)
+	fromPoints := decimal.Zero
+	if fromPoint {
+		fromPoints = amount
+	}
+	return record(ctx, q, m, quantity, amount, fromPoints, now)
 }
 
 // Take takes goods out of a product's stock at a point, oldest batch first by when it was created.
@@ -365,15 +382,21 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 			if err != nil {
 				return nil, pgtype.UUID{}, fmt.Errorf("stock: take from the batch: %w", err)
 			}
-			taken = append(taken, Taken{Quantity: give, UnitPrice: b.price, InternalPrice: b.internal})
+			taken = append(taken, Taken{Quantity: give, UnitPrice: b.price, InternalPrice: b.internal,
+				FromPoint: b.fromPoint})
 			remaining = remaining.Sub(give)
 		}
 	}
-	amount := decimal.Zero
+	amount, fromPoints := decimal.Zero, decimal.Zero
 	for _, t := range taken {
 		amount = amount.Add(t.Quantity.Mul(t.UnitPrice))
+		if t.FromPoint {
+			fromPoints = fromPoints.Add(t.Quantity.Mul(t.UnitPrice))
+		}
 	}
-	id, err := record(ctx, q, m, quantity.Neg(), amount.Neg(), now)
+	// A batch of goods from an own point that goes below zero counts its deficit as such goods too: what was
+	// taken is sold or used as goods from the point until a supply pays the debt into the point's own.
+	id, err := record(ctx, q, m, quantity.Neg(), amount.Neg(), fromPoints.Neg(), now)
 	if err != nil {
 		return nil, pgtype.UUID{}, err
 	}

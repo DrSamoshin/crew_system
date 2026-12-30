@@ -2730,6 +2730,103 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/consumables:
+    get:
+      operationId: getProductConsumables
+      summary: What goes with a product
+      description: >-
+        Needs org.catalog.view; with the consumables feature. For each type of
+        order — on site, takeaway, delivery, to stock — which consumables go
+        with the card and how many, in the consumable's base unit: for one
+        piece of a product in pieces, for one line of an order otherwise. By
+        type of order, then the consumable's name; none for a card without
+        the Product mark. See
+        docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: What goes with it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductConsumables"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    put:
+      operationId: saveProductConsumables
+      summary: Saves what goes with a product whole
+      description: >-
+        Needs org.catalog.edit; with the consumables feature. The lines replace
+        those the card has; with none it has none. Only a card with the
+        Product mark has them, and each line is a consumable of the
+        organisation for one type of order, once, with a quantity above zero
+        with up to four decimals in its base unit. A change applies from now:
+        an open order takes what the card says when it is completed. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductConsumablesDraft"
+      responses:
+        "200":
+          description: What goes with it, as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductConsumables"
+        "400":
+          description: >-
+            Codes: `consumables_order_type` — a type of order is not on_site,
+            takeaway, delivery or to_stock; `consumables_quantity` — a quantity
+            is not above zero or has more than four decimals;
+            `consumables_twice` — a consumable is on two lines of one type of
+            order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Codes: `consumables_not_product` — the card has no Product mark;
+            `consumables_not_consumable` — a line's card is not a consumable of
+            the organisation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/products/{product_id}/ending-prices:
     get:
       operationId: listEndingPrices
@@ -10911,6 +11008,65 @@ components:
             empty without point.prices.view
           items:
             $ref: "#/components/schemas/PointFigures"
+    ProductConsumables:
+      type: object
+      required: [product_id, lines]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        lines:
+          type: array
+          description: By type of order — on site, takeaway, delivery, to stock — then the consumable's name
+          items:
+            $ref: "#/components/schemas/ProductConsumableLine"
+    ProductConsumableLine:
+      type: object
+      required:
+        [order_type, consumable_id, consumable_name, base_unit, quantity]
+      properties:
+        order_type:
+          $ref: "#/components/schemas/OrderTypeForConsumable"
+        consumable_id:
+          type: string
+          format: uuid
+        consumable_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+          description: The consumable's base unit
+        quantity:
+          type: string
+          description: In the consumable's base unit, four decimals
+          example: "1.0000"
+    ProductConsumablesDraft:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductConsumableLineDraft"
+    ProductConsumableLineDraft:
+      type: object
+      required: [order_type, consumable_id, quantity]
+      properties:
+        order_type:
+          $ref: "#/components/schemas/OrderTypeForConsumable"
+        consumable_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: In the consumable's base unit, above zero, up to four decimals
+          example: "1"
+    OrderTypeForConsumable:
+      type: string
+      enum: [on_site, takeaway, delivery, to_stock]
+      description: >-
+        The type of order a consumable goes with a product for; delivery is an
+        order of the type shipment for a guest
     NamedCard:
       type: object
       required: [id, name]
@@ -15042,6 +15198,11 @@ components:
         - product_consumable_in_recipes
         - product_consumable_goes_with
         - product_used
+        - consumables_order_type
+        - consumables_quantity
+        - consumables_twice
+        - consumables_not_product
+        - consumables_not_consumable
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

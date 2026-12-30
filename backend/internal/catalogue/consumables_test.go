@@ -329,3 +329,117 @@ func TestSwitchingAnIngredientAndAConsumable(t *testing.T) {
 		t.Errorf("%d consumables after refused changes, want the lid alone", n)
 	}
 }
+
+// What goes with a product (#1106): saved whole for each type of order, read back by type and name.
+// See docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+func TestWhatGoesWithAProduct(t *testing.T) {
+	pool, s, cups := consumableFixture(t)
+	ctx := context.Background()
+	create := func(name, unit string, ingredient, sold, consumable bool) Product {
+		t.Helper()
+		p, err := CreateProduct(ctx, pool, s, Draft{Name: name, CategoryID: cups.ID, BaseUnit: unit,
+			Ingredient: ingredient, Sold: sold, Consumables: true, Consumable: consumable}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	cup := create("Paper cup", UnitPiece, false, false, true)
+	lid := create("Lid", UnitPiece, false, false, true)
+	bag := create("Bag", UnitPiece, false, false, true)
+	cappuccino := create("Cappuccino", UnitPiece, false, true, false)
+	flour := create("Flour", UnitGram, true, false, false)
+	brownie := create("Brownie", UnitPiece, true, true, false)
+
+	saved, err := SaveConsumables(ctx, pool, s, cappuccino.ID, []ConsumableLineDraft{
+		{OrderType: OrderDelivery, ConsumableID: cup.ID, Quantity: "1"},
+		{OrderType: OrderTakeaway, ConsumableID: lid.ID, Quantity: "1"},
+		{OrderType: OrderTakeaway, ConsumableID: cup.ID, Quantity: "1.5"},
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	describe := func(lines []ConsumableLine) []string {
+		var out []string
+		for _, l := range lines {
+			out = append(out, l.OrderType+":"+l.ConsumableName+":"+l.Quantity+":"+l.BaseUnit)
+		}
+		return out
+	}
+	want := []string{"takeaway:Lid:1.0000:pcs", "takeaway:Paper cup:1.5000:pcs", "delivery:Paper cup:1.0000:pcs"}
+	if got := describe(saved); !equal(got, want) {
+		t.Errorf("saved = %v, want %v", got, want)
+	}
+	read, err := ReadConsumables(ctx, pool, subject(t, pool, viewer), cappuccino.ID)
+	if err != nil || !equal(describe(read), want) {
+		t.Errorf("read = %v, %v", describe(read), err)
+	}
+	// A product without a recipe has them too.
+	if _, err := SaveConsumables(ctx, pool, s, brownie.ID, []ConsumableLineDraft{
+		{OrderType: OrderToStock, ConsumableID: bag.ID, Quantity: "1"}}, now); err != nil {
+		t.Errorf("a bought product: %v", err)
+	}
+
+	for _, c := range []struct {
+		what  string
+		card  pgtype.UUID
+		lines []ConsumableLineDraft
+		want  error
+	}{
+		{"an unknown type", cappuccino.ID, []ConsumableLineDraft{{OrderType: "shipment", ConsumableID: cup.ID,
+			Quantity: "1"}}, ErrConsumablesOrderType},
+		{"zero", cappuccino.ID, []ConsumableLineDraft{{OrderType: OrderOnSite, ConsumableID: cup.ID, Quantity: "0"}},
+			ErrConsumablesQuantity},
+		{"five decimals", cappuccino.ID, []ConsumableLineDraft{{OrderType: OrderOnSite, ConsumableID: cup.ID,
+			Quantity: "1.00001"}}, ErrConsumablesQuantity},
+		{"twice for one type", cappuccino.ID, []ConsumableLineDraft{
+			{OrderType: OrderOnSite, ConsumableID: cup.ID, Quantity: "1"},
+			{OrderType: OrderOnSite, ConsumableID: cup.ID, Quantity: "2"}}, ErrConsumablesTwice},
+		{"an ingredient as a consumable", cappuccino.ID, []ConsumableLineDraft{{OrderType: OrderOnSite,
+			ConsumableID: flour.ID, Quantity: "1"}}, ErrConsumablesNotConsumable},
+		{"a card that is not a product", flour.ID, []ConsumableLineDraft{{OrderType: OrderOnSite,
+			ConsumableID: cup.ID, Quantity: "1"}}, ErrConsumablesNotProduct},
+		{"a consumable on a consumable", lid.ID, []ConsumableLineDraft{{OrderType: OrderOnSite,
+			ConsumableID: cup.ID, Quantity: "1"}}, ErrConsumablesNotProduct},
+	} {
+		if _, err := SaveConsumables(ctx, pool, s, c.card, c.lines, now); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v, want %v", c.what, err, c.want)
+		}
+	}
+	if got, _ := ReadConsumables(ctx, pool, s, cappuccino.ID); !equal(describe(got), want) {
+		t.Errorf("a refused save changed the lines: %v", describe(got))
+	}
+	// A card without the Product mark has none; another organisation's card is not found, as a product
+	// or as a consumable.
+	if got, err := ReadConsumables(ctx, pool, s, flour.ID); err != nil || len(got) != 0 {
+		t.Errorf("an ingredient's consumables = %v, %v; want none", got, err)
+	}
+	var foreign pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable,
+		created_at, updated_at) SELECT gen_random_uuid(), $1, id, 'Their cup', 'pcs', true, now(), now()
+		FROM product_categories WHERE org_id = $1 LIMIT 1 RETURNING id`, otherID).Scan(&foreign); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadConsumables(ctx, pool, s, foreign); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("reading another organisation's card: error %v, want not found", err)
+	}
+	if _, err := SaveConsumables(ctx, pool, s, cappuccino.ID, []ConsumableLineDraft{{OrderType: OrderOnSite,
+		ConsumableID: foreign, Quantity: "1"}}, now); !errors.Is(err, ErrConsumablesNotConsumable) {
+		t.Errorf("another organisation's consumable: error %v, want %v", err, ErrConsumablesNotConsumable)
+	}
+	// Saved with no lines: none.
+	if got, err := SaveConsumables(ctx, pool, s, cappuccino.ID, []ConsumableLineDraft{}, now); err != nil ||
+		len(got) != 0 {
+		t.Errorf("cleared = %v, %v", got, err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_records WHERE action = $1`, ActionSaveConsumables); n != 3 {
+		t.Errorf("%d records of a save, want 3", n)
+	}
+	// catalog.edit is needed to save, catalog.view to read.
+	if _, err := SaveConsumables(ctx, pool, subject(t, pool, viewer), cappuccino.ID, nil, now); err == nil {
+		t.Error("saved without catalog.edit")
+	}
+	if _, err := ReadConsumables(ctx, pool, subject(t, pool, nobody), cappuccino.ID); err == nil {
+		t.Error("read without catalog.view")
+	}
+}

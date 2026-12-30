@@ -1176,3 +1176,171 @@ test("without consumables a card is shown as before, with its recipe section", a
   expect(screen.queryByText("Goes with")).toBeNull();
   expect(screen.queryByText("Consumable")).toBeNull();
 });
+
+// An ingredient that is not a product, kept in stock, with an internal price left at one point.
+const sugarSticks = {
+  ...croissant,
+  product: {
+    ...croissant.product,
+    id: "p7",
+    name: "Sugar sticks",
+    product: false,
+    recipe_yield: undefined,
+    points_sold: 0,
+  },
+  recipe: undefined,
+  recipe_minutes: undefined,
+  sale: "not_sold",
+};
+
+function stubSwitch(card: unknown, endings: unknown[] = []) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: ["org.catalog.edit", "org.catalog.view"].map((right) => ({
+        right,
+        via_platform_role: false,
+      })),
+      points: [],
+    },
+    "/v1/orgs/{org_id}/products/{product_id}": card,
+    "/v1/orgs/{org_id}/products": ingredients,
+    "/v1/orgs/{org_id}/product-categories": [
+      { id: "k3", name: "Bakery", hidden: false, products: 1 },
+    ],
+    "/v1/orgs/{org_id}/products/{product_id}/ending-prices": endings,
+  });
+}
+
+const openChange = async (name: string) => {
+  await screen.findByRole("heading", { name });
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  await within(dialog).findByRole("option", { name: "Bakery" });
+  return dialog;
+};
+
+test("with consumables Change the card switches an ingredient to a consumable, naming the internal prices that end", async () => {
+  const get = stubSwitch(sugarSticks, [
+    {
+      point_id: "pA",
+      point_name: "Gedimino 12",
+      kind: "internal",
+      price: "0.08",
+    },
+  ]);
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: { ...sugarSticks.product, ingredient: false, consumable: true },
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p7", { catalogue: true, consumables: true });
+  const dialog = await openChange("Sugar sticks");
+  const ingredient = within(dialog).getByRole("checkbox", {
+    name: /Ingredient/,
+  });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Consumable/ }));
+  expect((ingredient as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  const confirm = await screen.findByRole("dialog", {
+    name: "These prices end today",
+  });
+  expect(get).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/products/{product_id}/ending-prices",
+    {
+      params: {
+        path: { org_id: "o1", product_id: "p7" },
+        query: { ingredient: false, product: false, recipe: true },
+      },
+    },
+  );
+  within(confirm).getByText("Internal price at Gedimino 12");
+  fireEvent.click(
+    within(confirm).getByRole("button", { name: "Save and end them" }),
+  );
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p7" } },
+        body: {
+          name: "Sugar sticks",
+          category_id: "k3",
+          base_unit: "pcs",
+          ingredient: false,
+          product: false,
+          consumable: true,
+          hidden: false,
+        },
+      },
+    ),
+  );
+});
+
+test("a refused switch names the recipes the ingredient stands in", async () => {
+  stubSwitch(sugarSticks);
+  vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: undefined,
+    error: {
+      code: "product_consumable_in_recipes",
+      params: {
+        recipes: [
+          { id: "p1", name: "Latte" },
+          { id: "p2", name: "Mocha" },
+        ],
+      },
+    },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p7", { catalogue: true, consumables: true });
+  const dialog = await openChange("Sugar sticks");
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Consumable/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await within(dialog).findByText(/This card stands in recipes: Latte; Mocha/);
+});
+
+test("a consumable is offered Ingredient back; a product is not offered Consumable", async () => {
+  stubSwitch({
+    ...sugarSticks,
+    product: { ...sugarSticks.product, ingredient: false, consumable: true },
+  });
+  renderAt("/orgs/o1/catalogue/p7", { catalogue: true, consumables: true });
+  let dialog = await openChange("Sugar sticks");
+  const consumable = within(dialog).getByRole("checkbox", {
+    name: /Consumable/,
+  });
+  expect((consumable as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ingredient/ }));
+  expect((consumable as HTMLInputElement).checked).toBe(false);
+  cleanup();
+
+  stubSwitch(croissant);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
+  dialog = await openChange("Croissant");
+  expect(
+    within(dialog).queryByRole("checkbox", { name: /Consumable/ }),
+  ).toBeNull();
+});
+
+test("a refused switch back names the products the consumable goes with", async () => {
+  stubSwitch({
+    ...sugarSticks,
+    product: { ...sugarSticks.product, ingredient: false, consumable: true },
+  });
+  vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: undefined,
+    error: {
+      code: "product_consumable_goes_with",
+      params: { products: [{ id: "p1", name: "Latte" }] },
+    },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p7", { catalogue: true, consumables: true });
+  const dialog = await openChange("Sugar sticks");
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ingredient/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await within(dialog).findByText(/This consumable goes with products: Latte/);
+});

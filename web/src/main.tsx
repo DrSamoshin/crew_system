@@ -37,6 +37,7 @@ import {
   POINTS,
   RESTOCKING,
   ROLES,
+  SALES,
   SCHEDULE_DETAILS,
   SCHEDULE_ONE_ROLE,
   SCHEDULE_PINNED_DAYS,
@@ -104,6 +105,7 @@ const router = createBrowserRouter(
     restocking: RESTOCKING,
     consumables: CONSUMABLES,
     discountsAndTags: DISCOUNTS_AND_TAGS,
+    sales: SALES,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

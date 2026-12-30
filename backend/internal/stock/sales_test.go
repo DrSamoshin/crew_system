@@ -1380,3 +1380,121 @@ func TestThePointsAReaderOpensInSales(t *testing.T) {
 		t.Errorf("with stock.edit only: %v", err)
 	}
 }
+
+// A guest's delivery that was not taken is shipped again from Sales (#1154): with point.sales.edit, with what was
+// not refunded; one refunded whole is not; Stock no longer ships a guest's delivery again under sales. See
+// docs/web/sales.md#an-order.
+func TestADeliveryIsShippedAgainInSales(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithSales(WithConsumables(plain))
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(plain, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_shipment = true WHERE id = $1`, mira)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', CASE WHEN p.name = 'Croissant' THEN 2.60 ELSE 3.00 END,
+			'2026-01-01', now(), now() FROM products p WHERE p.name IN ('Croissant', 'Cappuccino')`, mira)
+	point := uuid(t, mira)
+	croissant, cappuccino := productID(t, pool, "Croissant"), productID(t, pool, "Cappuccino")
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Ola", "point.stock.edit", "point.stock.view")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Mia", "point.sales.view")
+	o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeShipment, PaymentMethod: PaymentCard,
+		Delivery: &SaleDelivery{Name: "Mantas", Phone: "+370 600", Address: "Gedimino 1", NeededOn: day("2026-12-28"),
+			DeliveryPrice: "3.50"},
+		Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "2", Unit: "pcs"},
+			{ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	latest := func() (pgtype.UUID, string, string) {
+		t.Helper()
+		var id pgtype.UUID
+		var status, lines string
+		if err := pool.QueryRow(plain, `SELECT s.id, s.status, string_agg(l.quantity::text, ',' ORDER BY l.quantity)
+			FROM shipments s JOIN shipment_lines l ON l.shipment_id = s.id WHERE s.order_id = $1
+			GROUP BY s.id, s.status, s.created_at ORDER BY s.created_at DESC, s.id DESC LIMIT 1`, o.ID).Scan(&id, &status,
+			&lines); err != nil {
+			t.Fatal(err)
+		}
+		return id, status, lines
+	}
+	first, _, _ := latest()
+	// While its shipment is ready it is not shipped again.
+	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrOrderNotShippedAgain) {
+		t.Errorf("shipped again while ready: %v", err)
+	}
+	if _, err := SendShipment(ctx, pool, seller, point, first, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NotAcceptShipment(ctx, pool, seller, point, first, now); err != nil {
+		t.Fatal(err)
+	}
+	// Stock no longer ships a guest's delivery again; sales.view does nothing; without the feature Sales does not.
+	if _, err := ShipOrderAgain(ctx, pool, keeper, point, o.ID, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("shipped again in Stock under sales: %v", err)
+	}
+	if _, err := ShipSaleOrderAgain(ctx, pool, reader, point, o.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("shipped again with sales.view: %v", err)
+	}
+	if _, err := ShipSaleOrderAgain(WithConsumables(plain), pool, seller, point, o.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("shipped again in Sales with sales off: %v", err)
+	}
+	// A croissant was given back: the new shipment holds what was not refunded.
+	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Lines: []RefundLineDraft{{ProductID: croissant,
+		Quantity: "1", Unit: "pcs"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	again, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, now)
+	if err != nil || again.ID != o.ID || again.Status != OrderCompleted {
+		t.Fatalf("shipped again = %+v %v", again, err)
+	}
+	second, status, lines := latest()
+	if second == first || status != ShipmentReady || lines != "1.0000,1.0000" {
+		t.Errorf("the new shipment = %s %s", status, lines)
+	}
+	// Cancelled again and the rest refunded: refunded whole, it is not shipped again.
+	if _, err := CancelShipment(ctx, pool, keeper, point, second, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Lines: []RefundLineDraft{
+		{ProductID: croissant, Quantity: "1", Unit: "pcs"}, {ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrOrderRefundedWhole) {
+		t.Errorf("refunded whole and shipped again: %v", err)
+	}
+	// An order for another point is shipped again in Stock as before, and not in Sales.
+	exec(`INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 0.5, 30, now(), now(), now())`, mira, croissant)
+	opened, err := OpenShipmentOrder(ctx, pool, keeper, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toSoho, err := CompleteOrder(ctx, pool, keeper, point, opened.ID, nil, "", true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CancelShipment(ctx, pool, keeper, point, toSoho.ShipmentID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, toSoho.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an order for another point shipped again in Sales: %v", err)
+	}
+	if _, err := ShipOrderAgain(ctx, pool, keeper, point, toSoho.ID, now); err != nil {
+		t.Errorf("an order for another point shipped again in Stock under sales: %v", err)
+	}
+	var recorded int
+	if err := pool.QueryRow(plain, `SELECT count(*) FROM audit_records WHERE action = 'shipSaleOrderAgain'
+		AND target_id = $1::uuid`, o.ID).Scan(&recorded); err != nil || recorded != 1 {
+		t.Errorf("recorded = %d %v", recorded, err)
+	}
+}

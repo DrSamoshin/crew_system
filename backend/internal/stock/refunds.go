@@ -28,7 +28,9 @@ import (
 // The operationIds of shipping an order again and refunding one, recorded as their actions.
 const (
 	ActionShipOrderAgain = "shipOrderAgain"
-	ActionRefundOrder    = "refundOrder"
+	// ActionShipSaleOrderAgain ships a guest's delivery again from Sales (#1154).
+	ActionShipSaleOrderAgain = "shipSaleOrderAgain"
+	ActionRefundOrder        = "refundOrder"
 )
 
 // MoveRefund is goods returned into stock with a refund (#927).
@@ -145,6 +147,7 @@ func lockOrderToShip(ctx context.Context, q *db.Queries, pointID, orderID pgtype
 
 // ShipOrderAgain makes a new ready shipment of a completed order to ship whose latest shipment was cancelled or
 // not accepted, holding the order's lines less what was refunded. It needs point.stock.edit and is recorded.
+// With the sales feature a guest's delivery is shipped again in Sales (ShipSaleOrderAgain), not here (#1154).
 func ShipOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	now time.Time) (Order, error) {
 	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
@@ -164,61 +167,11 @@ func ShipOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		if err != nil {
 			return err
 		}
-		if o.Status != OrderCompleted {
-			return ErrOrderNotShippedAgain
+		if salesOn(ctx) && o.Customer == CustomerGuest {
+			return ErrOrderGuestInSales
 		}
-		statuses, err := q.OrderShipmentStatuses(ctx, orderID)
-		if err != nil {
-			return fmt.Errorf("stock: read the order's shipments: %w", err)
-		}
-		if len(statuses) == 0 || statuses[0] != ShipmentCancelled && statuses[0] != ShipmentNotAccepted {
-			return ErrOrderNotShippedAgain
-		}
-		lines, err := q.OrderLines(ctx, orderID)
-		if err != nil {
-			return fmt.Errorf("stock: read the lines: %w", err)
-		}
-		refunded, _, err := refundedOf(ctx, q, orderID)
-		if err != nil {
+		if err := shipAgain(ctx, q, s, change, pointID, o, now); err != nil {
 			return err
-		}
-		type left struct {
-			product  pgtype.UUID
-			quantity decimal.Decimal
-		}
-		var rest []left
-		for _, l := range lines {
-			quantity, err := parseDec(l.Quantity)
-			if err != nil {
-				return err
-			}
-			if r := quantity.Sub(refunded[l.ID]); r.IsPositive() {
-				rest = append(rest, left{product: l.ProductID, quantity: r})
-			}
-		}
-		if len(rest) == 0 {
-			return ErrOrderRefundedWhole
-		}
-		change.Target("orders", orderID)
-		shipmentID, err := q.InsertOrderShipment(ctx, db.InsertOrderShipmentParams{PointID: pointID, OrderID: orderID,
-			CreatedBy: s.UserID, Now: ts(now)})
-		if err != nil {
-			return fmt.Errorf("stock: write the shipment: %w", err)
-		}
-		change.Created("shipments", shipmentID, audit.Fields{"point_id": pointID, "order_id": orderID,
-			"status": ShipmentReady, "created_by": s.UserID})
-		for _, r := range rest {
-			qn, err := numeric(r.quantity, 4)
-			if err != nil {
-				return err
-			}
-			id, err := q.InsertOrderShipmentLine(ctx, db.InsertOrderShipmentLineParams{ShipmentID: shipmentID,
-				ProductID: r.product, Quantity: qn, Now: ts(now)})
-			if err != nil {
-				return fmt.Errorf("stock: write the shipment's line: %w", err)
-			}
-			change.Created("shipment_lines", id, audit.Fields{"shipment_id": shipmentID, "product_id": r.product,
-				"quantity": r.quantity.StringFixed(4)})
 		}
 		out, err = readShipmentOrder(ctx, q, s, pointID, orderID, day)
 		return err
@@ -227,6 +180,110 @@ func ShipOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		return Order{}, err
 	}
 	return out, nil
+}
+
+// ShipSaleOrderAgain ships again, from Sales, a guest's delivery that is completed and whose latest shipment was
+// cancelled or not accepted: a new ready shipment with what was not refunded; one refunded whole is not shipped
+// again. It needs point.sales.edit, the sales feature, and is recorded (#1154). See docs/web/sales.md#an-order.
+func ShipSaleOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
+	now time.Time) (SaleOrder, error) {
+	if !salesOn(ctx) {
+		return SaleOrder{}, access.ErrNotFound
+	}
+	g, err := s.Can(access.PointSalesEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	if err != nil {
+		return SaleOrder{}, err
+	}
+	op := audit.Operation{Action: ActionShipSaleOrderAgain, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
+		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID}}
+	var out SaleOrder
+	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+		q := db.New(tx)
+		if _, err := pointToday(ctx, q, s, pointID, now); err != nil {
+			return err
+		}
+		o, err := lockOrderToShip(ctx, q, pointID, orderID)
+		if err != nil {
+			return err
+		}
+		// Only a guest's delivery; an order for another point is shipped again in Stock.
+		if o.Customer != CustomerGuest {
+			return access.ErrNotFound
+		}
+		if err := shipAgain(ctx, q, s, change, pointID, o, now); err != nil {
+			return err
+		}
+		out, err = readSaleOrder(ctx, q, pointID, orderID)
+		return err
+	})
+	if err != nil {
+		return SaleOrder{}, err
+	}
+	return out, nil
+}
+
+// shipAgain writes the new ready shipment of a completed order to ship whose latest shipment was cancelled or not
+// accepted, holding its lines less what was refunded; it refuses any other, and one refunded whole.
+func shipAgain(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID pgtype.UUID,
+	o db.LockOrderOfTypesRow, now time.Time) error {
+	orderID := o.ID
+	if o.Status != OrderCompleted {
+		return ErrOrderNotShippedAgain
+	}
+	statuses, err := q.OrderShipmentStatuses(ctx, orderID)
+	if err != nil {
+		return fmt.Errorf("stock: read the order's shipments: %w", err)
+	}
+	if len(statuses) == 0 || statuses[0] != ShipmentCancelled && statuses[0] != ShipmentNotAccepted {
+		return ErrOrderNotShippedAgain
+	}
+	lines, err := q.OrderLines(ctx, orderID)
+	if err != nil {
+		return fmt.Errorf("stock: read the lines: %w", err)
+	}
+	refunded, _, err := refundedOf(ctx, q, orderID)
+	if err != nil {
+		return err
+	}
+	type left struct {
+		product  pgtype.UUID
+		quantity decimal.Decimal
+	}
+	var rest []left
+	for _, l := range lines {
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return err
+		}
+		if r := quantity.Sub(refunded[l.ID]); r.IsPositive() {
+			rest = append(rest, left{product: l.ProductID, quantity: r})
+		}
+	}
+	if len(rest) == 0 {
+		return ErrOrderRefundedWhole
+	}
+	change.Target("orders", orderID)
+	shipmentID, err := q.InsertOrderShipment(ctx, db.InsertOrderShipmentParams{PointID: pointID, OrderID: orderID,
+		CreatedBy: s.UserID, Now: ts(now)})
+	if err != nil {
+		return fmt.Errorf("stock: write the shipment: %w", err)
+	}
+	change.Created("shipments", shipmentID, audit.Fields{"point_id": pointID, "order_id": orderID,
+		"status": ShipmentReady, "created_by": s.UserID})
+	for _, r := range rest {
+		qn, err := numeric(r.quantity, 4)
+		if err != nil {
+			return err
+		}
+		id, err := q.InsertOrderShipmentLine(ctx, db.InsertOrderShipmentLineParams{ShipmentID: shipmentID,
+			ProductID: r.product, Quantity: qn, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("stock: write the shipment's line: %w", err)
+		}
+		change.Created("shipment_lines", id, audit.Fields{"shipment_id": shipmentID, "product_id": r.product,
+			"quantity": r.quantity.StringFixed(4)})
+	}
+	return nil
 }
 
 // RefundOrder refunds a completed order to ship whose shipment has ended, and that no other point received: the

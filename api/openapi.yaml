@@ -4576,8 +4576,10 @@ paths:
         Needs point.stock.edit at the point; the shipments feature. A completed
         order to ship whose latest shipment was cancelled or not accepted gets
         a new ready shipment holding its lines less what was refunded; one
-        refunded whole is refused. It answers the order and is recorded in the
-        audit log (#927). See
+        refunded whole is refused. With the sales feature a guest's delivery is
+        shipped again in Sales (shipSaleOrderAgain) and refused here with
+        `order_guest_in_sales` (#1154). It answers the order and is recorded in
+        the audit log (#927). See
         docs/operations/transfers/shipment-and-receipt.md#statuses.
       security:
         - bearer: []
@@ -4610,8 +4612,9 @@ paths:
         "409":
           description: >-
             The order is not completed or its latest shipment was not cancelled
-            or not accepted, or it is refunded whole. Codes:
-            `order_not_shipped_again`, `order_refunded_whole`
+            or not accepted, or it is refunded whole; with the sales feature a
+            guest's delivery. Codes: `order_not_shipped_again`,
+            `order_refunded_whole`, `order_guest_in_sales`
           content:
             application/json:
               schema:
@@ -5892,6 +5895,57 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: The order is not completed. Code `order_not_completed`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/ship-again:
+    post:
+      operationId: shipSaleOrderAgain
+      summary: Ships a guest's delivery again
+      description: >-
+        Needs point.sales.edit at the point; the sales feature (#1154). A
+        guest's delivery that is completed and whose latest shipment was
+        cancelled or not accepted gets a new ready shipment holding its lines
+        less what was refunded; one refunded whole is refused. An order for
+        another point is shipped again in Stock (shipOrderAgain), which with
+        the sales feature refuses a guest's delivery. It answers the order and
+        is recorded in the audit log. See docs/web/sales.md#an-order.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The order with its new shipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's delivery there, no sales.edit
+            at the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is not completed or its latest shipment was not cancelled
+            or not accepted, or it is refunded whole. Codes:
+            `order_not_shipped_again`, `order_refunded_whole`
           content:
             application/json:
               schema:

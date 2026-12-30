@@ -17,6 +17,7 @@ import {
   CURRENCY,
   DELETE_EMPLOYEE,
   DESIGN,
+  DISCOUNTS_AND_TAGS,
   EQUIPMENT,
   INGREDIENTS_REPORT,
   LANDING,
@@ -102,6 +103,7 @@ const router = createBrowserRouter(
     stockLimits: STOCK_LIMITS,
     restocking: RESTOCKING,
     consumables: CONSUMABLES,
+    discountsAndTags: DISCOUNTS_AND_TAGS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

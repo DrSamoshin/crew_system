@@ -11,6 +11,7 @@ import { pointsEn } from "./sections/points";
 import { rolesEn } from "./sections/roles";
 import { staffEn } from "./sections/staff";
 import { discountsEn } from "./sections/discounts";
+import { salesEn } from "./sections/sales";
 import { tagsEn } from "./sections/tags";
 import { taxesEn } from "./sections/taxes";
 
@@ -153,6 +154,7 @@ export const en = {
   menu: {
     mine: "Mine",
     schedule: "Schedule",
+    sales: "Sales",
     employees: "Employees",
     stock: "Stock",
     catalogue: "Catalogue",
@@ -367,6 +369,7 @@ export const en = {
   taxes: taxesEn,
   discounts: discountsEn,
   tags: tagsEn,
+  sales: salesEn,
 };
 
 /** A dictionary: the shape of the English one, every text a string. */

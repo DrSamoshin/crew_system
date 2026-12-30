@@ -753,3 +753,33 @@ test("turning a type off while it has an open order is refused with the order na
     /To stock has an open order at the point: number 3 of/,
   );
 });
+
+test("with sales a new point no longer says On site and Takeaway only mark it (#1128)", async () => {
+  stub(edit);
+  renderAt("/orgs/o1/points", { ordersToStock: true, sales: true });
+  fireEvent.click(await screen.findByRole("button", { name: "New point" }));
+  const dialog = screen.getByRole("dialog", { name: "New point" });
+  within(dialog).getByRole("switch", { name: "On site" });
+  expect(
+    within(dialog).queryByText(
+      "On site and takeaway only mark the point until guests' orders are built",
+    ),
+  ).toBeNull();
+  expect(
+    within(dialog).queryByText("The first two only mark the point for now"),
+  ).toBeNull();
+});
+
+test("with sales a point's card no longer says On site and Takeaway only mark it (#1128)", async () => {
+  stub(edit);
+  renderAt("/orgs/o1/points/p1", { ordersToStock: true, sales: true });
+  await screen.findByRole("switch", { name: "On site" });
+  expect(
+    screen.queryByText(
+      "On site and takeaway only mark the point until guests' orders are built",
+    ),
+  ).toBeNull();
+  expect(
+    screen.queryByText("The first two only mark the point for now"),
+  ).toBeNull();
+});

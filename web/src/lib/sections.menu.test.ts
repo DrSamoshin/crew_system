@@ -209,3 +209,51 @@ test("with stock, Stock shows with stock or inventory after Employees; its pages
   expect(sectionOf("o1", "/orgs/o1/points/p1/stock")).toBe("stock");
   expect(sectionOf("o1", "/orgs/o1/points/p1")).toBe("points");
 });
+
+test("with sales, Sales shows after Schedule with sales at any point; its pages belong to it (#1128)", () => {
+  const withSales = menu(
+    "o1",
+    access(["point.shifts.view", "point.sales.view", "org.staff.view"]),
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+  );
+  expect(withSales.map((s) => s.key)).toEqual([
+    "mine",
+    "schedule",
+    "sales",
+    "employees",
+  ]);
+  expect(withSales.find((s) => s.key === "sales")).toMatchObject({
+    to: "/orgs/o1/sales",
+    tabs: [],
+  });
+  // Not without the flag, nor without the right.
+  expect(
+    menu("o1", access(["point.sales.view"]), false).some(
+      (s) => s.key === "sales",
+    ),
+  ).toBe(false);
+  expect(
+    menu(
+      "o1",
+      access(["point.stock.view"]),
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ).some((s) => s.key === "sales"),
+  ).toBe(false);
+  expect(sectionOf("o1", "/orgs/o1/sales")).toBe("sales");
+  expect(sectionOf("o1", "/orgs/o1/points/p1/sales")).toBe("sales");
+  expect(sectionOf("o1", "/orgs/o1/points/p1/sales/completed")).toBe("sales");
+});

@@ -1192,3 +1192,31 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 		t.Errorf("a discounted delivery = %+v %v", got, err)
 	}
 }
+
+// The points a reader opens in Sales (#1128): with sales.view, of those working with On site, Takeaway or
+// Shipment, saying which and whether the reader may write an order there.
+func TestThePointsAReaderOpensInSales(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_on_site = true, orders_takeaway = true WHERE id = $1;`, mira); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, soho); err != nil {
+		t.Fatal(err)
+	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view")
+	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Ola", "point.stock.edit")
+	got, err := SalePoints(ctx, pool, seller)
+	// Old Town works with none of the three.
+	if err != nil || len(got) != 2 || got[0].Name != "Mira" || !got[0].OnSite || !got[0].Takeaway || got[0].Shipment ||
+		!got[0].Edit || got[1].Name != "Soho" || !got[1].Shipment || got[1].OnSite {
+		t.Errorf("the seller's points = %+v %v", got, err)
+	}
+	if got, err := SalePoints(ctx, pool, reader); err != nil || len(got) != 2 || got[0].Edit {
+		t.Errorf("the reader's points = %+v %v", got, err)
+	}
+	if _, err := SalePoints(ctx, pool, keeper); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with stock.edit only: %v", err)
+	}
+}

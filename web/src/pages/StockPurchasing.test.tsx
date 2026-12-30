@@ -266,7 +266,9 @@ test("Ordered at one line, and Decline for several ticked", async () => {
   } as never);
   renderAt("/orgs/o1/purchasing", flags);
   const table = await screen.findByRole("table");
-  const pilies = within(table).getByText("Pilies").closest("tr") as HTMLElement;
+  const pilies = within(table)
+    .getAllByText("Pilies")[0]
+    ?.closest("tr") as HTMLElement;
   fireEvent.click(within(pilies).getByRole("button", { name: "Ordered" }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith("/v1/orgs/{org_id}/purchasing/ordered", {
@@ -296,4 +298,100 @@ test("Ordered at one line, and Decline for several ticked", async () => {
       body: { line_ids: ["l1", "l3"] },
     }),
   );
+});
+
+// From a point (#1037). See docs/web/stock.md#purchasing.
+test("From a point at a line asks which point, with what it has, and the day; one request", async () => {
+  stub(buyer);
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: { requests: 1, lines: [] },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/purchasing", flags);
+  const table = await screen.findByRole("table");
+  const pilies = within(table)
+    .getAllByText("Pilies")[0]
+    ?.closest("tr") as HTMLElement;
+  fireEvent.click(within(pilies).getByRole("button", { name: "From a point" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Take from a point",
+  });
+  within(dialog).getByText("For Pilies");
+  within(dialog).getByText("24 l");
+  expect(
+    (within(dialog).getByLabelText("From which point") as HTMLSelectElement)
+      .value,
+  ).toBe("k1");
+  within(dialog).getByText("11.4 l available, the rest is to make");
+  within(dialog).getByText("One request to Kitchen");
+  fireEvent.change(within(dialog).getByLabelText("Needed on"), {
+    target: { value: "2027-01-05" },
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Make the request" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/purchasing/from-point",
+      {
+        params: { path: { org_id: "o1" } },
+        body: {
+          point_id: "k1",
+          needed_on: "2027-01-05",
+          lines: [{ line_id: "l2", quantity: "24000.0000" }],
+        },
+      },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("From a point for several ticked says how many requests; a refusal is shown as it names it", async () => {
+  stub(buyer);
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: undefined,
+    error: { code: "request_point" },
+    response: new Response(null, { status: 409 }),
+  } as never);
+  renderAt("/orgs/o1/purchasing", flags);
+  await screen.findByRole("table");
+  fireEvent.click(
+    screen.getAllByRole("checkbox", {
+      name: "Choose Milk for Gedimino",
+    })[0] as HTMLElement,
+  );
+  fireEvent.click(
+    screen.getAllByRole("checkbox", {
+      name: "Choose Milk for Pilies",
+    })[0] as HTMLElement,
+  );
+  const toolbar = screen.getByText("2 chosen").parentElement as HTMLElement;
+  fireEvent.click(
+    within(toolbar).getByRole("button", { name: "From a point" }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Take from a point",
+  });
+  within(dialog).getByText("2 requests to Kitchen, one for each asking point");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Make 2 requests" }),
+  );
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/purchasing/from-point",
+      {
+        params: { path: { org_id: "o1" } },
+        body: {
+          point_id: "k1",
+          needed_on: expect.any(String),
+          lines: [
+            { line_id: "l1", quantity: "32000.0000" },
+            { line_id: "l2", quantity: "24000.0000" },
+          ],
+        },
+      },
+    ),
+  );
+  await within(dialog).findByText(/another point of the organisation/i);
 });

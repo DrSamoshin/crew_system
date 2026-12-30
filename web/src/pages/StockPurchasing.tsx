@@ -59,6 +59,7 @@ export function StockPurchasing() {
   const [chosen, setChosen] = useState<string[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [declining, setDeclining] = useState<string[] | null>(null);
+  const [taking, setTaking] = useState<string[] | null>(null);
   const p = t.stock.purchasing;
 
   const read = (point: string) => ({
@@ -229,6 +230,15 @@ export function StockPurchasing() {
           onClick={() => order.mutate([l.id])}
         >
           {p.ordered}
+        </button>
+        <span className="text-text-muted">·</span>
+        <button
+          type="button"
+          className="text-small text-accent-text hover:underline disabled:text-text-muted"
+          disabled={!valid(l)}
+          onClick={() => setTaking([l.id])}
+        >
+          {p.fromPoint}
         </button>
         <span className="text-text-muted">·</span>
         <button
@@ -429,6 +439,9 @@ export function StockPurchasing() {
               >
                 {p.ordered}
               </Button>
+              <Button disabled={!chosenValid} onClick={() => setTaking(chosen)}>
+                {p.fromPoint}
+              </Button>
               <Button
                 disabled={chosen.length === 0}
                 onClick={() => setDeclining(chosen)}
@@ -454,15 +467,41 @@ export function StockPurchasing() {
           >
             {fill(p.markOrdered, { count: String(chosen.length) })}
           </Button>
-          <Button
-            large
-            className="w-full"
-            disabled={chosen.length === 0}
-            onClick={() => setDeclining(chosen)}
-          >
-            {p.decline}
-          </Button>
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              large
+              className="w-full"
+              disabled={!chosenValid}
+              onClick={() => setTaking(chosen)}
+            >
+              {p.fromPoint}
+            </Button>
+            <Button
+              large
+              className="w-full"
+              disabled={chosen.length === 0}
+              onClick={() => setDeclining(chosen)}
+            >
+              {p.decline}
+            </Button>
+          </div>
         </div>
+      )}
+      {taking !== null && (
+        <FromPointDialog
+          orgId={orgId}
+          products={products}
+          taken={taking.map((id) => {
+            const l = lines.find((x) => x.id === id) as Line;
+            const q = decimalOf(fieldValue(l), 3) ?? 0;
+            return { line: l, base: (q * perField(l.base_unit)).toFixed(4) };
+          })}
+          onClose={() => setTaking(null)}
+          onDone={() => {
+            setChosen([]);
+            setTaking(null);
+          }}
+        />
       )}
       {declining !== null && (
         <DeclineDialog
@@ -546,6 +585,188 @@ function DeclineDialog({
         />
         {decline.error !== null && (
           <Banner tone="error">{message(decline.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** The day after today, as a date field takes it. */
+function tomorrow(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * From a point (#1037): which point, of those that ship, with what is available there, and the day it is
+ * needed. The lines of one asking point become one request to it; it says how many requests it makes.
+ * See docs/web/stock.md#purchasing and docs/operations/supply/restocking.md#deciding.
+ */
+function FromPointDialog({
+  orgId,
+  products,
+  taken,
+  onClose,
+  onDone,
+}: {
+  orgId: string;
+  products: readonly ToDecide[];
+  // The lines taken, each with the quantity decided in the base unit.
+  taken: { line: Line; base: string }[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const p = t.stock.purchasing;
+  const queryClient = useQueryClient();
+  const asking = [...new Set(taken.map((x) => x.line.point_id))];
+  const askingNames = [...new Set(taken.map((x) => x.line.point_name))];
+  // The points that ship, of the products taken, other than an asking one.
+  const offered = new Map<string, string>();
+  for (const x of taken) {
+    const d = products.find((y) => y.product_id === x.line.product_id);
+    for (const s of d?.shipping ?? []) {
+      if (!asking.includes(s.point_id)) {
+        offered.set(s.point_id, s.point_name);
+      }
+    }
+  }
+  const options = [...offered].map(([id, name]) => ({ id, name }));
+  const [pointId, setPointId] = useState(options[0]?.id ?? "");
+  const [day, setDay] = useState(tomorrow());
+  const quantity = (q: string, unit: Unit) =>
+    quantityOf(q, unit, t, language, locale);
+  const pointName = offered.get(pointId) ?? "";
+  // What is available at the chosen point, of each product taken.
+  const availability = taken
+    .map((x) => {
+      const d = products.find((y) => y.product_id === x.line.product_id);
+      const s = d?.shipping.find((y) => y.point_id === pointId);
+      if (d === undefined || s === undefined) {
+        return undefined;
+      }
+      const has = quantity(s.available, d.base_unit);
+      const text =
+        Number(s.available) < Number(x.base)
+          ? fill(p.availableRest, { quantity: has })
+          : fill(p.availableAll, { quantity: has });
+      return taken.length === 1 ? text : `${d.name}: ${text}`;
+    })
+    .filter((x): x is string => x !== undefined);
+  const take = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/purchasing/from-point",
+        {
+          params: { path: { org_id: orgId } },
+          body: {
+            point_id: pointId,
+            needed_on: day,
+            lines: taken.map((x) => ({ line_id: x.line.id, quantity: x.base })),
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["orgs", orgId] });
+      onDone();
+    },
+  });
+  return (
+    <Modal
+      title={p.takeTitle}
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="max-md:hidden" onClick={onClose}>
+            {p.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            large
+            className="md:h-9 max-md:w-full"
+            disabled={pointId === "" || day === "" || take.isPending}
+            onClick={() => take.mutate()}
+          >
+            {asking.length === 1
+              ? p.makeOne
+              : fill(p.makeMany, { count: String(asking.length) })}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <span className="text-body-strong text-text-primary">
+            {p.whatTaken}
+          </span>
+          <ul className="flex flex-col gap-2 rounded-small-card border border-border-default bg-bg-subtle px-4 py-3">
+            {taken.map((x) => (
+              <li
+                key={x.line.id}
+                className="flex items-baseline justify-between gap-3"
+              >
+                <span className="flex flex-col">
+                  <span className="text-body text-text-primary">
+                    {x.line.product_name}
+                  </span>
+                  <span className="text-caption text-text-muted">
+                    {fill(p.forPoint, { point: x.line.point_name })}
+                  </span>
+                </span>
+                <span className="text-body text-text-primary">
+                  {quantity(x.base, x.line.base_unit)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {options.length === 0 ? (
+          <Banner tone="warning">{p.noShipping}</Banner>
+        ) : (
+          <Select
+            label={p.whichPoint}
+            value={pointId}
+            onChange={(e) => setPointId(e.target.value)}
+            {...(availability.length > 0 && {
+              hint: availability.join(" · "),
+            })}
+          >
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Input
+          label={p.neededOn}
+          type="date"
+          value={day}
+          onChange={(e) => setDay(e.target.value)}
+        />
+        {pointName !== "" && (
+          <Banner
+            tone="info"
+            title={
+              asking.length === 1
+                ? fill(p.oneRequest, { point: pointName })
+                : fill(p.manyRequests, {
+                    count: String(asking.length),
+                    point: pointName,
+                  })
+            }
+          >
+            <span>{fill(p.askedBy, { points: askingNames.join(", ") })}</span>
+          </Banner>
+        )}
+        {take.error !== null && (
+          <Banner tone="error">{message(take.error)}</Banner>
         )}
       </div>
     </Modal>

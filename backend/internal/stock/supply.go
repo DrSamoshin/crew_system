@@ -438,7 +438,8 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		if (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
+		// What is taken back came into the point's own batches, never one of goods from an own point (#1149).
+		if b.fromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
@@ -490,7 +491,7 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	if err := restoreLastArrival(ctx, q, m, batches, made, now); err != nil {
 		return pgtype.UUID{}, err
 	}
-	return record(ctx, q, m, quantity.Neg(), amount.Neg(), now)
+	return record(ctx, q, m, quantity.Neg(), amount.Neg(), decimal.Zero, now)
 }
 
 // restoreLastArrival makes the arrival before a cancelled supply the last one again: its batch holds
@@ -517,7 +518,8 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		if (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
+		// An arrival of goods from an own point holds its batch of such goods, any other the point's own (#1149).
+		if b.fromPoint != a.FromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
@@ -537,7 +539,7 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 			return err
 		}
 		if id, err = q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
-			UnitPrice: pn, Quantity: zero, Now: ts(now)}); err != nil {
+			UnitPrice: pn, IsInternal: a.FromPoint, Quantity: zero, Now: ts(now)}); err != nil {
 			return fmt.Errorf("stock: bring the batch of the last arrival back: %w", err)
 		}
 	}

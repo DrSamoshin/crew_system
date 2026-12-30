@@ -34,9 +34,11 @@ ORDER BY LOWER(c.name), c.id;
 -- name: InsertStockMovement :one
 -- A movement, append-only (#777): every change to a balance writes one. See
 -- docs/operations/stock/stock-movements.md.
-INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, user_id, inventory_id,
-                             cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on, created_at)
+INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, internal_amount, user_id,
+                             inventory_id, cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on,
+                             created_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @amount::numeric,
+        @internal_amount::numeric,
         sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid,
         sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, sqlc.narg(converts_id)::uuid,
         sqlc.narg(restock_line_id)::uuid, @occurred_on, @now)
@@ -46,18 +48,18 @@ RETURNING id;
 -- A product's batches at a point, oldest first by when they were created — the FIFO order — locked
 -- until the transaction ends (#779). See docs/operations/stock/stock-balances.md.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, last_in_at
+       quantity::text AS quantity, last_in_at, is_internal
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
 ORDER BY created_at, id
 FOR UPDATE;
 
 -- name: InsertBatch :one
--- Goods from an own point are not written yet: every batch is the point's own (#1147).
+-- A batch of goods from an own point is is_internal (#1149), apart from the point's own goods at the same price.
 INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, quantity,
                             last_in_at, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
-        false, @quantity::numeric, @now, @now, @now)
+        @is_internal, @quantity::numeric, @now, @now, @now)
 -- Two first arrivals, or two first deductions, at once: the second tops up the batch the first made.
 ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal)
 DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity, last_in_at = EXCLUDED.last_in_at,
@@ -71,10 +73,11 @@ SET quantity = quantity + @quantity::numeric, last_in_at = @now, updated_at = @n
 WHERE id = @id;
 
 -- name: RepriceBatch :exec
--- A supply into a negative batch: it pays the debt at its own price, and the batch takes that price.
+-- A supply into a negative batch: it pays the debt at its own price, and the batch takes that price; it is the
+-- point's own goods (#1149).
 UPDATE stock_balances
 SET unit_price = @unit_price::numeric, internal_price = sqlc.narg(internal_price)::numeric,
-    quantity = quantity + @quantity::numeric, last_in_at = @now, updated_at = @now
+    quantity = quantity + @quantity::numeric, is_internal = false, last_in_at = @now, updated_at = @now
 WHERE id = @id;
 
 -- name: TakeFromBatch :exec
@@ -143,8 +146,9 @@ UPDATE stock_balances SET last_in_at = @last_in, updated_at = @now WHERE id = @i
 
 -- name: LatestArrival :one
 -- The latest arrival of the product at the point, leaving out one movement and whatever was cancelled; a
--- conversion's included (#995).
-SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount
+-- conversion's included (#995); whether it brought goods from an own point (#1149).
+SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount,
+       (m.internal_amount <> 0)::boolean AS from_point
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
   AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in', 'converted_in')
@@ -421,9 +425,10 @@ GROUP BY d.point_id, d.customer;
 
 -- name: LockConversion :one
 -- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
--- converted_in joined to it and the cancellation of the converted_out if any.
+-- converted_in joined to it and the cancellation of the converted_out if any; the part of its amount from goods of
+-- own points (#1149).
 SELECT o.id, o.product_id AS from_product_id, (-o.quantity)::text AS from_quantity, (-o.amount)::text AS amount,
-       o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
+       (-o.internal_amount)::text AS internal_amount, o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
        i.quantity::text AS to_quantity, c.created_at AS cancelled_at, c.user_id AS cancelled_by
 FROM stock_movements o
 JOIN stock_movements i ON i.converts_id = o.id

@@ -128,8 +128,10 @@ UPDATE orders SET status = 'completed', completed_at = @now,
 WHERE id = @id;
 
 -- name: OrderMovementRows :many
--- The movements of a completed order, its cancellations left out, in the order they were written.
-SELECT id, product_id, type, quantity::text AS quantity, amount::text AS amount
+-- The movements of a completed order, its cancellations left out, in the order they were written, with the part
+-- of each amount from goods of own points (#1149).
+SELECT id, product_id, type, quantity::text AS quantity, amount::text AS amount,
+       internal_amount::text AS internal_amount
 FROM stock_movements
 WHERE order_id = $1 AND cancels_id IS NULL
 ORDER BY created_at, id;

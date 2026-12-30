@@ -197,8 +197,12 @@ func CancelConversion(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		if err != nil {
 			return err
 		}
+		fromPoints, err := parseDec(r.InternalAmount)
+		if err != nil {
+			return err
+		}
 		outBack, err := putBack(ctx, q, Move{PointID: pointID, ProductID: r.FromProductID, Type: MoveConvertedOut,
-			Day: day, UserID: s.UserID, CancelsID: r.ID}, taken, amount, now)
+			Day: day, UserID: s.UserID, CancelsID: r.ID}, taken, amount, fromPoints, now)
 		if err != nil {
 			return err
 		}

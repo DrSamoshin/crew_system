@@ -415,6 +415,7 @@ export function DesignOrgFrame({
   equipment = false,
   catalogue = false,
   stock = false,
+  purchasing = false,
   claude = false,
   orgId: given,
 }: {
@@ -431,6 +432,8 @@ export function DesignOrgFrame({
   catalogue?: boolean;
   // The stock feature: Stock in the menu.
   stock?: boolean;
+  // The restocking feature: Stock in the menu with purchasing too (#1036).
+  purchasing?: boolean;
   // The claude feature: Claude in the user's menu while it is theirs.
   claude?: boolean;
 }) {
@@ -468,6 +471,7 @@ export function DesignOrgFrame({
             equipment,
             catalogue,
             stock,
+            purchasing,
           ),
           t,
         );

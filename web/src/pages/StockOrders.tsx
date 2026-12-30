@@ -41,6 +41,7 @@ import {
   PointChooser,
   quantityOf,
   stockTabs,
+  usePurchasingTab,
   useShipments,
   useStockPoints,
 } from "./Stock";
@@ -150,7 +151,14 @@ export function StockOrders() {
   // New order: to stock, or to ship where the point ships (#816, #972).
   const creates =
     edits && (point?.to_stock === true || point?.shipment === true);
-  const tabs = stockTabs(t, orgId, pointId, point, shipments);
+  const tabs = stockTabs(
+    t,
+    orgId,
+    pointId,
+    point,
+    shipments,
+    usePurchasingTab(orgId),
+  );
   if (point !== undefined && !hasOrders(point)) {
     return <Navigate to={pathOf(orgId, point)} replace />;
   }

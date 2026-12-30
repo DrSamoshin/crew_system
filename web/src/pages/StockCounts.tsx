@@ -35,6 +35,7 @@ import {
   PointChooser,
   quantityOf,
   stockTabs,
+  usePurchasingTab,
   useShipments,
   useStockPoints,
 } from "./Stock";
@@ -110,7 +111,14 @@ export function StockCounts() {
   const edits = holdsAt(access.data, pointId, "point.inventory.edit");
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
-  const tabs = stockTabs(t, orgId, pointId, point, useShipments());
+  const tabs = stockTabs(
+    t,
+    orgId,
+    pointId,
+    point,
+    useShipments(),
+    usePurchasingTab(orgId),
+  );
   if (point !== undefined && !point.inventory) {
     return <Navigate to={pathOf(orgId, point)} replace />;
   }

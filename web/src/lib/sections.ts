@@ -119,7 +119,8 @@ export interface MenuSection {
  * otherwise — on Costs without payroll while there is no month report (docs/web/costs.md). With
  * catalogue (the catalogue feature) Catalogue shows with catalog (docs/web/catalogue.md). With stock
  * (the stock feature) Stock shows after Employees with stock or inventory at any point; its tabs are
- * the chosen point's, so the page draws them (docs/web/stock.md).
+ * the chosen point's, so the page draws them (docs/web/stock.md). With purchasing (the restocking feature)
+ * Stock shows with purchasing at any point too (#1036).
  */
 export function menu(
   orgId: string,
@@ -130,6 +131,7 @@ export function menu(
   equipment = false,
   catalogue = false,
   stock = false,
+  purchasing = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -160,7 +162,12 @@ export function menu(
       tabs: employees,
     });
   }
-  if (stock && (held.has("stock") || held.has("inventory"))) {
+  if (
+    stock &&
+    (held.has("stock") ||
+      held.has("inventory") ||
+      (purchasing && held.has("purchasing")))
+  ) {
     add({ key: "stock", label: "Stock", to: `${org}/stock` });
   }
   if (catalogue && held.has("catalog")) {
@@ -238,6 +245,7 @@ export function sectionOf(
     case "catalogue":
       return "catalogue";
     case "stock":
+    case "purchasing":
       return "stock";
     case "payroll":
     case "costs":

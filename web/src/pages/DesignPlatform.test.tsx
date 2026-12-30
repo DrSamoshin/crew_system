@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { presetPeriod } from "../components/AuditLog";
 import { client } from "../lib/client";
 import { token, userId } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
@@ -459,20 +460,30 @@ test("the period is read once when both ends are chosen, and a preset on one cli
     to: tomorrow.toISOString(),
   });
 
-  // Every preset applies on one click, each a single read.
-  for (const [n, preset] of [
-    "Last 7 days",
-    "Last 30 days",
-    "This month",
-  ].entries()) {
+  // Every preset applies on one click, each a single read. A preset whose days are those just read (on the
+  // 30th of a 31-day month the last 30 days are this month) is answered from what was read: no new read.
+  let expected = 3;
+  let lastFrom = reads(get).at(-1)?.from;
+  for (const [preset, name] of [
+    ["last7", "Last 7 days"],
+    ["last30", "Last 30 days"],
+    ["thisMonth", "This month"],
+  ] as const) {
+    const from = new Date(
+      `${presetPeriod(preset, now).from}T00:00:00`,
+    ).toISOString();
+    if (from !== lastFrom) {
+      expected++;
+    }
+    lastFrom = from;
     fireEvent.click(field);
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Period" })).getByRole(
         "button",
-        { name: preset },
+        { name },
       ),
     );
-    await waitFor(() => expect(reads(get)).toHaveLength(4 + n));
+    await waitFor(() => expect(reads(get)).toHaveLength(expected));
     expect(reads(get).at(-1)?.to).toBe(tomorrow.toISOString());
   }
 });

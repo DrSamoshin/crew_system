@@ -347,6 +347,7 @@ export function routes(flags: Flags): RouteObject[] {
                         <StockBalances
                           conversion={flags.conversion}
                           limits={flags.stockLimits}
+                          restocking={flags.restocking}
                         />
                       ),
                     },

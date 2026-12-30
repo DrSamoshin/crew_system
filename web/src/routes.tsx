@@ -87,6 +87,7 @@ export interface Flags {
   stockLimits: boolean;
   restocking: boolean;
   consumables: boolean;
+  discountsAndTags: boolean;
   deleteEmployee: boolean;
 }
 

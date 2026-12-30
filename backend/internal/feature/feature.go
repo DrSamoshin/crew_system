@@ -263,6 +263,11 @@ const Restocking = true
 // false 2026-12-30 (#1098).
 const Consumables = false
 
+// DiscountsAndTags is the discounts_and_tags flag: the organisation keeps two lists in its
+// settings, with settings.edit: discounts (a name and a percentage or a sum) and tags for orders,
+// the lists the till chooses from. Story #1099. Declared false 2026-12-30 (#1100).
+const DiscountsAndTags = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -308,6 +313,7 @@ type Flags struct {
 	StockLimits             bool
 	Restocking              bool
 	Consumables             bool
+	DiscountsAndTags        bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -356,5 +362,6 @@ func Production() Flags {
 		StockLimits:             StockLimits,
 		Restocking:              Restocking,
 		Consumables:             Consumables,
+		DiscountsAndTags:        DiscountsAndTags,
 	}
 }

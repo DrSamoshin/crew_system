@@ -33,6 +33,8 @@ import { refused } from "./Staff";
 // between labour and costs, with each point's last count and the products taken at no price, and under it
 // what the points earned so far — shipped at internal prices, their cost, the profit on shipments,
 // deliveries to guests — with the profit of a point that only makes goods; these figures open nothing.
+// With the consumables feature (#1146) By point gains Consumables after Ingredients, among the costs,
+// shown only when a point has any.
 // See docs/web/costs.md#month-report and docs/web/design.md.
 
 type MonthReport = components["schemas"]["MonthReport"];
@@ -132,9 +134,11 @@ function sharedParts(data: MonthReport) {
 export function DesignMonthReport({
   taxes = false,
   ingredients = false,
+  consumables = false,
 }: {
   taxes?: boolean;
   ingredients?: boolean;
+  consumables?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
@@ -215,6 +219,11 @@ export function DesignMonthReport({
     // Ingredients and what the points earned, as the server answers them with the feature (#824).
     const withIngredients =
       ingredients && data.points.some((p) => p.ingredients !== undefined);
+    // Consumables, a line among the costs, not shown when no point has anything in it (#1146).
+    const withConsumables =
+      consumables &&
+      withIngredients &&
+      data.points.some((p) => Number(p.consumables ?? "0") !== 0);
     const shipmentProfit = data.totals.shipment_profit;
     const takenOff =
       withIngredients &&
@@ -347,11 +356,19 @@ export function DesignMonthReport({
       </>
     );
 
+    // A figure that opens nothing, a dash for nothing.
+    const dashed = (v: string | undefined) =>
+      v === undefined || Number(v) === 0 ? (
+        <span className="text-text-muted">—</span>
+      ) : (
+        money(v)
+      );
     // The table by point: labour opens the month's payroll, costs the Costs tab filtered by the
     // point, equipment the Equipment tab.
     const heads = [
       ...(labour ? [labourLabel] : []),
       ...(withIngredients ? [t.report.ingredients] : []),
+      ...(withConsumables ? [t.report.consumables] : []),
       t.report.costs,
       t.report.equipment,
       t.report.pointsTotal,
@@ -387,6 +404,7 @@ export function DesignMonthReport({
           ]
         : []),
       ...(withIngredients ? [money(p.ingredients ?? "0")] : []),
+      ...(withConsumables ? [dashed(p.consumables)] : []),
       <Opens key="c" to={costsOf(p.point_id)} amount={p.costs} money={money} />,
       <Opens key="e" to={equipmentOf} amount={p.write_off} money={money} />,
       money(p.before),
@@ -404,6 +422,9 @@ export function DesignMonthReport({
       ...(labour ? [money(sum(data.points.map((p) => p.labour)))] : []),
       ...(withIngredients
         ? [money(sum(data.points.map((p) => p.ingredients)))]
+        : []),
+      ...(withConsumables
+        ? [money(sum(data.points.map((p) => p.consumables)))]
         : []),
       money(sum(data.points.map((p) => p.costs))),
       money(sum(data.points.map((p) => p.write_off))),
@@ -688,6 +709,13 @@ export function DesignMonthReport({
                   <dd className="tabular-nums">
                     {money(p.ingredients ?? "0")}
                   </dd>
+                </div>
+              )}
+              {/* On a phone a point with nothing in it has no line, as the mock-up shows. */}
+              {withConsumables && Number(p.consumables ?? "0") !== 0 && (
+                <div className="flex justify-between">
+                  <dt>{t.report.consumables}</dt>
+                  <dd className="tabular-nums">{money(p.consumables)}</dd>
                 </div>
               )}
               <div className="flex justify-between">

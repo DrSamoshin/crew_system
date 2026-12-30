@@ -394,3 +394,100 @@ test("with taxes and without payroll.view: the month cost names ingredients and 
   );
   screen.getByText("The profit on shipments, 612.40, is taken off");
 });
+
+// With consumables (#1146): the mock-up "month report with sales" — Gedimino 12 96.40, the kitchen nothing.
+const withConsumables = {
+  ...withIngredients,
+  points: [
+    { ...withIngredients.points[0], consumables: "96.40" },
+    { ...withIngredients.points[1], consumables: "0.00" },
+  ],
+  totals: { ...withIngredients.totals, consumables: "96.40" },
+};
+
+test("with consumables: a column after Ingredients, before Costs, with the total, and a line on a phone card (#1146)", async () => {
+  stub(withConsumables);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    consumables: true,
+  });
+
+  await screen.findAllByText("The month cost");
+  const [byPoint] = screen.getAllByRole("table") as [HTMLElement];
+  const heads = within(byPoint)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+  const at = heads.indexOf("Consumables");
+  expect(heads[at - 1]).toBe("Ingredients");
+  expect(heads[at + 1]).toBe("Costs");
+  const gedimino = within(byPoint)
+    .getByRole("rowheader", { name: "Gedimino 12" })
+    .closest("tr") as HTMLElement;
+  within(gedimino).getByText("96.40");
+  expect(within(gedimino).queryByRole("link", { name: "96.40" })).toBeNull();
+  const kitchen = within(byPoint)
+    .getByRole("rowheader", { name: "Kitchen" })
+    .closest("tr") as HTMLElement;
+  // A dash under Consumables for a point with nothing in it.
+  expect(within(kitchen).getAllByRole("cell")[at - 1]?.textContent).toBe("—");
+  const total = within(byPoint)
+    .getByRole("rowheader", { name: "Total" })
+    .closest("tr") as HTMLElement;
+  within(total).getByText("96.40");
+
+  // On a phone: the line on a point that has any, none on the kitchen.
+  within(screen.getByRole("listitem", { name: "Gedimino 12" })).getByText(
+    "Consumables",
+  );
+  expect(
+    within(screen.getByRole("listitem", { name: "Kitchen" })).queryByText(
+      "Consumables",
+    ),
+  ).toBeNull();
+});
+
+test("consumables: not shown when no point has any (#1146)", async () => {
+  stub({
+    ...withConsumables,
+    points: withConsumables.points.map((p) => ({ ...p, consumables: "0.00" })),
+  });
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    consumables: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(
+    screen.queryByRole("columnheader", { name: "Consumables" }),
+  ).toBeNull();
+});
+
+test("consumables: not shown without the flag (#1146)", async () => {
+  stub(withConsumables);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(
+    screen.queryByRole("columnheader", { name: "Consumables" }),
+  ).toBeNull();
+  expect(screen.queryByText("Consumables")).toBeNull();
+});
+
+test("consumables in Russian (#1146)", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(withConsumables);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    consumables: true,
+  });
+  await screen.findAllByText("Расходы месяца");
+  screen.getByRole("columnheader", { name: "Расходники" });
+});

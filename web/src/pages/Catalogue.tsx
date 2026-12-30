@@ -534,6 +534,13 @@ export function CardDialog({
   );
   // Consumable excludes the other two: choosing it takes them off, and choosing one of them takes it
   // off (docs/web/catalogue.md#the-list).
+  // A new card is offered Consumable; a card being changed only while it is one, or an ingredient that is
+  // not a product, which may be switched to it and back (#1143, docs/web/catalogue.md#a-card).
+  const offersConsumable =
+    consumables &&
+    (editing === undefined ||
+      editing.consumable === true ||
+      (editing.ingredient && !editing.product));
   const chooseConsumable = (on: boolean) => {
     setConsumable(on);
     if (on) {
@@ -784,7 +791,7 @@ export function CardDialog({
             checked={product}
             onChange={chooseProduct}
           />
-          {consumables && (
+          {offersConsumable && (
             <Mark
               label={t.catalogue.consumable}
               help={t.catalogue.consumableHelp}

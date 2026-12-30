@@ -100,13 +100,13 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	if _, err := ChangeRequest(ctx, pool, s, asked, r.ID, RequestDraft{NeededOn: tomorrow, Lines: one}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("changed by the asked point: %v", err)
 	}
-	if _, err := AcceptRequest(ctx, pool, s, asking, r.ID, now); !errors.Is(err, access.ErrNotFound) {
+	if _, err := AcceptRequest(ctx, pool, s, asking, r.ID, "", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("accepted by the asking point: %v", err)
 	}
 
 	// Accepted, it opens one order of the type Shipment at the asked point, for the asking one, with what was
 	// asked; what was asked is never changed, and it is not cancelled.
-	accepted, err := AcceptRequest(ctx, pool, s, asked, r.ID, now)
+	accepted, err := AcceptRequest(ctx, pool, s, asked, r.ID, "", now)
 	if err != nil || accepted.Status != RequestAccepted || accepted.Direction != RequestTo || !accepted.OrderID.Valid ||
 		accepted.OrderStatus != OrderOpen || accepted.OrderNumber != 1 {
 		t.Fatalf("accepted = %+v %v", accepted, err)
@@ -123,7 +123,7 @@ func TestAPointAsksAnotherForGoods(t *testing.T) {
 	if _, err := CancelRequest(ctx, pool, s, asking, r.ID, now); !errors.Is(err, ErrRequestNotNew) {
 		t.Errorf("cancelled once accepted: %v", err)
 	}
-	if _, err := AcceptRequest(ctx, pool, s, asked, r.ID, now); !errors.Is(err, ErrRequestNotNew) {
+	if _, err := AcceptRequest(ctx, pool, s, asked, r.ID, "", now); !errors.Is(err, ErrRequestNotNew) {
 		t.Errorf("accepted twice: %v", err)
 	}
 

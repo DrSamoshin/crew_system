@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -44,6 +46,13 @@ func requestToAPI(q stock.Request) api.Request {
 		out.GuestName = opt(q.GuestName)
 		out.GuestPhone, out.GuestAddress = opt(q.GuestPhone), opt(q.GuestAddress)
 		out.DeliveryPrice, out.Sum = opt(q.DeliveryPrice), opt(q.Sum)
+		if q.PaymentMethod != "" {
+			method := api.RequestPaymentMethod(q.PaymentMethod)
+			out.PaymentMethod = &method
+		}
+		if q.PaidOn != nil {
+			out.PaidOn = &openapi_types.Date{Time: *q.PaidOn}
+		}
 	}
 	if q.OrderID.Valid {
 		out.Order = &api.RequestOrder{Id: q.OrderID.Bytes, Number: int(q.OrderNumber),
@@ -170,8 +179,20 @@ func (s *Server) AcceptRequest(w http.ResponseWriter, r *http.Request, orgID api
 	if subject == nil {
 		return
 	}
+	// The body is optional: a guest's request not yet paid is paid on accepting with its method (#1126).
+	var body api.RequestAccept
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+	}
+	method := ""
+	if body.PaymentMethod != nil {
+		method = string(*body.PaymentMethod)
+	}
 	got, err := stock.AcceptRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
-		pgtype.UUID{Bytes: requestID, Valid: true}, s.orgs.Now())
+		pgtype.UUID{Bytes: requestID, Valid: true}, method, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
@@ -239,7 +260,7 @@ func (s *Server) CreateGuestRequest(w http.ResponseWriter, r *http.Request, orgI
 	got, err := stock.CreateGuestRequest(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		stock.GuestDraft{Name: body.GuestName, Phone: body.GuestPhone, Address: body.GuestAddress,
 			DeliveryPrice: body.DeliveryPrice, NeededOn: body.NeededOn.Time,
-			Comment: deref(body.Comment), Lines: lines}, s.orgs.Now())
+			Comment: deref(body.Comment), Lines: lines, PaymentMethod: paymentOf(body.PaymentMethod)}, s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return
@@ -291,4 +312,12 @@ func (s *Server) OpenRequestOrder(w http.ResponseWriter, r *http.Request, orgID 
 		return
 	}
 	writeJSON(w, http.StatusOK, requestToAPI(got))
+}
+
+// paymentOf is how a guest paid a request at once, none when not given (#1126).
+func paymentOf(m *api.NewGuestRequestPaymentMethod) string {
+	if m == nil {
+		return ""
+	}
+	return string(*m)
 }

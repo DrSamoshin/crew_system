@@ -200,7 +200,7 @@ func TestARequestFollowsItsOrderAndShipment(t *testing.T) {
 			}
 		}
 	}
-	accepted, err := AcceptRequest(ctx, pool, s, sender, r.ID, now)
+	accepted, err := AcceptRequest(ctx, pool, s, sender, r.ID, "", now)
 	if err != nil {
 		t.Fatal(err)
 	}

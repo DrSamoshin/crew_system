@@ -9,12 +9,17 @@ VALUES (gen_random_uuid(), @point_id, 'point', @customer_point_id, @needed_on, s
 RETURNING id;
 
 -- name: InsertGuestRequest :one
--- A guest's request written down at the asked point, new; never paid (#924).
+-- A guest's request written down at the asked point, new; with the sales feature paid at once when a method is
+-- given, on the asked point's day (#1126).
 INSERT INTO requests (id, point_id, customer, guest_name, guest_phone, guest_address, delivery_price, needed_on,
-                      comment, status, created_by, created_at, updated_at)
+                      comment, status, payment_method, paid_on, created_by, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, 'guest', @guest_name, @guest_phone, @guest_address, @delivery_price::numeric,
-        @needed_on, sqlc.narg(comment), 'new', @created_by, @now, @now)
+        @needed_on, sqlc.narg(comment), 'new', sqlc.narg(payment_method), sqlc.narg(paid_on), @created_by, @now, @now)
 RETURNING id;
+
+-- name: SetRequestPaid :exec
+-- A guest's request paid when it is accepted, on the asked point's day (#1126).
+UPDATE requests SET payment_method = @payment_method, paid_on = @paid_on, updated_at = @now WHERE id = @id;
 
 -- name: InsertRequestLine :one
 -- A line; a guest's carries the external price when it was added.
@@ -32,6 +37,7 @@ SELECT r.id, r.point_id, r.customer, r.customer_point_id, r.needed_on, COALESCE(
        r.status, COALESCE(r.guest_name, '')::text AS guest_name, COALESCE(r.guest_phone, '')::text AS guest_phone,
        COALESCE(r.guest_address, '')::text AS guest_address,
        COALESCE(r.delivery_price::text, '')::text AS delivery_price,
+       COALESCE(r.payment_method, '')::text AS payment_method, r.paid_on,
        (SELECT o.id FROM orders o WHERE o.request_id = r.id AND o.status <> 'cancelled' LIMIT 1) AS live_order_id
 FROM requests r
 JOIN points p ON p.id = r.point_id
@@ -60,6 +66,7 @@ SELECT r.id, r.point_id, ap.name AS point_name, r.customer, r.customer_point_id,
        COALESCE(r.guest_phone, '')::text AS guest_phone, COALESCE(r.guest_address, '')::text AS guest_address,
        COALESCE(r.delivery_price::text, '')::text AS delivery_price, r.needed_on,
        COALESCE(r.comment, '')::text AS comment, r.status, COALESCE(r.decline_reason, '')::text AS decline_reason,
+       COALESCE(r.payment_method, '')::text AS payment_method, r.paid_on,
        r.created_at, lo.id AS order_id, COALESCE(lo.number, 0)::integer AS order_number,
        COALESCE(lo.status, '')::text AS order_status, ls.id AS shipment_id,
        COALESCE(ls.status, '')::text AS shipment_status

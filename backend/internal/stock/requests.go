@@ -119,10 +119,13 @@ type Request struct {
 	GuestName         string
 	// A guest's only (#807): the telephone, the address, the delivery price and what the lines and the
 	// delivery come to.
-	GuestPhone     string
-	GuestAddress   string
-	DeliveryPrice  string
-	Sum            string
+	GuestPhone    string
+	GuestAddress  string
+	DeliveryPrice string
+	Sum           string
+	// PaymentMethod and PaidOn are a guest's request paid with the sales feature (#1126); empty and nil unpaid.
+	PaymentMethod  string
+	PaidOn         *time.Time
 	NeededOn       time.Time
 	Comment        string
 	Lines          []RequestLine
@@ -393,18 +396,24 @@ func ChangeRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 
 // setRequestStatus moves a request the point plays its part in to a status, when allowed answers true
 // for its current one; reason is a declined one's reason. then, when given, runs in the same write once the
-// status is set, on the point's day (#924: accepting opens the order).
+// status is set, on the point's day (#924: accepting opens the order). It needs point.stock.edit at the point;
+// with the sales feature a guest's request needs point.sales.edit instead (#1126). method is how a guest's
+// request is paid on accepting, recorded when given.
 func setRequestStatus(ctx context.Context, conn audit.Beginner, s *access.Subject, action string, pointID,
-	requestID pgtype.UUID, asking bool, status, reason string, allowed func(db.LockRequestToOrderRow) error,
+	requestID pgtype.UUID, asking bool, status, reason, method string, allowed func(db.LockRequestToOrderRow) error,
 	then func(q *db.Queries, change *audit.Change, r db.LockRequestToOrderRow, day time.Time) error,
 	now time.Time) (Request, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	rights, err := requestRights(ctx, s, pointID)
 	if err != nil {
 		return Request{}, err
 	}
+	g := rights.grant
 	request := map[string]any{"point_id": pointID, "request_id": requestID}
 	if reason != "" {
 		request["reason"] = reason
+	}
+	if method != "" {
+		request["payment_method"] = method
 	}
 	op := audit.Operation{Action: action, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g), PointID: pointID,
 		Request: request}
@@ -417,6 +426,9 @@ func setRequestStatus(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		}
 		r, err := lockRequest(ctx, q, s, pointID, requestID, asking)
 		if err != nil {
+			return err
+		}
+		if err := rights.allow(ctx, r.Customer); err != nil {
 			return err
 		}
 		if err := allowed(r); err != nil {
@@ -459,6 +471,54 @@ func setRequestStatus(ctx context.Context, conn audit.Beginner, s *access.Subjec
 	return out, nil
 }
 
+// requestAccess is what the subject may do with the requests of a point: point.stock.edit, and with the sales
+// feature point.sales.edit, which a guest's request needs instead (#1126). See
+// docs/operations/transfers/requests.md#a-guests-request and
+// docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+type requestAccess struct {
+	grant              access.Grant
+	stockErr, salesErr error
+}
+
+// requestRights checks both rights at the point, refusing as point.stock.edit does when neither is held.
+func requestRights(ctx context.Context, s *access.Subject, pointID pgtype.UUID) (requestAccess, error) {
+	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
+	g, stockErr := s.Can(access.PointStockEdit, at)
+	out := requestAccess{grant: g, stockErr: stockErr, salesErr: access.ErrNotFound}
+	if salesOn(ctx) {
+		var sg access.Grant
+		if sg, out.salesErr = s.Can(access.PointSalesEdit, at); out.salesErr == nil && stockErr != nil {
+			out.grant = sg
+		}
+	}
+	if stockErr != nil && out.salesErr != nil {
+		return requestAccess{}, stockErr
+	}
+	return out, nil
+}
+
+// allow refuses a request of customer the subject may not touch: with sales a guest's needs point.sales.edit,
+// any other point.stock.edit.
+func (r requestAccess) allow(ctx context.Context, customer string) error {
+	if salesOn(ctx) && customer == CustomerGuest {
+		return r.salesErr
+	}
+	return r.stockErr
+}
+
+// guestRequestRights checks the right a guest's request needs at the point: point.stock.edit, or with the sales
+// feature point.sales.edit instead.
+func guestRequestRights(ctx context.Context, s *access.Subject, pointID pgtype.UUID) (access.Grant, error) {
+	r, err := requestRights(ctx, s, pointID)
+	if err != nil {
+		return access.Grant{}, err
+	}
+	if err := r.allow(ctx, CustomerGuest); err != nil {
+		return access.Grant{}, err
+	}
+	return r.grant, nil
+}
+
 // onlyNew allows a request that is new.
 func onlyNew(r db.LockRequestToOrderRow) error {
 	if r.Status != RequestNew {
@@ -467,22 +527,35 @@ func onlyNew(r db.LockRequestToOrderRow) error {
 	return nil
 }
 
-// CancelRequest cancels a new request the point asked, or a guest's it wrote down. It needs
-// point.stock.edit at that point and is recorded.
+// CancelRequest cancels a new request the point asked, or a guest's it wrote down that is not paid (#1126). It
+// needs point.stock.edit at that point — for a guest's, with the sales feature, point.sales.edit instead — and
+// is recorded.
 func CancelRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
 	now time.Time) (Request, error) {
-	return setRequestStatus(ctx, conn, s, ActionCancelRequest, pointID, requestID, true, RequestCancelled, "",
-		onlyNew, nil, now)
+	return setRequestStatus(ctx, conn, s, ActionCancelRequest, pointID, requestID, true, RequestCancelled, "", "",
+		func(r db.LockRequestToOrderRow) error {
+			if err := onlyNew(r); err != nil {
+				return err
+			}
+			if r.PaymentMethod != "" {
+				return ErrRequestPaid
+			}
+			return nil
+		}, nil, now)
 }
 
 // AcceptRequest accepts a new request asked of the point: what was asked is not changed any more, and one
-// order of the type Shipment is opened for it at the point (orderFromRequest). It needs point.stock.edit at
-// the asked point and is recorded.
+// order of the type Shipment is opened for it at the point (orderFromRequest). With the sales feature a guest's
+// request not yet paid is paid now with method (#1126); method is not read otherwise. It needs point.stock.edit
+// at the asked point — for a guest's, with the sales feature, point.sales.edit instead — and is recorded.
 func AcceptRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
-	now time.Time) (Request, error) {
-	return setRequestStatus(ctx, conn, s, ActionAcceptRequest, pointID, requestID, false, RequestAccepted, "",
+	method string, now time.Time) (Request, error) {
+	if !salesOn(ctx) {
+		method = ""
+	}
+	return setRequestStatus(ctx, conn, s, ActionAcceptRequest, pointID, requestID, false, RequestAccepted, "", method,
 		onlyNew, func(q *db.Queries, change *audit.Change, r db.LockRequestToOrderRow, day time.Time) error {
-			return orderFromRequest(ctx, q, s, change, r, day, now)
+			return orderFromRequest(ctx, q, s, change, r, method, day, now)
 		}, now)
 }
 
@@ -490,23 +563,27 @@ func AcceptRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 // as accepting opens one (#924). It needs point.stock.edit at the asked point and is recorded.
 func OpenRequestOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
 	now time.Time) (Request, error) {
-	return setRequestStatus(ctx, conn, s, ActionOpenRequestOrder, pointID, requestID, false, RequestAccepted, "",
+	return setRequestStatus(ctx, conn, s, ActionOpenRequestOrder, pointID, requestID, false, RequestAccepted, "", "",
 		func(r db.LockRequestToOrderRow) error {
 			if r.Status != RequestAccepted || r.LiveOrderID.Valid {
 				return ErrRequestOrdered
 			}
 			return nil
 		}, func(q *db.Queries, change *audit.Change, r db.LockRequestToOrderRow, day time.Time) error {
-			return orderFromRequest(ctx, q, s, change, r, day, now)
+			return orderFromRequest(ctx, q, s, change, r, "", day, now)
 		}, now)
 }
 
 // orderFromRequest opens the order of a request at the asked point: of the type Shipment, with what was
 // asked, to whoever asked, the day needed and the comment; for a guest the name, telephone, address, the
 // prices of the request's lines and the delivery price. What is taken from stock is proposed as for any new
-// order. See docs/operations/selling/order.md#from-a-request-or-without-one.
+// order. See docs/operations/selling/order.md#from-a-request-or-without-one. With the sales feature a guest's
+// order is written paid in Sales instead (saleOrderFromRequest).
 func orderFromRequest(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
-	r db.LockRequestToOrderRow, day, now time.Time) error {
+	r db.LockRequestToOrderRow, method string, day, now time.Time) error {
+	if r.Customer == CustomerGuest && salesOn(ctx) {
+		return saleOrderFromRequest(ctx, q, s, change, r, method, day, now)
+	}
 	lines, err := q.RequestLines(ctx, []pgtype.UUID{r.ID})
 	if err != nil {
 		return fmt.Errorf("stock: read the lines: %w", err)
@@ -534,14 +611,18 @@ func orderFromRequest(ctx context.Context, q *db.Queries, s *access.Subject, cha
 }
 
 // DeclineRequest declines a request asked of the point, with an optional reason of up to 300 characters:
-// a new one, or an accepted one while it has no live order. It needs point.stock.edit at the asked point
-// and is recorded.
+// a new one, or an accepted one while it has no live order; a guest's that is paid is not (#1126). It needs
+// point.stock.edit at the asked point — for a guest's, with the sales feature, point.sales.edit instead — and
+// is recorded.
 func DeclineRequest(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, requestID pgtype.UUID,
 	reason string, now time.Time) (Request, error) {
-	return setRequestStatus(ctx, conn, s, ActionDeclineRequest, pointID, requestID, false, RequestDeclined, reason,
+	return setRequestStatus(ctx, conn, s, ActionDeclineRequest, pointID, requestID, false, RequestDeclined, reason, "",
 		func(r db.LockRequestToOrderRow) error {
 			if utf8.RuneCountInString(reason) > 300 {
 				return ErrRequestDeclineReason
+			}
+			if r.PaymentMethod != "" {
+				return ErrRequestPaid
 			}
 			if r.Status == RequestNew || r.Status == RequestAccepted && !r.LiveOrderID.Valid {
 				return nil
@@ -603,7 +684,11 @@ func requestsOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, closed 
 			NeededOn: r.NeededOn.Time, Comment: r.Comment, Lines: []RequestLine{}, Status: r.Status,
 			DeclineReason: r.DeclineReason, OrderID: r.OrderID, OrderNumber: r.OrderNumber,
 			OrderStatus: r.OrderStatus, ShipmentID: r.ShipmentID, ShipmentStatus: r.ShipmentStatus,
-			CreatedAt: r.CreatedAt.Time})
+			CreatedAt: r.CreatedAt.Time, PaymentMethod: r.PaymentMethod})
+		if r.PaidOn.Valid {
+			paid := r.PaidOn.Time
+			out[len(out)-1].PaidOn = &paid
+		}
 	}
 	if len(ids) == 0 {
 		return out, nil

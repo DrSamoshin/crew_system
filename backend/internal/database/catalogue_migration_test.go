@@ -210,6 +210,11 @@ func TestStockBalanceChecks(t *testing.T) {
 	ok(false, "the same price again", catalogueFlourID, "0.008490", nil, "1")
 	ok(false, "the same prices again", catalogueFlourID, "0.008490", "0.010000", "1")
 	ok(false, "an unknown product", peopleOrgID, "0.001", nil, "1")
+	// The same prices from an own point are a batch of their own: the key has five columns (#1148).
+	assertAccepted(t, p, true, "the same prices from an own point", `INSERT INTO stock_balances (id, point_id,
+		product_id, unit_price, internal_price, is_internal, quantity, last_in_at, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 0.008490, 0.010000, true, 5, now(), now(), now())`,
+		peoplePointID, catalogueFlourID)
 
 	var price string
 	if err := p.QueryRow(context.Background(), `SELECT unit_price::text FROM stock_balances

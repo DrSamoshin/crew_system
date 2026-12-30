@@ -58,7 +58,7 @@ export function PeriodPopover({
   /** The button that opened it: a press on it is not outside. */
   anchor: RefObject<HTMLElement | null>;
   onClose: () => void;
-  /** "Today" or "This month". */
+  /** "Today" or "This month"; null for none. */
   footer: ReactNode;
   children: ReactNode;
 }) {
@@ -123,9 +123,11 @@ export function PeriodPopover({
           </button>
         </header>
         <div className="px-5 pt-3 md:px-3 md:pt-3">{children}</div>
-        <div className="px-5 pt-3 md:border-t md:border-border-default md:px-3 md:py-2.5">
-          {footer}
-        </div>
+        {footer !== null && (
+          <div className="px-5 pt-3 md:border-t md:border-border-default md:px-3 md:py-2.5">
+            {footer}
+          </div>
+        )}
       </div>
     </>
   );

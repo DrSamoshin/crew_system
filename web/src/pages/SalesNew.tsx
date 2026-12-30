@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Minus, Plus, Search } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
@@ -8,6 +8,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { PeriodPopover } from "../components/ui/PeriodPicker";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
@@ -23,15 +24,21 @@ import { decimalOf, quantityOf } from "./Stock";
 // many and the sum opens it as a page: the type at its top, the first the point works with chosen; each line with
 // its name, the quantity with minus and plus, and its sum; what is to pay; the payment, none chosen, which Take
 // payment and Paid and completed wait for. After writing the form empties and a message names the number. No
-// explanations stand here. Discounts, tags, the comment and Delivery come with their own tasks (#1130, #1131).
-// See docs/web/sales.md#new-order.
+// explanations stand here. A line's discount opens the list, and Discount on the order gives one to every line,
+// in place of theirs; a line with one shows its name, the old sum struck through and the new one, counted as the
+// server counts it. Any number of tags from the list, and a comment (#1130). Delivery comes with #1131. See
+// docs/web/sales.md#new-order.
 
 type SalePoint = components["schemas"]["SalePoint"];
 type SaleProduct = components["schemas"]["SaleProduct"];
 type Kind = "on_site" | "takeaway";
 type Payment = "" | "cash" | "card" | "transfer";
-/** A line of the order: the product and its quantity, in pieces or in kg / l as typed. */
-type Line = { product: string; quantity: string };
+type SaleDiscount = components["schemas"]["SaleDiscount"];
+type SaleTag = components["schemas"]["SaleTag"];
+/** A line of the order: the product and its quantity, in pieces or in kg / l as typed, and its discount. */
+type Line = { product: string; quantity: string; discount?: string };
+/** A line's sum in whole cents before its discount, and after it. */
+export type Priced = { gross: number; total: number };
 
 /** The types a point sells here, in their order; Delivery comes with #1131. */
 export function saleKinds(point: SalePoint): Kind[] {
@@ -51,6 +58,68 @@ export function lineCents(price: string, quantity: string): number {
   return Math.floor(
     (Math.round(Number(price) * 100) * Math.round(q * 10000) + 5000) / 10000,
   );
+}
+
+/**
+ * The lines' sums as the server counts them (docs/operations/selling/order.md#lines), in whole cents: each line's
+ * gross rounded half up; a percentage takes off its share of the gross, rounded; a sum takes off up to the line's
+ * gross. A discount on the order replaces the lines' own: a percentage on every line, a sum shared by the lines'
+ * grosses, the last taking what is left. A total never goes below zero.
+ */
+export function priceOrder(
+  lines: readonly {
+    price: string;
+    quantity: string;
+    discount?: SaleDiscount;
+  }[],
+  whole?: SaleDiscount,
+): Priced[] {
+  // The gross in hundredths of a cent, exact.
+  const g = lines.map(
+    (l) =>
+      BigInt(Math.round(Number(l.price) * 100)) *
+      BigInt(Math.round((decimalOf(l.quantity, 4) ?? 0) * 10000)),
+  );
+  const grossCents = g.map((x) => (x + 5000n) / 10000n);
+  const cents = (d: SaleDiscount) => BigInt(Math.round(Number(d.value) * 100));
+  const percentOff = (gross: bigint, d: SaleDiscount) =>
+    (gross * cents(d) + 50000000n) / 100000000n;
+  const least = (a: bigint, b: bigint) => (a < b ? a : b);
+  let off: bigint[];
+  if (whole !== undefined && whole.kind === "percent") {
+    off = g.map((x) => percentOff(x, whole));
+  } else if (whole !== undefined) {
+    const sum = grossCents.reduce((a, b) => a + b, 0n);
+    const v = least(cents(whole), sum);
+    let left = v;
+    off = grossCents.map((gross, i) => {
+      const share =
+        i < lines.length - 1 && sum > 0n
+          ? (2n * v * gross + sum) / (2n * sum)
+          : left;
+      const o = least(share, gross);
+      left -= o;
+      return o;
+    });
+  } else {
+    off = lines.map((l, i) => {
+      const d = l.discount;
+      const gross = g[i] ?? 0n;
+      if (d === undefined) {
+        return 0n;
+      }
+      return d.kind === "percent"
+        ? percentOff(gross, d)
+        : least(cents(d), grossCents[i] ?? 0n);
+    });
+  }
+  return g.map((x, i) => {
+    const rest = x - (off[i] ?? 0n) * 10000n;
+    return {
+      gross: Number(grossCents[i] ?? 0n),
+      total: rest <= 0n ? 0 : Number((rest + 5000n) / 10000n),
+    };
+  });
 }
 
 /** Whole cents as the API writes an amount. */
@@ -94,6 +163,100 @@ function Chip({
     >
       {children}
     </button>
+  );
+}
+
+/** How a discount reads: `20%`, or a sum. */
+function useDiscountValue() {
+  const money = useMoney();
+  return (d: SaleDiscount) =>
+    d.kind === "percent" ? `${Number(d.value)}%` : money(d.value);
+}
+
+/**
+ * A link that opens the list of discounts — under it on a desktop, a bottom sheet on a phone: No discount, then
+ * each by name with its value; the one chosen is marked.
+ */
+function DiscountChooser({
+  discounts,
+  chosen,
+  onChoose,
+  label,
+  name,
+  title,
+}: {
+  discounts: readonly SaleDiscount[];
+  chosen: string | undefined;
+  onChoose: (id: string | undefined) => void;
+  // What the link says: Discount, Discount on the order, or the chosen one's name and value.
+  label: string;
+  // The link's accessible name.
+  name: string;
+  // The sheet's title on a phone: Discount on Brownie, Discount on the order.
+  title: string;
+}) {
+  const t = useT();
+  const f = t.sales.new;
+  const valueOf = useDiscountValue();
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    anchor.current?.focus();
+  };
+  const option = (
+    id: string | undefined,
+    text: string,
+    value: string | undefined,
+  ) => {
+    const on = id === chosen;
+    return (
+      <button
+        key={id ?? ""}
+        type="button"
+        aria-pressed={on}
+        onClick={() => {
+          close();
+          onChoose(id);
+        }}
+        className={`flex h-12 w-full items-center justify-between gap-4 rounded-small-card border px-4 text-left text-body focus-visible:outline-2 focus-visible:outline-accent-default md:h-11 md:rounded-control md:border-transparent md:px-3 ${
+          on
+            ? "border-accent-border bg-accent-subtle text-accent-text"
+            : "border-border-default text-text-primary hover:bg-bg-subtle"
+        }`}
+      >
+        <span>{text}</span>
+        {value !== undefined && <span className="tabular-nums">{value}</span>}
+      </button>
+    );
+  };
+  return (
+    <span className="relative">
+      <button
+        ref={anchor}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={name}
+        onClick={() => setOpen((o) => !o)}
+        className="text-small text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-default"
+      >
+        {label}
+      </button>
+      {open && (
+        <PeriodPopover
+          title={title}
+          anchor={anchor}
+          onClose={close}
+          footer={null}
+        >
+          <div className="flex flex-col gap-2 pb-3 md:gap-0.5">
+            {option(undefined, f.noDiscount, undefined)}
+            {discounts.map((d) => option(d.id, d.name, valueOf(d)))}
+          </div>
+        </PeriodPopover>
+      )}
+    </span>
   );
 }
 
@@ -164,6 +327,16 @@ function OrderPanel({
   onLess,
   onMore,
   onAsk,
+  priced,
+  discounts,
+  orderDiscount,
+  onLineDiscount,
+  onOrderDiscount,
+  tags,
+  chosenTags,
+  onTags,
+  comment,
+  onComment,
   total,
   payment,
   onPayment,
@@ -178,6 +351,16 @@ function OrderPanel({
   onLess: (product: string) => void;
   onMore: (product: string) => void;
   onAsk: (product: string) => void;
+  priced: Priced[];
+  discounts: readonly SaleDiscount[];
+  orderDiscount: string | undefined;
+  onLineDiscount: (product: string, id: string | undefined) => void;
+  onOrderDiscount: (id: string | undefined) => void;
+  tags: readonly SaleTag[];
+  chosenTags: readonly string[];
+  onTags: (ids: string[]) => void;
+  comment: string;
+  onComment: (comment: string) => void;
   total: number;
   payment: Payment;
   onPayment: (p: Payment) => void;
@@ -190,6 +373,10 @@ function OrderPanel({
   const money = useMoney();
   const locale = useLocale();
   const { language } = useLanguage();
+  const valueOf = useDiscountValue();
+  const discountOf = (id: string | undefined) =>
+    id === undefined ? undefined : discounts.find((d) => d.id === id);
+  const whole = discountOf(orderDiscount);
   return (
     <div className="flex flex-col gap-4">
       {kinds.length > 0 && kind !== undefined && (
@@ -206,12 +393,19 @@ function OrderPanel({
         <p className="text-small text-text-muted">{f.empty}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border-default">
-          {lines.map((l) => {
+          {lines.map((l, i) => {
             const p = products.find((x) => x.id === l.product);
             if (p === undefined) {
               return null;
             }
             const pieces = p.base_unit === "pcs";
+            const sum = priced[i] ?? { gross: 0, total: 0 };
+            // The order's discount stands in place of the line's own.
+            const d = whole ?? discountOf(l.discount);
+            const named =
+              d === undefined
+                ? undefined
+                : fill(f.discountName, { name: d.name, value: valueOf(d) });
             return (
               <li key={l.product} className="flex flex-col gap-2 py-3">
                 <div className="flex items-baseline justify-between gap-4">
@@ -219,54 +413,125 @@ function OrderPanel({
                     {p.name}
                   </span>
                   <span className="text-body-strong tabular-nums text-text-primary">
-                    {money(amountOf(lineCents(p.price, l.quantity)))}
+                    {money(amountOf(sum.total))}
                   </span>
                 </div>
-                <div className="inline-flex h-8 w-fit items-center rounded-control border border-border-control">
-                  <button
-                    type="button"
-                    aria-label={`${f.less}: ${p.name}`}
-                    onClick={() => onLess(l.product)}
-                    className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
-                  >
-                    <Icon icon={Minus} />
-                  </button>
-                  {pieces ? (
-                    <span className="min-w-8 px-1 text-center text-small tabular-nums text-text-primary">
-                      {l.quantity}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={`${f.changeQuantity}: ${p.name}`}
-                      onClick={() => onAsk(l.product)}
-                      className="px-2 text-small tabular-nums text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
-                    >
-                      {quantityOf(
-                        String(Number(l.quantity) * 1000),
-                        p.base_unit,
-                        t,
-                        language,
-                        locale,
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="inline-flex h-8 w-fit items-center rounded-control border border-border-control">
+                      <button
+                        type="button"
+                        aria-label={`${f.less}: ${p.name}`}
+                        onClick={() => onLess(l.product)}
+                        className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
+                      >
+                        <Icon icon={Minus} />
+                      </button>
+                      {pieces ? (
+                        <span className="min-w-8 px-1 text-center text-small tabular-nums text-text-primary">
+                          {l.quantity}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`${f.changeQuantity}: ${p.name}`}
+                          onClick={() => onAsk(l.product)}
+                          className="px-2 text-small tabular-nums text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
+                        >
+                          {quantityOf(
+                            String(Number(l.quantity) * 1000),
+                            p.base_unit,
+                            t,
+                            language,
+                            locale,
+                          )}
+                        </button>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        aria-label={`${f.more}: ${p.name}`}
+                        onClick={() =>
+                          pieces ? onMore(l.product) : onAsk(l.product)
+                        }
+                        className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
+                      >
+                        <Icon icon={Plus} />
+                      </button>
+                    </div>
+                    {whole !== undefined ? (
+                      <span className="text-small text-accent-text">
+                        {named}
+                      </span>
+                    ) : (
+                      <DiscountChooser
+                        discounts={discounts}
+                        chosen={l.discount}
+                        onChoose={(id) => onLineDiscount(l.product, id)}
+                        label={named ?? f.discount}
+                        name={fill(f.discountOf, { name: p.name })}
+                        title={fill(f.discountOn, { name: p.name })}
+                      />
+                    )}
+                  </div>
+                  {sum.total !== sum.gross && (
+                    <s className="text-caption tabular-nums text-text-muted">
+                      {money(amountOf(sum.gross))}
+                    </s>
                   )}
-                  <button
-                    type="button"
-                    aria-label={`${f.more}: ${p.name}`}
-                    onClick={() =>
-                      pieces ? onMore(l.product) : onAsk(l.product)
-                    }
-                    className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
-                  >
-                    <Icon icon={Plus} />
-                  </button>
                 </div>
               </li>
             );
           })}
         </ul>
       )}
+      {lines.length > 0 && (
+        <div>
+          <DiscountChooser
+            discounts={discounts}
+            chosen={orderDiscount}
+            onChoose={onOrderDiscount}
+            label={f.orderDiscount}
+            name={f.orderDiscount}
+            title={f.orderDiscount}
+          />
+        </div>
+      )}
+      {tags.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-body-strong text-text-primary">{f.tags}</span>
+          <div
+            role="group"
+            aria-label={f.tags}
+            className="flex flex-wrap gap-2"
+          >
+            {tags.map((g) => {
+              const on = chosenTags.includes(g.id);
+              return (
+                <Chip
+                  key={g.id}
+                  on={on}
+                  onClick={() =>
+                    onTags(
+                      on
+                        ? chosenTags.filter((x) => x !== g.id)
+                        : [...chosenTags, g.id],
+                    )
+                  }
+                >
+                  {g.name}
+                </Chip>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <Input
+        aria-label={f.comment}
+        placeholder={f.comment}
+        maxLength={500}
+        value={comment}
+        onChange={(e) => onComment(e.target.value)}
+      />
       <div className="flex flex-col gap-4 border-t border-border-default pt-4">
         <div className="flex items-baseline justify-between gap-4">
           <span className="text-h3 text-text-primary">{f.toPay}</span>
@@ -315,16 +580,50 @@ export function SalesNewOrder({
   const [asking, setAsking] = useState<string | undefined>();
   const [paid, setPaid] = useState<number | undefined>();
   const [open, setOpen] = useState(false);
+  const [orderDiscount, setOrderDiscount] = useState<string | undefined>();
+  const [chosenTags, setTags] = useState<string[]>([]);
+  const [comment, setComment] = useState("");
+  const discounts = useQuery({
+    queryKey: ["orgs", orgId, "sales", "points", point.id, "discounts"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/sales/points/{point_id}/discounts",
+        { params: { path: { org_id: orgId, point_id: point.id } } },
+      );
+      return (data ?? refused(response, error)).discounts;
+    },
+  });
+  const tags = useQuery({
+    queryKey: ["orgs", orgId, "sales", "points", point.id, "tags"],
+    queryFn: async () => {
+      const { data, error, response } = await client.GET(
+        "/v1/orgs/{org_id}/sales/points/{point_id}/tags",
+        { params: { path: { org_id: orgId, point_id: point.id } } },
+      );
+      return (data ?? refused(response, error)).tags;
+    },
+  });
+  const discountList = discounts.data ?? [];
+  const discountOf = (id: string | undefined) =>
+    id === undefined ? undefined : discountList.find((d) => d.id === id);
   const kind =
     chosenKind !== undefined && kinds.includes(chosenKind)
       ? chosenKind
       : kinds[0];
   const list = products.data ?? [];
   const productOf = (id: string) => list.find((p) => p.id === id);
-  const total = lines.reduce((sum, l) => {
-    const p = productOf(l.product);
-    return sum + (p === undefined ? 0 : lineCents(p.price, l.quantity));
-  }, 0);
+  const priced = priceOrder(
+    lines.map((l) => {
+      const d = discountOf(l.discount);
+      return {
+        price: productOf(l.product)?.price ?? "0",
+        quantity: l.quantity,
+        ...(d !== undefined && { discount: d }),
+      };
+    }),
+    discountOf(orderDiscount),
+  );
+  const total = priced.reduce((sum, p) => sum + p.total, 0);
   const count = lines.reduce((n, l) => {
     const p = productOf(l.product);
     return n + (p?.base_unit === "pcs" ? Number(l.quantity) : 1);
@@ -378,8 +677,13 @@ export function SalesNewOrder({
                 quantity: l.quantity,
                 unit: (unit === "g" ? "kg" : unit === "ml" ? "l" : "pcs") as
                   "kg" | "l" | "pcs",
+                ...(orderDiscount === undefined &&
+                  l.discount !== undefined && { discount_id: l.discount }),
               };
             }),
+            ...(orderDiscount !== undefined && { discount_id: orderDiscount }),
+            ...(chosenTags.length > 0 && { tag_ids: chosenTags }),
+            ...(comment.trim() !== "" && { comment: comment.trim() }),
             ...(complete && { complete: true }),
           },
         },
@@ -391,6 +695,9 @@ export function SalesNewOrder({
       setLines([]);
       setPayment("");
       setKind(undefined);
+      setOrderDiscount(undefined);
+      setTags([]);
+      setComment("");
       setOpen(false);
       setPaid(order.number);
       void queryClient.invalidateQueries({
@@ -454,6 +761,29 @@ export function SalesNewOrder({
       onLess={less}
       onMore={more}
       onAsk={setAsking}
+      priced={priced}
+      discounts={discountList}
+      orderDiscount={orderDiscount}
+      onLineDiscount={(product, id) =>
+        setLines((ls) =>
+          ls.map((l) => {
+            if (l.product !== product) {
+              return l;
+            }
+            return {
+              product: l.product,
+              quantity: l.quantity,
+              ...(id !== undefined && { discount: id }),
+            };
+          }),
+        )
+      }
+      onOrderDiscount={setOrderDiscount}
+      tags={tags.data ?? []}
+      chosenTags={chosenTags}
+      onTags={setTags}
+      comment={comment}
+      onComment={setComment}
       total={total}
       payment={payment}
       onPayment={setPayment}

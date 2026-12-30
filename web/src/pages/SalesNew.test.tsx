@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { lineCents } from "./SalesNew";
+import { lineCents, priceOrder } from "./SalesNew";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -68,6 +68,15 @@ const products = [
   },
 ];
 
+const yesterday = {
+  id: "d1",
+  name: "Yesterday's",
+  kind: "percent",
+  value: "20.00",
+};
+const staff = { id: "d2", name: "Staff", kind: "percent", value: "50.00" };
+const ownCup = { id: "d3", name: "Own cup", kind: "amount", value: "1.00" };
+
 function stub(point: unknown = gedimino) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
@@ -89,6 +98,15 @@ function stub(point: unknown = gedimino) {
       count: 0,
     },
     "/v1/orgs/{org_id}/sales/points/{point_id}/products": { products },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/discounts": {
+      discounts: [yesterday, staff, ownCup],
+    },
+    "/v1/orgs/{org_id}/sales/points/{point_id}/tags": {
+      tags: [
+        { id: "t1", name: "Regular guest" },
+        { id: "t2", name: "No sugar" },
+      ],
+    },
   });
 }
 
@@ -279,4 +297,149 @@ test("in Russian the till follows the glossary", async () => {
   within(panel).getByRole("radio", { name: "Перевод" });
   within(panel).getByRole("button", { name: "Оплатить" });
   within(panel).getByRole("button", { name: "Оплатить и завершить" });
+});
+
+test("discounts are counted as the server counts them", () => {
+  const pct = { id: "d", name: "", kind: "percent", value: "20.00" } as const;
+  const sum = { id: "d", name: "", kind: "amount", value: "0.30" } as const;
+  expect(
+    priceOrder([
+      { price: "3.60", quantity: "1", discount: pct },
+      { price: "3.00", quantity: "1", discount: sum },
+      { price: "0.20", quantity: "1", discount: sum },
+    ]),
+  ).toEqual([
+    { gross: 360, total: 288 },
+    { gross: 300, total: 270 },
+    { gross: 20, total: 0 },
+  ]);
+  // A sum on the order is shared by the lines' grosses, the last taking what is left.
+  expect(
+    priceOrder(
+      [
+        { price: "3.20", quantity: "2" },
+        { price: "3.00", quantity: "1" },
+      ],
+      { id: "d", name: "", kind: "amount", value: "1.00" },
+    ),
+  ).toEqual([
+    { gross: 640, total: 572 },
+    { gross: 300, total: 268 },
+  ]);
+});
+
+test("a line's discount opens the list and shows its name, the old sum struck through and the new one", async () => {
+  stub();
+  const post = posted(17);
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(tile("Filter coffee"));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Discount: Cappuccino" }),
+  );
+  const list = await screen.findByRole("dialog", {
+    name: "Discount on Cappuccino",
+  });
+  within(list).getByRole("button", { name: "No discount" });
+  within(list).getByRole("button", { name: /^Own cup\s*1\.00$/ });
+  fireEvent.click(
+    within(list).getByRole("button", { name: /^Yesterday's\s*20%$/ }),
+  );
+  within(order()).getByText("Yesterday's, 20%");
+  within(order()).getByText("5.12");
+  expect(within(order()).getByText("6.40").tagName).toBe("S");
+  within(order()).getByText("8.12");
+  // Tags, any number, and a comment.
+  fireEvent.click(within(order()).getByRole("button", { name: "No sugar" }));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Regular guest" }),
+  );
+  fireEvent.change(within(order()).getByRole("textbox", { name: "Comment" }), {
+    target: { value: " Extra hot " },
+  });
+  fireEvent.click(within(order()).getByRole("radio", { name: "Cash" }));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Take payment" }),
+  );
+  await screen.findByText("Order 17 is paid");
+  expect(post).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders",
+    {
+      params: { path: { org_id: "o1", point_id: "m1" } },
+      body: {
+        type: "on_site",
+        payment_method: "cash",
+        lines: [
+          { product_id: "p1", quantity: "2", unit: "pcs", discount_id: "d1" },
+          { product_id: "p2", quantity: "1", unit: "pcs" },
+        ],
+        tag_ids: ["t2", "t1"],
+        comment: "Extra hot",
+      },
+    },
+  );
+  // The form empties: no tag chosen, no comment.
+  expect(
+    within(order())
+      .getByRole("button", { name: "No sugar" })
+      .getAttribute("aria-pressed"),
+  ).toBe("false");
+  expect(
+    (
+      within(order()).getByRole("textbox", {
+        name: "Comment",
+      }) as HTMLInputElement
+    ).value,
+  ).toBe("");
+});
+
+test("Discount on the order gives one to every line, in place of theirs", async () => {
+  stub();
+  const post = posted(18);
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(tile("Filter coffee"));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Discount: Cappuccino" }),
+  );
+  fireEvent.click(
+    within(
+      await screen.findByRole("dialog", { name: "Discount on Cappuccino" }),
+    ).getByRole("button", { name: /^Yesterday's\s*20%$/ }),
+  );
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Discount on the order" }),
+  );
+  fireEvent.click(
+    within(
+      await screen.findByRole("dialog", { name: "Discount on the order" }),
+    ).getByRole("button", { name: /^Staff\s*50%$/ }),
+  );
+  expect(within(order()).getAllByText("Staff, 50%")).toHaveLength(2);
+  within(order()).getByText("1.60");
+  within(order()).getByText("1.50");
+  within(order()).getByText("3.10");
+  fireEvent.click(within(order()).getByRole("radio", { name: "Card" }));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Take payment" }),
+  );
+  await screen.findByText("Order 18 is paid");
+  expect(post).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders",
+    {
+      params: { path: { org_id: "o1", point_id: "m1" } },
+      body: {
+        type: "on_site",
+        payment_method: "card",
+        lines: [
+          { product_id: "p1", quantity: "1", unit: "pcs" },
+          { product_id: "p2", quantity: "1", unit: "pcs" },
+        ],
+        discount_id: "d2",
+      },
+    },
+  );
 });

@@ -20,12 +20,15 @@ var shipmentTables = []string{"requests", "request_lines", "shipments", "shipmen
 
 func TestShipmentTablesAsDocumented(t *testing.T) {
 	pool := migratedPool(t)
-	// A request's guest; never paid since the contract of #945.
+	// A request's guest; never paid since the contract of #945, and paid again before it is accepted with
+	// sales (#1115).
 	guest := []string{
 		"delivery_price numeric(10,2) NULL",
 		"guest_address character varying(300) NULL",
 		"guest_name character varying(100) NULL",
 		"guest_phone character varying(30) NULL",
+		"paid_on date NULL",
+		"payment_method character varying(20) NULL",
 	}
 	sorted := func(cols ...[]string) []string {
 		out := []string{}

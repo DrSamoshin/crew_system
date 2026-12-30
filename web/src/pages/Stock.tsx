@@ -348,11 +348,14 @@ export function StockLanding() {
 export function StockBalances({
   conversion = false,
   limits = false,
+  restocking = false,
 }: {
   // The conversion feature: Convert beside Add a supply (#999).
   conversion?: boolean;
   // The stock_limits feature: Low and All / Low (#1019).
   limits?: boolean;
+  // The restocking feature: in Low, what is coming beside the limits (#1032).
+  restocking?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
@@ -468,6 +471,7 @@ export function StockBalances({
           { label: t.stock.available, align: "right" as const },
           { label: t.stock.minimum, align: "right" as const },
           { label: t.stock.upTo, align: "right" as const },
+          ...(restocking ? [{ label: t.stock.coming.label }] : []),
         ]
       : [
           { label: t.stock.product },
@@ -494,6 +498,63 @@ export function StockBalances({
     const lowRed = (text: string) => (
       <span className="text-status-missed-text">{text}</span>
     );
+    // What is coming (#1032): asked, ordered as a badge, and what comes from a point.
+    const comingOf = (b: Balance) => {
+      const coming = b.coming ?? [];
+      if (coming.length === 0) {
+        return (
+          <span className="text-text-muted">{t.stock.coming.nothing}</span>
+        );
+      }
+      return (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {coming.map((c) => {
+            const q = quantity(c.quantity, b.base_unit);
+            if (c.kind === "ordered") {
+              return (
+                <Badge key="ordered" tone="info">
+                  {fill(t.stock.coming.ordered, { quantity: q })}
+                </Badge>
+              );
+            }
+            return (
+              <span key={`${c.kind}-${c.point_name ?? ""}`}>
+                {c.kind === "asked"
+                  ? fill(t.stock.coming.asked, { quantity: q })
+                  : fill(t.stock.coming.fromPoint, {
+                      quantity: q,
+                      point: c.point_name ?? "",
+                    })}
+              </span>
+            );
+          })}
+        </span>
+      );
+    };
+    const comingPhone = (b: Balance) =>
+      (b.coming ?? [])
+        .map((c) => {
+          const q = quantity(c.quantity, b.base_unit);
+          return c.kind === "ordered"
+            ? fill(t.stock.coming.orderedPhone, { quantity: q })
+            : c.kind === "asked"
+              ? fill(t.stock.coming.askedPhone, { quantity: q })
+              : fill(t.stock.coming.comingPhone, { quantity: q });
+        })
+        .join(" · ");
+    // Read once per row: what is coming as the phone says it, empty without the feature.
+    const phoneText = new Map<string, string>();
+    const phoneComing = (b: Balance) => {
+      if (!restocking) {
+        return "";
+      }
+      let text = phoneText.get(b.product_id);
+      if (text === undefined) {
+        text = comingPhone(b);
+        phoneText.set(b.product_id, text);
+      }
+      return text;
+    };
     body = (
       <>
         {negative.length > 0 && (
@@ -591,6 +652,7 @@ export function StockBalances({
                         ? ""
                         : quantity(b.limits.up_to, b.base_unit)}
                     </TableCell>
+                    {restocking && <TableCell>{comingOf(b)}</TableCell>}
                   </TableRow>
                 ))}
               </Table>
@@ -612,12 +674,24 @@ export function StockBalances({
                         {lowRed(quantity(b.available, b.base_unit))}
                       </span>
                     </span>
-                    {b.limits !== undefined && (
-                      <span className="text-caption text-text-muted">
-                        {fill(t.stock.lowPhoneLine, {
-                          minimum: quantity(b.limits.minimum, b.base_unit),
-                          upTo: quantity(b.limits.up_to, b.base_unit),
-                        })}
+                    {(b.limits !== undefined || phoneComing(b) !== "") && (
+                      <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
+                        <span>
+                          {b.limits === undefined
+                            ? ""
+                            : fill(t.stock.lowPhoneLine, {
+                                minimum: quantity(
+                                  b.limits.minimum,
+                                  b.base_unit,
+                                ),
+                                upTo: quantity(b.limits.up_to, b.base_unit),
+                              })}
+                        </span>
+                        {phoneComing(b) !== "" && (
+                          <span className="text-accent-text">
+                            {phoneComing(b)}
+                          </span>
+                        )}
                       </span>
                     )}
                   </button>
@@ -688,7 +762,11 @@ export function StockBalances({
           </>
         )}
         <p className="text-caption text-text-muted max-md:hidden">
-          {low ? t.stock.lowFootnote : t.stock.footnote}
+          {low
+            ? restocking
+              ? t.stock.lowComingFootnote
+              : t.stock.lowFootnote
+            : t.stock.footnote}
         </p>
       </>
     );

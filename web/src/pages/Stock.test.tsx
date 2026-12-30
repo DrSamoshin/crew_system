@@ -399,3 +399,85 @@ test("without the flag Balances are as before", async () => {
   expect(screen.queryByRole("radiogroup", { name: "Show" })).toBeNull();
   screen.getByText("In stock at cost: 226.36");
 });
+
+// What is coming beside what is low (#1032). See docs/web/stock.md#balances.
+const withComing = (coming: unknown[]) => ({
+  ...withLow,
+  products: withLow.products.map((b) =>
+    b.product_id === "p2" ? { ...b, coming } : { ...b, coming: [] },
+  ),
+});
+
+test("in Low a Coming column says what is coming, Nothing when nothing comes", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([
+      { kind: "asked", quantity: "5.0000" },
+      { kind: "point", point_name: "Kitchen", quantity: "3.0000" },
+      { kind: "ordered", quantity: "10.0000" },
+    ]),
+  });
+  renderAt("/orgs/o1/points/m1/stock", {
+    stock: true,
+    stockLimits: true,
+    restocking: true,
+  });
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  const low = await screen.findByRole("table");
+  within(low).getByRole("columnheader", { name: "Coming" });
+  const row = within(low).getByText("Croissant").closest("tr") as HTMLElement;
+  within(row).getByText("Asked 5 pcs");
+  within(row).getByText("3 pcs from Kitchen");
+  within(row).getByText("Ordered 10 pcs");
+  screen.getByText("asked 5 pcs · 3 pcs coming · ordered 10 pcs");
+  screen.getByText(
+    "Low: less is available than the minimum. What is already coming is not asked for again",
+  );
+  cleanup();
+
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([]),
+  });
+  renderAt("/orgs/o1/points/m1/stock", {
+    stock: true,
+    stockLimits: true,
+    restocking: true,
+  });
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  const empty = await screen.findByRole("table");
+  within(empty.querySelector("tbody") as HTMLElement).getByText("Nothing");
+});
+
+test("without restocking Low has no Coming column", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([
+      { kind: "asked", quantity: "5.0000" },
+    ]),
+  });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, stockLimits: true });
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  const low = await screen.findByRole("table");
+  expect(
+    within(low).queryByRole("columnheader", { name: "Coming" }),
+  ).toBeNull();
+  expect(screen.queryByText("Asked 5 pcs")).toBeNull();
+  expect(screen.queryByText(/asked 5 pcs/)).toBeNull();
+  screen.getByText("Low: less is available than the minimum");
+});

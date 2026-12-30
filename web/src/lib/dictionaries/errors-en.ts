@@ -435,6 +435,10 @@ const sentences: Sentences = {
     "A discount is a percentage above 0 up to 100, or a sum above 0, with up to two decimals.",
   discount_used:
     "An order has already taken this discount, so it cannot be deleted. Hide it instead.",
+  tag_name: "A tag needs a name of 1 to 50 characters.",
+  tag_name_taken: "The organisation already has a tag with this name.",
+  tag_used:
+    "An order already carries this tag, so it cannot be deleted. Hide it instead.",
   product_name: "A card needs a name of 1 to 100 characters.",
   product_name_taken: "The catalogue already has a card with this name.",
   product_unit: "A card's unit is grams, millilitres or pieces.",

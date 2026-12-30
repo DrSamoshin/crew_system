@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, units, precision]
 sources: []
 related: [_index.md, product.md, recipes.md, pricing.md, ../_todo.md, recipe-lines.md, products.md, ../stock/balances.md, ../stock/stock-balances.md, ../../web/catalogue.md, ../stock/conversion.md]
-updated: 2026-12-29
+updated: 2026-12-30
 stable: false
 ---
 
@@ -21,7 +21,7 @@ of 4200 g is shown as 4.2 kg. From 1000 up the larger unit is shown, below it th
 ## Packaging makes a separate card
 
 A 250 g bag of beans is **pieces**. Loose beans and a bag of beans are two cards. A roastery that packs connects them by a
-[recipe](recipes.md#packaging-is-an-ingredient); a coffee shop that opens a bag makes a
+[recipe](recipes.md#packaging-of-a-sale-is-not-in-the-recipe); a coffee shop that opens a bag makes a
 [conversion](../stock/conversion.md).
 
 This removes the need for a selling unit, a typical portion or a conversion factor per product: a

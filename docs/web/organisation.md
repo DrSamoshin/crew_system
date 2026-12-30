@@ -3,8 +3,8 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md]
-updated: 2026-12-27
+related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md, sales.md, ../operations/discounts/directory.md, ../operations/selling/tags.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -41,8 +41,7 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
   - **Costs and equipment** — links to those of the point, with `costs.view` there — see
     [costs](costs.md#from-a-points-card). Added 2026-12-25
   - **Orders** — which [types](../operations/points/capabilities.md) the point works with: on site, takeaway,
-    shipment, to stock, each on or off, changed with `points.edit`. Also in the dialog of a new point, all off by default. Until
-    guests' orders exist a line under the first two says that they only mark the point as selling to guests.
+    shipment, to stock, each on or off, changed with `points.edit`. Also in the dialog of a new point, all off by default.
     Decided 2026-12-27
 
 ## Settings
@@ -60,6 +59,11 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
   history keeps every list, and Delete for one entered by mistake. With no list the
   section says that pay is counted without taxes and offers to add them — see
   [taxes on pay](../operations/staff/pay-taxes.md).
+
+- **Discounts** — the list a till chooses from: a name and a percentage or a sum; Add, Change, Hide, and Delete for an unused one.
+  See [discounts](../operations/discounts/directory.md). Added 2026-12-30
+- **Tags** — the list for orders: Add, Rename, Hide, and Delete for an unused one. See
+  [tags](../operations/selling/tags.md). Added 2026-12-30
 
 Deactivating an organisation is not here: the platform does it — see [platform](platform.md).
 
@@ -105,8 +109,12 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [employees roles tab desktop](design/screens/roles/employees-roles-tab-desktop.png)
 - [employees roles tab phone](design/screens/roles/employees-roles-tab-phone.png)
 - [new role organisation level desktop](design/screens/roles/new-role-organisation-level-desktop.png)
+- [settings add a discount desktop](design/screens/settings/settings-add-a-discount-desktop.png)
+- [settings add a discount phone](design/screens/settings/settings-add-a-discount-phone.png)
 - [settings change vacation norm desktop](design/screens/settings/settings-change-vacation-norm-desktop.png)
 - [settings desktop](design/screens/settings/settings-desktop.png)
+- [settings discounts and tags desktop](design/screens/settings/settings-discounts-and-tags-desktop.png)
+- [settings discounts and tags phone](design/screens/settings/settings-discounts-and-tags-phone.png)
 - [settings phone](design/screens/settings/settings-phone.png)
 - [settings taxes on pay change desktop](design/screens/settings/settings-taxes-on-pay-change-desktop.png)
 - [settings taxes on pay change phone](design/screens/settings/settings-taxes-on-pay-change-phone.png)

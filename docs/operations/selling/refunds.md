@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, selling, refunds, stock]
 sources: []
 related: [_index.md, order.md, statuses.md, ../stock/balances.md, ../stock/inventory.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../_todo.md, orders.md]
-updated: 2026-12-28
+updated: 2026-12-30
 stable: false
 ---
 
@@ -21,8 +21,12 @@ of which has been fully returned is refunded.
 
 ## Any completed order, whole or in part
 
-**A refund is made of a completed order, and no reason is asked.** A delivery not taken, a complaint a day later or a mistake at
-the counter are one and the same act. Decided 2026-12-28, as in crew_operations.
+**A refund is made of a completed order only, and a reason may be written.** A delivery not taken, a complaint a day later or a
+mistake at the counter are one and the same act. The reason is a free text and optional. Decided 2026-12-28; the reason added
+2026-12-30.
+
+**A guest who changes their mind while the order is in progress** gets their money the same way: the order is completed, then
+refunded. Its ingredients are written off even if nothing was poured, and the next count puts that right. Decided 2026-12-30.
 
 - **By line and quantity**: one cake of two, or everything. An order may be refunded several times, until nothing is left of it
 - **For each line it is chosen whether the goods came back** into stock or are lost; lost is the default
@@ -85,10 +89,10 @@ worth correcting.
 
 ## Staff refund without asking
 
-A refund happens at the counter, usually to undo a mistake made a minute earlier, and it is held by
-whoever is standing there — see [rights-and-roles](../access/rights-and-roles.md).
+A refund happens at the counter, usually to undo a mistake made a minute earlier, and whoever may sell may refund: it is one
+right, `sales` — see [rights-and-roles](../access/rights-and-roles.md#stock-and-the-catalogue). The refund says who made it.
 
 The gap this leaves is named rather than hidden: a member of staff who refunds a cash sale and keeps
-the money cannot be caught by anything in the system. There is no till reconciliation to compare
-counted money against recorded sales, and no name on the refund either, since nobody signs into a
-tablet — see [authentication](../access/authentication.md) and [_todo.md](../_todo.md).
+the money cannot be caught by anything in the system: there is no till reconciliation to compare
+counted money against recorded sales. Once a tablet sells as the point there will be no name on the refund
+either — see [authentication](../access/authentication.md) and [_todo.md](../_todo.md).

@@ -3,8 +3,8 @@ title: Economics
 type: topic-index
 tags: [crew_system, operations, economics]
 sources: []
-related: [../_index.md, profit.md, costs.md, variance.md, month-close.md, costs-tables.md, periods.md, ../catalog/pricing.md, ../overview/concept.md, ../schema.md, ../overview/scope.md, equipment.md]
-updated: 2026-12-25
+related: [../_index.md, profit.md, costs.md, variance.md, month-close.md, costs-tables.md, periods.md, ../catalog/pricing.md, ../overview/concept.md, ../schema.md, ../overview/scope.md, equipment.md, point-economics.md]
+updated: 2026-12-30
 stable: false
 ---
 

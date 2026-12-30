@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../catalogue.md]
-updated: 2026-12-27
+updated: 2026-12-30
 stable: false
 ---
 
@@ -18,10 +18,16 @@ The list of cards, a card with its recipe and prices, a new card, the recipe. Ex
 |---|---|
 | [catalogue add a card desktop](catalogue-add-a-card-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a card phone](catalogue-add-a-card-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue add a consumable desktop](catalogue-add-a-consumable-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue add a consumable phone](catalogue-add-a-consumable-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card desktop](catalogue-card-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card phone](catalogue-card-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue card with consumables desktop](catalogue-card-with-consumables-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue card with consumables phone](catalogue-card-with-consumables-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the prices desktop](catalogue-change-the-prices-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the prices phone](catalogue-change-the-prices-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue edit the consumables desktop](catalogue-edit-the-consumables-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue edit the consumables phone](catalogue-edit-the-consumables-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the recipe desktop](catalogue-edit-the-recipe-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the recipe phone](catalogue-edit-the-recipe-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue list desktop](catalogue-list-desktop.png) | [catalogue](../../../catalogue.md) |

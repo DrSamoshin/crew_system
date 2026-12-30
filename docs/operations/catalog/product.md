@@ -3,8 +3,8 @@ title: The Product
 type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
-related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md, ../stock/conversion.md]
-updated: 2026-12-29
+related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md, ../stock/conversion.md, consumables.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -18,29 +18,33 @@ The catalogue is defined once **per organisation** — a cappuccino in two shops
 card, not two similar ones, or the network's reports never add up. See
 [tenancy](../organisation/tenancy.md).
 
-## Two marks
+## Three marks
 
 | Mark | Grants |
 |---|---|
 | **Ingredient** (`is_stored`) | A balance at a point. Can go into a recipe, can be shipped, is counted |
 | **Product** (`is_sold`) | An external price at a point. Is shown for sale and can go into a guest's order or delivery |
+| **Consumable** (`is_consumable`) | A balance at a point, as an ingredient has. Goes into no recipe and is not sold: orders take it by their type — see [consumables](consumables.md) |
 
-A card with neither mark is refused when saved. "Ingredient" and "Product" are the words of the
-screens.
+Ingredient and Product may stand together. **A consumable is neither of them**: Consumable excludes both. A card with no
+mark is refused when saved. One form creates all of them. "Ingredient", "Product" and "Consumable" are the words of the
+screens. Consumable added 2026-12-30.
 
 ## What the marks decide
 
 | Ingredient | Product | Recipe | Behaviour | Example |
 |---|---|---|---|---|
-| yes | no | no | Bought, goes into recipes | Flour, milk, a cup |
+| yes | no | no | Bought, goes into recipes | Flour, milk |
 | yes | no | no | Filled by [conversions](../stock/conversion.md), goes into recipes | Coffee for drinks |
 | yes | no | yes | Prepared to stock, goes into recipes | Dough, a syrup of one's own |
 | yes | yes | no | Bought and sold; a sale takes the item itself | A can of cola |
 | yes | yes | yes | Prepared to stock, then sold or shipped; a sale takes the item itself | A workshop's croissant |
 | no | yes | yes | Has no balance; a sale runs its recipe at that moment | A cappuccino, a slice of cake |
+| no | yes | no | Has no balance; a sale takes no ingredients | A tea whose recipe is not written yet |
 
-A product that is not an ingredient needs a recipe before it can be sold: without one a sale would take
-nothing from stock.
+**A product without a recipe is sold like any other.** It brings its income, and the month report shows how much was sold so,
+since its cost is not known. A till cannot refuse a guest over a card nobody filled in. Decided 2026-12-30; it replaces a
+product that needs a recipe before it is sold.
 
 **A slice of cake needs no document of cutting.** The cake is in stock; the slice is a product whose
 recipe takes a part of a cake — see [recipes](recipes.md#a-recipe-is-written-for-a-quantity). Decided

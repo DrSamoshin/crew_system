@@ -3,8 +3,8 @@ title: products
 type: reference
 tags: [crew_system, operations, entity, catalog, products, units]
 sources: []
-related: [_index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md, ../stock/conversion.md]
-updated: 2026-12-29
+related: [_index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md, ../stock/conversion.md, consumables.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -22,6 +22,7 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 | `base_unit` | `VARCHAR(8) NOT NULL` | `g`, `ml`, `pcs` |
 | `is_stored` | `BOOLEAN NOT NULL DEFAULT false` | "Ingredient": has a balance, may be an input or shipped |
 | `is_sold` | `BOOLEAN NOT NULL DEFAULT false` | "Product": may have an external price and be sold |
+| `is_consumable` | `BOOLEAN NOT NULL DEFAULT false` | "Consumable": has a balance, goes with orders by their type |
 | `recipe_yield` | `NUMERIC(14,4)` | How much the recipe makes, in the base unit; null without a recipe |
 | `recipe_minutes` | `NUMERIC(8,2)` | Minutes from start to end for the whole `recipe_yield`; null — not said |
 | `content_quantity` | `NUMERIC(14,4)` | What is inside one piece, in `content_unit`; null — not said |
@@ -32,13 +33,14 @@ One table for everything a business handles — flour, milk, a cup, a croissant,
 
 ## Rules
 
-- `CHECK (is_stored OR is_sold)`, `CHECK (recipe_yield > 0)`, `CHECK (recipe_minutes >= 0)`
+- `CHECK (is_stored OR is_sold OR is_consumable)`, `CHECK (NOT (is_consumable AND (is_stored OR is_sold)))`, `CHECK (recipe_yield > 0)`, `CHECK (recipe_minutes >= 0)`
 - `CHECK (content_quantity > 0)`, `CHECK ((content_quantity IS NULL) = (content_unit IS NULL))`; both only on a card in
   `pcs` — see [units](units.md#what-is-inside-a-pack)
 - `recipe_minutes` only with a recipe; what it is for is in [pricing](pricing.md#the-production-price-goes-by-the-time-of-making)
 - `recipe_yield` is set exactly when the product has [recipe lines](recipe-lines.md)
 - **Hidden, never deleted, once used** — see [product](product.md#changing-a-card)
-- A balance exists only for `is_stored` — see [balances](../stock/balances.md)
+- A consumable has no recipe and stands in no [recipe line](recipe-lines.md)
+- A balance exists only for `is_stored` or `is_consumable` — see [balances](../stock/balances.md)
 
 ## Units are constants, not a table
 

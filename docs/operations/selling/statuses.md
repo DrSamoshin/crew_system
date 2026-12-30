@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, selling, statuses, cancellation]
 sources: []
 related: [_index.md, order.md, refunds.md, ../transfers/shipment-and-receipt.md, ../stock/movements.md, ../economics/variance.md, ../customers/cabinet.md, orders.md, ../transfers/requests.md]
-updated: 2026-12-28
+updated: 2026-12-30
 stable: false
 ---
 
@@ -13,16 +13,18 @@ stable: false
 ## Of an order
 
 ```
-open -> assembled -> completed
-  └──► cancelled
+open -> completed
+  └──► cancelled      not a guest's order
 ```
 
 | Type | Path |
 |---|---|
 | To stock | open → completed: the result is in stock |
-| Shipment | open → completed: paid, out of stock, and its shipment is ready |
-| A guest at the counter | open → completed |
-| A guest waiting in a queue | open → assembled → completed |
+| Shipment | open → completed: out of stock, and its shipment is ready |
+| A guest's, of any type | open → completed: written paid, then handed over or shipped |
+
+The screens call `open` **In progress** for a guest's order. Payment is [not a status](order.md#payment). `assembled`, a step for
+drinks waiting in a queue, was dropped 2026-12-30: two statuses are enough.
 
 Statuses move forward only. Going back is a refund, or for an order to stock a
 [cancellation](#cancellation). **Stock moves at completion** — see
@@ -34,11 +36,10 @@ order is completed. Decided 2026-12-28.
 
 ## Cancellation
 
-**An order may be cancelled while it is open.** Nothing was taken from stock, so nothing returns; its reserve is free. After
-it is completed it is a [refund](refunds.md).
+**An order to stock or for another point may be cancelled while it is open.** Nothing was taken from stock, so nothing returns;
+its reserve is free. **A guest's order is never cancelled**: it is paid, so it is completed and [refunded](refunds.md). Decided
+2026-12-30.
 
 **An order to stock may be cancelled after it is completed too**, under the conditions of
 [order](order.md#cancelling-a-completed-order-to-stock): it corrects a quantity typed wrong.
 
-Once a guest's order is assembled the goods exist — the drink is poured — and undoing it is a
-[refund](refunds.md) after it is completed.

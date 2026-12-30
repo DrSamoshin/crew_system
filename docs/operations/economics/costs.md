@@ -3,8 +3,8 @@ title: Costs
 type: page
 tags: [crew_system, operations, economics, costs, depreciation, acquiring]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md, ../stock/conversion.md]
-updated: 2026-12-29
+related: [../staff/pay-taxes.md, _index.md, profit.md, month-close.md, ../organisation/income-and-costs.md, ../points/point.md, ../staff/pay.md, ../selling/order.md, ../access/rights-and-roles.md, ../organisation/organisation-incomes.md, ../points/_index.md, costs-tables.md, equipment.md, ../access/audit.md, ../../first-feature.md, ../../web/costs.md, ../stock/inventory.md, ../stock/_index.md, ../transfers/shipment-and-receipt.md, ../catalog/product-categories.md, ../supply/supply.md, ../stock/conversion.md, point-economics.md, ../catalog/consumables.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -133,13 +133,16 @@ labour of the point, taxes on it included
 = what the point costs before distribution
 ```
 
+**Consumables** — cups, lids, napkins — are a line of their own beside ingredients since sales: what orders took and what counts
+found, see [consumables](../catalog/consumables.md). Decided 2026-12-30.
+
 **Ingredients** are the goods that left the point's stock for good in the month, at cost:
 
 - shortages found by [counts](../stock/inventory.md), less surpluses. Until guests' orders exist this is the whole
   consumption of a coffee shop, so a month not yet counted shows nothing used, and the report says the date of
   the point's last count on or before the last day of the month, or "not counted yet"
 - goods of completed orders delivered to guests, less what refunds returned
-- later, what guests' orders took
+- what guests' orders took
 
 Not in it: what an order to stock or a [conversion](../stock/conversion.md) turned into another product, and what a shipment moved to
 another point — all are still in stock. Opening balances are not in it either.
@@ -147,9 +150,11 @@ another point — all are still in stock. Opening balances are not in it either.
 **What the point earned stands apart, under the costs**, since it is not yet the point's whole income:
 
 - **The profit on shipments** — the internal price less the cost of what orders sent to other points
-- **Deliveries to guests** — the goods at external prices and the delivery price
+- **Sales to guests** — on site, to go and delivered, with the delivery price, as they were paid. Of them, sold without a recipe:
+  a sum of its own
 
-Both stand on the day the [order was completed](../selling/order.md#completing-an-order), and a
+The profit on shipments stands on the day the [order was completed](../selling/order.md#completing-an-order), sales on the day the
+guest [paid](../selling/order.md#a-guest-pays-first), and a
 [refund](../selling/refunds.md#a-refund-is-dated-the-day-it-happens) lowers them on its own day. Decided 2026-12-28.
 
 **A point that works to stock and does not sell to guests on site or takeaway shows its profit at once**: what it earned less what it
@@ -157,8 +162,8 @@ costs, before and after distribution. Shipments and deliveries are all of a work
 complete, and it says whether the workshop pays for itself and whether its internal prices are right. Which
 points these are is known from their [order types](../points/capabilities.md). Decided 2026-12-27.
 
-**Any other point shows no profit until guests' orders exist**: a coffee shop with all of its costs and none of
-its takings would look like a loss. The organisation shows none either.
+**Any other point shows its sales and no profit yet**, and so does the organisation: profit comes with the
+[second stage](point-economics.md), once taxes are counted. Decided 2026-12-30.
 
 **Rights**: what the points earned is seen with `costs.view`, as the ingredients are. **The profit also needs
 `payroll.view`** and is absent without it: a profit without labour looks better than it is. Decided 2026-12-27.

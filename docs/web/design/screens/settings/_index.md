@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../_index.md, ../../../claude.md, ../../../organisation.md]
-updated: 2026-12-26
+updated: 2026-12-30
 stable: false
 ---
 
@@ -24,8 +24,12 @@ Settings, the vacation norm, the phone menu, the user menu and language, connect
 | [claude on an employee card phone](claude-on-an-employee-card-phone.png) | [claude](../../../claude.md) |
 | [menu organisation phone](menu-organisation-phone.png) | [_index](../../../_index.md#the-frame) |
 | [menu user menu with language desktop](menu-user-menu-with-language-desktop.png) | [_index](../../../_index.md#the-frame) |
+| [settings add a discount desktop](settings-add-a-discount-desktop.png) | [organisation](../../../organisation.md#settings) |
+| [settings add a discount phone](settings-add-a-discount-phone.png) | [organisation](../../../organisation.md#settings) |
 | [settings change vacation norm desktop](settings-change-vacation-norm-desktop.png) | [organisation](../../../organisation.md#settings) |
 | [settings desktop](settings-desktop.png) | [organisation](../../../organisation.md#settings) |
+| [settings discounts and tags desktop](settings-discounts-and-tags-desktop.png) | [organisation](../../../organisation.md#settings) |
+| [settings discounts and tags phone](settings-discounts-and-tags-phone.png) | [organisation](../../../organisation.md#settings) |
 | [settings phone](settings-phone.png) | [organisation](../../../organisation.md#settings) |
 | [settings taxes on pay change desktop](settings-taxes-on-pay-change-desktop.png) | [organisation](../../../organisation.md#settings) |
 | [settings taxes on pay change phone](settings-taxes-on-pay-change-phone.png) | [organisation](../../../organisation.md#settings) |

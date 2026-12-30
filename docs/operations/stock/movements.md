@@ -3,8 +3,8 @@ title: Movements
 type: page
 tags: [crew_system, operations, stock, movements, production, shipment]
 sources: []
-related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md, ../selling/statuses.md, ../selling/order.md, ../selling/_index.md, ../catalog/recipe-lines.md, stock-movements.md, ../catalog/pricing.md, conversion.md]
-updated: 2026-12-29
+related: [_index.md, balances.md, inventory.md, ../supply/supply.md, ../catalog/recipes.md, ../transfers/shipment-and-receipt.md, ../economics/month-close.md, ../_todo.md, ../selling/statuses.md, ../selling/order.md, ../selling/_index.md, ../catalog/recipe-lines.md, stock-movements.md, ../catalog/pricing.md, conversion.md, ../catalog/consumables.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -20,7 +20,8 @@ Every change to a balance is a movement, and nothing changes a balance without o
 | Order to stock cancelled | the product out, ingredients in | what the order moved them at, see [order](../selling/order.md#cancelling-a-completed-order-to-stock) |
 | [Conversion](conversion.md) | one ingredient out, another in | the batches walked; what comes in takes their sum |
 | Conversion cancelled | the second out, the first in | what the conversion moved them at |
-| Guest's order | the product out, or its recipe's ingredients out | the batches walked |
+| Guest's order | the product out, or its recipe's ingredients out; its [consumables](../catalog/consumables.md) out | the batches walked |
+| Consumables of an order to stock | out | the batches walked; not in the product's sum |
 | Order of the type Shipment | ingredients out and the made product in, then all its goods out | as an order to stock; the goods by the batches walked |
 | Shipment accepted by a point | in at the receiver | the sum the order was completed at: the internal price, or cost when there is none |
 | Refund with goods returned | in | the [last price](balances.md#the-last-price), see [refunds](../selling/refunds.md#whether-goods-come-back-is-a-flag) |

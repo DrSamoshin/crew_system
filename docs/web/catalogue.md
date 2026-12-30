@@ -3,7 +3,7 @@ title: Catalogue
 type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
-related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md]
+related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -23,10 +23,10 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 - **A row**: name with its category, the marks, the unit, at how many points it is sold. It opens the card.
   What its recipe is for is said on the card and not here, on a phone either. Decided 2026-12-30
-- **Search by name, a category, All / Ingredients / Products**. Hidden cards stand behind "Show hidden"
+- **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards stand behind "Show hidden"
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
-- **Add a card**: name, category, unit — grams, millilitres or pieces — and the marks. It says what a sale will
-  take with the marks chosen. The recipe and the prices are added on the card. With Pieces
+- **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
+  excludes the other two**: choosing it takes them off, and choosing one of them takes it off. Decided 2026-12-30. The recipe and the prices are added on the card. With Pieces
   chosen it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
   empty; it is changed there later, also when the unit is locked, and stands among the card's details, for a card in pieces only:
   after Unit on a desktop, after In stock on a phone, with a dash when it was not said
@@ -35,6 +35,10 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 `/orgs/{org_id}/catalogue/{product_id}`
 
+- **Consumables**, on a card with the mark Product: a table of [what goes with it](../operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card),
+  a row for each consumable and a column for each type of order. Edit opens it as a dialog: a consumable is chosen from the
+  catalogue and its quantity typed under each type, empty for none. A consumable's own card has no recipe and no prices, and says with
+  which products it goes
 - **Details**: category, unit, how much is in stock and at how many points, which recipes it goes into, what
   happens when it is sold
 - **Recipe**: for how much it is, each ingredient for that much and for one, its [last price](../operations/stock/balances.md#the-last-price) at the chosen point and
@@ -69,10 +73,16 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [catalogue add a card desktop](design/screens/catalogue/catalogue-add-a-card-desktop.png)
 - [catalogue add a card phone](design/screens/catalogue/catalogue-add-a-card-phone.png)
+- [catalogue add a consumable desktop](design/screens/catalogue/catalogue-add-a-consumable-desktop.png)
+- [catalogue add a consumable phone](design/screens/catalogue/catalogue-add-a-consumable-phone.png)
 - [catalogue card desktop](design/screens/catalogue/catalogue-card-desktop.png)
 - [catalogue card phone](design/screens/catalogue/catalogue-card-phone.png)
+- [catalogue card with consumables desktop](design/screens/catalogue/catalogue-card-with-consumables-desktop.png)
+- [catalogue card with consumables phone](design/screens/catalogue/catalogue-card-with-consumables-phone.png)
 - [catalogue change the prices desktop](design/screens/catalogue/catalogue-change-the-prices-desktop.png)
 - [catalogue change the prices phone](design/screens/catalogue/catalogue-change-the-prices-phone.png)
+- [catalogue edit the consumables desktop](design/screens/catalogue/catalogue-edit-the-consumables-desktop.png)
+- [catalogue edit the consumables phone](design/screens/catalogue/catalogue-edit-the-consumables-phone.png)
 - [catalogue edit the recipe desktop](design/screens/catalogue/catalogue-edit-the-recipe-desktop.png)
 - [catalogue edit the recipe phone](design/screens/catalogue/catalogue-edit-the-recipe-phone.png)
 - [catalogue list desktop](design/screens/catalogue/catalogue-list-desktop.png)

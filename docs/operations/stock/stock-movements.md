@@ -3,8 +3,8 @@ title: stock_movements
 type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
-related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md, ../supply/restocking.md, ../supply/restocks.md]
-updated: 2026-12-29
+related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md, ../supply/restocking.md, ../supply/restocks.md, ../catalog/consumables.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -42,6 +42,7 @@ Movements are **append-only**. A mistake is another movement, never an edit.
 | `made` / `used` | in / out | `order_id` — what an order makes: the product in, its ingredients out. Cancelled: the same types with the opposite sign and `cancels_id` |
 | `converted_out` / `converted_in` | out / in | none — the pair is the document, joined by `converts_id`: a [conversion](conversion.md). Amounts are equal with opposite signs. Cancelled: the same types with the opposite sign and `cancels_id` |
 | `sale` | out | `order_id` of a guest's order, a delivery included |
+| `consumable` | out | `order_id` of any order: what it was packed and served with, see [consumables](../catalog/consumables.md) |
 | `refund` | in | `order_id` — goods returned with a [refund](../selling/refunds.md) |
 | `transfer_out` | out | `order_id` — at the sender, when an order for another point is completed |
 | `transfer_in` | in | `shipment_id` — at the receiver, when it is accepted |

@@ -3,8 +3,8 @@ title: Order Types of a Point
 type: page
 tags: [crew_system, operations, points, orders]
 sources: []
-related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md, ../catalog/product.md, ../catalog/recipes.md, ../transfers/_index.md, ../selling/order.md, ../../web/organisation.md, ../selling/orders.md, ../supply/restocking.md]
-updated: 2026-12-29
+related: [_index.md, point.md, ../transfers/shipment-and-receipt.md, ../catalog/pricing.md, ../overview/scope.md, points.md, ../catalog/product.md, ../catalog/recipes.md, ../transfers/_index.md, ../selling/order.md, ../../web/organisation.md, ../selling/orders.md, ../supply/restocking.md, ../../web/sales.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -29,9 +29,10 @@ first two, shipment when it delivers or gives to a neighbour, and to stock when 
 - **Only a point with Shipment on can be asked for goods**: a [request](../transfers/requests.md) is offered to no other. Any point
   may ask and receive. Decided 2026-12-28; it replaces shipments that needed no setting
 
-**All four are set with stock**, on the point's card and when a point is created. Until
-guests' orders are built, on site and takeaway only say that the point sells to guests: the
-[month report](../economics/costs.md#ingredients-in-the-month-report) does not show its profit yet. Shipment and To
+**All four are set** on the point's card and when a point is created. On site and Takeaway open the point's
+[till](../../web/sales.md), each offered there when it is on, and so does Shipment for a delivery to a guest. Until the economics of
+points is built, the [month report](../economics/costs.md#ingredients-in-the-month-report) does not show the profit of a point that
+sells on site or to go. Shipment and To
 stock open the point's orders and what it has to make. A point with neither, as every point made before this, takes no
 orders and shows no profit. Decided 2026-12-27, Shipment added 2026-12-28.
 

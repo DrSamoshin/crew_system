@@ -4,14 +4,15 @@ type: reference
 tags: [crew_system, operations, entity, discounts, channels]
 sources: []
 related: [_index.md, directory.md, bearers.md, ../customers/loyalty-programmes.md, ../selling/orders.md, ../access/memberships.md, ../schema.md]
-updated: 2026-12-13
+updated: 2026-12-30
 stable: false
 ---
 
 # discounts, discount_rights
 
 The directory a till chooses from. Nothing is typed by hand — see
-[directory](directory.md).
+[directory](directory.md). With sales come `name`, `kind`, `value` and `is_active`; `channel`, `condition` and
+`discount_rights` wait for businesses and loyalty programmes. Decided 2026-12-30.
 
 ## `discounts`
 
@@ -28,7 +29,8 @@ The directory a till chooses from. Nothing is typed by hand — see
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- `CHECK (value >= 0)` and, for `percent`, `CHECK (value <= 100)`
+- `name` is unique on `(org_id, LOWER(name))`
+- `CHECK (value > 0)` and, for `percent`, `CHECK (value <= 100)`
 - **No bearer column.** The organisation carries every discount, because only an owner maintains the
   directory and every entry is therefore its decision — see [bearers](bearers.md)
 - **The channel is the guard.** A `guest` order never offers an `internal` entry, which is why no

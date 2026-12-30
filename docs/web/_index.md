@@ -3,8 +3,8 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md, stock.md, catalogue.md]
-updated: 2026-12-29
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md, stock.md, catalogue.md, sales.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -40,6 +40,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 14 | Connecting Claude | [claude](claude.md) |
 | 15 | The catalogue: cards, recipes, prices — drawn, not in the scope yet | [catalogue](catalogue.md) |
 | 16 | Stock: balances, requests, orders to stock, shipments, counts — drawn, not in the scope yet | [stock](stock.md) |
+| 17 | Sales: a new order, in progress, completed, refunds | [sales](sales.md) |
 
 ## The frame
 
@@ -53,6 +54,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 |---|---|---|
 | **Mine** | My calendar, my pay | Always, to an employee |
 | **Schedule** | The schedule of all points, with a choice of one | `shifts` at any point |
+| **Sales** | Tabs: New order, In progress, Completed, of a chosen point — see [sales](sales.md) | `sales` at any point |
 | **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
 | **Stock** | Tabs: Balances, Requests, Orders, Shipments, Counts, of a chosen point, and Purchasing of all of them — see [stock](stock.md) | `stock`, `inventory` or `purchasing` at any point |
 | **Catalogue** | Cards, recipes and prices — see [catalogue](catalogue.md) | `catalog` |

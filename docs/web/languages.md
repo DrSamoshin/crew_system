@@ -3,7 +3,7 @@ title: Languages
 type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
-related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md, stock.md, catalogue.md]
+related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md, stock.md, catalogue.md, sales.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -123,6 +123,14 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Vacation balance / Vacation norm | Остаток отпуска / Норма отпуска |
 | Today / This month (choosing a period) | Сегодня / Этот месяц |
 | Choose a week / Choose a month | Выберите неделю / Выберите месяц |
+| Sales | Продажи |
+| New order / In progress / Completed | Новый заказ / В процессе / Завершённые |
+| On site / Takeaway / Delivery | На месте / С собой / Доставка |
+| Cash / Card / Transfer | Наличные / Карта / Перевод |
+| Take payment / Paid and completed | Оплатить / Оплатить и завершить |
+| Discount / Tag / Comment | Скидка / Маркер / Комментарий |
+| Refund / Reason | Возврат / Причина |
+| Consumable | Расходник |
 | Audit log | Журнал действий |
 | Working / Opens on … / Closed | Работает / Откроется … / Закрыта |
 | Late / Left early / Did not come | Опоздал / Ушёл раньше / Не вышел |

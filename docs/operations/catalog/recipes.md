@@ -3,8 +3,8 @@ title: Recipes
 type: page
 tags: [crew_system, operations, catalog, recipes, production, packaging]
 sources: []
-related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md, ../../web/catalogue.md, ../stock/conversion.md]
-updated: 2026-12-29
+related: [_index.md, product.md, units.md, ../points/capabilities.md, ../_todo.md, recipe-lines.md, ../stock/movements.md, ../selling/order.md, ../stock/inventory.md, ../../web/catalogue.md, ../stock/conversion.md, consumables.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -46,10 +46,12 @@ What one unit takes is a division done by the system, so a third of a cake is ex
 The recipe also says how many minutes that quantity takes from start to end, for the
 [production price](pricing.md#the-production-price-goes-by-the-time-of-making).
 
-## Packaging is an ingredient
+## Packaging of a sale is not in the recipe
 
-A cup, a lid and a bag are lines of the recipe, so they are in the material cost of the finished
-product. Decided 2026-12-26.
+A cup, a lid and a napkin depend on how the order is handed over, so they are [consumables](consumables.md) of the product and
+not lines of its recipe: the recipe and the cost of a cappuccino are the same on site and to go. Decided 2026-12-30; it
+replaces packaging as an ingredient (2026-12-26). **What is part of the product itself stays a line**: the bag that beans are
+sold in.
 
 A roastery packing beans into bags is a recipe too: a *250 g bag of beans* takes 250 g of beans and one
 empty bag. Opening a bag is not a recipe but a [conversion](../stock/conversion.md): the sort differs every time. Changed

@@ -4,14 +4,14 @@ type: page
 tags: [crew_system, operations, transfers, requests, plan]
 sources: []
 related: [_index.md, shipment-and-receipt.md, shipments.md, ../selling/order.md, ../stock/balances.md, ../economics/variance.md, ../access/rights-and-roles.md, ../_todo.md, ../selling/statuses.md, ../../web/stock.md, ../supply/restocking.md]
-updated: 2026-12-29
+updated: 2026-12-30
 stable: false
 ---
 
 # Requests
 
 **A request says what somebody wants.** A coffee shop would like thirty croissants for tomorrow, a guest would like a cake. It
-is there to help whoever writes the [order](../selling/order.md): it moves nothing, reserves nothing and is not paid for.
+is there to help whoever writes the [order](../selling/order.md): it moves nothing and reserves nothing. Only a guest's may be paid for.
 Decided 2026-12-28.
 
 ## What it holds
@@ -58,11 +58,12 @@ lines wait for another decision. Decided 2026-12-29.
 A guest's request is for delivery. It carries a name, a telephone, an address, the external prices of the lines
 and the delivery price — see [delivery](shipment-and-receipt.md#delivery-to-a-guest). They pass to the order.
 
-**It is confirmed, not paid.** Only an order is paid for, when it is
-[completed](../selling/order.md#completing-an-order), so a request is changed and cancelled freely while it is new. Decided
-2026-12-28; it replaces a request accepted only when paid.
+**It may be paid at once or when it is accepted.** Its order is [written paid](../selling/order.md#a-guest-pays-first): a request
+paid earlier passes its method and its day on, and for an unpaid one the method is asked on accepting. A request is changed,
+declined and cancelled freely while it is new and unpaid. **A paid one is not**: it is accepted, and what goes wrong is a
+[refund](../selling/refunds.md) of its order. Decided 2026-12-30; it replaces a request that is never paid.
 
-A member of staff writes it down, from a telephone call or at the counter, with `stock.edit` at the asked point. A guest who
+A member of staff writes it down, from a telephone call or at the counter, with `sales.edit` at the asked point. A guest who
 asks by themselves, from a telephone, comes later with paying online.
 
 ## What a point has to make

@@ -3,12 +3,15 @@ title: Profit
 type: page
 tags: [crew_system, operations, economics, profit, consolidation]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../access/memberships.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../access/visibility.md, ../points/points.md, ../catalog/pricing.md, ../organisation/organisation-incomes.md, ../organisation/_index.md, periods.md, costs-tables.md, ../staff/_index.md, ../../web/payroll.md, equipment.md]
-updated: 2026-12-28
+related: [../staff/pay-taxes.md, _index.md, variance.md, costs.md, month-close.md, ../points/point.md, ../access/memberships.md, ../staff/shifts.md, ../overview/concept.md, ../organisation/income-and-costs.md, ../staff/pay.md, ../staff/absence.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../first-feature.md, ../staff/timesheet.md, ../access/visibility.md, ../points/points.md, ../catalog/pricing.md, ../organisation/organisation-incomes.md, ../organisation/_index.md, periods.md, costs-tables.md, ../staff/_index.md, ../../web/payroll.md, equipment.md, point-economics.md]
+updated: 2026-12-30
 stable: false
 ---
 
 # Profit
+
+**The second stage after sales changes parts of this page**: common costs by working hours, taxes, VAT. See
+[point-economics](point-economics.md).
 
 **The organisation's net profit is the main figure.** It is exact, assembled from everything that
 happened. A point's profit comes in two figures: an exact one before distribution and an estimate

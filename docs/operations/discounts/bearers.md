@@ -3,12 +3,15 @@ title: Who Bears a Discount
 type: page
 tags: [crew_system, operations, discounts, marketing, economics]
 sources: []
-related: [_index.md, directory.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../customers/loyalty.md, ../access/rights-and-roles.md, ../customers/_index.md, discounts.md]
-updated: 2026-09-19
+related: [_index.md, directory.md, ../economics/profit.md, ../organisation/income-and-costs.md, ../customers/loyalty.md, ../access/rights-and-roles.md, ../customers/_index.md, discounts.md, ../economics/point-economics.md]
+updated: 2026-12-30
 stable: false
 ---
 
 # Who Bears a Discount
+
+**Open since 2026-12-30**: revenue is what the guest paid, so a discount lowers the revenue of the point. Whether the
+organisation takes it over is not decided — see [point-economics](../economics/point-economics.md#not-decided).
 
 **The organisation bears every discount.** A point always records the sale at the external price, and
 the difference becomes a marketing cost one level up. No money moves; it is a redistribution inside

@@ -3,8 +3,8 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md, supply/restocking.md]
-updated: 2026-12-29
+related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md, supply/restocking.md, economics/point-economics.md, selling/tags.md, catalog/consumables.md, discounts/directory.md, discounts/bearers.md, ../web/sales.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -34,8 +34,15 @@ built now; the rest is under discussion.
 - **Ingredients and stock, then orders and revenue, then bonuses** — the order the owner decided on
   2026-12-26. A bonus depends on profit, so it waits for the revenue that orders bring; it is taxed as the
   rest of the pay is
-- **Tax on turnover** *(2026-12-26)* — with orders, when there is a turnover to take it from; an ordinary
-  cost until then
+- **Sales to guests** *(2026-12-30)* — discussed with the owner and described: [a guest's order](selling/order.md#a-guests-order),
+  [tags](selling/tags.md), [discounts](discounts/directory.md), [consumables](catalog/consumables.md), the right `sales`; screens in
+  [sales](../web/sales.md). First stage of the block
+- **The economics of the organisation and of a point** *(2026-12-30)* — the second stage, described in
+  [point-economics](economics/point-economics.md): two blocks, common costs by working hours, the tax on revenue or on profit, VAT, the
+  card fee. Next: mock-ups, then the scope
+- **Who bears a discount** *(2026-12-30)* — the point, whose revenue is what the guest paid, or the organisation as in
+  [bearers](discounts/bearers.md). With the second stage
+- **Filling consumables** *(2026-12-30)* — the owner names which cup and lid go with each drink; the first filling is done for them
 - **Ingredients and stock** — discussed 2026-12-26 and described 2026-12-27: see [stock](stock/_index.md),
   [catalogue](catalog/_index.md), [supply](supply/supply.md), [order to stock](selling/order.md#an-order-to-stock),
   [requests and shipments](transfers/_index.md) and the [month report](economics/costs.md#ingredients-in-the-month-report).
@@ -43,15 +50,15 @@ built now; the rest is under discussion.
   the same day. In the scope of [first-feature](../first-feature.md)
   since that day
 - **Conversion of one ingredient into another** *(2026-12-29)* — raised by the owner while the catalogue was loaded: packs, beans
-  by weight and coffee for drinks. Described in [conversion](stock/conversion.md) and in the scope since that day. **A prompt to open
-  a pack** when beans by weight run out at a sale comes with guests' orders
+  by weight and coffee for drinks. Described in [conversion](stock/conversion.md) and in the scope since that day.
+  A prompt to open a pack at the till was refused 2026-12-30: conversions stay in the stock, and counts put the rest right
 - **Limits and restocking** *(2026-12-29)* — raised by the owner: how much should be in stock, and an order prepared by it. Described in
   [restocking](supply/restocking.md). **Left for later, over it**: suppliers and what is bought from each, what they sell in (a box of
   12 l), the text of an order to copy, prices and their comparison, the day goods are expected, one line from two sources
 - **The benefit of each product in the month report** *(2026-12-27)* — described in
   [costs](economics/costs.md#the-benefit-of-each-product); next: mock-ups, then the scope
-- **Left for after stock**: guests' orders on site and takeaway, a guest's own request from a telephone with paying
-  online, additions to a drink, discounts, selling to businesses, a write-off by hand,
+- **Left for after sales**: an application for taking orders, a guest's own request from a telephone with paying
+  online, additions to a drink, selling to businesses, a write-off by hand,
   paying the courier at the door
 
 ## Gaps inside what is already written

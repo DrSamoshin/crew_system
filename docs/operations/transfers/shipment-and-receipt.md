@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, transfers, shipments, reserve, delivery]
 sources: []
 related: [_index.md, ../points/capabilities.md, ../catalog/pricing.md, ../catalog/product.md, ../stock/movements.md, ../economics/profit.md, ../economics/month-close.md, ../access/rights-and-roles.md, ../organisation/tenancy.md, ../_todo.md, ../selling/statuses.md, ../selling/_index.md, ../points/point.md, ../points/_index.md, ../economics/variance.md, ../stock/_index.md, requests.md, shipments.md, ../stock/balances.md, ../stock/inventory.md, ../economics/costs.md, ../overview/concept.md, ../selling/order.md, ../../web/stock.md]
-updated: 2026-12-28
+updated: 2026-12-30
 stable: false
 ---
 
@@ -89,8 +89,8 @@ not on a shipment. Decided 2026-12-26.
 
 Decided 2026-12-27: in the first release of stock, before guests' orders at a counter.
 
-**It is an order of the type Shipment whose customer is a guest**: a cake, a bag of beans, a box of croissants. Only what is
-kept in stock is delivered this way; a cappuccino, which is made when it is sold, waits for guests' orders.
+**It is an order of the type Shipment whose customer is a guest**: a cake, a bag of beans, a cappuccino. Anything with an
+external price at the point is delivered. Changed 2026-12-30, was: only what is kept in stock.
 
 - **The guest**: a name, a telephone, an address and a comment. Typed in; no account is needed. They are corrected until the
   shipment leaves
@@ -98,8 +98,9 @@ kept in stock is delivered this way; a cappuccino, which is made when it is sold
   no external price there is not offered
 - **The delivery price** is typed for each delivery and may be zero. It is income of the sending point; what the
   courier costs is an ordinary cost
-- **It is paid when the order is completed**, and the shipment appears only then: nothing unpaid leaves, and nobody pays the
-  courier. A guest who changes their mind before that has the order changed
+- **It is paid when the order is written**, as [every guest's order](../selling/order.md#a-guest-pays-first): nothing unpaid leaves,
+  and nobody pays the courier. Its shipment appears when the order is completed. Decided 2026-12-30; it replaces paying at
+  completion
 - **It is delivered whole or not at all.** The sending point marks it received, shown as "Delivered"
 - **A guest who did not take it** closes the shipment as not accepted. What next is arranged with the guest: it is brought
   again, or money is given back and a [refund](../selling/refunds.md#any-completed-order-whole-or-in-part) is made. Until then
@@ -107,6 +108,7 @@ kept in stock is delivered this way; a cappuccino, which is made when it is sold
 
 ## Rights
 
-`stock.edit` at the sending point makes, sends and cancels; `stock.edit` at the receiving point accepts. Both see
+`stock.edit` at the sending point makes, sends and cancels; `stock.edit` at the receiving point accepts. A guest's order is
+written, completed and refunded with `sales.edit`, and its shipment is sent with either. Both see
 the shipment with `stock.view`. Costs, internal prices and sums between points need `prices.view`; what a guest
 pays is seen by whoever sees the delivery.

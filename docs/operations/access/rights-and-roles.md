@@ -3,8 +3,8 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md, ../stock/conversion.md, ../supply/restocking.md]
-updated: 2026-12-29
+related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md, ../stock/conversion.md, ../supply/restocking.md, ../selling/order.md, ../../web/sales.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -75,13 +75,17 @@ Come with the first release of stock. Decided 2026-12-27:
 | Feature | Levels | `view` | `edit` adds |
 |---|---|---|---|
 | `catalog` | org | Products, categories, recipes | Changing them |
-| `stock` | point | Balances and reserves, supplies, [conversions](../stock/conversion.md), orders, requests, shipments and deliveries — quantities | Entering a supply, converting one ingredient into another, making, completing and refunding an order, asking for goods, accepting a request, sending and receiving |
+| `stock` | point | Balances and reserves, supplies, [conversions](../stock/conversion.md), orders, requests, shipments and deliveries — quantities | Entering a supply, converting one ingredient into another, making and completing an order to stock or for another point, asking for goods, accepting a request, sending and receiving |
+| `sales` | point | The orders of guests and what they brought | Taking orders and payment, choosing discounts and tags, completing, refunding; writing down and accepting a guest's request. Added 2026-12-30 |
 | `purchasing` | point | The [restock requests](../supply/restocking.md) of the point and what was decided | Deciding them, setting limits. Added 2026-12-29 |
 | `inventory` | point | Counts and their differences | Counting and applying |
 | `prices` | point | Costs, batch prices, internal prices, sums between points | Setting external and internal prices, correcting a batch's price |
 
 - **A barista receives goods and sees no costs**: `stock.edit` without `prices.view`. Every sum of cost is then
   absent. A supply asks its price of whoever enters it, and an external price is known to everybody
+- **Selling is `sales`, apart from `stock`**: a barista sells and refunds without a right to enter supplies or see balances. What an
+  order takes leaves stock by itself. Selling and refunding are one right; costs are not seen with it. The lists of discounts and
+  tags are settings, `settings.edit`. Decided 2026-12-30
 - **Asking for goods is `stock`, deciding where they come from is `purchasing`**: one person buys for every point, and a barista
   does not order in the name of the business. Decided 2026-12-29
 - **Counting is a feature of its own**, since it writes a shortage off with nobody on the other side. One person
@@ -92,7 +96,7 @@ Come with the first release of stock. Decided 2026-12-27:
   without `catalog.view` or `points.view`
 - **The ingredients in the [month report](../economics/costs.md#ingredients-in-the-month-report)** are seen with `costs.view`
 
-Constants: `org.catalog`, `point.stock`, `point.purchasing`, `point.inventory`, `point.prices`, each with `view` and `edit`.
+Constants: `org.catalog`, `point.stock`, `point.sales`, `point.purchasing`, `point.inventory`, `point.prices`, each with `view` and `edit`.
 
 **The catalogue of the first feature is complete** — every right constant there is, each with `view`
 and `edit` except `audit` and `claude`, which have `view` only. Decided 2026-12-13, `costs` added
@@ -296,8 +300,7 @@ A tablet at a point is a subject of its own, connected by a code — see
 - **A user exists above the tenant; an employee belongs to it.** The same human may work for two
   businesses as two employees linked to one user. Rights are always evaluated inside a single organisation — see
   [tenancy](../organisation/tenancy.md)
-- **A discount entry names the rights it needs** — see [discounts](../discounts/directory.md). How
-  that fits rights that are only `view` and `edit` per feature is settled with the discounts block,
-  see [_todo.md](../_todo.md)
+- **A discount entry may name the rights it needs** — later: with sales whoever sells applies any of them, see
+  [discounts](../discounts/directory.md)
 - **The timesheet is controlled by visibility, not by approval** — see
   [timesheet](../staff/timesheet.md)

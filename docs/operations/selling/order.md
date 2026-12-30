@@ -156,7 +156,8 @@ count and a discount. A later change to any of them never moves what was already
 sum:
 
 ```
-line total = price x count x (100 - discount) / 100, rounded half up to 2 places
+discount   = price x count x percent / 100, rounded half up to 2 places
+line total = price x count - discount, rounded half up to 2 places
 order total = sum of line totals
 ```
 

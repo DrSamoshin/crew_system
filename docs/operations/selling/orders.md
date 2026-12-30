@@ -77,9 +77,10 @@ stock `to_stock` and `shipment` are written; `on_site` and `takeaway` come with 
 **No cost.** It is on the movements the order caused — see
 [stock_movements](../stock/stock-movements.md#a-movement-knows-its-amount).
 
-### Rounding happens once, per line
+### Rounding happens per line
 
 ```
+discount_amount = round(unit_price * quantity * percent / 100, 2)   half up
 total = round(unit_price * quantity - discount_amount, 2)   half up
 ```
 

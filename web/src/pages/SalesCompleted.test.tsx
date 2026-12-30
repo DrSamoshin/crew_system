@@ -97,12 +97,22 @@ const day = {
       payment_method: "transfer",
       total: "12.50",
       refunded: "partly_refunded",
+      tags: [{ id: "t3", name: "Instagram" }],
       lines: [line("d", "Beans", "250.0000", "g")],
+    }),
+    done({
+      id: "s9",
+      number: 9,
+      type: "takeaway",
+      payment_method: "card",
+      total: "8.40",
+      refunded: "refunded",
+      lines: [line("e", "Cappuccino", "2.0000")],
     }),
   ],
 };
 
-function stub() {
+function stub(point: unknown = gedimino) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -117,7 +127,7 @@ function stub() {
         },
       ],
     },
-    "/v1/orgs/{org_id}/sales/points": { points: [gedimino] },
+    "/v1/orgs/{org_id}/sales/points": { points: [point] },
     "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
       orders: [],
       count: 0,
@@ -170,7 +180,7 @@ test("what the day brought above the list, and a row for each order", async () =
   within(row).getByText("Card");
   within(row).getByText("8.80");
   within(rowOf("12")).getByText("Regular guest");
-  within(rowOf("11")).getByText("Beans 250 g");
+  within(rowOf("11")).getByText("Beans, 250 g");
   within(rowOf("11")).getByText("Delivery");
   within(rowOf("11")).getByText("Partly refunded");
 });
@@ -179,7 +189,7 @@ test("today by default; the arrows, the number and the filters ask for what is s
   const get = stub();
   renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
   await screen.findByRole("region", { name: "Sales" });
-  expect(lastQuery(get)).toEqual({ date: today });
+  expect(lastQuery(get)).toEqual({});
   fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
   const yesterday = new Date(`${today}T00:00:00Z`);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -255,4 +265,46 @@ test("in Russian the filters and the statuses follow the glossary", async () => 
   screen.getAllByRole("option", { name: "Все оплаты" });
   screen.getAllByText("Частично возвращён");
   screen.getAllByText("Доставка");
+});
+
+test("Refunded on a row; on a phone a card opens the order too", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/sales/completed", {
+    sales: true,
+  });
+  await screen.findByRole("region", { name: "Sales" });
+  within(rowOf("9")).getByText("Refunded");
+  fireEvent.click(screen.getByRole("button", { name: "Open order 9" }));
+  await waitFor(() => expect(router.state.location.search).toBe("?order=s9"));
+});
+
+test("without sales.edit the tags offered are those the day's orders carry", async () => {
+  const get = stub({ ...gedimino, edit: false });
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  await screen.findByRole("region", { name: "Sales" });
+  const tags = screen.getAllByRole("combobox", {
+    name: "Tags",
+  })[0] as HTMLElement;
+  expect(
+    within(tags)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["All tags", "Regular guest", "Instagram"]);
+  expect(
+    get.mock.calls.some(
+      (c) =>
+        (c[0] as string) === "/v1/orgs/{org_id}/sales/points/{point_id}/tags",
+    ),
+  ).toBe(false);
+});
+
+test("a number past the largest there can be matches nothing and is not asked for", async () => {
+  const get = stub();
+  renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
+  await screen.findByRole("region", { name: "Sales" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Number" }), {
+    target: { value: "2000000" },
+  });
+  await screen.findByText("Nothing was completed this day");
+  expect(lastQuery(get).number).toBeUndefined();
 });

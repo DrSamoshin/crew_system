@@ -26,8 +26,9 @@ import { quantityOf } from "./Stock";
 // transfer apart; then the orders completed that day, the latest first, each row with the number, the time it
 // was completed, what, the type, the tags, how it was paid, the sum, and Refunded or Partly refunded. A row opens
 // the order (the `order` parameter of the address, which the order's view reads, #1134). With sales.view; the
-// tags offered are the till's with sales.edit, else those the day's orders carry. Times are on this device's
-// clock: the answer gives no point time zone. See docs/web/sales.md#completed.
+// tags offered are the till's with sales.edit, else those the day's orders carry. Today is the point's, from
+// the answer; times of day are on this device's clock: no answer gives a point time zone. See
+// docs/web/sales.md#completed.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
 type SalePoint = components["schemas"]["SalePoint"];
@@ -41,7 +42,7 @@ function shiftDay(day: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** What an order holds, in a row: `Flat white, 2 × Croissant`, `Beans 250 g`. */
+/** What an order holds, in a row: `Flat white, 2 × Croissant`, `Beans, 250 g`. */
 export function whatText(
   order: SaleOrder,
   quantity: (q: string, unit: "g" | "ml" | "pcs") => string,
@@ -49,7 +50,7 @@ export function whatText(
   return order.lines
     .map((l) => {
       if (l.base_unit !== "pcs") {
-        return `${l.name} ${quantity(l.quantity, l.base_unit)}`;
+        return `${l.name}, ${quantity(l.quantity, l.base_unit)}`;
       }
       const n = Number(l.quantity);
       return n === 1 ? l.name : `${n} × ${l.name}`;
@@ -70,22 +71,25 @@ export function SalesCompleted({
   const { language } = useLanguage();
   const money = useMoney();
   const [, setParams] = useSearchParams();
-  const [today] = useState(() => new Date().toLocaleDateString("sv"));
-  const [day, setDay] = useState(today);
+  // The point's today comes from the first answer, asked for with no date; a day chosen is asked for by date.
+  const [today, setToday] = useState<string | undefined>();
+  const [day, setDay] = useState<string | undefined>();
   const [number, setNumber] = useState("");
   const [kind, setKind] = useState<Kind | "">("");
   const [payment, setPayment] = useState<Payment | "">("");
-  const [tag, setTag] = useState("");
+  const [tag, setTag] = useState<{ id: string; name: string } | undefined>();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const wanted = /^\d{1,7}$/.test(number.trim())
     ? Number(number.trim())
     : undefined;
+  // A number past the largest there can be matches nothing; it is not asked for.
+  const beyond = wanted !== undefined && wanted > 1000000;
   const query = {
-    date: day,
-    ...(wanted !== undefined && wanted >= 1 && { number: wanted }),
+    ...(day !== undefined && { date: day }),
+    ...(wanted !== undefined && wanted >= 1 && !beyond && { number: wanted }),
     ...(kind !== "" && { type: kind }),
     ...(payment !== "" && { payment }),
-    ...(tag !== "" && { tag_id: tag }),
+    ...(tag !== undefined && { tag_id: tag.id }),
   };
   const sales = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "completed", query],
@@ -96,7 +100,12 @@ export function SalesCompleted({
       );
       return data ?? refused(response, error);
     },
+    enabled: !beyond,
   });
+  if (today === undefined && day === undefined && sales.data !== undefined) {
+    setToday(sales.data.date);
+  }
+  const shown = day ?? today;
   const tillTags = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "tags"],
     queryFn: async () => {
@@ -109,21 +118,23 @@ export function SalesCompleted({
     enabled: point.edit,
   });
   // The tags offered: the till's with sales.edit, else those the day's orders carry; the chosen one stays.
-  const [seen, setSeen] = useState<{ id: string; name: string }[]>([]);
-  const carried = (sales.data?.orders ?? []).flatMap((o) => o.tags);
-  const unseen = carried.filter((c) => !seen.some((s) => s.id === c.id));
-  if (unseen.length > 0) {
-    setSeen([
-      ...seen,
-      ...unseen.filter((u, i) => unseen.findIndex((x) => x.id === u.id) === i),
-    ]);
-  }
-  const tags = point.edit && tillTags.data !== undefined ? tillTags.data : seen;
+  const carried = [
+    ...(sales.data?.orders ?? []).flatMap((o) => o.tags),
+    ...(tag === undefined ? [] : [tag]),
+  ].filter((g, i, all) => all.findIndex((x) => x.id === g.id) === i);
+  const tags =
+    point.edit && tillTags.data !== undefined ? tillTags.data : carried;
   const open = (o: SaleOrder) =>
     setParams((p) => {
       p.set("order", o.id);
       return p;
     });
+  // An amount without the currency, in the language's number format, as the phone's breakdown shows it.
+  const plain = (v: string) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(v));
   const quantity = (q: string, unit: "g" | "ml" | "pcs") =>
     quantityOf(q, unit, t, language, locale);
   const timeOf = (o: SaleOrder) =>
@@ -160,8 +171,8 @@ export function SalesCompleted({
       <Select
         aria-label={f.columns.tags}
         className="md:w-40"
-        value={tag}
-        onChange={(e) => setTag(e.target.value)}
+        value={tag?.id ?? ""}
+        onChange={(e) => setTag(tags.find((g) => g.id === e.target.value))}
       >
         <option value="">{f.allTags}</option>
         {tags.map((g) => (
@@ -183,23 +194,31 @@ export function SalesCompleted({
             type="button"
             aria-label={f.previousDay}
             className={arrow}
-            onClick={() => setDay((d) => shiftDay(d, -1))}
+            disabled={shown === undefined}
+            onClick={() => shown !== undefined && setDay(shiftDay(shown, -1))}
           >
             <Icon icon={ChevronLeft} />
           </button>
           <div className="relative flex h-9 flex-1 items-center rounded-control border border-border-control bg-bg-canvas md:w-37 md:flex-none">
-            <DayPicker
-              day={day}
-              label={formatDate(new Date(`${day}T00:00:00Z`), locale, "UTC")}
-              today={today}
-              onChoose={setDay}
-            />
+            {shown !== undefined && today !== undefined && (
+              <DayPicker
+                day={shown}
+                label={formatDate(
+                  new Date(`${shown}T00:00:00Z`),
+                  locale,
+                  "UTC",
+                )}
+                today={today}
+                onChoose={setDay}
+              />
+            )}
           </div>
           <button
             type="button"
             aria-label={f.nextDay}
             className={arrow}
-            onClick={() => setDay((d) => shiftDay(d, 1))}
+            disabled={shown === undefined}
+            onClick={() => shown !== undefined && setDay(shiftDay(shown, 1))}
           >
             <Icon icon={ChevronRight} />
           </button>
@@ -236,6 +255,8 @@ export function SalesCompleted({
       )}
       {sales.isError ? (
         <ErrorPanel title={f.failed} onRetry={() => void sales.refetch()} />
+      ) : beyond ? (
+        <EmptyState title={f.empty} help={null} />
       ) : sales.data === undefined ? (
         <SkeletonRows rows={6} />
       ) : (
@@ -278,7 +299,7 @@ export function SalesCompleted({
                       {t.sales.new.payments[p]}
                     </dt>
                     <dd className="text-body tabular-nums text-text-primary">
-                      {sales.data[p]}
+                      {plain(sales.data[p])}
                     </dd>
                   </div>
                 ))}

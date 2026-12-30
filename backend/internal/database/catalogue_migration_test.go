@@ -77,6 +77,8 @@ func TestCatalogueTablesAsDocumented(t *testing.T) {
 			"created_at timestamp with time zone NOT NULL",
 			"id uuid NOT NULL",
 			"internal_price numeric(14,6) NULL",
+			// Added by #1147 with sales.
+			"is_internal boolean NOT NULL",
 			"last_in_at timestamp with time zone NOT NULL",
 			"point_id uuid NOT NULL",
 			"product_id uuid NOT NULL",

@@ -27,7 +27,7 @@ func TestAShipmentFollowsItsCompletedOrder(t *testing.T) {
 		t.Helper()
 		if _, err := pool.Exec(plain, `INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at,
 			created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 0.5, $3::numeric, now(), now(), now())
-			ON CONFLICT (point_id, product_id, unit_price, internal_price)
+			ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal)
 			DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity`, mira, croissant, qty); err != nil {
 			t.Fatal(err)
 		}

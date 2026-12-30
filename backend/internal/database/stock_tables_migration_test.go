@@ -26,6 +26,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			"converts_id uuid NULL",
 			"created_at timestamp with time zone NOT NULL",
 			"id uuid NOT NULL",
+			// Added by #1147 with sales.
+			"internal_amount numeric(14,4) NOT NULL",
 			"inventory_id uuid NULL",
 			"occurred_on date NOT NULL",
 			// Added by #794 with orders.

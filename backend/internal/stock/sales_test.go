@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
@@ -483,5 +484,192 @@ func TestTagsAndACommentOnAGuestsOrder(t *testing.T) {
 	}
 	if _, err := ChangeSaleOrderTags(ctx, pool, seller, uuid(t, soho), o.ID, nil, "", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("at another point: %v", err)
+	}
+}
+
+// Completing a guest's order (#1120): asking nothing and refused by nothing the stock says; a product kept in
+// stock leaves itself, one that is not runs its recipe, one without a recipe takes nothing; the consumables of
+// its type at that moment leave; its cost stands on that day. See
+// docs/operations/selling/order.md#completing-an-order.
+func TestAGuestsOrderIsCompletedWhateverTheStockSays(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithConsumables(plain)
+	q := db.New(pool)
+	toStock(t, pool)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(plain, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_on_site = true, orders_takeaway = true WHERE id = $1`, mira)
+	card := func(name, unit string, stored, sold, consumable bool) pgtype.UUID {
+		t.Helper()
+		var id pgtype.UUID
+		if err := pool.QueryRow(plain, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored,
+			is_sold, is_consumable, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, $2, $3, $4, $5, $6, now(), now()
+			FROM product_categories c WHERE c.org_id = $1 AND c.name = 'Bakery' RETURNING id`,
+			orgID, name, unit, stored, sold, consumable).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	tea := card("Tea", "pcs", false, true, false)
+	napkin, cup := card("Napkin", "pcs", false, false, true), card("Cup", "pcs", false, false, true)
+	exec(`UPDATE products SET recipe_yield = 1 WHERE name = 'Cappuccino'`)
+	exec(`INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)
+		SELECT gen_random_uuid(), c.id, f.id, 20, now(), now()
+		FROM products c, products f WHERE c.name = 'Cappuccino' AND f.name = 'flour'`)
+	croissant, cappuccino, flour := productID(t, pool, "Croissant"), productID(t, pool, "Cappuccino"),
+		productID(t, pool, "flour")
+	for _, p := range []pgtype.UUID{croissant, cappuccino, tea} {
+		exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, 'external', 3.00, '2026-01-01', now(), now())`, p, mira)
+	}
+	goesWith := func(product pgtype.UUID, orderType string, consumable pgtype.UUID) {
+		t.Helper()
+		exec(`INSERT INTO product_consumables (id, product_id, order_type, consumable_id, quantity, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 1, now(), now())`, product, orderType, consumable)
+	}
+	goesWith(croissant, catalogue.OrderOnSite, napkin)
+	goesWith(cappuccino, catalogue.OrderTakeaway, cup)
+	point := uuid(t, mira)
+	for _, s := range []struct {
+		product    pgtype.UUID
+		qty, price string
+	}{{croissant, "2", "0.50"}, {flour, "1000", "0.002"}} {
+		if _, err := Put(plain, q, Move{PointID: point, ProductID: s.product, Type: MoveSupply, Day: day("2026-12-26")},
+			dec(s.qty), dec(s.price), nil, now.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	balance := func(product pgtype.UUID) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(plain, `SELECT COALESCE(sum(quantity), 0)::text FROM stock_balances
+			WHERE point_id = $1 AND product_id = $2`, point, product).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view")
+
+	o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCash,
+		Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "3", Unit: "pcs"},
+			{ProductID: cappuccino, Quantity: "2", Unit: "pcs"}, {ProductID: tea, Quantity: "1", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// While in progress its type changes, and the consumables follow it.
+	if _, err := ChangeSaleOrderType(ctx, pool, reader, point, o.ID, OrderTypeTakeaway, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("a change with sales.view: %v", err)
+	}
+	changed, err := ChangeSaleOrderType(ctx, pool, seller, point, o.ID, OrderTypeTakeaway, now)
+	if err != nil || changed.Type != OrderTypeTakeaway || changed.Total != "18.00" {
+		t.Fatalf("changed = %+v %v", changed, err)
+	}
+	if _, err := CompleteSaleOrder(ctx, pool, reader, point, o.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("completing with sales.view: %v", err)
+	}
+	done, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Status != OrderCompleted || done.CompletedOn == nil || done.CompletedOn.Format(time.DateOnly) != "2026-12-27" ||
+		done.CompletedAt == nil || done.PaidOn.Format(time.DateOnly) != "2026-12-27" || done.Total != "18.00" {
+		t.Errorf("done = %+v", done)
+	}
+	// The croissants leave themselves and go below zero; the cappuccinos' flour leaves; the tea takes nothing; the
+	// takeaway cups leave, below zero, and no napkin.
+	for name, c := range map[string]struct {
+		product pgtype.UUID
+		want    string
+	}{
+		"croissant": {croissant, "-1.0000"}, "flour": {flour, "960.0000"}, "tea": {tea, "0"},
+		"cup": {cup, "-2.0000"}, "napkin": {napkin, "0"},
+	} {
+		if got := balance(c.product); got != c.want {
+			t.Errorf("%s: balance %s, want %s", name, got, c.want)
+		}
+	}
+	var moves string
+	if err := pool.QueryRow(plain, `SELECT string_agg(type || ':' || quantity::text || ':' || occurred_on::text, ','
+		ORDER BY type, quantity) FROM stock_movements WHERE order_id = $1`, o.ID).Scan(&moves); err != nil {
+		t.Fatal(err)
+	}
+	if moves != "consumable:-2.0000:2026-12-27,sale:-40.0000:2026-12-27,sale:-3.0000:2026-12-27" {
+		t.Errorf("the movements = %s", moves)
+	}
+	// Its reserve is gone with it.
+	reserved, err := reservedAt(WithOrderReserve(ctx), q, point, pgtype.UUID{})
+	if err != nil || !reserved[croissant].IsZero() || !reserved[flour].IsZero() {
+		t.Errorf("reserved after completion = %v %v", reserved, err)
+	}
+	// A completed order is not completed again and keeps its type.
+	if _, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrSaleOrderNotOpen) {
+		t.Errorf("completed twice: %v", err)
+	}
+	if _, err := ChangeSaleOrderType(ctx, pool, seller, point, o.ID, OrderTypeOnSite, now); !errors.Is(err, ErrSaleOrderNotOpen) {
+		t.Errorf("the type of a completed order: %v", err)
+	}
+
+	// Paid and completed: written and completed in one act, the napkin of on site leaving.
+	both, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCard,
+		Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}, Complete: true}, now)
+	if err != nil || both.Status != OrderCompleted || both.CompletedOn == nil || both.Number != 2 {
+		t.Errorf("paid and completed = %+v %v", both, err)
+	}
+	if got := balance(napkin); got != "-1.0000" {
+		t.Errorf("napkin after paid and completed = %s", got)
+	}
+	if got := balance(croissant); got != "-2.0000" {
+		t.Errorf("croissant after paid and completed = %s", got)
+	}
+
+	// The order paid and completed in one act is recorded once, created as it stands at the end.
+	var after string
+	if err := pool.QueryRow(plain, `SELECT (payload->'after'->('orders/' || $1::uuid::text)->>'status') || ':' ||
+		(payload->'after'->('orders/' || $1::uuid::text)->>'payment_method') || ':' ||
+		(NOT COALESCE(payload->'before' ? ('orders/' || $1::uuid::text), false))::text
+		FROM audit_records WHERE action = 'createSaleOrder' AND target_id = $1::uuid`, both.ID).Scan(&after); err != nil {
+		t.Errorf("the audit record of paid and completed: %v", err)
+	} else if after != "completed:card:true" {
+		t.Errorf("the audit record of paid and completed = %s", after)
+	}
+
+	// Paid one day and completed the next: the cost stands on the day of completion, the payment on its own day.
+	late, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCash,
+		Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := now.Add(24 * time.Hour)
+	lateDone, err := CompleteSaleOrder(ctx, pool, seller, point, late.ID, next)
+	if err != nil || lateDone.CompletedOn == nil || lateDone.CompletedOn.Format(time.DateOnly) != "2026-12-28" ||
+		lateDone.PaidOn.Format(time.DateOnly) != "2026-12-27" || lateDone.Total != "3.00" {
+		t.Errorf("completed the next day = %+v %v", lateDone, err)
+	}
+	var lateMoves string
+	if err := pool.QueryRow(plain, `SELECT string_agg(type || ':' || occurred_on::text, ',' ORDER BY type)
+		FROM stock_movements WHERE order_id = $1`, late.ID).Scan(&lateMoves); err != nil ||
+		lateMoves != "consumable:2026-12-28,sale:2026-12-28" {
+		t.Errorf("the movements of the next day = %s %v", lateMoves, err)
+	}
+
+	// A type the point does not work with is refused; an order elsewhere is not found.
+	open, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCash,
+		Lines: []SaleLineDraft{{ProductID: tea, Quantity: "1", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE points SET orders_takeaway = false WHERE id = $1`, mira)
+	if _, err := ChangeSaleOrderType(ctx, pool, seller, point, open.ID, OrderTypeTakeaway, now); !errors.Is(err, ErrSaleOrderType) {
+		t.Errorf("a type the point does not work with: %v", err)
+	}
+	if _, err := CompleteSaleOrder(ctx, pool, seller, uuid(t, soho), open.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("completing at another point: %v", err)
 	}
 }

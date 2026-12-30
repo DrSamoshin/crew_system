@@ -89,6 +89,8 @@ type SaleOrderDraft struct {
 	// TagIDs are the tags it carries and Comment its comment (#1119).
 	TagIDs  []pgtype.UUID
 	Comment string
+	// Complete writes and completes it in one act: Paid and completed (#1120).
+	Complete bool
 }
 
 // SaleTag is a tag of the organisation's list, by its name now.
@@ -151,6 +153,9 @@ type SaleOrder struct {
 	// Tags are the tags it carries, by name, and Comment its comment (#1119).
 	Tags    []SaleTag
 	Comment string
+	// CompletedAt and CompletedOn say when it was completed and the point's day its cost stands on (#1120).
+	CompletedAt *time.Time
+	CompletedOn *time.Time
 }
 
 // salesAt finds the point and answers its today, for whoever holds the right there.
@@ -555,7 +560,7 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		lines = append(lines, line)
 	}
 	request := map[string]any{"point_id": pointID, "type": d.Type, "payment_method": d.PaymentMethod, "lines": lines,
-		"tag_ids": tagsOf(d.TagIDs), "comment": d.Comment}
+		"tag_ids": tagsOf(d.TagIDs), "comment": d.Comment, "complete": d.Complete}
 	if d.DiscountID.Valid {
 		request["discount_id"] = d.DiscountID
 	}
@@ -614,10 +619,11 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		}
 		change.Target("orders", row.ID)
 		on := today.Format(time.DateOnly)
-		change.Created("orders", row.ID, audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": on,
+		created := audit.Fields{"point_id": pointID, "number": row.Number, "occurred_on": on,
 			"type": d.Type, "customer": CustomerGuest, "status": OrderOpen, "payment_method": d.PaymentMethod,
 			"paid_on": on, "total": total.StringFixed(2), "created_by": s.UserID, "comment": d.Comment,
-			"tag_ids": tags})
+			"tag_ids": tags}
+		change.Created("orders", row.ID, created)
 		for i, l := range checked {
 			fromStock := decimal.Zero
 			if l.card.IsStored {
@@ -667,6 +673,14 @@ func CreateSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject
 		if err := writeTags(ctx, q, row.ID, tags, d.Comment, now); err != nil {
 			return err
 		}
+		if d.Complete {
+			if err := completeSaleOrder(ctx, q, s, change, pointID, row.ID, today, now, false); err != nil {
+				return err
+			}
+			// Recorded once, as it stands at the end of the write: created, and completed.
+			created["status"], created["completed_at"], created["completed_on"] = OrderCompleted, now, on
+			change.Created("orders", row.ID, created)
+		}
 		out, err = readSaleOrder(ctx, q, pointID, row.ID)
 		return err
 	})
@@ -689,6 +703,14 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 		Status: o.Status, PaymentMethod: o.PaymentMethod, PaidOn: o.PaidOn.Time, Total: o.Total,
 		CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt.Time, Lines: []SaleLine{}, Tags: []SaleTag{},
 		Comment: o.Comment}
+	if o.CompletedAt.Valid {
+		at := o.CompletedAt.Time
+		out.CompletedAt = &at
+	}
+	if o.CompletedOn.Valid {
+		on := o.CompletedOn.Time
+		out.CompletedOn = &on
+	}
 	tags, err := q.OrderTagsOf(ctx, orderID)
 	if err != nil {
 		return SaleOrder{}, fmt.Errorf("stock: read the tags: %w", err)

@@ -510,7 +510,8 @@ test("the texts are in Russian", async () => {
   stub();
   renderAt("/orgs/o1/catalogue", { catalogue: true });
   const table = await screen.findByRole("table");
-  within(table).getByText("Рецепт на 40");
+  expect(within(table).getAllByText("Штуки")).toHaveLength(2);
+  screen.getByText("Bakery · штуки");
   within(table).getByText("2 точки");
   screen.getByText("4 карточки");
   screen.getAllByRole("link", { name: "Каталог" });

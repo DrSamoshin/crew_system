@@ -16,6 +16,7 @@ import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
+import { MonthPicker } from "../components/ui/PeriodPicker";
 import { Input } from "../components/ui/Input";
 import { Select } from "../components/ui/Select";
 import { Segmented } from "../components/ui/Segmented";
@@ -306,7 +307,7 @@ export function MonthSwitcher({
   const t = useT();
   const locale = useLocale();
   return (
-    <div className="flex h-10 w-full items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2 md:w-56">
+    <div className="relative flex h-10 w-full items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2 md:w-56">
       <button
         type="button"
         aria-label={t.calendar.previousMonth}
@@ -315,9 +316,11 @@ export function MonthSwitcher({
       >
         <Icon icon={ChevronLeft} />
       </button>
-      <span className="text-body text-text-primary">
-        {monthLabel(locale, month)}
-      </span>
+      <MonthPicker
+        month={month}
+        label={monthLabel(locale, month)}
+        onChoose={setMonth}
+      />
       <button
         type="button"
         aria-label={t.calendar.nextMonth}

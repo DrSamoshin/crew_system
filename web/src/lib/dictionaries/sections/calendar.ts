@@ -5,6 +5,11 @@ export const calendarEn = {
   // The month
   previousMonth: "Previous month",
   nextMonth: "Next month",
+  // Choosing a period (#1087)
+  chooseMonth: "Choose a month",
+  thisMonth: "This month",
+  previousYear: "Previous year",
+  nextYear: "Next year",
   weekdays: {
     mon: "Mon",
     tue: "Tue",
@@ -122,6 +127,10 @@ export const calendarEn = {
 export const calendarRu: typeof calendarEn = {
   previousMonth: "Предыдущий месяц",
   nextMonth: "Следующий месяц",
+  chooseMonth: "Выберите месяц",
+  thisMonth: "Этот месяц",
+  previousYear: "Предыдущий год",
+  nextYear: "Следующий год",
   weekdays: {
     mon: "Пн",
     tue: "Вт",

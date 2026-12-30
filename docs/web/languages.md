@@ -131,6 +131,8 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Discount / Tag / Comment | Скидка / Маркер / Комментарий |
 | Refund / Reason | Возврат / Причина |
 | Consumable | Расходник |
+| Sales to guests / Without a recipe | Продажи гостям / Без рецепта |
+| Internal income / Goods from own points | Внутренний доход / Товары от своих точек |
 | Audit log | Журнал действий |
 | Working / Opens on … / Closed | Работает / Откроется … / Закрыта |
 | Late / Left early / Did not come | Опоздал / Ушёл раньше / Не вышел |

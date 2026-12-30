@@ -3,7 +3,7 @@ title: stock_movements
 type: reference
 tags: [crew_system, operations, entity, stock, movements, audit]
 sources: []
-related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md, ../supply/restocking.md, ../supply/restocks.md, ../catalog/consumables.md]
+related: [_index.md, movements.md, stock-balances.md, inventory.md, ../selling/order.md, ../economics/month-close.md, ../access/authentication.md, ../schema.md, ../selling/orders.md, ../transfers/_index.md, ../supply/_index.md, inventories.md, ../transfers/shipments.md, ../catalog/pricing.md, conversion.md, ../supply/restocking.md, ../supply/restocks.md, ../catalog/consumables.md, ../economics/costs.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -21,6 +21,7 @@ Every change to a balance, and nothing changes a balance without one. See
 | `type` | `VARCHAR(20) NOT NULL` | See below |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | Signed: positive in, negative out |
 | `amount` | `NUMERIC(14,4) NOT NULL` | What the quantity cost, with the same sign |
+| `internal_amount` | `NUMERIC(14,4) NOT NULL DEFAULT 0` | The part of `amount` taken from or put into batches that are `is_internal` |
 | `user_id` | `UUID REFERENCES users(id)` | **Null when a device did it** |
 | `order_id` | `UUID REFERENCES orders(id)` | |
 | `shipment_id` | `UUID REFERENCES shipments(id)` | |

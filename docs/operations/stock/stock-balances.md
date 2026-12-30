@@ -3,8 +3,8 @@ title: stock_balances
 type: reference
 tags: [crew_system, operations, entity, stock, batches, fifo, concurrency]
 sources: []
-related: [_index.md, balances.md, stock-movements.md, ../catalog/products.md, ../points/points.md, ../supply/supply.md, ../schema.md, ../_todo.md, ../catalog/units.md]
-updated: 2026-12-28
+related: [_index.md, balances.md, stock-movements.md, ../catalog/products.md, ../points/points.md, ../supply/supply.md, ../schema.md, ../_todo.md, ../catalog/units.md, ../economics/costs.md]
+updated: 2026-12-30
 stable: false
 ---
 
@@ -16,15 +16,16 @@ A batch: what is at a point, of one product, at one price. See [balances](balanc
 |---|---|---|
 | `id` | `UUID PRIMARY KEY` | |
 | `point_id` | `UUID NOT NULL REFERENCES points(id)` | |
-| `product_id` | `UUID NOT NULL REFERENCES products(id)` | Must be `is_stored` |
+| `product_id` | `UUID NOT NULL REFERENCES products(id)` | Must be `is_stored` or `is_consumable` |
 | `unit_price` | `NUMERIC(14,6) NOT NULL` | What a base unit cost. Part of the identity |
 | `internal_price` | `NUMERIC(14,6)` | Per base unit; only for goods made at this point that has one. Part of the identity |
+| `is_internal` | `BOOLEAN NOT NULL DEFAULT false` | Came from another point of the organisation at an internal price or at cost. Part of the identity |
 | `quantity` | `NUMERIC(14,4) NOT NULL` | In the product's base unit. **May be negative** |
 | `last_in_at` | `TIMESTAMPTZ NOT NULL` | When goods last came into it; the latest one holds the [last price](balances.md#the-last-price) |
 | `created_at` | `TIMESTAMPTZ NOT NULL` | The FIFO order |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
-- `UNIQUE NULLS NOT DISTINCT (point_id, product_id, unit_price, internal_price)` — a supply at an
+- `UNIQUE NULLS NOT DISTINCT (point_id, product_id, unit_price, internal_price, is_internal)` — a supply at an
   existing price tops that row up
 - A row consumed exactly or beyond by a deduction is **removed**, except the last one, which is
   allowed to go negative, and the one with the latest `last_in_at`, which stays at zero and is passed over by the walk

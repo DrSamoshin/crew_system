@@ -62,6 +62,8 @@ there are, **Completed**. The point is chosen at the top as in [stock](stock.md)
 Opens from a row or a card: a drawer on a desktop, a page on a phone. The number, the day and time, the type, who took it; the
 lines with their discounts; the total and the payment; tags and the comment, changed there; its refunds with who, when and the
 reason. **Refund** while something is left to give back — only for a completed one, and for a delivery once its shipment has ended.
+**Ship again**, with `sales.edit`, for a delivery whose shipment was cancelled or not accepted while something is not refunded; it
+stands here and not in Stock.
 
 ## Refund
 

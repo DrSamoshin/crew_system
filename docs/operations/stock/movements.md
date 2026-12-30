@@ -21,7 +21,7 @@ Every change to a balance is a movement, and nothing changes a balance without o
 | [Conversion](conversion.md) | one ingredient out, another in | the batches walked; what comes in takes their sum |
 | Conversion cancelled | the second out, the first in | what the conversion moved them at |
 | Guest's order | the product out, or its recipe's ingredients out; its [consumables](../catalog/consumables.md) out | the batches walked |
-| Consumables of an order to stock | out | the batches walked; not in the product's sum |
+| Consumables of what a workshop makes | out | the batches walked; not in the product's sum |
 | Order of the type Shipment | ingredients out and the made product in, then all its goods out | as an order to stock; the goods by the batches walked |
 | Shipment accepted by a point | in at the receiver | the sum the order was completed at: the internal price, or cost when there is none |
 | Refund with goods returned | in | the [last price](balances.md#the-last-price), see [refunds](../selling/refunds.md#whether-goods-come-back-is-a-flag) |

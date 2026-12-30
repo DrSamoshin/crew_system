@@ -92,6 +92,10 @@ One act, on one day, the point's day of the act:
 
 ### Between points nobody pays
 
+**What the workshop earns so is internal income**, apart from revenue: no guest paid it. It stands on the day the order is
+completed. For the point that received the goods they are an internal expense when they are used, as every product is — see
+[costs](../economics/costs.md#between-own-points). Decided 2026-12-30.
+
 A coffee shop gives the workshop no money, so no method is asked. Completing the order is the workshop's income at the
 **internal price** of the goods, or at their cost when they have none — see
 [pricing](../catalog/pricing.md#the-internal-price-travels-with-the-goods). The coffee shop has the goods at that same sum when
@@ -114,7 +118,7 @@ take from it, all or a part.
 
 ### Cancelling a completed order to stock
 
-Decided 2026-12-27. The products leave stock and the ingredients come back, at the figures and on the day the
+Decided 2026-12-27. The products leave stock, the ingredients and the [consumables](../catalog/consumables.md) come back, at the figures and on the day the
 order moved them. It stays in the list as cancelled, with who did it and when. It is refused, with the reason
 named, when:
 
@@ -134,6 +138,8 @@ On site, takeaway or delivered: how it is paid, how a line is priced, and what e
 **An order is written when the guest pays**: whoever takes it puts the products in, chooses the method and the order is **in
 progress**. Unpaid guests' orders do not exist. Then it is made and completed.
 
+- **A delivery opened before sales are released is not paid yet.** None is left: they are completed before the release, which waits
+  until no guest's order is open. Nothing is built for them. Decided 2026-12-30
 - **What needs no making** — a bottle of water, a cake from the display — is paid and completed in one step
 - **A guest's [request](../transfers/requests.md#a-guests-request) may be paid at once.** Accepted, it becomes an order that is
   already paid; an unpaid one is paid when it is accepted

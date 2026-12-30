@@ -31,8 +31,10 @@ The section shows the organisation and each point apart, with the same lines:
 
 | Line | At a point |
 |---|---|
-| Revenue | What guests paid on their day, less refunds; goods sent to other points at internal prices |
-| Ingredients | What was used: orders, counts |
+| Revenue | What guests paid on their day, less refunds |
+| Internal income | Goods sent to other points at internal prices, on the day the order is completed. Never added into revenue, and no tax is taken from it |
+| Ingredients | What was used of what was bought or made here: orders, counts |
+| Goods from own points | The same of what other points sent, at internal prices |
 | Consumables | The same, a line of its own |
 | Labour with taxes on pay | Shifts at the point and its part of common pay |
 | Costs of the point | Rent, utilities, the card fee |
@@ -43,7 +45,8 @@ The section shows the organisation and each point apart, with the same lines:
 | **Net profit of the point** | |
 
 - **What is bought is an expense when it is used**, not when it is bought
-- **Shipments between own points** are income of one and an expense of the other. The organisation sees neither
+- **Shipments between own points** are internal income of one and an expense of the other, see
+  [costs](costs.md#between-own-points). The organisation sees neither
 
 ## Common costs go by working hours
 

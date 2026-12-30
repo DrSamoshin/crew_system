@@ -3,7 +3,7 @@ title: Costs and Equipment
 type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
-related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md, stock.md, catalogue.md]
+related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md, stock.md, catalogue.md, sales.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -35,6 +35,10 @@ otherwise. A month is chosen at the top of Month report and Costs, as [any perio
   ingredients". The figures of Ingredients
   and of what the points earned open nothing and are not shown as links: stock has no view by month yet. Decided 2026-12-28.
   Drawn 2026-12-27
+- **With sales** the report has, for the organisation and for each point: **Sales to guests**, on the day they were paid, less refunds,
+  and under it **Without a recipe** when there is any; **Internal income** for a point that sent goods to others; **Ingredients**,
+  **Goods from own points** and **Consumables** as three lines among the costs. The organisation has neither Internal income nor Goods
+  from own points. A line with nothing in it at any point is not shown. Mock-ups "month report with sales". Decided and drawn 2026-12-30
 - **By category**: a row for each category with a cost that month and one for the write-off of
   equipment; a column for each point, for shared costs and a total. Labour is not in it
 - **A figure opens what it is made of**: labour the month's payroll, a category the Costs tab filtered
@@ -116,5 +120,7 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [economics month report phone](design/screens/economics/economics-month-report-phone.png)
 - [economics month report with ingredients desktop](design/screens/economics/economics-month-report-with-ingredients-desktop.png)
 - [economics month report with ingredients phone](design/screens/economics/economics-month-report-with-ingredients-phone.png)
+- [economics month report with sales desktop](design/screens/economics/economics-month-report-with-sales-desktop.png)
+- [economics month report with sales phone](design/screens/economics/economics-month-report-with-sales-phone.png)
 - [economics month report with taxes desktop](design/screens/economics/economics-month-report-with-taxes-desktop.png)
 - [economics month report with taxes phone](design/screens/economics/economics-month-report-with-taxes-phone.png)

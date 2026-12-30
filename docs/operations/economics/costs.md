@@ -128,13 +128,18 @@ With the first release of stock the report gains what goods cost. Decided 2026-1
 ```
 labour of the point, taxes on it included
   plus ingredients
+  plus goods from own points
+  plus consumables
   plus the point's costs
   plus the write-off of its equipment
 = what the point costs before distribution
 ```
 
 **Consumables** — cups, lids, napkins — are a line of their own beside ingredients since sales: what orders took and what counts
-found, see [consumables](../catalog/consumables.md). Decided 2026-12-30.
+found, see [consumables](../catalog/consumables.md). They are in every total. Decided 2026-12-30.
+
+**Goods from own points** are what the point used of the goods other points sent it, a line apart from Ingredients — see
+[between own points](#between-own-points).
 
 **Ingredients** are the goods that left the point's stock for good in the month, at cost:
 
@@ -149,9 +154,10 @@ another point — all are still in stock. Opening balances are not in it either.
 
 **What the point earned stands apart, under the costs**, since it is not yet the point's whole income:
 
-- **The profit on shipments** — the internal price less the cost of what orders sent to other points
+- **Internal income** — what orders sent to other points at internal prices, and **the profit on shipments** in it: that income less
+  the cost of the goods
 - **Sales to guests** — on site, to go and delivered, with the delivery price, as they were paid. Of them, sold without a recipe:
-  a sum of its own
+  a sum of its own: lines of completed orders that took neither goods nor ingredients, at what was paid, less refunds
 
 The profit on shipments stands on the day the [order was completed](../selling/order.md#completing-an-order), sales on the day the
 guest [paid](../selling/order.md#a-guest-pays-first), and a
@@ -165,13 +171,25 @@ points these are is known from their [order types](../points/capabilities.md). D
 **Any other point shows its sales and no profit yet**, and so does the organisation: profit comes with the
 [second stage](point-economics.md), once taxes are counted. Decided 2026-12-30.
 
+### Between own points
+
+Internal income of one point has a pair, the expense of another. Decided 2026-12-30:
+
+- **The income** stands on the day the sender's order is completed
+- **The expense** stands on the day the goods are used: sold, put into a product, or found missing by a count. Until then they are
+  stock of the point that received them, at the internal price
+- **The organisation shows neither.** Its ingredients are the goods at what they really cost: the goods from own points, less
+  the profit on shipments. What lies on a shelf at the end of a month makes the two differ a little, and evens out
+- A [batch](../stock/stock-balances.md) and a movement remember that goods came from an own point. What a point makes or converts
+  of them is its own again: they were used that day
+
 **Rights**: what the points earned is seen with `costs.view`, as the ingredients are. **The profit also needs
 `payroll.view`** and is absent without it: a profit without labour looks better than it is. Decided 2026-12-27.
 
 **Products taken at no price** are named for each point: in the note under the table on a desktop, on the point's card
 on a phone.
 
-**In the organisation's total the profit on shipments is taken off the ingredients.** A coffee shop's croissant is
+**In the organisation's total the profit on shipments is taken off the goods.** A coffee shop's croissant is
 used at 2.00, of which 0.80 stayed inside the organisation. Goods still on a coffee shop's shelf or on the way at the end of a month
 carry that profit already counted; the difference is small, evens out from month to month and is not corrected.
 

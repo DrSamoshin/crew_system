@@ -70,7 +70,10 @@ serves the stock and what is sold — see [product_categories](product-categorie
 - **Hidden, not deleted, once it was used** — in a recipe, a movement, a price, a request or an order.
   A card used nowhere is deleted
 - **The unit is fixed once the card was used**: a balance in grams cannot be read as pieces
-- **The Ingredient mark stays while any point holds a balance** of it or a shipment carries it
+- **The Ingredient mark stays while any point holds a balance** of it or a shipment carries it, and so does Consumable
+- **An ingredient may be switched to a consumable, and back**, whatever its balance, on a card that is not a product and stands in no
+  recipe: the stock, its batches and its history stay. While it is in recipes the switch is refused and they are named. A
+  consumable that goes with products is taken off them first, in the same way. Decided 2026-12-30
 - **A mark taken off ends the prices that need it, from today.** Without the Product mark the external price ends at
   every point; without the Ingredient mark the internal one does. It is a new row with no
   price, so the history stays, and giving the mark back does not bring a price back. Before saving, the screen names

@@ -33,21 +33,26 @@ without: a bought brownie has no recipe and still needs a box to go.
 
 - **For one piece** of a product counted in pieces; for one line of an order when it is sold by weight or volume, since a bag
   holds 200 g as well as 300 g
-- **Delivery** is an order of the type Shipment for a guest. A shipment to another point takes none
-- **To stock** is what a workshop packs its goods in
+- **Delivery** is an order of the type Shipment for a guest
+- **To stock** is what a workshop packs its goods in: it goes with **everything that is made** by an order to stock or by an order for
+  another point. Goods such an order takes from the shelf were packed when they were made and take none again. Decided 2026-12-30
+- What a courier needs on the road is not here: it is a [cost](../economics/costs.md) of the month
 - **Changed with `catalog.edit`**, and a change applies from now: an open order takes what the card says when it is completed
 
 ## They leave stock with the order
 
 When an order is [completed](../selling/order.md#completing-an-order), by its type at that moment. The type of a guest's order may
 change while it is in progress, and the consumables follow. They never stop an order and are not reserved; the balance may go
-below zero. A [refund](../selling/refunds.md) returns none.
+below zero. A [refund](../selling/refunds.md) returns none. [Cancelling](../selling/order.md#cancelling-a-completed-order-to-stock) a
+completed order to stock brings them back with the ingredients, at the figures it moved them: it corrects a typing mistake, and
+nothing was packed. Decided 2026-12-30.
 
 ## They are not in the price of anything
 
 The material cost, the production price and the markups do not see them, so a product costs the same whatever the type of the
 order. **The money is not lost**: in the [month report](../economics/costs.md#ingredients-in-the-month-report) consumables are a
-line of their own for each point — what orders took and what counts found missing.
+line of their own for each point — what orders took and what counts found missing — and that line is in every total, the profit of
+a workshop included. Count differences of a consumable stand there and not in Ingredients.
 
 ## `product_consumables`
 

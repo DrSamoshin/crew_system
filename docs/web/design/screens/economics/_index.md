@@ -33,6 +33,8 @@ Payroll, an employee's calculation for a manager, the month report, costs, equip
 | [economics month report phone](economics-month-report-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics month report with ingredients desktop](economics-month-report-with-ingredients-desktop.png) | [costs](../../../costs.md#month-report) |
 | [economics month report with ingredients phone](economics-month-report-with-ingredients-phone.png) | [costs](../../../costs.md#month-report) |
+| [economics month report with sales desktop](economics-month-report-with-sales-desktop.png) | [costs](../../../costs.md#month-report) |
+| [economics month report with sales phone](economics-month-report-with-sales-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics month report with taxes desktop](economics-month-report-with-taxes-desktop.png) | [costs](../../../costs.md#month-report) |
 | [economics month report with taxes phone](economics-month-report-with-taxes-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics payroll by employee phone](economics-payroll-by-employee-phone.png) | [payroll](../../../payroll.md) |

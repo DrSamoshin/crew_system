@@ -129,12 +129,15 @@ export function StockLimits() {
   } else if (points.data === undefined || access.data === undefined) {
     body = <SkeletonRows rows={8} />;
   } else if (pointId === "") {
-    body = <EmptyState title={p.limitsNoPoints} />;
+    body = <EmptyState title={p.limitsNoPoints} help={p.limitsNoPointsHelp} />;
   } else if (limits.data === undefined) {
     body = <SkeletonRows rows={8} />;
   } else if (shown.length === 0) {
     body = (
-      <EmptyState title={all.length === 0 ? p.limitsNone : p.limitsNoneMatch} />
+      <EmptyState
+        title={all.length === 0 ? p.limitsNone : p.limitsNoneMatch}
+        help={all.length === 0 ? p.limitsNoneHelp : p.limitsNoneMatchHelp}
+      />
     );
   } else {
     body = (

@@ -29,7 +29,7 @@ const (
 type Right string
 
 // The catalogue: every right there is — the first feature's, then catalog, prices, stock,
-// inventory and purchasing of the stock block. Each feature has view and edit, except audit and claude, which have view only. A new right appears only with the documentation of the
+// inventory and purchasing of the stock block, then sales. Each feature has view and edit, except audit and claude, which have view only. A new right appears only with the documentation of the
 // feature that needs it.
 const (
 	PlatformOrgsView   Right = "platform.orgs.view"
@@ -74,6 +74,8 @@ const (
 	PointInventoryEdit  Right = "point.inventory.edit"
 	PointPurchasingView Right = "point.purchasing.view"
 	PointPurchasingEdit Right = "point.purchasing.edit"
+	PointSalesView      Right = "point.sales.view"
+	PointSalesEdit      Right = "point.sales.edit"
 )
 
 // FeatureCosts is the costs feature of the catalogue: costs, equipment and what a month cost, in
@@ -113,6 +115,13 @@ const FeatureInventory = "inventory"
 // stock_limits flag is on. See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue and
 // docs/operations/supply/restocking.md#rights.
 const FeaturePurchasing = "purchasing"
+
+// FeatureSales is the sales feature of the catalogue, at a point: the orders of guests and what they
+// brought; edit takes orders and payment, chooses discounts and tags, completes, refunds, and writes down
+// and accepts a guest's request. It is apart from stock: it grants no balances and no costs. Its rights
+// are offered only while the sales flag is on.
+// See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+const FeatureSales = "sales"
 
 // catalogue is every right and the level it acts on.
 var catalogue = map[Right]Level{
@@ -157,6 +166,8 @@ var catalogue = map[Right]Level{
 	PointInventoryEdit:  Point,
 	PointPurchasingView: Point,
 	PointPurchasingEdit: Point,
+	PointSalesView:      Point,
+	PointSalesEdit:      Point,
 }
 
 // Catalogue returns every right of the catalogue.

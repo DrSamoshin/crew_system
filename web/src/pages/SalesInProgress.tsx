@@ -19,7 +19,8 @@ import { quantityOf } from "./Stock";
 // since when, the type, what to make with quantities, the tags and the comment, and a delivery's day and guest.
 // Complete stands on the card, at once and with no question; the type changes there between On site and
 // Takeaway; the order opens from the card (the `order` parameter of the address, which the order's view reads,
-// #1134). Writing needs sales.edit at the point. Times are on this device's clock. See
+// #1134). Writing needs sales.edit at the point. Times, and which day is earlier, are on this device's clock: the
+// answer gives no point time zone. The order is the answer's. See
 // docs/web/sales.md#in-progress.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
@@ -51,6 +52,17 @@ export function sinceText(
   });
 }
 
+/** A day and month, as the mock-up writes a delivery's day: `2 Dec`. */
+function dayMonth(day: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  })
+    .format(new Date(`${day}T00:00:00Z`))
+    .replace(/\.$/, "");
+}
+
 function OrderCard({
   orgId,
   point,
@@ -71,6 +83,13 @@ function OrderCard({
   const edit = point.edit;
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: inProgressKey(orgId, point.id) });
+  // A completed delivery's shipment appears in Stock's Shipments.
+  const completed = async () => {
+    await refresh();
+    await queryClient.invalidateQueries({
+      queryKey: ["orgs", orgId, "stock", "points", point.id, "shipments"],
+    });
+  };
   const path = {
     org_id: orgId,
     point_id: point.id,
@@ -84,7 +103,7 @@ function OrderCard({
       );
       return data ?? refused(response, error);
     },
-    onSuccess: refresh,
+    onSuccess: completed,
   });
   const retype = useMutation({
     mutationFn: async (type: Kind) => {
@@ -130,6 +149,10 @@ function OrderCard({
         <span>
           <Badge tone="info">{f.delivery}</Badge>
         </span>
+      ) : kinds.length < 2 ? (
+        <span className="text-small text-text-secondary">
+          {t.sales.new.types[order.type]}
+        </span>
       ) : (
         <div>
           <Segmented<Kind>
@@ -172,11 +195,7 @@ function OrderCard({
             {[
               order.needed_on !== undefined &&
                 fill(f.forDay, {
-                  day: formatDay(
-                    new Date(`${order.needed_on}T00:00:00Z`),
-                    locale,
-                    "UTC",
-                  ),
+                  day: dayMonth(order.needed_on, locale),
                 }),
               order.guest_name,
             ]

@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import {
   cleanup,
   fireEvent,
@@ -132,7 +133,7 @@ test("how long ago: minutes, then hours", () => {
   ).toBe("1 h 5 min");
 });
 
-test("cards, the oldest first: an earlier day says its date; lines, comment, tags, a delivery's day and guest", async () => {
+test("cards in the order of the answer: an earlier day says its date; lines, comment, tags, a delivery's day and guest", async () => {
   stub();
   renderAt("/orgs/o1/points/m1/sales", { sales: true });
   await screen.findByRole("button", { name: "Open order 14" });
@@ -153,7 +154,7 @@ test("cards, the oldest first: an earlier day says its date; lines, comment, tag
   ).toBe("true");
   within(card(16)).getByText("Delivery");
   within(card(16)).getByText("Beans, 250 g");
-  within(card(16)).getByText("For Wed 2 Dec · Mantas Ž.");
+  within(card(16)).getByText("For 2 Dec · Mantas Ž.");
   expect(within(card(16)).queryByRole("radiogroup")).toBeNull();
 });
 
@@ -240,4 +241,30 @@ test("in Russian: Complete and Delivery follow the glossary", async () => {
   await screen.findByRole("button", { name: "Открыть заказ 14" });
   expect(screen.getAllByRole("button", { name: "Завершить" })).toHaveLength(3);
   screen.getByText("Доставка");
+});
+
+test("completing a delivery refreshes Stock's Shipments", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockResolvedValue({
+    data: {},
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await screen.findByRole("button", { name: "Open order 16" });
+  const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+  fireEvent.click(within(card(16)).getByRole("button", { name: "Complete" }));
+  await waitFor(() =>
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ["orgs", "o1", "stock", "points", "m1", "shipments"],
+    }),
+  );
+});
+
+test("at a point with one of On site and Takeaway the type stands as text", async () => {
+  stub({ ...gedimino, on_site: false });
+  renderAt("/orgs/o1/points/m1/sales", { sales: true });
+  await screen.findByRole("button", { name: "Open order 14" });
+  expect(within(card(14)).queryByRole("radiogroup")).toBeNull();
+  within(card(14)).getByText("Takeaway");
 });

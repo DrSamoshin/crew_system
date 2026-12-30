@@ -31,6 +31,29 @@ func (s *Server) salesSubject(w http.ResponseWriter, r *http.Request, orgID api.
 	return s.subject(w, r, pgtype.UUID{Bytes: orgID, Valid: true})
 }
 
+// ListSalePoints answers the points the reader opens in Sales (#1128).
+func (s *Server) ListSalePoints(w http.ResponseWriter, r *http.Request, orgID api.OrgId) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.SalePoints(r.Context(), s.orgs.Pool, subject)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SalePointList{Points: make([]api.SalePoint, 0, len(got))}
+	for _, p := range got {
+		point := api.SalePoint{Id: p.ID.Bytes, Name: p.Name, OnSite: p.OnSite, Takeaway: p.Takeaway,
+			Shipment: p.Shipment, Edit: p.Edit}
+		if p.ClosesOn != nil {
+			point.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
+		}
+		out.Points = append(out.Points, point)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // ListSaleProducts answers what is sold at a point today, for the tiles of a new order (#1117).
 func (s *Server) ListSaleProducts(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
 	subject := s.salesSubject(w, r, orgID)

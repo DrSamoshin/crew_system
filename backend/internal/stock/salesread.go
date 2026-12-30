@@ -248,3 +248,53 @@ func ReadSaleDay(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 	out.Card, out.Transfer = by[PaymentCard].StringFixed(2), by[PaymentTransfer].StringFixed(2)
 	return out, nil
 }
+
+// SalePoint is a point the reader opens in Sales: its name, its closing date, the order types it works with
+// that a guest's order takes, and whether the reader holds point.sales.edit there.
+type SalePoint struct {
+	ID       pgtype.UUID
+	Name     string
+	ClosesOn *time.Time
+	OnSite   bool
+	Takeaway bool
+	Shipment bool
+	Edit     bool
+}
+
+// SalePoints answers the points the subject opens in Sales, by name: those where they hold point.sales.view and
+// that work with On site, Takeaway or Shipment, closed ones with their closing date. Whoever has none is not
+// found. See docs/web/sales.md#sales.
+func SalePoints(ctx context.Context, conn db.DBTX, s *access.Subject) ([]SalePoint, error) {
+	rows, err := db.New(conn).SalePointsOf(ctx, s.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the points: %w", err)
+	}
+	out := []SalePoint{}
+	for _, r := range rows {
+		if !r.OrdersOnSite && !r.OrdersTakeaway && !r.OrdersShipment {
+			continue
+		}
+		view, err := holds(s, access.PointSalesView, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !view {
+			continue
+		}
+		edit, err := holds(s, access.PointSalesEdit, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		p := SalePoint{ID: r.ID, Name: r.Name, OnSite: r.OrdersOnSite, Takeaway: r.OrdersTakeaway,
+			Shipment: r.OrdersShipment, Edit: edit}
+		if r.ClosesOn.Valid {
+			d := r.ClosesOn.Time
+			p.ClosesOn = &d
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil, access.ErrNotFound
+	}
+	return out, nil
+}

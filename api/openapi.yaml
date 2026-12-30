@@ -5531,6 +5531,39 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points:
+    get:
+      operationId: listSalePoints
+      summary: The points the reader opens in Sales
+      description: >-
+        Needs point.sales.view at a point; the sales feature. The points where
+        the reader holds it that work with On site, Takeaway or Shipment, by
+        name, closed ones with their closing date; each says which of the
+        three it works with and whether the reader holds point.sales.edit
+        there. Whoever has none is not found. See docs/web/sales.md#sales.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The points
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalePointList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point the reader opens in Sales, or the feature
+            is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/products:
     get:
       operationId: listSaleProducts
@@ -13407,6 +13440,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GuestProduct"
+    SalePoint:
+      type: object
+      required: [id, name, on_site, takeaway, shipment, edit]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        closes_on:
+          type: string
+          format: date
+          description: The point's closing date; absent while it is open
+        on_site:
+          type: boolean
+        takeaway:
+          type: boolean
+        shipment:
+          type: boolean
+        edit:
+          type: boolean
+          description: Whether the reader holds point.sales.edit there
+    SalePointList:
+      type: object
+      required: [points]
+      properties:
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalePoint"
     SaleProduct:
       type: object
       required: [id, name, base_unit, category_id, category_name, price]

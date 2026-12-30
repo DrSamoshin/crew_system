@@ -1,7 +1,9 @@
 // The texts of the Sales section (task #1128): English first, Russian typed as the English, so a key missing in
 // either fails the type check. Terms follow docs/web/languages.md#glossary: Sales — Продажи; New order / In
 // progress / Completed — Новый заказ / В процессе / Завершённые. No explanations stand on these screens
-// (docs/web/sales.md#sales). {n} marks a value filled in by fill().
+// (docs/web/sales.md#sales). {n} marks a value filled in by fill(). The till (#1129): On site / Takeaway — На месте /
+// С собой; Cash / Card / Transfer — Наличные / Карта / Перевод; Take payment / Paid and completed — Оплатить /
+// Оплатить и завершить.
 
 export const salesEn = {
   tabs: {
@@ -14,6 +16,35 @@ export const salesEn = {
   choosePoint: "Choose a point",
   noPoints: "No point sells here",
   pointsFailed: "The points could not be loaded",
+  new: {
+    search: "Search by name",
+    categories: "Categories",
+    all: "All",
+    productsFailed: "The products could not be loaded",
+    noProducts: "Nothing has an external price here",
+    noMatch: "Nothing matches",
+    inOrder: "× {n}",
+    order: "Order",
+    type: "Type",
+    types: { on_site: "On site", takeaway: "Takeaway" },
+    less: "Less",
+    more: "More",
+    changeQuantity: "Change the quantity",
+    quantityTitle: "How much",
+    quantityKg: "Quantity, kg",
+    quantityL: "Quantity, l",
+    quantityWrong: "Above zero, up to four decimals",
+    add: "Add",
+    cancel: "Cancel",
+    empty: "Tap a product to add it",
+    toPay: "To pay",
+    payment: "Payment",
+    payments: { cash: "Cash", card: "Card", transfer: "Transfer" },
+    takePayment: "Take payment",
+    paidAndCompleted: "Paid and completed",
+    paid: "Order {n} is paid",
+    toOrder: "{n} · {sum} — to the order",
+  },
 };
 
 export const salesRu: typeof salesEn = {
@@ -27,4 +58,33 @@ export const salesRu: typeof salesEn = {
   choosePoint: "Выберите точку",
   noPoints: "Ни одна точка здесь не продаёт",
   pointsFailed: "Не удалось загрузить точки",
+  new: {
+    search: "Поиск по названию",
+    categories: "Категории",
+    all: "Все",
+    productsFailed: "Не удалось загрузить товары",
+    noProducts: "Здесь ни у чего нет внешней цены",
+    noMatch: "Ничего не найдено",
+    inOrder: "× {n}",
+    order: "Заказ",
+    type: "Тип",
+    types: { on_site: "На месте", takeaway: "С собой" },
+    less: "Меньше",
+    more: "Больше",
+    changeQuantity: "Изменить количество",
+    quantityTitle: "Сколько",
+    quantityKg: "Количество, кг",
+    quantityL: "Количество, л",
+    quantityWrong: "Больше нуля, до четырёх знаков после запятой",
+    add: "Добавить",
+    cancel: "Отмена",
+    empty: "Нажмите на товар, чтобы добавить его",
+    toPay: "К оплате",
+    payment: "Оплата",
+    payments: { cash: "Наличные", card: "Карта", transfer: "Перевод" },
+    takePayment: "Оплатить",
+    paidAndCompleted: "Оплатить и завершить",
+    paid: "Заказ {n} оплачен",
+    toOrder: "{n} · {sum} — к заказу",
+  },
 };

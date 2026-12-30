@@ -11,6 +11,7 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { CodedError, refused } from "../lib/errors";
 import { fill, useT } from "../lib/language";
 import type { Tab } from "../lib/sections";
+import { SalesNewOrder } from "./SalesNew";
 
 // The Sales section (the sales feature, #1128): the orders of guests at a chosen point. The point is chosen at
 // the top, of those where the reader holds sales and that work with On site, Takeaway or Shipment; the tabs are
@@ -201,8 +202,9 @@ export function SalesLanding() {
 }
 
 /**
- * A tab of Sales at the chosen point: the header with the point chosen and the tabs. What the tab shows comes with
- * its own task (#1129, #1132, #1133); until then it stands empty, with no explanation.
+ * A tab of Sales at the chosen point: the header with the point chosen and the tabs, and under them New order —
+ * the till (#1129). What In progress and Completed show comes with their own tasks (#1132, #1133); until then
+ * they stand empty, with no explanation.
  */
 export function SalesPage({ tab }: { tab: SalesTab }) {
   const { orgId = "", pointId = "" } = useParams();
@@ -244,6 +246,9 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
           )
         }
       />
+      {tab === "new" && point?.edit === true && (
+        <SalesNewOrder key={point.id} orgId={orgId} point={point} />
+      )}
     </section>
   );
 }

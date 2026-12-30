@@ -96,6 +96,7 @@ export const catalogueEn = {
     both: "Without a recipe a sale takes the item itself",
     ingredient: "Not sold: kept in stock and goes into recipes",
     product: "A sale runs its recipe: it can be sold once it has one",
+    productSales: "A sale runs its recipe; without one it takes no ingredients",
     none: "Mark it as an ingredient, a product or both",
     consumable: "Not sold: kept in stock, orders take it by their type",
   },
@@ -345,6 +346,8 @@ export const catalogueRu: typeof catalogueEn = {
     both: "Без рецепта продажа списывает саму позицию",
     ingredient: "Не продаётся: хранится на складе и входит в рецепты",
     product: "Продажа проводит рецепт: продать можно, когда он есть",
+    productSales:
+      "Продажа проводит рецепт; без рецепта ингредиенты не списываются",
     none: "Отметьте как ингредиент, продукт или оба",
     consumable: "Не продаётся: хранится на складе, заказы берут его по типу",
   },

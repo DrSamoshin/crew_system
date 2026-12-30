@@ -1508,3 +1508,30 @@ test("without catalog.edit there is no Edit, and without consumables no section"
   await screen.findByRole("heading", { name: "Croissant" });
   expect(screen.queryByRole("region", { name: "Consumables" })).toBeNull();
 });
+
+test("with sales a product without a recipe says a sale takes no ingredients (#1137)", async () => {
+  stub({
+    ...croissant,
+    product: {
+      ...croissant.product,
+      ingredient: false,
+      recipe_yield: undefined,
+    },
+    recipe: undefined,
+    recipe_minutes: undefined,
+    sale: "no_ingredients",
+  });
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, sales: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(
+    screen.getAllByText("No ingredients leave stock").length,
+  ).toBeGreaterThan(0);
+  expect(screen.queryByText("It needs a recipe first")).toBeNull();
+  // Edit says the same of the marks it has.
+  const [edit] = screen.getAllByRole("button", { name: "Edit" });
+  fireEvent.click(edit as HTMLElement);
+  const dialog = screen.getByRole("dialog", { name: "Change the card" });
+  within(dialog).getByText(
+    "A sale runs its recipe; without one it takes no ingredients",
+  );
+});

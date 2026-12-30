@@ -436,6 +436,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <Catalogue
                       packContents={flags.packContents}
                       consumables={flags.consumables}
+                      sales={flags.sales}
                     />
                   ),
                 },
@@ -445,6 +446,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <CatalogueCard
                       packContents={flags.packContents}
                       consumables={flags.consumables}
+                      sales={flags.sales}
                     />
                   ),
                 },

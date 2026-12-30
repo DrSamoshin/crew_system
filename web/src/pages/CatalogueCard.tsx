@@ -100,12 +100,16 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 export function CatalogueCard({
   packContents = false,
   consumables = false,
+  sales = false,
 }: {
   // The pack_contents feature: what is inside one piece among the details and in Edit (#990).
   packContents?: boolean;
   // The consumables feature: the Consumable mark; a consumable's card has no recipe and no prices and
   // says with which products it goes (#1108).
   consumables?: boolean;
+  // The sales feature: Edit says a product without a recipe is sold and takes no ingredients (#1137); the
+  // card's details say what the server answers.
+  sales?: boolean;
 }) {
   const { orgId = "", productId = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -724,6 +728,7 @@ export function CatalogueCard({
           editing={p}
           unitLocked={!unused}
           packContents={packContents}
+          sales={sales}
           consumables={consumables}
           onClose={() => setChanging(false)}
         />

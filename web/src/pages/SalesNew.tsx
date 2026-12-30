@@ -376,7 +376,8 @@ export function SalesNewOrder({
               return {
                 product_id: l.product,
                 quantity: l.quantity,
-                unit: unit === "g" ? "kg" : unit === "ml" ? "l" : "pcs",
+                unit: (unit === "g" ? "kg" : unit === "ml" ? "l" : "pcs") as
+                  "kg" | "l" | "pcs",
               };
             }),
             ...(complete && { complete: true }),

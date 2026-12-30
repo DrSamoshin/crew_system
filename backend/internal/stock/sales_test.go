@@ -1192,3 +1192,163 @@ func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
 		t.Errorf("a discounted delivery = %+v %v", got, err)
 	}
 }
+
+// A delivery written in Sales is completed as any guest's order (#1125): with point.sales.edit, whatever the stock
+// says; its Delivery consumables leave and it gets its shipment, ready, with exactly what the order holds. Its cost
+// stands on the day of completion, its income on paid_on. Its shipment is sent and marked delivered or not
+// accepted with point.sales.edit as well as point.stock.edit. See docs/operations/selling/order.md#completing-an-order
+// and docs/operations/transfers/shipment-and-receipt.md#rights.
+func TestADeliveryIsCompletedInSales(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithSales(WithConsumables(plain))
+	q := db.New(pool)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(plain, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_shipment = true WHERE id = $1`, mira)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', 2.60, '2026-01-01', now(), now()
+		FROM products p WHERE p.name = 'Croissant'`, mira)
+	var box, napkin pgtype.UUID
+	for name, id := range map[string]*pgtype.UUID{"Box": &box, "Napkin": &napkin} {
+		if err := pool.QueryRow(plain, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored,
+			is_sold, is_consumable, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, $2, 'pcs', false, false, true, now(), now()
+			FROM product_categories c WHERE c.org_id = $1 AND c.name = 'Bakery' RETURNING id`,
+			orgID, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	croissant := productID(t, pool, "Croissant")
+	for orderType, consumable := range map[string]pgtype.UUID{catalogue.OrderDelivery: box, catalogue.OrderOnSite: napkin} {
+		exec(`INSERT INTO product_consumables (id, product_id, order_type, consumable_id, quantity, created_at,
+			updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 1, now(), now())`, croissant, orderType, consumable)
+	}
+	point := uuid(t, mira)
+	if _, err := Put(plain, q, Move{PointID: point, ProductID: croissant, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("1"), dec("0.50"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	balance := func(product pgtype.UUID) string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(plain, `SELECT COALESCE(sum(quantity), 0)::text FROM stock_balances
+			WHERE point_id = $1 AND product_id = $2`, point, product).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Ola", "point.stock.edit", "point.stock.view")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Mia", "point.sales.view")
+	deliver := func() SaleOrder {
+		t.Helper()
+		o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeShipment,
+			PaymentMethod: PaymentTransfer, Delivery: &SaleDelivery{Name: "Mantas", Phone: "+370 600",
+				Address: "Gedimino 1", NeededOn: day("2026-12-28"), DeliveryPrice: "3.50"},
+			Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "2", Unit: "pcs"}}}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	o := deliver()
+	if _, err := CompleteSaleOrder(ctx, pool, reader, point, o.ID, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("completing with sales.view: %v", err)
+	}
+	// Paid on the 27th, completed on the 28th with one croissant in stock for two: it goes below zero.
+	next := now.Add(24 * time.Hour)
+	done, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done.Status != OrderCompleted || done.CompletedOn == nil || done.CompletedOn.Format(time.DateOnly) != "2026-12-28" ||
+		done.PaidOn.Format(time.DateOnly) != "2026-12-27" || done.Total != "8.70" || done.PaymentMethod != PaymentTransfer {
+		t.Errorf("done = %+v", done)
+	}
+	// Its income stays on the day it was paid; the day of completion brings none.
+	if got, err := ReadSaleDay(ctx, pool, seller, point, SaleDayFilter{}, now); err != nil || got.Transfer != "8.70" {
+		t.Errorf("the day it was paid = %+v %v", got, err)
+	}
+	if got, err := ReadSaleDay(ctx, pool, seller, point, SaleDayFilter{}, next); err != nil || got.Transfer != "0.00" {
+		t.Errorf("the day of completion = %+v %v", got, err)
+	}
+	if got := balance(croissant); got != "-1.0000" {
+		t.Errorf("croissant = %s", got)
+	}
+	if got, gotNapkin := balance(box), balance(napkin); got != "-2.0000" || gotNapkin != "0" {
+		t.Errorf("box = %s, napkin = %s", got, gotNapkin)
+	}
+	var moves string
+	if err := pool.QueryRow(plain, `SELECT string_agg(type || ':' || quantity::text || ':' || occurred_on::text, ','
+		ORDER BY type) FROM stock_movements WHERE order_id = $1`, o.ID).Scan(&moves); err != nil ||
+		moves != "consumable:-2.0000:2026-12-28,sale:-2.0000:2026-12-28" {
+		t.Errorf("the movements = %s %v", moves, err)
+	}
+	// Its shipment, ready, with exactly what the order holds, recorded with the completion.
+	var shipmentID pgtype.UUID
+	var status, lines string
+	if err := pool.QueryRow(plain, `SELECT s.id, s.status, string_agg(l.quantity::text, ',')
+		FROM shipments s JOIN shipment_lines l ON l.shipment_id = s.id WHERE s.order_id = $1 GROUP BY s.id, s.status`,
+		o.ID).Scan(&shipmentID, &status, &lines); err != nil {
+		t.Fatal(err)
+	}
+	if status != ShipmentReady || lines != "2.0000" {
+		t.Errorf("the shipment = %s %s", status, lines)
+	}
+	var recorded bool
+	if err := pool.QueryRow(plain, `SELECT payload->'after' ? ('shipments/' || $2::uuid::text)
+		FROM audit_records WHERE action = 'completeSaleOrder' AND target_id = $1::uuid`, o.ID, shipmentID).Scan(&recorded); err != nil ||
+		!recorded {
+		t.Errorf("the shipment in the audit record: %v %v", recorded, err)
+	}
+	// A completed delivery is not completed again.
+	if _, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, next); !errors.Is(err, ErrSaleOrderNotOpen) {
+		t.Errorf("completed twice: %v", err)
+	}
+
+	// The seller sends it and marks it not accepted; sales.view does neither, and the seller does not cancel it.
+	if _, err := SendShipment(ctx, pool, reader, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("sent with sales.view: %v", err)
+	}
+	if _, err := CancelShipment(ctx, pool, seller, point, shipmentID, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("cancelled with sales.edit: %v", err)
+	}
+	if sent, err := SendShipment(ctx, pool, seller, point, shipmentID, next); err != nil || sent.Status != ShipmentOnTheWay {
+		t.Errorf("sent with sales.edit = %+v %v", sent, err)
+	}
+	if got, err := NotAcceptShipment(ctx, pool, seller, point, shipmentID, next); err != nil || got.Status != ShipmentNotAccepted {
+		t.Errorf("not accepted with sales.edit = %+v %v", got, err)
+	}
+
+	// Another is delivered by the seller; without the sales feature sales.edit does not, stock.edit does.
+	other := deliver()
+	if _, err := CompleteSaleOrder(ctx, pool, seller, point, other.ID, next); err != nil {
+		t.Fatal(err)
+	}
+	var otherShipment pgtype.UUID
+	if err := pool.QueryRow(plain, `SELECT id FROM shipments WHERE order_id = $1`, other.ID).Scan(&otherShipment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeliverShipment(WithConsumables(plain), pool, seller, point, otherShipment, next); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("delivered with sales.edit and sales off: %v", err)
+	}
+	if got, err := DeliverShipment(ctx, pool, seller, point, otherShipment, next); err != nil || got.Status != ShipmentReceived {
+		t.Errorf("delivered with sales.edit = %+v %v", got, err)
+	}
+	third := deliver()
+	if _, err := CompleteSaleOrder(ctx, pool, seller, point, third.ID, next); err != nil {
+		t.Fatal(err)
+	}
+	var thirdShipment pgtype.UUID
+	if err := pool.QueryRow(plain, `SELECT id FROM shipments WHERE order_id = $1`, third.ID).Scan(&thirdShipment); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DeliverShipment(ctx, pool, keeper, point, thirdShipment, next); err != nil || got.Status != ShipmentReceived {
+		t.Errorf("delivered with stock.edit = %+v %v", got, err)
+	}
+}

@@ -5204,7 +5204,8 @@ paths:
       operationId: sendShipment
       summary: Sends a ready shipment
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path; the
+        Needs point.stock.edit at the sending point, the one in the path — with
+        the sales feature point.sales.edit there for a delivery to a guest; the
         shipments feature. A ready shipment is on the way. On the way may be
         skipped: a ready shipment may be received at once. It answers the
         shipment and is recorded in the audit log.
@@ -5343,7 +5344,8 @@ paths:
       operationId: notAcceptShipment
       summary: Marks a delivery to a guest not accepted
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path; the
+        Needs point.stock.edit at the sending point, the one in the path — with
+        the sales feature point.sales.edit there for a delivery to a guest; the
         shipments feature (#911). A delivery to a guest on the way that the
         guest did not take is not accepted. It moves no stock and writes no
         money; its order stays completed, to be shipped again or refunded. It
@@ -5386,7 +5388,8 @@ paths:
       operationId: deliverShipment
       summary: Marks a delivery to a guest delivered
       description: >-
-        Needs point.stock.edit at the sending point, the one in the path; the
+        Needs point.stock.edit at the sending point, the one in the path — with
+        the sales feature point.sales.edit there for a delivery to a guest; the
         shipments feature. A delivery to a guest, ready or on the way, is
         received, shown as Delivered, whole: accepted equals sent on every
         line, received_on the point's day. It moves no stock and writes no
@@ -5846,9 +5849,10 @@ paths:
         takes nothing, each as a sale with the order, oldest batches first, at
         cost; the balance may go below zero. The consumables of the order's
         type at that moment leave stock. Its cost stands on that day; no
-        income is written — it stood on the day it was paid. It answers the
-        order and is recorded in the audit log. See
-        docs/operations/selling/order.md#completing-an-order.
+        income is written — it stood on the day it was paid. A delivery takes
+        the consumables of a delivery and gets its shipment, ready, with
+        exactly what the order holds. It answers the order and is recorded in
+        the audit log. See docs/operations/selling/order.md#completing-an-order.
       security:
         - bearer: []
       parameters:

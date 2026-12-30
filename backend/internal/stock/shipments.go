@@ -140,10 +140,11 @@ func lockShipment(ctx context.Context, q *db.Queries, s *access.Subject, pointID
 }
 
 // SendShipment sends a ready shipment the point sends: it is on the way. It needs point.stock.edit at the
-// sender and is recorded.
+// sender — with the sales feature a delivery to a guest is sent with point.sales.edit too (#1125) — and is
+// recorded.
 func SendShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	return moveShipment(ctx, conn, s, ActionSendShipment, pointID, shipmentID, now,
+	return moveShipment(ctx, conn, s, ActionSendShipment, pointID, shipmentID, now, true,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Status != ShipmentReady {
 				return ErrShipmentNotReady
@@ -161,7 +162,7 @@ func SendShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 // is recorded.
 func CancelShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	return moveShipment(ctx, conn, s, ActionCancelShipment, pointID, shipmentID, now,
+	return moveShipment(ctx, conn, s, ActionCancelShipment, pointID, shipmentID, now, false,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay {
 				return ErrShipmentNotOpen
@@ -174,13 +175,48 @@ func CancelShipment(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		})
 }
 
+// shipmentAccess is what the subject may do with the shipments a point sends: stockErr refuses point.stock.edit;
+// sales says point.sales.edit sends and closes deliveries to guests instead, with the sales feature (#1125).
+type shipmentAccess struct {
+	grant    access.Grant
+	stockErr error
+	sales    bool
+}
+
+// shipmentRights checks point.stock.edit at the sender and, when guestSales and the sales feature is on,
+// point.sales.edit; with neither it refuses as point.stock.edit does. See
+// docs/operations/transfers/shipment-and-receipt.md#rights.
+func shipmentRights(ctx context.Context, s *access.Subject, pointID pgtype.UUID, guestSales bool) (shipmentAccess, error) {
+	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
+	g, stockErr := s.Can(access.PointStockEdit, at)
+	if stockErr == nil {
+		return shipmentAccess{grant: g}, nil
+	}
+	if guestSales && salesOn(ctx) {
+		if sg, err := s.Can(access.PointSalesEdit, at); err == nil {
+			return shipmentAccess{grant: sg, stockErr: stockErr, sales: true}, nil
+		}
+	}
+	return shipmentAccess{}, stockErr
+}
+
+// allow refuses a shipment the subject may not move: with point.sales.edit alone, any but a delivery to a guest.
+func (r shipmentAccess) allow(sh db.LockShipmentRow) error {
+	if r.stockErr == nil || (r.sales && sh.Customer == CustomerGuest) {
+		return nil
+	}
+	return r.stockErr
+}
+
 // moveShipment changes the status of a shipment the point sends, as step does it.
 func moveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, action string, pointID,
-	shipmentID pgtype.UUID, now time.Time, step func(*db.Queries, *audit.Change, db.LockShipmentRow) error) (Shipment, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	shipmentID pgtype.UUID, now time.Time, guestSales bool,
+	step func(*db.Queries, *audit.Change, db.LockShipmentRow) error) (Shipment, error) {
+	r, err := shipmentRights(ctx, s, pointID, guestSales)
 	if err != nil {
 		return Shipment{}, err
 	}
+	g := r.grant
 	op := audit.Operation{Action: action, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g), PointID: pointID,
 		Request: map[string]any{"point_id": pointID, "shipment_id": shipmentID}}
 	var out Shipment
@@ -191,6 +227,9 @@ func moveShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, a
 		}
 		sh, err := lockShipment(ctx, q, s, pointID, shipmentID)
 		if err != nil {
+			return err
+		}
+		if err := r.allow(sh); err != nil {
 			return err
 		}
 		change.Target("shipments", shipmentID)

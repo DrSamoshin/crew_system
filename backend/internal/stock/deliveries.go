@@ -94,14 +94,15 @@ func ChangeDeliveryGuest(ctx context.Context, conn audit.Beginner, s *access.Sub
 
 // DeliverShipment marks a delivery the point sends, ready or on the way, delivered — received, whole: every
 // line accepted as sent, received_on the point's day. It moves no stock and writes no money: its goods left and
-// its income was written when its order was completed. It needs point.stock.edit at the sender and is
-// recorded.
+// its income was written when its order was completed. It needs point.stock.edit at the sender — with the
+// sales feature point.sales.edit does as well (#1125) — and is recorded.
 func DeliverShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
+	r, err := shipmentRights(ctx, s, pointID, true)
 	if err != nil {
 		return Shipment{}, err
 	}
+	g := r.grant
 	op := audit.Operation{Action: ActionDeliverShipment, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "shipment_id": shipmentID}}
 	var out Shipment
@@ -113,6 +114,9 @@ func DeliverShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 		}
 		sh, err := lockDelivery(ctx, q, s, pointID, shipmentID)
 		if err != nil {
+			return err
+		}
+		if err := r.allow(sh); err != nil {
 			return err
 		}
 		if sh.Status != ShipmentReady && sh.Status != ShipmentOnTheWay {
@@ -161,10 +165,11 @@ func DeliverShipment(ctx context.Context, conn audit.Beginner, s *access.Subject
 
 // NotAcceptShipment marks a delivery the point sends that is on the way not accepted: the guest did not take
 // it. It moves no stock and writes no money; its order stays completed, to be shipped again or refunded
-// (#927). It needs point.stock.edit at the sender and is recorded.
+// (#927). It needs point.stock.edit at the sender — with the sales feature point.sales.edit does as well
+// (#1125) — and is recorded.
 func NotAcceptShipment(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, shipmentID pgtype.UUID,
 	now time.Time) (Shipment, error) {
-	return moveShipment(ctx, conn, s, ActionNotAcceptShipment, pointID, shipmentID, now,
+	return moveShipment(ctx, conn, s, ActionNotAcceptShipment, pointID, shipmentID, now, true,
 		func(q *db.Queries, change *audit.Change, sh db.LockShipmentRow) error {
 			if sh.Customer != CustomerGuest {
 				return access.ErrNotFound

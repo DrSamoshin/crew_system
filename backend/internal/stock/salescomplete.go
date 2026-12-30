@@ -24,7 +24,8 @@ import (
 // each leaves as a sale with the order, oldest batches first, at cost, and the balance may go below zero. Then
 // the consumables of the order's type at that moment leave stock. Its cost stands on the day of completion; no
 // income is written then — it stood on paid_on. While it is in progress its type changes between on site and
-// takeaway; of a completed order only its tags and comment change. See
+// takeaway; of a completed order only its tags and comment change. A delivery (#1125) is completed the same way,
+// takes the consumables of a delivery and gets its shipment, ready, with exactly what the order holds. See
 // docs/operations/selling/order.md#completing-an-order, #four-types and
 // docs/operations/catalog/consumables.md#they-leave-stock-with-the-order.
 
@@ -39,17 +40,21 @@ var ErrSaleOrderNotOpen = errors.New("stock: the guest's order is completed")
 
 // consumableType is the type of order a consumable goes with a guest's order for.
 func consumableType(orderType string) string {
-	if orderType == OrderTypeTakeaway {
+	switch orderType {
+	case OrderTypeTakeaway:
 		return catalogue.OrderTakeaway
+	case OrderTypeShipment:
+		return catalogue.OrderDelivery
 	}
 	return catalogue.OrderOnSite
 }
 
 // completeSaleOrder completes a guest's order of the point that is in progress, on day. It records the order's
-// change unless the caller records the order itself (written and completed in one act).
+// change unless the caller records the order itself (written and completed in one act). A delivery (#1125)
+// takes the consumables of a delivery and gets its shipment, ready, with exactly what the order holds.
 func completeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
 	pointID, orderID pgtype.UUID, day, now time.Time, recordOrder bool) error {
-	o, err := q.LockGuestOrder(ctx, db.LockGuestOrderParams{ID: orderID, PointID: pointID})
+	o, err := q.LockGuestOrderAny(ctx, db.LockGuestOrderAnyParams{ID: orderID, PointID: pointID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return access.ErrNotFound
 	}
@@ -158,6 +163,11 @@ func completeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, ch
 		ID: orderID}); err != nil {
 		return fmt.Errorf("stock: complete the order: %w", err)
 	}
+	if o.Type == OrderTypeShipment {
+		if err := shipDelivery(ctx, q, s, change, pointID, orderID, lines, now); err != nil {
+			return err
+		}
+	}
 	if !recordOrder {
 		return nil
 	}
@@ -165,8 +175,39 @@ func completeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, ch
 		audit.Fields{"status": OrderCompleted, "completed_at": now, "completed_on": day.Format(time.DateOnly)})
 }
 
-// CompleteSaleOrder completes a guest's order on site or to go that is in progress, on the point's today: see
-// completeSaleOrder. It asks nothing and the stock refuses nothing. It needs point.sales.edit and is recorded.
+// shipDelivery writes the shipment of a delivery being completed: ready, with exactly the order's lines.
+func shipDelivery(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change,
+	pointID, orderID pgtype.UUID, lines []db.GuestOrderLinesRow, now time.Time) error {
+	shipmentID, err := q.InsertOrderShipment(ctx, db.InsertOrderShipmentParams{PointID: pointID, OrderID: orderID,
+		CreatedBy: s.UserID, Now: ts(now)})
+	if err != nil {
+		return fmt.Errorf("stock: write the shipment: %w", err)
+	}
+	change.Created("shipments", shipmentID, audit.Fields{"point_id": pointID, "order_id": orderID,
+		"status": ShipmentReady, "created_by": s.UserID})
+	for _, l := range lines {
+		quantity, err := parseDec(l.Quantity)
+		if err != nil {
+			return err
+		}
+		qn, err := numeric(quantity, 4)
+		if err != nil {
+			return err
+		}
+		id, err := q.InsertOrderShipmentLine(ctx, db.InsertOrderShipmentLineParams{ShipmentID: shipmentID,
+			ProductID: l.ProductID, Quantity: qn, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("stock: write the shipment's line: %w", err)
+		}
+		change.Created("shipment_lines", id, audit.Fields{"shipment_id": shipmentID, "product_id": l.ProductID,
+			"quantity": l.Quantity})
+	}
+	return nil
+}
+
+// CompleteSaleOrder completes a guest's order in progress — on site, to go or delivered — on the point's
+// today: see completeSaleOrder. It asks nothing and the stock refuses nothing. It needs point.sales.edit and is
+// recorded.
 func CompleteSaleOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	now time.Time) (SaleOrder, error) {
 	g, err := s.Can(access.PointSalesEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})

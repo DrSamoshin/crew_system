@@ -260,9 +260,9 @@ func TestConsumablesIsOffInProduction(t *testing.T) {
 	}
 }
 
-func TestDiscountsAndTagsIsOffInProduction(t *testing.T) {
-	if Production().DiscountsAndTags {
-		t.Fatal("Production().DiscountsAndTags = true, want false until the discounts_and_tags release task")
+func TestDiscountsAndTagsIsOnInProduction(t *testing.T) {
+	if !Production().DiscountsAndTags {
+		t.Fatal("Production().DiscountsAndTags = false, want true since the discounts_and_tags release task #1139")
 	}
 }
 

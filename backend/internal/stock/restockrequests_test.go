@@ -142,3 +142,100 @@ func TestARequestMadeFromRestocking(t *testing.T) {
 		t.Errorf("changing an ordinary request: %v", err)
 	}
 }
+
+// Two waiting lines of one product at a point: one given back by a cancelled request next to one asked again
+// meanwhile (#1084). Asking once more changes the later of the two; both decided together as From a point make
+// one request line with both quantities, and nothing asked is lost. See
+// docs/operations/supply/restocking.md#deciding.
+func TestTwoWaitingLinesOfOneProduct(t *testing.T) {
+	pool := fixture(t)
+	ctx := WithRestocking(context.Background())
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
+		"point.purchasing.edit")
+	kitchen, asking := uuid(t, mira), uuid(t, soho)
+	flour := productID(t, pool, "flour")
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, kitchen); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(quantity string, at time.Time) RestockLine {
+		t.Helper()
+		lines, err := AskToRestock(ctx, pool, s, asking, RestockDraft{Lines: []RequestLineDraft{
+			{ProductID: flour, Quantity: quantity, Unit: "kg"}}}, at)
+		if err != nil || len(lines) != 1 {
+			t.Fatalf("asked = %+v %v", lines, err)
+		}
+		return lines[0]
+	}
+	lineOf := func(id pgtype.UUID) (string, string, pgtype.UUID) {
+		t.Helper()
+		var status, quantity string
+		var request pgtype.UUID
+		if err := pool.QueryRow(ctx, `SELECT status, quantity::text, request_id FROM restock_lines WHERE id = $1`, id).
+			Scan(&status, &quantity, &request); err != nil {
+			t.Fatal(err)
+		}
+		return status, quantity, request
+	}
+
+	// The first line is requested from the kitchen; meanwhile the point asks for flour again.
+	first := ask("2", now)
+	if _, err := RequestRestockLines(ctx, pool, s, kitchen, day("2026-12-28"), []OrderedDraft{{LineID: first.ID}},
+		now); err != nil {
+		t.Fatal(err)
+	}
+	_, _, request := lineOf(first.ID)
+	later := ask("3", now.Add(time.Minute))
+	if later.ID == first.ID {
+		t.Fatal("asking for a requested product changed its line")
+	}
+	// The request is cancelled: its line waits again next to the later one, each as it was.
+	if _, err := CancelRequest(ctx, pool, s, asking, request, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if st, qty, _ := lineOf(first.ID); st != RestockWaiting || qty != "2000.0000" {
+		t.Fatalf("the given back line = %s %s", st, qty)
+	}
+
+	// Asking once more changes the later line, every time.
+	for _, qty := range []string{"5", "6"} {
+		got := ask(qty, now.Add(3*time.Minute))
+		if got.ID != later.ID {
+			t.Errorf("asking %s kg again changed %v, want the later line", qty, got.ID)
+		}
+	}
+	if _, qty, _ := lineOf(first.ID); qty != "2000.0000" {
+		t.Errorf("the earlier line = %s, want it unchanged", qty)
+	}
+	if _, qty, _ := lineOf(later.ID); qty != "6000.0000" {
+		t.Errorf("the later line = %s, want 6000.0000", qty)
+	}
+
+	// Both decided together as From a point: one request, one line of flour with both quantities.
+	got, err := RequestRestockLines(ctx, pool, s, kitchen, day("2026-12-29"),
+		[]OrderedDraft{{LineID: first.ID}, {LineID: later.ID, Quantity: "5000"}}, now.Add(4*time.Minute))
+	if err != nil || got.Requests != 1 || len(got.Lines) != 2 {
+		t.Fatalf("from the kitchen = %+v %v", got, err)
+	}
+	stFirst, _, reqFirst := lineOf(first.ID)
+	stLater, _, reqLater := lineOf(later.ID)
+	if stFirst != RestockRequested || stLater != RestockRequested || !reqFirst.Valid || reqFirst != reqLater {
+		t.Fatalf("lines = %s %v, %s %v", stFirst, reqFirst, stLater, reqLater)
+	}
+	var asked string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(quantity::text, ',') FROM request_lines WHERE request_id = $1`,
+		reqFirst).Scan(&asked); err != nil || asked != "7000.0000" {
+		t.Errorf("request lines = %q %v, want one of 7000.0000", asked, err)
+	}
+	var decided string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(decided_quantity::text, ',' ORDER BY created_at)
+		FROM restock_lines WHERE request_id = $1`, reqFirst).Scan(&decided); err != nil || decided != "2000.0000,5000.0000" {
+		t.Errorf("decided = %q %v", decided, err)
+	}
+	// Cancelled again, both lines wait again with what was asked.
+	if _, err := CancelRequest(ctx, pool, s, asking, reqFirst, now.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM restock_lines WHERE status = 'waiting' AND request_id IS NULL`); n != 2 {
+		t.Errorf("waiting lines after cancelling = %d, want 2", n)
+	}
+}

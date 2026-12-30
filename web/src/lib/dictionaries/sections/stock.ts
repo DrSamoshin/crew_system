@@ -197,6 +197,9 @@ export const stockEn = {
   noneHelp: "Goods appear here once a supply is added or the point is counted.",
   nothingFound: "Nothing found",
   nothingFoundHelp: "Try another name or category.",
+  // Low when nothing is low at the point and no search or category narrows it (#1084).
+  nothingLow: "Nothing is low",
+  nothingLowHelp: "Limits are set on a product's page",
   // A quantity in the unit a person reads it in: "200 g", "9.6 kg", "3 pcs".
   quantity: {
     g: "{n} g",
@@ -1061,6 +1064,8 @@ export const stockRu: typeof stockEn = {
   noneHelp: "Товары появятся здесь после поступления или пересчёта точки.",
   nothingFound: "Ничего не найдено",
   nothingFoundHelp: "Попробуйте другое название или категорию.",
+  nothingLow: "Всего хватает",
+  nothingLowHelp: "Лимиты задаются на странице товара",
   quantity: {
     g: "{n} г",
     kg: "{n} кг",

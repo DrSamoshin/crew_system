@@ -401,6 +401,46 @@ test("without the flag Balances are as before", async () => {
   screen.getByText("In stock at cost: 226.36");
 });
 
+// The empty Low list (#1084). See docs/web/stock.md#balances.
+test("when nothing is low Low says so; a search that finds nothing says so as in All", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": {
+      ...balances,
+      low: 0,
+      products: balances.products.map((b) => ({ ...b, low: false })),
+    },
+  });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, stockLimits: true });
+
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 0" },
+    ),
+  );
+  await screen.findByText(en.stock.nothingLow);
+  screen.getByText(en.stock.nothingLowHelp);
+  expect(screen.queryByText(en.stock.nothingFound)).toBeNull();
+
+  fireEvent.change(screen.getByRole("textbox", { name: en.stock.search }), {
+    target: { value: "Croissant" },
+  });
+  await screen.findByText(en.stock.nothingFound);
+  expect(screen.queryByText(en.stock.nothingLow)).toBeNull();
+
+  // A category alone narrows it too.
+  fireEvent.change(screen.getByRole("textbox", { name: en.stock.search }), {
+    target: { value: "" },
+  });
+  await screen.findByText(en.stock.nothingLow);
+  fireEvent.change(screen.getByRole("combobox", { name: en.stock.category }), {
+    target: { value: "Dairy" },
+  });
+  await screen.findByText(en.stock.nothingFound);
+  expect(screen.queryByText(en.stock.nothingLow)).toBeNull();
+});
+
 // What is coming beside what is low (#1032). See docs/web/stock.md#balances.
 const withComing = (coming: unknown[]) => ({
   ...withLow,

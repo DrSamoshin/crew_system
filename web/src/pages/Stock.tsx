@@ -684,7 +684,13 @@ export function StockBalances({
             </p>
           )}
         </div>
-        {shown.length === 0 ? (
+        {shown.length === 0 && low && term === "" && category === "" ? (
+          // Nothing is low and nothing narrows the list: a state of its own (#1084).
+          <EmptyState
+            title={t.stock.nothingLow}
+            help={t.stock.nothingLowHelp}
+          />
+        ) : shown.length === 0 ? (
           <EmptyState
             title={t.stock.nothingFound}
             help={t.stock.nothingFoundHelp}

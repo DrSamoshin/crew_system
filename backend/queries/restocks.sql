@@ -5,10 +5,12 @@
 SELECT pg_advisory_xact_lock(hashtextextended('restocks:' || CAST(CAST(@point_id AS uuid) AS text), 0));
 
 -- name: WaitingRestockLines :many
--- The waiting lines of a point, whichever request they are in.
+-- The waiting lines of a point, whichever request they are in, the earliest first: of two waiting lines of one
+-- product (one given back next to one asked again), the later by created_at comes last, always the same one.
 SELECT l.id, l.restock_id, l.product_id, l.quantity::text AS quantity
 FROM restock_lines l JOIN restocks r ON r.id = l.restock_id
-WHERE r.point_id = @point_id AND l.status = 'waiting';
+WHERE r.point_id = @point_id AND l.status = 'waiting'
+ORDER BY l.created_at, l.id;
 
 -- name: OpenRestock :one
 -- The point's request still open for new lines: every line not withdrawn waits, and there is one; the latest

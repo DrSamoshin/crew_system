@@ -57,8 +57,8 @@ type RestockLine struct {
 }
 
 // AskToRestock writes what a point needs. Each line is a shown ingredient with a quantity above zero, on
-// one line. A product with a waiting line at the point, in whichever request, has that quantity changed;
-// the others join the open request, or a new one when none is open. The comment belongs to the open
+// one line. A product with a waiting line at the point, in whichever request, has that quantity changed
+// (the later one by created_at when there are two); the others join the open request, or a new one when none is open. The comment belongs to the open
 // request: a new one begins with it, and on one already open a comment given replaces its own; with no
 // open request and no line joining one there is nothing to hold it. Under the lock of the point's restock requests, so one waiting line of a product at a point
 // holds. It answers every line written or changed, in the order asked.
@@ -95,6 +95,7 @@ func AskToRestock(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		if err != nil {
 			return fmt.Errorf("stock: read the waiting lines: %w", err)
 		}
+		// The rows come earliest first, so of two waiting lines of one product the later is the one changed.
 		waiting := make(map[pgtype.UUID]db.WaitingRestockLinesRow, len(rows))
 		for _, r := range rows {
 			waiting[r.ProductID] = r

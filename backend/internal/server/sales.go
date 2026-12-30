@@ -85,6 +85,11 @@ func (s *Server) CreateSaleOrder(w http.ResponseWriter, r *http.Request, orgID a
 	}
 	d.Comment = deref(body.Comment)
 	d.Complete = body.Complete != nil && *body.Complete
+	if body.Delivery != nil {
+		d.Delivery = &stock.SaleDelivery{Name: body.Delivery.GuestName, Phone: body.Delivery.GuestPhone,
+			Address: body.Delivery.GuestAddress, NeededOn: body.Delivery.NeededOn.Time,
+			DeliveryPrice: body.Delivery.DeliveryPrice}
+	}
 	got, err := stock.CreateSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -324,6 +329,14 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	}
 	out.CompletedAt = o.CompletedAt
 	out.Refundable, out.BringsNow = o.Refundable, o.BringsNow
+	out.GuestName, out.GuestPhone, out.GuestAddress = opt(o.GuestName), opt(o.GuestPhone), opt(o.GuestAddress)
+	out.DeliveryPrice = opt(o.DeliveryPrice)
+	if o.NeededOn != nil {
+		out.NeededOn = &openapi_types.Date{Time: *o.NeededOn}
+	}
+	if o.DeliveryRefundedOn != nil {
+		out.DeliveryRefundedOn = &openapi_types.Date{Time: *o.DeliveryRefundedOn}
+	}
 	if o.Refunded != "" {
 		state := api.SaleOrderRefunded(o.Refunded)
 		out.Refunded = &state

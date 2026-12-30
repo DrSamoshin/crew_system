@@ -1057,10 +1057,138 @@ func TestWhatADayBrought(t *testing.T) {
 	if got := read(SaleDayFilter{Number: &two}); len(got.Orders) != 2 || got.Count != 1 || got.Sum != "4.00" {
 		t.Errorf("number 2 = %v %+v", numbers(got), got)
 	}
-	if _, err := ReadSaleDay(ctx, pool, reader, point, SaleDayFilter{Type: "shipment"}, now); !errors.Is(err, ErrSaleDayFilter) {
+	if _, err := ReadSaleDay(ctx, pool, reader, point, SaleDayFilter{Type: "to_stock"}, now); !errors.Is(err, ErrSaleDayFilter) {
 		t.Errorf("an unknown type: %v", err)
 	}
 	if _, err := ReadSaleDay(ctx, pool, keeper, point, SaleDayFilter{}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("with stock.view: %v", err)
+	}
+}
+
+// A delivery written paid in Sales (#1124): at a point with Shipment, the guest, the day and the delivery price;
+// anything with an external price, a cappuccino included; no Paid and completed. With sales Stock ships to
+// another point only and leaves guests' orders out. See
+// docs/operations/transfers/shipment-and-receipt.md#delivery-to-a-guest.
+func TestADeliveryIsWrittenPaidInSales(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	ctx := WithSales(WithOrderReserve(plain))
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(plain, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_shipment = true, orders_on_site = true WHERE id = $1`, mira)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', CASE WHEN p.name = 'Croissant' THEN 2.60 ELSE 3.00 END,
+			'2026-01-01', now(), now() FROM products p WHERE p.name IN ('Croissant', 'Cappuccino')`, mira)
+	var instagram pgtype.UUID
+	if err := pool.QueryRow(plain, `INSERT INTO tags (id, org_id, name, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Instagram', true, now(), now()) RETURNING id`, orgID).Scan(&instagram); err != nil {
+		t.Fatal(err)
+	}
+	point := uuid(t, mira)
+	croissant, cappuccino := productID(t, pool, "Croissant"), productID(t, pool, "Cappuccino")
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	keeper := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Ola", "point.stock.edit", "point.stock.view")
+	delivery := &SaleDelivery{Name: "Mantas", Phone: "+370 600", Address: "Gedimino 1", NeededOn: day("2026-12-28"),
+		DeliveryPrice: "3.50"}
+	d := SaleOrderDraft{Type: OrderTypeShipment, PaymentMethod: PaymentTransfer, Delivery: delivery, TagIDs: []pgtype.UUID{instagram},
+		Comment: "Ring twice", Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "2", Unit: "pcs"},
+			{ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}}
+	o, err := CreateSaleOrder(ctx, pool, seller, point, d, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2 × 2.60 and a cappuccino at 3.00, with the delivery price: 11.70, paid today, in progress.
+	if o.Type != OrderTypeShipment || o.Status != OrderOpen || o.Total != "11.70" || o.PaymentMethod != PaymentTransfer ||
+		o.PaidOn.Format(time.DateOnly) != "2026-12-27" || o.GuestName != "Mantas" || o.GuestPhone != "+370 600" ||
+		o.GuestAddress != "Gedimino 1" || o.DeliveryPrice != "3.50" || o.NeededOn == nil ||
+		o.NeededOn.Format(time.DateOnly) != "2026-12-28" || o.Comment != "Ring twice" || len(o.Tags) != 1 || len(o.Lines) != 2 {
+		t.Fatalf("the delivery = %+v", o)
+	}
+	// It is in progress in Sales, and its tags change there; its type does not.
+	list, err := SaleOrders(ctx, pool, seller, point, now)
+	if err != nil || len(list) != 1 || list[0].ID != o.ID {
+		t.Errorf("in progress = %+v %v", list, err)
+	}
+	if _, err := ChangeSaleOrderTags(ctx, pool, seller, point, o.ID, nil, "Ring once", now); err != nil {
+		t.Errorf("its tags: %v", err)
+	}
+	if _, err := ChangeSaleOrderType(ctx, pool, seller, point, o.ID, OrderTypeOnSite, now); !errors.Is(err, ErrSaleOrderType) {
+		t.Errorf("its type: %v", err)
+	}
+	// What the day brought counts it, the delivery price included.
+	if got, err := ReadSaleDay(ctx, pool, seller, point, SaleDayFilter{}, now); err != nil || got.Transfer != "11.70" || got.Count != 1 {
+		t.Errorf("the day = %+v %v", got, err)
+	}
+	// What it refuses.
+	for name, c := range map[string]struct {
+		change func(*SaleOrderDraft)
+		want   error
+	}{
+		"paid and completed": {func(d *SaleOrderDraft) { d.Complete = true }, ErrSaleDeliveryComplete},
+		"no guest":           {func(d *SaleOrderDraft) { d.Delivery = nil }, ErrOrderCustomer},
+		"a guest on site":    {func(d *SaleOrderDraft) { d.Type = OrderTypeOnSite }, ErrOrderCustomer},
+		"no name":            {func(d *SaleOrderDraft) { g := *delivery; g.Name = " "; d.Delivery = &g }, ErrOrderCustomer},
+		"a price below zero": {func(d *SaleOrderDraft) { g := *delivery; g.DeliveryPrice = "-1"; d.Delivery = &g }, ErrRequestDeliveryPrice},
+		"zero delivery":      {func(d *SaleOrderDraft) { g := *delivery; g.DeliveryPrice = "0"; d.Delivery = &g }, nil},
+	} {
+		draft := d
+		c.change(&draft)
+		if _, err := CreateSaleOrder(ctx, pool, seller, point, draft, now); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v, want %v", name, err, c.want)
+		}
+	}
+	exec(`UPDATE points SET orders_shipment = false WHERE id = $1`, mira)
+	if _, err := CreateSaleOrder(ctx, pool, seller, point, d, now); !errors.Is(err, ErrSaleOrderType) {
+		t.Errorf("at a point without Shipment: %v", err)
+	}
+	exec(`UPDATE points SET orders_shipment = true WHERE id = $1`, mira)
+
+	// With sales Stock ships to another point only, and its orders leave guests' orders out.
+	if _, err := OpenShipmentOrder(ctx, pool, keeper, point, ShipOrderDraft{Guest: &Guest{Name: "Anna", Phone: "+1",
+		Address: "Main 1", DeliveryPrice: "0"}, NeededOn: day("2026-12-28"),
+		Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs", FromStock: "0"}}}, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("a guest's order in Stock under sales: %v", err)
+	}
+	orders, err := Orders(ctx, pool, keeper, point, "", "", true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range orders {
+		if s.Customer == CustomerGuest {
+			t.Errorf("Stock lists a guest's order under sales: %+v", s)
+		}
+	}
+	all, err := Orders(plain, pool, keeper, point, "", "", true, now)
+	guests := 0
+	for _, s := range all {
+		if s.Customer == CustomerGuest {
+			guests++
+		}
+	}
+	if err != nil || guests == 0 {
+		t.Errorf("without sales Stock lists them: %+v %v", all, err)
+	}
+	// Nor does Stock change, complete or cancel a delivery written in Sales.
+	if _, err := CancelOrder(ctx, pool, keeper, point, o.ID, true, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("cancelled in Stock: %v", err)
+	}
+	if _, err := CompleteOrder(ctx, pool, keeper, point, o.ID, nil, PaymentCash, true, now); !errors.Is(err, ErrOrderGuestInSales) {
+		t.Errorf("completed in Stock: %v", err)
+	}
+	// A discount on the whole order goes to its lines, as on any guest's order; the delivery price is not discounted.
+	var ten pgtype.UUID
+	if err := pool.QueryRow(plain, `INSERT INTO discounts (id, org_id, name, kind, value, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Ten', 'percent', 10, true, now(), now()) RETURNING id`, orgID).Scan(&ten); err != nil {
+		t.Fatal(err)
+	}
+	discounted := d
+	discounted.DiscountID = ten
+	if got, err := CreateSaleOrder(ctx, pool, seller, point, discounted, now); err != nil || got.Total != "10.88" ||
+		got.Lines[0].DiscountAmount != "0.52" || got.Lines[1].DiscountAmount != "0.30" {
+		t.Errorf("a discounted delivery = %+v %v", got, err)
 	}
 }

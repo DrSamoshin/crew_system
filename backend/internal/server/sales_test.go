@@ -132,11 +132,29 @@ func TestASaleOrderOverHTTP(t *testing.T) {
 			http.StatusConflict, "sale_order_type"},
 		{`{"type":"on_site","payment_method":"","lines":[{"product_id":"` + tea + `","quantity":"1","unit":"pcs"}]}`,
 			http.StatusBadRequest, "sale_payment"},
-		{`{"type":"shipment","payment_method":"card","lines":[]}`, http.StatusBadRequest, "invalid_request"},
+		{`{"type":"to_stock","payment_method":"card","lines":[]}`, http.StatusBadRequest, "invalid_request"},
 	} {
 		if rec := do(on, http.MethodPost, "/orders", c.body); rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
 			t.Errorf("%s: %d %s", c.body, rec.Code, rec.Body)
 		}
+	}
+	// A delivery (#1124): at a point with Shipment, with its guest and price, and no Paid and completed.
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, point); err != nil {
+		t.Fatal(err)
+	}
+	delivery := `{"type":"shipment","payment_method":"cash","delivery":{"guest_name":"Mantas","guest_phone":"+370",` +
+		`"guest_address":"Gedimino 1","needed_on":"2099-01-01","delivery_price":"3.00"},"lines":[{"product_id":"` + tea +
+		`","quantity":"1","unit":"pcs"}]}`
+	rec = do(on, http.MethodPost, "/orders", delivery)
+	var shipped api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &shipped); err != nil || rec.Code != http.StatusCreated ||
+		shipped.Type != api.SaleOrderTypeShipment || shipped.Total != "5.50" || shipped.GuestName == nil ||
+		*shipped.GuestName != "Mantas" || shipped.DeliveryPrice == nil || *shipped.DeliveryPrice != "3.00" {
+		t.Fatalf("a delivery: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPost, "/orders", strings.Replace(delivery, `"type":"shipment",`, `"type":"shipment","complete":true,`, 1)); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "sale_delivery_complete") {
+		t.Errorf("a delivery paid and completed: %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -308,7 +326,7 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 	if rec := do(off, http.MethodGet, "/completed", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("the day while off: %d", rec.Code)
 	}
-	if rec := do(on, http.MethodGet, "/completed?type=shipment", ""); rec.Code != http.StatusBadRequest {
+	if rec := do(on, http.MethodGet, "/completed?type=to_stock", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("an unknown type: %d %s", rec.Code, rec.Body)
 	}
 	rec = do(on, http.MethodGet, "/completed?payment=card", "")

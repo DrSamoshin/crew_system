@@ -551,6 +551,10 @@ func Orders(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 	}
 	out := make([]OrderSummary, 0, len(rows))
 	for _, r := range rows {
+		// With sales Stock's orders leave guests' orders out: they are in Sales (#1124).
+		if salesOn(ctx) && r.Customer == CustomerGuest {
+			continue
+		}
 		o := OrderSummary{ID: r.ID, Number: r.Number, Day: r.OccurredOn.Time, Status: r.Status,
 			CreatedByName: r.CreatedByName, Lines: []OrderLine{}}
 		lines, err := q.OrderLines(ctx, r.ID)
@@ -925,6 +929,10 @@ func cancelShipmentOrder(ctx context.Context, q *db.Queries, s *access.Subject, 
 	}
 	if o.Status != OrderOpen {
 		return ErrOrderNotOpen
+	}
+	// With sales a guest's order is never cancelled: it is paid, and Sales' (#1124).
+	if salesOn(ctx) && o.Customer == CustomerGuest {
+		return ErrOrderGuestInSales
 	}
 	change.Target("orders", orderID)
 	if err := q.SetOrderStatus(ctx, db.SetOrderStatusParams{Status: OrderCancelled, Now: ts(now), ID: orderID}); err != nil {

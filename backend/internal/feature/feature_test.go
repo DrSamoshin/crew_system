@@ -254,9 +254,9 @@ func TestRestockingIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestConsumablesIsOffInProduction(t *testing.T) {
-	if Production().Consumables {
-		t.Fatal("Production().Consumables = true, want false until the consumables release task")
+func TestConsumablesIsOnInProduction(t *testing.T) {
+	if !Production().Consumables {
+		t.Fatal("Production().Consumables = false, want true since the consumables release task #1138")
 	}
 }
 

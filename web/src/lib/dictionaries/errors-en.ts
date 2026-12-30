@@ -454,6 +454,7 @@ const sentences: Sentences = {
   sale_tag:
     "That tag is not in the list any more. Reload the page and choose another.",
   sale_comment: "A comment has up to 500 characters.",
+  refund_reason: "A refund's reason has up to 300 characters.",
   sale_order_not_open:
     "This order is completed already. Reload the page to see it.",
   sale_discount:

@@ -55,14 +55,18 @@ func TestGoodsFromOwnPointsKeepToTheirBatches(t *testing.T) {
 	flour, croissant := productID(t, pool, "flour"), productID(t, pool, "Croissant")
 	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
 		"point.prices.view")
+	// Each arrival a minute after the one before, so the batches keep the order they came in: the walk takes the
+	// oldest first, and batches created at the same moment would tie.
+	arrival := now.Add(-time.Hour)
 	put := func(ctx context.Context, fromPoint bool, qty string) pgtype.UUID {
 		t.Helper()
+		arrival = arrival.Add(time.Minute)
 		kind := MoveSupply
 		if fromPoint {
 			kind = MoveTransferIn
 		}
 		id, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: kind, Day: day("2026-12-26"), FromPoint: fromPoint},
-			dec(qty), dec("0.002"), nil, now.Add(-time.Hour))
+			dec(qty), dec("0.002"), nil, arrival)
 		if err != nil {
 			t.Fatal(err)
 		}

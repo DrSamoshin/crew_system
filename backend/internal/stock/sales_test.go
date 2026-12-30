@@ -785,3 +785,163 @@ func TestWhatTheSalesScreensRead(t *testing.T) {
 		t.Errorf("refunded whole = %+v %v", o, err)
 	}
 }
+
+// Refunding a guest's order (#1123): a completed one, by line and quantity until nothing is left, with a reason;
+// the rows copy the name, the price and the discount; back in stock only what is kept there. See
+// docs/operations/selling/refunds.md.
+func TestRefundingAGuestsOrder(t *testing.T) {
+	pool := fixture(t)
+	ctx := WithConsumables(context.Background())
+	q := db.New(pool)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_on_site = true WHERE id = $1`, mira)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', CASE WHEN p.name = 'Croissant' THEN 2.60 ELSE 3.00 END,
+			'2026-01-01', now(), now() FROM products p WHERE p.name IN ('Croissant', 'Cappuccino')`, mira)
+	var ten pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO discounts (id, org_id, name, kind, value, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Ten', 'percent', 10, true, now(), now()) RETURNING id`, orgID).Scan(&ten); err != nil {
+		t.Fatal(err)
+	}
+	point := uuid(t, mira)
+	croissant, cappuccino := productID(t, pool, "Croissant"), productID(t, pool, "Cappuccino")
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: croissant, Type: MoveSupply, Day: day("2026-12-26")},
+		dec("10"), dec("0.50"), nil, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	// A napkin goes with each croissant on site: it leaves with the order and never comes back.
+	var napkin pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold,
+		is_consumable, created_at, updated_at) SELECT gen_random_uuid(), $1, c.id, 'Napkin', 'pcs', false, false, true,
+		now(), now() FROM product_categories c WHERE c.org_id = $1 RETURNING id`, orgID).Scan(&napkin); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO product_consumables (id, product_id, order_type, consumable_id, quantity, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'on_site', $2, 1, now(), now())`, croissant, napkin)
+	napkins := func() string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(sum(quantity), 0)::text FROM stock_balances
+			WHERE point_id = $1 AND product_id = $2`, point, napkin).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view")
+	// Three croissants at 2.60 less 10%: 7.02, of which 0.78 off; a cappuccino at 3.00.
+	o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCash,
+		Lines: []SaleLineDraft{{ProductID: croissant, Quantity: "3", Unit: "pcs", DiscountID: ten},
+			{ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	croissantLine, cappuccinoLine := o.Lines[0].ID, o.Lines[1].ID
+	one := SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "1", Unit: "pcs", BackInStock: true}},
+		Reason: "Dropped it"}
+	if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, one, now); !errors.Is(err, ErrOrderNotCompleted) {
+		t.Errorf("refunding an order in progress: %v", err)
+	}
+	if _, err := CompleteSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	balance := func() string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(sum(quantity), 0)::text FROM stock_balances
+			WHERE point_id = $1 AND product_id = $2`, point, croissant).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if got := balance(); got != "7.0000" {
+		t.Fatalf("croissants after the sale = %s", got)
+	}
+	if got := napkins(); got != "-3.0000" {
+		t.Fatalf("napkins after the sale = %s", got)
+	}
+
+	// What it refuses.
+	for name, c := range map[string]struct {
+		d    SaleRefundDraft
+		want error
+	}{
+		"nothing":        {SaleRefundDraft{}, ErrRefund},
+		"not its line":   {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: uuid(t, orgID), Quantity: "1", Unit: "pcs"}}}, ErrRefund},
+		"above the line": {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "4", Unit: "pcs"}}}, ErrRefund},
+		"a line twice":   {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "1", Unit: "pcs"}, {LineID: croissantLine, Quantity: "1", Unit: "pcs"}}}, ErrRefund},
+		"not kept back":  {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: cappuccinoLine, Quantity: "1", Unit: "pcs", BackInStock: true}}}, ErrRefund},
+		"a long reason":  {SaleRefundDraft{Lines: one.Lines, Reason: strings.Repeat("ж", 301)}, ErrRefundReason},
+		"zero":           {SaleRefundDraft{Lines: []SaleRefundLineDraft{{LineID: croissantLine, Quantity: "0", Unit: "pcs"}}}, ErrRefund},
+	} {
+		if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, c.d, now); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v, want %v", name, err, c.want)
+		}
+	}
+	if _, err := RefundSaleOrder(ctx, pool, reader, point, o.ID, one, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with sales.view: %v", err)
+	}
+
+	// One croissant back in stock: its share of the line, 2.34, and of the discount, 0.26.
+	got, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, one, now)
+	if err != nil || got.Refunded != RefundedPartly || got.BringsNow != "7.68" || len(got.Refunds) != 1 {
+		t.Fatalf("one refunded = %+v %v", got, err)
+	}
+	if f := got.Refunds[0]; f.Total != "2.34" || f.Reason != "Dropped it" || !f.BackInStock || f.Name != "Croissant" ||
+		f.RefundedByName != "Tomas" {
+		t.Errorf("the refund = %+v", f)
+	}
+	if got := balance(); got != "8.0000" {
+		t.Errorf("croissants after one came back = %s", got)
+	}
+	var row string
+	if err := pool.QueryRow(ctx, `SELECT name || '|' || category_name || '|' || unit_price::text || '|' || discount_name || '|' ||
+		discount_amount::text FROM order_lines WHERE order_id = $1 AND is_refund`, o.ID).Scan(&row); err != nil ||
+		row != "Croissant|Bakery|2.60|Ten|0.26" {
+		t.Errorf("the refund row = %s %v", row, err)
+	}
+
+	// The rest, lost: the last part of the line takes what is left of its sum and discount; nothing comes back.
+	got, err = RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
+		{LineID: croissantLine, Quantity: "2", Unit: "pcs"}, {LineID: cappuccinoLine, Quantity: "1", Unit: "pcs"}}},
+		now.Add(time.Minute))
+	if err != nil || got.Refunded != RefundedWhole || got.BringsNow != "0.00" || got.Refundable || len(got.Refunds) != 3 {
+		t.Fatalf("refunded whole = %+v %v", got, err)
+	}
+	// The rows of one refund share its time: read them by their line.
+	for _, f := range got.Refunds[1:] {
+		want := "4.68"
+		if f.LineID == cappuccinoLine {
+			want = "3.00"
+		}
+		if f.Total != want || f.Reason != "" || f.RefundedByName != "Tomas" {
+			t.Errorf("the rest = %+v", got.Refunds)
+		}
+	}
+	var off string
+	if err := pool.QueryRow(ctx, `SELECT sum(discount_amount)::text FROM order_lines WHERE order_id = $1 AND is_refund`,
+		o.ID).Scan(&off); err != nil || off != "0.78" {
+		t.Errorf("the discount given back = %s %v", off, err)
+	}
+	if got := balance(); got != "8.0000" {
+		t.Errorf("lost goods came back: %s", got)
+	}
+	// Consumables never come back; a cappuccino's row has no back in stock at all.
+	if got := napkins(); got != "-3.0000" {
+		t.Errorf("napkins after the refunds = %s", got)
+	}
+	var cappuccinoBack string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(returned_to_stock::text, 'null') FROM order_lines
+		WHERE original_line_id = $1`, cappuccinoLine).Scan(&cappuccinoBack); err != nil || cappuccinoBack != "null" {
+		t.Errorf("the cappuccino's returned_to_stock = %s %v", cappuccinoBack, err)
+	}
+	if _, err := RefundSaleOrder(ctx, pool, seller, point, o.ID, SaleRefundDraft{Lines: []SaleRefundLineDraft{
+		{LineID: cappuccinoLine, Quantity: "1", Unit: "pcs"}}}, now); !errors.Is(err, ErrRefund) {
+		t.Errorf("refunded beyond what is left: %v", err)
+	}
+}

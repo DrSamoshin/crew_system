@@ -285,6 +285,25 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 		got.Status != api.SaleOrderStatusCompleted {
 		t.Fatalf("paid and completed: %d %s", rec.Code, rec.Body)
 	}
+	// A refund (#1123): 404 while off; with it on a line given back with a reason.
+	var first api.SaleOrder
+	if rec := do(on, http.MethodGet, base, ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &first) != nil {
+		t.Fatalf("the first order: %d %s", rec.Code, rec.Body)
+	}
+	refund := `{"reason":"Cold","lines":[{"line_id":"` + first.Lines[0].Id.String() + `","quantity":"1","unit":"pcs"}]}`
+	if rec := do(off, http.MethodPost, base+"/refund", refund); rec.Code != http.StatusNotFound {
+		t.Errorf("a refund while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodPost, base+"/refund", `{"reason":"`+strings.Repeat("a", 301)+`","lines":[]}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "refund_reason") {
+		t.Errorf("a long reason: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, base+"/refund", refund)
+	var refunded api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &refunded); err != nil || rec.Code != http.StatusOK || refunded.Refunded == nil ||
+		len(refunded.Refunds) != 1 || refunded.Refunds[0].Reason == nil || *refunded.Refunds[0].Reason != "Cold" {
+		t.Fatalf("refunded: %d %s", rec.Code, rec.Body)
+	}
 	// What the screens read (#1121): 404 while off; the orders in progress and an order.
 	if rec := do(off, http.MethodGet, "/orders", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("in progress while off: %d", rec.Code)
@@ -306,8 +325,8 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 	}
 	rec = do(on, http.MethodGet, base, "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK ||
-		got.Status != api.SaleOrderStatusCompleted || !got.Refundable || got.BringsNow != "2.50" || got.Refunded != nil ||
-		len(got.Refunds) != 0 {
+		got.Status != api.SaleOrderStatusCompleted || got.Refundable || got.BringsNow != "0.00" || got.Refunded == nil ||
+		len(got.Refunds) != 1 {
 		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
 	}
 }

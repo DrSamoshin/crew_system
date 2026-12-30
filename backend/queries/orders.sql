@@ -35,7 +35,8 @@ FOR UPDATE OF o;
 SELECT l.id, l.position, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.made_quantity::text, '')::text AS made_quantity,
        COALESCE(l.from_stock::text, '')::text AS from_stock,
-       COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total
+       COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
+       COALESCE(l.discount_amount::text, '')::text AS discount_amount
 FROM order_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.order_id = $1 AND NOT l.is_refund
@@ -222,11 +223,15 @@ WHERE order_id = $1 AND type IN ('transfer_out', 'sale') AND cancels_id IS NULL;
 
 -- name: InsertRefundLine :one
 -- A refund row of an order line (#939): it copies the line's position, product and price and points back at it,
--- for the quantity given back at the total given, dated on the point's day; whether the goods came back.
-INSERT INTO order_lines (id, order_id, position, product_id, quantity, unit_price, total, is_refund, original_line_id,
-                         returned_to_stock, refunded_on, created_at)
-SELECT gen_random_uuid(), l.order_id, l.position, l.product_id, @quantity::numeric, l.unit_price, @total::numeric,
-       true, l.id, @returned_to_stock, @refunded_on, @now
+-- for the quantity given back at the total given, dated on the point's day; whether the goods came back. Of a
+-- guest's line it copies the name, the category and the discount too, with its share of the money taken off, and
+-- keeps the reason given (#1123).
+INSERT INTO order_lines (id, order_id, position, product_id, quantity, name, category_name, unit_price, discount_id,
+                         discount_name, discount_amount, total, is_refund, original_line_id, returned_to_stock,
+                         refunded_on, refund_reason, created_at)
+SELECT gen_random_uuid(), l.order_id, l.position, l.product_id, @quantity::numeric, l.name, l.category_name,
+       l.unit_price, l.discount_id, l.discount_name, sqlc.narg(discount_amount)::numeric, @total::numeric, true, l.id,
+       @returned_to_stock, @refunded_on, sqlc.narg(refund_reason), @now
 FROM order_lines l
 WHERE l.id = @original_id
 RETURNING id;
@@ -252,7 +257,7 @@ ORDER BY p.name, p.id, o.created_at, o.number, o.id;
 -- was given back, at what sum, whether the goods came back into stock, and the day.
 SELECT l.id, l.original_line_id, l.product_id, p.name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.total::text, '')::text AS total, COALESCE(l.returned_to_stock, false)::boolean AS returned_to_stock,
-       l.refunded_on
+       l.refunded_on, COALESCE(l.discount_amount::text, '')::text AS discount_amount
 FROM order_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.order_id = $1 AND l.is_refund

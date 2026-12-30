@@ -4631,7 +4631,10 @@ paths:
         repeated until nothing is left. Refused while the order's shipment is
         ready or on the way, and for an order whose shipment another point
         received; a guest's delivered one is refunded. It answers the order
-        and is recorded in the audit log (#927). See
+        and is recorded in the audit log (#927). With the sales feature a
+        guest's order is refunded with point.sales.edit instead of
+        point.stock.edit, and a reason of up to 300 characters may be given,
+        the same on every row (#1123). See
         docs/operations/selling/refunds.md#any-completed-order-whole-or-in-part.
       security:
         - bearer: []
@@ -4661,8 +4664,9 @@ paths:
           description: >-
             Nothing is given back, a product is not on the order or is given
             twice, a quantity is not above zero or is above what is left of the
-            line, or the delivery price is not a guest's or was given back
-            already. Codes: `order_refund`, `supply_unit`
+            line, the delivery price is not a guest's or was given back
+            already, or a reason is over 300 characters. Codes: `order_refund`,
+            `supply_unit`, `refund_reason`
           content:
             application/json:
               schema:
@@ -5679,6 +5683,73 @@ paths:
           description: >-
             A tag is not a shown one of the list and the order does not carry
             it. Code `sale_tag`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/refund:
+    post:
+      operationId: refundSaleOrder
+      summary: Refunds a completed guest's order
+      description: >-
+        Needs point.sales.edit at the point; the sales feature. A completed
+        order on site or to go, by line and quantity — never above the
+        original less what was given back — several times until nothing is
+        left. Each line given back is a refund row dated the point's day,
+        copying the name, the price and the discount, at its share of the
+        line's sum; a reason of up to 300 characters may be written, the same
+        on every row. For a product kept in stock the goods are lost, the
+        default, or back in stock at the last price; consumables never come
+        back. It answers the order and is recorded in the audit log, which
+        says who made it. See docs/operations/selling/refunds.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaleRefundDraft"
+      responses:
+        "200":
+          description: The order with its refunds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "400":
+          description: >-
+            Nothing is given back, a line is not the order's or is given twice,
+            a quantity is not above zero or is above what is left of the line,
+            back in stock for a product not kept there, or a reason over 300
+            characters. Codes: `order_refund`, `supply_unit`, `refund_reason`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's order there, no sales.edit at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The order is not completed. Code `order_not_completed`
           content:
             application/json:
               schema:
@@ -13473,6 +13544,33 @@ components:
         refunded_by_name:
           type: string
           description: Who made it, as the audit log records the write; empty when unknown
+    SaleRefundDraft:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SaleRefundLineDraft"
+        reason:
+          type: string
+          description: Optional, up to 300 characters, the same on every row
+    SaleRefundLineDraft:
+      type: object
+      required: [line_id, quantity, unit]
+      properties:
+        line_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: Above zero, up to four decimals, in the unit given
+        unit:
+          type: string
+          enum: [g, kg, ml, l, pcs]
+        back_in_stock:
+          type: boolean
+          description: Only for a product kept in stock; lost when absent
     SaleOrderTypeChange:
       type: object
       required: [type]
@@ -13978,6 +14076,9 @@ components:
         delivery:
           type: boolean
           description: For a guest, the delivery price given back, whole
+        reason:
+          type: string
+          description: Optional, up to 300 characters, the same on every row; with the sales feature
     RefundLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -16000,6 +16101,7 @@ components:
         - sale_tag
         - sale_comment
         - sale_order_not_open
+        - refund_reason
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

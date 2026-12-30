@@ -3,7 +3,10 @@ package stock
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 )
 
 // Ship again and refunds by hand (#927). See docs/operations/selling/refunds.md and
@@ -183,5 +186,35 @@ func TestAnOrderIsShippedAgainAndRefunded(t *testing.T) {
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action IN ('refundOrder', 'shipOrderAgain')`); n != 5 {
 		t.Errorf("%d audit records of refunds and shipping again, want 5", n)
+	}
+	// With sales (#1123) a guest's order is refunded with sales.edit, not stock.edit, and the reason is kept.
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fc", "Ola", "point.sales.edit")
+	sales := WithSales(ctx)
+	one := RefundDraft{Lines: []RefundLineDraft{{ProductID: croissant, Quantity: "1", Unit: "pcs"}}, Reason: "Cold"}
+	if _, err := RefundOrder(sales, pool, s, point, delivered.ID, one, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("a guest's order refunded with stock.edit under sales: %v", err)
+	}
+	long := one
+	long.Reason = strings.Repeat("a", 301)
+	if _, err := RefundOrder(sales, pool, seller, point, delivered.ID, long, now); !errors.Is(err, ErrRefundReason) {
+		t.Errorf("a long reason: %v", err)
+	}
+	withDelivery := one
+	withDelivery.Delivery = true
+	if got, err := RefundOrder(sales, pool, seller, point, delivered.ID, withDelivery, now); err != nil ||
+		got.Refunded != RefundedWhole || got.BringsNow != "0.00" || got.DeliveryRefundedOn == nil {
+		t.Errorf("refunded with sales.edit = %+v %v", got, err)
+	}
+	if _, err := RefundOrder(sales, pool, seller, point, delivered.ID, RefundDraft{Delivery: true}, now); !errors.Is(err, ErrRefund) {
+		t.Errorf("the delivery price given back twice with sales.edit: %v", err)
+	}
+	// An order for another point still needs stock.edit.
+	if _, err := RefundOrder(sales, pool, seller, point, o.ID, one, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an order for a point refunded with sales.edit: %v", err)
+	}
+	var reason string
+	if err := pool.QueryRow(plain, `SELECT refund_reason FROM order_lines WHERE order_id = $1 AND is_refund
+		AND refund_reason IS NOT NULL`, delivered.ID).Scan(&reason); err != nil || reason != "Cold" {
+		t.Errorf("the reason = %q %v", reason, err)
 	}
 }

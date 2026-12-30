@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -55,6 +56,8 @@ var (
 	// quantity not above zero or above what is left of the line, or a delivery price that is not a guest's or
 	// was already given back.
 	ErrRefund = errors.New("stock: a refund gives back lines of the order, each once and never above what is left, or a guest's delivery price once")
+	// ErrRefundReason is returned for a refund's reason over 300 characters (#1123).
+	ErrRefundReason = errors.New("stock: a refund's reason has up to 300 characters")
 )
 
 // RefundLineDraft is a line given back: the product, how many in its unit or in kg / l, and whether the goods
@@ -70,6 +73,8 @@ type RefundLineDraft struct {
 type RefundDraft struct {
 	Lines    []RefundLineDraft
 	Delivery bool
+	// Reason is optional, up to 300 characters, the same on every row of the refund (#1123).
+	Reason string
 }
 
 // OrderRefund is a refund row of an order, in the base unit: what was given back, at what sum, whether the goods
@@ -228,11 +233,29 @@ func ShipOrderAgain(ctx context.Context, conn audit.Beginner, s *access.Subject,
 // lines given back, each a refund row at its share of the line's sum dated the point's day, back in stock at
 // the last price or lost; for a guest the delivery price, whole and once. It needs point.stock.edit and is
 // recorded.
+//
+// With the sales feature (#1123) a guest's order is refunded with point.sales.edit, not point.stock.edit, and a
+// reason of up to 300 characters may be given, the same on every row.
 func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, orderID pgtype.UUID,
 	d RefundDraft, now time.Time) (Order, error) {
-	g, err := s.Can(access.PointStockEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
-	if err != nil {
-		return Order{}, err
+	at := access.PointResource{ID: pointID, OrgID: s.OrgID}
+	g, stockErr := s.Can(access.PointStockEdit, at)
+	salesErr := access.ErrNotFound
+	if salesOn(ctx) {
+		var sg access.Grant
+		if sg, salesErr = s.Can(access.PointSalesEdit, at); salesErr == nil && stockErr != nil {
+			g = sg
+		}
+	}
+	if stockErr != nil && salesErr != nil {
+		return Order{}, stockErr
+	}
+	// A reason comes with sales; without the feature none is kept.
+	if !salesOn(ctx) {
+		d.Reason = ""
+	}
+	if utf8.RuneCountInString(d.Reason) > 300 {
+		return Order{}, ErrRefundReason
 	}
 	drafts := make([]map[string]any, 0, len(d.Lines))
 	for _, l := range d.Lines {
@@ -241,9 +264,9 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	}
 	op := audit.Operation{Action: ActionRefundOrder, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		PointID: pointID, Request: map[string]any{"point_id": pointID, "order_id": orderID, "lines": drafts,
-			"delivery": d.Delivery}}
+			"delivery": d.Delivery, "reason": d.Reason}}
 	var out Order
-	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
+	err := audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
 		day, err := pointToday(ctx, q, s, pointID, now)
 		if err != nil {
@@ -252,6 +275,14 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		o, err := lockOrderToShip(ctx, q, pointID, orderID)
 		if err != nil {
 			return err
+		}
+		// With sales a guest's order needs sales.edit, any other stock.edit.
+		if salesOn(ctx) && o.Customer == CustomerGuest {
+			if salesErr != nil {
+				return salesErr
+			}
+		} else if stockErr != nil {
+			return stockErr
 		}
 		if o.Status != OrderCompleted {
 			return ErrOrderNotCompleted
@@ -278,7 +309,8 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		if err != nil {
 			return err
 		}
-		given := map[pgtype.UUID]decimal.Decimal{}
+		given, discountGiven, backAlready := map[pgtype.UUID]decimal.Decimal{}, map[pgtype.UUID]decimal.Decimal{},
+			map[pgtype.UUID]decimal.Decimal{}
 		for _, r := range rows {
 			if r.Total != "" {
 				t, err := parseDec(r.Total)
@@ -287,7 +319,12 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 				}
 				given[r.OriginalLineID] = given[r.OriginalLineID].Add(t)
 			}
+			if err := sumRefund(r, discountGiven, backAlready); err != nil {
+				return err
+			}
 		}
+		// With sales a guest's line comes back into stock only as far as the order took it from there.
+		guestSales := salesOn(ctx) && o.Customer == CustomerGuest
 		byProduct := make(map[pgtype.UUID]db.OrderLinesRow, len(lines))
 		for _, l := range lines {
 			byProduct[l.ProductID] = l
@@ -322,6 +359,11 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 			if !base.Equal(base.Round(4)) || !base.IsPositive() || base.GreaterThan(quantity.Sub(refunded[line.ID])) {
 				return ErrRefund
 			}
+			if guestSales && l.BackInStock {
+				if err := backFits(line.FromStock, backAlready[line.ID], base); err != nil {
+					return err
+				}
+			}
 			gives = append(gives, giving{line: line, quantity: base, back: l.BackInStock,
 				last: base.Equal(quantity.Sub(refunded[line.ID]))})
 		}
@@ -333,8 +375,12 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 		}
 		change.Target("orders", orderID)
 		for _, g := range gives {
-			if err := refundLine(ctx, q, s, change, pointID, orderID, g.line, g.quantity, g.back, g.last,
-				given[g.line.ID], day, now); err != nil {
+			share := refundShare{quantity: g.quantity, back: g.back, last: g.last, given: given[g.line.ID],
+				reason: d.Reason, discount: g.line.DiscountAmount, discountGiven: discountGiven[g.line.ID]}
+			if guestSales {
+				share.notKept = !kept(g.line.FromStock)
+			}
+			if err := refundLine(ctx, q, s, change, pointID, orderID, g.line, share, day, now); err != nil {
 				return err
 			}
 		}
@@ -357,20 +403,55 @@ func RefundOrder(ctx context.Context, conn audit.Beginner, s *access.Subject, po
 	return out, nil
 }
 
+// refundShare is the part of an order line a refund gives back: how much, whether it is the last of the line,
+// and the reason given, if any (#1123). Of a guest's line with a discount, the discount's money and what earlier
+// refunds gave back of it.
+type refundShare struct {
+	quantity   decimal.Decimal
+	back, last bool
+	// notKept says the line's product was not taken from stock: its row's returned_to_stock is null.
+	notKept       bool
+	given         decimal.Decimal
+	reason        string
+	discount      string
+	discountGiven decimal.Decimal
+}
+
 // refundLine writes the refund row of a quantity of an order line, at its share of the line's sum — the last
 // part of a line takes what is left of the sum, given what earlier refunds took, so the parts add up to it —
-// and when the goods came back a refund movement into stock at the last price.
+// and when the goods came back a refund movement into stock at the last price. A guest's line's discount is
+// shared out the same way, and the reason kept on the row (#1123).
 func refundLine(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID,
-	orderID pgtype.UUID, line db.OrderLinesRow, quantity decimal.Decimal, back, last bool, given decimal.Decimal,
-	day, now time.Time) error {
+	orderID pgtype.UUID, line db.OrderLinesRow, r refundShare, day, now time.Time) error {
+	quantity, back, last, given := r.quantity, r.back, r.last, r.given
 	original, err := parseDec(line.Quantity)
 	if err != nil {
 		return err
 	}
-	var total pgtype.Numeric
+	var total, discount pgtype.Numeric
 	fields := audit.Fields{"order_id": orderID, "product_id": line.ProductID, "quantity": quantity.StringFixed(4),
 		"is_refund": true, "original_line_id": line.ID, "returned_to_stock": back,
 		"refunded_on": day.Format(time.DateOnly)}
+	if r.notKept {
+		fields["returned_to_stock"] = nil
+	}
+	if r.reason != "" {
+		fields["refund_reason"] = r.reason
+	}
+	if r.discount != "" && original.IsPositive() {
+		off, err := parseDec(r.discount)
+		if err != nil {
+			return err
+		}
+		share := off.Mul(quantity).Div(original).Round(2)
+		if last {
+			share = off.Sub(r.discountGiven)
+		}
+		if discount, err = numeric(share, 2); err != nil {
+			return err
+		}
+		fields["discount_amount"] = share.StringFixed(2)
+	}
 	if line.Total != "" && original.IsPositive() {
 		sum, err := parseDec(line.Total)
 		if err != nil {
@@ -389,9 +470,9 @@ func refundLine(ctx context.Context, q *db.Queries, s *access.Subject, change *a
 	if err != nil {
 		return err
 	}
-	id, err := q.InsertRefundLine(ctx, db.InsertRefundLineParams{Quantity: qn, Total: total,
-		ReturnedToStock: pgtype.Bool{Bool: back, Valid: true}, RefundedOn: pgtype.Date{Time: day, Valid: true},
-		Now: ts(now), OriginalID: line.ID})
+	id, err := q.InsertRefundLine(ctx, db.InsertRefundLineParams{Quantity: qn, Total: total, DiscountAmount: discount,
+		ReturnedToStock: pgtype.Bool{Bool: back, Valid: !r.notKept}, RefundedOn: pgtype.Date{Time: day, Valid: true},
+		RefundReason: textOf(r.reason), Now: ts(now), OriginalID: line.ID})
 	if err != nil {
 		return fmt.Errorf("stock: write the refund: %w", err)
 	}
@@ -480,4 +561,45 @@ func netLines(rows []db.OrderLinesRow, lines []OrderLine, refunds []db.OrderRefu
 		out = append(out, line)
 	}
 	return out, nil
+}
+
+// sumRefund adds a refund row's share of the discount, and what it put back into stock, to the sums by line.
+func sumRefund(r db.OrderRefundsRow, discountGiven, backAlready map[pgtype.UUID]decimal.Decimal) error {
+	if r.DiscountAmount != "" {
+		t, err := parseDec(r.DiscountAmount)
+		if err != nil {
+			return err
+		}
+		discountGiven[r.OriginalLineID] = discountGiven[r.OriginalLineID].Add(t)
+	}
+	if r.ReturnedToStock {
+		q, err := parseDec(r.Quantity)
+		if err != nil {
+			return err
+		}
+		backAlready[r.OriginalLineID] = backAlready[r.OriginalLineID].Add(q)
+	}
+	return nil
+}
+
+// kept says a line took its product from stock.
+func kept(fromStock string) bool {
+	d, err := parseDec(fromStock)
+	return fromStock != "" && err == nil && d.IsPositive()
+}
+
+// backFits refuses putting back into stock more of a line than the order took from there, less what came back
+// already (#1123).
+func backFits(fromStock string, already, quantity decimal.Decimal) error {
+	if !kept(fromStock) {
+		return ErrRefund
+	}
+	took, err := parseDec(fromStock)
+	if err != nil {
+		return err
+	}
+	if quantity.GreaterThan(took.Sub(already)) {
+		return ErrRefund
+	}
+	return nil
 }

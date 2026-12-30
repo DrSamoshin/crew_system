@@ -232,6 +232,36 @@ func (s *Server) GetSaleOrder(w http.ResponseWriter, r *http.Request, orgID api.
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// RefundSaleOrder refunds a completed guest's order by line and quantity, with an optional reason (#1123).
+func (s *Server) RefundSaleOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.SaleRefundDraft
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	d := stock.SaleRefundDraft{Lines: make([]stock.SaleRefundLineDraft, 0, len(body.Lines)), Reason: deref(body.Reason)}
+	for _, l := range body.Lines {
+		if !l.Unit.Valid() {
+			apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+			return
+		}
+		d.Lines = append(d.Lines, stock.SaleRefundLineDraft{LineID: pgtype.UUID{Bytes: l.LineId, Valid: true},
+			Quantity: l.Quantity, Unit: string(l.Unit), BackInStock: l.BackInStock != nil && *l.BackInStock})
+	}
+	got, err := stock.RefundSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, d, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
 func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	out := api.SaleOrder{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 		Type: api.SaleOrderType(o.Type), Status: api.SaleOrderStatus(o.Status),

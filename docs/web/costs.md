@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
 related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md, stock.md, catalogue.md]
-updated: 2026-12-27
+updated: 2026-12-30
 stable: false
 ---
 
@@ -16,7 +16,7 @@ Three tabs of the Economics section beside [Payroll](payroll.md): **Month report
 
 The tabs are shown with `costs.view`, to change needs `costs.edit`, on the organisation or on a
 point. The Economics section opens on Month report for whoever holds `costs`, and on Payroll
-otherwise. A month is chosen at the top of Month report and Costs and is kept between the tabs.
+otherwise. A month is chosen at the top of Month report and Costs, as [any period](design.md#choosing-a-period), and is kept between the tabs.
 
 ## Month report
 
@@ -110,6 +110,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [economics equipment desktop](design/screens/economics/economics-equipment-desktop.png)
 - [economics equipment phone](design/screens/economics/economics-equipment-phone.png)
 - [economics equipment take out of use desktop](design/screens/economics/economics-equipment-take-out-of-use-desktop.png)
+- [economics month report choose a month desktop](design/screens/economics/economics-month-report-choose-a-month-desktop.png)
+- [economics month report choose a month phone](design/screens/economics/economics-month-report-choose-a-month-phone.png)
 - [economics month report desktop](design/screens/economics/economics-month-report-desktop.png)
 - [economics month report phone](design/screens/economics/economics-month-report-phone.png)
 - [economics month report with ingredients desktop](design/screens/economics/economics-month-report-with-ingredients-desktop.png)

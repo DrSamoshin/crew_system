@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, payroll, report, export]
 sources: []
 related: [../operations/staff/pay-taxes.md, _index.md, staff.md, schedule.md, calendar.md, ../operations/staff/pay.md, ../operations/economics/profit.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/economics/_index.md, design/screens/mine/_index.md, costs.md]
-updated: 2026-12-26
+updated: 2026-12-30
 stable: false
 ---
 
@@ -16,7 +16,8 @@ figures are calculated is in [pay](../operations/staff/pay.md). Decided 2026-12-
 
 ## The month's payroll
 
-`/orgs/{org_id}/payroll?month=2026-11` — `payroll.view`. A month is chosen at the top.
+`/orgs/{org_id}/payroll?month=2026-11` — `payroll.view`. A month is chosen at the top, as [any
+period](design.md#choosing-a-period); so it is on an employee's calculation and My pay.
 
 ### The organisation's view
 

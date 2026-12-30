@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, calendar, absences, events]
 sources: []
 related: [_index.md, staff.md, schedule.md, payroll.md, ../operations/staff/calendar.md, ../operations/staff/absence.md, ../operations/staff/events.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/calendar/_index.md, design/screens/mine/_index.md]
-updated: 2026-12-20
+updated: 2026-12-30
 stable: false
 ---
 
@@ -17,7 +17,7 @@ is in [calendar](../operations/staff/calendar.md). Decided 2026-12-13.
 
 `/orgs/{org_id}/staff/{employee_id}/calendar` — `staff.view` to see; amounts need `payroll.view`.
 
-**A month as a grid.** Each day shows:
+**A month as a grid**, chosen as [any period](design.md#choosing-a-period). Each day shows:
 
 - **Shifts** — point, role, time, and the marks late, left early or did not come; with `payroll.view`
   what it is worth: the amount by the hour or per shift, "In the salary" or "No pay". Every working

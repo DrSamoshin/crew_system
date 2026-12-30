@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
 related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md, stock.md, catalogue.md]
-updated: 2026-12-28
+updated: 2026-12-30
 stable: false
 ---
 
@@ -124,6 +124,7 @@ Each is a symbol on the Symbols page of the Sketch file — see
 | Button | Primary, Secondary, Danger, Danger outline, Disabled | One primary button per view. Destructive actions are red |
 | Input | Default, Focus, Error, Locked, Placeholder | A locked field shows a lock and a hint why |
 | Select | As Input | One component for every choice from a list. Its own `chevron-down` stands 12 px from the right edge, in `text/muted`; the browser's arrow is never shown, and a long name is cut before it. Added 2026-12-25 |
+| Period | Week, Month | The period of a page between two arrows; the period itself opens a calendar — see [choosing a period](#choosing-a-period). Drawn on the screens, not on the Symbols page. Added 2026-12-30 |
 | Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row. An order: Refunded is Neutral, as Cancelled; Partly refunded is Warning. Added 2026-12-28 |
 | Toggle | On, Off | Settings that apply at once; "show closed / former" filters |
 | Segmented | Two to four options | Choices of one value: kind of absence, pay, None / View / Edit |
@@ -163,6 +164,28 @@ sign-in buttons use the providers' official assets.
   forms — `18 Dec 2026`, `Thu 17 Dec`, `€1,260.00` — and [languages](languages.md) the Russian ones.
   Time is 24-hour, on the point's clock where a point is involved
 - **Today** is marked in the accent colour wherever days are shown
+
+## Choosing a period
+
+One component wherever a page shows a week or a month: the [schedule](schedule.md), the [calendars](calendar.md), the
+[payroll](payroll.md) with an employee's calculation and My pay, the [month report and costs](costs.md). Decided 2026-12-30: with
+arrows alone, three months back was thirteen presses.
+
+- **The arrows stay** and move by one week or one month
+- **The period between them is a button** that opens the calendar: under it on a desktop, as a bottom sheet on a phone. It opens at the
+  period shown. A choice applies at once and closes it; Escape, a press outside and ✕ on the sheet close it with nothing changed
+- **A week is chosen from days**: a month of six rows, Monday first, the days of the neighbouring months in `text/muted`. The week shown
+  is filled, the one under the pointer is tinted, and pressing any day opens its week. On a phone that day is chosen in the strip too.
+  The arrows here turn the months, and change nothing on the page
+- **The name of the month opens the twelve months** of its year, where the arrows turn the years; a month chosen there comes back to its
+  days
+- **A month is chosen from the twelve months** at once, with no days
+- **Today**, or **This month**, at the bottom goes to the current one. Today and the current month are in the accent colour, on the same
+  clock as on the page
+- **No period is closed to choosing**, past or future, as with the arrows
+- **From the keyboard**: arrow keys move between days or months, Page Up and Page Down turn the page, Enter chooses
+
+A date in a form — an absence, a cost, a supply — keeps the browser's own field.
 
 ## Changing the design
 

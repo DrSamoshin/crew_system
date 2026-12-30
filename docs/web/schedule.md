@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
 related: [_index.md, staff.md, calendar.md, payroll.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/schedule/_index.md]
-updated: 2026-12-25
+updated: 2026-12-30
 stable: false
 ---
 
@@ -25,6 +25,8 @@ is no "All points" and the menu goes straight to it — see [addresses](_index.m
 - **Times are on the point's clock**: the week, its days, the hours, the spans and every assignment
   are in the point's [timezone](../operations/points/points.md), never the browser's, so a manager in
   another zone sees what the staff see. Decided 2026-12-15
+
+**The week is chosen** with the arrows or from a calendar — see [choosing a period](design.md#choosing-a-period). Decided 2026-12-30
 
 ## A week as a grid
 
@@ -146,6 +148,10 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [schedule assign a shift all points desktop](design/screens/schedule/schedule-assign-a-shift-all-points-desktop.png)
 - [schedule assign a shift desktop](design/screens/schedule/schedule-assign-a-shift-desktop.png)
 - [schedule assign a shift refused phone](design/screens/schedule/schedule-assign-a-shift-refused-phone.png)
+- [schedule choose a week desktop](design/screens/schedule/schedule-choose-a-week-desktop.png)
+- [schedule choose a week months desktop](design/screens/schedule/schedule-choose-a-week-months-desktop.png)
+- [schedule choose a week months phone](design/screens/schedule/schedule-choose-a-week-months-phone.png)
+- [schedule choose a week phone](design/screens/schedule/schedule-choose-a-week-phone.png)
 - [schedule point day phone](design/screens/schedule/schedule-point-day-phone.png)
 - [schedule point week desktop](design/screens/schedule/schedule-point-week-desktop.png)
 - [schedule record what happened desktop](design/screens/schedule/schedule-record-what-happened-desktop.png)

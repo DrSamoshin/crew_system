@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../schedule.md]
-updated: 2026-12-25
+updated: 2026-12-30
 stable: false
 ---
 
@@ -24,6 +24,10 @@ All points and one point, the week, assigning a shift, a shift's record and chan
 | [schedule assign a shift all points desktop](schedule-assign-a-shift-all-points-desktop.png) | [schedule](../../../schedule.md) |
 | [schedule assign a shift desktop](schedule-assign-a-shift-desktop.png) | [schedule](../../../schedule.md) |
 | [schedule assign a shift refused phone](schedule-assign-a-shift-refused-phone.png) | [schedule](../../../schedule.md) |
+| [schedule choose a week desktop](schedule-choose-a-week-desktop.png) | [schedule](../../../schedule.md) |
+| [schedule choose a week months desktop](schedule-choose-a-week-months-desktop.png) | [schedule](../../../schedule.md) |
+| [schedule choose a week months phone](schedule-choose-a-week-months-phone.png) | [schedule](../../../schedule.md) |
+| [schedule choose a week phone](schedule-choose-a-week-phone.png) | [schedule](../../../schedule.md) |
 | [schedule point day phone](schedule-point-day-phone.png) | [schedule](../../../schedule.md) |
 | [schedule point week desktop](schedule-point-week-desktop.png) | [schedule](../../../schedule.md) |
 | [schedule record what happened desktop](schedule-record-what-happened-desktop.png) | [schedule](../../../schedule.md) |

@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../costs.md, ../../../payroll.md]
-updated: 2026-12-27
+updated: 2026-12-30
 stable: false
 ---
 
@@ -27,6 +27,8 @@ Payroll, an employee's calculation for a manager, the month report, costs, equip
 | [economics equipment desktop](economics-equipment-desktop.png) | [costs](../../../costs.md#equipment) |
 | [economics equipment phone](economics-equipment-phone.png) | [costs](../../../costs.md#equipment) |
 | [economics equipment take out of use desktop](economics-equipment-take-out-of-use-desktop.png) | [costs](../../../costs.md#equipment) |
+| [economics month report choose a month desktop](economics-month-report-choose-a-month-desktop.png) | [costs](../../../costs.md#month-report) |
+| [economics month report choose a month phone](economics-month-report-choose-a-month-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics month report desktop](economics-month-report-desktop.png) | [costs](../../../costs.md#month-report) |
 | [economics month report phone](economics-month-report-phone.png) | [costs](../../../costs.md#month-report) |
 | [economics month report with ingredients desktop](economics-month-report-with-ingredients-desktop.png) | [costs](../../../costs.md#month-report) |

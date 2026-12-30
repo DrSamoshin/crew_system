@@ -139,4 +139,119 @@ func TestACompletedDeliveryTakesItsConsumables(t *testing.T) {
 		AND payload::text LIKE '%"type": "consumable"%'`); n != 1 {
 		t.Errorf("records of a completion with consumables = %d, want 1", n)
 	}
+
+	// An order for another point takes the To stock consumables of what it makes (#1144): of five croissants
+	// two come from the shelf and take none, three are made and take a box each; the cup goes with deliveries.
+	box := card("Box", "pcs", false, false, true)
+	goesWith(croissant, catalogue.OrderToStock, box, "1")
+	ctx := WithConsumables(WithOrderReserve(plain))
+	p, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+		NeededOn: day("2026-12-29"), Lines: []ShipLineDraft{{ProductID: croissant, Quantity: "5", Unit: "pcs",
+			FromStock: "2"}}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompleteOrder(ctx, pool, s, point, p.ID, nil, "", true, now); err != nil {
+		t.Fatalf("completing the order for another point: %v", err)
+	}
+	if got := consumed(p.ID); len(got) != 1 || got["Box"] != "-3.0000" {
+		t.Errorf("the order for another point took %v, want 3 boxes", got)
+	}
+}
+
+// What a workshop makes takes its To stock consumables (#1144): an order to stock for what it made, per piece
+// or per line, on the order's day; cancelling it brings them back. Without the feature it moves what it did.
+func TestAnOrderToStockTakesItsToStockConsumables(t *testing.T) {
+	pool := fixture(t)
+	plain := context.Background()
+	q := db.New(pool)
+	dough, bun, _ := bakery(t, pool)
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit")
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	if _, err := Put(plain, q, Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-25")},
+		dec("5000"), dec("0.001"), nil, now.Add(-3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	consumable := func(name string) pgtype.UUID {
+		t.Helper()
+		var id pgtype.UUID
+		if err := pool.QueryRow(plain, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable,
+			created_at, updated_at) SELECT gen_random_uuid(), $1, c.id, $2, 'pcs', true, now(), now()
+			FROM product_categories c WHERE c.org_id = $1 AND c.name = 'Bakery' RETURNING id`, orgID, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	box, tub, bag := consumable("Box"), consumable("Tub"), consumable("Bag")
+	for _, c := range []struct {
+		product, consumable pgtype.UUID
+		orderType, quantity string
+	}{
+		{bun, box, catalogue.OrderToStock, "0.5"},
+		{dough, tub, catalogue.OrderToStock, "1"},
+		{bun, bag, catalogue.OrderDelivery, "1"},
+	} {
+		if _, err := pool.Exec(plain, `INSERT INTO product_consumables (id, product_id, order_type, consumable_id,
+			quantity, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now())`,
+			c.product, c.orderType, c.consumable, c.quantity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	consumed := func(orderID pgtype.UUID, cancelled bool) map[pgtype.UUID]string {
+		t.Helper()
+		rows, err := pool.Query(plain, `SELECT product_id, quantity::text FROM stock_movements
+			WHERE order_id = $1 AND type = 'consumable' AND (cancels_id IS NOT NULL) = $2 AND occurred_on = '2026-12-26'`,
+			orderID, cancelled)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[pgtype.UUID]string{}
+		for rows.Next() {
+			var id pgtype.UUID
+			var qty string
+			if err := rows.Scan(&id, &qty); err != nil {
+				t.Fatal(err)
+			}
+			out[id] = qty
+		}
+		return out
+	}
+	yesterday := day("2026-12-26")
+	open := func(ctx context.Context) pgtype.UUID {
+		t.Helper()
+		lines := []OrderLineDraft{{ProductID: dough, Quantity: "1.5", Unit: "kg"},
+			{ProductID: bun, Quantity: "10", Unit: "pcs"}}
+		o, err := OpenCompletedOrder(ctx, pool, s, point, lines, lines, &yesterday, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.ID
+	}
+
+	if got := consumed(open(plain), false); len(got) != 0 {
+		t.Errorf("without the feature the order took %v", got)
+	}
+	ctx := WithConsumables(plain)
+	o := open(ctx)
+	// Ten buns take half a box each; the line of dough by weight takes one tub; the bag goes with deliveries.
+	got := consumed(o, false)
+	if len(got) != 2 || got[box] != "-5.0000" || got[tub] != "-1.0000" {
+		t.Errorf("the order took %v, want 5 boxes and 1 tub", got)
+	}
+	if b := onHandOf(t, pool, box); b != "-5.0000" {
+		t.Errorf("boxes on hand = %s, want -5", b)
+	}
+	if _, err := CancelOrder(ctx, pool, s, point, o, false, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	back := consumed(o, true)
+	if len(back) != 2 || back[box] != "5.0000" || back[tub] != "1.0000" {
+		t.Errorf("cancelling brought back %v, want 5 boxes and 1 tub on the order's day", back)
+	}
+	for _, c := range []pgtype.UUID{box, tub} {
+		if b := onHandOf(t, pool, c); b != "0.0000" {
+			t.Errorf("%s on hand after cancelling = %s, want 0", uuidText(c), b)
+		}
+	}
 }

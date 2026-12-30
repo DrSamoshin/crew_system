@@ -10,6 +10,7 @@ import {
   CALENDAR,
   CATALOGUE,
   CLAUDE,
+  CONSUMABLES,
   CONVERSION,
   COSTS,
   COST_POINTS_OFFERED,
@@ -100,6 +101,7 @@ const router = createBrowserRouter(
     conversion: CONVERSION,
     stockLimits: STOCK_LIMITS,
     restocking: RESTOCKING,
+    consumables: CONSUMABLES,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

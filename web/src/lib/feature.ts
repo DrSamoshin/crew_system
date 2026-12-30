@@ -255,3 +255,9 @@ export const STOCK_LIMITS = true;
 // coming is shown beside what is low, and limits are kept for a whole point on the Limits screen.
 // Story #1012. Declared false 2026-12-29 (#1021); released 2026-12-30 (#1040).
 export const RESTOCKING = true;
+
+// consumables: a card may carry the third mark, Consumable — a cup, a lid, a napkin that an order
+// uses up without being part of the product; it lives in stock as an ingredient does, a product's
+// card says which consumables go with it for each type of order, they leave stock when the order is
+// completed and are in the price of nothing. Story #1097. Declared false 2026-12-30 (#1098).
+export const CONSUMABLES = false;

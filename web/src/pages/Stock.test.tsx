@@ -12,6 +12,7 @@ import { en } from "../lib/dictionaries/en";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
 import { decimalOf, holdsAt, quantityOf } from "./Stock";
+import { openRequestOf } from "./StockRestock";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -480,4 +481,225 @@ test("without restocking Low has no Coming column", async () => {
   expect(screen.queryByText("Asked 5 pcs")).toBeNull();
   expect(screen.queryByText(/asked 5 pcs/)).toBeNull();
   screen.getByText("Low: less is available than the minimum");
+});
+
+// Ask to restock (#1033). See docs/web/stock.md#ask-to-restock.
+const offered = [
+  {
+    product_id: "p2",
+    name: "Croissant",
+    category_name: "Bakery",
+    base_unit: "pcs",
+    hidden: false,
+    available: "10.0000",
+    coming: "0.0000",
+    limits: { minimum: "15.0000", up_to: "50.0000" },
+    quantity: "40.0000",
+  },
+];
+const waitingLine = {
+  id: "l1",
+  restock_id: "r1",
+  product_id: "p3",
+  product_name: "Butter 82%",
+  base_unit: "g",
+  quantity: "1000.0000",
+  status: "waiting",
+  asked_by_name: "Ona",
+  asked_at: "2026-12-29T10:00:00Z",
+};
+
+test("Ask to restock opens with what is offered; a line is changed, removed and added, and it is asked", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([]),
+    "/v1/orgs/{org_id}/stock/points/{point_id}/restock-offer": offered,
+    "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines": [waitingLine],
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: [],
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock", {
+    stock: true,
+    stockLimits: true,
+    restocking: true,
+  });
+  await screen.findByRole("table");
+  // Ask to restock stands in Low.
+  expect(screen.queryByRole("button", { name: "Ask to restock" })).toBeNull();
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Ask to restock" })
+    )[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Ask to restock" });
+  // The offered croissants, with what is available and the limits, 40 pieces up to the upper figure.
+  await within(dialog).findByText("10 pcs of 50 pcs");
+  within(dialog).getByText("10 pcs available, up to 50 pcs");
+  const croissants = within(dialog).getByLabelText("How much of Croissant");
+  expect((croissants as HTMLInputElement).value).toBe("40");
+  // A request is open: the lines join it.
+  within(dialog).getByText(
+    "A request is still open: these lines are added to it",
+  );
+  fireEvent.change(croissants, { target: { value: "30" } });
+  // Any ingredient is added: butter, in kilograms.
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "+ Add a product" }),
+  );
+  fireEvent.change(within(dialog).getByLabelText("Product 2"), {
+    target: { value: "p3" },
+  });
+  within(dialog).getByText("9.6 kg, no limits");
+  fireEvent.change(within(dialog).getByLabelText("How much of Butter 82%"), {
+    target: { value: "2,5" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Comment"), {
+    target: { value: "By Friday" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Ask" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/restocks",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          lines: [
+            { product_id: "p2", quantity: "30", unit: "pcs" },
+            { product_id: "p3", quantity: "2.5", unit: "kg" },
+          ],
+          comment: "By Friday",
+        },
+      },
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("a line is removed, and a refusal is shown as the API names it", async () => {
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([]),
+    "/v1/orgs/{org_id}/stock/points/{point_id}/restock-offer": offered,
+    "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines": [],
+  });
+  vi.spyOn(client, "POST").mockResolvedValue({
+    data: undefined,
+    error: { code: "request_product" },
+    response: new Response(null, { status: 409 }),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock", {
+    stock: true,
+    stockLimits: true,
+    restocking: true,
+  });
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Ask to restock" })
+    )[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Ask to restock" });
+  await within(dialog).findByLabelText("How much of Croissant");
+  expect(
+    within(dialog).queryByText(
+      "A request is still open: these lines are added to it",
+    ),
+  ).toBeNull();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Remove Croissant" }),
+  );
+  expect(within(dialog).queryByLabelText("How much of Croissant")).toBeNull();
+  expect(
+    (within(dialog).getByRole("button", { name: "Ask" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "+ Add a product" }),
+  );
+  fireEvent.change(within(dialog).getByLabelText("Product 1"), {
+    target: { value: "p4" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("How much of Eggs"), {
+    target: { value: "30" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Ask" }));
+  await within(dialog).findByText(
+    "Only a shown product kept in stock is asked for.",
+  );
+});
+
+test("a request is open while its lines not withdrawn all wait", () => {
+  const line = (id: string, restock: string, status: string) =>
+    ({ ...waitingLine, id, restock_id: restock, status }) as never;
+  expect(openRequestOf([line("a", "r1", "waiting")], [])).toBe(true);
+  // A line of it decided: a new one begins.
+  expect(
+    openRequestOf([line("a", "r1", "waiting"), line("b", "r1", "ordered")], []),
+  ).toBe(false);
+  expect(
+    openRequestOf([line("a", "r1", "waiting")], [line("c", "r1", "declined")]),
+  ).toBe(false);
+  // Withdrawn lines do not count; another request may still be open.
+  expect(
+    openRequestOf([line("a", "r1", "waiting")], [line("c", "r1", "withdrawn")]),
+  ).toBe(true);
+  expect(
+    openRequestOf(
+      [
+        line("a", "r1", "waiting"),
+        line("b", "r1", "requested"),
+        line("d", "r2", "waiting"),
+      ],
+      [],
+    ),
+  ).toBe(true);
+});
+
+test("Ask to restock needs stock.edit and the restocking feature", async () => {
+  stub(
+    { "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([]) },
+    ["point.stock.view"],
+  );
+  renderAt("/orgs/o1/points/m1/stock", {
+    stock: true,
+    stockLimits: true,
+    restocking: true,
+  });
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  await screen.findByRole("columnheader", { name: "Coming" });
+  expect(screen.queryByRole("button", { name: "Ask to restock" })).toBeNull();
+  cleanup();
+
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": withComing([]),
+  });
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, stockLimits: true });
+  await screen.findByRole("table");
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: "Show" })).getByRole(
+      "radio",
+      { name: "Low 1" },
+    ),
+  );
+  await screen.findByRole("columnheader", { name: "Up to" });
+  expect(screen.queryByRole("button", { name: "Ask to restock" })).toBeNull();
 });

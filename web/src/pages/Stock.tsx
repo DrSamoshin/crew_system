@@ -42,6 +42,7 @@ import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import type { Tab } from "../lib/sections";
 import { ConvertDialog } from "./StockConvert";
+import { AskToRestockDialog } from "./StockRestock";
 
 // The Stock section (the stock feature), built from the mock-ups: the point is chosen at the top, and
 // whoever has one point sees it at once; Balances lists what the point holds — on hand, reserved,
@@ -369,8 +370,11 @@ export function StockBalances({
   const [adding, setAdding] = useState(false);
   const [converting, setConverting] = useState(false);
   const [lowOnly, setLowOnly] = useState(false);
+  const [asking, setAsking] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
   const converts = conversion && edits;
+  // Ask to restock, with the restocking feature and stock.edit (#1033).
+  const asks = restocking && edits;
   const navigate = useNavigate();
   const open = (b: Balance) =>
     navigate(`/orgs/${orgId}/points/${pointId}/stock/${b.product_id}`);
@@ -614,6 +618,14 @@ export function StockBalances({
               ]}
             />
           )}
+          {low && asks && (
+            <Button
+              className="max-md:hidden md:ml-auto"
+              onClick={() => setAsking(true)}
+            >
+              {t.stock.ask.open}
+            </Button>
+          )}
           {prices && !low && (
             <p
               className={`text-body-strong text-text-primary md:ml-auto ${limits ? "max-md:w-full" : ""}`}
@@ -774,7 +786,13 @@ export function StockBalances({
 
   return (
     <section
-      className={converts ? "max-md:pb-36" : edits ? "max-md:pb-20" : undefined}
+      className={
+        converts || (low && asks)
+          ? "max-md:pb-36"
+          : edits
+            ? "max-md:pb-20"
+            : undefined
+      }
     >
       <SectionHeader
         tabs={tabs}
@@ -800,15 +818,25 @@ export function StockBalances({
       </div>
       {edits && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-3 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
+          {low && asks && (
+            <Button
+              variant="primary"
+              large
+              className="w-full"
+              onClick={() => setAsking(true)}
+            >
+              {t.stock.ask.open}
+            </Button>
+          )}
           <Button
-            variant="primary"
+            variant={low && asks ? "secondary" : "primary"}
             large
             className="w-full"
             onClick={() => setAdding(true)}
           >
             {t.stock.supply.add}
           </Button>
-          {converts && (
+          {converts && !(low && asks) && (
             <Button
               large
               className="w-full"
@@ -826,6 +854,14 @@ export function StockBalances({
           pointName={point?.name ?? ""}
           balances={data?.products ?? []}
           onClose={() => setConverting(false)}
+        />
+      )}
+      {asking && (
+        <AskToRestockDialog
+          orgId={orgId}
+          pointId={pointId}
+          balances={data?.products ?? []}
+          onClose={() => setAsking(false)}
         />
       )}
       {adding && (

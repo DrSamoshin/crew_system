@@ -313,7 +313,7 @@ RETURNING id;
 -- A guest's order of the point, on site or to go, with who wrote it (#1117).
 SELECT o.id, o.number, o.occurred_on, o.type, o.status, COALESCE(o.payment_method, '')::text AS payment_method,
        o.paid_on, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
-       o.created_at
+       o.created_at, COALESCE(o.comment, '')::text AS comment
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway');
@@ -343,3 +343,36 @@ ORDER BY LOWER(name), id;
 SELECT id, name, kind, value::text AS value, is_active
 FROM discounts
 WHERE org_id = @org_id AND id = @id;
+
+-- name: SaleTags :many
+-- The organisation's shown tags, by name in any letter case: what the till chooses from (#1119). See
+-- docs/operations/selling/tags.md.
+SELECT id, name FROM tags WHERE org_id = $1 AND is_active ORDER BY LOWER(name), id;
+
+-- name: SaleTag :one
+-- A tag of the organisation as a guest's order takes it (#1119).
+SELECT id, name, is_active FROM tags WHERE org_id = @org_id AND id = @id;
+
+-- name: OrderTagsOf :many
+-- The tags an order carries, by name in any letter case, as they are named now (#1119).
+SELECT t.id, t.name
+FROM order_tags ot
+JOIN tags t ON t.id = ot.tag_id
+WHERE ot.order_id = $1
+ORDER BY LOWER(t.name), t.id;
+
+-- name: InsertOrderTag :exec
+INSERT INTO order_tags (order_id, tag_id) VALUES (@order_id, @tag_id);
+
+-- name: DeleteOrderTags :exec
+DELETE FROM order_tags WHERE order_id = $1;
+
+-- name: SetOrderComment :exec
+UPDATE orders SET comment = sqlc.narg(comment), updated_at = @now WHERE id = @id;
+
+-- name: LockGuestOrder :one
+-- A guest's order of the point, on site or to go, locked until the transaction ends (#1119).
+SELECT id, COALESCE(comment, '')::text AS comment
+FROM orders
+WHERE id = @id AND point_id = @point_id AND customer = 'guest' AND type IN ('on_site', 'takeaway')
+FOR UPDATE;

@@ -3,6 +3,7 @@ package stock
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -356,5 +357,131 @@ func TestDiscountsOnAGuestsOrder(t *testing.T) {
 		if !errors.Is(err, ErrSaleDiscount) {
 			t.Errorf("%s: error %v, want %v", name, err, ErrSaleDiscount)
 		}
+	}
+}
+
+// Tags and a comment on a guest's order (#1119): shown tags of the list and a comment of up to 500 characters,
+// when it is written and at any time after, a completed order too; a hidden tag stays where it was put; nothing
+// else moves. See docs/operations/selling/tags.md.
+func TestTagsAndACommentOnAGuestsOrder(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE points SET orders_on_site = true WHERE id = $1`, mira)
+	exec(`INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $1, 'external', 2.60, '2026-01-01', now(), now() FROM products p
+		WHERE p.name = 'Croissant'`, mira)
+	tag := func(name string, active bool) pgtype.UUID {
+		t.Helper()
+		var id pgtype.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO tags (id, org_id, name, is_active, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, now(), now()) RETURNING id`, orgID, name, active).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	staff, instagram, old := tag("Staff", true), tag("instagram", true), tag("Old", false)
+	var tenOff pgtype.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO discounts (id, org_id, name, kind, value, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Ten', 'percent', 10, true, now(), now()) RETURNING id`, orgID).Scan(&tenOff); err != nil {
+		t.Fatal(err)
+	}
+	seller := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.sales.edit")
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fb", "Mia", "point.sales.view")
+	point := uuid(t, mira)
+	croissant := productID(t, pool, "Croissant")
+
+	// The list the till chooses from: shown ones, by name in any letter case.
+	list, err := SaleTags(ctx, pool, seller, point, now)
+	if err != nil || len(list) != 2 || list[0].Name != "instagram" || list[1].Name != "Staff" {
+		t.Errorf("the tags = %+v %v", list, err)
+	}
+	if _, err := SaleTags(ctx, pool, reader, point, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("the tags with sales.view: %v", err)
+	}
+
+	lines := []SaleLineDraft{{ProductID: croissant, Quantity: "2", Unit: "pcs"}}
+	o, err := CreateSaleOrder(ctx, pool, seller, point, SaleOrderDraft{Type: OrderTypeOnSite, PaymentMethod: PaymentCash,
+		Lines: lines, TagIDs: []pgtype.UUID{staff, instagram, staff}, Comment: "No sugar", DiscountID: tenOff}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(o SaleOrder) string {
+		var out []string
+		for _, t := range o.Tags {
+			out = append(out, t.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	if names(o) != "instagram,Staff" || o.Comment != "No sugar" || o.Total != "4.68" || o.Lines[0].DiscountAmount != "0.52" {
+		t.Errorf("the order = %+v", o)
+	}
+	for name, d := range map[string]SaleOrderDraft{
+		"a hidden tag":   {TagIDs: []pgtype.UUID{old}},
+		"an unknown tag": {TagIDs: []pgtype.UUID{uuid(t, orgID)}},
+		"a long comment": {Comment: strings.Repeat("ж", 501)},
+	} {
+		d.Type, d.PaymentMethod, d.Lines = OrderTypeOnSite, PaymentCash, lines
+		want := ErrSaleTag
+		if d.Comment != "" {
+			want = ErrSaleComment
+		}
+		if _, err := CreateSaleOrder(ctx, pool, seller, point, d, now); !errors.Is(err, want) {
+			t.Errorf("%s: error %v, want %v", name, err, want)
+		}
+	}
+
+	// Changed at any time, a completed order too: a tag hidden since stays on it, a hidden one it does not carry
+	// is refused; the price does not move.
+	exec(`UPDATE orders SET status = 'completed', completed_at = now(), completed_on = '2026-12-27' WHERE id = $1`, o.ID)
+	stockState := func() string {
+		t.Helper()
+		var s string
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM stock_movements)::text || '|' ||
+			coalesce((SELECT string_agg(id::text || ':' || quantity::text, ',' ORDER BY id) FROM stock_balances), '')`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	stockBefore := stockState()
+	exec(`UPDATE tags SET is_active = false WHERE id = $1`, instagram)
+	if _, err := ChangeSaleOrderTags(ctx, pool, seller, point, o.ID, []pgtype.UUID{instagram, old}, "", now); !errors.Is(err, ErrSaleTag) {
+		t.Errorf("a hidden tag it does not carry: %v", err)
+	}
+	if _, err := ChangeSaleOrderTags(ctx, pool, seller, point, o.ID, nil, strings.Repeat("a", 501), now); !errors.Is(err, ErrSaleComment) {
+		t.Errorf("a long comment: %v", err)
+	}
+	changed, err := ChangeSaleOrderTags(ctx, pool, seller, point, o.ID, []pgtype.UUID{instagram}, strings.Repeat("ж", 500), now)
+	if err != nil || names(changed) != "instagram" || changed.Comment != strings.Repeat("ж", 500) || changed.Total != "4.68" ||
+		changed.Status != OrderCompleted || changed.Lines[0].Total != "4.68" || changed.Lines[0].DiscountName != "Ten" ||
+		changed.Lines[0].DiscountAmount != "0.52" || changed.Lines[0].UnitPrice != "2.60" {
+		t.Errorf("changed = %+v %v", changed, err)
+	}
+	if got := stockState(); got != stockBefore {
+		t.Errorf("the stock moved: %s, was %s", got, stockBefore)
+	}
+	// Renaming shows on past orders too; taking every tag off and the comment away leaves none.
+	exec(`UPDATE tags SET name = 'Insta' WHERE id = $1`, instagram)
+	if again, err := readSaleOrder(ctx, db.New(pool), point, o.ID); err != nil || names(again) != "Insta" {
+		t.Errorf("after the rename = %+v %v", again.Tags, err)
+	}
+	if cleared, err := ChangeSaleOrderTags(ctx, pool, seller, point, o.ID, nil, "", now); err != nil || len(cleared.Tags) != 0 ||
+		cleared.Comment != "" {
+		t.Errorf("cleared = %+v %v", cleared, err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM audit_records WHERE action = 'changeSaleOrderTags'`); n != 2 {
+		t.Errorf("recorded changes = %d, want 2", n)
+	}
+	// Without sales.edit, or of an order that is not a guest's here, nothing changes.
+	if _, err := ChangeSaleOrderTags(ctx, pool, reader, point, o.ID, nil, "", now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("with sales.view: %v", err)
+	}
+	if _, err := ChangeSaleOrderTags(ctx, pool, seller, uuid(t, soho), o.ID, nil, "", now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("at another point: %v", err)
 	}
 }

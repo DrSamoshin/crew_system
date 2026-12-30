@@ -451,6 +451,9 @@ const sentences: Sentences = {
   sale_order_type:
     "This point does not take orders of this type. Choose another type.",
   sale_payment: "Choose how the guest pays: cash, card or transfer.",
+  sale_tag:
+    "That tag is not in the list any more. Reload the page and choose another.",
+  sale_comment: "A comment has up to 500 characters.",
   sale_discount:
     "That discount is not in the list any more. Reload the page and choose another.",
   sale_product:

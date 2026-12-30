@@ -80,6 +80,10 @@ func (s *Server) CreateSaleOrder(w http.ResponseWriter, r *http.Request, orgID a
 	if body.DiscountId != nil {
 		d.DiscountID = pgtype.UUID{Bytes: *body.DiscountId, Valid: true}
 	}
+	if body.TagIds != nil {
+		d.TagIDs = tagIDs(*body.TagIds)
+	}
+	d.Comment = deref(body.Comment)
 	got, err := stock.CreateSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -109,12 +113,63 @@ func (s *Server) ListSaleDiscounts(w http.ResponseWriter, r *http.Request, orgID
 	writeJSON(w, http.StatusOK, out)
 }
 
+func tagIDs(ids []openapi_types.UUID) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, pgtype.UUID{Bytes: id, Valid: true})
+	}
+	return out
+}
+
+// ListSaleTags answers the shown tags the till chooses from (#1119).
+func (s *Server) ListSaleTags(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.SaleTags(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SaleTagList{Tags: make([]api.SaleTag, 0, len(got))}
+	for _, t := range got {
+		out.Tags = append(out.Tags, api.SaleTag{Id: t.ID.Bytes, Name: t.Name})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ChangeSaleOrderTags replaces the tags and the comment of a guest's order (#1119).
+func (s *Server) ChangeSaleOrderTags(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.SaleOrderTags
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.ChangeSaleOrderTags(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, tagIDs(body.TagIds), body.Comment, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
 func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	out := api.SaleOrder{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 		Type: api.SaleOrderType(o.Type), Status: api.SaleOrderStatus(o.Status),
 		PaymentMethod: api.SaleOrderPaymentMethod(o.PaymentMethod), PaidOn: openapi_types.Date{Time: o.PaidOn},
 		Total: o.Total, CreatedByName: o.CreatedByName, CreatedAt: o.CreatedAt,
-		Lines: make([]api.SaleLine, 0, len(o.Lines))}
+		Lines: make([]api.SaleLine, 0, len(o.Lines)), Tags: make([]api.SaleTag, 0, len(o.Tags)),
+		Comment: o.Comment}
+	for _, t := range o.Tags {
+		out.Tags = append(out.Tags, api.SaleTag{Id: t.ID.Bytes, Name: t.Name})
+	}
 	for _, l := range o.Lines {
 		line := api.SaleLine{Id: l.ID.Bytes, ProductId: l.ProductID.Bytes, Name: l.Name,
 			CategoryName: l.CategoryName, BaseUnit: api.SaleLineBaseUnit(l.BaseUnit), Quantity: l.Quantity,

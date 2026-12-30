@@ -163,6 +163,8 @@ var refusals = []refusal{
 	{stock.ErrSalePayment, http.StatusBadRequest, api.ErrorCodeSalePayment},
 	{stock.ErrSaleProduct, http.StatusConflict, api.ErrorCodeSaleProduct},
 	{stock.ErrSaleDiscount, http.StatusConflict, api.ErrorCodeSaleDiscount},
+	{stock.ErrSaleTag, http.StatusConflict, api.ErrorCodeSaleTag},
+	{stock.ErrSaleComment, http.StatusBadRequest, api.ErrorCodeSaleComment},
 	{stock.ErrOrderFuture, http.StatusBadRequest, api.ErrorCodeOrderFuture},
 	{stock.ErrOrderNotOpen, http.StatusConflict, api.ErrorCodeOrderNotOpen},
 	{stock.ErrOrderCounted, http.StatusConflict, api.ErrorCodeOrderCounted},

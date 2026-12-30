@@ -139,3 +139,79 @@ func TestASaleOrderOverHTTP(t *testing.T) {
 		}
 	}
 }
+
+// Tags and a comment on a guest's order (#1119) over HTTP: 404 while the flag is off; the shown tags, an order
+// written with them and changed after.
+func TestSaleOrderTagsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	var tea, staff string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_on_site, created_at,
+		updated_at) VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', true, now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Drinks', now(), now()) RETURNING id),
+		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_sold, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, 'Tea', 'pcs', true, now(), now() FROM c RETURNING id)
+		INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $2, 'external', 2.50, '2026-01-01', now(), now() FROM p
+		RETURNING product_id::text`, costsOrgID, point).Scan(&tea); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO tags (id, org_id, name, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Staff', true, now(), now()) RETURNING id::text`, costsOrgID).Scan(&staff); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tags (id, org_id, name, is_active, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 'Old', false, now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithSales(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/sales/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := do(off, http.MethodGet, "/tags", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("the tags while off: %d", rec.Code)
+	}
+	if rec := do(off, http.MethodPut, "/orders/00000000-0000-0000-0000-0000000000ff/tags", `{"tag_ids":[],"comment":""}`); rec.Code != http.StatusNotFound {
+		t.Errorf("a change while off: %d", rec.Code)
+	}
+	rec := do(on, http.MethodGet, "/tags", "")
+	var tags api.SaleTagList
+	if err := json.Unmarshal(rec.Body.Bytes(), &tags); err != nil || rec.Code != http.StatusOK || len(tags.Tags) != 1 ||
+		tags.Tags[0].Name != "Staff" {
+		t.Fatalf("the tags: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, "/orders", `{"type":"on_site","payment_method":"cash","tag_ids":["`+staff+
+		`"],"comment":"No sugar","lines":[{"product_id":"`+tea+`","quantity":"1","unit":"pcs"}]}`)
+	var got api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated || len(got.Tags) != 1 ||
+		got.Tags[0].Name != "Staff" || got.Comment != "No sugar" {
+		t.Fatalf("an order with tags: %d %s", rec.Code, rec.Body)
+	}
+	target := "/orders/" + got.Id.String() + "/tags"
+	rec = do(on, http.MethodPut, target, `{"tag_ids":[],"comment":"Ring twice"}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || len(got.Tags) != 0 ||
+		got.Comment != "Ring twice" || got.Total != "2.50" {
+		t.Fatalf("changed: %d %s", rec.Code, rec.Body)
+	}
+	var old string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM tags WHERE name = 'Old'`).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(on, http.MethodPut, target, `{"tag_ids":["`+old+`"],"comment":""}`); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "sale_tag") {
+		t.Errorf("a hidden tag: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(on, http.MethodPut, target, `{"tag_ids":[],"comment":"`+strings.Repeat("a", 501)+`"}`); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "sale_comment") {
+		t.Errorf("a long comment: %d %s", rec.Code, rec.Body)
+	}
+}

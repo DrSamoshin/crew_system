@@ -83,7 +83,8 @@ func (s *Server) ListRestockLines(w http.ResponseWriter, r *http.Request, orgID 
 		a := api.AskedRestockLine{Id: l.ID.Bytes, RestockId: l.RestockID.Bytes, ProductId: l.ProductID.Bytes,
 			ProductName: l.ProductName, BaseUnit: api.AskedRestockLineBaseUnit(l.BaseUnit), Quantity: l.Quantity,
 			DecidedQuantity: opt(l.DecidedQuantity), Status: api.AskedRestockLineStatus(l.Status), Reason: opt(l.Reason),
-			Comment: opt(l.Comment), AskedByName: l.AskedByName, AskedAt: l.AskedAt, DecidedAt: l.DecidedAt}
+			Comment: opt(l.Comment), AskedByName: l.AskedByName, AskedAt: l.AskedAt, DecidedAt: l.DecidedAt,
+			Came: l.Came}
 		if q := l.Request; q != nil {
 			req := api.RestockLineRequest{Id: q.ID.Bytes, PointName: q.PointName,
 				Status: api.RestockLineRequestStatus(q.Status)}

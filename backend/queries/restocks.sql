@@ -47,7 +47,10 @@ SELECT l.id, l.restock_id, l.product_id, p.name AS product_name, p.base_unit, l.
        COALESCE(l.reason, '')::text AS reason, COALESCE(r.comment, '')::text AS comment,
        r.created_by, u.display_name AS created_by_name, l.created_at, l.decided_at,
        l.request_id, COALESCE(rp.name, '')::text AS request_point_name, COALESCE(q.status, '')::text AS request_status,
-       COALESCE(lo.status, '')::text AS order_status, COALESCE(ls.status, '')::text AS shipment_status
+       COALESCE(lo.status, '')::text AS order_status, COALESCE(ls.status, '')::text AS shipment_status,
+       COALESCE((SELECT sum(m.quantity) FROM stock_movements m
+                 WHERE m.restock_line_id = l.id AND m.type = 'supply'
+                   AND NOT EXISTS (SELECT 1 FROM stock_movements x WHERE x.cancels_id = m.id)), 0)::text AS came
 FROM restock_lines l
 JOIN restocks r ON r.id = l.restock_id
 JOIN products p ON p.id = l.product_id

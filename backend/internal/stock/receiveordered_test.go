@@ -56,6 +56,16 @@ func TestReceivingWhatWasOrdered(t *testing.T) {
 	if st := statusOf(fl); st != RestockOrdered {
 		t.Errorf("after 4 of 10 kg = %s", st)
 	}
+	// The point's lines say what came by it.
+	open, err := RestockLines(off, pool, s, m, false, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range open {
+		if l.ID == fl && l.Came != "4000.0000" {
+			t.Errorf("came by the flour = %s, want 4000.0000", l.Came)
+		}
+	}
 	_, coming, err := comingAt(off, db.New(pool), m)
 	if err != nil || coming[flour].StringFixed(4) != "6000.0000" {
 		t.Errorf("flour coming = %v %v", coming[flour], err)

@@ -765,6 +765,15 @@ export const stockEn = {
     priceInvalid: "A price is zero or more, with up to two decimals.",
     noCards: "There is no ingredient in the catalogue yet.",
   },
+  receive: {
+    title: "Receive",
+    submit: "Receive",
+    orderedNow: "Ordered {ordered} on {on}. Now {quantity} at {point}",
+    rest: "The other {quantity}",
+    restLabel: "Whether the rest is still coming",
+    coming: "Still coming",
+    notComing: "Will not come",
+  },
 };
 
 export const stockRu: typeof stockEn = {
@@ -1533,5 +1542,14 @@ export const stockRu: typeof stockEn = {
     quantityInvalid: "Количество больше нуля, до четырёх знаков после запятой.",
     priceInvalid: "Цена — ноль или больше, до двух знаков после запятой.",
     noCards: "В каталоге пока нет ингредиентов.",
+  },
+  receive: {
+    title: "Принять",
+    submit: "Принять",
+    orderedNow: "Заказано {ordered} {on}. Сейчас {quantity} на точке «{point}»",
+    rest: "Остальные {quantity}",
+    restLabel: "Придёт ли остальное",
+    coming: "Ещё придёт",
+    notComing: "Не придёт",
   },
 };

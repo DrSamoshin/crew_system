@@ -52,6 +52,7 @@ import { RestockingOfPoint } from "./StockRestock";
 // its order has got: being made, then its shipment's status. New request asks another point for goods.
 // See docs/web/stock.md#requests.
 
+type AskedRestockLine = components["schemas"]["AskedRestockLine"];
 type Request = components["schemas"]["Request"];
 type RequestLine = components["schemas"]["RequestLine"];
 type ToMakeProduct = components["schemas"]["ToMakeProduct"];
@@ -122,7 +123,7 @@ export function StockRequests({
   const [changing, setChanging] = useState<Request | undefined>();
   const [declining, setDeclining] = useState<Request | undefined>();
   const [cancelling, setCancelling] = useState<Request | undefined>();
-  const [receiving, setReceiving] = useState<string | undefined>();
+  const [receiving, setReceiving] = useState<AskedRestockLine | undefined>();
   // The point's balances, for what is there of a product received (#1034).
   const receivingBalances = useQuery({
     queryKey: ["orgs", orgId, "stock", "points", pointId, "balances"],
@@ -461,7 +462,7 @@ export function StockRequests({
             pointId={pointId}
             closed={filter === "closed"}
             edits={edits}
-            onReceive={(l) => setReceiving(l.product_id)}
+            onReceive={setReceiving}
           />
         )}
         {point !== undefined && hasOrders(point) && (
@@ -503,7 +504,20 @@ export function StockRequests({
           pointId={pointId}
           pointName={point?.name ?? ""}
           balances={receivingBalances.data?.products ?? []}
-          product={receiving}
+          product={receiving.product_id}
+          ordered={{
+            lineId: receiving.id,
+            // What is left of the order: what was decided less what came by it.
+            quantity: String(
+              Number(receiving.decided_quantity ?? receiving.quantity) -
+                Number(receiving.came),
+            ),
+            total: receiving.decided_quantity ?? receiving.quantity,
+            on: new Intl.DateTimeFormat(locale, {
+              day: "numeric",
+              month: "short",
+            }).format(new Date(receiving.decided_at ?? receiving.asked_at)),
+          }}
           onClose={() => setReceiving(undefined)}
         />
       )}

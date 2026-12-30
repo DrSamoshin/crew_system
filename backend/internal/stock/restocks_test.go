@@ -218,7 +218,7 @@ func TestThePointsRestockLines(t *testing.T) {
 	}
 	f := byID[flourLine.ID]
 	if f.Status != RestockWaiting || f.Quantity != "32000.0000" || f.DecidedQuantity != "" || f.ProductName != "flour" ||
-		f.AskedByName != "Ona" || f.Comment != "For the weekend" || f.Request != nil {
+		f.AskedByName != "Ona" || f.Comment != "For the weekend" || f.Request != nil || f.Came != "0.0000" {
 		t.Errorf("flour = %+v", f)
 	}
 	c := byID[croissantLine.ID]

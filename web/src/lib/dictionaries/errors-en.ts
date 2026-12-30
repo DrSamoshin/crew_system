@@ -428,6 +428,13 @@ const sentences: Sentences = {
     "The catalogue already has a category with this name.",
   product_category_has_products:
     "A card has this category, so it cannot be deleted. Hide it instead.",
+  discount_name: "A discount needs a name of 1 to 100 characters.",
+  discount_name_taken:
+    "The organisation already has a discount with this name.",
+  discount_value:
+    "A discount is a percentage above 0 up to 100, or a sum above 0, with up to two decimals.",
+  discount_used:
+    "An order has already taken this discount, so it cannot be deleted. Hide it instead.",
   product_name: "A card needs a name of 1 to 100 characters.",
   product_name_taken: "The catalogue already has a card with this name.",
   product_unit: "A card's unit is grams, millilitres or pieces.",

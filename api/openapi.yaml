@@ -1827,6 +1827,178 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/discounts:
+    get:
+      operationId: listDiscounts
+      summary: Lists the organisation's discounts
+      description: >-
+        Needs org.settings.view; with the discounts_and_tags feature. The list
+        a till chooses from, each discount with its name as entered, a
+        percentage or a sum, whether it is hidden and whether an order took
+        it; shown ones first, hidden ones last, each by name. See
+        docs/operations/discounts/directory.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The discounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Discount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createDiscount
+      summary: Adds a discount
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The
+        discount is shown. A name is not repeated in the organisation, whatever
+        its case. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewDiscount"
+      responses:
+        "201":
+          description: The discount
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          description: >-
+            Codes: `discount_name` — a name of 1 to 100 characters is missing;
+            `discount_value` — the value is not above zero with up to two
+            decimals, a percentage above 100 or a sum of more than eight
+            digits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another discount of the organisation has the name, in any letter
+            case. Code `discount_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/discounts/{discount_id}:
+    put:
+      operationId: updateDiscount
+      summary: Changes, hides or shows again a discount
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The
+        discount takes the given name, kind, value and whether it is hidden: a
+        hidden one is no longer offered at a till. An order already written
+        keeps the name and the money taken off, so a change moves nothing
+        sold. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/DiscountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountChange"
+      responses:
+        "200":
+          description: The discount as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          description: Codes `discount_name`, `discount_value`, as when added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such discount in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another discount of the organisation has the name, in any letter
+            case. Code `discount_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteDiscount
+      summary: Deletes a discount no order took
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. A
+        discount an order line took is refused and stays as it is; it can be
+        hidden instead. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/DiscountId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such discount in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: An order took the discount. Code `discount_used`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/product-categories:
     get:
       operationId: listProductCategories
@@ -8749,6 +8921,13 @@ components:
       schema:
         type: string
         format: uuid
+    DiscountId:
+      name: discount_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProductCategoryId:
       name: product_category_id
       in: path
@@ -10320,6 +10499,66 @@ components:
         costs:
           type: integer
           description: How many costs have the category
+    Discount:
+      type: object
+      required: [id, name, kind, value, hidden, used]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [percent, amount]
+          description: percent — a percentage of the price; amount — a sum of money taken off
+        value:
+          type: string
+          description: The percentage or the sum, with two decimals
+          example: "10.00"
+        hidden:
+          type: boolean
+          description: A hidden discount is not offered at a till
+        used:
+          type: boolean
+          description: Whether an order took it; a used discount is hidden, never deleted
+    NewDiscount:
+      type: object
+      required: [name, kind, value]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        kind:
+          type: string
+          enum: [percent, amount]
+        value:
+          type: string
+          description: >-
+            Above zero with up to two decimals: a percentage up to 100, or a sum
+            of up to eight digits
+          example: "10"
+    DiscountChange:
+      type: object
+      required: [name, kind, value, hidden]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        kind:
+          type: string
+          enum: [percent, amount]
+        value:
+          type: string
+          description: As when added
+          example: "10"
+        hidden:
+          type: boolean
+          description: A hidden discount is not offered at a till
     ProductCategory:
       type: object
       required: [id, name, hidden, products]
@@ -14566,6 +14805,10 @@ components:
         - pay_tax_percent
         - pay_tax_withheld_total
         - pay_tax_name_twice
+        - discount_name
+        - discount_name_taken
+        - discount_value
+        - discount_used
         - product_category_name
         - product_category_name_taken
         - product_category_has_products

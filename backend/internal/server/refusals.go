@@ -9,6 +9,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
 	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
@@ -207,6 +208,11 @@ var refusals = []refusal{
 	{platform.ErrNoChange, http.StatusConflict, api.ErrorCodeOrganisationAlreadySo},
 	{platform.ErrNotRevocable, http.StatusConflict, api.ErrorCodeInvitationNotRevocable},
 	{platform.ErrAuditLimit, http.StatusBadRequest, api.ErrorCodeAuditLimit},
+
+	{discounts.ErrName, http.StatusBadRequest, api.ErrorCodeDiscountName},
+	{discounts.ErrValue, http.StatusBadRequest, api.ErrorCodeDiscountValue},
+	{discounts.ErrNameTaken, http.StatusConflict, api.ErrorCodeDiscountNameTaken},
+	{discounts.ErrUsed, http.StatusConflict, api.ErrorCodeDiscountUsed},
 
 	{catalogue.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeProductCategoryName},
 	{catalogue.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeProductCategoryNameTaken},

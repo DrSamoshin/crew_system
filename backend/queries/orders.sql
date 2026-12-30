@@ -386,3 +386,29 @@ WHERE id = @id;
 -- name: SetGuestOrderType :exec
 -- The type of a guest's order in progress, on site or to go (#1120).
 UPDATE orders SET type = @type, updated_at = @now WHERE id = @id;
+
+-- name: SaleOrdersInProgress :many
+-- The guests' orders of a point on site or to go that are in progress, the oldest first: an earlier day before
+-- all (#1121). See docs/web/sales.md#in-progress.
+SELECT id FROM orders
+WHERE point_id = $1 AND customer = 'guest' AND type IN ('on_site', 'takeaway') AND status = 'open'
+ORDER BY occurred_on, created_at, number, id;
+
+-- name: SaleOrderRefunds :many
+-- The refund rows of a guest's order in the order they were made, with the reason, when and who made each: the
+-- user the audit log records for the write that created the row (#1121). See docs/web/sales.md#an-order.
+SELECT l.id, l.original_line_id, l.product_id, COALESCE(l.name, p.name)::text AS name, p.base_unit,
+       l.quantity::text AS quantity, COALESCE(l.total::text, '')::text AS total,
+       COALESCE(l.returned_to_stock, false)::boolean AS returned_to_stock, l.refunded_on,
+       COALESCE(l.refund_reason, '')::text AS reason, l.created_at, COALESCE(w.name, '')::text AS refunded_by_name
+FROM order_lines l
+JOIN products p ON p.id = l.product_id
+LEFT JOIN LATERAL (
+    SELECT u.display_name AS name
+    FROM audit_records r
+    JOIN users u ON u.id = r.user_id
+    WHERE r.target_id = l.order_id AND r.payload -> 'after' ? ('order_lines/' || l.id::text)
+    ORDER BY r.occurred_at LIMIT 1
+) w ON true
+WHERE l.order_id = $1 AND l.is_refund
+ORDER BY l.created_at, l.id;

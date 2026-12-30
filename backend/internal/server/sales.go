@@ -198,6 +198,40 @@ func (s *Server) ChangeSaleOrderType(w http.ResponseWriter, r *http.Request, org
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// ListSaleOrders answers the guests' orders in progress at a point (#1121).
+func (s *Server) ListSaleOrders(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.SaleOrders(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := api.SaleOrderList{Orders: make([]api.SaleOrder, 0, len(got)), Count: len(got)}
+	for _, o := range got {
+		out.Orders = append(out.Orders, saleOrderToAPI(o))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetSaleOrder answers a guest's order with everything it carries (#1121).
+func (s *Server) GetSaleOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.ReadSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
 func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	out := api.SaleOrder{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 		Type: api.SaleOrderType(o.Type), Status: api.SaleOrderStatus(o.Status),
@@ -209,13 +243,25 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 		out.Tags = append(out.Tags, api.SaleTag{Id: t.ID.Bytes, Name: t.Name})
 	}
 	out.CompletedAt = o.CompletedAt
+	out.Refundable, out.BringsNow = o.Refundable, o.BringsNow
+	if o.Refunded != "" {
+		state := api.SaleOrderRefunded(o.Refunded)
+		out.Refunded = &state
+	}
+	out.Refunds = make([]api.SaleRefund, 0, len(o.Refunds))
+	for _, f := range o.Refunds {
+		out.Refunds = append(out.Refunds, api.SaleRefund{Id: f.ID.Bytes, LineId: f.LineID.Bytes, ProductId: f.ProductID.Bytes,
+			Name: f.Name, BaseUnit: api.SaleRefundBaseUnit(f.BaseUnit), Quantity: f.Quantity, Total: f.Total,
+			BackInStock: f.BackInStock, Date: openapi_types.Date{Time: f.Day}, Reason: opt(f.Reason),
+			RefundedAt: f.RefundedAt, RefundedByName: f.RefundedByName})
+	}
 	if o.CompletedOn != nil {
 		out.CompletedOn = &openapi_types.Date{Time: *o.CompletedOn}
 	}
 	for _, l := range o.Lines {
 		line := api.SaleLine{Id: l.ID.Bytes, ProductId: l.ProductID.Bytes, Name: l.Name,
 			CategoryName: l.CategoryName, BaseUnit: api.SaleLineBaseUnit(l.BaseUnit), Quantity: l.Quantity,
-			UnitPrice: l.UnitPrice, Total: l.Total}
+			UnitPrice: l.UnitPrice, Total: l.Total, Refunded: opt(l.Refunded)}
 		if l.DiscountID.Valid {
 			id := openapi_types.UUID(l.DiscountID.Bytes)
 			line.DiscountId, line.DiscountName, line.DiscountAmount = &id, opt(l.DiscountName), opt(l.DiscountAmount)

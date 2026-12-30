@@ -285,4 +285,29 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 		got.Status != api.SaleOrderStatusCompleted {
 		t.Fatalf("paid and completed: %d %s", rec.Code, rec.Body)
 	}
+	// What the screens read (#1121): 404 while off; the orders in progress and an order.
+	if rec := do(off, http.MethodGet, "/orders", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("in progress while off: %d", rec.Code)
+	}
+	if rec := do(off, http.MethodGet, base, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("an order while off: %d", rec.Code)
+	}
+	rec = do(on, http.MethodPost, "/orders", `{"type":"on_site","payment_method":"cash","lines":[{"product_id":"`+tea+
+		`","quantity":"1","unit":"pcs"}]}`)
+	var open api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &open); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("an open order: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodGet, "/orders", "")
+	var list api.SaleOrderList
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || list.Count != 1 ||
+		len(list.Orders) != 1 || list.Orders[0].Id != open.Id {
+		t.Fatalf("in progress: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodGet, base, "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK ||
+		got.Status != api.SaleOrderStatusCompleted || !got.Refundable || got.BringsNow != "2.50" || got.Refunded != nil ||
+		len(got.Refunds) != 0 {
+		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
+	}
 }

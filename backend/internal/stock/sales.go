@@ -133,6 +133,9 @@ type SaleLine struct {
 	DiscountID     pgtype.UUID
 	DiscountName   string
 	DiscountAmount string
+	// Refunded is how much of it was given back, in the base unit; Quantity and Total are then what is left
+	// (#1121).
+	Refunded string
 }
 
 // SaleOrder is a guest's order: its number on its day, its type and status, how and on which day it was
@@ -156,6 +159,12 @@ type SaleOrder struct {
 	// CompletedAt and CompletedOn say when it was completed and the point's day its cost stands on (#1120).
 	CompletedAt *time.Time
 	CompletedOn *time.Time
+	// Its refunds; Refunded says how far it is refunded (RefundedPartly, RefundedWhole or nothing), Refundable
+	// whether anything is left to refund of a completed one, BringsNow its total less what was given back (#1121).
+	Refunds    []SaleRefund
+	Refunded   string
+	Refundable bool
+	BringsNow  string
 }
 
 // salesAt finds the point and answers its today, for whoever holds the right there.
@@ -731,6 +740,9 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 			CategoryName: r.CategoryName, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4),
 			UnitPrice: r.UnitPrice, Total: r.Total, DiscountID: r.DiscountID, DiscountName: r.DiscountName,
 			DiscountAmount: r.DiscountAmount})
+	}
+	if err := saleRefunds(ctx, q, &out); err != nil {
+		return SaleOrder{}, err
 	}
 	return out, nil
 }

@@ -16,7 +16,6 @@ export const catalogueEn = {
   name: "Name",
   marks: "Marks",
   unit: "Unit",
-  recipe: "Recipe",
   soldAt: "Sold at",
   ingredient: "Ingredient",
   product: "Product",
@@ -26,10 +25,8 @@ export const catalogueEn = {
   // The units a card is kept in, with the larger one its prices are said in.
   units: { g: "g · kg", ml: "ml · l", pcs: "Pieces" },
   unitsShort: { g: "g, kg", ml: "ml, l", pcs: "pieces" },
-  // How much a recipe makes: "40", "2 l", "500 g".
+  // How much a recipe makes, on the card: "40", "2 l", "500 g".
   amount: { g: "{n} g", kg: "{n} kg", ml: "{n} ml", l: "{n} l", pcs: "{n}" },
-  recipeFor: "Recipe for {amount}",
-  noRecipe: "No recipe",
   points: {
     one: "{count} point",
     few: "{count} points",
@@ -246,7 +243,6 @@ export const catalogueRu: typeof catalogueEn = {
   name: "Название",
   marks: "Отметки",
   unit: "Единица",
-  recipe: "Рецепт",
   soldAt: "Продаётся",
   ingredient: "Ингредиент",
   product: "Продукт",
@@ -255,8 +251,6 @@ export const catalogueRu: typeof catalogueEn = {
   units: { g: "г · кг", ml: "мл · л", pcs: "Штуки" },
   unitsShort: { g: "г, кг", ml: "мл, л", pcs: "штуки" },
   amount: { g: "{n} г", kg: "{n} кг", ml: "{n} мл", l: "{n} л", pcs: "{n}" },
-  recipeFor: "Рецепт на {amount}",
-  noRecipe: "Нет рецепта",
   points: {
     one: "{count} точка",
     few: "{count} точки",

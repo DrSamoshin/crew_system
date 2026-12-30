@@ -108,7 +108,7 @@ function stub(
   });
 }
 
-test("the list: name with category, marks, unit, what the recipe is for, at how many points it is sold", async () => {
+test("the list: name with category, marks, unit, at how many points it is sold, with no recipe", async () => {
   stub();
   renderAt("/orgs/o1/catalogue", { catalogue: true });
 
@@ -119,23 +119,25 @@ test("the list: name with category, marks, unit, what the recipe is for, at how 
     within(row("Butter 82%")).getAllByText(v);
   }
   within(row("Caramel syrup")).getByText("ml · l");
-  within(row("Caramel syrup")).getByText("Recipe for 2 l");
+  // What a recipe is for is said on the card only.
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["Name", "Marks", "Unit", "Sold at", "Open"]);
+  expect(screen.queryByText(/Recipe for/)).toBeNull();
+  expect(screen.queryByText(/No recipe/)).toBeNull();
   const croissant = row("Croissant");
-  for (const v of [
-    "Ingredient",
-    "Product",
-    "Pieces",
-    "Recipe for 40",
-    "2 points",
-  ]) {
+  for (const v of ["Ingredient", "Product", "Pieces", "2 points"]) {
     within(croissant).getByText(v);
   }
   within(row("Cola, 0.33 l can")).getByText("1 point");
   screen.getByText("4 cards");
   // A phone shows cards with one mark and a line under the name.
   screen.getByText("Dairy · g, kg");
-  screen.getByText("Syrups · Recipe for 2 l");
-  screen.getByText("Drinks · No recipe");
+  screen.getByText("Syrups · ml, l");
+  screen.getByText("Bakery · pieces");
+  screen.getByText("Drinks · pieces");
   expect(screen.getAllByText("Both")).toHaveLength(2);
   // The section stands in the menu.
   screen.getAllByRole("link", { name: "Catalogue" });

@@ -399,18 +399,21 @@ function WeeksGrid({
   week,
   today,
   onChoose,
+  day,
 }: {
   /** The Monday of the week the page shows. */
   week: string;
   /** Today on the page's clock, `YYYY-MM-DD`. */
   today: string;
   onChoose: (day: string) => void;
+  /** A page that shows one day (#1133): that day is filled instead of its week. */
+  day?: string;
 }) {
   const t = useT();
   const locale = useLocale();
   // The day with the focus: today when it is in the week shown, else the week's Monday.
   const [active, setActive] = useState(
-    today >= week && today <= shiftDay(week, 6) ? today : week,
+    day ?? (today >= week && today <= shiftDay(week, 6) ? today : week),
   );
   const [months, setMonths] = useState(false);
   const month = active.slice(0, 7);
@@ -498,7 +501,7 @@ function WeeksGrid({
         className="flex flex-col gap-0.5"
       >
         {rows.map((days) => {
-          const shown = days[0] === week;
+          const shown = day === undefined && days[0] === week;
           return (
             <div
               key={days[0]}
@@ -511,6 +514,7 @@ function WeeksGrid({
               {days.map((d) => {
                 const isToday = d === today;
                 const outside = d.slice(0, 7) !== month;
+                const chosen = d === day;
                 return (
                   <button
                     key={d}
@@ -530,13 +534,17 @@ function WeeksGrid({
                       year: "numeric",
                       timeZone: "UTC",
                     }).format(new Date(`${d}T00:00:00Z`))}
-                    aria-pressed={shown}
+                    aria-pressed={day === undefined ? shown : chosen}
                     aria-current={isToday ? "date" : undefined}
                     onClick={() => onChoose(d)}
                     className="flex h-10 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:outline-accent-default md:h-9"
                   >
                     <span
                       className={`flex size-8 items-center justify-center rounded-full text-body tabular-nums ${
+                        chosen
+                          ? "bg-accent-subtle font-semibold text-accent-text"
+                          : ""
+                      } ${
                         isToday
                           ? "font-semibold text-accent-default max-md:bg-accent-default max-md:text-bg-canvas"
                           : outside
@@ -607,6 +615,67 @@ export function WeekPicker({
           }
         >
           <WeeksGrid week={week} today={today} onChoose={choose} />
+        </PeriodPopover>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The day between the arrows as a button that opens the days of its month, the day shown filled (#1133). A
+ * day pressed, or Today, is handed to onChoose.
+ */
+export function DayPicker({
+  day,
+  label,
+  today,
+  onChoose,
+}: {
+  day: string;
+  label: string;
+  today: string;
+  onChoose: (day: string) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  const choose = (d: string) => {
+    close();
+    onChoose(d);
+  };
+  return (
+    <span className="relative flex min-w-0 flex-1 justify-center">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="truncate rounded-control px-2 py-1 text-body text-text-primary tabular-nums hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
+      >
+        {label}
+      </button>
+      {open && (
+        <PeriodPopover
+          title={t.calendar.chooseDay}
+          anchor={button}
+          onClose={close}
+          footer={
+            <PeriodFooterButton onClick={() => choose(today)}>
+              {t.calendar.today}
+            </PeriodFooterButton>
+          }
+        >
+          <WeeksGrid
+            week={mondayOfDay(day)}
+            today={today}
+            onChoose={choose}
+            day={day}
+          />
         </PeriodPopover>
       )}
     </span>

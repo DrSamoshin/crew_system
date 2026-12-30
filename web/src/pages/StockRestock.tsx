@@ -4,12 +4,14 @@ import { type FormEvent, useId, useState } from "react";
 
 import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
+import { Badge, type BadgeTone } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { Select } from "../components/ui/Select";
 import { SkeletonRows } from "../components/ui/States";
+import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
@@ -368,3 +370,225 @@ export function AskToRestockDialog({
     </Modal>
   );
 }
+
+/**
+ * The Restocking part of a point's Requests (#1034, the restocking feature), built from the mock-ups: the
+ * lines the point asked for, with who and when, the quantity and the status — Waiting, Requested from a point
+ * with how far it has got, Ordered, Declined with the reason; Withdraw at a waiting line and Receive at an
+ * ordered one, with point.stock.edit. Received, declined and withdrawn lines stand behind the switch of the
+ * requests below. At the top while there is anything. See docs/web/stock.md#requests.
+ */
+export function RestockingOfPoint({
+  orgId,
+  pointId,
+  closed,
+  edits,
+  onReceive,
+}: {
+  orgId: string;
+  pointId: string;
+  // The switch of the requests below: the received, declined and withdrawn lines instead of the open ones.
+  closed: boolean;
+  edits: boolean;
+  // Receive at an ordered line opens a supply of its product.
+  onReceive: (line: AskedLine) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const { language } = useLanguage();
+  const queryClient = useQueryClient();
+  const lines = useRestockLines(orgId, pointId, closed);
+  const [asking, setAsking] = useState(false);
+  const withdraw = useMutation({
+    mutationFn: async (line: AskedLine) => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines/{line_id}/withdraw",
+        {
+          params: {
+            path: { org_id: orgId, point_id: pointId, line_id: line.id },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock", "points", pointId],
+      });
+    },
+  });
+  const all = lines.data ?? [];
+  if (all.length === 0) {
+    return null;
+  }
+  // What was asked: a corrected quantity is Purchasing's, what the point asked stays.
+  const quantity = (l: AskedLine) =>
+    quantityOf(l.quantity, l.base_unit, t, language, locale);
+  const shortDay = (at: string) =>
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(
+      new Date(at),
+    );
+  const s = t.stock.restocking;
+  // How far a requested line has got, read from its request, its order and that order's shipment.
+  // On a phone the card's line already names the point: the badge says how far it has got.
+  const status = (l: AskedLine, phone = false) => {
+    if (l.status === "requested" && l.request !== undefined) {
+      const r = l.request;
+      const [tone, state]: [BadgeTone, string] =
+        r.shipment_status !== undefined
+          ? ["info", t.stock.requests.shipmentStatuses[r.shipment_status]]
+          : r.status === "accepted" &&
+              (r.order_status === "open" || r.order_status === "assembled")
+            ? ["positive", t.stock.requests.beingMade]
+            : [REQUEST_TONES[r.status], t.stock.requests.statuses[r.status]];
+      return (
+        <Badge tone={tone}>
+          {phone ? state : fill(s.fromPoint, { point: r.point_name, state })}
+        </Badge>
+      );
+    }
+    return <Badge tone={LINE_TONES[l.status]}>{s.statuses[l.status]}</Badge>;
+  };
+  const steps = (l: AskedLine) =>
+    !edits ? null : l.status === "waiting" ? (
+      <button
+        type="button"
+        className="text-small text-accent-text hover:underline disabled:text-text-muted"
+        disabled={withdraw.isPending}
+        onClick={() => withdraw.mutate(l)}
+      >
+        {s.withdraw}
+      </button>
+    ) : l.status === "ordered" ? (
+      <button
+        type="button"
+        className="text-small text-accent-text hover:underline"
+        onClick={() => onReceive(l)}
+      >
+        {s.receive}
+      </button>
+    ) : null;
+  const reason = (l: AskedLine) =>
+    l.reason === undefined ? null : (
+      <span className="text-caption text-text-muted">
+        {fill(l.status === "declined" ? s.reason : s.cameBack, {
+          reason: l.reason,
+        })}
+      </span>
+    );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-h3 text-text-primary">{s.title}</h2>
+        {edits && !closed && (
+          <>
+            <Button className="max-md:hidden" onClick={() => setAsking(true)}>
+              {t.stock.ask.open}
+            </Button>
+            <button
+              type="button"
+              className="text-small text-accent-text md:hidden"
+              onClick={() => setAsking(true)}
+            >
+              {t.stock.ask.open}
+            </button>
+          </>
+        )}
+      </div>
+      {withdraw.error !== null && (
+        <Banner tone="error">{message(withdraw.error)}</Banner>
+      )}
+      <div className="max-md:hidden">
+        <Table
+          columns={[
+            { label: s.product },
+            { label: s.asked, align: "right" },
+            { label: s.whenWho },
+            { label: s.status },
+            { label: "", align: "right" },
+          ]}
+        >
+          {all.map((l) => (
+            <TableRow key={l.id}>
+              <TableCell>
+                <span className="flex flex-col">
+                  <span>{l.product_name}</span>
+                  {reason(l)}
+                </span>
+              </TableCell>
+              <TableCell align="right">{quantity(l)}</TableCell>
+              <TableCell>
+                {fill(s.whenWhoLine, {
+                  day: shortDay(l.asked_at),
+                  who: l.asked_by_name,
+                })}
+              </TableCell>
+              <TableCell>{status(l)}</TableCell>
+              <TableCell align="right">{steps(l)}</TableCell>
+            </TableRow>
+          ))}
+        </Table>
+      </div>
+      <ul className="flex flex-col gap-3 md:hidden">
+        {all.map((l) => (
+          <li
+            key={l.id}
+            className="flex flex-col gap-1 rounded-card border border-border-default bg-bg-canvas p-4"
+          >
+            <span className="flex items-center justify-between gap-3">
+              <span className="text-body-strong text-text-primary">
+                {l.product_name}
+              </span>
+              {status(l, true)}
+            </span>
+            <span className="text-caption text-text-muted">
+              {l.status === "requested" && l.request !== undefined
+                ? fill(s.phoneFrom, {
+                    quantity: quantity(l),
+                    point: l.request.point_name,
+                  })
+                : fill(s.phoneLine, {
+                    quantity: quantity(l),
+                    day: shortDay(l.asked_at),
+                    who: l.asked_by_name,
+                  })}
+            </span>
+            {reason(l)}
+            {steps(l)}
+          </li>
+        ))}
+      </ul>
+      <p className="text-caption text-text-muted max-md:hidden">
+        {t.stock.ask.infoText}
+      </p>
+      {asking && (
+        <AskToRestockDialog
+          orgId={orgId}
+          pointId={pointId}
+          balances={[]}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+const LINE_TONES: Record<AskedLine["status"], BadgeTone> = {
+  waiting: "neutral",
+  requested: "positive",
+  ordered: "info",
+  received: "positive",
+  declined: "danger",
+  withdrawn: "neutral",
+};
+
+const REQUEST_TONES: Record<
+  NonNullable<AskedLine["request"]>["status"],
+  BadgeTone
+> = {
+  new: "info",
+  accepted: "positive",
+  declined: "danger",
+  cancelled: "neutral",
+};

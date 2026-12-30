@@ -278,9 +278,12 @@ func TestOwnersRightsDoNotChange(t *testing.T) {
 	if _, err := Update(ctx, pool, s, ownerRole.ID, Draft{Name: "Owner", Rights: all[1:]}, now); !errors.Is(err, ErrOwnerRights) {
 		t.Errorf("removing a right of Owner: error %v, want %v", err, ErrOwnerRights)
 	}
-	// Its name and default pay change, its rights resent unchanged — costs and claude ones included,
-	// from OwnerRights(), while those flags are off (Draft.Costs and Draft.Claude false); the
-	// manager, who lacks most of its rights, may do it too.
+	// Its name and default pay change, its rights resent unchanged — costs, claude and sales ones
+	// included, from OwnerRights(), while those flags are off (Draft.Costs, Draft.Claude and
+	// Draft.Sales false); the manager, who lacks most of its rights, may do it too.
+	if !slices.Contains(all, string(access.PointSalesEdit)) {
+		t.Fatalf("Owner rights %v lack %s", all, access.PointSalesEdit)
+	}
 	u, err := Update(ctx, pool, subject(t, pool, manager), ownerRole.ID, Draft{Name: "Founder", Rights: all,
 		DefaultSalary: "2000"}, now)
 	if err != nil {
@@ -603,5 +606,37 @@ func TestPurchasingRightsFollowTheFlag(t *testing.T) {
 	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Purchasing", Rights: []string{"point.purchasing.edit"}},
 		now); err != nil {
 		t.Errorf("keeping purchasing rights with the flag off: %v", err)
+	}
+}
+
+// The sales rights are given only while the sales flag is on, at a point role and at an organisation
+// role, and without the stock flag; a role that holds them keeps them with the flag off (#1116). See
+// docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
+func TestSalesRightsFollowTheFlag(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	s := subject(t, pool, owner)
+	for _, right := range []string{"point.sales.edit", "point.sales.view"} {
+		if _, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Cashier " + right, Rights: []string{right},
+			Stock: true}, now); !errors.Is(err, ErrRight) {
+			t.Errorf("%s with the flag off: error %v, want %v", right, err, ErrRight)
+		}
+	}
+	// Selling is apart from stock: the stock flag off does not stop it.
+	r, err := Create(ctx, pool, s, LevelPoint, Draft{Name: "Barista", Rights: []string{"point.sales.edit"},
+		Sales: true}, now)
+	if err != nil {
+		t.Fatalf("sales rights with the flag on: %v", err)
+	}
+	if !slices.Equal(r.Rights, []access.Right{access.PointSalesEdit}) {
+		t.Errorf("rights = %v", r.Rights)
+	}
+	if _, err := Create(ctx, pool, s, LevelOrg, Draft{Name: "Head of sales", Rights: []string{"point.sales.view"},
+		Sales: true}, now); err != nil {
+		t.Errorf("point.sales.view in an organisation role: %v", err)
+	}
+	if _, err := Update(ctx, pool, s, r.ID, Draft{Name: "Cashier", Rights: []string{"point.sales.edit"}},
+		now); err != nil {
+		t.Errorf("keeping sales rights with the flag off: %v", err)
 	}
 }

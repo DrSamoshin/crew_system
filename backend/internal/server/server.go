@@ -72,6 +72,9 @@ type Server struct {
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,
 	// taken and answered by the catalogue and answered by a product at a point (#989).
 	packContents bool
+	// sales turns on the sales feature: in the roles endpoints the sales rights are offered and given
+	// (#1116).
+	sales bool
 	// discountsAndTags turns on the discounts_and_tags feature: the organisation's lists of discounts
 	// (#1111) and of tags (#1112), kept in its settings.
 	discountsAndTags bool

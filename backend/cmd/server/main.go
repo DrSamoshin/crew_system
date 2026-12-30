@@ -108,6 +108,9 @@ func run() error {
 					api.WithConsumables()
 				}
 			}
+			if flags.DiscountsAndTags {
+				api.WithDiscountsAndTags()
+			}
 			if flags.Stock {
 				api.WithStock()
 				if flags.Conversion {

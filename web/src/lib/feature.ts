@@ -264,8 +264,8 @@ export const CONSUMABLES = false;
 
 // discounts_and_tags: the organisation keeps two lists in its settings, with settings.edit:
 // discounts (a name and a percentage or a sum) and tags for orders, the lists the till chooses
-// from. Story #1099. Declared false 2026-12-30 (#1100).
-export const DISCOUNTS_AND_TAGS = false;
+// from. Story #1099. Declared false 2026-12-30 (#1100); released 2026-12-30 (#1139).
+export const DISCOUNTS_AND_TAGS = true;
 
 // sales: guests' orders on site, to go and by delivery, written when the guest pays, in progress
 // and then completed; a discount on a line or on the whole order, tags and a comment; refunds with

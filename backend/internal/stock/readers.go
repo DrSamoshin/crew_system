@@ -126,11 +126,11 @@ func ReadDirectory(ctx context.Context, conn db.DBTX, s *access.Subject, now tim
 		return Directory{}, err
 	}
 	q := db.New(conn)
-	cards, err := q.StockCards(ctx, s.OrgID)
+	cards, err := q.StockCards(ctx, db.StockCardsParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx)})
 	if err != nil {
 		return Directory{}, fmt.Errorf("stock: read the cards: %w", err)
 	}
-	categories, err := q.StockCategories(ctx, s.OrgID)
+	categories, err := q.StockCategories(ctx, db.StockCategoriesParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx)})
 	if err != nil {
 		return Directory{}, fmt.Errorf("stock: read the categories: %w", err)
 	}

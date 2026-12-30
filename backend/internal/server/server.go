@@ -72,8 +72,12 @@ type Server struct {
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,
 	// taken and answered by the catalogue and answered by a product at a point (#989).
 	packContents bool
+	// discountsAndTags turns on the discounts_and_tags feature: the organisation's lists of discounts
+	// (#1111) and of tags (#1112), kept in its settings.
+	discountsAndTags bool
 	// consumables turns on the consumables feature: the Consumable mark on a card, taken and answered by
-	// the catalogue, with the products a consumable goes with on its card (#1104).
+	// the catalogue, with the products a consumable goes with on its card (#1104); a consumable kept in
+	// stock as an ingredient is (#1105).
 	consumables bool
 	// conversion turns on the conversion feature: converting one ingredient into another at a point
 	// (#994).
@@ -177,10 +181,22 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	mux.HandleFunc("/v1/", notFound)
 	s.claudeRoutes(mux)
 	mux.Handle("/", web)
+	var h http.Handler = mux
 	if s.shipments {
-		return noFraming(orderReserve(mux))
+		h = orderReserve(h)
 	}
-	return noFraming(mux)
+	if s.consumables {
+		h = consumablesInStock(h)
+	}
+	return noFraming(h)
+}
+
+// consumablesInStock marks every request while the consumables feature is on: a consumable is kept in
+// stock as an ingredient is (#1105). See stock.WithConsumables.
+func consumablesInStock(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(stock.WithConsumables(r.Context())))
+	})
 }
 
 // orderReserve marks every request while the shipments feature is on: the reserve of stock is read from

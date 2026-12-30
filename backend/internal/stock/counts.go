@@ -297,7 +297,8 @@ func SaveCountLine(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if err != nil {
 			return err
 		}
-		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, CategoryID: c.CategoryID})
+		scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
+			CategoryID: c.CategoryID})
 		if err != nil {
 			return fmt.Errorf("stock: read the count's ingredients: %w", err)
 		}
@@ -536,7 +537,8 @@ func readCount(ctx context.Context, q *db.Queries, s *access.Subject, pointID, c
 		at := c.AppliedAt.Time
 		out.AppliedAt = &at
 	}
-	scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, CategoryID: c.CategoryID})
+	scope, err := q.CountScope(ctx, db.CountScopeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
+		CategoryID: c.CategoryID})
 	if err != nil {
 		return Count{}, fmt.Errorf("stock: read the count's ingredients: %w", err)
 	}
@@ -704,7 +706,8 @@ func Counts(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype
 	}
 	out := CountList{Counts: make([]CountSummary, 0, len(rows))}
 	for _, r := range rows {
-		of, err := q.ScopeSize(ctx, db.ScopeSizeParams{OrgID: s.OrgID, CategoryID: r.CategoryID})
+		of, err := q.ScopeSize(ctx, db.ScopeSizeParams{OrgID: s.OrgID, Consumables: consumablesOn(ctx),
+			CategoryID: r.CategoryID})
 		if err != nil {
 			return CountList{}, fmt.Errorf("stock: count the ingredients: %w", err)
 		}

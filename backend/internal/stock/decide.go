@@ -332,7 +332,7 @@ func RequestRestockLines(ctx context.Context, conn audit.Beginner, s *access.Sub
 			if err != nil {
 				return fmt.Errorf("stock: read the card: %w", err)
 			}
-			if !card.IsStored || !card.IsActive {
+			if !stocked(ctx, card.IsStored, card.IsConsumable) || !card.IsActive {
 				return ErrRequestProduct
 			}
 		}

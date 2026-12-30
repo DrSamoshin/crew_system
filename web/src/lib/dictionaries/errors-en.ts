@@ -428,6 +428,26 @@ const sentences: Sentences = {
     "The catalogue already has a category with this name.",
   product_category_has_products:
     "A card has this category, so it cannot be deleted. Hide it instead.",
+  discount_name: "A discount needs a name of 1 to 100 characters.",
+  discount_name_taken:
+    "The organisation already has a discount with this name.",
+  discount_value:
+    "A discount is a percentage above 0 up to 100, or a sum above 0, with up to two decimals.",
+  discount_used:
+    "An order has already taken this discount, so it cannot be deleted. Hide it instead.",
+  tag_name: "A tag needs a name of 1 to 50 characters.",
+  tag_name_taken: "The organisation already has a tag with this name.",
+  tag_used:
+    "An order already carries this tag, so it cannot be deleted. Hide it instead.",
+  consumables_order_type:
+    "A consumable goes with an order on site, takeaway, by delivery or to stock.",
+  consumables_quantity:
+    "A consumable's quantity is above zero, with up to four decimals.",
+  consumables_twice:
+    "A consumable is on two lines of one type of order. Keep one.",
+  consumables_not_product: "Only a card marked as a product has consumables.",
+  consumables_not_consumable:
+    "A line is not a consumable of the catalogue. Reload the page and try again.",
   product_name: "A card needs a name of 1 to 100 characters.",
   product_name_taken: "The catalogue already has a card with this name.",
   product_unit: "A card's unit is grams, millilitres or pieces.",

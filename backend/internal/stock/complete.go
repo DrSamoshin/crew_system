@@ -69,6 +69,7 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 	day := o.OccurredOn.Time
 	usedNames := map[pgtype.UUID]string{}
 	change.Target("orders", o.ID)
+	var packed []orderLine
 	for _, l := range lines {
 		quantity := made[l.ProductID]
 		qn, err := numeric(quantity, 4)
@@ -92,6 +93,15 @@ func completeOrder(ctx context.Context, q *db.Queries, s *access.Subject, change
 			day, now, usedNames); err != nil {
 			return nil, err
 		}
+		packed = append(packed, orderLine{product: l.ProductID, baseUnit: l.BaseUnit, quantity: quantity})
+	}
+	// What is made takes the To stock consumables of its product, with the consumables feature (#1144).
+	consumables, err := consumablesOf(ctx, q, catalogue.OrderToStock, packed)
+	if err != nil {
+		return nil, err
+	}
+	if err := takeConsumables(ctx, q, s, change, pointID, o.ID, consumables, day, now); err != nil {
+		return nil, err
 	}
 	if err := q.MarkOrderCompleted(ctx, db.MarkOrderCompletedParams{Now: ts(now), ID: o.ID}); err != nil {
 		return nil, fmt.Errorf("stock: complete the order: %w", err)

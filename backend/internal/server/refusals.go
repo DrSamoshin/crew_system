@@ -9,6 +9,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
 	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
@@ -21,6 +22,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/shifts"
 	"github.com/DrSamoshin/crew_system/backend/internal/staff"
 	"github.com/DrSamoshin/crew_system/backend/internal/stock"
+	"github.com/DrSamoshin/crew_system/backend/internal/tags"
 )
 
 // refusal is a reason the API refuses a request with: the status it answers and its code.
@@ -208,6 +210,14 @@ var refusals = []refusal{
 	{platform.ErrNotRevocable, http.StatusConflict, api.ErrorCodeInvitationNotRevocable},
 	{platform.ErrAuditLimit, http.StatusBadRequest, api.ErrorCodeAuditLimit},
 
+	{discounts.ErrName, http.StatusBadRequest, api.ErrorCodeDiscountName},
+	{discounts.ErrValue, http.StatusBadRequest, api.ErrorCodeDiscountValue},
+	{discounts.ErrNameTaken, http.StatusConflict, api.ErrorCodeDiscountNameTaken},
+	{discounts.ErrUsed, http.StatusConflict, api.ErrorCodeDiscountUsed},
+	{tags.ErrName, http.StatusBadRequest, api.ErrorCodeTagName},
+	{tags.ErrNameTaken, http.StatusConflict, api.ErrorCodeTagNameTaken},
+	{tags.ErrUsed, http.StatusConflict, api.ErrorCodeTagUsed},
+
 	{catalogue.ErrCategoryName, http.StatusBadRequest, api.ErrorCodeProductCategoryName},
 	{catalogue.ErrCategoryNameTaken, http.StatusConflict, api.ErrorCodeProductCategoryNameTaken},
 	{catalogue.ErrCategoryHasProducts, http.StatusConflict, api.ErrorCodeProductCategoryHasProducts},
@@ -220,6 +230,11 @@ var refusals = []refusal{
 	{catalogue.ErrConsumableShipped, http.StatusConflict, api.ErrorCodeProductConsumableShipped},
 	{catalogue.ErrConsumableInRecipes, http.StatusConflict, api.ErrorCodeProductConsumableInRecipes},
 	{catalogue.ErrConsumableGoesWith, http.StatusConflict, api.ErrorCodeProductConsumableGoesWith},
+	{catalogue.ErrConsumablesOrderType, http.StatusBadRequest, api.ErrorCodeConsumablesOrderType},
+	{catalogue.ErrConsumablesQuantity, http.StatusBadRequest, api.ErrorCodeConsumablesQuantity},
+	{catalogue.ErrConsumablesTwice, http.StatusBadRequest, api.ErrorCodeConsumablesTwice},
+	{catalogue.ErrConsumablesNotProduct, http.StatusConflict, api.ErrorCodeConsumablesNotProduct},
+	{catalogue.ErrConsumablesNotConsumable, http.StatusConflict, api.ErrorCodeConsumablesNotConsumable},
 	{catalogue.ErrNameTaken, http.StatusConflict, api.ErrorCodeProductNameTaken},
 	{catalogue.ErrCategoryUnknown, http.StatusConflict, api.ErrorCodeProductCategoryUnknown},
 	{catalogue.ErrCategoryHidden, http.StatusConflict, api.ErrorCodeProductCategoryHidden},

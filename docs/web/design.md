@@ -125,7 +125,7 @@ Each is a symbol on the Symbols page of the Sketch file — see
 | Input | Default, Focus, Error, Locked, Placeholder | A locked field shows a lock and a hint why |
 | Select | As Input | One component for every choice from a list. Its own `chevron-down` stands 12 px from the right edge, in `text/muted`; the browser's arrow is never shown, and a long name is cut before it. Added 2026-12-25 |
 | Period | Week, Month | The period of a page between two arrows; the period itself opens a calendar — see [choosing a period](#choosing-a-period). Drawn on the screens, not on the Symbols page. Added 2026-12-30 |
-| Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row. An order: Refunded is Neutral, as Cancelled; Partly refunded is Warning. Added 2026-12-28 |
+| Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row. An order: Refunded is Neutral, as Cancelled; Partly refunded is Warning. Added 2026-12-28. The mark Consumable is Neutral, as Ingredient. Added 2026-12-30 |
 | Toggle | On, Off | Settings that apply at once; "show closed / former" filters |
 | Segmented | Two to four options | Choices of one value: kind of absence, pay, None / View / Edit |
 | Nav item | Default, Active | Side menu and phone menu |

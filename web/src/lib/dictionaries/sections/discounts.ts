@@ -1,0 +1,53 @@
+// The texts of the discounts list in Settings (task #1113): English first, Russian typed as the
+// English, so a key missing in either fails the type check. Terms follow docs/web/languages.md#glossary:
+// Discount — Скидка. {name} marks a value filled in by fill().
+
+export const discountsEn = {
+  title: "Discounts",
+  add: "Add",
+  change: "Change",
+  hide: "Hide",
+  showAgain: "Show again",
+  delete: "Delete",
+  hidden: "Hidden",
+  none: "No discounts yet. The till chooses from this list.",
+  newDiscount: "New discount",
+  changeDiscount: "Change the discount",
+  name: "Name",
+  howMuch: "How much",
+  kind: "Percent or sum",
+  percent: "Percent",
+  sum: "Sum",
+  value: "How much",
+  cancel: "Cancel",
+  save: "Save",
+  opens: "Open {name}",
+  deleteTitle: "Delete {name}?",
+  deleteText: "No order has taken it, so it is deleted for good.",
+  loadFailed: "Discounts could not be loaded",
+};
+
+export const discountsRu: typeof discountsEn = {
+  title: "Скидки",
+  add: "Добавить",
+  change: "Изменить",
+  hide: "Скрыть",
+  showAgain: "Показать снова",
+  delete: "Удалить",
+  hidden: "Скрыта",
+  none: "Скидок пока нет. Касса выбирает из этого списка.",
+  newDiscount: "Новая скидка",
+  changeDiscount: "Изменить скидку",
+  name: "Название",
+  howMuch: "Сколько",
+  kind: "Процент или сумма",
+  percent: "Процент",
+  sum: "Сумма",
+  value: "Сколько",
+  cancel: "Отмена",
+  save: "Сохранить",
+  opens: "Открыть {name}",
+  deleteTitle: "Удалить {name}?",
+  deleteText: "Ни один заказ её не брал, поэтому она удаляется насовсем.",
+  loadFailed: "Не удалось загрузить скидки",
+};

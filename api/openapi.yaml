@@ -1827,6 +1827,345 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/discounts:
+    get:
+      operationId: listDiscounts
+      summary: Lists the organisation's discounts
+      description: >-
+        Needs org.settings.view; with the discounts_and_tags feature. The list
+        a till chooses from, each discount with its name as entered, a
+        percentage or a sum, whether it is hidden and whether an order took
+        it; shown ones first, hidden ones last, each by name. See
+        docs/operations/discounts/directory.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The discounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Discount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createDiscount
+      summary: Adds a discount
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The
+        discount is shown. A name is not repeated in the organisation, whatever
+        its case. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewDiscount"
+      responses:
+        "201":
+          description: The discount
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          description: >-
+            Codes: `discount_name` — a name of 1 to 100 characters is missing;
+            `discount_value` — the value is not above zero with up to two
+            decimals, a percentage above 100 or a sum of more than eight
+            digits
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another discount of the organisation has the name, in any letter
+            case. Code `discount_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/discounts/{discount_id}:
+    put:
+      operationId: updateDiscount
+      summary: Changes, hides or shows again a discount
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The
+        discount takes the given name, kind, value and whether it is hidden: a
+        hidden one is no longer offered at a till. An order already written
+        keeps the name and the money taken off, so a change moves nothing
+        sold. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/DiscountId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountChange"
+      responses:
+        "200":
+          description: The discount as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          description: Codes `discount_name`, `discount_value`, as when added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such discount in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another discount of the organisation has the name, in any letter
+            case. Code `discount_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteDiscount
+      summary: Deletes a discount no order took
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. A
+        discount an order line took is refused and stays as it is; it can be
+        hidden instead. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/DiscountId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such discount in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: An order took the discount. Code `discount_used`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/tags:
+    get:
+      operationId: listTags
+      summary: Lists the organisation's tags for orders
+      description: >-
+        Needs org.settings.view; with the discounts_and_tags feature. The list
+        an order of a guest takes its tags from, each with its name as
+        entered, whether it is hidden and whether an order carries it; shown
+        ones first, hidden ones last, each by name. See
+        docs/operations/selling/tags.md.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tag"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createTag
+      summary: Adds a tag
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The tag
+        is shown. A name is not repeated in the organisation, whatever its
+        case. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTag"
+      responses:
+        "201":
+          description: The tag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "400":
+          description: A name of 1 to 50 characters is missing. Code `tag_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another tag of the organisation has the name, in any letter case.
+            Code `tag_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/tags/{tag_id}:
+    put:
+      operationId: updateTag
+      summary: Renames, hides or shows again a tag
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. The tag
+        takes the given name and whether it is hidden. Orders refer to it, so a
+        new name shows on past orders too; a hidden tag is no longer offered
+        and stays on the orders that carry it. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/TagId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TagChange"
+      responses:
+        "200":
+          description: The tag as changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+        "400":
+          description: A name of 1 to 50 characters is missing. Code `tag_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such tag in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another tag of the organisation has the name, in any letter case.
+            Code `tag_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteTag
+      summary: Deletes a tag no order carries
+      description: >-
+        Needs org.settings.edit; with the discounts_and_tags feature. A tag an
+        order carries is refused and stays as it is; it can be hidden instead.
+        It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/TagId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such tag in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: An order carries the tag. Code `tag_used`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/product-categories:
     get:
       operationId: listProductCategories
@@ -2385,6 +2724,103 @@ paths:
             recipe contains its own output through other recipes;
             `product_consumable_recipe` — the card is a consumable, which has
             no recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/consumables:
+    get:
+      operationId: getProductConsumables
+      summary: What goes with a product
+      description: >-
+        Needs org.catalog.view; with the consumables feature. For each type of
+        order — on site, takeaway, delivery, to stock — which consumables go
+        with the card and how many, in the consumable's base unit: for one
+        piece of a product in pieces, for one line of an order otherwise. By
+        type of order, then the consumable's name; none for a card without
+        the Product mark. See
+        docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: What goes with it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductConsumables"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    put:
+      operationId: saveProductConsumables
+      summary: Saves what goes with a product whole
+      description: >-
+        Needs org.catalog.edit; with the consumables feature. The lines replace
+        those the card has; with none it has none. Only a card with the
+        Product mark has them, and each line is a consumable of the
+        organisation for one type of order, once, with a quantity above zero
+        with up to four decimals in its base unit. A change applies from now:
+        an open order takes what the card says when it is completed. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductConsumablesDraft"
+      responses:
+        "200":
+          description: What goes with it, as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductConsumables"
+        "400":
+          description: >-
+            Codes: `consumables_order_type` — a type of order is not on_site,
+            takeaway, delivery or to_stock; `consumables_quantity` — a quantity
+            is not above zero or has more than four decimals;
+            `consumables_twice` — a consumable is on two lines of one type of
+            order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Codes: `consumables_not_product` — the card has no Product mark;
+            `consumables_not_consumable` — a line's card is not a consumable of
+            the organisation
           content:
             application/json:
               schema:
@@ -8749,6 +9185,20 @@ components:
       schema:
         type: string
         format: uuid
+    DiscountId:
+      name: discount_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TagId:
+      name: tag_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProductCategoryId:
       name: product_category_id
       in: path
@@ -10320,6 +10770,102 @@ components:
         costs:
           type: integer
           description: How many costs have the category
+    Discount:
+      type: object
+      required: [id, name, kind, value, hidden, used]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [percent, amount]
+          description: percent — a percentage of the price; amount — a sum of money taken off
+        value:
+          type: string
+          description: The percentage or the sum, with two decimals
+          example: "10.00"
+        hidden:
+          type: boolean
+          description: A hidden discount is not offered at a till
+        used:
+          type: boolean
+          description: Whether an order took it; a used discount is hidden, never deleted
+    NewDiscount:
+      type: object
+      required: [name, kind, value]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        kind:
+          type: string
+          enum: [percent, amount]
+        value:
+          type: string
+          description: >-
+            Above zero with up to two decimals: a percentage up to 100, or a sum
+            of up to eight digits
+          example: "10"
+    DiscountChange:
+      type: object
+      required: [name, kind, value, hidden]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        kind:
+          type: string
+          enum: [percent, amount]
+        value:
+          type: string
+          description: As when added
+          example: "10"
+        hidden:
+          type: boolean
+          description: A hidden discount is not offered at a till
+    Tag:
+      type: object
+      required: [id, name, hidden, used]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hidden:
+          type: boolean
+          description: A hidden tag is not offered and stays on the orders that carry it
+        used:
+          type: boolean
+          description: Whether an order carries it; a used tag is hidden, never deleted
+    NewTag:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+    TagChange:
+      type: object
+      required: [name, hidden]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        hidden:
+          type: boolean
+          description: A hidden tag is not offered and stays on the orders that carry it
     ProductCategory:
       type: object
       required: [id, name, hidden, products]
@@ -10462,6 +11008,65 @@ components:
             empty without point.prices.view
           items:
             $ref: "#/components/schemas/PointFigures"
+    ProductConsumables:
+      type: object
+      required: [product_id, lines]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        lines:
+          type: array
+          description: By type of order — on site, takeaway, delivery, to stock — then the consumable's name
+          items:
+            $ref: "#/components/schemas/ProductConsumableLine"
+    ProductConsumableLine:
+      type: object
+      required:
+        [order_type, consumable_id, consumable_name, base_unit, quantity]
+      properties:
+        order_type:
+          $ref: "#/components/schemas/OrderTypeForConsumable"
+        consumable_id:
+          type: string
+          format: uuid
+        consumable_name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+          description: The consumable's base unit
+        quantity:
+          type: string
+          description: In the consumable's base unit, four decimals
+          example: "1.0000"
+    ProductConsumablesDraft:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductConsumableLineDraft"
+    ProductConsumableLineDraft:
+      type: object
+      required: [order_type, consumable_id, quantity]
+      properties:
+        order_type:
+          $ref: "#/components/schemas/OrderTypeForConsumable"
+        consumable_id:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          description: In the consumable's base unit, above zero, up to four decimals
+          example: "1"
+    OrderTypeForConsumable:
+      type: string
+      enum: [on_site, takeaway, delivery, to_stock]
+      description: >-
+        The type of order a consumable goes with a product for; delivery is an
+        order of the type shipment for a guest
     NamedCard:
       type: object
       required: [id, name]
@@ -14566,6 +15171,13 @@ components:
         - pay_tax_percent
         - pay_tax_withheld_total
         - pay_tax_name_twice
+        - discount_name
+        - discount_name_taken
+        - discount_value
+        - discount_used
+        - tag_name
+        - tag_name_taken
+        - tag_used
         - product_category_name
         - product_category_name_taken
         - product_category_has_products
@@ -14586,6 +15198,11 @@ components:
         - product_consumable_in_recipes
         - product_consumable_goes_with
         - product_used
+        - consumables_order_type
+        - consumables_quantity
+        - consumables_twice
+        - consumables_not_product
+        - consumables_not_consumable
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

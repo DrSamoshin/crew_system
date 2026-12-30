@@ -543,3 +543,70 @@ func countRows(t *testing.T, pool *pgxpool.Pool, sql string) int {
 	}
 	return n
 }
+
+// What goes with a product over HTTP, the consumables feature (#1106): 404 while it is off.
+func TestProductConsumablesOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	for _, on := range []bool{false, true} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue()
+		suffix := " off"
+		if on {
+			srv.WithConsumables()
+			suffix = " on"
+		}
+		h := Handler(srv, web)
+		do := func(method, target, body string) *httptest.ResponseRecorder {
+			t.Helper()
+			r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+			r.Header.Set("Authorization", "Bearer "+bearer)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			return rec
+		}
+		var category struct {
+			ID string `json:"id"`
+		}
+		rec := do(http.MethodPost, "/product-categories", `{"name":"Cups`+suffix+`"}`)
+		if err := json.Unmarshal(rec.Body.Bytes(), &category); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("a category: %d %s", rec.Code, rec.Body)
+		}
+		create := func(name, marks string) string {
+			t.Helper()
+			rec := do(http.MethodPost, "/products", `{"name":"`+name+suffix+`","category_id":"`+category.ID+
+				`","base_unit":"pcs",`+marks+`}`)
+			var p map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || rec.Code != http.StatusCreated {
+				t.Fatalf("%s: %d %s", name, rec.Code, rec.Body)
+			}
+			return p["id"].(string)
+		}
+		latte := create("Latte", `"ingredient":false,"product":true`)
+		if !on {
+			for _, method := range []string{http.MethodGet, http.MethodPut} {
+				if rec := do(method, "/products/"+latte+"/consumables", `{"lines":[]}`); rec.Code != http.StatusNotFound {
+					t.Errorf("off: %s = %d, want 404", method, rec.Code)
+				}
+			}
+			continue
+		}
+		cup := create("Cup", `"ingredient":false,"product":false,"consumable":true`)
+		rec = do(http.MethodPut, "/products/"+latte+"/consumables",
+			`{"lines":[{"order_type":"takeaway","consumable_id":"`+cup+`","quantity":"1"}]}`)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"order_type":"takeaway"`) ||
+			!strings.Contains(rec.Body.String(), `"quantity":"1.0000"`) {
+			t.Errorf("save: %d %s", rec.Code, rec.Body)
+		}
+		rec = do(http.MethodGet, "/products/"+latte+"/consumables", "")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"consumable_name":"Cup on"`) {
+			t.Errorf("read: %d %s", rec.Code, rec.Body)
+		}
+		rec = do(http.MethodPut, "/products/"+cup+"/consumables",
+			`{"lines":[{"order_type":"takeaway","consumable_id":"`+cup+`","quantity":"1"}]}`)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "consumables_not_product") {
+			t.Errorf("on a consumable: %d %s", rec.Code, rec.Body)
+		}
+		if rec := do(http.MethodPut, "/products/"+latte+"/consumables", `{}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("no lines: %d %s", rec.Code, rec.Body)
+		}
+	}
+}

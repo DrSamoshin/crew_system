@@ -79,6 +79,8 @@ serves the stock and what is sold — see [product_categories](product-categorie
   price, so the history stays, and giving the mark back does not bring a price back. Before saving, the screen names
   the points and the prices that end; the whole change is one write. Whoever changes the card needs
   `catalog.edit` only. Decided 2026-12-27
+- **Without the Product mark what goes with the product is deleted too**, in the same write; the screen still names only the
+  prices — see [consumables](consumables.md#what-goes-with-a-product-is-said-on-its-card). Decided 2026-12-30
 - **A change of the recipe never changes a price.** With a line less, the material cost and the production price go
   down and the markup goes up; the internal and the external price stay until somebody changes them. **Removing the
   recipe is the same**: no price ends and nothing is asked. There is nothing left to calculate from, so the material

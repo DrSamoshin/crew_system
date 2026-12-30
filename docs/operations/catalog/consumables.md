@@ -38,6 +38,8 @@ without: a bought brownie has no recipe and still needs a box to go.
   another point. Goods such an order takes from the shelf were packed when they were made and take none again. Decided 2026-12-30
 - What a courier needs on the road is not here: it is a [cost](../economics/costs.md) of the month
 - **Changed with `catalog.edit`**, and a change applies from now: an open order takes what the card says when it is completed
+- **Without the Product mark they are deleted**, in the same write that takes the mark off, and giving the mark back does not bring
+  them back. The consumables themselves and their stock stay. Decided 2026-12-30
 
 ## They leave stock with the order
 

@@ -226,7 +226,12 @@ export function routes(flags: Flags): RouteObject[] {
             ? [
                 {
                   path: "settings",
-                  element: <DesignSettings payTaxes={flags.payTaxes} />,
+                  element: (
+                    <DesignSettings
+                      payTaxes={flags.payTaxes}
+                      discountsAndTags={flags.discountsAndTags}
+                    />
+                  ),
                 },
               ]
             : []),

@@ -436,3 +436,10 @@ FROM stock_movements o
 JOIN stock_movements i ON i.converts_id = o.id
 LEFT JOIN stock_movements c ON c.cancels_id = o.id
 WHERE o.id = @id AND o.point_id = @point_id AND o.type = 'converted_out';
+
+-- name: ConsumablesOfProducts :many
+-- What goes with each of the products for a type of order (#1107): the consumable and the quantity, in its
+-- base unit. See docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+SELECT pc.product_id, pc.consumable_id, pc.quantity::text AS quantity
+FROM product_consumables pc
+WHERE pc.product_id = ANY(@ids::uuid[]) AND pc.order_type = @order_type;

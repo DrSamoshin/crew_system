@@ -334,3 +334,34 @@ SELECT COALESCE((
   ORDER BY m.created_at DESC, m.id DESC
   LIMIT 1
 ), false)::boolean AS made;
+
+-- name: ProductConsumableLines :many
+-- What goes with a product (#1106): each consumable for a type of order with its name and base unit, by
+-- the type of order as the card lists them, then the consumable's name. See
+-- docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
+SELECT pc.id, pc.order_type, pc.consumable_id, c.name AS consumable_name, c.base_unit AS consumable_base_unit,
+       pc.quantity::text AS quantity
+FROM product_consumables pc
+JOIN products c ON c.id = pc.consumable_id
+WHERE pc.product_id = $1
+ORDER BY array_position(ARRAY['on_site', 'takeaway', 'delivery', 'to_stock']::text[], pc.order_type::text),
+         LOWER(c.name), pc.id;
+
+-- name: DeleteProductConsumables :exec
+-- What goes with a product, before it is saved anew.
+DELETE FROM product_consumables WHERE product_id = $1;
+
+-- name: InsertProductConsumable :one
+INSERT INTO product_consumables (id, product_id, order_type, consumable_id, quantity, created_at, updated_at)
+VALUES (gen_random_uuid(), @product_id, @order_type, @consumable_id, @quantity::numeric, @now, @now)
+RETURNING id;
+
+-- name: ConsumableCards :many
+-- The cards of the organisation among the ids, with whether they are consumables.
+SELECT id, is_consumable
+FROM products
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[]);
+
+-- name: CardIsProduct :one
+-- Whether the card of the organisation has the Product mark (#1106).
+SELECT is_sold FROM products WHERE org_id = @org_id AND id = @id;

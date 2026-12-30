@@ -57,7 +57,11 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 // readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
 func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.MonthReport, error) {
-	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.ingredientsReport)
+	var opts []report.Option
+	if s.consumables {
+		opts = append(opts, report.WithConsumables())
+	}
+	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.ingredientsReport, opts...)
 	if err != nil {
 		return api.MonthReport{}, err
 	}
@@ -74,13 +78,15 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
 			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
 			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes),
-			Ingredients: fixed(m.Totals.Ingredients), ShipmentProfit: fixed(m.Totals.ShipmentProfit)}}
+			Ingredients: fixed(m.Totals.Ingredients), ShipmentProfit: fixed(m.Totals.ShipmentProfit),
+			Consumables: fixed(m.Totals.Consumables)}}
 	for _, p := range m.Points {
 		line := api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
 			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
 			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After),
 			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes), Ingredients: fixed(p.Ingredients),
-			Shipped: fixed(p.Shipped), ShippedCost: fixed(p.ShippedCost), ShipmentProfit: fixed(p.ShipmentProfit),
+			Consumables: fixed(p.Consumables),
+			Shipped:     fixed(p.Shipped), ShippedCost: fixed(p.ShippedCost), ShipmentProfit: fixed(p.ShipmentProfit),
 			Deliveries: fixed(p.Deliveries), Earned: fixed(p.Earned), ProfitBefore: fixed(p.ProfitBefore),
 			ProfitAfter: fixed(p.ProfitAfter)}
 		// Of the ingredients_report feature (#821): the last count and the products taken at no price.

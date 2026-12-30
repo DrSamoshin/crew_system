@@ -10636,6 +10636,14 @@ components:
             surpluses, and the goods of completed orders delivered to guests on
             the day they were completed, less what refunds returned on their own
             day; in before. Absent without the feature (#821)
+        consumables:
+          type: string
+          description: >-
+            With ingredients and the consumables feature, the consumables the
+            point used in the month, at cost: what orders took and count
+            shortages less surpluses of consumable cards, on their days; in
+            before, and their count differences are not in ingredients. Absent
+            without the feature (#1145)
         last_count:
           type: string
           format: date
@@ -10689,6 +10697,11 @@ components:
           description: >-
             With the ingredients_report feature, in the organisation's view: the
             points' ingredients (#822)
+        consumables:
+          type: string
+          description: >-
+            With the consumables feature, in the organisation's view: the points'
+            consumables (#1145)
         shipment_profit:
           type: string
           description: >-

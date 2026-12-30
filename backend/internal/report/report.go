@@ -45,6 +45,9 @@ type Point struct {
 	// or before the month's last day, nil when not counted yet; NoPrice names the products taken at no price
 	// in the month.
 	Ingredients *decimal.Decimal
+	// Consumables, of the consumables feature with ingredients (#1145), nil without it: what orders took of
+	// consumables and count shortages less surpluses of consumable cards, at cost, in Before.
+	Consumables *decimal.Decimal
 	LastCount   *time.Time
 	NoPrice     []Named
 	// What the point earned, of the same feature (#822), on the day each order was completed and less refunds on
@@ -76,6 +79,22 @@ type Totals struct {
 	// Of the ingredients_report feature, in the organisation's view (#822): the points' ingredients, and the
 	// profit on shipments, which the total takes off them — it stayed inside the organisation.
 	Ingredients, ShipmentProfit *decimal.Decimal
+	// Consumables are the points' consumables, of the consumables feature, in the organisation's view (#1145).
+	Consumables *decimal.Decimal
+}
+
+// Option is a feature the report runs with.
+type Option func(*options)
+
+type options struct {
+	consumables bool
+}
+
+// WithConsumables is the consumables feature (#1145): with ingredients, each point has Consumables, a cost
+// line in what it costs before distribution and in every total, and the count differences of a consumable stand
+// there and not in Ingredients. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func WithConsumables() Option {
+	return func(o *options) { o.consumables = true }
 }
 
 // Category is a row of the table by category: a category with a cost in the month, or the write-off
@@ -174,9 +193,15 @@ func (r readerReach) has(point string) bool { return r.org || r.points == nil ||
 // With ingredients (the ingredients_report feature) each point's ingredients — count shortages less surpluses
 // and the goods delivered to guests on the day their orders were completed, less what refunds returned on
 // their own day — are in what it costs before distribution, with the day of its last count and the products
-// taken at no price. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+// taken at no price. With WithConsumables also their consumables, a line of their own in the same totals.
+// See docs/operations/economics/costs.md#ingredients-in-the-month-report.
 func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
-	taxes, ingredients bool) (Month, error) {
+	taxes, ingredients bool, opts ...Option) (Month, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	consumables := ingredients && o.consumables
 	reach, err := reachOf(s)
 	if err != nil {
 		return Month{}, err
@@ -257,6 +282,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	}
 
 	used := map[string]decimal.Decimal{}
+	packed := map[string]decimal.Decimal{}
 	counted := map[string]time.Time{}
 	noPrice := map[string][]Named{}
 	type earning struct{ shipped, cost, deliveries decimal.Decimal }
@@ -265,7 +291,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	if ingredients {
 		first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 		days := db.MonthIngredientsParams{OrgID: s.OrgID, FromDay: pgtype.Date{Time: first, Valid: true},
-			ToDay: pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}}
+			ToDay: pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}, Consumables: consumables}
 		q := db.New(conn)
 		rows, err := q.MonthIngredients(ctx, days)
 		if err != nil {
@@ -278,6 +304,20 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			}
 			// Each line is rounded to cents; a total is the sum of its lines.
 			used[payroll.IDOf(r.PointID)] = payroll.HalfUp(d)
+		}
+		if consumables {
+			rows, err := q.MonthConsumables(ctx, db.MonthConsumablesParams{OrgID: s.OrgID, FromDay: days.FromDay,
+				ToDay: days.ToDay})
+			if err != nil {
+				return Month{}, fmt.Errorf("report: read the consumables: %w", err)
+			}
+			for _, r := range rows {
+				d, err := decimal.NewFromString(r.Consumables)
+				if err != nil {
+					return Month{}, err
+				}
+				packed[payroll.IDOf(r.PointID)] = payroll.HalfUp(d)
+			}
 		}
 		last, err := q.LastCountsOn(ctx, db.LastCountsOnParams{OrgID: s.OrgID, ToDay: days.ToDay})
 		if err != nil {
@@ -353,7 +393,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 
 	out.Points = []Point{}
 	var shown []string
-	totalUsed, totalProfit := decimal.Zero, decimal.Zero
+	totalUsed, totalProfit, totalPacked := decimal.Zero, decimal.Zero, decimal.Zero
 	for _, p := range points {
 		if !reach.has(p.ID) {
 			continue
@@ -373,6 +413,11 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 				line.LastCount = &d
 			}
 			line.Before = line.Before.Add(u)
+			if consumables {
+				c := packed[p.ID]
+				line.Consumables = &c
+				line.Before = line.Before.Add(c)
+			}
 		}
 		if out.WithLabour {
 			l := labour[p.ID]
@@ -424,6 +469,9 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		if ingredients {
 			totalUsed = totalUsed.Add(*line.Ingredients)
 			totalProfit = totalProfit.Add(*line.ShipmentProfit)
+			if consumables {
+				totalPacked = totalPacked.Add(*line.Consumables)
+			}
 		}
 		if taxed && !reach.org {
 			// A point reader's labour is that of their points.
@@ -443,6 +491,9 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		if ingredients {
 			out.Totals.Ingredients, out.Totals.ShipmentProfit = &totalUsed, &totalProfit
 			out.Totals.Total = out.Totals.Total.Sub(totalProfit)
+			if consumables {
+				out.Totals.Consumables = &totalPacked
+			}
 		}
 	}
 

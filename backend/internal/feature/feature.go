@@ -265,8 +265,9 @@ const Consumables = false
 
 // DiscountsAndTags is the discounts_and_tags flag: the organisation keeps two lists in its
 // settings, with settings.edit: discounts (a name and a percentage or a sum) and tags for orders,
-// the lists the till chooses from. Story #1099. Declared false 2026-12-30 (#1100).
-const DiscountsAndTags = false
+// the lists the till chooses from. Story #1099. Declared false 2026-12-30 (#1100); released 2026-12-30
+// (#1139).
+const DiscountsAndTags = true
 
 // Sales is the sales flag: guests' orders on site, to go and by delivery, written when the guest
 // pays, in progress and then completed; a discount on a line or on the whole order, tags and a

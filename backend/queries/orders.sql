@@ -313,7 +313,7 @@ RETURNING id;
 -- A guest's order of the point, on site or to go, with who wrote it (#1117).
 SELECT o.id, o.number, o.occurred_on, o.type, o.status, COALESCE(o.payment_method, '')::text AS payment_method,
        o.paid_on, COALESCE(o.total::text, '')::text AS total, COALESCE(u.display_name, '')::text AS created_by_name,
-       o.created_at, COALESCE(o.comment, '')::text AS comment
+       o.created_at, COALESCE(o.comment, '')::text AS comment, o.completed_at, o.completed_on
 FROM orders o
 LEFT JOIN users u ON u.id = o.created_by
 WHERE o.id = @id AND o.point_id = @point_id AND o.customer = 'guest' AND o.type IN ('on_site', 'takeaway');
@@ -324,7 +324,8 @@ SELECT l.id, l.position, l.product_id, COALESCE(l.name, '')::text AS name,
        COALESCE(l.category_name, '')::text AS category_name, p.base_unit, l.quantity::text AS quantity,
        COALESCE(l.unit_price::text, '')::text AS unit_price, COALESCE(l.total::text, '')::text AS total,
        l.discount_id, COALESCE(l.discount_name, '')::text AS discount_name,
-       COALESCE(l.discount_amount::text, '')::text AS discount_amount
+       COALESCE(l.discount_amount::text, '')::text AS discount_amount,
+       COALESCE(l.from_stock::text, '')::text AS from_stock
 FROM order_lines l
 JOIN products p ON p.id = l.product_id
 WHERE l.order_id = $1 AND NOT l.is_refund
@@ -372,7 +373,16 @@ UPDATE orders SET comment = sqlc.narg(comment), updated_at = @now WHERE id = @id
 
 -- name: LockGuestOrder :one
 -- A guest's order of the point, on site or to go, locked until the transaction ends (#1119).
-SELECT id, COALESCE(comment, '')::text AS comment
+SELECT id, type, status, COALESCE(comment, '')::text AS comment
 FROM orders
 WHERE id = @id AND point_id = @point_id AND customer = 'guest' AND type IN ('on_site', 'takeaway')
 FOR UPDATE;
+
+-- name: MarkGuestOrderCompleted :exec
+-- A guest's order completed on the point's day (#1120): its cost stands on it, its income stood on paid_on.
+UPDATE orders SET status = 'completed', completed_at = @now, completed_on = @completed_on, updated_at = @now
+WHERE id = @id;
+
+-- name: SetGuestOrderType :exec
+-- The type of a guest's order in progress, on site or to go (#1120).
+UPDATE orders SET type = @type, updated_at = @now WHERE id = @id;

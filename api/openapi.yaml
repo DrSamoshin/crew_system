@@ -5685,6 +5685,117 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/complete:
+    post:
+      operationId: completeSaleOrder
+      summary: Completes a guest's order in progress
+      description: >-
+        Needs point.sales.edit at the point; the sales feature. One act on the
+        point's today, asking nothing and refused by nothing the stock says:
+        line by line a product kept in stock leaves itself, one that is not
+        runs its recipe — its ingredients leave — and one without a recipe
+        takes nothing, each as a sale with the order, oldest batches first, at
+        cost; the balance may go below zero. The consumables of the order's
+        type at that moment leave stock. Its cost stands on that day; no
+        income is written — it stood on the day it was paid. It answers the
+        order and is recorded in the audit log. See
+        docs/operations/selling/order.md#completing-an-order.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The order, completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's order there, no sales.edit at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The order is completed already. Code `sale_order_not_open`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/type:
+    put:
+      operationId: changeSaleOrderType
+      summary: Changes the type of a guest's order in progress
+      description: >-
+        Needs point.sales.edit at the point; the sales feature. On site or
+        takeaway, of those the point works with, while the order is in
+        progress. What was paid does not change; the type decides which
+        consumables leave at completion. It answers the order and is recorded
+        in the audit log. See docs/operations/selling/order.md#four-types.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/PointId"
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaleOrderTypeChange"
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaleOrder"
+        "400":
+          description: A type other than on_site or takeaway. Code `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such point or guest's order there, no sales.edit at
+            the point, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The order is completed, or the point does not work with the type.
+            Codes: `sale_order_not_open`, `sale_order_type`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/sales/points/{point_id}/orders:
     post:
       operationId: createSaleOrder
@@ -5709,7 +5820,9 @@ paths:
         taking the rest of the rounding; a line's total is then round(price ×
         quantity − discount), half up, and keeps the discount, its name and the
         money taken off. Any number of shown tags of the organisation's list
-        and a comment of up to 500 characters may be given. It is recorded in
+        and a comment of up to 500 characters may be given. With complete, Paid
+        and completed: it is written and completed in one act, as
+        completeSaleOrder completes it. It is recorded in
         the audit log. See docs/operations/selling/order.md#a-guest-pays-first and
         docs/operations/discounts/directory.md#what-an-entry-carries.
       security:
@@ -13132,6 +13245,9 @@ components:
         comment:
           type: string
           description: Up to 500 characters
+        complete:
+          type: boolean
+          description: Paid and completed — written and completed in one act
     SaleLine:
       type: object
       required:
@@ -13213,6 +13329,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SaleTag"
+    SaleOrderTypeChange:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [on_site, takeaway]
     SaleOrderTags:
       type: object
       required: [tag_ids, comment]
@@ -13296,6 +13419,14 @@ components:
         comment:
           type: string
           description: Empty for none
+        completed_at:
+          type: string
+          format: date-time
+          description: When it was completed; absent while in progress
+        completed_on:
+          type: string
+          format: date
+          description: The point's day its cost stands on; absent while in progress
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]
@@ -15704,6 +15835,7 @@ components:
         - sale_discount
         - sale_tag
         - sale_comment
+        - sale_order_not_open
         - recipe_yield
         - recipe_minutes
         - recipe_quantity

@@ -84,6 +84,7 @@ func (s *Server) CreateSaleOrder(w http.ResponseWriter, r *http.Request, orgID a
 		d.TagIDs = tagIDs(*body.TagIds)
 	}
 	d.Comment = deref(body.Comment)
+	d.Complete = body.Complete != nil && *body.Complete
 	got, err := stock.CreateSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
 		d, s.orgs.Now())
 	if err != nil {
@@ -160,6 +161,43 @@ func (s *Server) ChangeSaleOrderTags(w http.ResponseWriter, r *http.Request, org
 	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
 }
 
+// CompleteSaleOrder completes a guest's order in progress (#1120).
+func (s *Server) CompleteSaleOrder(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	got, err := stock.CompleteSaleOrder(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
+// ChangeSaleOrderType changes the type of a guest's order in progress between on site and takeaway (#1120).
+func (s *Server) ChangeSaleOrderType(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId,
+	orderID openapi_types.UUID) {
+	subject := s.salesSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	var body api.SaleOrderTypeChange
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || !body.Type.Valid() {
+		apierror.Write(w, http.StatusBadRequest, api.ErrorCodeInvalidRequest)
+		return
+	}
+	got, err := stock.ChangeSaleOrderType(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: pointID, Valid: true},
+		pgtype.UUID{Bytes: orderID, Valid: true}, string(body.Type), s.orgs.Now())
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saleOrderToAPI(got))
+}
+
 func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 	out := api.SaleOrder{Id: o.ID.Bytes, Number: int(o.Number), Date: openapi_types.Date{Time: o.Day},
 		Type: api.SaleOrderType(o.Type), Status: api.SaleOrderStatus(o.Status),
@@ -169,6 +207,10 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 		Comment: o.Comment}
 	for _, t := range o.Tags {
 		out.Tags = append(out.Tags, api.SaleTag{Id: t.ID.Bytes, Name: t.Name})
+	}
+	out.CompletedAt = o.CompletedAt
+	if o.CompletedOn != nil {
+		out.CompletedOn = &openapi_types.Date{Time: *o.CompletedOn}
 	}
 	for _, l := range o.Lines {
 		line := api.SaleLine{Id: l.ID.Bytes, ProductId: l.ProductID.Bytes, Name: l.Name,

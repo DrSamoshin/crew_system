@@ -215,3 +215,74 @@ func TestSaleOrderTagsOverHTTP(t *testing.T) {
 		t.Errorf("a long comment: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Completing a guest's order and changing its type (#1120) over HTTP: 404 while the flag is off; with it on the
+// type changes while in progress, the order is completed, and then neither happens again.
+func TestCompletingASaleOrderOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	var tea string
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, orders_on_site, orders_takeaway,
+		created_at, updated_at) VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', true, true, now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Drinks', now(), now()) RETURNING id),
+		p AS (INSERT INTO products (id, org_id, category_id, name, base_unit, is_sold, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, 'Tea', 'pcs', true, now(), now() FROM c RETURNING id)
+		INSERT INTO product_point_prices (id, product_id, point_id, kind, price, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), p.id, $2, 'external', 2.50, '2026-01-01', now(), now() FROM p
+		RETURNING product_id::text`, costsOrgID, point).Scan(&tea); err != nil {
+		t.Fatal(err)
+	}
+	off := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithSales(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+"/sales/points/"+point+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := do(on, http.MethodPost, "/orders", `{"type":"on_site","payment_method":"cash","lines":[{"product_id":"`+tea+
+		`","quantity":"1","unit":"pcs"}]}`)
+	var got api.SaleOrder
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("an order: %d %s", rec.Code, rec.Body)
+	}
+	base := "/orders/" + got.Id.String()
+	if rec := do(off, http.MethodPost, base+"/complete", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("completing while off: %d", rec.Code)
+	}
+	if rec := do(off, http.MethodPut, base+"/type", `{"type":"takeaway"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("a type while off: %d", rec.Code)
+	}
+	if rec := do(on, http.MethodPut, base+"/type", `{"type":"shipment"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unknown type: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPut, base+"/type", `{"type":"takeaway"}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.Type != api.SaleOrderTypeTakeaway {
+		t.Fatalf("the type: %d %s", rec.Code, rec.Body)
+	}
+	rec = do(on, http.MethodPost, base+"/complete", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK ||
+		got.Status != api.SaleOrderStatusCompleted || got.CompletedOn == nil || got.CompletedAt == nil {
+		t.Fatalf("completed: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct{ method, target, body string }{
+		{http.MethodPost, base + "/complete", ""}, {http.MethodPut, base + "/type", `{"type":"on_site"}`},
+	} {
+		if rec := do(on, c.method, c.target, c.body); rec.Code != http.StatusConflict ||
+			!strings.Contains(rec.Body.String(), "sale_order_not_open") {
+			t.Errorf("%s %s after completion: %d %s", c.method, c.target, rec.Code, rec.Body)
+		}
+	}
+	// Paid and completed in one act.
+	rec = do(on, http.MethodPost, "/orders", `{"type":"on_site","payment_method":"card","complete":true,"lines":[{"product_id":"`+
+		tea+`","quantity":"1","unit":"pcs"}]}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusCreated ||
+		got.Status != api.SaleOrderStatusCompleted {
+		t.Fatalf("paid and completed: %d %s", rec.Code, rec.Body)
+	}
+}

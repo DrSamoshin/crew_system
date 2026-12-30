@@ -176,12 +176,13 @@ points these are is known from their [order types](../points/capabilities.md). D
 Internal income of one point has a pair, the expense of another. Decided 2026-12-30:
 
 - **The income** stands on the day the sender's order is completed
-- **The expense** stands on the day the goods are used: sold, put into a product, or found missing by a count. Until then they are
+- **The expense** stands on the day the goods are used: sold, or found missing by a count. Until then they are
   stock of the point that received them, at the internal price
 - **The organisation shows neither.** Its ingredients are the goods at what they really cost: the goods from own points, less
   the profit on shipments. What lies on a shelf at the end of a month makes the two differ a little, and evens out
 - A [batch](../stock/stock-balances.md) and a movement remember that goods came from an own point. What a point makes or converts
-  of them is its own again: they were used that day
+  of them is its own: it is no expense on that day, and counts whole in Ingredients when it is sold or found missing. So nothing
+  is counted twice
 
 **Rights**: what the points earned is seen with `costs.view`, as the ingredients are. **The profit also needs
 `payroll.view`** and is absent without it: a profit without labour looks better than it is. Decided 2026-12-27.

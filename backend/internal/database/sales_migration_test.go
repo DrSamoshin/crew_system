@@ -12,11 +12,8 @@ import (
 )
 
 // Sales, #1115 (story #1101): orders.paid_on with its backfill, the snapshots, discount and refund reason of
-// an order line, a paid request, and the sales rights of Administrator and every Owner. See
-// docs/operations/selling/orders.md, docs/operations/transfers/shipments.md#requests and
-// docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
-
-var salesRights = []string{"point.sales.edit", "point.sales.view"}
+// an order line, and a paid request. The sales rights come with #1116. See docs/operations/selling/orders.md
+// and docs/operations/transfers/shipments.md#requests.
 
 // A request is paid by cash, card or transfer on a day, both or neither, and only a guest's.
 func TestPaidRequestChecks(t *testing.T) {
@@ -44,9 +41,9 @@ func TestPaidRequestChecks(t *testing.T) {
 	ok(false, "a point's request paid", "point", "cash", "2026-12-30")
 }
 
-// Up then Down then Up succeeds on an empty database and on one with orders and roles: Up gives paid_on to
-// every completed guest's order, its completed_on, and to no other order, and gives the sales rights to
-// Administrator and every Owner only; Down drops the columns and those rights, keeping everything else.
+// Up then Down then Up succeeds on an empty database and on one with orders: Up gives paid_on to every
+// completed guest's order, its completed_on, and to no other order, and gives no right; Down drops the
+// columns, keeping everything else.
 func TestSalesUpAndDown(t *testing.T) {
 	for _, seeded := range []bool{false, true} {
 		name := "empty"
@@ -82,7 +79,6 @@ func salesUpAndDown(t *testing.T, seeded bool) {
 		VALUES ($1, $2, $3, '2026-12-20', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), now())`
 	if seeded {
 		exec(accessInsertOrg, peopleOrgID)
-		exec(accessInsertOrg, stockOrg2ID)
 		exec(accessInsertUser, peopleUserID)
 		exec(`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
 			VALUES ($1, $2, 'Mira', 'Europe/Vilnius', '2026-01-01', now(), now())`, peoplePointID, peopleOrgID)
@@ -108,20 +104,6 @@ func salesUpAndDown(t *testing.T, seeded bool) {
 			needed_on, status, created_by, created_at, updated_at)
 			VALUES ($1, $2, 'guest', 'Ann', '+370 600', 'Gedimino 1', 5.00, '2026-12-31', 'new', $3, now(), now())`,
 			id("21"), peoplePointID, peopleUserID)
-		exec(`INSERT INTO roles (id, level, org_id, name, is_owner, created_at, updated_at)
-			VALUES ($1, 'org', $2, 'Owner', true, now(), now())`, stockOwnerID, peopleOrgID)
-		exec(`INSERT INTO roles (id, level, org_id, name, is_owner, created_at, updated_at)
-			VALUES ($1, 'org', $2, 'Owner', true, now(), now())`, stockOwner2ID, stockOrg2ID)
-		exec(`INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
-			VALUES ($1, 'org', $2, 'Barista', now(), now())`, stockRoleID, peopleOrgID)
-		exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'org.staff.view')`,
-			stockOwnerID)
-		// A role the organisation gave a sales right itself keeps it through Down.
-		exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'point.sales.edit')`,
-			stockRoleID)
-		// An Owner that already holds one keeps one row of it.
-		exec(`INSERT INTO role_rights (id, role_id, "right") VALUES (gen_random_uuid(), $1, 'point.sales.view')`,
-			stockOwner2ID)
 	}
 	state := func() string {
 		t.Helper()
@@ -130,31 +112,11 @@ func salesUpAndDown(t *testing.T, seeded bool) {
 			coalesce((SELECT string_agg(id || ':' || status || ':' || coalesce(completed_on::text, ''), ',' ORDER BY id)
 				FROM orders), '') || '|' ||
 			coalesce((SELECT string_agg(id || ':' || quantity::text, ',' ORDER BY id) FROM order_lines), '') || '|' ||
-			coalesce((SELECT string_agg(id || ':' || status, ',' ORDER BY id) FROM requests), '')`).Scan(&s); err != nil {
+			coalesce((SELECT string_agg(id || ':' || status, ',' ORDER BY id) FROM requests), '') || '|' ||
+			(SELECT count(*) FROM role_rights)::text`).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
-	}
-	rightsOf := func(where string, args ...any) []string {
-		t.Helper()
-		rows, err := pool.Query(ctx, `SELECT rr."right" FROM role_rights rr JOIN roles r ON r.id = rr.role_id
-			WHERE `+where+` ORDER BY 1`, args...)
-		if err != nil {
-			t.Fatalf("rights: %v", err)
-		}
-		defer rows.Close()
-		var got []string
-		for rows.Next() {
-			var r string
-			if err := rows.Scan(&r); err != nil {
-				t.Fatalf("scan: %v", err)
-			}
-			got = append(got, r)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("rights: %v", err)
-		}
-		return got
 	}
 	paid := func() string {
 		t.Helper()
@@ -165,11 +127,7 @@ func salesUpAndDown(t *testing.T, seeded bool) {
 		}
 		return s
 	}
-	const admin = `r.level = 'platform' AND r.name = 'Administrator'`
-	with := func(base []string) []string {
-		return slices.Sorted(slices.Values(append(slices.Clone(base), salesRights...)))
-	}
-	before, adminBefore := state(), rightsOf(admin)
+	before := state()
 	wantPaid := ""
 	if seeded {
 		wantPaid = id("01") + ":2026-12-21," + id("02") + ":2026-12-22"
@@ -185,24 +143,6 @@ func salesUpAndDown(t *testing.T, seeded bool) {
 		}
 		if got := paid(); got != wantPaid {
 			t.Errorf("%s: paid orders = %q, want %q", step, got, wantPaid)
-		}
-		if got, want := rightsOf(admin), with(adminBefore); !slices.Equal(got, want) {
-			t.Errorf("%s: Administrator rights =\n%v\nwant\n%v", step, got, want)
-		}
-		if got := rightsOf(`r.level = 'platform' AND r.name = 'Base'`); len(got) != 0 {
-			t.Errorf("%s: Base rights = %v, want none", step, got)
-		}
-		if !seeded {
-			return
-		}
-		if got, want := rightsOf("r.id = $1", stockOwnerID), with([]string{"org.staff.view"}); !slices.Equal(got, want) {
-			t.Errorf("%s: Owner rights = %v, want %v", step, got, want)
-		}
-		if got := rightsOf("r.id = $1", stockOwner2ID); !slices.Equal(got, salesRights) {
-			t.Errorf("%s: second Owner rights = %v, want %v once each", step, got, salesRights)
-		}
-		if got := rightsOf("r.id = $1", stockRoleID); !slices.Equal(got, []string{"point.sales.edit"}) {
-			t.Errorf("%s: Barista rights = %v, want its own only", step, got)
 		}
 	}
 
@@ -231,17 +171,6 @@ func salesUpAndDown(t *testing.T, seeded bool) {
 			if slices.Contains(cols, c) {
 				t.Errorf("after Down %s still has %s", table, c)
 			}
-		}
-	}
-	if got := rightsOf(admin); !slices.Equal(got, adminBefore) {
-		t.Errorf("after Down Administrator rights =\n%v\nwant\n%v", got, adminBefore)
-	}
-	if seeded {
-		if got := rightsOf(`rr."right" = ANY($1) AND r.is_owner`, salesRights); len(got) != 0 {
-			t.Errorf("after Down an Owner keeps sales rights: %v", got)
-		}
-		if got := rightsOf("r.id = $1", stockRoleID); !slices.Equal(got, []string{"point.sales.edit"}) {
-			t.Errorf("after Down Barista rights = %v, want its own", got)
 		}
 	}
 	up("Up again")

@@ -1659,3 +1659,96 @@ test("assigning from all points with one role chosen fills it in where the emplo
     (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
   ).toBe("r2");
 });
+
+// Choosing a week from a calendar (#1088). See docs/web/design.md#choosing-a-period.
+
+test("the week between the arrows opens a calendar: a day opens its week, the role stays, Today comes back", async () => {
+  stub({ rights: edit });
+  const router = renderAt("/orgs/o1/points/p1/schedule?role=r2", {
+    scheduleOneRole: true,
+  });
+  await screen.findByRole("table");
+  const opener = () =>
+    screen
+      .getAllByRole("button")
+      .find((b) => b.getAttribute("aria-haspopup") === "dialog");
+  fireEvent.click(screen.getByRole("button", { name: "14 – 20 Dec 2026" }));
+  const dialog = screen.getByRole("dialog", { name: "Choose a week" });
+  // The week shown is filled; today is marked.
+  expect(
+    within(dialog)
+      .getByRole("button", { name: "Monday, 14 December 2026" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(
+    within(dialog)
+      .getByRole("button", { name: "Thursday, 17 December 2026" })
+      .getAttribute("aria-current"),
+  ).toBe("date");
+  // The arrows turn the months and change nothing on the page.
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Previous month" }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Previous month" }),
+  );
+  expect(router.state.location.search).toBe("?role=r2");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Wednesday, 14 October 2026" }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?week=2026-10-12&role=r2"),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(opener());
+
+  // Today goes to the current week; the role stays.
+  fireEvent.click(opener() as HTMLElement);
+  fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  await waitFor(() => expect(router.state.location.search).toBe("?role=r2"));
+});
+
+test("a day chosen in the calendar is chosen in the phone's strip too", async () => {
+  stub();
+  renderAt("/orgs/o1/points/p1/schedule");
+  const days = await screen.findByRole("tablist", { name: "Day" });
+  fireEvent.click(screen.getByRole("button", { name: "14 – 20 Dec 2026" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Tuesday, 15 December 2026",
+    }),
+  );
+  expect(
+    within(days)
+      .getByRole("tab", { name: "Tue 15 Dec" })
+      .getAttribute("aria-selected"),
+  ).toBe("true");
+  // Today chooses today again.
+  fireEvent.click(screen.getByRole("button", { name: "14 – 20 Dec 2026" }));
+  fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  expect(
+    within(days)
+      .getByRole("tab", { name: "Thu 17 Dec" })
+      .getAttribute("aria-selected"),
+  ).toBe("true");
+});
+
+test("with all points the week opens the calendar too, and all points stay", async () => {
+  stubAll();
+  const router = renderAt("/orgs/o1/schedule");
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByRole("button", { name: "14 – 20 Dec 2026" }));
+  const dialog = screen.getByRole("dialog", { name: "Choose a week" });
+  expect(
+    within(dialog)
+      .getByRole("button", { name: "Thursday, 17 December 2026" })
+      .getAttribute("aria-current"),
+  ).toBe("date");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Monday, 7 December 2026" }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?week=2026-12-07"),
+  );
+  expect(router.state.location.pathname).toBe("/orgs/o1/schedule");
+});

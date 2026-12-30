@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { Icon } from "../Icon";
-import { useLocale, useT } from "../../lib/language";
+import { fill, useLocale, useT } from "../../lib/language";
 
 // Choosing a period (task #1087): the calendar the period between a page's arrows opens — under it on a
 // desktop, a bottom sheet on a phone. One element styled by width, so it needs no script to tell a phone.
@@ -190,9 +190,10 @@ export function PeriodPager({
           type="button"
           aria-label={labelName}
           onClick={onLabel}
-          className="rounded-control px-2 py-1 text-body-strong text-text-primary hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
+          className="flex items-center gap-1 rounded-control px-2 py-1 text-body-strong text-text-primary hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
         >
           {label}
+          <Icon icon={ChevronDown} />
         </button>
       )}
       <button
@@ -366,6 +367,246 @@ export function MonthPicker({
           }
         >
           <MonthsGrid shown={month} current={current} onChoose={choose} />
+        </PeriodPopover>
+      )}
+    </span>
+  );
+}
+
+/** `2026-12-17` moved by n days. */
+function shiftDay(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The Monday of a day's week. */
+function mondayOfDay(day: string): string {
+  const i = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return shiftDay(day, -i);
+}
+
+const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+/**
+ * The days of a month in six rows, Monday first, the days of the neighbouring months muted. The week
+ * shown is filled, the row under the pointer tinted, today in the accent colour. Pressing a day chooses
+ * it. The arrows turn the months and change nothing else; the name of the month opens its twelve months,
+ * where a month chosen comes back to its days. Arrow keys move between days, across months; Page Up and
+ * Page Down turn the month; Enter chooses.
+ */
+function WeeksGrid({
+  week,
+  today,
+  onChoose,
+}: {
+  /** The Monday of the week the page shows. */
+  week: string;
+  /** Today on the page's clock, `YYYY-MM-DD`. */
+  today: string;
+  onChoose: (day: string) => void;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  // The day with the focus: today when it is in the week shown, else the week's Monday.
+  const [active, setActive] = useState(
+    today >= week && today <= shiftDay(week, 6) ? today : week,
+  );
+  const [months, setMonths] = useState(false);
+  const month = active.slice(0, 7);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const follow = useRef(true);
+  useEffect(() => {
+    if (follow.current && !months) {
+      buttons.current.get(active)?.focus();
+      follow.current = false;
+    }
+  }, [active, months]);
+  // The month turned by n, the focus kept on the same day of it, or its last.
+  const turn = (n: number, focus: boolean) => {
+    follow.current = focus;
+    setActive((d) => {
+      const m = shiftMonth(d.slice(0, 7), n);
+      const last = new Date(
+        Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0),
+      ).getUTCDate();
+      return `${m}-${String(Math.min(Number(d.slice(8, 10)), last)).padStart(2, "0")}`;
+    });
+  };
+  if (months) {
+    return (
+      <MonthsGrid
+        shown={month}
+        current={today.slice(0, 7)}
+        onChoose={(m) => {
+          follow.current = true;
+          setActive(`${m}-01`);
+          setMonths(false);
+        }}
+      />
+    );
+  }
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const by: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+    };
+    if (event.key === "PageUp" || event.key === "PageDown") {
+      event.preventDefault();
+      turn(event.key === "PageUp" ? -1 : 1, true);
+      return;
+    }
+    const n = by[event.key];
+    if (n !== undefined) {
+      event.preventDefault();
+      follow.current = true;
+      setActive((d) => shiftDay(d, n));
+    }
+  };
+  const first = mondayOfDay(`${month}-01`);
+  const rows = Array.from({ length: 6 }, (_, r) =>
+    Array.from({ length: 7 }, (_, i) => shiftDay(first, r * 7 + i)),
+  );
+  const monthName = monthText(locale, month, {
+    month: "long",
+    year: "numeric",
+  });
+  return (
+    <div>
+      <PeriodPager
+        label={monthName}
+        labelName={fill(t.calendar.monthsOf, { month: monthName })}
+        previous={t.calendar.previousMonth}
+        next={t.calendar.nextMonth}
+        onPrevious={() => turn(-1, false)}
+        onNext={() => turn(1, false)}
+        onLabel={() => setMonths(true)}
+      />
+      <div aria-hidden="true" className="grid grid-cols-7 pb-1">
+        {WEEKDAY_KEYS.map((w) => (
+          <span key={w} className="text-center text-caption text-text-muted">
+            {t.calendar.weekdays[w]}
+          </span>
+        ))}
+      </div>
+      <div
+        role="group"
+        aria-label={monthName}
+        onKeyDown={onKey}
+        className="flex flex-col gap-0.5"
+      >
+        {rows.map((days) => {
+          const shown = days[0] === week;
+          return (
+            <div
+              key={days[0]}
+              className={`grid grid-cols-7 rounded-control border ${
+                shown
+                  ? "border-accent-border bg-accent-subtle"
+                  : "border-transparent hover:bg-bg-muted"
+              }`}
+            >
+              {days.map((d) => {
+                const isToday = d === today;
+                const outside = d.slice(0, 7) !== month;
+                return (
+                  <button
+                    key={d}
+                    ref={(el) => {
+                      if (el === null) {
+                        buttons.current.delete(d);
+                      } else {
+                        buttons.current.set(d, el);
+                      }
+                    }}
+                    type="button"
+                    tabIndex={d === active ? 0 : -1}
+                    aria-label={new Intl.DateTimeFormat(locale, {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                      timeZone: "UTC",
+                    }).format(new Date(`${d}T00:00:00Z`))}
+                    aria-pressed={shown}
+                    aria-current={isToday ? "date" : undefined}
+                    onClick={() => onChoose(d)}
+                    className="flex h-10 items-center justify-center rounded-control focus-visible:outline-2 focus-visible:outline-accent-default md:h-9"
+                  >
+                    <span
+                      className={`flex size-8 items-center justify-center rounded-full text-body tabular-nums ${
+                        isToday
+                          ? "font-semibold text-accent-default max-md:bg-accent-default max-md:text-bg-canvas"
+                          : outside
+                            ? "text-text-muted"
+                            : "text-text-primary"
+                      }`}
+                    >
+                      {Number(d.slice(8, 10))}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The week between the arrows as a button that opens the days of a month at the week shown. A day
+ * pressed, or Today, is handed to onChoose: the page opens its week, and on a phone chooses the day.
+ */
+export function WeekPicker({
+  week,
+  label,
+  today,
+  onChoose,
+}: {
+  week: string;
+  label: string;
+  today: string;
+  onChoose: (day: string) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  const choose = (day: string) => {
+    close();
+    onChoose(day);
+  };
+  return (
+    <span className="flex min-w-0 flex-1 justify-center">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="truncate rounded-control px-2 py-1 text-body text-text-primary tabular-nums hover:bg-bg-muted focus-visible:outline-2 focus-visible:outline-accent-default"
+      >
+        {label}
+      </button>
+      {open && (
+        <PeriodPopover
+          title={t.calendar.chooseWeek}
+          anchor={button}
+          onClose={close}
+          footer={
+            <PeriodFooterButton onClick={() => choose(today)}>
+              {t.calendar.today}
+            </PeriodFooterButton>
+          }
+        >
+          <WeeksGrid week={week} today={today} onChoose={choose} />
         </PeriodPopover>
       )}
     </span>

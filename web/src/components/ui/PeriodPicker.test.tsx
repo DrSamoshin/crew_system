@@ -4,7 +4,12 @@ import { afterEach, expect, test } from "vitest";
 
 import { LanguageScope, STORAGE_KEY } from "../../lib/language";
 import { MonthSwitcher } from "../../pages/DesignCalendar";
-import { MonthPicker, currentMonth, shiftMonth } from "./PeriodPicker";
+import {
+  MonthPicker,
+  WeekPicker,
+  currentMonth,
+  shiftMonth,
+} from "./PeriodPicker";
 
 // Choosing a month (#1087). See docs/web/design.md#choosing-a-period.
 
@@ -193,4 +198,157 @@ test("the switcher of the month pages: the month between its arrows opens the ca
   fireEvent.click(within(dialog).getByRole("button", { name: "June 2026" }));
   expect(shown()).toBe("2026-06");
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+function WeekPage({ start, today }: { start: string; today: string }) {
+  const [week, setWeek] = useState(start);
+  const [day, setDay] = useState("");
+  return (
+    <div>
+      <WeekPicker
+        week={week}
+        label={`Week ${week}`}
+        today={today}
+        onChoose={(d) => {
+          const i = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
+          const m = new Date(`${d}T00:00:00Z`);
+          m.setUTCDate(m.getUTCDate() - i);
+          setWeek(m.toISOString().slice(0, 10));
+          setDay(d);
+        }}
+      />
+      <p data-testid="week">{week}</p>
+      <p data-testid="day">{day}</p>
+    </div>
+  );
+}
+
+test("a week across two months and two years: six rows from Monday, the neighbours muted, any of its days opens it", () => {
+  render(<WeekPage start="2026-12-28" today="2026-12-30" />);
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-12-28" }));
+  const dialog = screen.getByRole("dialog", { name: "Choose a week" });
+  // It opens at today's month, as today is in the week shown; six rows of seven from Monday, 30 November.
+  within(dialog).getByRole("button", { name: "December 2026, choose a month" });
+  const days = within(dialog).getAllByRole("button", { name: /\d{4}$/ });
+  expect(days).toHaveLength(42);
+  expect(days[0]?.getAttribute("aria-label")).toBe("Monday, 30 November 2026");
+  expect(days[41]?.getAttribute("aria-label")).toBe("Sunday, 10 January 2027");
+  expect(days[0]?.querySelector("span")?.className).toContain(
+    "text-text-muted",
+  );
+  // The week shown covers both years.
+  const shownDays = days.filter(
+    (d) => d.getAttribute("aria-pressed") === "true",
+  );
+  expect(shownDays.map((d) => d.textContent)).toEqual([
+    "28",
+    "29",
+    "30",
+    "31",
+    "1",
+    "2",
+    "3",
+  ]);
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Wednesday, 30 December 2026",
+  );
+  // A day of January in it opens the same week.
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Saturday, 2 January 2027" }),
+  );
+  expect(screen.getByTestId("week").textContent).toBe("2026-12-28");
+  expect(screen.getByTestId("day").textContent).toBe("2027-01-02");
+
+  // In January the same week is the first row; the arrows turn the months.
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-12-28" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  const january = within(screen.getByRole("dialog")).getAllByRole("button", {
+    name: /\d{4}$/,
+  });
+  expect(january[0]?.getAttribute("aria-label")).toBe(
+    "Monday, 28 December 2026",
+  );
+  expect(january[0]?.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByTestId("week").textContent).toBe("2026-12-28");
+});
+
+test("the name of the month opens the twelve months; a month chosen comes back to its days", () => {
+  render(<WeekPage start="2026-12-14" today="2026-12-17" />);
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-12-14" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "December 2026, choose a month" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Previous year" }));
+  fireEvent.click(screen.getByRole("button", { name: "March 2025" }));
+  screen.getByRole("button", { name: "March 2025, choose a month" });
+  expect(screen.getByTestId("week").textContent).toBe("2026-12-14");
+  fireEvent.click(screen.getByRole("button", { name: "Friday, 7 March 2025" }));
+  expect(screen.getByTestId("week").textContent).toBe("2025-03-03");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the days from the keyboard: arrows move across months, Page Up and Down turn the month; Escape keeps the week", () => {
+  render(<WeekPage start="2026-12-14" today="2026-12-17" />);
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-12-14" }));
+  const key = (k: string) =>
+    fireEvent.keyDown(document.activeElement as Element, { key: k });
+  const focused = () => document.activeElement?.getAttribute("aria-label");
+  expect(focused()).toBe("Thursday, 17 December 2026");
+  key("ArrowDown");
+  key("ArrowDown");
+  expect(focused()).toBe("Thursday, 31 December 2026");
+  key("ArrowRight");
+  expect(focused()).toBe("Friday, 1 January 2027");
+  screen.getByRole("button", { name: "January 2027, choose a month" });
+  key("PageUp");
+  expect(focused()).toBe("Tuesday, 1 December 2026");
+  key("ArrowUp");
+  expect(focused()).toBe("Tuesday, 24 November 2026");
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByTestId("week").textContent).toBe("2026-12-14");
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Week 2026-12-14" }),
+  );
+  // Today goes to today.
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-12-14" }));
+  fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  expect(screen.getByTestId("day").textContent).toBe("2026-12-17");
+});
+
+test("a week across two months of one year opens at its Monday's month", () => {
+  render(<WeekPage start="2026-11-30" today="2026-12-17" />);
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-11-30" }));
+  screen.getByRole("button", { name: "November 2026, choose a month" });
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Monday, 30 November 2026",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+  const december = within(screen.getByRole("dialog")).getAllByRole("button", {
+    name: /\d{4}$/,
+  });
+  expect(
+    december
+      .filter((d) => d.getAttribute("aria-pressed") === "true")
+      .map((d) => d.textContent),
+  ).toEqual(["30", "1", "2", "3", "4", "5", "6"]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Sunday, 6 December 2026" }),
+  );
+  expect(screen.getByTestId("week").textContent).toBe("2026-11-30");
+});
+
+test("the week calendar in Russian", () => {
+  window.localStorage.setItem(STORAGE_KEY, "ru");
+  render(
+    <LanguageScope on>
+      <WeekPage start="2026-12-14" today="2026-12-17" />
+    </LanguageScope>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Week 2026-12-14" }));
+  const dialog = screen.getByRole("dialog", { name: "Выберите неделю" });
+  within(dialog).getByRole("button", { name: "Сегодня" });
+  within(dialog).getByRole("button", { name: "Предыдущий месяц" });
+  within(dialog).getByRole("button", { name: /, выберите месяц$/ });
+  within(dialog).getByText("Пн");
 });

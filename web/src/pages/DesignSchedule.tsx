@@ -15,6 +15,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { WeekPicker } from "../components/ui/PeriodPicker";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { type Dictionary, en } from "../lib/dictionaries/en";
@@ -1460,7 +1461,9 @@ function Switcher({
   onPoint,
   week,
   thisWeek,
+  today,
   goTo,
+  goToDay,
   roles,
   role = "",
   onRole,
@@ -1470,7 +1473,11 @@ function Switcher({
   onPoint: (pointId: string) => void;
   week: string;
   thisWeek: string;
+  // Today on the page's clock: the calendar marks it and Today goes to it.
+  today: string;
   goTo: (monday: string) => void;
+  // A day chosen in the calendar: its week opens, and on a phone the day is chosen in the strip.
+  goToDay: (day: string) => void;
   // With schedule_one_role: the roles to choose from, "All roles" ("") first.
   roles?: { id: string; name: string }[];
   role?: string;
@@ -1513,7 +1520,7 @@ function Switcher({
           ))}
         </Select>
       )}
-      <div className="flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2 max-md:order-3">
+      <div className="relative flex h-10 items-center justify-between gap-2 rounded-control border border-border-control bg-bg-canvas px-2 max-md:order-3">
         <button
           type="button"
           aria-label={t.schedule.previousWeek}
@@ -1522,9 +1529,12 @@ function Switcher({
         >
           <Icon icon={ChevronLeft} />
         </button>
-        <span className="text-body text-text-primary tabular-nums">
-          {weekLabel(week, locale)}
-        </span>
+        <WeekPicker
+          week={week}
+          label={weekLabel(week, locale)}
+          today={today}
+          onChoose={goToDay}
+        />
         <button
           type="button"
           aria-label={t.schedule.nextWeek}
@@ -1601,6 +1611,10 @@ export function DesignSchedule({
     setChosen(null);
     setSearch(new URLSearchParams(scheduleQuery(monday, thisWeek, role)));
   };
+  const goToDay = (day: string) => {
+    goTo(mondayOf(day));
+    setChosen(day);
+  };
   const setRole = (id: string) => {
     setOpen(null);
     setSearch(new URLSearchParams(scheduleQuery(week, thisWeek, id)));
@@ -1654,7 +1668,9 @@ export function DesignSchedule({
       }
       week={week}
       thisWeek={thisWeek}
+      today={today}
       goTo={goTo}
+      goToDay={goToDay}
       roles={
         oneRole
           ? rolesToChoose((week0?.employees ?? []).map((e) => e.roles))
@@ -2359,6 +2375,10 @@ export function DesignAllPoints({
     setChosen(null);
     setSearch(new URLSearchParams(scheduleQuery(monday, thisWeek, role)));
   };
+  const goToDay = (day: string) => {
+    goTo(mondayOf(day));
+    setChosen(day);
+  };
   const setRole = (id: string) => {
     setOpen(null);
     setSearch(new URLSearchParams(scheduleQuery(week, thisWeek, id)));
@@ -2375,7 +2395,9 @@ export function DesignAllPoints({
       }
       week={week}
       thisWeek={thisWeek}
+      today={today}
       goTo={goTo}
+      goToDay={goToDay}
       roles={
         oneRole
           ? rolesToChoose(

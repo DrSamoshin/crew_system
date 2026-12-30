@@ -10,6 +10,9 @@ export const calendarEn = {
   thisMonth: "This month",
   previousYear: "Previous year",
   nextYear: "Next year",
+  chooseWeek: "Choose a week",
+  today: "Today",
+  monthsOf: "{month}, choose a month",
   weekdays: {
     mon: "Mon",
     tue: "Tue",
@@ -131,6 +134,9 @@ export const calendarRu: typeof calendarEn = {
   thisMonth: "Этот месяц",
   previousYear: "Предыдущий год",
   nextYear: "Следующий год",
+  chooseWeek: "Выберите неделю",
+  today: "Сегодня",
+  monthsOf: "{month}, выберите месяц",
   weekdays: {
     mon: "Пн",
     tue: "Вт",

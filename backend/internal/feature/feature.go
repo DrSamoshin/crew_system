@@ -256,6 +256,13 @@ const StockLimits = true
 // (#1040).
 const Restocking = true
 
+// Consumables is the consumables flag: a card may carry the third mark, Consumable — a cup, a lid,
+// a napkin that an order uses up without being part of the product; it lives in stock as an
+// ingredient does, a product's card says which consumables go with it for each type of order, they
+// leave stock when the order is completed and are in the price of nothing. Story #1097. Declared
+// false 2026-12-30 (#1098).
+const Consumables = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -300,6 +307,7 @@ type Flags struct {
 	Conversion              bool
 	StockLimits             bool
 	Restocking              bool
+	Consumables             bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -347,5 +355,6 @@ func Production() Flags {
 		Conversion:              Conversion,
 		StockLimits:             StockLimits,
 		Restocking:              Restocking,
+		Consumables:             Consumables,
 	}
 }

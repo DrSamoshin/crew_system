@@ -23,7 +23,12 @@ import {
   useT,
 } from "../lib/language";
 import { useMoney } from "../lib/money";
-import { decimalOf, quantityOf, useStockPoints } from "./Stock";
+import {
+  decimalOf,
+  quantityOf,
+  useSalesInStock,
+  useStockPoints,
+} from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
 
 // An order to ship on the Orders tab (#930, the shipments feature), built from the mock-ups "stock order for
@@ -225,10 +230,13 @@ export function ShipOrder({
   const ended =
     o.shipment_status === "cancelled" || o.shipment_status === "not_accepted";
   const notWhole = o.status === "completed" && o.refunded !== "refunded";
-  const shipsAgain = edits && notWhole && ended;
+  // With the sales feature a guest's delivery is shipped again and refunded in Sales, not here (#1136).
+  const inSales = useSalesInStock() && o.customer === "guest";
+  const shipsAgain = edits && notWhole && ended && !inSales;
   const refundable =
     edits &&
     notWhole &&
+    !inSales &&
     (ended || (o.shipment_status === "received" && o.customer === "guest"));
   const again = useMutation({
     mutationFn: async () => {

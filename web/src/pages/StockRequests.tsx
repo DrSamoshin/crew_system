@@ -37,6 +37,7 @@ import {
   stockTabs,
   SupplyDialog,
   usePurchasingTab,
+  useSalesInStock,
   useShipments,
   useStockPoints,
 } from "./Stock";
@@ -51,7 +52,9 @@ import { RestockingOfPoint } from "./StockRestock";
 // with its next step: Accept and Decline while new, Open the order once accepted (#924, #931), Open an order and
 // Decline once its order was cancelled, Change and Cancel on one's own new request. An accepted one says how far
 // its order has got: being made, then its shipment's status. New request asks another point for goods.
-// See docs/web/stock.md#requests.
+// With the sales feature (#1136) a guest's request is written down and acted on with point.sales.edit, with its
+// payment — not paid yet, cash, card or transfer; Accept of an unpaid one asks how it was paid, and a paid one has
+// no Decline, no Change and no Cancel. See docs/web/stock.md#requests.
 
 type AskedRestockLine = components["schemas"]["AskedRestockLine"];
 type Request = components["schemas"]["Request"];
@@ -88,7 +91,16 @@ function typed(v: string): string {
 
 function useRequestsAccess(orgId: string, pointId: string) {
   const access = useAccess(orgId);
-  return { edits: holdsAt(access.data, pointId, "point.stock.edit") };
+  return {
+    edits: holdsAt(access.data, pointId, "point.stock.edit"),
+    // With the sales feature a guest's request needs point.sales.edit (#1136).
+    sells: (id: string) => holdsAt(access.data, id, "point.sales.edit"),
+    sellsAnywhere:
+      (access.data?.rights ?? []).some((r) => r.right === "point.sales.edit") ||
+      (access.data?.points ?? []).some((a) =>
+        a.rights.includes("point.sales.edit"),
+      ),
+  };
 }
 
 /** The stock directory: the organisation's shown ingredients and its points not closed today. */
@@ -118,7 +130,11 @@ export function StockRequests({
   const { language } = useLanguage();
   const queryClient = useQueryClient();
   const points = useStockPoints(orgId);
-  const { edits } = useRequestsAccess(orgId, pointId);
+  const { edits, sells, sellsAnywhere } = useRequestsAccess(orgId, pointId);
+  const sales = useSalesInStock();
+  // Who writes a request here: point.stock.edit, or with the sales feature a guest's with point.sales.edit.
+  const asks = edits || (sales && sellsAnywhere);
+  const [accepting, setAccepting] = useState<Request | undefined>();
   const [filter, setFilter] = useState<Filter>("open");
   const [asking, setAsking] = useState(false);
   const [changing, setChanging] = useState<Request | undefined>();
@@ -160,16 +176,24 @@ export function StockRequests({
     mutationFn: async ({
       r,
       action,
+      method,
     }: {
       r: Request;
       action: "accept" | "order";
+      // How an unpaid guest's request was paid, asked on accepting with the sales feature (#1136).
+      method?: "cash" | "card" | "transfer";
     }) => {
       const path = { org_id: orgId, point_id: pointId, request_id: r.id };
       const { data, error, response } =
         action === "accept"
           ? await client.POST(
               "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/accept",
-              { params: { path } },
+              {
+                params: { path },
+                ...(method !== undefined && {
+                  body: { payment_method: method },
+                }),
+              },
             )
           : await client.POST(
               "/v1/orgs/{org_id}/stock/points/{point_id}/requests/{request_id}/order",
@@ -177,7 +201,10 @@ export function StockRequests({
             );
       return data ?? refused(response, error);
     },
-    onSuccess: refresh,
+    onSuccess: () => {
+      setAccepting(undefined);
+      return refresh();
+    },
   });
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
@@ -280,17 +307,25 @@ export function StockRequests({
           ]
         : [];
     }
-    if (!edits) {
+    // With the sales feature a guest's request is Sales': point.sales.edit acts on it (#1136).
+    const guestInSales = sales && r.customer === "guest";
+    if (guestInSales ? !sells(pointId) : !edits) {
       return [];
     }
+    // A paid one is accepted, never declined, changed or cancelled.
+    const paid = guestInSales && r.payment_method !== undefined;
     if (r.direction === "to" && r.status === "new") {
       return [
         link(t.stock.requests.accept, () =>
-          step.mutate({ r, action: "accept" }),
+          guestInSales && !paid
+            ? setAccepting(r)
+            : step.mutate({ r, action: "accept" }),
         ),
-        link(t.stock.requests.decline, () => setDeclining(r)),
+        ...(paid
+          ? []
+          : [link(t.stock.requests.decline, () => setDeclining(r))]),
         // A guest's request, written down here, is changed with the same form while new (#814).
-        ...(r.customer === "guest"
+        ...(r.customer === "guest" && !paid
           ? [
               link(t.stock.requests.change, () => setChanging(r)),
               link(t.stock.requests.cancel, () => setCancelling(r)),
@@ -304,7 +339,9 @@ export function StockRequests({
         link(t.stock.requests.openAnOrder, () =>
           step.mutate({ r, action: "order" }),
         ),
-        link(t.stock.requests.decline, () => setDeclining(r)),
+        ...(paid
+          ? []
+          : [link(t.stock.requests.decline, () => setDeclining(r))]),
       ];
     }
     if (r.direction === "from" && r.status === "new") {
@@ -434,7 +471,7 @@ export function StockRequests({
   }
 
   return (
-    <section className={edits ? "max-md:pb-20" : undefined}>
+    <section className={asks ? "max-md:pb-20" : undefined}>
       <SectionHeader
         tabs={tabs}
         action={
@@ -448,7 +485,7 @@ export function StockRequests({
                 className="w-62"
               />
             )}
-            {edits && newRequest(false)}
+            {asks && newRequest(false)}
           </div>
         }
       />
@@ -501,7 +538,7 @@ export function StockRequests({
           {body}
         </div>
       </div>
-      {edits && (
+      {asks && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border-default bg-bg-canvas px-5 py-4 md:hidden">
           {newRequest(true)}
         </div>
@@ -534,6 +571,9 @@ export function StockRequests({
           orgId={orgId}
           pointId={pointId}
           pointName={point?.name ?? ""}
+          sales={sales}
+          forPoint={edits}
+          forGuest={(id) => !sales || sells(id)}
           {...(changing !== undefined && { request: changing })}
           onClose={() => {
             setAsking(false);
@@ -544,6 +584,16 @@ export function StockRequests({
             setChanging(undefined);
             void refresh();
           }}
+        />
+      )}
+      {accepting !== undefined && (
+        <AcceptPaidDialog
+          pending={step.isPending}
+          error={step.error}
+          onClose={() => setAccepting(undefined)}
+          onAccept={(method) =>
+            step.mutate({ r: accepting, action: "accept", method })
+          }
         />
       )}
       {declining !== undefined && (
@@ -792,6 +842,9 @@ function RequestDialog({
   orgId,
   pointId,
   pointName,
+  sales = false,
+  forPoint = true,
+  forGuest = () => true,
   request,
   onClose,
   onDone,
@@ -799,6 +852,12 @@ function RequestDialog({
   orgId: string;
   pointId: string;
   pointName: string;
+  // The sales feature: a guest's request with its payment (#1136).
+  sales?: boolean;
+  // Whether this point asks: point.stock.edit here.
+  forPoint?: boolean;
+  // Whether a guest's request is written down at a point: with the sales feature point.sales.edit there.
+  forGuest?: (pointId: string) => boolean;
   request?: Request;
   onClose: () => void;
   onDone: () => void;
@@ -810,8 +869,10 @@ function RequestDialog({
   const money = useMoney();
   const directory = useDirectory(orgId);
   const [who, setWho] = useState<"point" | "guest">(
-    request?.customer ?? "point",
+    request?.customer ?? (forPoint ? "point" : "guest"),
   );
+  // How a guest paid when it is written down, with the sales feature: not yet, or a method (#1136).
+  const [payment, setPayment] = useState<"" | "cash" | "card" | "transfer">("");
   const guest = who === "guest";
   // A guest's request is written down at the point that is asked, this one at first (#814).
   const [asked, setAsked] = useState(request?.point.id ?? "");
@@ -820,7 +881,7 @@ function RequestDialog({
     guestPicked !== ""
       ? guestPicked
       : (directory.data?.points ?? []).some(
-            (p) => p.id === pointId && p.shipment === true,
+            (p) => p.id === pointId && p.shipment === true && forGuest(p.id),
           )
         ? pointId
         : "";
@@ -889,6 +950,12 @@ function RequestDialog({
   const shipping = allPoints.filter((p) => p.shipment === true);
   const points = shipping.filter((p) => p.id !== pointId);
   const thisShips = shipping.some((p) => p.id === pointId);
+  // The points a guest's request is written down at: this one first when it ships, then the others — with the
+  // sales feature those where the reader holds point.sales.edit.
+  const guestPoints = [
+    ...(thisShips ? [{ id: pointId, name: pointName }] : []),
+    ...points,
+  ].filter((p) => forGuest(p.id));
   const unitOf = (product: string): Unit =>
     cards.find((c) => c.id === product)?.base_unit ??
     request?.lines.find((l) => l.product_id === product)?.base_unit ??
@@ -967,6 +1034,9 @@ function RequestDialog({
           guest_phone: phone.trim(),
           guest_address: address.trim(),
           delivery_price: typed(delivery === "" ? "0" : delivery),
+          ...(sales &&
+            request === undefined &&
+            payment !== "" && { payment_method: payment }),
         };
         const path = { org_id: orgId, point_id: guestAsked };
         const { data, error, response } =
@@ -1033,19 +1103,20 @@ function RequestDialog({
       }
     >
       <div className="flex flex-col gap-5">
-        {request === undefined && (
-          <div className="*:w-full *:*:flex-1">
-            <Segmented
-              label={f.whoAsks}
-              options={[
-                { value: "point", label: pointName },
-                { value: "guest", label: f.guest },
-              ]}
-              value={who}
-              onChange={choose}
-            />
-          </div>
-        )}
+        {request === undefined &&
+          (!sales || (forPoint && guestPoints.length > 0)) && (
+            <div className="*:w-full *:*:flex-1">
+              <Segmented
+                label={f.whoAsks}
+                options={[
+                  { value: "point", label: pointName },
+                  { value: "guest", label: f.guest },
+                ]}
+                value={who}
+                onChange={choose}
+              />
+            </div>
+          )}
         {guest && (
           <>
             <div className="grid gap-4 md:grid-cols-2">
@@ -1089,10 +1160,7 @@ function RequestDialog({
                 setLines([{ product: "", quantity: "" }]);
               }}
             >
-              {[
-                ...(thisShips ? [{ id: pointId, name: pointName }] : []),
-                ...points,
-              ].map((p) => (
+              {guestPoints.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -1268,13 +1336,33 @@ function RequestDialog({
             </div>
           </>
         )}
+        {guest && sales && request === undefined && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-small font-semibold text-text-primary">
+              {f.payment}
+            </span>
+            <div className="*:w-full *:*:flex-1">
+              <Segmented<"" | "cash" | "card" | "transfer">
+                label={f.payment}
+                options={[
+                  { value: "", label: f.notPaid },
+                  { value: "cash", label: f.payments.cash },
+                  { value: "card", label: f.payments.card },
+                  { value: "transfer", label: f.payments.transfer },
+                ]}
+                value={payment}
+                onChange={setPayment}
+              />
+            </div>
+          </div>
+        )}
         <Input
           label={f.comment}
           maxLength={500}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
-        {guest && (
+        {guest && !sales && (
           <Banner tone="info">
             <span className="flex flex-col">
               <span>{f.unpaid}</span>
@@ -1286,6 +1374,59 @@ function RequestDialog({
         )}
         {save.error !== null && (
           <Banner tone="error">{message(save.error)}</Banner>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** Accept of an unpaid guest's request with the sales feature asks how it was paid (#1136). */
+function AcceptPaidDialog({
+  pending,
+  error,
+  onClose,
+  onAccept,
+}: {
+  pending: boolean;
+  error: unknown;
+  onClose: () => void;
+  onAccept: (method: "cash" | "card" | "transfer") => void;
+}) {
+  const t = useT();
+  const f = t.stock.requests.form;
+  const [method, setMethod] = useState<"" | "cash" | "card" | "transfer">("");
+  return (
+    <Modal
+      kind="confirm"
+      title={t.stock.requests.acceptPaidTitle}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>{f.cancel}</Button>
+          <Button
+            variant="primary"
+            disabled={method === "" || pending}
+            onClick={() => method !== "" && onAccept(method)}
+          >
+            {t.stock.requests.accept}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="*:w-full *:*:flex-1">
+          <Segmented<"" | "cash" | "card" | "transfer">
+            label={f.payment}
+            options={(["cash", "card", "transfer"] as const).map((v) => ({
+              value: v,
+              label: f.payments[v],
+            }))}
+            value={method}
+            onChange={setMethod}
+          />
+        </div>
+        {error !== null && error !== undefined && (
+          <Banner tone="error">{message(error)}</Banner>
         )}
       </div>
     </Modal>

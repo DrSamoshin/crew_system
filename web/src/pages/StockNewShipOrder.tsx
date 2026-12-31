@@ -15,7 +15,7 @@ import { client } from "../lib/client";
 import { CodedError, codeOf, message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
-import { decimalOf, quantityOf } from "./Stock";
+import { decimalOf, quantityOf, useSalesInStock } from "./Stock";
 import { entryOf, entryUnit } from "./StockCounts";
 import { CompleteGuestDialog } from "./StockShipOrder";
 
@@ -56,6 +56,8 @@ export function NewShipOrder({
   const money = useMoney();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // With the sales feature a new order here is for a point: guests' orders are in Sales (#1136).
+  const sales = useSalesInStock();
   const [who, setWho] = useState<"point" | "guest">("point");
   const guest = who === "guest";
   const [customer, setCustomer] = useState("");
@@ -342,22 +344,24 @@ export function NewShipOrder({
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-small font-semibold text-text-primary">
-            {f.forWhom}
-          </span>
-          <div className="*:w-full *:*:flex-1">
-            <Segmented
-              label={f.forWhom}
-              options={[
-                { value: "point", label: f.aPoint },
-                { value: "guest", label: f.aGuest },
-              ]}
-              value={who}
-              onChange={choose}
-            />
+        {!sales && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-small font-semibold text-text-primary">
+              {f.forWhom}
+            </span>
+            <div className="*:w-full *:*:flex-1">
+              <Segmented
+                label={f.forWhom}
+                options={[
+                  { value: "point", label: f.aPoint },
+                  { value: "guest", label: f.aGuest },
+                ]}
+                value={who}
+                onChange={choose}
+              />
+            </div>
           </div>
-        </div>
+        )}
         {!guest && (
           <Select
             label={f.point}

@@ -358,6 +358,7 @@ export function routes(flags: Flags): RouteObject[] {
                     <ShipmentsScope
                       on={flags.shipments}
                       restocking={flags.restocking}
+                      sales={flags.sales}
                     />
                   ),
                   children: [

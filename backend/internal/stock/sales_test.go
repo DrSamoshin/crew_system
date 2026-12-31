@@ -1452,7 +1452,9 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		Quantity: "1", Unit: "pcs"}}}, now); err != nil {
 		t.Fatal(err)
 	}
-	again, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, now)
+	// A minute later, so the new shipment is the latest.
+	later := now.Add(time.Minute)
+	again, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, later)
 	if err != nil || again.ID != o.ID || again.Status != OrderCompleted {
 		t.Fatalf("shipped again = %+v %v", again, err)
 	}
@@ -1461,7 +1463,7 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		t.Errorf("the new shipment = %s %s", status, lines)
 	}
 	// Cancelled again and the rest refunded: refunded whole, it is not shipped again.
-	if _, err := CancelShipment(ctx, pool, keeper, point, second, now); err != nil {
+	if _, err := CancelShipment(ctx, pool, keeper, point, second, later); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Lines: []RefundLineDraft{

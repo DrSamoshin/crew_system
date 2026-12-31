@@ -244,6 +244,9 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 		return
 	}
 	out := api.StockBalances{Products: make([]api.StockBalance, 0, len(got.Products)), Sum: opt(got.Sum)}
+	if got.Month != "" {
+		out.Bought = &api.BoughtInMonth{Month: got.Month, Sum: got.Bought}
+	}
 	if s.stockLimits {
 		low := got.Low
 		out.Low = &low

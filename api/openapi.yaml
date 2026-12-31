@@ -14042,7 +14042,9 @@ components:
           description: Partly refunded or Refunded; absent when nothing was given back
         refundable:
           type: boolean
-          description: A completed order with something left to refund
+          description: >-
+            A completed order with something left to refund; a delivery once
+            its shipment has ended, not while it is ready or on the way
         brings_now:
           type: string
           description: >-

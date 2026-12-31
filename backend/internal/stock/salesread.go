@@ -133,6 +133,16 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 		out.Refunded = RefundedWhole
 	}
 	out.Refundable = out.Status == OrderCompleted && left
+	// A delivery is refunded once its shipment has ended (#1134): not while it is ready or on the way.
+	if out.Refundable && out.Type == OrderTypeShipment {
+		statuses, err := q.OrderShipmentStatuses(ctx, out.ID)
+		if err != nil {
+			return fmt.Errorf("stock: read the order's shipments: %w", err)
+		}
+		if len(statuses) > 0 && (statuses[0] == ShipmentReady || statuses[0] == ShipmentOnTheWay) {
+			out.Refundable = false
+		}
+	}
 	total := decimal.Zero
 	if out.Total != "" {
 		if total, err = parseDec(out.Total); err != nil {

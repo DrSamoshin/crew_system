@@ -13,6 +13,8 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { named, Select } from "../components/ui/Select";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -25,6 +27,7 @@ import { formatDate } from "../lib/format";
 import { fill, useLocale, useT } from "../lib/language";
 import { backToList, useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
+import { useIsPhone } from "../lib/phone";
 import { useAccess, useMyOrganisations } from "../lib/queries";
 import { payEditable, rightsOf, useCard, useStaffChange } from "./EmployeeCard";
 import { EmployeeClaude } from "./EmployeeClaude";
@@ -244,7 +247,9 @@ export function DesignStaff() {
     former: view.former,
   };
   const employees = useEmployees(orgId, filter, rights.view);
-  useListPlace(employees.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(employees.data !== undefined, block);
   // The role filter offers the roles of those the toggle shows, whatever is filtered: held now or
   // later, or once held by former employees. Listing roles needs org.roles.view, which staff.view lacks.
   const everyone = useEmployees(
@@ -273,6 +278,7 @@ export function DesignStaff() {
     : undefined;
   const points = usePoints(orgId, rights.view);
   const [creating, setCreating] = useState(false);
+  const phone = useIsPhone();
 
   if (access.data !== undefined && !rights.view) {
     return <NoRight />;
@@ -335,6 +341,8 @@ export function DesignStaff() {
               { label: t.staff.account, align: "right" },
             ]}
             opensRows
+            scrolls
+            onBlock={setBlock}
           >
             {list.map((e) => (
               <TableRow key={e.id} onOpen={open(e)}>
@@ -395,52 +403,59 @@ export function DesignStaff() {
     );
   }
 
+  const newEmployee = rights.edit ? (
+    <Button
+      variant="primary"
+      large={phone}
+      className={phone ? "w-full" : undefined}
+      onClick={() => setCreating(true)}
+    >
+      <Icon icon={Plus} />
+      {t.staff.newEmployee}
+    </Button>
+  ) : undefined;
+
   return (
-    <section>
-      <SectionHeader
-        action={
-          rights.edit ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Icon icon={Plus} />
-              <span className="max-md:hidden">{t.staff.newEmployee}</span>
-              <span className="md:hidden">{t.staff.newShort}</span>
-            </Button>
-          ) : undefined
-        }
-      />
-      <div className="mb-4 flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2">
-        <Select
-          aria-label={t.staff.point}
-          className="w-44 max-md:w-full"
-          value={filter.pointId}
-          onChange={(v) => set({ point: v })}
-          empty={t.staff.allPoints}
-          search
-          options={named(points.data ?? [])}
-        />
-        <Select
-          aria-label={t.staff.role}
-          className="w-44 max-md:w-full"
-          value={filter.roleId}
-          onChange={(v) => set({ role: v })}
-          empty={t.staff.allRoles}
-          search
-          options={[
-            ...[...roles].map(([id, name]) => ({ value: id, label: name })),
-            ...(carriedName !== undefined
-              ? [{ value: filter.roleId, label: carriedName }]
-              : []),
-          ]}
-        />
-        <div className="md:ml-6 max-md:col-span-2">
-          <Toggle
-            checked={filter.former}
-            onChange={(former) => set({ former })}
-            label={t.staff.showOnlyFormer}
+    <section className={rights.edit ? "max-md:pb-20" : undefined}>
+      <SectionHeader action={phone ? undefined : newEmployee} />
+      <div className="flex flex-col gap-4">
+        <div
+          className={`flex flex-wrap items-center gap-3 max-md:grid max-md:grid-cols-2 ${pinnedFilters}`}
+        >
+          <Select
+            aria-label={t.staff.point}
+            className="w-44 max-md:w-full"
+            value={filter.pointId}
+            onChange={(v) => set({ point: v })}
+            empty={t.staff.allPoints}
+            search
+            options={named(points.data ?? [])}
           />
+          <Select
+            aria-label={t.staff.role}
+            className="w-44 max-md:w-full"
+            value={filter.roleId}
+            onChange={(v) => set({ role: v })}
+            empty={t.staff.allRoles}
+            search
+            options={[
+              ...[...roles].map(([id, name]) => ({ value: id, label: name })),
+              ...(carriedName !== undefined
+                ? [{ value: filter.roleId, label: carriedName }]
+                : []),
+            ]}
+          />
+          <div className="md:ml-6 max-md:col-span-2">
+            <Toggle
+              checked={filter.former}
+              onChange={(former) => set({ former })}
+              label={t.staff.showOnlyFormer}
+            />
+          </div>
         </div>
+        {body}
       </div>
-      {body}
+      {phone && newEmployee && <PinnedAction>{newEmployee}</PinnedAction>}
       {creating && (
         <NewEmployee orgId={orgId} onClose={() => setCreating(false)} />
       )}

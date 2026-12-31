@@ -3,6 +3,12 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import {
+  onPhone,
+  pinnedOnPhone,
+  pinnedToBottom,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -122,6 +128,8 @@ test("the Roles tab lists level, holders and default pay; Owner fixed; archived 
   renderAt("/orgs/o1/roles");
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("switch", { name: "Show only archived" }));
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows.map((r) => within(r).getAllByText(/./)[0]?.textContent)).toEqual([
     "Owner",
@@ -557,4 +565,12 @@ test("the editor names purchasing and says what it covers at a point", async () 
   within(created).getByText(
     "Restock requests of the point, deciding them and setting limits",
   );
+});
+
+test("on a phone New role stays at the bottom", async () => {
+  onPhone();
+  stub(manager);
+  renderAt("/orgs/o1/roles");
+
+  pinnedToBottom(await screen.findByRole("button", { name: "New role" }));
 });

@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { choices, chooseWithSearch, shown } from "../test/select";
 
@@ -184,6 +185,8 @@ test("To decide: by product with the sum and what the points that ship have, a l
   stub(buyer);
   renderAt("/orgs/o1/purchasing", flags);
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("radio", { name: "To decide 3" }));
   within(table).getByText("56 l asked");
   within(table).getByText("Kitchen has 11.4 l");
   within(table).getByText("No point has it");
@@ -466,6 +469,7 @@ test("Coming: by point with since when; Take back only at an ordered line by whi
   renderAt("/orgs/o1/purchasing", flags);
   fireEvent.click(await screen.findByRole("radio", { name: "Coming 3" }));
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
   const row = (name: string) =>
     within(table).getAllByText(name)[0]?.closest("tr") as HTMLElement;
   within(table).getByText("Gedimino");
@@ -511,6 +515,7 @@ test("Done: received and declined lines in the order the server gives (the lates
   renderAt("/orgs/o1/purchasing", flags);
   fireEvent.click(await screen.findByRole("radio", { name: "Done" }));
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(
     rows.map((r) => within(r).getAllByRole("cell")[1]?.textContent),

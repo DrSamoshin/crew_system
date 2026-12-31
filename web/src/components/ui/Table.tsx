@@ -1,60 +1,50 @@
 import { ChevronRight } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import { Icon } from "../Icon";
 import { useT } from "../../lib/language";
-import { useWindowHeight } from "../../lib/window-height";
+import { useListBlock } from "../../lib/window-height";
 
 // Table (docs/web/design.md, Components): Header, Row. A row opens its card; a chevron on the right
 // says so. Money and statuses are right-aligned. On a phone a list shows as cards with the same
 // fields (Patterns, Lists) — that is the screen's choice of layout, not the table's.
 export type Column = { label: string; align?: "left" | "right" };
 
-// A long list scrolls inside its block (docs/web/design.md, Patterns): the block reaches the bottom
-// of the window and is never lower than this, a few rows; in a lower window the page scrolls too.
-const lowest = 320;
 // A collapsed border does not move with a sticky cell, so the pinned head draws its own line.
 const pinnedHead =
   "sticky top-0 z-10 bg-bg-subtle shadow-[inset_0_-1px_0_var(--color-border-default)]";
 const plainHead = "border-b border-border-default";
+// The row of totals stays in view at the bottom of the block; its line is drawn over the row above it.
+const pinnedTotal =
+  "*:sticky *:bottom-0 *:z-10 *:bg-bg-subtle *:shadow-[0_-1px_0_var(--color-border-default)]";
+const plainTotal = "border-t border-border-default bg-bg-subtle";
 
 export function Table({
   columns,
   opensRows = false,
   scrolls = false,
   onBlock,
+  total,
   children,
 }: {
   columns: readonly Column[];
   // The rows open cards: the header keeps a column for their chevrons.
   opensRows?: boolean;
-  // The rows scroll inside the table under its head, down to the bottom of the window.
+  // On a desktop the rows scroll inside the table under its head, down to the bottom of the window.
   scrolls?: boolean;
-  // With `scrolls`: given the block once it has its height, and null when it goes, so that the list
-  // keeps the place in it (useListPlace). A stable function, as a state's setter.
+  // With `scrolls`: given the block, for the place in the list (useListBlock, useListPlace).
   onBlock?: (block: HTMLElement | null) => void;
+  // The cells of the row of totals under the rows.
+  total?: ReactNode;
   children: ReactNode;
 }) {
   const t = useT();
-  const { element, setElement, height } = useWindowHeight(scrolls);
-  const sized = height !== undefined;
-  useEffect(() => {
-    if (!sized || onBlock === undefined) {
-      return;
-    }
-    onBlock(element);
-    return () => onBlock(null);
-  }, [sized, element, onBlock]);
+  const block = useListBlock(scrolls, onBlock);
   const head = scrolls ? pinnedHead : plainHead;
   return (
     <div
-      ref={setElement}
-      style={
-        height === undefined
-          ? undefined
-          : { maxHeight: Math.max(lowest, height) }
-      }
-      className={`overflow-x-auto rounded-card border border-border-default ${scrolls ? "scroll-pt-10 overflow-y-auto" : ""}`}
+      {...block}
+      className={`overflow-x-auto rounded-card border border-border-default ${scrolls ? "scroll-pt-10 overflow-y-auto" : ""} ${scrolls && total !== undefined ? "scroll-pb-13" : ""}`}
     >
       <table className="w-full border-collapse text-small text-text-primary">
         <thead className="bg-bg-subtle">
@@ -78,6 +68,13 @@ export function Table({
           </tr>
         </thead>
         <tbody>{children}</tbody>
+        {total !== undefined && (
+          <tfoot>
+            <tr className={`h-13 ${scrolls ? pinnedTotal : plainTotal}`}>
+              {total}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

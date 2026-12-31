@@ -3,6 +3,13 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import {
+  keepsPlace,
+  onPhone,
+  pinnedOnPhone,
+  pinnedToBottom,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { choices, offers, shown } from "../test/select";
 
@@ -165,6 +172,10 @@ test("the list is a table with roles, points and the account; former employees a
   renderAt("/orgs/o1/staff");
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  // The filters and the toggle stay together at the top of a phone.
+  const filters = pinnedOnPhone(screen.getByLabelText("Role"));
+  within(filters).getByRole("switch", { name: "Show only former" });
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(3);
   within(rows[0] as HTMLElement).getByText("Anna");
@@ -1003,4 +1014,27 @@ test("the filters stand in the address, and the link over a card comes back to t
     expect(router.state.location.pathname).toBe("/orgs/o1/staff"),
   );
   expect(router.state.location.search).toBe("?point=p1&role=r1&former=true");
+});
+
+test("on a phone New employee stays at the bottom", async () => {
+  onPhone();
+  stub(["org.staff.view", "org.staff.edit"]);
+  renderAt("/orgs/o1/staff");
+
+  pinnedToBottom(await screen.findByRole("button", { name: "New employee" }));
+});
+
+test("coming back from a card brings the same place in the list", async () => {
+  stub(["org.staff.view"]);
+  const router = renderAt("/orgs/o1/staff");
+  await keepsPlace(
+    router,
+    () => screen.findByRole("table"),
+    async (table) => {
+      fireEvent.click(within(table).getByText("Anna"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/orgs/o1/staff/e2"),
+      );
+    },
+  );
 });

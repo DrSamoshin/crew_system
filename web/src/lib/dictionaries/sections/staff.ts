@@ -23,7 +23,6 @@ export const staffEn = {
   name: "Name",
   // The list
   newEmployee: "New employee",
-  newShort: "New",
   createAndOpen: "Create and open",
   onlyName:
     "Only a name for now. Roles, pay and an invitation are added on the card.",
@@ -170,7 +169,6 @@ export const staffRu: typeof staffEn = {
   save: "Сохранить",
   name: "Имя",
   newEmployee: "Новый сотрудник",
-  newShort: "Новый",
   createAndOpen: "Создать и открыть",
   onlyName:
     "Пока только имя. Роли, оплата и приглашение добавляются в карточке.",

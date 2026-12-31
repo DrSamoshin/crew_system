@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { formatTime } from "../lib/format";
 import { token } from "../lib/session";
+import { pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { choices, choose, chooseWithSearch, shown } from "../test/select";
 
@@ -168,6 +169,8 @@ test("what the day brought above the list, and a row for each order", async () =
   stub();
   renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
   const summary = await screen.findByRole("region", { name: "Sales" });
+  await scrollsInBlock(screen.getByRole("table"));
+  pinnedOnPhone(screen.getByRole("textbox", { name: "Number" }));
   within(summary).getAllByText("195.90");
   within(summary).getByText("31");
   within(summary).getAllByText("42.10");

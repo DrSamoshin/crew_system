@@ -3,7 +3,7 @@ title: Catalog
 type: topic-index
 tags: [crew_system, operations, catalog]
 sources: []
-related: [../_index.md, product.md, recipes.md, units.md, pricing.md, products.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../economics/variance.md, ../schema.md, ../access/rights-and-roles.md, ../_todo.md, ../../first-feature.md, consumables.md]
+related: [../_index.md, product.md, recipes.md, units.md, pricing.md, products.md, product-categories.md, product-fields.md, recipe-lines.md, product-point-prices.md, ../economics/variance.md, ../schema.md, ../access/rights-and-roles.md, ../_todo.md, ../../first-feature.md, consumables.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -17,6 +17,7 @@ rest.
 
 - [product.md](product.md) — the card, its marks, and what they decide
 - [consumables.md](consumables.md) — cups, lids and napkins, taken by the type of the order
+- [product-fields.md](product-fields.md) — fields a category gives its products, as the country of a coffee
 - [recipes.md](recipes.md) — one mechanism for baking, roasting, portioning and packing
 - [units.md](units.md) — three units, why packaging makes a separate card
 - [pricing.md](pricing.md) — material cost, internal price and external price

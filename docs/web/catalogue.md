@@ -3,7 +3,7 @@ title: Catalogue
 type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
-related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md, schedule.md]
+related: [../operations/catalog/product-fields.md, _index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md, schedule.md]
 updated: 2026-12-31
 stable: false
 ---
@@ -89,20 +89,67 @@ card as soon as the recipe is saved. Decided 2026-12-27. **Saving it with no ing
 in the dialog says so; no price changes. It applies from now — see
 [recipes](../operations/catalog/recipes.md#a-change-applies-from-now).
 
+## Filters by fields
+
+One look here and in [Balances](stock.md#balances); the rules are in [product-fields](../operations/catalog/product-fields.md#finding-by-a-field).
+
+- **Categories** is a list with check marks: "Coffee beans, Drip bags", "3 categories" when they do not fit
+- **Filters**, with how many are chosen, opens a drawer on a desktop and a full page on a phone: a block for each field, the first five values and Show all under them; at
+  the bottom Clear and "Show 4 products", the number changes as values are chosen
+- **The first three fields stand under the name** in both lists, in place of the category, for a product that has them
+- **What is chosen stands over the list**, each with a cross, and Clear all at the end. On a phone the line scrolls sideways
+- Kept, as every filter, when a card is opened and one [comes back](design.md#patterns)
+
+## A category
+
+`/orgs/{org_id}/catalogue/categories/{category_id}`, opened from the window Categories. What the fields are is in
+[product-fields](../operations/catalog/product-fields.md).
+
+- **The title** with Rename in Edit, and Hide; Delete in place of Hide while it has no products
+- **Fields**: name, kind, the values entered so far, in how many of the category's products it is filled in, and the other categories that have it. Rows are dragged into
+  another order. **Add a field** opens a window: above, the fields of the organisation that this category has not, each with
+  its kind, the categories that have it and Add; below, a new one: name, kind, and the unit for a number
+- **A field opens** a window: its name with Rename, its kind and its categories, then its values, each with how many products of the organisation have it, Rename, and Delete for one
+  that nobody has; Add a value enters one beforehand. A number shows the least and the greatest instead of values. **Take off this category** says that the values are kept. Every
+  change is saved at once, and Done closes the window
+- **Products**: the category's cards with their first three fields under the name; what is inside one piece and how much is in stock; a row opens the card. Hidden ones are not there
+
+On **a card** the category opens its own card, and the fields stand in a block of their own, titled by the category, under the details; only those filled in. Edit has all of them, under
+the category. A card with none filled in shows Add beside the title of the block.
+
+## A similar card
+
+**Create a similar one** stands beside Hide and Edit on a desktop and under the prices on a phone, with `catalog.edit`. It opens New card
+[filled in from this one](../operations/catalog/product-fields.md#another-pack-of-the-same-coffee), the name selected so that typing replaces it; Add waits until the name differs. A line under
+the title says what is not copied. When it is added, the new card opens.
+
+**The form of a card with fields**, new or changed, has them under the marks, titled by the category, two in a row on a desktop. One value and several values are the list with typing; several
+stand in the field as chips. Another category chosen in the form brings its own fields.
+
 ## Mock-ups
 
 How they look — read with [design](design.md). Behaviour stays as described above.
 
+- [catalogue a field of a category desktop](design/screens/catalogue/catalogue-a-field-of-a-category-desktop.png)
+- [catalogue a field of a category phone](design/screens/catalogue/catalogue-a-field-of-a-category-phone.png)
 - [catalogue add a card desktop](design/screens/catalogue/catalogue-add-a-card-desktop.png)
 - [catalogue add a card phone](design/screens/catalogue/catalogue-add-a-card-phone.png)
 - [catalogue add a card with vat desktop](design/screens/catalogue/catalogue-add-a-card-with-vat-desktop.png)
 - [catalogue add a card with vat phone](design/screens/catalogue/catalogue-add-a-card-with-vat-phone.png)
 - [catalogue add a consumable desktop](design/screens/catalogue/catalogue-add-a-consumable-desktop.png)
 - [catalogue add a consumable phone](design/screens/catalogue/catalogue-add-a-consumable-phone.png)
+- [catalogue add a field desktop](design/screens/catalogue/catalogue-add-a-field-desktop.png)
+- [catalogue add a field phone](design/screens/catalogue/catalogue-add-a-field-phone.png)
+- [catalogue add a similar card desktop](design/screens/catalogue/catalogue-add-a-similar-card-desktop.png)
+- [catalogue add a similar card phone](design/screens/catalogue/catalogue-add-a-similar-card-phone.png)
 - [catalogue card desktop](design/screens/catalogue/catalogue-card-desktop.png)
 - [catalogue card phone](design/screens/catalogue/catalogue-card-phone.png)
 - [catalogue card with consumables desktop](design/screens/catalogue/catalogue-card-with-consumables-desktop.png)
 - [catalogue card with consumables phone](design/screens/catalogue/catalogue-card-with-consumables-phone.png)
+- [catalogue card with fields desktop](design/screens/catalogue/catalogue-card-with-fields-desktop.png)
+- [catalogue card with fields phone](design/screens/catalogue/catalogue-card-with-fields-phone.png)
+- [catalogue category desktop](design/screens/catalogue/catalogue-category-desktop.png)
+- [catalogue category phone](design/screens/catalogue/catalogue-category-phone.png)
 - [catalogue change the limits desktop](design/screens/catalogue/catalogue-change-the-limits-desktop.png)
 - [catalogue change the limits phone](design/screens/catalogue/catalogue-change-the-limits-phone.png)
 - [catalogue change the prices desktop](design/screens/catalogue/catalogue-change-the-prices-desktop.png)
@@ -113,6 +160,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [catalogue edit the consumables phone](design/screens/catalogue/catalogue-edit-the-consumables-phone.png)
 - [catalogue edit the recipe desktop](design/screens/catalogue/catalogue-edit-the-recipe-desktop.png)
 - [catalogue edit the recipe phone](design/screens/catalogue/catalogue-edit-the-recipe-phone.png)
+- [catalogue filters desktop](design/screens/catalogue/catalogue-filters-desktop.png)
+- [catalogue filters phone](design/screens/catalogue/catalogue-filters-phone.png)
 - [catalogue list desktop](design/screens/catalogue/catalogue-list-desktop.png)
 - [catalogue list phone](design/screens/catalogue/catalogue-list-phone.png)
 - [catalogue what it goes into desktop](design/screens/catalogue/catalogue-what-it-goes-into-desktop.png)

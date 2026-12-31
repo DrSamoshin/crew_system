@@ -308,3 +308,20 @@ test("a number past the largest there can be matches nothing and is not asked fo
   await screen.findByText("Nothing was completed this day");
   expect(lastQuery(get).number).toBeUndefined();
 });
+
+test("an address with a day and filters opens the same view", async () => {
+  const get = stub();
+  renderAt(
+    "/orgs/o1/points/m1/sales/completed?day=2026-11-30&number=12&type=takeaway&payment=cash&tag=t2",
+    { sales: true },
+  );
+  await screen.findByRole("region", { name: "Sales" });
+  expect(lastQuery(get)).toEqual({
+    date: "2026-11-30",
+    number: 12,
+    type: "takeaway",
+    payment: "cash",
+    tag_id: "t2",
+  });
+  screen.getByRole("button", { name: "30 Nov 2026" });
+});

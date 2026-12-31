@@ -25,6 +25,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
@@ -62,8 +63,9 @@ type RequestLine = components["schemas"]["RequestLine"];
 type ToMakeProduct = components["schemas"]["ToMakeProduct"];
 type Status = Request["status"];
 type Unit = RequestLine["base_unit"];
-type Filter = "open" | "closed";
 type Draft = { product: string; quantity: string };
+
+const FILTERS = ["open", "closed"] as const;
 
 const TONES: Record<Status, BadgeTone> = {
   new: "info",
@@ -135,7 +137,7 @@ export function StockRequests({
   // Who writes a request here: point.stock.edit, or with the sales feature a guest's with point.sales.edit.
   const asks = edits || (sales && sellsAnywhere);
   const [accepting, setAccepting] = useState<Request | undefined>();
-  const [filter, setFilter] = useState<Filter>("open");
+  const [{ status: filter }, set] = useListView({ status: FILTERS });
   const [asking, setAsking] = useState(false);
   const [changing, setChanging] = useState<Request | undefined>();
   const [declining, setDeclining] = useState<Request | undefined>();
@@ -168,6 +170,7 @@ export function StockRequests({
       return data ?? refused(response, error);
     },
   });
+  useListPlace(requests.data !== undefined);
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
@@ -533,7 +536,7 @@ export function StockRequests({
                   { value: "closed", label: t.stock.requests.filters.closed },
                 ]}
                 value={filter}
-                onChange={setFilter}
+                onChange={(status) => set({ status })}
               />
             </div>
           </div>
@@ -634,7 +637,8 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
-  const [day, setDay] = useState(dayFromToday(0));
+  const days = Array.from({ length: 7 }, (_, i) => dayFromToday(i));
+  const [{ day }, set] = useListView({ day: days });
   const plan = useQuery({
     queryKey: ["orgs", orgId, "stock", "points", pointId, "to-make", day],
     queryFn: async () => {
@@ -701,13 +705,12 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       </span>
     );
   const products = plan.data?.products ?? [];
-  const days = Array.from({ length: 7 }, (_, i) => dayFromToday(i));
   const chooser = (
     <Select
       aria-label={t.stock.requests.toMake.day}
       className="w-52 max-md:w-full"
       value={day}
-      onChange={(e) => setDay(e.target.value)}
+      onChange={(e) => set({ day: e.target.value })}
     >
       {days.map((d) => (
         <option key={d} value={d}>

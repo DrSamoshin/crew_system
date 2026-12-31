@@ -38,7 +38,7 @@ import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
 import { StockProduct } from "./pages/StockProduct";
-import { StockLimits, StockPointLimits } from "./pages/StockLimits";
+import { StockPointLimits } from "./pages/StockLimits";
 import { StockPurchasing } from "./pages/StockPurchasing";
 import { StockRequests } from "./pages/StockRequests";
 import { StockShipments } from "./pages/StockShipments";
@@ -91,7 +91,6 @@ export interface Flags {
   discountsAndTags: boolean;
   sales: boolean;
   limitsTabAndCard: boolean;
-  catalogueCardClear: boolean;
   selectOwnList: boolean;
   catalogueListScrolls: boolean;
   deleteEmployee: boolean;
@@ -370,13 +369,7 @@ export function routes(flags: Flags): RouteObject[] {
                   children: [
                     { path: "stock", element: <StockLanding /> },
                     ...(flags.restocking
-                      ? [
-                          { path: "purchasing", element: <StockPurchasing /> },
-                          {
-                            path: "purchasing/limits",
-                            element: <StockLimits />,
-                          },
-                        ]
+                      ? [{ path: "purchasing", element: <StockPurchasing /> }]
                       : []),
                     {
                       path: "points/:pointId/stock",
@@ -487,7 +480,6 @@ export function routes(flags: Flags): RouteObject[] {
                       consumables={flags.consumables}
                       sales={flags.sales}
                       limits={flags.limitsTabAndCard}
-                      cardClear={flags.catalogueCardClear}
                     />
                   ),
                 },

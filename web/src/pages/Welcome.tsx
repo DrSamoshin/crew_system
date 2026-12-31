@@ -1,5 +1,5 @@
 import { ChevronRight, CircleAlert, Search } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useSignOut } from "../components/DesignFrame";
@@ -12,6 +12,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { consentShown, LEGAL, type LegalDocument } from "../lib/legal";
 import { LanguageLinks } from "../components/LanguageSwitch";
 import { useLanguage, useT } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { Markdown } from "../lib/markdown";
 import {
   useMe,
@@ -352,12 +353,15 @@ function OrganisationRow({
  * docs/web/sign-in.md#choosing-an-organisation.
  */
 export function DesignOrgs() {
-  const [search, setSearch] = useState("");
+  const [{ search }, set] = useListView({ search: "" });
   const session = useSession();
   const all = useMyOrganisations(session.data === true);
   const platform = all.data?.platform === true;
   // Only an administrator searches; the server puts their own organisations first.
   const found = useMyOrganisations(platform && search !== "", search);
+  useListPlace(
+    (platform && search !== "" ? found.data : all.data) !== undefined,
+  );
   const list =
     ((platform ? found.data : undefined) ?? all.data)?.organisations ?? [];
   const yours = list.filter((o) => o.employee);
@@ -386,7 +390,7 @@ export function DesignOrgs() {
                 placeholder={t.orgs.searchPlaceholder}
                 type="search"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => set({ search: e.target.value })}
               />
             </label>
           )}

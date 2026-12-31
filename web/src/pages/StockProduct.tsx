@@ -15,6 +15,7 @@ import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { formatDate } from "../lib/format";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
@@ -128,7 +129,7 @@ export function StockProduct({
 
   const back = (
     <Link
-      to={`/orgs/${orgId}/points/${pointId}/stock`}
+      {...backToList(`/orgs/${orgId}/points/${pointId}/stock`)}
       className="inline-flex items-center gap-1 self-start text-small text-accent-text"
     >
       <Icon icon={ChevronLeft} />

@@ -8,9 +8,8 @@ import { Badge } from "../components/ui/Badge";
 import { PeriodPopover } from "../components/ui/PeriodPicker";
 import { useT } from "../lib/language";
 
-// What a card goes into, or the products a consumable goes with (the catalogue_card_clear feature,
-// #1247): how many, and pressed it lists them by name, each with its category; a press on one opens its
-// card. Under the field on a desktop, a bottom sheet on a phone. See docs/web/catalogue.md#a-card.
+// What a card goes into, or the products a consumable goes with (#1247): how many, and pressed it
+// lists them by name, each with its category; a press on one opens its card. Under the field on a desktop, a bottom sheet on a phone. See docs/web/catalogue.md#a-card.
 
 type CardUse = components["schemas"]["CardUse"];
 

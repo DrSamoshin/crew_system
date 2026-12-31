@@ -33,5 +33,5 @@ export function useWindowHeight(on: boolean) {
       observer?.disconnect();
     };
   }, [on, element]);
-  return { setElement, height: on ? height : undefined };
+  return { element, setElement, height: on ? height : undefined };
 }

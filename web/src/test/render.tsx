@@ -11,6 +11,8 @@ import { type Flags, routes } from "../routes";
  * them; returns the router.
  */
 export function renderAt(path: string, flags: Partial<Flags> = {}) {
+  // A tab of its own: nothing is remembered of the lists of an earlier test.
+  window.sessionStorage.clear();
   const router = createMemoryRouter(
     routes({
       signIn: true,
@@ -55,7 +57,6 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       discountsAndTags: false,
       sales: false,
       limitsTabAndCard: false,
-      catalogueCardClear: false,
       selectOwnList: false,
       catalogueListScrolls: false,
       deleteEmployee: true,

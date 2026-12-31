@@ -10,6 +10,7 @@ import {
 import {
   Navigate,
   Outlet,
+  useLocation,
   useNavigate,
   useOutletContext,
   useParams,
@@ -38,6 +39,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import type { Tab } from "../lib/sections";
@@ -171,7 +173,7 @@ export function ShipmentsScope({
   restocking?: boolean;
   // The sales feature: guests' orders are in Sales, and a guest's request is paid (#1136).
   sales?: boolean;
-  // The limits_tab_and_card feature: the Limits tab, and no button Limits in Purchasing (#1233).
+  // The limits_tab_and_card feature: the Limits tab (#1233).
   limitsTab?: boolean;
 }) {
   // The frame's context — the section and its tabs — passes through to the pages.
@@ -214,7 +216,7 @@ export function useSalesInStock(): boolean {
 }
 
 /** Whether Limits is a tab of a point in Stock: the limits_tab_and_card feature (#1233). */
-export function useLimitsTab(): boolean {
+function useLimitsTab(): boolean {
   return useContext(LimitsTabOn);
 }
 
@@ -318,7 +320,10 @@ export function stockTabs(
   return tabs;
 }
 
-/** The point chosen at the top; choosing another opens the same tab there, when it has it. */
+/**
+ * The point chosen at the top; choosing another opens the same tab there, when it has it, looked at in
+ * the same way.
+ */
 export function PointChooser({
   orgId,
   points,
@@ -334,6 +339,7 @@ export function PointChooser({
 }) {
   const t = useT();
   const navigate = useNavigate();
+  const { search } = useLocation();
   return (
     <Select
       aria-label={t.stock.point}
@@ -343,7 +349,8 @@ export function PointChooser({
       onChange={(e) => {
         const chosen = points.find((p) => p.id === e.target.value);
         if (chosen !== undefined) {
-          navigate(pathOf(orgId, chosen, tab));
+          const path = pathOf(orgId, chosen, tab);
+          navigate(path.endsWith(`/${tab}`) ? `${path}${search}` : path);
         }
       }}
     >
@@ -448,11 +455,10 @@ export function StockBalances({
   const money = useMoney();
   const access = useAccess(orgId);
   const points = useStockPoints(orgId);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
+  const [view, set] = useListView({ search: "", category: "", low: false });
+  const { search, low: lowOnly } = view;
   const [adding, setAdding] = useState(false);
   const [converting, setConverting] = useState(false);
-  const [lowOnly, setLowOnly] = useState(false);
   const [asking, setAsking] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
   const converts = conversion && edits;
@@ -471,6 +477,7 @@ export function StockBalances({
       return data ?? refused(response, error);
     },
   });
+  useListPlace(balances.data !== undefined);
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
   const tabs = stockTabs(
@@ -507,6 +514,8 @@ export function StockBalances({
   const categories = [
     ...new Set((data?.products ?? []).map((b) => b.category_name)),
   ].sort((a, b) => a.localeCompare(b, locale));
+  // A category this point has nothing of, as after choosing another point, narrows nothing.
+  const category = categories.includes(view.category) ? view.category : "";
   const term = search.trim().toLocaleLowerCase(locale);
   // The server puts what is low after what is below zero (#1019).
   const low = limits && lowOnly;
@@ -676,14 +685,14 @@ export function StockBalances({
             }
             value={search}
             maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => set({ search: e.target.value })}
           />
           <Select
             compact
             aria-label={t.stock.category}
             className="max-md:hidden md:w-48"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => set({ category: e.target.value })}
           >
             <option value="">{t.stock.allCategories}</option>
             {categories.map((c) => (
@@ -696,7 +705,7 @@ export function StockBalances({
             <Segmented
               label={t.stock.lowFilter}
               value={low ? "low" : "all"}
-              onChange={(v) => setLowOnly(v === "low")}
+              onChange={(v) => set({ low: v === "low" })}
               options={[
                 { value: "all", label: t.stock.lowAll },
                 {

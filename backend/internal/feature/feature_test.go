@@ -308,8 +308,8 @@ func TestVATIsOffInProduction(t *testing.T) {
 	}
 }
 
-func TestCategoryFieldsIsOffInProduction(t *testing.T) {
-	if Production().CategoryFields {
-		t.Fatal("Production().CategoryFields = true, want false until the category_fields release task")
+func TestCategoryFieldsIsOnInProduction(t *testing.T) {
+	if !Production().CategoryFields {
+		t.Fatal("Production().CategoryFields = false, want true since the category_fields release task #1335")
 	}
 }

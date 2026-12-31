@@ -316,8 +316,8 @@ const VAT = false
 // CategoryFields is the category_fields flag: a category gives its products optional fields — one value,
 // several values or a number — kept on a card of its own; they are filled in on a card, found by the
 // search and the filters in the catalogue and in the balances of a point, and a new card is made from a
-// similar one. Story #1331. Declared false 2026-12-31 (#1332).
-const CategoryFields = false
+// similar one. Story #1331. Declared false 2026-12-31 (#1332); released 2026-12-31 (#1335).
+const CategoryFields = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

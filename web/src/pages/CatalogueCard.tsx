@@ -468,7 +468,7 @@ export function CatalogueCard({
 
   return (
     <BlocksPage
-      className={`flex flex-col gap-6 ${categoryFields && edits ? "max-md:pb-24" : "max-md:pb-6"}`}
+      className={`flex flex-col gap-6 ${edits ? "max-md:pb-24" : "max-md:pb-6"}`}
     >
       <div className="flex flex-col gap-2">
         {back}
@@ -496,25 +496,9 @@ export function CatalogueCard({
                 {t.catalogue.edit}
               </Button>
             )}
-            {edits && !categoryFields && (
-              <button
-                type="button"
-                className="text-body text-accent-text md:hidden"
-                onClick={() => setChanging(true)}
-              >
-                {t.catalogue.edit}
-              </button>
-            )}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 md:hidden">
-          {marks}
-          {!categoryFields && (
-            <span className="text-small text-text-secondary">
-              {`${p.category_name} · ${t.catalogue.card.unitLower[p.base_unit]}`}
-            </span>
-          )}
-        </div>
+        <div className="md:hidden">{marks}</div>
         {p.hidden && (
           <p className="text-caption text-text-muted">
             {t.catalogue.card.hiddenNote}
@@ -562,18 +546,11 @@ export function CatalogueCard({
         </dl>
       )}
       <dl className="flex flex-col rounded-card border border-border-default px-4 md:hidden">
-        {categoryFields && (
-          <>
-            <DetailRow
-              label={t.catalogue.card.category}
-              value={category(true)}
-            />
-            <DetailRow
-              label={t.catalogue.card.unit}
-              value={t.catalogue.card.unitName[p.base_unit]}
-            />
-          </>
-        )}
+        <DetailRow label={t.catalogue.card.category} value={category(true)} />
+        <DetailRow
+          label={t.catalogue.card.unit}
+          value={t.catalogue.card.unitName[p.base_unit]}
+        />
         {(consumable || kept) && (
           <DetailRow
             label={t.catalogue.card.inStock}
@@ -675,16 +652,17 @@ export function CatalogueCard({
           }
         />
       )}
-      {!categoryFields && <div className="md:hidden">{hideButton(true)}</div>}
-      {categoryFields && edits && (
+      {edits && (
         <>
-          <Button
-            large
-            className="w-full md:hidden"
-            onClick={() => setCopying(true)}
-          >
-            {t.catalogue.card.similar}
-          </Button>
+          {categoryFields && (
+            <Button
+              large
+              className="w-full md:hidden"
+              onClick={() => setCopying(true)}
+            >
+              {t.catalogue.card.similar}
+            </Button>
+          )}
           <PinnedAction>
             <div className="flex gap-3">
               {hideButton(true, "flex-1")}

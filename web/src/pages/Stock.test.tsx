@@ -42,10 +42,16 @@ const soho = { id: "m2", name: "Soho", stock: true, inventory: false };
 const balances = {
   sum: "226.36",
   bought: { month: "2026-12", sum: "184.50" },
+  categories: [
+    { id: "b", name: "Bakery", fields: [] },
+    { id: "d", name: "Dairy", fields: [] },
+    { id: "g", name: "Groceries", fields: [] },
+  ],
   products: [
     {
       product_id: "p1",
       name: "Yeast, fresh",
+      category_id: "g",
       category_name: "Groceries",
       base_unit: "g",
       hidden: false,
@@ -58,6 +64,7 @@ const balances = {
     {
       product_id: "p2",
       name: "Croissant",
+      category_id: "b",
       category_name: "Bakery",
       base_unit: "pcs",
       hidden: false,
@@ -70,6 +77,7 @@ const balances = {
     {
       product_id: "p3",
       name: "Butter 82%",
+      category_id: "d",
       category_name: "Dairy",
       base_unit: "g",
       hidden: false,
@@ -150,7 +158,7 @@ test("one point opens at once: balances with what is below zero first and a bann
   await scrollsInBlock(table);
   // The search stays at the top of a phone; the sums scroll away with the cards.
   const filters = pinnedOnPhone(
-    screen.getByRole("textbox", { name: "Search by name" }),
+    screen.getByRole("textbox", { name: "Search by name or value" }),
   );
   expect(filters.contains(screen.getByText("In stock 226.36"))).toBe(false);
   expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/stock");
@@ -181,15 +189,21 @@ test("one point opens at once: balances with what is below zero first and a bann
   );
   screen.getByRole("link", { name: "Balances" });
 
-  // Search and category filter the loaded list.
-  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
-    target: { value: "butt" },
-  });
+  // Search and categories filter the loaded list.
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Search by name or value" }),
+    {
+      target: { value: "butt" },
+    },
+  );
   expect(within(table).queryByText("Croissant")).toBeNull();
   within(table).getByText("Butter 82%");
-  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
-    target: { value: "" },
-  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Search by name or value" }),
+    {
+      target: { value: "" },
+    },
+  );
   await chooseWithSearch(
     screen.getByRole("combobox", { name: "Category" }),
     "Bakery",
@@ -451,19 +465,25 @@ test("when nothing is low Low says so; a search that finds nothing says so as in
   screen.getByText(en.stock.nothingLowHelp);
   expect(screen.queryByText(en.stock.nothingFound)).toBeNull();
 
-  fireEvent.change(screen.getByRole("textbox", { name: en.stock.search }), {
-    target: { value: "Croissant" },
-  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: en.catalogue.find.search }),
+    {
+      target: { value: "Croissant" },
+    },
+  );
   await screen.findByText(en.stock.nothingFound);
   expect(screen.queryByText(en.stock.nothingLow)).toBeNull();
 
   // A category alone narrows it too.
-  fireEvent.change(screen.getByRole("textbox", { name: en.stock.search }), {
-    target: { value: "" },
-  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: en.catalogue.find.search }),
+    {
+      target: { value: "" },
+    },
+  );
   await screen.findByText(en.stock.nothingLow);
   await chooseWithSearch(
-    screen.getByRole("combobox", { name: en.stock.category }),
+    screen.getByRole("combobox", { name: en.catalogue.category }),
     "Dairy",
   );
   await screen.findByText(en.stock.nothingFound);

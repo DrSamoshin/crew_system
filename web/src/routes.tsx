@@ -379,7 +379,6 @@ export function routes(flags: Flags): RouteObject[] {
                           conversion={flags.conversion}
                           limits={flags.stockLimits}
                           restocking={flags.restocking}
-                          categoryFields={flags.categoryFields}
                         />
                       ),
                     },

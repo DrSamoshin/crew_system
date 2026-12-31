@@ -151,10 +151,15 @@ sign-in buttons use the providers' official assets.
   - **A block of a list is at least 320 px high**: the head and some five to seven rows. A list shorter than that is as high as its rows, with no
     empty space under them
   - **A page that is one list**: the block reaches the bottom of the window and the page itself does not scroll. So are the catalogue, balances,
-    requests, orders, shipments, counts, limits, purchasing, completed orders, employees, roles, points, costs, equipment, payroll and the platform's lists
-  - **A page of several blocks**: the blocks with long lists share the height of the window that is left, each with not less than 320 px, and each
-    scrolls by itself. When they do not fit so, the page scrolls too. So are a card of the catalogue, a product at a point, settings
-  - **A report of fixed lines is shown whole**, as the profit of a [month](economics.md#profit): it is read from top to bottom
+    orders, shipments, counts, limits, purchasing, completed orders, employees, roles, points, costs, equipment and the platform's lists. So is the page
+    of one count, with its total in view
+  - **A page of several blocks**: the blocks with long lists share the height of the window that is left in equal parts, each with not less than
+    320 px, and each scrolls by itself. A list shorter than its part is as high as its rows, and what it leaves goes to the others. When they do not fit so,
+    the page scrolls too. So are a card of the catalogue, a product at a point, settings, payroll, requests and the page of an order
+  - **A report is shown whole** and the page scrolls: the month report and the profit of a [month](economics.md#profit) are read from top to bottom
+  - **[New order](sales.md#new-order)**: the products scroll under the search and the categories, and the order at the right stays in view. **In progress**: the
+    page scrolls, its cards are not a table
+  - **Dialogs and drawers**: their whole content scrolls between the title and the buttons, with no block scrolling inside
   - **On a phone nothing scrolls inside a block**: the search and the filters stay at the top, the main action at the bottom, and the page
     scrolls between them
 - **Lists**: a table on a desktop, cards on a phone, with the same fields

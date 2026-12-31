@@ -2689,6 +2689,38 @@ paths:
         default:
           $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/product-categories/{product_category_id}/fields:
+    get:
+      operationId: listCategoryFields
+      summary: Lists the fields of a category with their values to choose from
+      description: >-
+        Needs org.catalog.view. What the form of a card of the category asks,
+        in the order of the category.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+      responses:
+        "200":
+          description: The fields
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FieldToFill"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
     put:
       operationId: orderCategoryFields
       summary: Puts the fields of a category in an order
@@ -3252,7 +3284,9 @@ paths:
             `product_contents` — with
             the pack_contents feature, what is inside one is not a quantity
             above zero with up to four decimals in g or ml, one is given
-            without the other, or the card is not in pcs
+            without the other, or the card is not in pcs; with the
+            category_fields feature `product_field_value` — what is given in a
+            field does not fit its kind — and `product_field_option_name`
           content:
             application/json:
               schema:
@@ -3270,7 +3304,8 @@ paths:
             Codes: `product_name_taken` — another card of the organisation has
             the name, in any letter case; `product_category_unknown` — the
             category is not one of the organisation's; `product_category_hidden`
-            — the category is hidden
+            — the category is hidden; with the category_fields feature
+            `product_fields_changed` — a field or a value given is there no more
           content:
             application/json:
               schema:
@@ -3376,7 +3411,8 @@ paths:
         "400":
           description: >-
             Codes: `product_name`, `product_unit`, `product_marks`,
-            `product_consumable_alone`, `product_contents`, as when created
+            `product_consumable_alone`, `product_contents`,
+            `product_field_value`, `product_field_option_name`, as when created
           content:
             application/json:
               schema:
@@ -3394,7 +3430,8 @@ paths:
         "409":
           description: >-
             Codes: `product_name_taken`, `product_category_unknown`,
-            `product_category_hidden`, as when created; `product_unit_fixed` —
+            `product_category_hidden`, `product_fields_changed`, as when
+            created; `product_unit_fixed` —
             the card was used and its unit does not change;
             `product_ingredient_in_stock` — a point holds a balance of it, so it
             stays an ingredient; `product_ingredient_shipped` — with the
@@ -12628,6 +12665,87 @@ components:
           format: uuid
         name:
           type: string
+    FieldValue:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    FieldToFill:
+      type: object
+      required: [id, name, kind, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+        options:
+          type: array
+          description: The values to choose from, by name; empty for a number
+          items:
+            $ref: "#/components/schemas/FieldValue"
+    CardField:
+      type: object
+      required: [id, name, kind, in_category, values]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+        in_category:
+          type: boolean
+          description: False for a field the card's category has not, whose value is kept unseen
+        values:
+          type: array
+          description: The values the card has, by name; empty for a number and when not filled in
+          items:
+            $ref: "#/components/schemas/FieldValue"
+        number:
+          type: string
+          description: The number, four decimals; absent for another kind and when not filled in
+          example: "1900.0000"
+    FieldEntry:
+      type: object
+      description: >-
+        What a card gets in one field in place of what it had; with nothing but
+        field_id the field is emptied
+      required: [field_id]
+      properties:
+        field_id:
+          type: string
+          format: uuid
+        option_ids:
+          type: array
+          description: Values chosen from those entered; one at most, new_values counted, for a field of one value
+          items:
+            type: string
+            format: uuid
+        new_values:
+          type: array
+          description: >-
+            Values to enter with the card, 1 to 100 characters each, trimmed;
+            one the field has already, in any letter case, is taken
+          items:
+            type: string
+        number:
+          type: string
+          description: For a number, from 0 with up to four decimals; absent or empty — not filled in
+          example: "1900"
     CategoryField:
       type: object
       required: [id, name, kind, options, filled, also_in]
@@ -12927,6 +13045,14 @@ components:
             empty without point.prices.view
           items:
             $ref: "#/components/schemas/PointFigures"
+        fields:
+          type: array
+          description: >-
+            With the category_fields feature, the fields of the card's category
+            in its order, filled in or not, then those the category has not and
+            the card keeps a value of; absent without the feature
+          items:
+            $ref: "#/components/schemas/CardField"
     ProductConsumables:
       type: object
       required: [product_id, lines]
@@ -13193,6 +13319,14 @@ components:
           type: string
           enum: [g, ml]
           description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
+        fields:
+          type: array
+          description: >-
+            With the category_fields feature, the fields to fill in, change or
+            empty, each once; one not named keeps what it has, whether the
+            card's category has it or not. Ignored while the feature is off
+          items:
+            $ref: "#/components/schemas/FieldEntry"
     ProductChange:
       type: object
       required: [name, category_id, base_unit, ingredient, product, hidden]
@@ -13232,6 +13366,14 @@ components:
           type: string
           enum: [g, ml]
           description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
+        fields:
+          type: array
+          description: >-
+            With the category_fields feature, the fields to fill in, change or
+            empty, each once; one not named keeps what it has, whether the
+            card's category has it or not. Ignored while the feature is off
+          items:
+            $ref: "#/components/schemas/FieldEntry"
     Recipe:
       type: object
       required: [product_id, base_unit, lines]
@@ -17833,6 +17975,8 @@ components:
         - product_field_option_exists
         - product_field_option_used
         - category_fields_order
+        - product_field_value
+        - product_fields_changed
         - product_name
         - product_name_taken
         - product_unit

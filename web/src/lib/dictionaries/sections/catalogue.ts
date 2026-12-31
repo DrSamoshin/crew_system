@@ -104,6 +104,11 @@ export const catalogueEn = {
   addedOnCard: "A recipe and prices are added on the card",
   // Changing a card (#846).
   editCard: "Change the card",
+  // The fields of the category in the form of a card, and a card like another one (#1333).
+  notChosen: "Not chosen",
+  numberInvalid: "From 0, up to 4 decimals",
+  fieldsFailed: "The fields of the category could not be loaded",
+  notCopied: "Prices, stock, the recipe and what goes with it are not copied",
   edit: "Edit",
   ending: {
     title: "These prices end today",
@@ -113,6 +118,8 @@ export const catalogueEn = {
   },
   card: {
     back: "Catalogue",
+    similar: "Create a similar one",
+    addFields: "Add",
     loadFailed: "The card could not be loaded",
     category: "Category",
     unit: "Unit",
@@ -452,6 +459,10 @@ export const catalogueRu: typeof catalogueEn = {
     consumable: "Не продаётся: хранится на складе, заказы берут его по типу",
   },
   addedOnCard: "Рецепт и цены добавляются на карточке",
+  notChosen: "Не выбрано",
+  numberInvalid: "От 0, до 4 знаков после запятой",
+  fieldsFailed: "Не удалось загрузить поля категории",
+  notCopied: "Цены, остатки, рецепт и то, что идёт с продуктом, не копируются",
   editCard: "Изменить карточку",
   edit: "Изменить",
   ending: {
@@ -462,6 +473,8 @@ export const catalogueRu: typeof catalogueEn = {
   },
   card: {
     back: "Каталог",
+    similar: "Создать похожую",
+    addFields: "Добавить",
     loadFailed: "Не удалось загрузить карточку",
     category: "Категория",
     unit: "Единица",

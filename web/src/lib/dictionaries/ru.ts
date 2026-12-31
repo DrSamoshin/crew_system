@@ -40,6 +40,8 @@ export const ru: Dictionary = {
     locked: "Заблокировано",
     open: "Открыть",
     nothingFound: "Ничего не найдено",
+    addTyped: "Добавить «{name}»",
+    takeOff: "Убрать {name}",
   },
   signIn: {
     title: "Вход в Crew",

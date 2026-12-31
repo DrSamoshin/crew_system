@@ -14,7 +14,7 @@ import (
 )
 
 // The card of a category, its fields and their values (#1332), the category_fields feature. The values of the
-// products are written here: filling them in on a card is a task of its own.
+// products are written here; filling them in on a card is in fill_test.go.
 // See docs/operations/catalog/product-fields.md.
 
 type fieldsWorld struct {

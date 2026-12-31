@@ -42,6 +42,9 @@ export const en = {
     open: "Open",
     // No choice of a list has the text typed in its search.
     nothingFound: "Nothing found",
+    // The last row of a list where a new value may be added, and the cross of a chip.
+    addTyped: "Add “{name}”",
+    takeOff: "Remove {name}",
   },
   // The screens before entering an organisation (docs/web/sign-in.md). {name} marks a value
   // filled in by fill().

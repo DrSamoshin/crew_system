@@ -201,6 +201,9 @@ type Draft struct {
 	Contents        bool
 	ContentQuantity string
 	ContentUnit     string
+	// Fields are the fields to fill in, change or empty: the category_fields feature (#1333). One not
+	// named keeps what it has. See docs/operations/catalog/product-fields.md.
+	Fields []FieldEntry
 }
 
 // Products lists the organisation's cards by name, filtered. It needs org.catalog.view.
@@ -331,14 +334,17 @@ func fields(d Draft) audit.Fields {
 	return f
 }
 
-// request adds what is inside one piece to a write's request, with the pack_contents feature, and the
-// Consumable mark with the consumables feature.
+// request adds what is inside one piece to a write's request, with the pack_contents feature, the
+// Consumable mark with the consumables feature, and the fields given with the category_fields feature.
 func request(r map[string]any, d Draft) map[string]any {
 	if d.Consumables {
 		r["consumable"] = d.Consumable
 	}
 	if d.Contents {
 		r["content_quantity"], r["content_unit"] = orNil(d.ContentQuantity), orNil(d.ContentUnit)
+	}
+	if len(d.Fields) > 0 {
+		r["fields"] = entriesRequest(d.Fields)
 	}
 	return r
 }
@@ -384,6 +390,9 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		after["org_id"] = s.OrgID
 		change.Target("products", id)
 		change.Created("products", id, after)
+		if err := fillFields(ctx, q, change, s, id, d.Fields, now); err != nil {
+			return err
+		}
 		created = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
 			Ingredient: d.Ingredient, Sold: d.Sold, Consumable: d.Consumable, ContentQuantity: d.ContentQuantity,
 			ContentUnit: d.ContentUnit}
@@ -472,6 +481,9 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 			Consumables: d.Consumables, Consumable: before.IsConsumable, Contents: d.Contents,
 			ContentQuantity: before.ContentQuantity, ContentUnit: before.ContentUnit}),
 			fields(d)); err != nil {
+			return err
+		}
+		if err := fillFields(ctx, q, change, s, id, d.Fields, now); err != nil {
 			return err
 		}
 		if err := endPrices(ctx, q, change, id, endingKinds(d.Ingredient, d.Sold),

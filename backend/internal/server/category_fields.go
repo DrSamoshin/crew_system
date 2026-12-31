@@ -93,6 +93,62 @@ func (s *Server) GetProductCategory(w http.ResponseWriter, r *http.Request, orgI
 	writeJSON(w, http.StatusOK, out)
 }
 
+func fieldValues(list []catalogue.Named) []api.FieldValue {
+	out := make([]api.FieldValue, 0, len(list))
+	for _, v := range list {
+		out = append(out, api.FieldValue{Id: v.ID.Bytes, Name: v.Name})
+	}
+	return out
+}
+
+// cardFields are the fields of a card with what it has in them (#1333).
+func cardFields(list []catalogue.CardField) []api.CardField {
+	out := make([]api.CardField, 0, len(list))
+	for _, f := range list {
+		out = append(out, api.CardField{Id: f.ID.Bytes, Name: f.Name, Kind: api.ProductFieldKind(f.Kind), Unit: opt(f.Unit),
+			InCategory: f.InCategory, Values: fieldValues(f.Values), Number: opt(f.Number)})
+	}
+	return out
+}
+
+// fieldEntries are the fields of a card as sent.
+func fieldEntries(list []api.FieldEntry) []catalogue.FieldEntry {
+	out := make([]catalogue.FieldEntry, 0, len(list))
+	for _, e := range list {
+		entry := catalogue.FieldEntry{FieldID: catalogueID(e.FieldId), Number: deref(e.Number)}
+		if e.OptionIds != nil {
+			for _, id := range *e.OptionIds {
+				entry.OptionIDs = append(entry.OptionIDs, catalogueID(id))
+			}
+		}
+		if e.NewValues != nil {
+			entry.NewValues = *e.NewValues
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+// ListCategoryFields lists the fields of a category with their values to choose from.
+func (s *Server) ListCategoryFields(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	categoryID api.ProductCategoryId) {
+	subject := s.fieldsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	list, err := catalogue.FieldsToFill(r.Context(), s.orgs.Pool, subject, catalogueID(categoryID))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.FieldToFill, 0, len(list))
+	for _, f := range list {
+		out = append(out, api.FieldToFill{Id: f.ID.Bytes, Name: f.Name, Kind: api.ProductFieldKind(f.Kind),
+			Unit: opt(f.Unit), Options: fieldValues(f.Options)})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // OrderCategoryFields puts the fields of a category in an order.
 func (s *Server) OrderCategoryFields(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
 	categoryID api.ProductCategoryId) {

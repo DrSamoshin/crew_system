@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { useNavigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
@@ -29,6 +35,14 @@ import { useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import { CatalogueCategories } from "./CatalogueCategories";
 import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
+import {
+  type CardField,
+  CategoryFieldInputs,
+  fieldsFit,
+  useCategoryFields,
+  useFieldValues,
+} from "./CatalogueFieldInputs";
+import { codeOf } from "../lib/errors";
 import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
@@ -423,6 +437,7 @@ export function Catalogue({
           packContents={packContents}
           consumables={consumables}
           sales={sales}
+          categoryFields={categoryCards}
           onClose={() => setAdding(false)}
           onAdded={open}
         />
@@ -503,13 +518,17 @@ function Mark({
  * take with the marks chosen. The recipe and the prices are added on the card, which opens once the
  * card is added. With `editing` the same form changes that card, titled "Change the card": the unit
  * is locked once the card was used, and a mark taken off first asks which prices end today
- * (CatalogueEnding); with none to end it saves at once.
+ * (CatalogueEnding); with none to end it saves at once. With `similar` it is a new card filled in from that
+ * one: the name is selected and Add waits until it differs (docs/web/catalogue.md#a-similar-card).
  */
 export function CardDialog({
   orgId,
   categories,
   filtered = "",
   editing,
+  similar,
+  fields,
+  categoryFields = false,
   unitLocked = false,
   packContents = false,
   consumables = false,
@@ -523,6 +542,12 @@ export function CardDialog({
   filtered?: string;
   // The card being changed; none to add one.
   editing?: Product;
+  // The card a new one is filled in from (#1333).
+  similar?: Product;
+  // What the card changed, or the one filled in from, has in its fields.
+  fields?: readonly CardField[];
+  // The category_fields feature: the fields of the category under the marks (#1333).
+  categoryFields?: boolean;
   // The card being changed was used, so its unit is fixed.
   unitLocked?: boolean;
   // The pack_contents feature: an ingredient in pieces asks what is inside one (#990).
@@ -537,16 +562,29 @@ export function CardDialog({
   const t = useT();
   const formId = useId();
   const queryClient = useQueryClient();
-  const [name, setName] = useState(editing?.name ?? "");
+  const nameId = useId();
+  const from = editing ?? similar;
+  const [name, setName] = useState(from?.name ?? "");
+  // The name of a similar card is there to be typed over.
+  const typedOver = similar !== undefined;
+  useEffect(() => {
+    if (typedOver) {
+      const input = document.getElementById(nameId);
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+        input.select();
+      }
+    }
+  }, [typedOver, nameId]);
   const [category, setCategory] = useState(
-    editing?.category_id ??
+    from?.category_id ??
       (categories.some((c) => c.id === filtered) ? filtered : ""),
   );
-  const [unit, setUnit] = useState<Unit>(editing?.base_unit ?? "pcs");
-  const [ingredient, setIngredient] = useState(editing?.ingredient ?? true);
-  const [product, setProduct] = useState(editing?.product ?? false);
+  const [unit, setUnit] = useState<Unit>(from?.base_unit ?? "pcs");
+  const [ingredient, setIngredient] = useState(from?.ingredient ?? true);
+  const [product, setProduct] = useState(from?.product ?? false);
   const [consumable, setConsumable] = useState(
-    consumables && editing?.consumable === true,
+    consumables && from?.consumable === true,
   );
   // Consumable excludes the other two: choosing it takes them off, and choosing one of them takes it
   // off (docs/web/catalogue.md#the-list).
@@ -579,16 +617,25 @@ export function CardDialog({
   // What is inside one piece: a quantity, empty for none, in grams or millilitres. It is asked of an
   // ingredient in pieces only, whether its unit is locked or not.
   const [contentQuantity, setContentQuantity] = useState(
-    editing?.content_quantity === undefined
+    from?.content_quantity === undefined
       ? ""
-      : String(Number(editing.content_quantity)),
+      : String(Number(from.content_quantity)),
   );
   const [contentUnit, setContentUnit] = useState<"g" | "ml">(
-    editing?.content_unit ?? "g",
+    from?.content_unit ?? "g",
   );
   // Only an ingredient is opened into another one (docs/web/catalogue.md#the-list).
   const asksContents = packContents && unit === "pcs" && ingredient;
   const contents = contentQuantity.trim().replace(",", ".");
+  const held = useFieldValues(fields);
+  // A hidden category is not offered for a new card, the one filled in from included.
+  const chosenCategory = categories.find((c) => c.id === category);
+  const asked = useCategoryFields(
+    orgId,
+    chosenCategory?.id ?? "",
+    categoryFields,
+  );
+  const entries = categoryFields ? held.entries(editing === undefined) : [];
   const [endings, setEndings] = useState<Ending[] | null>(null);
   const sale = saleOf(ingredient, product, consumable, sales);
   const add = useMutation({
@@ -613,6 +660,7 @@ export function CardDialog({
                 content_unit: editing.content_unit,
               }
             : {}),
+        ...(entries.length > 0 && { fields: entries }),
       };
       const { data, error, response } =
         editing === undefined
@@ -637,8 +685,17 @@ export function CardDialog({
       onClose();
       onAdded?.(saved);
     },
-    // A refusal is read in the form.
-    onError: () => setEndings(null),
+    // A refusal is read in the form. A field or a value that is gone is read anew for the next opening.
+    onError: (error) => {
+      setEndings(null);
+      if (codeOf(error)?.code === "product_fields_changed") {
+        for (const what of ["products", "product-categories"]) {
+          void queryClient.invalidateQueries({
+            queryKey: ["orgs", orgId, what],
+          });
+        }
+      }
+    },
   });
   // Asked before a mark is taken off: the prices that need it end today.
   const ask = useMutation({
@@ -659,8 +716,19 @@ export function CardDialog({
     contents === "" ||
     // Four decimals at most, as a quantity carries.
     (/^\d*\.?\d{0,4}$/.test(contents) && Number(contents) > 0);
+  const renamed =
+    similar === undefined ||
+    name.trim().toLowerCase() !== similar.name.trim().toLowerCase();
   const ready =
-    name.trim() !== "" && category !== "" && sale !== "none" && contentsValid;
+    name.trim() !== "" &&
+    renamed &&
+    category !== "" &&
+    (similar === undefined || chosenCategory !== undefined) &&
+    sale !== "none" &&
+    contentsValid &&
+    // The fields of the category are seen before the card is saved.
+    !(categoryFields && chosenCategory !== undefined && asked.isPending) &&
+    fieldsFit(asked.data ?? [], held);
   if (endings !== null) {
     return (
       <EndingConfirm
@@ -674,6 +742,7 @@ export function CardDialog({
   return (
     <Modal
       title={editing === undefined ? t.catalogue.newCard : t.catalogue.editCard}
+      context={similar === undefined ? undefined : t.catalogue.notCopied}
       onClose={onClose}
       footer={
         <>
@@ -706,6 +775,7 @@ export function CardDialog({
         }}
       >
         <Input
+          id={nameId}
           label={t.catalogue.name}
           value={name}
           required
@@ -811,6 +881,17 @@ export function CardDialog({
             />
           )}
         </fieldset>
+        {categoryFields && chosenCategory !== undefined && (
+          <CategoryFieldInputs
+            title={chosenCategory.name}
+            fields={asked}
+            held={held}
+            onChange={() => {
+              add.reset();
+              ask.reset();
+            }}
+          />
+        )}
         <div role="status">
           {sale === "none" ? (
             <Banner tone="warning">{t.catalogue.sale.none}</Banner>

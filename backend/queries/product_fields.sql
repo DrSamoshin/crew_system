@@ -182,3 +182,25 @@ SELECT id, field_id, option_id, COALESCE(number::text, '')::text AS number
 FROM product_field_values
 WHERE product_id = $1
 ORDER BY id;
+
+-- name: ProductCardFields :many
+-- The fields of a card's category in its order, then those the category has not and the card keeps a value of.
+SELECT f.id, f.name, f.kind, COALESCE(f.unit, '')::text AS unit, (cf.id IS NOT NULL)::boolean AS in_category
+FROM product_fields f
+LEFT JOIN category_fields cf ON cf.field_id = f.id AND cf.category_id = @category_id
+WHERE cf.id IS NOT NULL
+   OR EXISTS (SELECT 1 FROM product_field_values v WHERE v.field_id = f.id AND v.product_id = @product_id)
+ORDER BY cf.position NULLS LAST, LOWER(f.name), f.id;
+
+-- name: ProductCardValues :many
+-- Every value of a card with its name, by name in any letter case.
+SELECT v.field_id, v.option_id, COALESCE(o.name, '')::text AS option_name, COALESCE(v.number::text, '')::text AS number
+FROM product_field_values v
+LEFT JOIN product_field_options o ON o.id = v.option_id
+WHERE v.product_id = $1
+ORDER BY LOWER(o.name), v.id;
+
+-- name: InsertProductFieldValue :one
+INSERT INTO product_field_values (id, product_id, field_id, option_id, number, created_at, updated_at)
+VALUES (gen_random_uuid(), @product_id, @field_id, sqlc.narg(option_id)::uuid, sqlc.narg(number)::numeric, @now, @now)
+RETURNING id;

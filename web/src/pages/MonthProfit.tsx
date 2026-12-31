@@ -1,25 +1,34 @@
-import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
-import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
-import { client } from "../lib/client";
 import { fill, useLocale, useT } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { MonthSwitcher } from "./DesignCalendar";
 import { monthName } from "./DesignCosts";
 import { Figure } from "./DesignPayroll";
-import { costsAddress, CostsByCategory } from "./MonthCategories";
+import { CostsByCategory } from "./MonthCategories";
+import { MonthDiscounts } from "./MonthDiscounts";
+import { MonthProfitColumn } from "./MonthProfitColumn";
 import { useMonth } from "./Pay";
-import { refused } from "./Staff";
+import {
+  type Column,
+  columnsOf,
+  isNothing,
+  LineFigure,
+  minus,
+  ORG,
+  useAddressWith,
+  useMonthProfit,
+  useProfitLines,
+  useShare,
+} from "./profitLines";
 
 // The Profit tab of Economics, from the mock-ups (the month_economics feature, #1313): what the organisation
 // earned in a month and what each point did, the same lines for everybody in one table, and Costs by category as
@@ -29,29 +38,19 @@ import { refused } from "./Staff";
 
 type Lines = components["schemas"]["MonthProfitLines"];
 
-/** A column of the table: the organisation, or a point by its id. */
-interface Column {
-  point?: string;
-  name: string;
-  lines: Lines;
-}
-
-/** A line of the table: its figure in a column, and what the figure opens. */
-interface Line {
-  key: keyof Lines;
-  label: string;
-  /** Taken off: shown with a minus. */
-  off?: boolean;
-  /** A result of the lines above it. */
-  strong?: boolean;
-  to?: (column: Column) => string;
-}
-
-const isNothing = (amount: string | undefined) =>
-  amount === undefined || Number(amount) === 0;
-
-/** `/orgs/{org_id}/costs/report?month=` with the month_economics feature. */
+/** `/orgs/{org_id}/costs/report?month=` with the month_economics feature; with `&of=` one column of it alone. */
 export function MonthProfit() {
+  const [params] = useSearchParams();
+  const of = params.get("of");
+  return of === null || of === "" ? (
+    <ProfitTable />
+  ) : (
+    <MonthProfitColumn key={of} of={of} />
+  );
+}
+
+/** The organisation and each point in one table. */
+function ProfitTable() {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -62,83 +61,14 @@ export function MonthProfit() {
     view: ["profit", "categories"],
     point: "",
   });
-  const profit = useQuery({
-    queryKey: ["orgs", orgId, "month-profit", month],
-    queryFn: async () => {
-      const { data, error, response } = await client.GET(
-        "/v1/orgs/{org_id}/month-profit",
-        { params: { path: { org_id: orgId }, query: { month } } },
-      );
-      return data ?? refused(response, error);
-    },
-  });
+  const profit = useMonthProfit(orgId, month);
   useListPlace(profit.data !== undefined);
 
-  const base = `/orgs/${orgId}`;
-  const lines: Line[] = [
-    { key: "full_price", label: t.profit.fullPrice },
-    { key: "discounts", label: t.profit.discounts, off: true },
-    { key: "refunds", label: t.profit.refunds, off: true },
-    { key: "revenue", label: t.profit.revenue, strong: true },
-    { key: "internal_income", label: t.profit.internalIncome },
-    { key: "ingredients", label: t.profit.ingredients },
-    { key: "goods_from_own_points", label: t.profit.fromOwnPoints },
-    { key: "consumables", label: t.profit.consumables },
-    {
-      key: "labour",
-      label: t.profit.labour,
-      to: () => `${base}/payroll?month=${month}`,
-    },
-    {
-      key: "costs",
-      label: t.profit.costs,
-      to: (c) => costsAddress(orgId, month, { point: c.point }),
-    },
-    {
-      key: "write_off",
-      label: t.profit.equipment,
-      to: (c) =>
-        c.point === undefined
-          ? `${base}/equipment`
-          : `${base}/equipment?point=${c.point}`,
-    },
-    { key: "before_common", label: t.profit.beforeCommon, strong: true },
-    { key: "common", label: t.profit.common },
-    { key: "net", label: t.profit.net, strong: true },
-  ];
-
-  // The table has no sign of the currency: every figure of it is money.
-  const plain = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const minus = (text: string) => text.replace(/^-/, "−");
-  const figure = (line: Line, column: Column, phone = false): ReactNode => {
-    const amount = column.lines[line.key];
-    if (isNothing(amount)) {
-      return <span className="text-text-muted">—</span>;
-    }
-    const value = line.off === true ? -Number(amount) : Number(amount);
-    const text = minus(plain.format(value));
-    if (line.to !== undefined) {
-      return (
-        <Link
-          to={line.to(column)}
-          className="inline-flex items-center gap-1 rounded-control text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-default"
-        >
-          {text}
-          {phone && <Icon icon={ChevronRight} />}
-        </Link>
-      );
-    }
-    return line.strong === true && value < 0 ? (
-      <span className="text-status-missed-text">{text}</span>
-    ) : (
-      text
-    );
-  };
-
+  const lines = useProfitLines(orgId, month);
+  const addressWith = useAddressWith();
+  const shareOf = useShare();
   const data = profit.data;
+  const columns = data === undefined ? [] : columnsOf(data, t);
   let body: ReactNode;
   if (profit.isError) {
     body = (
@@ -151,16 +81,6 @@ export function MonthProfit() {
     body = <SkeletonRows rows={6} />;
   } else {
     const organisation = data.organisation;
-    const columns: Column[] = [
-      ...(organisation === undefined
-        ? []
-        : [{ name: t.profit.organisation, lines: organisation }]),
-      ...data.points.map((p) => ({
-        point: p.point_id,
-        name: p.point_name,
-        lines: p.lines,
-      })),
-    ];
     // The point chosen on a phone; the first column when it is not in this month.
     const chosen = columns.find((c) => c.point === point) ?? columns[0];
     const shown = lines.filter((line) =>
@@ -180,15 +100,7 @@ export function MonthProfit() {
       /** The share of the revenue the net profit is; a dash when there is no revenue. */
       const share = (of: Lines) =>
         Number(of.revenue) > 0 && of.net !== undefined
-          ? fill(t.profit.ofRevenue, {
-              share: minus(
-                new Intl.NumberFormat(locale, {
-                  style: "percent",
-                  minimumFractionDigits: 1,
-                  maximumFractionDigits: 1,
-                }).format(Number(of.net) / Number(of.revenue)),
-              ),
-            })
+          ? fill(t.profit.ofRevenue, { share: shareOf(of.net, of.revenue) })
           : "—";
       // The figures of the organisation; without pay only its revenue.
       const figures = organisation !== undefined && (
@@ -265,7 +177,12 @@ export function MonthProfit() {
                     scope="col"
                     className={`h-10 min-w-36 border-b border-border-default px-4 text-right text-caption font-semibold text-text-muted ${pinned(c) || "bg-bg-subtle"}`}
                   >
-                    {c.name}
+                    <Link
+                      to={addressWith("of", c.point ?? ORG)}
+                      className="rounded-control text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-default"
+                    >
+                      {c.name}
+                    </Link>
                   </th>
                 ))}
               </tr>
@@ -293,7 +210,7 @@ export function MonthProfit() {
                         key={c.point ?? "org"}
                         className={`${cell} text-right whitespace-nowrap tabular-nums ${pinned(c) || ground} ${last} ${weight}`}
                       >
-                        {figure(line, c)}
+                        <LineFigure line={line} column={c} />
                       </td>
                     ))}
                   </tr>
@@ -321,7 +238,9 @@ export function MonthProfit() {
                 >
                   {line.label}
                 </dt>
-                <dd className="tabular-nums">{figure(line, chosen, true)}</dd>
+                <dd className="tabular-nums">
+                  <LineFigure line={line} column={chosen} phone />
+                </dd>
               </div>
             ))}
         </dl>
@@ -379,6 +298,7 @@ export function MonthProfit() {
       <SectionHeader action={<div className="max-md:hidden">{switcher}</div>} />
       <div className="mb-4 md:hidden">{switcher}</div>
       {body}
+      <MonthDiscounts orgId={orgId} month={month} columns={columns} />
     </section>
   );
 }

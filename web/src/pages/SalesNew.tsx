@@ -26,12 +26,22 @@ import { decimalOf, quantityOf } from "./Stock";
 // payment and Paid and completed wait for. After writing the form empties and a message names the number. No
 // explanations stand here. A line's discount opens the list, and Discount on the order gives one to every line,
 // in place of theirs; a line with one shows its name, the old sum struck through and the new one, counted as the
-// server counts it. Any number of tags from the list, and a comment (#1130). Delivery comes with #1131. See
+// server counts it. Any number of tags from the list, and a comment (#1130). Delivery, at a point with
+// Shipment on, adds a name, a telephone, an address, the day — tomorrow until changed — and the delivery price,
+// which is in what is to pay; it has Take payment and no Paid and completed (#1131). See
 // docs/web/sales.md#new-order.
 
 type SalePoint = components["schemas"]["SalePoint"];
 type SaleProduct = components["schemas"]["SaleProduct"];
-type Kind = "on_site" | "takeaway";
+type Kind = "on_site" | "takeaway" | "shipment";
+/** A delivery's guest, day and price as typed. */
+type Guest = {
+  name: string;
+  phone: string;
+  address: string;
+  neededOn: string;
+  price: string;
+};
 type Payment = "" | "cash" | "card" | "transfer";
 type SaleDiscount = components["schemas"]["SaleDiscount"];
 type SaleTag = components["schemas"]["SaleTag"];
@@ -40,7 +50,7 @@ type Line = { product: string; quantity: string; discount?: string };
 /** A line's sum in whole cents before its discount, and after it. */
 export type Priced = { gross: number; total: number };
 
-/** The types a point sells here, in their order; Delivery comes with #1131. */
+/** The types a point sells here, in their order: On site, Takeaway, Delivery with Shipment on (#1131). */
 export function saleKinds(point: SalePoint): Kind[] {
   const kinds: Kind[] = [];
   if (point.on_site) {
@@ -49,7 +59,39 @@ export function saleKinds(point: SalePoint): Kind[] {
   if (point.takeaway) {
     kinds.push("takeaway");
   }
+  if (point.shipment) {
+    kinds.push("shipment");
+  }
   return kinds;
+}
+
+/** Tomorrow on this device, as the API takes a day: a delivery's day until changed. */
+function tomorrow(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toLocaleDateString("sv");
+}
+
+/** An empty delivery. */
+function noGuest(): Guest {
+  return { name: "", phone: "", address: "", neededOn: tomorrow(), price: "" };
+}
+
+/** Whether a delivery is filled in as the API takes it: a name, a telephone, an address, a day and a price. */
+export function guestReady(g: Guest): boolean {
+  const price = g.price.trim().replace(",", ".");
+  return (
+    [
+      [g.name, 100],
+      [g.phone, 30],
+      [g.address, 300],
+    ].every(([v, max]) => {
+      const n = String(v).trim().length;
+      return n > 0 && n <= Number(max);
+    }) &&
+    g.neededOn !== "" &&
+    /^\d+([.]\d{1,2})?$/.test(price)
+  );
 }
 
 /** A line's sum in whole cents: the price of a kilogram, litre or piece times the quantity, rounded half up as the server does. */
@@ -317,6 +359,61 @@ function QuantityDialog({
   );
 }
 
+/** The fields of a delivery: the guest's name and telephone side by side on a desktop, the address, the day and the price. */
+function GuestFields({
+  guest,
+  onGuest,
+}: {
+  guest: Guest;
+  onGuest: (g: Guest) => void;
+}) {
+  const t = useT();
+  const f = t.sales.new;
+  const set = (key: keyof Guest) => (e: { target: { value: string } }) =>
+    onGuest({ ...guest, [key]: e.target.value });
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <Input
+        label={f.guestName}
+        maxLength={100}
+        autoComplete="off"
+        value={guest.name}
+        onChange={set("name")}
+      />
+      <Input
+        label={f.guestPhone}
+        type="tel"
+        maxLength={30}
+        autoComplete="off"
+        value={guest.phone}
+        onChange={set("phone")}
+      />
+      <Input
+        label={f.guestAddress}
+        className="md:col-span-2"
+        maxLength={300}
+        autoComplete="off"
+        value={guest.address}
+        onChange={set("address")}
+      />
+      <div className="grid grid-cols-2 gap-3 md:col-span-2">
+        <Input
+          label={f.neededOn}
+          type="date"
+          value={guest.neededOn}
+          onChange={set("neededOn")}
+        />
+        <Input
+          label={f.deliveryPrice}
+          inputMode="decimal"
+          value={guest.price}
+          onChange={set("price")}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The order: the type, the lines, what is to pay, the payment and the two buttons. */
 function OrderPanel({
   kinds,
@@ -337,6 +434,7 @@ function OrderPanel({
   onTags,
   comment,
   onComment,
+  guest,
   total,
   payment,
   onPayment,
@@ -361,6 +459,8 @@ function OrderPanel({
   onTags: (ids: string[]) => void;
   comment: string;
   onComment: (comment: string) => void;
+  // A delivery's name, telephone, address, day and price, above the tags.
+  guest?: ReactNode;
   total: number;
   payment: Payment;
   onPayment: (p: Payment) => void;
@@ -496,6 +596,7 @@ function OrderPanel({
           />
         </div>
       )}
+      {guest}
       {tags.length > 0 && (
         <div className="flex flex-col gap-2">
           <span className="text-body-strong text-text-primary">{f.tags}</span>
@@ -583,6 +684,7 @@ export function SalesNewOrder({
   const [orderDiscount, setOrderDiscount] = useState<string | undefined>();
   const [chosenTags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
+  const [guest, setGuest] = useState<Guest>(noGuest);
   const discounts = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "discounts"],
     queryFn: async () => {
@@ -623,7 +725,14 @@ export function SalesNewOrder({
     }),
     discountOf(orderDiscount),
   );
-  const total = priced.reduce((sum, p) => sum + p.total, 0);
+  const delivering = kind === "shipment";
+  // A delivery's price is in what is to pay, never discounted.
+  const deliveryCents = delivering
+    ? Math.round(
+        (decimalOf(guest.price.trim().replace(",", "."), 2) ?? 0) * 100,
+      )
+    : 0;
+  const total = priced.reduce((sum, p) => sum + p.total, 0) + deliveryCents;
   const count = lines.reduce((n, l) => {
     const p = productOf(l.product);
     return n + (p?.base_unit === "pcs" ? Number(l.quantity) : 1);
@@ -684,6 +793,15 @@ export function SalesNewOrder({
             ...(orderDiscount !== undefined && { discount_id: orderDiscount }),
             ...(chosenTags.length > 0 && { tag_ids: chosenTags }),
             ...(comment.trim() !== "" && { comment: comment.trim() }),
+            ...(delivering && {
+              delivery: {
+                guest_name: guest.name.trim(),
+                guest_phone: guest.phone.trim(),
+                guest_address: guest.address.trim(),
+                needed_on: guest.neededOn,
+                delivery_price: guest.price.trim().replace(",", "."),
+              },
+            }),
             ...(complete && { complete: true }),
           },
         },
@@ -698,6 +816,7 @@ export function SalesNewOrder({
       setOrderDiscount(undefined);
       setTags([]);
       setComment("");
+      setGuest(noGuest());
       setOpen(false);
       setPaid(order.number);
       void queryClient.invalidateQueries({
@@ -735,6 +854,7 @@ export function SalesNewOrder({
     kind !== undefined &&
     lines.length > 0 &&
     payment !== "" &&
+    (!delivering || guestReady(guest)) &&
     !write.isPending;
   const take = (phone: boolean) => (
     <Button
@@ -788,8 +908,14 @@ export function SalesNewOrder({
       payment={payment}
       onPayment={setPayment}
       error={write.error}
+      {...(delivering && {
+        guest: <GuestFields guest={guest} onGuest={setGuest} />,
+      })}
       {...(!phone && {
-        actions: (
+        // A delivery has no Paid and completed: its shipment is made when it is completed.
+        actions: delivering ? (
+          <div className="grid">{take(false)}</div>
+        ) : (
           <div className="grid grid-cols-2 gap-3 *:px-2">
             {both(false)}
             {take(false)}
@@ -906,7 +1032,7 @@ export function SalesNewOrder({
           footer={
             <>
               {take(true)}
-              {both(true)}
+              {!delivering && both(true)}
             </>
           }
         >

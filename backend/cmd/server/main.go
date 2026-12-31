@@ -123,9 +123,6 @@ func run() error {
 					api.WithStockLimits()
 					if flags.Restocking {
 						api.WithRestocking()
-						if flags.LimitsTabAndCard {
-							api.WithLimitsTabAndCard()
-						}
 					}
 					if flags.LimitsTabAndCard {
 						api.WithLimitsTabAndCard()

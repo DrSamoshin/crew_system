@@ -91,13 +91,8 @@ func (s *Server) ListPointLimits(w http.ResponseWriter, r *http.Request, orgID a
 	writeJSON(w, http.StatusOK, out)
 }
 
-// WithLimitsTabAndCard turns on the limits_tab_and_card feature: the limits of a product at every point, as
-// its catalogue card reads them (#1232). It needs the catalogue and restocking (WithCatalogue,
-// WithRestocking). See docs/web/catalogue.md#a-card.
-func (s *Server) WithLimitsTabAndCard() *Server {
-	s.limitsTabAndCard = true
-	return s
-}
+// The limits of a product at every point (#1232), behind the limits_tab_and_card feature
+// (WithLimitsTabAndCard). See docs/web/catalogue.md#a-card.
 
 // ListProductLimits answers the points with what is available of a product there, its limits and what is
 // coming.

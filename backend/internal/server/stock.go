@@ -32,8 +32,9 @@ func (s *Server) WithStockLimits() *Server {
 }
 
 // WithLimitsTabAndCard turns on the limits_tab_and_card feature: the points of Stock say where the user
-// holds purchasing, and those where they hold only that are answered too (#1231). See
-// docs/web/stock.md#limits.
+// holds purchasing, and those where they hold only that are answered too (#1231); the limits of a product at
+// every point are read by its catalogue card (#1232), which needs the catalogue and restocking too. See
+// docs/web/stock.md#limits and docs/web/catalogue.md#a-card.
 func (s *Server) WithLimitsTabAndCard() *Server {
 	s.limitsTabAndCard = true
 	return s

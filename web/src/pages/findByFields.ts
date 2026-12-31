@@ -80,7 +80,7 @@ export function readChoices(
     if (value === undefined) {
       continue;
     }
-    let choice = NO_CHOICE;
+    let choice: Choice;
     if (field.kind === "number") {
       const [from = "", to = ""] = value.split(RANGE);
       choice = {

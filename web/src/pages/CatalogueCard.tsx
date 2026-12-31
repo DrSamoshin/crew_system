@@ -130,7 +130,8 @@ export function CatalogueCard({
   // The limits_tab_and_card feature: the limits of a card kept in stock at every point (#1234).
   limits?: boolean;
   // The catalogue_card_clear feature: the recipe has one quantity for each ingredient, no prices and no
-  // choice of a point; what is missing is said in Prices (#1248).
+  // choice of a point; what is missing is said in Prices (#1248), and the internal price is there only
+  // where there can be one (#1249).
   // The details have the time to make instead of When sold, and what the card goes into, or with, is a
   // list that is pressed (#1247).
   cardClear?: boolean;
@@ -813,7 +814,12 @@ export function CatalogueCard({
         />
       )}
       {!consumable && data.points.length > 0 && (
-        <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
+        <CardPrices
+          orgId={orgId}
+          card={data}
+          editsAt={editsAt}
+          clear={cardClear}
+        />
       )}
       {limits && (p.ingredient || consumable) && (
         <CardLimits

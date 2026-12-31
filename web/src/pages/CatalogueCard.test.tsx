@@ -817,6 +817,204 @@ test("an emptied price is sent with no price: not sold here, or ships at cost", 
   );
 });
 
+// With catalogue_card_clear the internal price is only where there can be one (#1249).
+const clearFlags = { catalogue: true, catalogueCardClear: true };
+
+/** Croissant with these marks and no recipe; `left` keeps the internal price at the kitchen. */
+function withoutRecipe(product: boolean, left: boolean) {
+  return {
+    ...croissant,
+    recipe: undefined,
+    recipe_minutes: undefined,
+    product: { ...croissant.product, product, recipe_yield: undefined },
+    points: croissant.points.map((f) => ({
+      ...f,
+      internal_price: left ? f.internal_price : undefined,
+      internal_markup: left ? f.internal_markup : undefined,
+      external_price: product ? f.external_price : undefined,
+      external_markup: product ? f.external_markup : undefined,
+    })),
+  };
+}
+
+function stubCard(card: unknown) {
+  const get = stubPrices();
+  const base = get.getMockImplementation();
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path === "/v1/orgs/{org_id}/products/{product_id}"
+      ? { data: card, error: undefined, response: new Response() }
+      : (base as unknown as (p: string, i: unknown) => unknown)(
+          path,
+          init,
+        )) as never);
+}
+
+async function priceHeaders() {
+  const section = await screen.findByRole("region", { name: "Prices" });
+  return within(within(section).getByRole("table"))
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+}
+
+test("with catalogue_card_clear an ingredient with a recipe has the internal price with its markup", async () => {
+  stubPrices();
+  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  expect(await priceHeaders()).toEqual([
+    "Point",
+    "Costs the point",
+    "Production price",
+    "Internal price",
+    "Markup",
+    "External price",
+    "Markup",
+    "",
+  ]);
+  screen.getAllByText("+104%");
+  // Change offers a new one: the field is typed in, not only ended.
+  const section = screen.getByRole("region", { name: "Prices" });
+  const [change] = within(section).getAllByRole("button", {
+    name: "Change the prices at Kitchen Žirmūnai",
+  });
+  fireEvent.click(change as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Prices at Kitchen Žirmūnai",
+  });
+  const internal = (await within(dialog).findByLabelText(
+    "Internal price",
+  )) as HTMLInputElement;
+  expect(internal.readOnly).toBe(false);
+  expect(
+    within(dialog).queryByRole("button", { name: "End the internal price" }),
+  ).toBeNull();
+  fireEvent.change(internal, { target: { value: "1.15" } });
+  expect(
+    (within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+});
+
+test("without catalogue_card_clear a card without a recipe keeps the column and has no Change", async () => {
+  stubCard(withoutRecipe(false, true));
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
+  expect(await priceHeaders()).toContain("Internal price");
+  const section = screen.getByRole("region", { name: "Prices" });
+  expect(
+    within(section).queryAllByRole("button", { name: /Change the prices/ }),
+  ).toHaveLength(0);
+});
+
+test("with catalogue_card_clear any other card has no internal price, on a phone either", async () => {
+  // A drink made for the guest: a recipe without the Ingredient mark.
+  stubCard({
+    ...withoutRecipe(true, false),
+    product: { ...croissant.product, ingredient: false },
+    recipe: croissant.recipe,
+  });
+  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  const headers = [
+    "Point",
+    "Costs the point",
+    "Production price",
+    "External price",
+    "Markup",
+    "",
+  ];
+  expect(await priceHeaders()).toEqual(headers);
+  const drink = screen.getByRole("region", { name: "Prices" });
+  expect(within(drink).queryByText(/Internal/)).toBeNull();
+  expect(
+    within(drink).getAllByRole("button", { name: /Change the prices/ }),
+  ).toHaveLength(4);
+  cleanup();
+
+  // A bought ingredient can have no price: nothing to change, nothing said of shipping.
+  stubCard(withoutRecipe(false, false));
+  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  expect(await priceHeaders()).toEqual(headers);
+  const bought = screen.getByRole("region", { name: "Prices" });
+  expect(within(bought).queryByText(/Internal/)).toBeNull();
+  expect(within(bought).queryByText("Ships at cost")).toBeNull();
+  expect(within(bought).queryAllByRole("button")).toHaveLength(0);
+});
+
+test("an internal price that outlived its recipe is shown and Change only ends it, also on a card with no other price", async () => {
+  stubCard(withoutRecipe(false, true));
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: kitchenPrices,
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  expect(await priceHeaders()).toContain("Internal price");
+  const section = screen.getByRole("region", { name: "Prices" });
+  within(section).getAllByText("1.10");
+  // Only the point with the price left has something to change.
+  expect(
+    within(section).queryAllByRole("button", { name: /Gedimino 12/ }),
+  ).toHaveLength(0);
+  const [change] = within(section).getAllByRole("button", {
+    name: "Change the prices at Kitchen Žirmūnai",
+  });
+  fireEvent.click(change as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Prices at Kitchen Žirmūnai",
+  });
+  const internal = (await within(dialog).findByLabelText(
+    "Internal price",
+  )) as HTMLInputElement;
+  expect(internal.value).toBe("1.10");
+  expect(internal.readOnly).toBe(true);
+  expect(within(dialog).queryByLabelText("External price")).toBeNull();
+  const save = within(dialog).getByRole("button", {
+    name: "Save",
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  const end = () =>
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "End the internal price" }),
+    );
+  end();
+  expect(internal.value).toBe("");
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Keep the internal price" }),
+  );
+  expect(internal.value).toBe("1.10");
+  expect(save.disabled).toBe(true);
+  end();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}/prices/{point_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p3", point_id: "pA" } },
+        body: { kind: "internal" },
+      },
+    ),
+  );
+  expect(put).toHaveBeenCalledTimes(1);
+});
+
+test("on a product a left internal price is locked beside the external one, which is set as before", async () => {
+  stubCard(withoutRecipe(true, true));
+  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  const section = await screen.findByRole("region", { name: "Prices" });
+  const [change] = within(section).getAllByRole("button", {
+    name: "Change the prices at Kitchen Žirmūnai",
+  });
+  fireEvent.click(change as HTMLElement);
+  const dialog = screen.getByRole("dialog", {
+    name: "Prices at Kitchen Žirmūnai",
+  });
+  const internal = (await within(dialog).findByLabelText(
+    "Internal price",
+  )) as HTMLInputElement;
+  expect(internal.readOnly).toBe(true);
+  const external = within(dialog).getByLabelText(
+    "External price",
+  ) as HTMLInputElement;
+  expect(external.readOnly).toBe(false);
+});
+
 const ending = [
   {
     point_id: "pB",

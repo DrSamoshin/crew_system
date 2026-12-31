@@ -186,7 +186,7 @@ test("tags and the comment are changed there with sales.edit", async () => {
   );
 });
 
-test("Refund while something is left to give back opens the refund; closing leaves the order", async () => {
+test("Refund while something is left to give back opens the refund over the order; closing it goes back (#1135)", async () => {
   stub();
   const router = renderAt("/orgs/o1/points/m1/sales?order=s11", {
     sales: true,
@@ -198,10 +198,13 @@ test("Refund while something is left to give back opens the refund; closing leav
   await waitFor(() =>
     expect(router.state.location.search).toBe("?order=s11&refund=s11"),
   );
-  fireEvent.click(
-    within(drawer).getAllByRole("button", { name: "Close" })[0] as HTMLElement,
-  );
-  await waitFor(() => expect(router.state.location.search).toBe("?refund=s11"));
+  const refund = await screen.findByRole("dialog", {
+    name: "Refund of order 11",
+  });
+  expect(screen.queryByRole("dialog", { name: "Order 11" })).toBeNull();
+  fireEvent.click(within(refund).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(router.state.location.search).toBe("?order=s11"));
+  await screen.findByRole("dialog", { name: "Order 11" });
 });
 
 test("nothing left to refund, or a delivery whose shipment has not ended, has no Refund", async () => {

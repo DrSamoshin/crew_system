@@ -13751,6 +13751,13 @@ components:
             How much of it was given back, in the base unit, four decimals;
             quantity and total are then what is left, and a line given back
             whole is left out
+        from_stock:
+          type: string
+          description: >-
+            What the line took from stock when its order was completed, in the
+            base unit, four decimals; absent when it took nothing. It does not
+            shrink with refunds: goods come back into stock only up to it, less
+            what refunds already brought back
     SaleDelivery:
       type: object
       description: The guest of a delivery, exactly with the type shipment

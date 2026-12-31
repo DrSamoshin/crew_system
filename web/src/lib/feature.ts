@@ -317,6 +317,6 @@ export const VAT = false;
 // category_fields: a category gives its products optional fields — one value, several values or a
 // number — kept on a card of its own; they are filled in on a card, found by the search and the
 // filters in the catalogue and in the balances of a point, and a new card is made from a similar one.
-// Story #1331. Declared false 2026-12-31 (#1332); released 2026-12-31 (#1335), the choice of one category
-// and Balances on a phone with the search only removed with it.
+// Story #1331. Declared false 2026-12-31 (#1332); released 2026-12-31 (#1335), the choice of one category,
+// Balances on a phone with the search only and the old card on a phone removed with it.
 export const CATEGORY_FIELDS = true;

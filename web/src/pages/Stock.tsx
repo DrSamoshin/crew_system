@@ -438,7 +438,9 @@ export function StockLanding() {
  * `/orgs/{org_id}/points/{point_id}/stock`: the balances of the chosen point. With the stock_limits
  * feature what is low follows what is below zero with the badge Low, and All / Low narrows the list to
  * it, saying how many there are; in Low the price and cost columns give way to Minimum and Up to
- * (#1019). The list is searched and filtered by the fields of the categories, on a phone too (#1334). See docs/web/stock.md#balances and docs/operations/supply/restocking.md#low.
+ * (#1019). The list is searched and filtered by the categories and their fields, on a phone too (#1334),
+ * which the API sends with the category_fields feature. See docs/web/stock.md#balances and
+ * docs/operations/supply/restocking.md#low.
  */
 export function StockBalances({
   conversion = false,

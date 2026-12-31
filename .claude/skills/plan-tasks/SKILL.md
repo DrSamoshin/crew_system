@@ -105,6 +105,29 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 ## 6. Stories and Tasks
 
+**First decide how big it is.** Each separate change of the documentation is a small change or a feature.
+
+### A Small Change Is One Task
+
+A change is small when all of this holds:
+
+- it changes screens or behaviour that exist: moves, renames, hides, sorts, filters, adds a field or a view of data there is
+- no database migration; no calculation of money, pay or stock; no access rights or personal data
+- the API changes only as the screen needs
+- one pull request holds it whole, so users never see a half of it
+
+Then it is **one task**, `type:feature`, with no story, **no feature flag, no release task and no separate removal**: backend, web
+and the removal of what it replaces together. It is in production as soon as it merges, and the owner has approved it with its
+documentation: it gets `status:ready` or `status:planned` as any other. Its criteria are not limited to five; group them by screen.
+A shared component and the move of every screen to it are two tasks at most, the component first.
+
+**Several small changes of one documentation change are a task each**, and one that touches the same screens as another, or as
+a task already open, is blocked by it. When in doubt whether a change is small, it is a feature.
+
+### A Feature Is a Story
+
+Everything else: a new area or process, work that lands in parts, a migration, money, rights.
+
 **Story** — `type:story` + `status:draft`; one feature flag. Body:
 
 ```markdown
@@ -119,11 +142,11 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 **Tasks** — sub-issues of the story (`gh api -X POST $R/issues/<story>/sub_issues -F sub_issue_id=<task .id>`), each `status:draft`:
 
-- **One layer per task.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
+- **One layer per task of a story.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
 - **Migration is its own task** — `type:migration`, body is the expand–contract plan with rollback; the backend tasks that use it are blocked by it.
 - **Chore** — `type:chore` for work without behaviour (skeleton, CI).
 - **Feature flag** (see `CLAUDE.md`). A story of several tasks starts with a chore `Flag: declare <flag_name> off` that blocks every other task of the story, and ends with a chore `Release: turn <flag_name> on` blocked by all of them. A single-task story declares its flag on in that task; it has no flag or release chore.
-- **At most 5 acceptance criteria**, each linked to the documentation. More → split the task.
+- **At most 5 acceptance criteria** in a task of a story, each linked to the documentation. More → split the task.
 
 Task body:
 
@@ -132,7 +155,7 @@ Task body:
 ## Acceptance criteria
 - [ ] Testable statement — [<page>#<section>](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md#<section>)
 ## Links
-Story: #<story>
+Story: #<story> (a small change has none)
 Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md)
 ```
 

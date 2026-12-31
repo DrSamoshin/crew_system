@@ -157,6 +157,9 @@ type SaleLine struct {
 	// Refunded is how much of it was given back, in the base unit; Quantity and Total are then what is left
 	// (#1121).
 	Refunded string
+	// FromStock is what the line takes from stock, in the base unit; empty or zero for nothing.
+	// Only that may come back into stock on a refund (#1135).
+	FromStock string
 }
 
 // SaleOrder is a guest's order: its number on its day, its type and status, how and on which day it was
@@ -732,7 +735,7 @@ func readSaleOrder(ctx context.Context, q *db.Queries, pointID, orderID pgtype.U
 		out.Lines = append(out.Lines, SaleLine{ID: r.ID, ProductID: r.ProductID, Name: r.Name,
 			CategoryName: r.CategoryName, BaseUnit: r.BaseUnit, Quantity: quantity.StringFixed(4),
 			UnitPrice: r.UnitPrice, Total: r.Total, DiscountID: r.DiscountID, DiscountName: r.DiscountName,
-			DiscountAmount: r.DiscountAmount})
+			DiscountAmount: r.DiscountAmount, FromStock: r.FromStock})
 	}
 	if err := saleRefunds(ctx, q, &out); err != nil {
 		return SaleOrder{}, err

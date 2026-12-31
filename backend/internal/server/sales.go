@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
@@ -394,6 +395,11 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 		line := api.SaleLine{Id: l.ID.Bytes, ProductId: l.ProductID.Bytes, Name: l.Name,
 			CategoryName: l.CategoryName, BaseUnit: api.SaleLineBaseUnit(l.BaseUnit), Quantity: l.Quantity,
 			UnitPrice: l.UnitPrice, Total: l.Total, Refunded: opt(l.Refunded)}
+		// What it took from stock, which alone may come back on a refund (#1135); absent for nothing.
+		if d, err := decimal.NewFromString(l.FromStock); err == nil && d.IsPositive() {
+			s := d.StringFixed(4)
+			line.FromStock = &s
+		}
 		if l.DiscountID.Valid {
 			id := openapi_types.UUID(l.DiscountID.Bytes)
 			line.DiscountId, line.DiscountName, line.DiscountAmount = &id, opt(l.DiscountName), opt(l.DiscountAmount)

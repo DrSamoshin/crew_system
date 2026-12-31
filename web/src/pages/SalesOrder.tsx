@@ -331,7 +331,11 @@ export function SaleOrderView({
     },
     enabled: orderId !== "",
   });
-  if (orderId === "") {
+  // While its refund is open the order stands behind it, and comes back when the refund closes (#1135).
+  if (
+    orderId === "" ||
+    (params.has("refund") && point.edit && order.data?.refundable === true)
+  ) {
     return null;
   }
   const close = () =>

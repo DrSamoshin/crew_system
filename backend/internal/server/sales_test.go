@@ -315,6 +315,20 @@ func TestCompletingASaleOrderOverHTTP(t *testing.T) {
 	if rec := do(on, http.MethodGet, base, ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &first) != nil {
 		t.Fatalf("the first order: %d %s", rec.Code, rec.Body)
 	}
+	// What a line took from stock, which alone may come back (#1135): the tea took nothing.
+	if first.Lines[0].FromStock != nil {
+		t.Errorf("the tea took from stock %s", *first.Lines[0].FromStock)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE order_lines SET from_stock = 1 WHERE id = $1`, first.Lines[0].Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do(on, http.MethodGet, base, ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &first) != nil ||
+		first.Lines[0].FromStock == nil || *first.Lines[0].FromStock != "1.0000" {
+		t.Errorf("a line taken from stock: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE order_lines SET from_stock = 0 WHERE id = $1`, first.Lines[0].Id.String()); err != nil {
+		t.Fatal(err)
+	}
 	refund := `{"reason":"Cold","lines":[{"line_id":"` + first.Lines[0].Id.String() + `","quantity":"1","unit":"pcs"}]}`
 	if rec := do(off, http.MethodPost, base+"/refund", refund); rec.Code != http.StatusNotFound {
 		t.Errorf("a refund while off: %d", rec.Code)

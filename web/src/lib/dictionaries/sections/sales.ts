@@ -96,6 +96,24 @@ export const salesEn = {
     open: "Open order {n}",
     done: "Done",
   },
+  order: {
+    title: "Order {n}",
+    meta: "{type} · {when} · taken by {who}",
+    paid: {
+      cash: "Paid in cash",
+      card: "Paid by card",
+      transfer: "Paid by transfer",
+    },
+    delivery: "Delivery",
+    guest: "{name} · {phone} · {address}",
+    tags: "Tags",
+    comment: "Comment",
+    refunds: "Refunds",
+    refundLine: "{name} × {n}",
+    refund: "Refund",
+    failed: "The order could not be loaded",
+    saveFailed: "The tags and the comment could not be saved",
+  },
 };
 
 export const salesRu: typeof salesEn = {
@@ -188,5 +206,23 @@ export const salesRu: typeof salesEn = {
     empty: "В этот день ничего не завершено",
     open: "Открыть заказ {n}",
     done: "Готово",
+  },
+  order: {
+    title: "Заказ {n}",
+    meta: "{type} · {when} · принял {who}",
+    paid: {
+      cash: "Оплачено наличными",
+      card: "Оплачено картой",
+      transfer: "Оплачено переводом",
+    },
+    delivery: "Доставка",
+    guest: "{name} · {phone} · {address}",
+    tags: "Маркеры",
+    comment: "Комментарий",
+    refunds: "Возвраты",
+    refundLine: "{name} × {n}",
+    refund: "Возврат",
+    failed: "Не удалось загрузить заказ",
+    saveFailed: "Не удалось сохранить маркеры и комментарий",
   },
 };

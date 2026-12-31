@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { chooseWithSearch } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -366,7 +367,11 @@ test("an absence is deleted after a confirmation", async () => {
 });
 
 test("adding an event: this employee by default, others chosen, then saved", async () => {
-  stub(["org.staff.view", "org.events.edit"]);
+  stub(["org.staff.view", "org.events.edit"], {
+    more: {
+      "/v1/orgs/{org_id}/points": [{ id: "p1", name: "Centre", hours: [] }],
+    },
+  });
   const post = stubSend("POST", 201);
   renderAt("/orgs/o1/staff/e2/calendar?month=2026-12");
 
@@ -394,6 +399,13 @@ test("adding an event: this employee by default, others chosen, then saved", asy
     within(picker).getByRole("button", { name: "Select everyone shown" }),
   );
   within(picker).getByText("2 selected");
+  // The point, with search, narrows who is shown: nobody here holds a role at Centre.
+  const point = await within(picker).findByLabelText("Point");
+  within(picker).getByText("Boris");
+  await chooseWithSearch(point, "Centre");
+  expect(within(picker).queryByText("Boris")).toBeNull();
+  await chooseWithSearch(point, "All points");
+  within(picker).getByText("Boris");
   fireEvent.click(within(picker).getByRole("button", { name: "Done" }));
   within(participants).getByText("Boris");
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));

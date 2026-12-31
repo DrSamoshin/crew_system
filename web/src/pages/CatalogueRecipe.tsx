@@ -194,7 +194,8 @@ export function RecipeDialog({
       >
         {/* The two fields stand on the columns of the rows below (#1006): the quantity it is for as
             wide as the ingredient, the minutes over the quantity and the unit (w-23 + gap-2 + w-17),
-            and the room of the remove button kept on the right. */}
+            and the room of the remove button kept on the right. From 768 px the unit is w-22: its list
+            is as wide as the field and needs room for the tick. */}
         <div className="flex items-end gap-2 whitespace-nowrap">
           <div className="relative min-w-0 flex-1">
             <Input
@@ -211,7 +212,7 @@ export function RecipeDialog({
               {unitLabel}
             </span>
           </div>
-          <div className="relative w-42 shrink-0">
+          <div className="relative w-42 shrink-0 md:w-47">
             <Input
               label={t.catalogue.card.takes}
               inputMode="decimal"
@@ -232,7 +233,7 @@ export function RecipeDialog({
             <span className="min-w-0 flex-1">
               {t.catalogue.card.ingredients}
             </span>
-            <span className="w-42 shrink-0 max-md:hidden">{yieldLabel}</span>
+            <span className="w-47 shrink-0 max-md:hidden">{yieldLabel}</span>
             <span aria-hidden="true" className="w-6 shrink-0 max-md:hidden" />
           </legend>
           {rows.map((r) => {
@@ -246,8 +247,7 @@ export function RecipeDialog({
                   className="min-w-0 flex-1"
                   placeholder={t.catalogue.card.chooseIngredient}
                   value={r.input}
-                  onChange={(e) => {
-                    const input = e.target.value;
+                  onChange={(input) => {
                     const b = baseOf.get(input) ?? "g";
                     const [first] = entryUnits(b);
                     set(r.key, {
@@ -257,21 +257,24 @@ export function RecipeDialog({
                         : (first ?? "g"),
                     });
                   }}
-                >
-                  {offered
-                    .filter(
-                      (c) =>
-                        c.id === r.input || !rows.some((o) => o.input === c.id),
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  {r.input !== "" && !offered.some((c) => c.id === r.input) && (
-                    <option value={r.input}>{name}</option>
-                  )}
-                </Select>
+                  search
+                  options={[
+                    ...offered
+                      .filter(
+                        (c) =>
+                          c.id === r.input ||
+                          !rows.some((o) => o.input === c.id),
+                      )
+                      .map((c) => ({
+                        value: c.id,
+                        label: c.name,
+                        detail: c.category_name,
+                      })),
+                    ...(r.input !== "" && !offered.some((c) => c.id === r.input)
+                      ? [{ value: r.input, label: name }]
+                      : []),
+                  ]}
+                />
                 <Input
                   aria-label={fill(t.catalogue.card.quantity, { name })}
                   className="w-23 shrink-0"
@@ -282,20 +285,16 @@ export function RecipeDialog({
                 {units.length > 1 ? (
                   <Select
                     aria-label={fill(t.catalogue.card.unitOf, { name })}
-                    className="w-17 shrink-0"
+                    className="w-17 shrink-0 md:w-22"
                     value={r.unit}
-                    onChange={(e) =>
-                      set(r.key, { unit: e.target.value as EntryUnit })
-                    }
-                  >
-                    {units.map((u) => (
-                      <option key={u} value={u}>
-                        {t.catalogue.card.entry[u]}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(v) => set(r.key, { unit: v as EntryUnit })}
+                    options={units.map((u) => ({
+                      value: u,
+                      label: t.catalogue.card.entry[u],
+                    }))}
+                  />
                 ) : (
-                  <span className="w-17 shrink-0 px-3 text-body text-text-muted">
+                  <span className="w-17 shrink-0 px-3 md:w-22 text-body text-text-muted">
                     {t.catalogue.card.entry.pcs}
                   </span>
                 )}

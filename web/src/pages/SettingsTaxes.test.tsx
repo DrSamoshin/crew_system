@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, choose, shown } from "../test/select";
 import { costOf } from "./SettingsTaxes";
 
 vi.mock("../lib/session", () => ({
@@ -190,6 +191,13 @@ test("Change from a month opens the whole list, recalculates the example and nam
   });
   // 1000 × 34 / 85.5 = 397.66, 1000 × 13.5 / 85.5 = 157.89, 1000 × 1 / 85.5 = 11.70.
   within(dialog).getByText("Take-home 1000.00 will cost 1567.25");
+
+  // Who pays is a short list, without search.
+  const payer = within(dialog).getAllByLabelText("Who pays")[1] as HTMLElement;
+  expect(choices(payer)).toEqual(["Withheld from pay", "Paid on top"]);
+  await choose(payer, "Paid on top");
+  expect(shown(payer)).toBe("Paid on top");
+  await choose(payer, "Withheld from pay");
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() =>

@@ -13,7 +13,7 @@ import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -710,14 +710,12 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       aria-label={t.stock.requests.toMake.day}
       className="w-52 max-md:w-full"
       value={day}
-      onChange={(e) => set({ day: e.target.value })}
-    >
-      {days.map((d) => (
-        <option key={d} value={d}>
-          {fill(t.stock.requests.toMake.forDay, { day: dayLabel(d) })}
-        </option>
-      ))}
-    </Select>
+      onChange={(v) => set({ day: v })}
+      options={days.map((d) => ({
+        value: d,
+        label: fill(t.stock.requests.toMake.forDay, { day: dayLabel(d) }),
+      }))}
+    />
   );
 
   // A point with neither Shipment nor To stock makes nothing: no To make there.
@@ -1163,30 +1161,22 @@ function RequestDialog({
               label={f.askedPoint}
               placeholder={f.choosePoint}
               value={guestAsked}
-              onChange={(e) => {
-                setGuestPicked(e.target.value);
+              onChange={(v) => {
+                setGuestPicked(v);
                 setLines([{ product: "", quantity: "" }]);
               }}
-            >
-              {guestPoints.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+              search
+              options={named(guestPoints)}
+            />
           ) : (
             <Select
               label={f.askedPoint}
               placeholder={f.choosePoint}
               value={asked}
-              onChange={(e) => setAsked(e.target.value)}
-            >
-              {points.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+              onChange={setAsked}
+              search
+              options={named(points)}
+            />
           )}
           <Input
             label={f.day}
@@ -1219,14 +1209,10 @@ function RequestDialog({
                     aria-label={fill(f.productN, { n: String(i + 1) })}
                     placeholder={f.chooseProduct}
                     value={l.product}
-                    onChange={(e) => set(i, { product: e.target.value })}
-                  >
-                    {cards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(v) => set(i, { product: v })}
+                    search
+                    options={named(cards)}
+                  />
                 </div>
                 <span className="text-caption text-text-muted">
                   {l.product !== "" &&

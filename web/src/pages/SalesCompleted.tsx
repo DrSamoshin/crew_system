@@ -10,7 +10,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { DayPicker } from "../components/ui/PeriodPicker";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -166,45 +166,36 @@ export function SalesCompleted({
         aria-label={f.columns.type}
         className="md:w-40"
         value={kind}
-        onChange={(e) => set({ type: e.target.value as Kind | "" })}
-      >
-        <option value="">{f.allTypes}</option>
-        {(["on_site", "takeaway", "shipment"] as const).map((k) => (
-          <option key={k} value={k}>
-            {f.types[k]}
-          </option>
-        ))}
-      </Select>
+        onChange={(v) => set({ type: v as Kind | "" })}
+        empty={f.allTypes}
+        options={(["on_site", "takeaway", "shipment"] as const).map((k) => ({
+          value: k,
+          label: f.types[k],
+        }))}
+      />
       <Select
         aria-label={f.columns.payment}
         className="md:w-40"
         value={payment}
-        onChange={(e) => set({ payment: e.target.value as Payment | "" })}
-      >
-        <option value="">{f.allPayments}</option>
-        {(["cash", "card", "transfer"] as const).map((p) => (
-          <option key={p} value={p}>
-            {t.sales.new.payments[p]}
-          </option>
-        ))}
-      </Select>
+        onChange={(v) => set({ payment: v as Payment | "" })}
+        empty={f.allPayments}
+        options={(["cash", "card", "transfer"] as const).map((p) => ({
+          value: p,
+          label: t.sales.new.payments[p],
+        }))}
+      />
       <Select
         aria-label={f.columns.tags}
         className="md:w-40"
         value={tag}
-        onChange={(e) => {
-          const id = e.target.value;
+        onChange={(id) => {
           setTagName(tags.find((g) => g.id === id)?.name ?? "");
           set({ tag: id });
         }}
-      >
-        <option value="">{f.allTags}</option>
-        {tags.map((g) => (
-          <option key={g.id} value={g.id}>
-            {g.name}
-          </option>
-        ))}
-      </Select>
+        empty={f.allTags}
+        search
+        options={named(tags)}
+      />
     </>
   );
   const arrow =

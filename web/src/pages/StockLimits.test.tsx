@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, chooseWithSearch } from "../test/select";
 
 // Limits (#1039). See docs/web/stock.md#limits.
 
@@ -128,10 +129,10 @@ const tabNames = () =>
     .getAllByRole("link")
     .map((a) => a.textContent);
 
-const choosePoint = (id: string) =>
-  fireEvent.change(
+const choosePoint = (name: string) =>
+  chooseWithSearch(
     screen.getAllByRole("combobox", { name: "Point" })[0] as HTMLElement,
-    { target: { value: id } },
+    name,
   );
 
 test.each(["stock", "requests", "orders", "shipments", "counts", "limits"])(
@@ -176,7 +177,7 @@ test("Limits of the chosen point; another point opens its Limits, read only with
   within(table).getByText("Milk");
   expect(field("Minimum for Milk").disabled).toBe(false);
   await waitFor(() => expect(tabNames()).toContain("Limits"));
-  choosePoint("p4");
+  await choosePoint("Pilies");
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/p4/limits"),
   );
@@ -200,7 +201,7 @@ test("another point is looked at in the same way", async () => {
     tabFlags,
   );
   await waitFor(() => expect(tabNames()).toContain("Limits"));
-  choosePoint("p4");
+  await choosePoint("Pilies");
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/p4/limits"),
   );
@@ -305,10 +306,10 @@ test("in the tab the list is narrowed, and a row saves itself or says that the o
   expect(within(table).queryByText("Milk")).toBeNull();
   fireEvent.change(search, { target: { value: "" } });
   const category = screen.getByRole("combobox", { name: "Category" });
-  fireEvent.change(category, { target: { value: "Dairy" } });
+  await chooseWithSearch(category, "Dairy");
   within(table).getByText("Milk");
   expect(within(table).queryByText("Paper cup")).toBeNull();
-  fireEvent.change(category, { target: { value: "" } });
+  await chooseWithSearch(category, "All categories");
   fireEvent.click(screen.getByRole("checkbox", { name: "Not set only" }));
   expect(within(table).queryByText("Milk")).toBeNull();
   const napkins = field("Minimum for Paper napkins");
@@ -381,9 +382,6 @@ test("while the feature is off there is no tab, and such a point is not offered"
   expect(tabNames()).not.toContain("Limits");
   const chooser = screen.getAllByRole("combobox", {
     name: "Point",
-  })[0] as HTMLSelectElement;
-  expect([...chooser.options].map((o) => o.text)).toEqual([
-    "Gedimino",
-    "Kitchen",
-  ]);
+  })[0] as HTMLElement;
+  expect(choices(chooser)).toEqual(["Gedimino", "Kitchen"]);
 });

@@ -5,6 +5,7 @@ import { presetPeriod } from "../components/AuditLog";
 import { client } from "../lib/client";
 import { token, userId } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { chooseWithSearch, offers } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -371,9 +372,10 @@ test("the log is read on choosing, with no Apply button", async () => {
   expect(within(filters).queryByLabelText("Target table")).toBeNull();
   expect(reads(get)).toHaveLength(1);
 
-  fireEvent.change(within(filters).getByLabelText("Organisation"), {
-    target: { value: "o1" },
-  });
+  await chooseWithSearch(
+    within(filters).getByLabelText("Organisation"),
+    "Coffee on Mira",
+  );
   await waitFor(() => expect(reads(get).at(-1)).toEqual({ org_id: "o1" }));
   // Who acted is listed within the chosen organisation.
   await waitFor(() =>
@@ -402,13 +404,8 @@ test("the action is a list from the API; choosing one reads the log once", async
     name: "renameEmployee 2026-12-14T10:00:00Z",
   });
   const action = screen.getByLabelText("Action");
-  await within(action).findByRole("option", { name: "giveRole" });
-  expect(
-    within(action)
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["All actions", "giveRole", "renameEmployee"]);
-  fireEvent.change(action, { target: { value: "giveRole" } });
+  await offers(action, ["All actions", "giveRole", "renameEmployee"]);
+  await chooseWithSearch(action, "giveRole");
   await waitFor(() =>
     expect(reads(get).at(-1)).toEqual({ action: "giveRole" }),
   );
@@ -503,18 +500,15 @@ test("who acted is a list searched by name; choosing one reads the log by their 
     name: "renameEmployee 2026-12-14T10:00:00Z",
   });
   const filters = screen.getByRole("form", { name: "Filters" });
-  fireEvent.click(within(filters).getByRole("button", { name: "Who acted" }));
-  fireEvent.change(
-    within(filters).getByRole("searchbox", { name: "Search by name" }),
-    {
-      target: { value: "bor" },
-    },
-  );
+  const whoActed = within(filters).getByLabelText("Who acted");
+  await offers(whoActed, ["Anyone", "Anna Admin", "Boris"]);
+  const before = reads(get).length;
+  fireEvent.change(whoActed, { target: { value: "bor" } });
   // The search only narrows the list.
   expect(
     within(filters).queryByRole("option", { name: "Anna Admin" }),
   ).toBeNull();
-  const before = reads(get).length;
+  expect(reads(get)).toHaveLength(before);
   fireEvent.click(within(filters).getByRole("option", { name: "Boris" }));
   await waitFor(() => expect(reads(get).at(-1)).toEqual({ user_id: "u2" }));
   expect(reads(get)).toHaveLength(before + 1);

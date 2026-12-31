@@ -6,7 +6,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
@@ -296,8 +296,8 @@ export function ConvertDialog({
             label={t.stock.convert.from}
             placeholder={t.stock.convert.choose}
             value={fromId}
-            onChange={(e) => {
-              setFromId(e.target.value);
+            onChange={(v) => {
+              setFromId(v);
               setOutTyped(false);
               setOut("");
             }}
@@ -314,13 +314,9 @@ export function ConvertDialog({
                   point: pointName,
                 }),
               })}
-          >
-            {cards.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+            search
+            options={named(cards)}
+          />
           <div className="grid grid-cols-[1fr_9rem] items-start gap-3">
             <Input
               label={t.stock.convert.quantity}
@@ -354,21 +350,19 @@ export function ConvertDialog({
               className="mt-6"
               value={chosenFrom ?? ""}
               disabled={from === undefined}
-              onChange={(e) => setFromUnit(e.target.value as EntryUnit)}
-            >
-              {fromUnits.map((u) => (
-                <option key={u} value={u}>
-                  {unitLabel(u, t)}
-                </option>
-              ))}
-            </Select>
+              onChange={(v) => setFromUnit(v as EntryUnit)}
+              options={fromUnits.map((u) => ({
+                value: u,
+                label: unitLabel(u, t),
+              }))}
+            />
           </div>
           <Select
             label={t.stock.convert.to}
             placeholder={t.stock.convert.choose}
             value={to?.id ?? ""}
-            onChange={(e) => {
-              setToId(e.target.value);
+            onChange={(v) => {
+              setToId(v);
               setOutTyped(false);
               setOut("");
               setToUnit("");
@@ -385,15 +379,9 @@ export function ConvertDialog({
                 point: pointName,
               }),
             })}
-          >
-            {cards
-              .filter((c) => c.id !== fromId)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-          </Select>
+            search
+            options={named(cards.filter((c) => c.id !== fromId))}
+          />
           <div className="grid grid-cols-[1fr_9rem] items-start gap-3">
             <Input
               label={t.stock.convert.comesOut}
@@ -414,17 +402,15 @@ export function ConvertDialog({
               className="mt-6"
               value={chosenTo ?? ""}
               disabled={to === undefined}
-              onChange={(e) => {
+              onChange={(v) => {
                 // A suggestion follows the unit; a typed figure keeps its number.
-                setToUnit(e.target.value as EntryUnit);
+                setToUnit(v as EntryUnit);
               }}
-            >
-              {toUnits.map((u) => (
-                <option key={u} value={u}>
-                  {unitLabel(u, t)}
-                </option>
-              ))}
-            </Select>
+              options={toUnits.map((u) => ({
+                value: u,
+                label: unitLabel(u, t),
+              }))}
+            />
           </div>
           <Input
             label={t.stock.convert.date}

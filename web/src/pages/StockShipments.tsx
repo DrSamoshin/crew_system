@@ -419,14 +419,12 @@ export function StockShipments() {
             aria-label={s.direction}
             className="w-52 max-md:hidden"
             value={direction}
-            onChange={(e) => set({ direction: e.target.value as Direction })}
-          >
-            {(["both", "in", "out"] as const).map((d) => (
-              <option key={d} value={d}>
-                {s.directions[d]}
-              </option>
-            ))}
-          </Select>
+            onChange={(v) => set({ direction: v as Direction })}
+            options={(["both", "in", "out"] as const).map((d) => ({
+              value: d,
+              label: s.directions[d],
+            }))}
+          />
         </div>
         {step.error !== null && (
           <Banner tone="error">{message(step.error)}</Banner>

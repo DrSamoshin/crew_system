@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -153,11 +154,10 @@ test("Move sends the new place from a date", async () => {
   const [move] = await screen.findAllByRole("button", { name: "Move" });
   fireEvent.click(move as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Move Grinder" });
-  expect(
-    within(within(dialog).getByLabelText("To"))
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["Choose a point", "Pilies 4", "Shared"]);
+  expect(choices(within(dialog).getByLabelText("To"))).toEqual([
+    "Pilies 4",
+    "Shared",
+  ]);
   fireEvent.change(within(dialog).getByLabelText("From"), {
     target: { value: "2026-12-01" },
   });
@@ -193,17 +193,14 @@ test("Move offers no point with a closing date and names the date when the serve
   const [move] = await screen.findAllByRole("button", { name: "Move" });
   fireEvent.click(move as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Move Grinder" });
-  const options = () =>
-    within(within(dialog).getByLabelText("To"))
-      .getAllByRole("option")
-      .map((o) => o.textContent);
+  const options = () => choices(within(dialog).getByLabelText("To"));
   // Closing in the past or still ahead, whatever the date of the move.
-  expect(options()).toEqual(["Choose a point", "Pilies 4", "Shared"]);
+  expect(options()).toEqual(["Pilies 4", "Shared"]);
   for (const day of ["2026-11-01", "2026-12-01", "2027-03-01"]) {
     fireEvent.change(within(dialog).getByLabelText("From"), {
       target: { value: day },
     });
-    expect(options()).toEqual(["Choose a point", "Pilies 4", "Shared"]);
+    expect(options()).toEqual(["Pilies 4", "Shared"]);
   }
   fireEvent.click(within(dialog).getByRole("button", { name: "Move" }));
   await within(dialog).findByText(
@@ -345,12 +342,8 @@ test("Edit names the months it recalculates, sends the correction, and shows a d
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Edit Grinder" });
   // The places, the earliest first; the first from the date bought.
-  expect(
-    (within(dialog).getByLabelText("Place 1") as HTMLSelectElement).value,
-  ).toBe("pB");
-  expect(
-    (within(dialog).getByLabelText("Place 2") as HTMLSelectElement).value,
-  ).toBe("pA");
+  expect(shown(within(dialog).getByLabelText("Place 1"))).toBe("Pilies 4");
+  expect(shown(within(dialog).getByLabelText("Place 2"))).toBe("Gedimino 12");
   fireEvent.change(within(dialog).getByLabelText("Price"), {
     target: { value: "2500" },
   });

@@ -7,7 +7,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { formatDate } from "../lib/format";
@@ -417,59 +417,54 @@ function CostForm({
             label={t.costs.category}
             placeholder={t.costs.chooseCategory}
             value={draft.categoryId}
-            onChange={(e) => set({ categoryId: e.target.value })}
-          >
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+            onChange={(v) => set({ categoryId: v })}
+            search
+            options={named(categories)}
+          />
           {itemPlace !== undefined ? (
             <Select
               label={t.costs.for}
               disabled
               value={itemPlace.value}
               onChange={() => undefined}
-            >
-              <option value={itemPlace.value}>{itemPlace.name}</option>
-            </Select>
+              search
+              options={[{ value: itemPlace.value, label: itemPlace.name }]}
+            />
           ) : (
             <Select
               label={t.costs.for}
               placeholder={t.costs.choosePlace}
               value={draft.place}
-              onChange={(e) => set({ place: e.target.value })}
-            >
-              {open.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-              {sharedOffered && (
-                <option value={SHARED}>{t.costs.shared}</option>
-              )}
-            </Select>
+              onChange={(v) => set({ place: v })}
+              search
+              options={[
+                ...named(open),
+                ...(sharedOffered
+                  ? [{ value: SHARED, label: t.costs.shared }]
+                  : []),
+              ]}
+            />
           )}
         </div>
         {(offeredItems.length > 0 || typed.item !== "") && (
           <Select
             label={t.costs.equipment}
             value={draft.item}
-            onChange={(e) => set({ item: e.target.value })}
-          >
-            <option value="">{t.costs.noItem}</option>
-            {offeredItems.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}
-              </option>
-            ))}
-            {typed.item !== "" && item === undefined && (
-              <option value={typed.item}>
-                {itemName ?? t.costs.itemOfTheCost}
-              </option>
-            )}
-          </Select>
+            onChange={(v) => set({ item: v })}
+            empty={t.costs.noItem}
+            search
+            options={[
+              ...named(offeredItems),
+              ...(typed.item !== "" && item === undefined
+                ? [
+                    {
+                      value: typed.item,
+                      label: itemName ?? t.costs.itemOfTheCost,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         )}
         <Input
           label={t.costs.amount}

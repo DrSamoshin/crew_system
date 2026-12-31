@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, chooseWithSearch, shown } from "../test/select";
 
 // Purchasing — to decide (#1036). See docs/web/stock.md#purchasing.
 
@@ -296,13 +297,9 @@ test("a filter narrows to one point; what was asked stays seen once corrected", 
   await screen.findByRole("table");
   const filter = screen.getAllByRole("combobox", {
     name: "Points",
-  })[0] as HTMLSelectElement;
-  expect([...filter.options].map((o) => o.text)).toEqual([
-    "All points",
-    "Gedimino",
-    "Pilies",
-  ]);
-  fireEvent.change(filter, { target: { value: "p4" } });
+  })[0] as HTMLElement;
+  expect(choices(filter)).toEqual(["All points", "Gedimino", "Pilies"]);
+  await chooseWithSearch(filter, "Pilies");
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/purchasing/to-decide", {
       params: { path: { org_id: "o1" }, query: { point_id: "p4" } },
@@ -382,10 +379,9 @@ test("From a point at a line asks which point, with what it has, and the day; on
   });
   within(dialog).getByText("For Pilies");
   within(dialog).getByText("24 l");
-  expect(
-    (within(dialog).getByLabelText("From which point") as HTMLSelectElement)
-      .value,
-  ).toBe("k1");
+  expect(shown(within(dialog).getByLabelText("From which point"))).toBe(
+    "Kitchen",
+  );
   within(dialog).getByText("11.4 l available, the rest is to make");
   within(dialog).getByText("One request to Kitchen");
   fireEvent.change(within(dialog).getByLabelText("Needed on"), {

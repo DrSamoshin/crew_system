@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
 import { EmptyState } from "../components/ui/EmptyState";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
@@ -122,9 +122,9 @@ function SalesPointChooser({
       aria-label={t.sales.point}
       className="md:w-62"
       value={pointId}
-      {...(pointId === "" && { placeholder: t.sales.choosePoint })}
-      onChange={(e) => {
-        const chosen = points.find((p) => p.id === e.target.value);
+      placeholder={t.sales.choosePoint}
+      onChange={(v) => {
+        const chosen = points.find((p) => p.id === v);
         if (chosen !== undefined) {
           // New order only where the reader may write one.
           navigate(
@@ -136,13 +136,9 @@ function SalesPointChooser({
           );
         }
       }}
-    >
-      {points.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </Select>
+      search
+      options={named(points)}
+    />
   );
 }
 

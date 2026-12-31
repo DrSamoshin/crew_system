@@ -12,7 +12,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -402,15 +402,11 @@ function NewCountDialog({
         <Select
           label={t.stock.counts.new.scope}
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        >
-          <option value="">{t.stock.counts.whole}</option>
-          {(directory.data?.categories ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+          onChange={setCategory}
+          empty={t.stock.counts.whole}
+          search
+          options={named(directory.data?.categories ?? [])}
+        />
         <Input
           label={t.stock.counts.new.day}
           type="date"

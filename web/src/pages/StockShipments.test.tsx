@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choose } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -167,9 +168,7 @@ test("the shipments in and out: whom, which order, what, status, since, the next
 
   // The filters ask the server.
   fireEvent.click(screen.getByRole("radio", { name: "Cancelled" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "In or out" }), {
-    target: { value: "out" },
-  });
+  await choose(screen.getByRole("combobox", { name: "In or out" }), "Out");
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/shipments",

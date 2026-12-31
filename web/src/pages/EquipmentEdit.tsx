@@ -7,7 +7,7 @@ import { Button } from "../components/ui/Button";
 import { Drawer } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import { fill, useLocale, useT } from "../lib/language";
 import { amountOf, monthsText, type Place } from "./CostDialogs";
@@ -254,17 +254,15 @@ export function EditItem({
                 label={`${t.equipment.place} ${i + 1}`}
                 placeholder={t.equipment.choosePlace}
                 value={r.place}
-                onChange={(e) => setRow(i, { place: e.target.value })}
-              >
-                {options.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                {sharedShown && (
-                  <option value={SHARED}>{t.equipment.shared}</option>
-                )}
-              </Select>
+                onChange={(v) => setRow(i, { place: v })}
+                search
+                options={[
+                  ...named(options),
+                  ...(sharedShown
+                    ? [{ value: SHARED, label: t.equipment.shared }]
+                    : []),
+                ]}
+              />
               {i === 0 ? (
                 <Input
                   label={t.equipment.from}

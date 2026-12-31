@@ -6,7 +6,7 @@ import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -299,34 +299,26 @@ export function DesignCosts({
         aria-label={t.costs.point}
         className="md:w-56"
         value={point}
-        onChange={(e) => set({ point: e.target.value })}
-      >
-        <option value="">
-          {everything ? t.costs.allPointsAndShared : t.costs.allPoints}
-        </option>
-        {[...offered]
-          .sort(([, a], [, b]) => a.localeCompare(b, locale))
-          .map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        {everything && <option value={SHARED}>{t.costs.shared}</option>}
-      </Select>
+        onChange={(v) => set({ point: v })}
+        empty={everything ? t.costs.allPointsAndShared : t.costs.allPoints}
+        search
+        options={[
+          ...[...offered]
+            .sort(([, a], [, b]) => a.localeCompare(b, locale))
+            .map(([id, name]) => ({ value: id, label: name })),
+          ...(everything ? [{ value: SHARED, label: t.costs.shared }] : []),
+        ]}
+      />
       <Select
         compact
         aria-label={t.costs.category}
         className="md:w-56"
         value={category}
-        onChange={(e) => set({ category: e.target.value })}
-      >
-        <option value="">{t.costs.allCategories}</option>
-        {(categories.data ?? []).map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </Select>
+        onChange={(v) => set({ category: v })}
+        empty={t.costs.allCategories}
+        search
+        options={named(categories.data ?? [])}
+      />
       {categoriesButton}
     </div>
   );

@@ -1,14 +1,9 @@
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, chooseWithSearch } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -87,12 +82,8 @@ test("several points ask which; choosing one opens it", async () => {
   stub([gedimino, kitchen]);
   const router = renderAt("/orgs/o1/sales", { sales: true });
   const chooser = await screen.findByLabelText("Point");
-  expect(
-    within(chooser)
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["Choose a point", "Gedimino 12", "Kitchen"]);
-  fireEvent.change(chooser, { target: { value: "m2" } });
+  expect(choices(chooser)).toEqual(["Gedimino 12", "Kitchen"]);
+  await chooseWithSearch(chooser, "Kitchen");
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/sales"),
   );

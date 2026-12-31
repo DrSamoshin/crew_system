@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, choose, chooseWithSearch, shown } from "../test/select";
 import { assignRefusal, costPreview, recordPreview } from "./DesignSchedule";
 
 vi.mock("../lib/session", () => ({
@@ -328,9 +329,7 @@ test("assigning is a modal with the point's hours; a refusal names what is in th
   expect(
     (within(dialog).getByLabelText("From") as HTMLInputElement).value,
   ).toBe("08:00");
-  fireEvent.change(within(dialog).getByLabelText("Role"), {
-    target: { value: "r2" },
-  });
+  await chooseWithSearch(within(dialog).getByLabelText("Role"), "Baker");
   const assign = within(dialog).getByRole("button", { name: "Assign" });
   fireEvent.click(assign);
 
@@ -549,18 +548,10 @@ test("a week with no shifts assigns from its empty state, the employee and the d
   const assign = within(dialog).getByRole("button", { name: "Assign" });
   expect((assign as HTMLButtonElement).disabled).toBe(true);
   // Today, Thursday, is the day it starts on; its hours fill the time.
-  expect(
-    (within(dialog).getByLabelText("Day") as HTMLSelectElement).value,
-  ).toBe("2026-12-17");
-  fireEvent.change(within(dialog).getByLabelText("Employee"), {
-    target: { value: "e3" },
-  });
-  fireEvent.change(within(dialog).getByLabelText("Role"), {
-    target: { value: "r2" },
-  });
-  fireEvent.change(within(dialog).getByLabelText("Day"), {
-    target: { value: "2026-12-18" },
-  });
+  expect(shown(within(dialog).getByLabelText("Day"))).toBe("Thu 17 Dec");
+  await chooseWithSearch(within(dialog).getByLabelText("Employee"), "Boris");
+  await chooseWithSearch(within(dialog).getByLabelText("Role"), "Baker");
+  await choose(within(dialog).getByLabelText("Day"), "Fri 18 Dec");
   fireEvent.click(assign);
 
   await waitFor(() =>
@@ -777,13 +768,11 @@ test("every role shows its pay, the suggested role is filled in and the shift's 
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  const role = within(dialog).getByLabelText("Role") as HTMLSelectElement;
-  expect(role.value).toBe("r1");
-  expect([...role.options].map((o) => o.textContent)).toContain(
-    "Manager · salary",
-  );
+  const role = within(dialog).getByLabelText("Role");
+  expect(shown(role)).toBe("Barista · 8.00 / h");
+  expect(choices(role)).toContain("Manager · salary");
   within(dialog).getByText("12 h × 8.00 = 96.00");
-  fireEvent.change(role, { target: { value: "r5" } });
+  await chooseWithSearch(role, "Manager · salary");
   within(dialog).getByText("In the salary");
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
@@ -1220,16 +1209,14 @@ test("with all points the menu's schedule is the week of every point in one list
   renderAt("/orgs/o1/schedule");
 
   const table = await screen.findByRole("table");
-  expect(
-    (screen.getByRole("combobox", { name: "Point" }) as HTMLSelectElement)
-      .value,
-  ).toBe("");
-  expect(
-    [
-      ...(screen.getByRole("combobox", { name: "Point" }) as HTMLSelectElement)
-        .options,
-    ].map((o) => o.textContent),
-  ).toEqual(["All points", "Centre", "Station"]);
+  expect(shown(screen.getByRole("combobox", { name: "Point" }))).toBe(
+    "All points",
+  );
+  expect(choices(screen.getByRole("combobox", { name: "Point" }))).toEqual([
+    "All points",
+    "Centre",
+    "Station",
+  ]);
   screen.getAllByText("Times on each point’s clock");
   // One row for Anna, though she works at both points; each shift names its point, on its clock.
   expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
@@ -1298,15 +1285,11 @@ test("a point's schedule offers all points first in its choice", async () => {
   stubAll();
   const router = renderAt("/orgs/o1/points/p1/schedule");
 
-  const choice = (await screen.findByRole("combobox", {
+  const choice = await screen.findByRole("combobox", {
     name: "Point",
-  })) as HTMLSelectElement;
-  expect([...choice.options].map((o) => o.textContent)).toEqual([
-    "All points",
-    "Centre",
-    "Station",
-  ]);
-  fireEvent.change(choice, { target: { value: "" } });
+  });
+  expect(choices(choice)).toEqual(["All points", "Centre", "Station"]);
+  await chooseWithSearch(choice, "All points");
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/schedule"),
   );
@@ -1368,24 +1351,20 @@ test("assigning from all points chooses the point first; the role and the time f
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  const point = within(dialog).getByLabelText("Point") as HTMLSelectElement;
-  expect(point.value).toBe("p2");
-  expect([...point.options].map((o) => o.textContent)).toEqual([
-    "Choose a point",
-    "Station",
-    "Centre",
-  ]);
-  const role = within(dialog).getByLabelText("Role") as HTMLSelectElement;
-  expect(role.value).toBe("");
+  const point = within(dialog).getByLabelText("Point");
+  expect(shown(point)).toBe("Station");
+  expect(choices(point)).toEqual(["Station", "Centre"]);
+  const role = within(dialog).getByLabelText("Role");
+  expect(shown(role)).toBe("");
   // No pay at Station: the roles read plain and nothing is previewed.
-  expect([...role.options].map((o) => o.textContent)).toContain("Baker");
+  expect(choices(role)).toContain("Baker");
   expect(within(dialog).queryByText(/ × /)).toBeNull();
   expect(
     (within(dialog).getByLabelText("From") as HTMLInputElement).value,
   ).toBe("10:00");
 
   // Centre: its hours, its only role with its pay, and the worth previewed.
-  fireEvent.change(point, { target: { value: "p1" } });
+  await chooseWithSearch(point, "Centre");
   expect(
     (within(dialog).getByLabelText("From") as HTMLInputElement).value,
   ).toBe("08:00");
@@ -1443,9 +1422,7 @@ test("a refusal from all points names what is in the way, a point the reader doe
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  fireEvent.change(within(dialog).getByLabelText("Point"), {
-    target: { value: "p1" },
-  });
+  await chooseWithSearch(within(dialog).getByLabelText("Point"), "Centre");
   fireEvent.click(within(dialog).getByRole("button", { name: "Assign" }));
   expect(await within(dialog).findByText(/Airport/)).toBeTruthy();
   expect(
@@ -1468,21 +1445,11 @@ test("a week of all points with no shifts assigns from its empty state, among th
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  const employee = within(dialog).getByLabelText(
-    "Employee",
-  ) as HTMLSelectElement;
-  expect([...employee.options].map((o) => o.textContent)).toEqual([
-    "Choose an employee",
-    "Anna",
-    "Boris",
-  ]);
-  fireEvent.change(employee, { target: { value: "e2" } });
-  expect(
-    (within(dialog).getByLabelText("Day") as HTMLSelectElement).value,
-  ).toBe("2026-12-17");
-  expect(
-    (within(dialog).getByLabelText("Point") as HTMLSelectElement).value,
-  ).toBe("p2");
+  const employee = within(dialog).getByLabelText("Employee");
+  expect(choices(employee)).toEqual(["Anna", "Boris"]);
+  await chooseWithSearch(employee, "Anna");
+  expect(shown(within(dialog).getByLabelText("Day"))).toBe("Thu 17 Dec");
+  expect(shown(within(dialog).getByLabelText("Point"))).toBe("Station");
 });
 
 test("assigning from all points fills in the only point offered", async () => {
@@ -1497,9 +1464,9 @@ test("assigning from all points fills in the only point offered", async () => {
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  const point = within(dialog).getByLabelText("Point") as HTMLSelectElement;
-  expect(point.value).toBe("p1");
-  expect([...point.options].map((o) => o.textContent)).toEqual(["Centre"]);
+  const point = within(dialog).getByLabelText("Point");
+  expect(shown(point)).toBe("Centre");
+  expect(choices(point)).toEqual(["Centre"]);
   expect(
     (within(dialog).getByLabelText("Role") as HTMLInputElement).value,
   ).toBe("Baker");
@@ -1516,15 +1483,11 @@ test("with one role chosen only those holding it stay, a shift under another rol
   const table = await screen.findByRole("table");
   const choice = screen.getByRole("combobox", {
     name: "Role",
-  }) as HTMLSelectElement;
-  expect([...choice.options].map((o) => o.textContent)).toEqual([
-    "All roles",
-    "Baker",
-    "Barista",
-  ]);
+  });
+  expect(choices(choice)).toEqual(["All roles", "Baker", "Barista"]);
   expect(within(table).getAllByRole("rowheader")).toHaveLength(2);
 
-  fireEvent.change(choice, { target: { value: "r2" } });
+  await chooseWithSearch(choice, "Baker");
   await waitFor(() => expect(router.state.location.search).toBe("?role=r2"));
   // Only Boris holds Baker; his Barista shift stays, paler.
   const rows = within(table).getAllByRole("rowheader");
@@ -1592,9 +1555,7 @@ test("assigning with one role chosen fills it in where the employee holds it tha
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  expect(
-    (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
-  ).toBe("r2");
+  expect(shown(within(dialog).getByLabelText("Role"))).toBe("Baker");
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   // On a day Boris does not hold Baker, the role is filled in as usual: none of two.
   fireEvent.click(
@@ -1605,9 +1566,7 @@ test("assigning with one role chosen fills it in where the employee holds it tha
     )[0] as HTMLElement,
   );
   const other = screen.getByRole("dialog", { name: "Assign a shift" });
-  expect(
-    (within(other).getByLabelText("Role") as HTMLSelectElement).value,
-  ).toBe("");
+  expect(shown(within(other).getByLabelText("Role"))).toBe("");
 });
 
 test("without schedule_one_role there is no choice of role", async () => {
@@ -1630,9 +1589,10 @@ test("in the schedule of all points one role keeps only those holding it at some
   expect(rows).toHaveLength(1);
   within(rows[0] as HTMLElement).getByText("Anna");
   // The choice stays when a point is chosen.
-  fireEvent.change(screen.getByRole("combobox", { name: "Point" }), {
-    target: { value: "p2" },
-  });
+  await chooseWithSearch(
+    screen.getByRole("combobox", { name: "Point" }),
+    "Station",
+  );
   await waitFor(() =>
     expect(
       `${router.state.location.pathname}${router.state.location.search}`,
@@ -1652,12 +1612,8 @@ test("assigning from all points with one role chosen fills it in where the emplo
     )[0] as HTMLElement,
   );
   const dialog = screen.getByRole("dialog", { name: "Assign a shift" });
-  expect(
-    (within(dialog).getByLabelText("Point") as HTMLSelectElement).value,
-  ).toBe("p2");
-  expect(
-    (within(dialog).getByLabelText("Role") as HTMLSelectElement).value,
-  ).toBe("r2");
+  expect(shown(within(dialog).getByLabelText("Point"))).toBe("Station");
+  expect(shown(within(dialog).getByLabelText("Role"))).toBe("Baker");
 });
 
 // Choosing a week from a calendar (#1088). See docs/web/design.md#choosing-a-period.

@@ -292,8 +292,8 @@ const CatalogueCardClear = true
 // SelectOwnList is the select_own_list flag: every drop-down list of the application opens a list
 // of its own in place of the browser's, with search for what the organisation has and for the long
 // lists of the system. Web only: nothing in the backend reads it. Story #1252. Declared false
-// 2026-12-31 (#1253).
-const SelectOwnList = false
+// 2026-12-31 (#1253); released 2026-12-31 (#1257).
+const SelectOwnList = true
 
 // CatalogueListScrolls is the catalogue_list_scrolls flag: the catalogue's list scrolls inside its
 // block on a desktop, under the title, the search with the filters and the head of the table; on a

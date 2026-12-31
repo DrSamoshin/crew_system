@@ -319,8 +319,6 @@ export const ru: Dictionary = {
     from: "С",
     to: "По",
     whoActedName: "Кто действовал",
-    actorSearch: "Поиск по имени",
-    actorsNone: "Никого не найдено",
     onlyThisUser: "Только записи: {name}",
     onlyThisTarget: "Только история этого объекта",
     period: "Период",

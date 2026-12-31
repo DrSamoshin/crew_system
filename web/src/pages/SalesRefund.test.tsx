@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choose } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -149,13 +150,11 @@ test("each line with what is left, Lost or Back in stock for what was taken from
       target: { value: "0" },
     },
   );
-  fireEvent.change(
+  await choose(
     within(dialog).getAllByRole("combobox", {
       name: "The goods — Carrot cake",
     })[0] as HTMLElement,
-    {
-      target: { value: "back" },
-    },
+    "Back in stock",
   );
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason" }), {
     target: { value: "Dropped" },
@@ -277,13 +276,11 @@ test("back in stock no more than the order took from stock, less what came back 
     name: "Refund of order 11",
   });
   // Took 3, 1 came back: 2 may come back, and 2 are left.
-  fireEvent.change(
+  await choose(
     within(dialog).getAllByRole("combobox", {
       name: "The goods — Carrot cake",
     })[0] as HTMLElement,
-    {
-      target: { value: "back" },
-    },
+    "Back in stock",
   );
   expect(within(dialog).queryByText(/^Carrot cake: give back/)).toBeNull();
   // A line whose goods all came back has no choice.

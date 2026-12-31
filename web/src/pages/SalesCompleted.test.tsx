@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { formatTime } from "../lib/format";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, choose, chooseWithSearch, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -202,9 +203,13 @@ test("today by default; the arrows, the number and the filters ask for what is s
   });
   const selects = (name: string) =>
     screen.getAllByRole("combobox", { name })[0] as HTMLElement;
-  fireEvent.change(selects("Type"), { target: { value: "takeaway" } });
-  fireEvent.change(selects("Payment"), { target: { value: "cash" } });
-  fireEvent.change(selects("Tags"), { target: { value: "t2" } });
+  // The tags are the organisation's, with search; the type and the payment are short lists.
+  expect(selects("Tags")).toBeInstanceOf(HTMLInputElement);
+  expect(selects("Type")).toBeInstanceOf(HTMLButtonElement);
+  expect(selects("Payment")).toBeInstanceOf(HTMLButtonElement);
+  await choose(selects("Type"), "Takeaway");
+  await choose(selects("Payment"), "Cash");
+  await chooseWithSearch(selects("Tags"), "Staff");
   await waitFor(() =>
     expect(lastQuery(get)).toEqual({
       date: today,
@@ -261,8 +266,11 @@ test("in Russian the filters and the statuses follow the glossary", async () => 
   stub();
   renderAt("/orgs/o1/points/m1/sales/completed", { sales: true });
   await screen.findByRole("region", { name: "Продажи" });
-  screen.getAllByRole("option", { name: "Все маркеры" });
-  screen.getAllByRole("option", { name: "Все оплаты" });
+  const [payment, tags] = ["Оплата", "Маркеры"].map(
+    (name) => screen.getAllByRole("combobox", { name })[0] as HTMLElement,
+  );
+  expect(shown(payment as HTMLElement)).toBe("Все оплаты");
+  expect(shown(tags as HTMLElement)).toBe("Все маркеры");
   screen.getAllByText("Частично возвращён");
   screen.getAllByText("Доставка");
 });
@@ -285,11 +293,7 @@ test("without sales.edit the tags offered are those the day's orders carry", asy
   const tags = screen.getAllByRole("combobox", {
     name: "Tags",
   })[0] as HTMLElement;
-  expect(
-    within(tags)
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["All tags", "Regular guest", "Instagram"]);
+  expect(choices(tags)).toEqual(["All tags", "Regular guest", "Instagram"]);
   expect(
     get.mock.calls.some(
       (c) =>

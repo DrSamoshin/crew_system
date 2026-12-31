@@ -14,6 +14,13 @@ import {
 } from "../lib/dictionaries/sections/catalogue";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import {
+  choices,
+  chooseWithSearch,
+  offered,
+  offers,
+  shown,
+} from "../test/select";
 import { entryUnits, parse } from "./CatalogueRecipe";
 
 vi.mock("../lib/session", () => ({
@@ -435,13 +442,9 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
       ) as HTMLInputElement
     ).value,
   ).toBe("2.4");
-  expect(
-    (
-      within(dialog).getByLabelText(
-        "Unit of Flour, type 550",
-      ) as HTMLSelectElement
-    ).value,
-  ).toBe("kg");
+  expect(shown(within(dialog).getByLabelText("Unit of Flour, type 550"))).toBe(
+    "kg",
+  );
   // No note about the oven (#1006).
   expect(within(dialog).queryByText(/oven/i)).toBeNull();
   // The dialog shows no prices and no cost: they are on the card once the recipe is saved.
@@ -457,16 +460,25 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Add an ingredient" }),
   );
-  await within(dialog).findAllByRole("option", { name: "Milk 3.5%" });
   const selects = within(dialog).getAllByRole("combobox", {
     name: "Ingredient",
   });
-  fireEvent.change(selects[2] as HTMLElement, { target: { value: "i3" } });
-  expect(
-    within(within(dialog).getByLabelText("Unit of Milk 3.5%"))
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["l", "ml"]);
+  // With search, the category as the second line; the unit is a short list, without search.
+  const third = selects[2] as HTMLElement;
+  await offered(third, "Milk 3.5%");
+  fireEvent.change(third, { target: { value: "milk" } });
+  const [milk, ...others] = within(dialog).getAllByRole("option");
+  expect(others).toHaveLength(0);
+  expect(milk?.querySelector(".text-caption")?.textContent).toBe("Dairy");
+  fireEvent.keyDown(third, { key: "Escape" });
+  await chooseWithSearch(third, "Milk 3.5%");
+  expect(within(dialog).getByLabelText("Unit of Milk 3.5%")).toBeInstanceOf(
+    HTMLButtonElement,
+  );
+  expect(choices(within(dialog).getByLabelText("Unit of Milk 3.5%"))).toEqual([
+    "l",
+    "ml",
+  ]);
   fireEvent.change(within(dialog).getByLabelText("Quantity of Milk 3.5%"), {
     target: { value: "1,2" },
   });
@@ -941,7 +953,7 @@ test("taking the Product mark off asks which prices end today, a price without p
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
-  await within(dialog).findByRole("option", { name: "Bakery" });
+  await offered(within(dialog).getByLabelText("Category"), "Bakery");
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Product/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   const confirm = await screen.findByRole("dialog", {
@@ -998,7 +1010,7 @@ test("with no price to end, or no mark taken off, the card saves without asking"
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
-  await within(dialog).findByRole("option", { name: "Bakery" });
+  await offered(within(dialog).getByLabelText("Category"), "Bakery");
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Croissant, butter" },
   });
@@ -1016,7 +1028,7 @@ test("with no price to end, or no mark taken off, the card saves without asking"
   const [again] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(again as HTMLElement);
   const second = screen.getByRole("dialog", { name: "Change the card" });
-  await within(second).findByRole("option", { name: "Bakery" });
+  await offered(within(second).getByLabelText("Category"), "Bakery");
   fireEvent.click(within(second).getByRole("checkbox", { name: /Ingredient/ }));
   fireEvent.click(within(second).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
@@ -1119,7 +1131,7 @@ test("once the change is saved the Prices part shows the ended price as empty", 
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
-  await within(dialog).findByRole("option", { name: "Bakery" });
+  await offered(within(dialog).getByLabelText("Category"), "Bakery");
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Product/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   const confirm = await screen.findByRole("dialog", {
@@ -1203,7 +1215,7 @@ test("Edit changes what is inside one piece while the unit is locked; Hide keeps
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
-  await within(dialog).findByRole("option", { name: "Bakery" });
+  await offered(within(dialog).getByLabelText("Category"), "Bakery");
   // The card was used: its unit is locked, what is inside one is not.
   const unit = within(dialog).getByRole("radiogroup", { name: "Unit" });
   expect(
@@ -1274,7 +1286,7 @@ test("emptied, what is inside one piece is not sent", async () => {
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
-  await within(dialog).findByRole("option", { name: "Bakery" });
+  await offered(within(dialog).getByLabelText("Category"), "Bakery");
   fireEvent.change(within(dialog).getByLabelText("Inside one piece"), {
     target: { value: "" },
   });
@@ -1403,7 +1415,7 @@ const openChange = async (name: string) => {
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
-  await within(dialog).findByRole("option", { name: "Bakery" });
+  await offered(within(dialog).getByLabelText("Category"), "Bakery");
   return dialog;
 };
 
@@ -1640,15 +1652,9 @@ test("Edit opens the dialog: a consumable is chosen and its quantity typed under
   fireEvent.click(
     within(dialog).getByRole("button", { name: /Add a consumable/ }),
   );
-  const choose = within(dialog).getByLabelText("Consumable");
-  await waitFor(() =>
-    expect(
-      within(choose)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Choose a consumable", "Lid, 80 mm"]),
-  );
-  fireEvent.change(choose, { target: { value: "c2" } });
+  const consumable = within(dialog).getByLabelText("Consumable");
+  await offers(consumable, ["Lid, 80 mm"]);
+  await chooseWithSearch(consumable, "Lid, 80 mm");
   fireEvent.change(within(dialog).getByLabelText("Lid, 80 mm, Delivery"), {
     target: { value: "1" },
   });

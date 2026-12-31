@@ -12,6 +12,7 @@ import { client } from "../lib/client";
 import { en } from "../lib/dictionaries/en";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, chooseWithSearch, offers, shown } from "../test/select";
 import { amountOf, saleOf } from "./Catalogue";
 
 vi.mock("../lib/session", () => ({
@@ -160,14 +161,15 @@ test("search, category, kind and Show only hidden filter the list; the address k
   const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
 
   const category = await screen.findByRole("combobox", { name: "Category" });
-  await waitFor(() =>
-    expect(
-      within(category)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["All categories", "Dairy", "Syrups", "Bakery", "Drinks", "Old"]),
-  );
-  fireEvent.change(category, { target: { value: "k3" } });
+  await offers(category, [
+    "All categories",
+    "Dairy",
+    "Syrups",
+    "Bakery",
+    "Drinks",
+    "Old",
+  ]);
+  await chooseWithSearch(category, "Bakery");
   fireEvent.click(screen.getByRole("radio", { name: "Products" }));
   // Beside Add a card on a desktop, under the filters on a phone.
   const toggles = screen.getAllByRole("switch", { name: "Show only hidden" });
@@ -416,12 +418,8 @@ test("Add a card says what a sale takes with the marks chosen, sends the card an
   const dialog = screen.getByRole("dialog", { name: "New card" });
   // The category filtered by is offered first; hidden categories are not offered.
   const category = within(dialog).getByLabelText("Category");
-  expect((category as HTMLSelectElement).value).toBe("k4");
-  expect(
-    within(category)
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["Choose a category", "Dairy", "Syrups", "Bakery", "Drinks"]);
+  expect(shown(category)).toBe("Drinks");
+  expect(choices(category)).toEqual(["Dairy", "Syrups", "Bakery", "Drinks"]);
   within(dialog).getByRole("radio", { name: "Pieces", checked: true });
   within(dialog).getByText("Not sold: kept in stock and goes into recipes");
   const ingredient = within(dialog).getByRole("checkbox", {

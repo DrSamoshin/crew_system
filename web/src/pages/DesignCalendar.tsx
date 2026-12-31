@@ -18,7 +18,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { MonthPicker } from "../components/ui/PeriodPicker";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
@@ -1221,16 +1221,13 @@ function Participants({
             <Select
               aria-label={t.calendar.point}
               compact
+              className="w-48"
               value={pointId}
-              onChange={(e) => setPointId(e.target.value)}
-            >
-              <option value="">{t.calendar.allPoints}</option>
-              {(points.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+              onChange={setPointId}
+              empty={t.calendar.allPoints}
+              search
+              options={named(points.data ?? [])}
+            />
           ) : (
             <span />
           )}

@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -165,9 +166,14 @@ test("a new point asks for name, address, timezone, opening date and hours per w
   fireEvent.click(await screen.findByRole("button", { name: "New point" }));
   const dialog = screen.getByRole("dialog", { name: "New point" });
   // The browser's timezone by default.
-  expect(
-    (within(dialog).getByLabelText("Timezone") as HTMLSelectElement).value,
-  ).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(shown(within(dialog).getByLabelText("Timezone"))).toBe(
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
+  // Typing narrows the long list.
+  const timezone = within(dialog).getByLabelText("Timezone");
+  fireEvent.change(timezone, { target: { value: "tokyo" } });
+  fireEvent.click(within(dialog).getByText("Asia/Tokyo"));
+  expect(shown(timezone)).toBe("Asia/Tokyo");
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Konstitucijos 7" },
   });

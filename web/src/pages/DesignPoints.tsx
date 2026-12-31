@@ -245,7 +245,7 @@ function timezones(current: string): string[] {
   return known.includes(current) ? known : [current, ...known];
 }
 
-/** A timezone chosen from the list, styled as an Input. */
+/** A timezone chosen from the list. */
 function TimezoneSelect({
   value,
   onChange,
@@ -256,28 +256,15 @@ function TimezoneSelect({
   hint: string;
 }) {
   const t = useT();
-  const id = useId();
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-body-strong text-text-primary">
-        {t.points.timezone}
-      </label>
-      <Select
-        id={id}
-        aria-describedby={`${id}-note`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {timezones(value).map((tz) => (
-          <option key={tz} value={tz}>
-            {tz}
-          </option>
-        ))}
-      </Select>
-      <p id={`${id}-note`} className="text-caption text-text-muted">
-        {hint}
-      </p>
-    </div>
+    <Select
+      label={t.points.timezone}
+      hint={hint}
+      value={value}
+      onChange={onChange}
+      search
+      options={timezones(value).map((tz) => ({ value: tz, label: tz }))}
+    />
   );
 }
 

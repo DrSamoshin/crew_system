@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, offers, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -232,18 +233,17 @@ function stubPeople(former: (typeof dan)[]) {
   }) as never);
 }
 
-const roleChoices = () =>
-  within(screen.getByLabelText("Role"))
-    .getAllByRole("option")
-    .map((o) => o.textContent);
+const roleChoices = () => choices(screen.getByLabelText("Role"));
 
 test("Show only former lists former employees alone, with the roles they held and the choices from those", async () => {
   stubPeople([dan]);
   renderAt("/orgs/o1/staff");
   await screen.findByRole("table");
-  await waitFor(() =>
-    expect(roleChoices()).toEqual(["All roles", "Barista", "Manager"]),
-  );
+  await offers(screen.getByLabelText("Role"), [
+    "All roles",
+    "Barista",
+    "Manager",
+  ]);
 
   fireEvent.click(screen.getByRole("switch", { name: "Show only former" }));
   // Nobody of the others is shown for a former employee while the list loads.
@@ -270,10 +270,12 @@ test("a role no former employee held has the words for no match and stays chosen
   stubPeople([dan]);
   renderAt("/orgs/o1/staff?former=true&role=r1");
   await screen.findByText("Nobody matches");
-  await waitFor(() =>
-    expect(roleChoices()).toEqual(["All roles", "Baker", "Barista"]),
-  );
-  expect((screen.getByLabelText("Role") as HTMLSelectElement).value).toBe("r1");
+  await offers(screen.getByLabelText("Role"), [
+    "All roles",
+    "Baker",
+    "Barista",
+  ]);
+  expect(shown(screen.getByLabelText("Role"))).toBe("Barista");
 });
 
 test("a row opens the employee's card", async () => {

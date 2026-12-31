@@ -311,8 +311,8 @@ export const MONTH_ECONOMICS = true;
 
 // vat: an organisation pays VAT or not from a month to come, costs, equipment, supplies and products are entered with a
 // rate, and VAT is a line of its own in the profit of a month; one that does not pay it sees nothing but the setting.
-// Story #1318. Declared false 2026-12-31 (#1319).
-export const VAT = false;
+// Story #1318. Declared false 2026-12-31 (#1319); released 2026-12-31 (#1323).
+export const VAT = true;
 
 // category_fields: a category gives its products optional fields — one value, several values or a
 // number — kept on a card of its own; they are filled in on a card, found by the search and the

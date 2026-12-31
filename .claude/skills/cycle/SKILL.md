@@ -24,8 +24,8 @@ Run `/plan-tasks`.
 
 ## 2. Release Stale Claims
 
-An issue with `status:in-progress` for more than **3 hours** belongs to a run that has ended: one run does one
-task. Skip it when it has `needs-owner`. Otherwise remove `status:in-progress` and `pr-queue`, then:
+An issue with `status:in-progress` for more than **5 hours** belongs to a run that has ended: one run does one
+task and waits for its turn at most three hours. Skip it when it has `needs-owner`. Otherwise remove `status:in-progress` and `pr-queue`, then:
 
 - a `type:docs-change` issue → nothing more, `/plan-tasks` takes it; run that again
 - its pull request is open and not a draft → add `ci-failed` when a check failed or it conflicts with `main`,

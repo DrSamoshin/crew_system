@@ -17,7 +17,7 @@ tests, no linters, no `go build`, `go test`, `go vet`, `npm run`, `tsc` or `dock
 - `cd backend && go mod tidy` — after you add or remove a Go dependency
 - `cd web && npm install --ignore-scripts` — after you add or remove a web dependency
 
-The pre-commit hook runs the tests that need no database at each commit; a failure there is fixed
+The pre-commit hook checks the types of the web and runs the tests that need no database at each commit; a failure there is fixed
 like any other before committing again. CI builds, lints and runs the tests with a database once the
 branch is on GitHub.
 
@@ -118,7 +118,7 @@ issue and its parent story (title and body), the migration plan issue if any, an
    ```
 
    - `turn` → go on
-   - `timeout` (an hour) → leave the pushed branch, remove `pr-queue` and `status:in-progress`, add
+   - `timeout` (three hours) → leave the pushed branch, remove `pr-queue` and `status:in-progress`, add
      `status:planned`, and end: the nightly cycle starts the task again
 3. **Take the current `main`**: `git fetch origin && git merge origin/main`. Resolve conflicts, run
    `make generate` again when `api/` or `backend/queries/` changed, commit, push. Never rebase or

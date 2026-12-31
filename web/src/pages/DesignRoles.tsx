@@ -23,6 +23,7 @@ import {
   useLanguage,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
@@ -535,7 +536,8 @@ export function DesignRoles() {
   const edit = held.has("org.roles.edit");
   const roles = useRoles(orgId, view);
   const catalogue = useCatalogue(orgId, edit);
-  const [archived, setArchived] = useState(false);
+  const [{ archived }, set] = useListView({ archived: false });
+  useListPlace(roles.data !== undefined);
   // The role being edited: "new", a role's id, or none.
   const [editing, setEditing] = useState<string | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
@@ -650,7 +652,7 @@ export function DesignRoles() {
       <div className="mb-4">
         <Toggle
           checked={archived}
-          onChange={setArchived}
+          onChange={(on) => set({ archived: on })}
           label={t.roles.showArchived}
         />
       </div>

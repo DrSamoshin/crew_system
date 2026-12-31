@@ -29,6 +29,7 @@ import { CardConsumables } from "./CatalogueConsumables";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
 import { message, refused } from "../lib/errors";
+import { backToList } from "../lib/listView";
 
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
 // priced at a chosen point with the material cost of one, the recipe dialog (CatalogueRecipe), and
@@ -209,14 +210,15 @@ export function CatalogueCard({
     },
     onSuccess: async () => {
       setDeleting(false);
-      navigate(`/orgs/${orgId}/catalogue`);
+      const list = backToList(`/orgs/${orgId}/catalogue`);
+      navigate(list.to, { state: list.state });
       await reload();
     },
   });
 
   const back = (
     <Link
-      to={`/orgs/${orgId}/catalogue`}
+      {...backToList(`/orgs/${orgId}/catalogue`)}
       className="inline-flex items-center gap-1 self-start text-small text-accent-text"
     >
       <Icon icon={ChevronLeft} />

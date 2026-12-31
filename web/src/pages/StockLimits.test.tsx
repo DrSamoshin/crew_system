@@ -377,6 +377,20 @@ test("Limits of the chosen point; another point opens its Limits, read only with
   expect(tabNames()).toEqual(["Limits", "Purchasing"]);
 });
 
+test("another point is looked at in the same way", async () => {
+  stubTab();
+  const router = renderAt(
+    "/orgs/o1/points/g1/limits?search=mi&not_set=true",
+    tabFlags,
+  );
+  await waitFor(() => expect(tabNames()).toContain("Limits"));
+  choosePoint("p4");
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p4/limits"),
+  );
+  expect(router.state.location.search).toBe("?search=mi&not_set=true");
+});
+
 test("in the tab the list is narrowed, and a row saves itself or says that the other figure is needed", async () => {
   stubTab();
   const put = vi.spyOn(client, "PUT").mockResolvedValue({

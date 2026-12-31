@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -22,6 +22,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { amountOf, monthly, monthYear, type Place } from "./CostDialogs";
@@ -52,15 +53,16 @@ function lastFullMonth(now = new Date()): string {
 /** `/orgs/{org_id}/equipment` from the mock-ups. See docs/web/costs.md#equipment. */
 export function DesignEquipment() {
   const { orgId = "" } = useParams();
-  const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
-  const point = search.get("point") ?? "";
+  const [{ point, out_of_use: outOfUse }, set] = useListView({
+    point: "",
+    out_of_use: false,
+  });
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
   const money = useMoney();
   const access = useAccess(orgId);
-  const [outOfUse, setOutOfUse] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const items = useQuery({
@@ -78,6 +80,8 @@ export function DesignEquipment() {
       return data ?? refused(response, error);
     },
   });
+
+  useListPlace(items.data !== undefined);
 
   // Where the reader reads and edits: org.costs.view and .edit everything, shared items included;
   // the point rights the points they reach (docs/operations/economics/costs.md#rights).
@@ -143,9 +147,7 @@ export function DesignEquipment() {
         aria-label={t.equipment.point}
         className="max-md:w-full md:w-56"
         value={point}
-        onChange={(e) =>
-          setSearch(e.target.value === "" ? {} : { point: e.target.value })
-        }
+        onChange={(e) => set({ point: e.target.value })}
       >
         <option value="">
           {everything ? t.equipment.allPointsAndShared : t.equipment.allPoints}
@@ -162,7 +164,7 @@ export function DesignEquipment() {
       <div className="max-md:hidden">
         <Toggle
           checked={outOfUse}
-          onChange={setOutOfUse}
+          onChange={(on) => set({ out_of_use: on })}
           label={t.equipment.showOutOfUse}
         />
       </div>
@@ -300,7 +302,7 @@ export function DesignEquipment() {
         <button
           type="button"
           className="self-center text-small text-accent-text md:hidden"
-          onClick={() => setOutOfUse(!outOfUse)}
+          onClick={() => set({ out_of_use: !outOfUse })}
         >
           {outOfUse ? t.equipment.hideOutOfUse : t.equipment.showOutOfUse}
         </button>

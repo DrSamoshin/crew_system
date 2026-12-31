@@ -39,6 +39,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { backToList, useListPlace, useListView } from "../lib/listView";
 import {
   dayAfter,
   message,
@@ -434,7 +435,8 @@ export function DesignPoints({
   const navigate = useNavigate();
   const points = usePoints(orgId);
   const { view, edit } = useRights(orgId);
-  const [closed, setClosed] = useState(false);
+  const [{ closed }, set] = useListView({ closed: false });
+  useListPlace(points.data !== undefined);
   const [creating, setCreating] = useState(false);
   if (!view) {
     return <NoRight />;
@@ -515,7 +517,7 @@ export function DesignPoints({
         <div className="mb-4">
           <Toggle
             checked={closed}
-            onChange={setClosed}
+            onChange={(on) => set({ closed: on })}
             label={t.points.showClosed}
           />
         </div>
@@ -1282,7 +1284,10 @@ export function DesignPointCard({
         title={t.points.noSuchPoint}
         help={t.points.noSuchPointHelp}
         action={
-          <Link to={`/orgs/${orgId}/points`} className="text-accent-text">
+          <Link
+            {...backToList(`/orgs/${orgId}/points`)}
+            className="text-accent-text"
+          >
             {t.points.allPoints}
           </Link>
         }
@@ -1299,7 +1304,7 @@ export function DesignPointCard({
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Link
-          to={`/orgs/${orgId}/points`}
+          {...backToList(`/orgs/${orgId}/points`)}
           className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
         >
           <Icon icon={ChevronLeft} />

@@ -25,6 +25,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
@@ -54,10 +55,12 @@ import { entryOf } from "./StockCounts";
 
 type Shipment = components["schemas"]["Shipment"];
 type Unit = components["schemas"]["ShipmentLine"]["base_unit"];
-type Status = "open" | "received" | "cancelled";
-type Direction = "both" | "in" | "out";
+type Direction = (typeof DIRECTIONS)[number];
 type Confirm = "cancel" | "notAccepted";
 type Line = components["schemas"]["ShipmentLine"];
+
+const STATUSES = ["open", "received", "cancelled"] as const;
+const DIRECTIONS = ["both", "in", "out"] as const;
 
 const TONES: Record<Shipment["status"], BadgeTone> = {
   ready: "info",
@@ -85,8 +88,10 @@ export function StockShipments() {
   const edits = holdsAt(access.data, pointId, "point.stock.edit");
   const prices = holdsAt(access.data, pointId, "point.prices.view");
   const [receiving, setReceiving] = useState<Shipment | undefined>();
-  const [status, setStatus] = useState<Status>("open");
-  const [direction, setDirection] = useState<Direction>("both");
+  const [{ status, direction }, set] = useListView({
+    status: STATUSES,
+    direction: DIRECTIONS,
+  });
   const [opened, setOpened] = useState<string | undefined>();
   const [confirm, setConfirm] = useState<
     { kind: Confirm; shipment: Shipment } | undefined
@@ -115,6 +120,7 @@ export function StockShipments() {
       return data ?? refused(response, error);
     },
   });
+  useListPlace(shipments.data !== undefined);
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
@@ -406,14 +412,14 @@ export function StockShipments() {
                 { value: "cancelled", label: s.filters.cancelled },
               ]}
               value={status}
-              onChange={setStatus}
+              onChange={(v) => set({ status: v })}
             />
           </div>
           <Select
             aria-label={s.direction}
             className="w-52 max-md:hidden"
             value={direction}
-            onChange={(e) => setDirection(e.target.value as Direction)}
+            onChange={(e) => set({ direction: e.target.value as Direction })}
           >
             {(["both", "in", "out"] as const).map((d) => (
               <option key={d} value={d}>

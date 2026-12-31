@@ -173,7 +173,7 @@ test("search, category, kind and Show hidden filter the list; the address keeps 
   });
   await waitFor(() =>
     expect(router.state.location.search).toBe(
-      "?category=k3&kind=products&hidden=true",
+      "?search=+cro+&category=k3&kind=products&hidden=true",
     ),
   );
   await waitFor(() =>
@@ -665,4 +665,28 @@ test("Consumable is Расходник in Russian", async () => {
   const table = await screen.findByRole("table");
   within(table).getByText("Расходник");
   screen.getByRole("radio", { name: "Расходники" });
+});
+
+test("a card opened from a filtered list leads back to the same list", async () => {
+  stub();
+  const address = "?search=cro&category=k3&kind=products";
+  const router = renderAt(`/orgs/o1/catalogue${address}`, { catalogue: true });
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Croissant"),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p3"),
+  );
+  // The card's answer is not stubbed: the link stands over the error too.
+  fireEvent.click(
+    await within(screen.getByRole("main")).findByRole("link", {
+      name: en.catalogue.card.back,
+    }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue"),
+  );
+  expect(router.state.location.search).toBe(address);
+  const search = await screen.findByRole("textbox", { name: "Search by name" });
+  expect((search as HTMLInputElement).value).toBe("cro");
 });

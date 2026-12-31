@@ -21,6 +21,7 @@ import {
 import { menu, type MenuSection, sectionOf, type Tab } from "../lib/sections";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { fill, useT } from "../lib/language";
+import { forgetLists } from "../lib/listView";
 import { signOut } from "../lib/session";
 import { SignedIn } from "./Frame";
 import { LanguageList, LanguageSegmented } from "./LanguageSwitch";
@@ -134,6 +135,7 @@ export function useSignOut(to = "/sign-in") {
     } finally {
       // Nothing of the previous user stays on a shared device.
       queryClient.clear();
+      forgetLists();
       navigate(to, { replace: true });
     }
   };

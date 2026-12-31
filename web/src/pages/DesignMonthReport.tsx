@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { Link, useParams } from "react-router";
 
 import type { components } from "../api/schema";
@@ -17,6 +17,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { MonthSwitcher } from "./DesignCalendar";
 import { monthName, SHARED } from "./DesignCosts";
@@ -152,7 +153,7 @@ export function DesignMonthReport({
   const locale = useLocale();
   const { language } = useLanguage();
   const money = useMoney();
-  const [view, setView] = useState<"points" | "categories">("points");
+  const [{ view }, set] = useListView({ view: ["points", "categories"] });
   const report = useQuery({
     queryKey: ["orgs", orgId, "month-report", month],
     queryFn: async () => {
@@ -178,6 +179,7 @@ export function DesignMonthReport({
   };
   const equipmentOf = `${base}/equipment`;
 
+  useListPlace(report.data !== undefined);
   const data = report.data;
   let body: ReactNode;
   if (report.isError) {
@@ -1052,7 +1054,7 @@ export function DesignMonthReport({
               { value: "points", label: t.report.byPoint },
               { value: "categories", label: t.report.byCategory },
             ]}
-            onChange={setView}
+            onChange={(v) => set({ view: v })}
           />
         </div>
         <section

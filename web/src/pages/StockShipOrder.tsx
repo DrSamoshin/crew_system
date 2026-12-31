@@ -22,6 +22,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import {
   decimalOf,
@@ -328,7 +329,7 @@ export function ShipOrder({
 
   const back = (
     <Link
-      to={`/orgs/${orgId}/points/${pointId}/orders`}
+      {...backToList(`/orgs/${orgId}/points/${pointId}/orders`)}
       className="inline-flex items-center gap-1 self-start text-small text-accent-text"
     >
       <Icon icon={ChevronLeft} />

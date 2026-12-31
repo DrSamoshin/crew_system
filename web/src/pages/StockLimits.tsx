@@ -14,6 +14,7 @@ import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { backToList, useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
@@ -80,8 +81,8 @@ export function StockLimits() {
       ),
     [points.data, access.data],
   );
-  const [chosen, setChosen] = useState("");
-  const pointId = chosen !== "" ? chosen : (offered[0]?.id ?? "");
+  const [{ point }, set] = useListView({ point: "" });
+  const pointId = (offered.find((x) => x.id === point) ?? offered[0])?.id ?? "";
 
   const pointSelect = (className: string) => (
     <Select
@@ -89,7 +90,7 @@ export function StockLimits() {
       aria-label={p.limitsPoint}
       className={className}
       value={pointId}
-      onChange={(e) => setChosen(e.target.value)}
+      onChange={(e) => set({ point: e.target.value })}
     >
       {offered.map((x) => (
         <option key={x.id} value={x.id}>
@@ -120,7 +121,7 @@ export function StockLimits() {
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <Link
-            to={`/orgs/${orgId}/purchasing`}
+            {...backToList(`/orgs/${orgId}/purchasing`)}
             className="inline-flex items-center gap-1 self-start text-small text-accent-text"
           >
             <Icon icon={ChevronLeft} />
@@ -199,9 +200,12 @@ function LimitsList({
   const locale = useLocale();
   const p = t.stock.purchasing;
   const access = useAccess(orgId);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
-  const [notSet, setNotSet] = useState(false);
+  const [view, set] = useListView({
+    search: "",
+    category: "",
+    not_set: false,
+  });
+  const { search, not_set: notSet } = view;
 
   const limitsKey = ["orgs", orgId, "purchasing", "limits", pointId];
   const limits = useQuery({
@@ -215,11 +219,14 @@ function LimitsList({
       return data ?? refused(response, error);
     },
   });
+  useListPlace(unready === undefined && limits.data !== undefined);
   const edits = holdsAt(access.data, pointId, EDIT);
   const all = limits.data ?? [];
   const categories = [...new Set(all.map((x) => x.category_name))].sort(
     (a, b) => a.localeCompare(b, locale),
   );
+  // A category this point has nothing of, as after choosing another point, narrows nothing.
+  const category = categories.includes(view.category) ? view.category : "";
   const term = search.trim().toLocaleLowerCase(locale);
   const shown = all.filter(
     (x) =>
@@ -301,14 +308,14 @@ function LimitsList({
           className="md:w-75"
           value={search}
           maxLength={100}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => set({ search: e.target.value })}
         />
         <Select
           compact
           aria-label={t.stock.category}
           className="max-md:hidden md:w-48"
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
+          onChange={(e) => set({ category: e.target.value })}
         >
           <option value="">{t.stock.allCategories}</option>
           {categories.map((c) => (
@@ -322,7 +329,7 @@ function LimitsList({
             type="checkbox"
             className="h-4 w-4 accent-accent-default"
             checked={notSet}
-            onChange={(e) => setNotSet(e.target.checked)}
+            onChange={(e) => set({ not_set: e.target.checked })}
           />
           {p.notSetOnly}
         </label>

@@ -17,6 +17,7 @@ import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
@@ -43,6 +44,8 @@ type ToDecide = components["schemas"]["ToDecide"];
 type Line = components["schemas"]["PurchasingLine"];
 type Unit = ToDecide["base_unit"];
 
+const VIEWS = ["decide", "coming", "done"] as const;
+
 const perField = (unit: Unit) => (unit === "pcs" ? 1 : 1000);
 
 /** A quantity in the base unit as the field shows it: kilograms, litres or pieces. */
@@ -61,12 +64,14 @@ export function StockPurchasing() {
   const shipments = useShipments();
   const purchasing = usePurchasingTab(orgId);
   const limitsTab = useLimitsTab();
-  const [only, setOnly] = useState("");
+  const [{ point: only, view }, set] = useListView({
+    point: "",
+    view: VIEWS,
+  });
   const [chosen, setChosen] = useState<string[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [declining, setDeclining] = useState<string[] | null>(null);
   const [taking, setTaking] = useState<string[] | null>(null);
-  const [view, setView] = useState<"decide" | "coming" | "done">("decide");
   const p = t.stock.purchasing;
 
   const read = (point: string) => ({
@@ -103,6 +108,8 @@ export function StockPurchasing() {
   // What is coming is read at once, for its count on the switch, with the filter as the lists are.
   const coming = usePurchasingLines(orgId, "coming", only, true);
   const done = usePurchasingLines(orgId, "done", only, view === "done");
+
+  useListPlace({ decide: toDecide, coming, done }[view].data !== undefined);
 
   const lines = products.flatMap((d) => d.lines);
   const edits = (l: Line) =>
@@ -172,11 +179,17 @@ export function StockPurchasing() {
       className={className}
       value={only}
       onChange={(e) => {
-        setOnly(e.target.value);
+        set({ point: e.target.value });
         setChosen([]);
       }}
     >
       <option value="">{p.allPoints}</option>
+      {/* The point of the address stays listed when nothing is left to decide there. */}
+      {only !== "" && !known.some((x) => x.id === only) && (
+        <option value={only}>
+          {opened.find((x) => x.id === only)?.name ?? p.point}
+        </option>
+      )}
       {known.map((x) => (
         <option key={x.id} value={x.id}>
           {x.name}
@@ -464,7 +477,7 @@ export function StockPurchasing() {
               { value: "done" as const, label: p.doneView },
             ]}
             value={view}
-            onChange={setView}
+            onChange={(v) => set({ view: v })}
           />
           {anyEdits && view === "decide" && (
             <div className="flex items-center gap-3 max-md:hidden md:ml-auto">

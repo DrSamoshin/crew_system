@@ -52,6 +52,7 @@ export function PeriodPopover({
   anchor,
   onClose,
   footer,
+  side = "right",
   children,
 }: {
   title: string;
@@ -60,6 +61,11 @@ export function PeriodPopover({
   onClose: () => void;
   /** "Today" or "This month"; null for none. */
   footer: ReactNode;
+  /**
+   * The edge of the positioned ancestor it keeps to on a desktop; "left" does so where the page is wide
+   * enough for it.
+   */
+  side?: "left" | "right";
   children: ReactNode;
 }) {
   const t = useT();
@@ -105,7 +111,7 @@ export function PeriodPopover({
         ref={panel}
         role="dialog"
         aria-labelledby={titleId}
-        className="fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-large-card bg-bg-canvas pb-5 md:absolute md:inset-x-auto md:top-full md:right-0 md:bottom-auto md:mt-1.5 md:w-77 md:rounded-card md:border md:border-border-default md:pb-0 md:shadow-lg"
+        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-large-card bg-bg-canvas pb-5 md:absolute md:inset-x-auto md:top-full md:bottom-auto md:mt-1.5 md:w-77 md:rounded-card md:border md:border-border-default md:pb-0 md:shadow-lg ${side === "left" ? "md:right-0 xl:right-auto xl:left-0" : "md:right-0"}`}
       >
         <div aria-hidden="true" className="flex justify-center pt-2 md:hidden">
           <span className="h-1 w-9 rounded-full bg-border-control" />

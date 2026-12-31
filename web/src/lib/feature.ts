@@ -281,6 +281,12 @@ export const SALES = true;
 // catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
 export const LIMITS_TAB_AND_CARD = false;
 
+// catalogue_card_clear: each thing is said once on a catalogue card — the recipe has
+// quantities only and no choice of a point, the details have the time to make and a list of what
+// the card goes into, and the internal price is shown only where there can be one. Story #1244.
+// Declared false 2026-12-31 (#1245).
+export const CATALOGUE_CARD_CLEAR = false;
+
 // select_own_list: every drop-down list of the application opens a list of its own in place of the
 // browser's, with search for what the organisation has and for the long lists of the system. Story
 // #1252. Declared false 2026-12-31 (#1253).

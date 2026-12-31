@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../catalogue.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -24,6 +24,8 @@ The list of cards, a card with its recipe and prices, a new card, the recipe. Ex
 | [catalogue card phone](catalogue-card-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card with consumables desktop](catalogue-card-with-consumables-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card with consumables phone](catalogue-card-with-consumables-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue change the limits desktop](catalogue-change-the-limits-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue change the limits phone](catalogue-change-the-limits-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the prices desktop](catalogue-change-the-prices-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the prices phone](catalogue-change-the-prices-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the consumables desktop](catalogue-edit-the-consumables-desktop.png) | [catalogue](../../../catalogue.md) |

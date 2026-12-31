@@ -10,12 +10,12 @@ stable: false
 
 # Stock
 
-A section of its own with six tabs — **Balances, Requests, Orders, Shipments, Counts** for the point chosen at
+A section of its own with seven tabs — **Balances, Requests, Orders, Shipments, Counts, Limits** for the point chosen at
 the top, and **Purchasing** for all points at once; whoever has one point sees it at once. On a phone the tabs scroll sideways. What happens to goods is in
 [stock](../operations/stock/_index.md). Drawn and gone through with the owner 2026-12-27.
 
 The section is shown with `stock`, `inventory` or `purchasing` at any point; the first four tabs with `stock`, Counts with
-`inventory`, Purchasing with `purchasing`. **Costs and sums appear only with `prices.view`** at the point; without it the columns are absent.
+`inventory`, Limits and Purchasing with `purchasing`. **Costs and sums appear only with `prices.view`** at the point; without it the columns are absent.
 See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-catalogue).
 
 ## Balances
@@ -128,6 +128,16 @@ them one under another in its row. With `prices.view` a completed one shows its 
 - **Cancel** is on a shipment of one's own, while it is not received. The confirmation says that the order stays completed, and can
   be shipped again or refunded
 
+## Limits
+
+`/orgs/{org_id}/points/{point_id}/limits`
+
+The [limits](../operations/supply/restocking.md#limits) of everything the point keeps in stock: the ingredients and consumables with
+what is available and two fields each, minimum and up to; search, a category, and "Not set only". Each row saves itself, as a count
+does; with one field filled the row says that the other is needed. Seen with `purchasing.view`, changed with `purchasing.edit`. One
+product at every point is set on [its card](catalogue.md#a-card). A tab of its own since 2026-12-31, before that a page opened from
+Purchasing.
+
 ## Purchasing
 
 `/orgs/{org_id}/purchasing`
@@ -145,12 +155,6 @@ All points where the reader holds `purchasing`, without the choice of a point; a
 - **Coming**: what is ordered or requested and has not come, by point, with since when; Take back on an ordered one while nothing came
 - **Done**: received and declined lines, the latest first
 - With `view` alone there are no steps
-
-### Limits
-
-`/orgs/{org_id}/purchasing/limits` — opened from Purchasing. The ingredients of one chosen point with what is available and two fields each, minimum and
-up to; search, a category, and "Not set only". Each row saves itself, as a count does; with one field filled the row says that the other is
-needed. Seen with `purchasing.view`, changed with `purchasing.edit`.
 
 ## Counts
 

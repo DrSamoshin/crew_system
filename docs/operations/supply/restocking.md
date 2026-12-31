@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, supply, limits, restocking, purchasing]
 sources: []
 related: [_index.md, supply.md, restocks.md, ../stock/_index.md, ../stock/balances.md, ../stock/conversion.md, ../stock/stock-movements.md, ../transfers/requests.md, ../access/rights-and-roles.md, ../points/capabilities.md, ../_todo.md, ../../web/stock.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -35,6 +35,8 @@ baked in the workshop, and nobody has to tell it in advance.
 - **Each point has its own**: one sells more milk than another
 - **Both or neither**, and the minimum is below the other. Without limits a product is never low, but can be asked for by hand
 - Set by whoever holds `purchasing.edit` at the point, seen with `stock.view`: a barista does not move them
+- **Set in three places, the same figures**: for all products of a point in the tab [Limits](../../web/stock.md#limits), for one
+  product at every point on [its card](../../web/catalogue.md#a-card), and on the product's page at the point. Decided 2026-12-31
 
 ## Low
 
@@ -52,8 +54,8 @@ offered = up to − available − coming          whole pieces, rounded up, for 
 8 l available and nothing coming: 32 l. Both are calculated when read and stored nowhere.
 
 **What has no limits is never offered.** That is how a product nobody buys is kept out: coffee for drinks is
-[converted](../stock/conversion.md) from packs, so limits are set on the packs and not on it. Nothing on the card marks such a
-product. The price of it: it is never shown as low either. Decided 2026-12-30.
+[converted](../stock/conversion.md) from packs, so limits are set on the packs and not on it. Nothing marks such a
+product but the limits not set on its card. The price of it: it is never shown as low either. Decided 2026-12-30.
 
 ## A restock request
 

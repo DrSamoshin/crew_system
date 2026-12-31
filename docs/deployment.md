@@ -9,7 +9,7 @@ external:
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/cicd/_index.md
   - https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/crew/crew_infrastructure/secrets/_index.md
-updated: 2026-12-26
+updated: 2026-12-31
 stable: false
 ---
 
@@ -90,22 +90,24 @@ for now.
 
 ## After merge
 
-1. **Build** — the image is pushed as `main-<sha>`
-2. **Deploy** — CI commits the tag to `crew_system_infra` with a deploy key that can write to that
+1. **Close** — CI closes the task the pull request names with `Closes #<n>`, and each task that waited only for it may be
+   started: its code is on `main`. A merge made with the workflow's token does not close the issue by itself. An issue
+   labelled `deploy-blocked` is not closed here. Before the deploy since 2026-12-31
+2. **Build** — the image is pushed as `main-<sha>`; a push that fails is tried again
+3. **Deploy** — CI commits the tag to `crew_system_infra` with a deploy key that can write to that
    repository only
-3. **Roll out** — ArgoCD performs a rolling update with `maxUnavailable: 0`. A new pod applies
+4. **Roll out** — ArgoCD performs a rolling update with `maxUnavailable: 0`. A new pod applies
    migrations first, under an advisory lock and each in its own transaction, and takes traffic only
    when `/health/ready` reports the database reachable. Old pods serve until the rollout ends
-4. **Wait** — CI polls `/v1/version` in production until it reports the new `sha`, for about ten
+5. **Wait** — CI polls `/v1/version` in production until it reports the new `sha`, for about ten
    minutes. No ArgoCD credential is needed
-5. **Check** — read-only checks against production: `/health/live`, `/health/ready`, service endpoints. No real
+6. **Check** — read-only checks against production: `/health/live`, `/health/ready`, service endpoints. No real
    data is touched
-6. **On failure or timeout** — CI reverts the tag commit in `crew_system_infra`, ArgoCD returns the
+7. **On failure or timeout** — CI reverts the tag commit in `crew_system_infra`, ArgoCD returns the
    previous image, CI waits for the previous `sha`, and opens a `type:bug` with `p0` and
    `deploy-blocked`, linking the run
-7. **Close** — after a healthy deploy CI closes the task the pull request names with `Closes #<n>`,
-   labels it `status:deployed`, and removes `blocked` from each task it blocked that has no open
-   blocker left. A merge made with the workflow's token does not close the issue by itself
+8. **Finish** — after a healthy deploy CI labels the task `status:deployed`, closes a `deploy-blocked` issue, and closes
+   the story with its last task
 
 **Rollback restores code only.** The schema stays, which is safe because every migration follows
 the expand–contract plan (see `external`).
@@ -122,7 +124,7 @@ of tasks the wait is minutes.
 
 **A pull request merges as soon as the last thing it waited for is there**, whichever that is: its checks
 end, it stops being a draft, or `needs-owner` is taken off it. A draft waits for the owner's answer
-with its checks already green, so marking it ready has to start the merge too; the schedule every half
+with its checks already green, so marking it ready runs them again, and their end starts the merge; the schedule every half
 hour stays as a net for what no event reached. What may merge does not change: open, not a draft,
 without `needs-owner`, from a task branch, with every required check green. Decided 2026-12-26.
 

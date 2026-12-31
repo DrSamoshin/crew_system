@@ -39,7 +39,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 13 | The month report, costs, equipment | [costs](costs.md) |
 | 14 | Connecting Claude | [claude](claude.md) |
 | 15 | The catalogue: cards, recipes, prices | [catalogue](catalogue.md) |
-| 16 | Stock: balances, requests, orders to stock, shipments, counts | [stock](stock.md) |
+| 16 | Stock: balances, requests, orders to stock, shipments, counts, limits, purchasing | [stock](stock.md) |
 | 17 | Sales: a new order, in progress, completed, refunds | [sales](sales.md) |
 
 ## The frame
@@ -56,7 +56,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | **Schedule** | The schedule of all points, with a choice of one | `shifts` at any point |
 | **Sales** | Tabs: New order, In progress, Completed, of a chosen point — see [sales](sales.md) | `sales` at any point |
 | **Employees** | Tabs: Employees — list and cards, employees' calendars; Roles | `staff` or `roles`, each tab with its own |
-| **Stock** | Tabs: Balances, Requests, Orders, Shipments, Counts, of a chosen point, and Purchasing of all of them — see [stock](stock.md) | `stock`, `inventory` or `purchasing` at any point |
+| **Stock** | Tabs: Balances, Requests, Orders, Shipments, Counts, Limits, of a chosen point, and Purchasing of all of them — see [stock](stock.md) | `stock`, `inventory` or `purchasing` at any point |
 | **Catalogue** | Cards, recipes and prices — see [catalogue](catalogue.md) | `catalog` |
 | **Economics** | Tabs: Month report, Payroll, Costs, Equipment — see [payroll](payroll.md) and [costs](costs.md), each shown with its right. Profit and the month close join when built | `payroll` or `costs` |
 | **Points** | List and cards | `points` |

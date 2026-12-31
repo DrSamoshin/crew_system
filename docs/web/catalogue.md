@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
 related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -52,6 +52,11 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   the thing, what it costs is that. Change opens the prices of that point; a change is a new row from today, and the
   earlier prices are listed there with the date they started, without who set them — that is in the audit log. Decided
   2026-12-27. An empty price means that the product is not sold, or ships at cost
+- **Limits**, on a card kept in stock — with the mark Ingredient or Consumable: a row for each point where the reader holds
+  `stock.view`, with what is available there, in red when it is below the minimum, and the [minimum and up to](../operations/supply/restocking.md#limits);
+  without them a dash, on a phone "Not set". Change, with `purchasing.edit` at that point, opens a dialog; on a phone a press on the row opens it as a page.
+  It says what is available and what is coming, and asks the two fields; emptying both removes the limits. The same figures as in the tab [Limits](stock.md#limits) of a point. A closed point is not listed; with no such point the block is absent. Decided
+  2026-12-31
 - **Edit** opens the form of a new card, titled "Change the card": name, category, unit and the marks. The unit is
   shown and locked once the card was used. Decided 2026-12-27
 - **Taking off a mark while a price needs it** asks first: which prices end today and at which points — see
@@ -79,6 +84,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [catalogue card phone](design/screens/catalogue/catalogue-card-phone.png)
 - [catalogue card with consumables desktop](design/screens/catalogue/catalogue-card-with-consumables-desktop.png)
 - [catalogue card with consumables phone](design/screens/catalogue/catalogue-card-with-consumables-phone.png)
+- [catalogue change the limits desktop](design/screens/catalogue/catalogue-change-the-limits-desktop.png)
+- [catalogue change the limits phone](design/screens/catalogue/catalogue-change-the-limits-phone.png)
 - [catalogue change the prices desktop](design/screens/catalogue/catalogue-change-the-prices-desktop.png)
 - [catalogue change the prices phone](design/screens/catalogue/catalogue-change-the-prices-phone.png)
 - [catalogue edit the consumables desktop](design/screens/catalogue/catalogue-edit-the-consumables-desktop.png)

@@ -3,7 +3,7 @@ title: Points, Settings and Roles
 type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
-related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md, sales.md, ../operations/discounts/directory.md, ../operations/selling/tags.md]
+related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md, sales.md, ../operations/discounts/directory.md, ../operations/selling/tags.md, economics.md]
 updated: 2026-12-31
 stable: false
 ---

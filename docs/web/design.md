@@ -3,7 +3,7 @@ title: Design
 type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
-related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md, stock.md, catalogue.md]
+related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md, stock.md, catalogue.md, economics.md]
 updated: 2026-12-31
 stable: false
 ---
@@ -146,8 +146,17 @@ sign-in buttons use the providers' official assets.
 
 - **Page header**: title on the left; the page's main action, period or point switcher on the right.
   Tabs under the title when a section has more than one view
-- **A long list scrolls inside its block**: the page header, the search and filters and the head of the table stay, as the days do in the
-  [schedule](schedule.md). Used in the [catalogue](catalogue.md#the-list). Added 2026-12-31
+- **Every list scrolls inside its block** on a desktop: the page header, the tabs, the search and filters and the head of the table stay in view, as
+  the days do in the [schedule](schedule.md); so does a row of totals, at the bottom of the block. Decided 2026-12-31, was: the catalogue only
+  - **A block of a list is at least 320 px high**: the head and some five to seven rows. A list shorter than that is as high as its rows, with no
+    empty space under them
+  - **A page that is one list**: the block reaches the bottom of the window and the page itself does not scroll. So are the catalogue, balances,
+    requests, orders, shipments, counts, limits, purchasing, completed orders, employees, roles, points, costs, equipment, payroll and the platform's lists
+  - **A page of several blocks**: the blocks with long lists share the height of the window that is left, each with not less than 320 px, and each
+    scrolls by itself. When they do not fit so, the page scrolls too. So are a card of the catalogue, a product at a point, settings
+  - **A report of fixed lines is shown whole**, as the profit of a [month](economics.md#profit): it is read from top to bottom
+  - **On a phone nothing scrolls inside a block**: the search and the filters stay at the top, the main action at the bottom, and the page
+    scrolls between them
 - **Lists**: a table on a desktop, cards on a phone, with the same fields
 - **What is put away has a view of its own.** A list shows what is in use; a Toggle over it shows **only** what is hidden, closed, former, archived
   or out of use, and never both together: whoever looks for a hidden thing is hindered by the rest. It is off when the page is opened from the menu. Search, filters

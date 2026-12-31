@@ -513,7 +513,7 @@ test("with pack_contents Add a card in pieces asks what is inside one, which may
   );
 });
 
-test("what is inside one is asked only of a card in pieces, and not without pack_contents", async () => {
+test("what is inside one is asked only of an ingredient in pieces, and not without pack_contents", async () => {
   stub();
   renderAt("/orgs/o1/catalogue", { catalogue: true, packContents: true });
   const [add] = await screen.findAllByRole("button", { name: "Add a card" });
@@ -522,6 +522,13 @@ test("what is inside one is asked only of a card in pieces, and not without pack
   within(dialog).getByLabelText("Inside one piece");
   const unit = within(dialog).getByRole("radiogroup", { name: "Unit" });
   fireEvent.click(within(unit).getByRole("radio", { name: "Grams" }));
+  expect(within(dialog).queryByLabelText("Inside one piece")).toBeNull();
+  // A product made for the guest has nothing to open.
+  fireEvent.click(within(unit).getByRole("radio", { name: "Pieces" }));
+  within(dialog).getByLabelText("Inside one piece");
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Product/ }));
+  within(dialog).getByLabelText("Inside one piece");
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ingredient/ }));
   expect(within(dialog).queryByLabelText("Inside one piece")).toBeNull();
   cleanup();
 

@@ -1859,14 +1859,91 @@ test("a drink made for the guest has no stock and no recipes it goes into among 
   ]);
   cleanup();
 
-  // What is inside one piece stands there as on any card in pieces.
-  stub(drink);
+  // Nothing is opened, so what is inside one piece is not there, also when the card once said it.
+  stub({
+    ...drink,
+    product: {
+      ...drink.product,
+      content_quantity: "330.0000",
+      content_unit: "ml",
+    },
+  });
   renderAt("/orgs/o1/catalogue/p3", { ...withConsumables, packContents: true });
   await screen.findByRole("heading", { name: "Croissant" });
   expect(labels()).toEqual([
-    ["Category", "Unit", "Inside one piece", "Time to make"],
-    ["Inside one piece", "Time to make"],
+    ["Category", "Unit", "Time to make"],
+    ["Time to make"],
   ]);
+});
+
+test("the details on a desktop take equal columns, as many as there are fields, for every kind of card", async () => {
+  const drink = {
+    ...croissant,
+    product: { ...croissant.product, ingredient: false },
+    on_hand: "0",
+    on_hand_points: 0,
+  };
+  const inGrams = {
+    ...croissant,
+    product: { ...croissant.product, base_unit: "g" },
+  };
+  for (const [card, fields] of [
+    [drink, 3],
+    [paperCup, 4],
+    [inGrams, 5],
+    [croissant, 6],
+  ] as const) {
+    stub(card);
+    renderAt("/orgs/o1/catalogue/p3", {
+      ...withConsumables,
+      packContents: true,
+    });
+    await screen.findByRole("heading", { name: card.product.name });
+    const list = detail("Category").closest("dl") as HTMLElement;
+    expect(within(list).getAllByRole("term")).toHaveLength(fields);
+    // One row whose columns follow the fields, not a fixed number of them.
+    const classes = list.className.split(" ");
+    expect(classes).toContain("grid-flow-col");
+    expect(classes).toContain("auto-cols-fr");
+    expect(list.className).not.toMatch(/grid-cols-/);
+    cleanup();
+  }
+});
+
+test("a card that loses the mark Ingredient is not asked what is inside one, and keeps what was saved", async () => {
+  stubSwitch(packed);
+  const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({
+    data: { ...packed.product, ingredient: false },
+    error: undefined,
+    response: new Response(),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true, packContents: true });
+  const dialog = await openChange("Croissant");
+  // Typed, and then not asked any more: what was saved stays.
+  fireEvent.change(within(dialog).getByLabelText("Inside one piece"), {
+    target: { value: "5" },
+  });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Ingredient/ }));
+  expect(within(dialog).queryByLabelText("Inside one piece")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/products/{product_id}",
+      {
+        params: { path: { org_id: "o1", product_id: "p3" } },
+        body: {
+          name: "Croissant",
+          category_id: "k3",
+          base_unit: "pcs",
+          ingredient: false,
+          product: true,
+          hidden: false,
+          content_quantity: "1000.0000",
+          content_unit: "g",
+        },
+      },
+    ),
+  );
 });
 
 test("the count and the time to make are said in Russian", async () => {

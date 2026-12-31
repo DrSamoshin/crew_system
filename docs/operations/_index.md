@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, operations]
 sources: []
 related: [_todo.md, schema.md, ../_index.md, overview/_index.md, organisation/_index.md, points/_index.md, access/_index.md, staff/_index.md, catalog/_index.md, stock/_index.md, supply/_index.md, selling/_index.md, transfers/_index.md, discounts/_index.md, customers/_index.md, economics/_index.md, overview/concept.md, overview/scope.md]
-updated: 2026-12-27
+updated: 2026-12-31
 stable: false
 ---
 
@@ -48,7 +48,7 @@ decided without reopening them; the ones that cannot be isolated say so.
 | [staff](staff/_index.md) | Payroll and cost attribution, shifts, absences, events, an employee's calendar | described, **tables written** |
 | [catalog](catalog/_index.md) | The product and its two marks, recipes, units, prices | described, **tables written** |
 | [transfers](transfers/_index.md) | Requests, shipments, receipt, delivery to a guest | described, **tables written** |
-| [discounts](discounts/_index.md) | The directory, channels, who bears a discount | described, **tables written** |
+| [discounts](discounts/_index.md) | The directory, channels, where a discount is counted | described, **tables written** |
 | [selling](selling/_index.md) | One order for everything that is made: on site, takeaway, to stock | described, **tables written** |
 | [customers](customers/_index.md) | Identification by order link, loyalty, the web cabinet | described, **tables written** |
 | [economics](economics/_index.md) | Profit, variance, costs, the month close | described, **tables written** |

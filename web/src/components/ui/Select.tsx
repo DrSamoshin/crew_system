@@ -2,6 +2,7 @@ import { Check, ChevronDown, Lock, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -25,7 +26,9 @@ import { SelectSheet, showOnTop } from "./SelectSheet";
 //
 // The fields of a product (docs/web/catalogue.md#a-similar-card) are the one exception to "typed text is no
 // value": with `onAdd` the last row adds what is typed when no choice has the name. With `several` what is
-// chosen stands in the field as chips, and the list stays open for the next choice.
+// chosen stands in the field as chips, and the list stays open for the next choice. In a filter bar they stand
+// there as text instead, with `summary`: "Coffee beans, Drip bags", or "3 categories" when they do not fit
+// (docs/web/catalogue.md#filters-by-fields).
 
 export type SelectOption = {
   value: string;
@@ -92,6 +95,7 @@ export function Select({
   value,
   onChange,
   several,
+  summary,
   onAdd,
   compact = false,
   className = "",
@@ -118,6 +122,11 @@ export function Select({
   onChange: (value: string) => void;
   /** What is chosen where there may be several; `value` is then not read. With search only. */
   several?: readonly SelectOption[];
+  /**
+   * With `several`: what is chosen stands in the field as text and not as chips, and as this text when the
+   * names do not fit. The empty choice, ticked while nothing is chosen, answers "" to take all off.
+   */
+  summary?: string;
   /** With search: takes a name no choice has. The caller puts it among the options once it is chosen. */
   onAdd?: (name: string) => void;
   /** The height of a filter bar (36 px) instead of a form's (40 px). */
@@ -186,9 +195,39 @@ export function Select({
   const isChosen = (row: SelectOption) =>
     several === undefined
       ? row.value === value
-      : several.some((one) => one.value === row.value);
+      : row.value === ""
+        ? several.length === 0
+        : several.some((one) => one.value === row.value);
   const chosen = several === undefined ? all.find(isChosen) : undefined;
   const chosenIndex = Math.max(all.findIndex(isChosen), 0);
+  // Several choices as text: their names, measured in the room the field has for them.
+  const names =
+    several !== undefined && summary !== undefined && several.length > 0
+      ? several.map((one) => one.label).join(", ")
+      : undefined;
+  const [cut, setCut] = useState(false);
+  const measure = useCallback((element: HTMLSpanElement | null) => {
+    if (element === null) {
+      return undefined;
+    }
+    const check = () => setCut(element.scrollWidth > element.clientWidth);
+    check();
+    if (typeof ResizeObserver === "undefined") {
+      return undefined;
+    }
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  /** What the field shows while nothing is typed. */
+  const told =
+    several === undefined || summary === undefined
+      ? chosen?.label
+      : names === undefined
+        ? empty
+        : cut && (several?.length ?? 0) > 1
+          ? summary
+          : names;
   const canOpen = !locked && !disabled;
   // A list without a single choice opens only to say that the text typed finds nothing, or to add the first.
   const openable = all.length > 0 || onAdd !== undefined;
@@ -268,7 +307,7 @@ export function Select({
     ) {
       input.select();
     }
-  }, [open, query, chosen?.label]);
+  }, [open, query, told]);
 
   // The sheet takes the focus to its list and not to the search: it is a list first, and the keyboard of
   // the phone would cover it. Letters typed on the field or on the list go on in the search.
@@ -454,7 +493,7 @@ export function Select({
     onBlur: phone ? undefined : close,
   } as const;
   const look = (muted: boolean) =>
-    several !== undefined
+    several !== undefined && summary === undefined
       ? "h-7 min-w-12 flex-1 bg-transparent px-1 text-left text-body text-text-primary focus:outline-none"
       : `${compact ? "h-9" : "h-10"} w-full truncate rounded-control border pr-9 pl-3 text-left text-body focus:ring-2 focus:ring-accent-border focus:outline-none ${
           locked
@@ -552,7 +591,7 @@ export function Select({
         aria-autocomplete="list"
         readOnly={locked}
         placeholder={placeholder}
-        value={query ?? chosen?.label ?? ""}
+        value={query ?? told ?? ""}
         onChange={(event) => type(event.target.value)}
         onFocus={(event) => event.currentTarget.select()}
         // A press while it is open places the cursor in the text.
@@ -572,9 +611,9 @@ export function Select({
         type="button"
         aria-haspopup={phone ? "dialog" : "listbox"}
         onClick={() => (open ? close() : show())}
-        className={look(chosen === undefined)}
+        className={look(told === undefined)}
       >
-        {chosen?.label ?? placeholder}
+        {told ?? placeholder}
       </button>
     );
 
@@ -595,7 +634,18 @@ export function Select({
         </label>
       )}
       <div ref={box} className="relative">
-        {several === undefined ? (
+        {names !== undefined && (
+          // As wide as the text of the field; the key measures a new text anew.
+          <span
+            key={names}
+            ref={measure}
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute inset-y-0 right-9 left-3 overflow-hidden text-body whitespace-nowrap"
+          >
+            {names}
+          </span>
+        )}
+        {several === undefined || summary !== undefined ? (
           control
         ) : (
           <div

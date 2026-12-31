@@ -127,10 +127,10 @@ type CategoryField struct {
 	AlsoIn []Named
 }
 
-// FilledField is a field a product has: the names of its values, or a number.
+// FilledField is a field a product has: its values, or a number.
 type FilledField struct {
 	FieldID pgtype.UUID
-	Values  []string
+	Values  []Named
 	Number  string
 	Unit    string
 }
@@ -236,25 +236,13 @@ func categoryProducts(ctx context.Context, q *db.Queries, id pgtype.UUID) ([]Cat
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: list the cards of the category: %w", err)
 	}
-	values, err := q.CategoryProductValues(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("catalogue: read the fields of the cards: %w", err)
+	ids := make([]pgtype.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
 	}
-	// The values of a product come together, those of one field one after another.
-	filled := map[pgtype.UUID][]FilledField{}
-	for _, v := range values {
-		list := filled[v.ProductID]
-		if last := len(list) - 1; last >= 0 && list[last].FieldID == v.FieldID {
-			list[last].Values = append(list[last].Values, v.OptionName)
-			continue
-		}
-		f := FilledField{FieldID: v.FieldID}
-		if v.Kind == FieldNumber {
-			f.Number, f.Unit = v.Number, v.Unit
-		} else {
-			f.Values = []string{v.OptionName}
-		}
-		filled[v.ProductID] = append(list, f)
+	filled, err := filledFields(ctx, q, ids)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]CategoryProduct, 0, len(rows))
 	for _, r := range rows {

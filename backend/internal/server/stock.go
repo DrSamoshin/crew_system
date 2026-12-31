@@ -261,6 +261,10 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 		}
 		out.Products = append(out.Products, row)
 	}
+	if err := s.balanceFields(r.Context(), got.Products, &out); err != nil {
+		fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

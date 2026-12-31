@@ -34,18 +34,26 @@ FROM products p
 WHERE p.category_id = $1 AND p.is_active
 ORDER BY LOWER(p.name), p.id;
 
--- name: CategoryProductValues :many
--- What the cards of a category that are not hidden have in the fields of the category, in its order, the
--- values of one field by name.
-SELECT v.product_id, v.field_id, f.kind, COALESCE(f.unit, '')::text AS unit,
+-- name: FilledFields :many
+-- What each of the cards has in the fields of its category, in the order of the category, the values of one
+-- field by name; what is kept unseen is left out.
+SELECT v.product_id, v.field_id, f.kind, COALESCE(f.unit, '')::text AS unit, v.option_id,
        COALESCE(o.name, '')::text AS option_name, COALESCE(v.number::text, '')::text AS number
 FROM product_field_values v
 JOIN products p ON p.id = v.product_id
 JOIN category_fields cf ON cf.field_id = v.field_id AND cf.category_id = p.category_id
 JOIN product_fields f ON f.id = v.field_id
 LEFT JOIN product_field_options o ON o.id = v.option_id
-WHERE p.category_id = $1 AND p.is_active
+WHERE v.product_id = ANY(@product_ids::uuid[])
 ORDER BY v.product_id, cf.position, LOWER(f.name), f.id, LOWER(o.name), v.id;
+
+-- name: FieldsOfCategories :many
+-- The fields of each of the categories, in the order of the category.
+SELECT cf.category_id, f.id, f.name, f.kind, COALESCE(f.unit, '')::text AS unit
+FROM category_fields cf
+JOIN product_fields f ON f.id = cf.field_id
+WHERE cf.category_id = ANY(@category_ids::uuid[])
+ORDER BY cf.category_id, cf.position, LOWER(f.name), f.id;
 
 -- name: ProductFields :many
 -- The fields of the organisation by name in any letter case, each with how many cards have a value of it,

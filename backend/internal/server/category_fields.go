@@ -1,13 +1,19 @@
 package server
 
 import (
+	"cmp"
+	"context"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
+	"github.com/DrSamoshin/crew_system/backend/internal/stock"
 )
 
 // WithCategoryFields turns on the category_fields feature: the card of a category, the fields it gives its
@@ -79,14 +85,10 @@ func (s *Server) GetProductCategory(w http.ResponseWriter, r *http.Request, orgI
 	}
 	for _, p := range c.Products {
 		row := api.CategoryProduct{Id: p.ID.Bytes, Name: p.Name, BaseUnit: api.CategoryProductBaseUnit(p.BaseUnit),
-			OnHand: opt(p.OnHand), Fields: make([]api.FilledField, 0, len(p.Fields))}
+			OnHand: opt(p.OnHand), Fields: filledFields(p.Fields)}
 		if s.packContents && p.ContentQuantity != "" {
 			u := api.CategoryProductContentUnit(p.ContentUnit)
 			row.ContentQuantity, row.ContentUnit = opt(p.ContentQuantity), &u
-		}
-		for _, f := range p.Fields {
-			row.Fields = append(row.Fields, api.FilledField{FieldId: f.FieldID.Bytes, Values: texts(f.Values),
-				Number: opt(f.Number), Unit: opt(f.Unit)})
 		}
 		out.Products = append(out.Products, row)
 	}
@@ -141,12 +143,102 @@ func (s *Server) ListCategoryFields(w http.ResponseWriter, r *http.Request, orgI
 		fail(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, fieldsToFill(list))
+}
+
+func fieldsToFill(list []catalogue.FieldToFill) []api.FieldToFill {
 	out := make([]api.FieldToFill, 0, len(list))
 	for _, f := range list {
 		out = append(out, api.FieldToFill{Id: f.ID.Bytes, Name: f.Name, Kind: api.ProductFieldKind(f.Kind),
 			Unit: opt(f.Unit), Options: fieldValues(f.Options)})
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
+}
+
+func filledFields(list []catalogue.FilledField) []api.FilledField {
+	out := make([]api.FilledField, 0, len(list))
+	for _, f := range list {
+		out = append(out, api.FilledField{FieldId: f.FieldID.Bytes, Values: fieldValues(f.Values), Number: opt(f.Number),
+			Unit: opt(f.Unit)})
+	}
+	return out
+}
+
+// listFields gives the cards of the list what they have in the fields (#1334); nothing without the feature.
+func (s *Server) listFields(ctx context.Context, list []api.Product) error {
+	if !s.categoryFields {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(list))
+	for _, p := range list {
+		ids = append(ids, catalogueID(p.Id))
+	}
+	filled, err := catalogue.FilledFields(ctx, s.orgs.Pool, ids)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		fields := filledFields(filled[ids[i]])
+		list[i].Fields = &fields
+	}
+	return nil
+}
+
+// listCategoryFields gives the categories of the list their fields (#1334); nothing without the feature.
+func (s *Server) listCategoryFields(ctx context.Context, list []api.ProductCategory) error {
+	if !s.categoryFields {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(list))
+	for _, c := range list {
+		ids = append(ids, catalogueID(c.Id))
+	}
+	byCategory, err := catalogue.FieldsOfCategories(ctx, s.orgs.Pool, ids)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		fields := fieldsToFill(byCategory[ids[i]])
+		list[i].Fields = &fields
+	}
+	return nil
+}
+
+// balanceFields gives the balances of a point, read under point.stock.view there, what each product has in the
+// fields, and the categories of the products with their fields, by name (#1334); nothing without the feature.
+func (s *Server) balanceFields(ctx context.Context, products []stock.Balance, out *api.StockBalances) error {
+	if !s.categoryFields {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(products))
+	categories, categoryIDs := []api.BalancesCategory{}, []pgtype.UUID{}
+	for _, b := range products {
+		ids = append(ids, b.Card.ID)
+		if !slices.Contains(categoryIDs, b.Card.CategoryID) {
+			categoryIDs = append(categoryIDs, b.Card.CategoryID)
+			categories = append(categories, api.BalancesCategory{Id: b.Card.CategoryID.Bytes, Name: b.Card.CategoryName})
+		}
+	}
+	filled, err := catalogue.FilledFields(ctx, s.orgs.Pool, ids)
+	if err != nil {
+		return err
+	}
+	byCategory, err := catalogue.FieldsOfCategories(ctx, s.orgs.Pool, categoryIDs)
+	if err != nil {
+		return err
+	}
+	for i, b := range products {
+		id, fields := openapi_types.UUID(b.Card.CategoryID.Bytes), filledFields(filled[b.Card.ID])
+		out.Products[i].CategoryId, out.Products[i].Fields = &id, &fields
+	}
+	for i := range categories {
+		categories[i].Fields = fieldsToFill(byCategory[categoryIDs[i]])
+	}
+	slices.SortFunc(categories, func(a, b api.BalancesCategory) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	out.Categories = &categories
+	return nil
 }
 
 // OrderCategoryFields puts the fields of a category in an order.

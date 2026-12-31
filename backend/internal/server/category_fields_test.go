@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The endpoints of the card of a category (#1332), the category_fields feature.
@@ -211,5 +213,116 @@ func TestTheFieldsOfACardOverHTTP(t *testing.T) {
 	do(off, http.MethodPut, "/products/"+product.ID, draft("Huila", `{"field_id":"`+country.ID+`"}`), http.StatusOK, nil)
 	if got := do(on, http.MethodGet, "/products/"+product.ID, "", http.StatusOK, nil); !strings.Contains(got, "Colombia") {
 		t.Errorf("without the feature a change emptied a field: %s", got)
+	}
+}
+
+// The lists carry what they are searched and filtered by (#1334): the balances for whoever reads the point's
+// stock, without catalog.view, and nothing without the feature.
+func TestTheListsCarryTheFields(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	const barista, point = "00000000-0000-0000-0000-0000000000b7", "00000000-0000-0000-0000-0000000000c7"
+	exec := func(q string) {
+		t.Helper()
+		if _, err := pool.Exec(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ('` + point + `', '` + costsOrgID + `', 'Mira', 'UTC', '2026-01-01', now(), now())`)
+	exec(`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + barista + `', 'Mia', now(), now())`)
+	exec(`WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', '` + costsOrgID + `', 'Barista', now(), now()) RETURNING id),
+		rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), r.id, 'point.stock.view' FROM r),
+		e AS (INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at)
+			VALUES (gen_random_uuid(), '` + costsOrgID + `', '` + barista + `', 'Mia', now(), now()) RETURNING id)
+		INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), e.id, r.id, '2026-01-01', now(), now() FROM e, r`)
+	mia, _ := signer.Issue(barista, time.Now())
+	server := func(on bool) http.Handler {
+		s := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue().WithStock()
+		if on {
+			s = s.WithCategoryFields()
+		}
+		return Handler(s, web)
+	}
+	on, off := server(true), server(false)
+	do := func(h http.Handler, as, method, target, body string, status int, into any) string {
+		t.Helper()
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+as)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != status {
+			t.Fatalf("%s %s = %d %s, want %d", method, target, rec.Code, rec.Body, status)
+		}
+		if into != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Body.String()
+	}
+	type row struct {
+		ID string `json:"id"`
+	}
+	var beans, country, product row
+	do(on, bearer, http.MethodPost, "/product-categories", `{"name":"Beans"}`, http.StatusCreated, &beans)
+	do(on, bearer, http.MethodPost, "/product-categories", `{"name":"Milk"}`, http.StatusCreated, nil)
+	do(on, bearer, http.MethodPost, "/product-fields", `{"name":"Country","kind":"many","category_id":"`+beans.ID+`"}`,
+		http.StatusCreated, &country)
+	do(on, bearer, http.MethodPost, "/products", `{"name":"Huila","category_id":"`+beans.ID+`","base_unit":"pcs",
+		"ingredient":true,"product":false,"fields":[{"field_id":"`+country.ID+`","new_values":["Colombia"]}]}`,
+		http.StatusCreated, &product)
+	balances := "/stock/points/" + point + "/balances"
+	do(on, bearer, http.MethodPost, "/stock/points/"+point+"/supplies",
+		`{"product_id":"`+product.ID+`","quantity":"10","unit":"pcs","total":"85"}`, http.StatusCreated, nil)
+
+	type field struct {
+		ID      string `json:"id"`
+		FieldID string `json:"field_id"`
+		Values  []row  `json:"values"`
+		Options []row  `json:"options"`
+	}
+	type listed struct {
+		Name       string   `json:"name"`
+		CategoryID string   `json:"category_id"`
+		Fields     *[]field `json:"fields"`
+	}
+	var products, categories []listed
+	do(on, bearer, http.MethodGet, "/products", "", http.StatusOK, &products)
+	do(on, bearer, http.MethodGet, "/product-categories", "", http.StatusOK, &categories)
+	var stock struct {
+		Products   []listed `json:"products"`
+		Categories []listed `json:"categories"`
+	}
+	do(on, mia, http.MethodGet, "/product-categories", "", http.StatusNotFound, nil)
+	do(on, mia, http.MethodGet, balances, "", http.StatusOK, &stock)
+	if len(categories) != 2 || categories[1].Fields == nil || len(*categories[1].Fields) != 0 {
+		t.Errorf("the categories = %+v, want Milk with no fields", categories)
+	}
+	if len(stock.Categories) != 1 {
+		t.Fatalf("the categories of the balances = %+v, want those of the point", stock.Categories)
+	}
+	for what, c := range map[string]struct{ products, categories []listed }{
+		"the catalogue": {products, categories}, "the balances": {stock.Products, stock.Categories}} {
+		if len(c.products) != 1 || c.products[0].Fields == nil || len(*c.products[0].Fields) != 1 ||
+			len((*c.products[0].Fields)[0].Values) != 1 || c.products[0].CategoryID != beans.ID {
+			t.Fatalf("%s: the products = %+v", what, c.products)
+		}
+		has := (*c.products[0].Fields)[0]
+		if c.categories[0].Fields == nil || len(*c.categories[0].Fields) != 1 {
+			t.Fatalf("%s: the categories = %+v", what, c.categories)
+		}
+		asked := (*c.categories[0].Fields)[0]
+		if has.FieldID != country.ID || asked.ID != country.ID || len(asked.Options) != 1 || asked.Options[0] != has.Values[0] {
+			t.Errorf("%s: the product has %+v of %+v", what, has, asked)
+		}
+	}
+
+	for _, target := range []string{"/products", "/product-categories", balances} {
+		if got := do(off, bearer, http.MethodGet, target, "", http.StatusOK, nil); strings.Contains(got, `"fields"`) ||
+			(target == balances && (strings.Contains(got, `"categories"`) || strings.Contains(got, `"category_id"`))) {
+			t.Errorf("without the feature %s = %s", target, got)
+		}
 	}
 }

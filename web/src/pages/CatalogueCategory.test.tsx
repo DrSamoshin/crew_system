@@ -59,7 +59,13 @@ const card = {
       content_unit: "g",
       on_hand: "21.0000",
       fields: [
-        { field_id: "f1", values: ["Brazil", "Kenya"] },
+        {
+          field_id: "f1",
+          values: [
+            { id: "v1", name: "Brazil" },
+            { id: "v2", name: "Kenya" },
+          ],
+        },
         { field_id: "f2", values: [], number: "1900.0000", unit: "m" },
       ],
     },

@@ -202,7 +202,7 @@ WHERE point_id = @point_id AND product_id = @product_id;
 -- name: PointBalances :many
 -- Each product with a batch at the point (#781): its card, what is on hand, its cost by batches and its
 -- last price — the price of the batch of the latest arrival.
-SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
+SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
        sum(b.quantity)::text AS on_hand, sum(b.quantity * b.unit_price)::text AS cost,
        COALESCE((SELECT l.unit_price FROM stock_balances l
                  WHERE l.point_id = @point_id AND l.product_id = p.id AND l.last_in_at > '0001-01-02'
@@ -211,7 +211,7 @@ FROM stock_balances b
 JOIN products p ON p.id = b.product_id
 JOIN product_categories c ON c.id = p.category_id
 WHERE b.point_id = @point_id
-GROUP BY p.id, p.name, c.name, p.base_unit, p.is_active
+GROUP BY p.id, p.name, p.category_id, c.name, p.base_unit, p.is_active
 ORDER BY LOWER(p.name), p.id;
 
 -- name: BoughtBetween :one
@@ -225,7 +225,7 @@ WHERE m.point_id = @point_id AND m.type = 'supply' AND m.occurred_on BETWEEN @fr
 -- name: StockProductCard :one
 -- A card of the organisation as the stock of a point shows it, hidden or not, with what is inside one
 -- piece (#989).
-SELECT p.id, p.name, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
+SELECT p.id, p.name, p.category_id, c.name AS category_name, p.base_unit, NOT p.is_active AS hidden,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
        COALESCE(p.content_unit, '')::text AS content_unit
 FROM products p JOIN product_categories c ON c.id = p.category_id

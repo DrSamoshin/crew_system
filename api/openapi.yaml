@@ -3897,7 +3897,9 @@ paths:
         whether it is low, what is low follows what is below zero, a product
         with limits and nothing at the point is listed too, and the balances
         say how many are low; with the restocking feature also what is
-        coming. See docs/web/stock.md#balances.
+        coming; with the category_fields feature also what each product has in
+        the fields of its category, and the categories with their fields,
+        without catalog.view. See docs/web/stock.md#balances.
       security:
         - bearer: []
       parameters:
@@ -12632,6 +12634,13 @@ components:
         products:
           type: integer
           description: How many cards have the category, hidden ones included
+        fields:
+          type: array
+          description: >-
+            With the category_fields feature and in the list only, the fields
+            of the category in its order, with their values to choose from
+          items:
+            $ref: "#/components/schemas/FieldToFill"
     NewProductCategory:
       type: object
       required: [name]
@@ -12840,9 +12849,9 @@ components:
           format: uuid
         values:
           type: array
-          description: The names of the values, by name; empty for a number
+          description: The values, by name; empty for a number
           items:
-            type: string
+            $ref: "#/components/schemas/FieldValue"
         number:
           type: string
           description: The number, four decimals; absent for a field that is not a number
@@ -13014,6 +13023,14 @@ components:
           type: string
           enum: [g, ml]
           description: With the pack_contents feature, the unit of content_quantity; set exactly when content_quantity is
+        fields:
+          type: array
+          description: >-
+            With the category_fields feature and in the list only, the fields
+            that are filled in, in the order of the category. See
+            docs/operations/catalog/product-fields.md#finding-by-a-field
+          items:
+            $ref: "#/components/schemas/FilledField"
     ProductCard:
       type: object
       required: [product, on_hand, on_hand_points, goes_into, sale, points]
@@ -13559,6 +13576,28 @@ components:
           description: >-
             With the stock_limits feature, how many products are low; absent
             without it. See docs/operations/supply/restocking.md#low
+        categories:
+          type: array
+          description: >-
+            With the category_fields feature, the categories of the products
+            listed, by name, each with its fields. See
+            docs/operations/catalog/product-fields.md#finding-by-a-field
+          items:
+            $ref: "#/components/schemas/BalancesCategory"
+    BalancesCategory:
+      type: object
+      required: [id, name, fields]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        fields:
+          type: array
+          description: In the order of the category
+          items:
+            $ref: "#/components/schemas/FieldToFill"
     BoughtInMonth:
       type: object
       description: >-
@@ -13594,8 +13633,20 @@ components:
           format: uuid
         name:
           type: string
+        category_id:
+          type: string
+          format: uuid
+          description: With the category_fields feature, in the balances of a point
         category_name:
           type: string
+        fields:
+          type: array
+          description: >-
+            With the category_fields feature, in the balances of a point, the
+            fields that are filled in, in the order of the category. See
+            docs/operations/catalog/product-fields.md#finding-by-a-field
+          items:
+            $ref: "#/components/schemas/FilledField"
         base_unit:
           type: string
           enum: [g, ml, pcs]

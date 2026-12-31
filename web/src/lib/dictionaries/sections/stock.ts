@@ -42,6 +42,7 @@ export const stockEn = {
   footnote:
     "Reserved: what open orders will take, by recipe too. Price and cost are shown with the right to prices",
   phoneLine: "{onHand} on hand · {reserved} reserved",
+  phoneNoneReserved: "{onHand} on hand · none reserved",
   low: "Low",
   lowFilter: "Show",
   lowAll: "All",
@@ -910,6 +911,7 @@ export const stockRu: typeof stockEn = {
   footnote:
     "В резерве: что возьмут открытые заказы, и по рецептам тоже. Цена и себестоимость видны с правом на цены",
   phoneLine: "{onHand} в наличии · {reserved} в резерве",
+  phoneNoneReserved: "{onHand} в наличии · без резерва",
   low: "Мало",
   lowFilter: "Показать",
   lowAll: "Все",

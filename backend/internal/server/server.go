@@ -69,6 +69,9 @@ type Server struct {
 	stockLimits bool
 	// restocking turns on the restocking feature: the limits of a point for the Limits screen (#1031).
 	restocking bool
+	// limitsTabAndCard turns on the limits_tab_and_card feature: the limits of a product at every point for
+	// its catalogue card (#1232).
+	limitsTabAndCard bool
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,
 	// taken and answered by the catalogue and answered by a product at a point (#989).
 	packContents bool

@@ -203,6 +203,14 @@ func balanceToAPI(b stock.Balance, limits bool) api.StockBalance {
 	return out
 }
 
+func comingToAPI(list []stock.Coming) []api.Coming {
+	out := make([]api.Coming, 0, len(list))
+	for _, c := range list {
+		out = append(out, api.Coming{Kind: api.ComingKind(c.Kind), PointName: opt(c.PointName), Quantity: c.Quantity})
+	}
+	return out
+}
+
 // GetPointStock answers the balances of a point.
 func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
 	subject := s.stockSubject(w, r, orgID)
@@ -231,11 +239,7 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 		row := balanceToAPI(b, s.stockLimits)
 		// What is coming, with the restocking feature (#1025).
 		if s.restocking {
-			coming := make([]api.Coming, 0, len(b.Coming))
-			for _, c := range b.Coming {
-				coming = append(coming, api.Coming{Kind: api.ComingKind(c.Kind), PointName: opt(c.PointName),
-					Quantity: c.Quantity})
-			}
+			coming := comingToAPI(b.Coming)
 			row.Coming = &coming
 		}
 		out.Products = append(out.Products, row)

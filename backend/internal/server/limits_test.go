@@ -515,3 +515,61 @@ func TestReceivingWhatWasOrderedOverHTTP(t *testing.T) {
 		t.Errorf("done: %s", rec.Body)
 	}
 }
+
+// The limits of a product at every point (#1232): 404 while the limits_tab_and_card flag is off; read with it
+// on.
+func TestProductLimitsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const point = "00000000-0000-0000-0000-0000000000c7"
+	if _, err := pool.Exec(ctx, `INSERT INTO points (id, org_id, name, timezone, opens_on, created_at, updated_at)
+		VALUES ($1, $2, 'Mira', 'UTC', '2026-01-01', now(), now()),
+		       (gen_random_uuid(), $2, 'Soho', 'UTC', '2026-01-01', now(), now())`, point, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var milk string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Dairy', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Milk', 'ml', true, now(), now() FROM c RETURNING id::text`,
+		costsOrgID).Scan(&milk); err != nil {
+		t.Fatal(err)
+	}
+	server := func() *Server {
+		return New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue().WithStock().
+			WithStockLimits().WithRestocking()
+	}
+	off, on := Handler(server(), web), Handler(server().WithLimitsTabAndCard(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	for _, c := range []struct{ method, target, body string }{
+		{http.MethodPut, "/products/" + milk + "/limits", `{"minimum":"10000","up_to":"40000"}`},
+		{http.MethodPost, "/restocks", `{"lines":[{"product_id":"` + milk + `","quantity":"5","unit":"l"}]}`},
+	} {
+		if rec := do(on, c.method, "/stock/points/"+point+c.target, c.body); rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", c.method, c.target, rec.Code, rec.Body)
+		}
+	}
+	target := "/products/" + milk + "/limits"
+	if rec := do(off, http.MethodGet, target, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("while off: %d", rec.Code)
+	}
+	rec := do(on, http.MethodGet, target, "")
+	var got []api.ProductLimit
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil || rec.Code != http.StatusOK || len(got) != 2 {
+		t.Fatalf("the limits of the product: %d %+v %v", rec.Code, got, err)
+	}
+	if m := got[0]; m.PointId.String() != point || m.PointName != "Mira" || m.Available != "0.0000" || m.Limits == nil ||
+		m.Limits.Minimum != "10000.0000" || m.Limits.UpTo != "40000.0000" || len(m.Coming) != 1 ||
+		m.Coming[0].Kind != "asked" || m.Coming[0].Quantity != "5000.0000" {
+		t.Errorf("Mira = %+v", m)
+	}
+	if o := got[1]; o.PointName != "Soho" || o.Limits != nil || o.Coming == nil || len(o.Coming) != 0 {
+		t.Errorf("Soho = %+v", o)
+	}
+}

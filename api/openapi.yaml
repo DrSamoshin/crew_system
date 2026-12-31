@@ -2827,6 +2827,46 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/products/{product_id}/limits:
+    get:
+      operationId: listProductLimits
+      summary: The limits of a product at every point
+      description: >-
+        Needs org.catalog.view; with the limits_tab_and_card feature. What the
+        block Limits on a catalogue card and its dialog read: for a card kept
+        in stock, with the mark Ingredient or Consumable, each point not
+        closed today where the reader holds point.stock.view, by name, one
+        with nothing in stock included — what is available there (on hand less
+        reserved), its limits, absent when not set, and what is coming, by
+        kind. Empty for a card with neither mark and without point.stock.view
+        at any point. Limits are changed with setStockLimits and
+        removeStockLimits. See docs/web/catalogue.md#a-card.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductId"
+      responses:
+        "200":
+          description: The points with the limits of the product there
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductLimit"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such card in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/products/{product_id}/ending-prices:
     get:
       operationId: listEndingPrices
@@ -12562,6 +12602,28 @@ components:
           description: On hand less reserved, in the base unit, four decimals; may be negative
         limits:
           $ref: "#/components/schemas/StockLimits"
+    ProductLimit:
+      type: object
+      required: [point_id, point_name, available, coming]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        available:
+          type: string
+          description: On hand less reserved, in the base unit, four decimals; may be negative
+        limits:
+          $ref: "#/components/schemas/StockLimits"
+        coming:
+          type: array
+          description: >-
+            What is coming by kind — asked and not decided, requested from a
+            point, ordered and not come yet; empty when nothing is. See
+            docs/operations/supply/restocking.md#low
+          items:
+            $ref: "#/components/schemas/Coming"
     Coming:
       type: object
       required: [kind, quantity]

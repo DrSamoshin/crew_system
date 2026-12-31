@@ -227,13 +227,13 @@ WHERE order_id = $1 AND type IN ('transfer_out', 'sale') AND cancels_id IS NULL;
 -- A refund row of an order line (#939): it copies the line's position, product and price and points back at it,
 -- for the quantity given back at the total given, dated on the point's day; whether the goods came back. Of a
 -- guest's line it copies the name, the category and the discount too, with its share of the money taken off, and
--- keeps the reason given (#1123).
+-- keeps the reason given (#1123); its VAT is by the rate of the line (#1321).
 INSERT INTO order_lines (id, order_id, position, product_id, quantity, name, category_name, unit_price, discount_id,
                          discount_name, discount_amount, total, is_refund, original_line_id, returned_to_stock,
-                         refunded_on, refund_reason, created_at)
+                         refunded_on, refund_reason, vat_rate, created_at)
 SELECT gen_random_uuid(), l.order_id, l.position, l.product_id, @quantity::numeric, l.name, l.category_name,
        l.unit_price, l.discount_id, l.discount_name, sqlc.narg(discount_amount)::numeric, @total::numeric, true, l.id,
-       @returned_to_stock, @refunded_on, sqlc.narg(refund_reason), @now
+       @returned_to_stock, @refunded_on, sqlc.narg(refund_reason), l.vat_rate, @now
 FROM order_lines l
 WHERE l.id = @original_id
 RETURNING id;
@@ -291,8 +291,8 @@ ORDER BY LOWER(c.name), c.id, LOWER(p.name), p.id;
 
 -- name: SaleProduct :one
 -- A product of the organisation as a guest's order reads it: whether it is sold and shown, kept in stock, and
--- its category's name (#1117).
-SELECT p.id, p.name, p.base_unit, p.is_sold, p.is_active, p.is_stored, c.name AS category_name
+-- its category's name (#1117); the rate of its sales, null while it follows the organisation's (#1321).
+SELECT p.id, p.name, p.base_unit, p.is_sold, p.is_active, p.is_stored, p.vat_rate, c.name AS category_name
 FROM products p
 JOIN product_categories c ON c.id = p.category_id
 WHERE p.org_id = @org_id AND p.id = @id;
@@ -315,12 +315,12 @@ RETURNING id, number;
 -- name: InsertGuestOrderLine :one
 -- A line of a guest's order: the snapshots of the name, the category and the price, the total, and what it
 -- takes from stock — all of a product kept in stock, none of one made by its recipe (#1117); the discount it
--- took, its name and the money taken off (#1118).
+-- took, its name and the money taken off (#1118); the rate of its VAT, null when none is paid (#1321).
 INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock, name, category_name, unit_price,
-                         discount_id, discount_name, discount_amount, total, created_at)
+                         discount_id, discount_name, discount_amount, total, vat_rate, created_at)
 VALUES (gen_random_uuid(), @order_id, @position, @product_id, @quantity::numeric, @from_stock::numeric, @name,
         @category_name, @unit_price::numeric, sqlc.narg(discount_id), sqlc.narg(discount_name),
-        sqlc.narg(discount_amount)::numeric, @total::numeric, @now)
+        sqlc.narg(discount_amount)::numeric, @total::numeric, sqlc.narg(vat_rate)::numeric, @now)
 RETURNING id;
 
 -- name: GuestOrder :one

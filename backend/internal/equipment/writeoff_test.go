@@ -250,3 +250,33 @@ func TestATieGoesToThePointCreatedFirst(t *testing.T) {
 		t.Errorf("shared and A: %v, want %v", got, want)
 	}
 }
+
+// The VAT in a month's write-off goes by the rate of the price; in the month the item is sold the whole rest is an expense
+// and the sale price has a VAT of its own, also when the two are equal and nothing is written off (#1321).
+func TestTheVATOfAWriteOff(t *testing.T) {
+	item := grinder(d(2026, 1, 1))
+	places := []Place{{PointID: "A", StartsOn: d(2026, 1, 1), EndsOn: dp(2026, 1, 10)}, {PointID: "B", StartsOn: d(2026, 1, 11)}}
+	text := func(shares []Share) string {
+		out := ""
+		for _, s := range shares {
+			out += s.PointID + ":" + s.Amount.StringFixed(4) + " "
+		}
+		return out
+	}
+	check := func(what string, month time.Month, writtenOff, sold string) {
+		t.Helper()
+		if w, s := VAT(item, places, []string{"A", "B"}, 2026, month); text(w) != writtenOff || text(s) != sold {
+			t.Errorf("%s: %q %q, want %q %q", what, text(w), text(s), writtenOff, sold)
+		}
+	}
+	check("without a rate", time.January, "A:0.0000 B:0.0000 ", "")
+	item.VATRate = decp("20")
+	check("between places", time.January, "A:5.3767 B:11.2900 ", "")
+	item.OutOfUseOn = dp(2026, 3, 5)
+	check("thrown away", time.March, "B:366.6667 ", "")
+	item.SalePrice, item.SaleVATRate = decp("2200"), decp("10")
+	check("sold for the rest", time.March, "B:366.6667 ", "B:200.0000 ")
+	item.VATRate = nil
+	check("bought before VAT", time.March, "B:0.0000 ", "B:200.0000 ")
+	check("after it", time.April, "", "")
+}

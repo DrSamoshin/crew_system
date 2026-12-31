@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import { offeredForCorrection, offeredOn, rateOf, vatIn } from "./vat";
+import {
+  offeredForCorrection,
+  offeredOn,
+  rateOf,
+  rateToFollow,
+  vatIn,
+} from "./vat";
 
 const changes = [
   { id: "v2", month: "2027-06", pays: false, rate: "0.00" },
@@ -46,4 +52,24 @@ test("the VAT within a sum is rounded half-up to cents", () => {
   expect(vatIn("100.00", "0")).toBe("0.00");
   expect(vatIn("0.10", "21")).toBe("0.02");
   expect(vatIn("9999999999.99", "100")).toBe("5000000000.00");
+});
+
+test("a product follows the rate in force, or the first to come, and none when VAT is stopped", () => {
+  const change = (month: string, pays: boolean, rate: string) => ({
+    id: month,
+    month,
+    pays,
+    rate,
+  });
+  const changes = [
+    change("2027-09", true, "10.00"),
+    change("2027-06", false, "0.00"),
+    change("2027-03", true, "22.00"),
+    change("2027-01", true, "21.00"),
+  ];
+  expect(rateToFollow(changes, "2026-12")).toBe("21.00");
+  expect(rateToFollow(changes, "2027-04")).toBe("22.00");
+  expect(rateToFollow(changes, "2027-07")).toBe("10.00");
+  expect(rateToFollow(changes.slice(1), "2027-07")).toBeUndefined();
+  expect(rateToFollow([], "2027-07")).toBeUndefined();
 });

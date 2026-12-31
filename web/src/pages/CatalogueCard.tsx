@@ -216,6 +216,8 @@ export function CatalogueCard({
                   content_unit: p.content_unit,
                 }
               : {}),
+            // So does the rate of its sales; without one it follows the organisation's (#1321).
+            ...(p.vat_rate !== undefined && { vat_rate: p.vat_rate }),
           },
         },
       );

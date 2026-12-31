@@ -76,6 +76,14 @@ func TestTheRightsToVAT(t *testing.T) {
 	if _, err := VATForEntry(ctx, pool, load(t, pool, viewer)); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("for an entry without costs.view: %v, want %v", err, access.ErrNotFound)
 	}
+	// So does whoever changes the catalogue, to say the rate of a product's sales (#1321).
+	if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right")
+		SELECT gen_random_uuid(), id, 'org.catalog.edit' FROM roles WHERE org_id = $1 AND name = $2`, orgID, viewer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VATForEntry(ctx, pool, load(t, pool, viewer)); err != nil {
+		t.Errorf("for an entry with catalog.edit: %v", err)
+	}
 	for _, rate := range []string{"", "100.01", "-1", "5.555"} {
 		if _, err := SaveVAT(ctx, pool, load(t, pool, editor), january, true, rate, now); !errors.Is(err, ErrRate) {
 			t.Errorf("a rate %q: %v, want %v", rate, err, ErrRate)

@@ -27,7 +27,7 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
        p.is_consumable,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
-       COALESCE(p.content_unit, '')::text AS content_unit,
+       COALESCE(p.content_unit, '')::text AS content_unit, p.vat_rate,
        (SELECT count(*) FROM points pt
         WHERE pt.org_id = p.org_id
           AND pt.opens_on <= timezone(pt.timezone, @now::timestamptz)::date
@@ -91,7 +91,7 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
        p.is_consumable,
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield, p.is_active,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
-       COALESCE(p.content_unit, '')::text AS content_unit,
+       COALESCE(p.content_unit, '')::text AS content_unit, p.vat_rate,
        (EXISTS (SELECT 1 FROM recipe_lines l WHERE l.product_id = p.id OR l.input_product_id = p.id)
         OR EXISTS (SELECT 1 FROM product_point_prices pp WHERE pp.product_id = p.id)
         OR EXISTS (SELECT 1 FROM stock_balances b WHERE b.product_id = p.id)
@@ -111,11 +111,13 @@ WHERE p.org_id = @org_id AND p.id = @id
 FOR UPDATE OF p;
 
 -- name: UpdateProduct :exec
--- What is inside one piece (#989) is set with the rest: null — not said. The Consumable mark (#1104) too.
+-- What is inside one piece (#989) is set with the rest: null — not said. The Consumable mark (#1104) too,
+-- and the rate of its sales (#1321): null while it follows the organisation's.
 UPDATE products
 SET category_id = @category_id, name = @name, base_unit = @base_unit, is_stored = @is_stored,
     is_sold = @is_sold, is_consumable = @is_consumable, is_active = @is_active,
-    content_quantity = sqlc.narg(content_quantity)::numeric, content_unit = sqlc.narg(content_unit)::text, updated_at = @now
+    content_quantity = sqlc.narg(content_quantity)::numeric, content_unit = sqlc.narg(content_unit)::text,
+    vat_rate = sqlc.narg(vat_rate)::numeric, updated_at = @now
 WHERE id = @id;
 
 -- name: DeleteProduct :exec
@@ -123,9 +125,10 @@ DELETE FROM products WHERE id = $1;
 
 -- name: InsertProduct :one
 INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_consumable, is_active,
-                      content_quantity, content_unit, created_at, updated_at)
+                      content_quantity, content_unit, vat_rate, created_at, updated_at)
 VALUES (gen_random_uuid(), @org_id, @category_id, @name, @base_unit, @is_stored, @is_sold, @is_consumable,
-        true, sqlc.narg(content_quantity)::numeric, sqlc.narg(content_unit)::text, @now, @now)
+        true, sqlc.narg(content_quantity)::numeric, sqlc.narg(content_unit)::text,
+        sqlc.narg(vat_rate)::numeric, @now, @now)
 RETURNING id;
 
 -- name: ProductRecipe :one
@@ -237,7 +240,7 @@ SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_s
        COALESCE(p.recipe_yield::text, '')::text AS recipe_yield,
        COALESCE(p.recipe_minutes::text, '')::text AS recipe_minutes, p.is_active,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
-       COALESCE(p.content_unit, '')::text AS content_unit,
+       COALESCE(p.content_unit, '')::text AS content_unit, p.vat_rate,
        (SELECT count(*) FROM points pt
         WHERE pt.org_id = p.org_id
           AND pt.opens_on <= timezone(pt.timezone, @now::timestamptz)::date

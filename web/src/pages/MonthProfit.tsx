@@ -16,6 +16,7 @@ import { Figure } from "./DesignPayroll";
 import { CostsByCategory } from "./MonthCategories";
 import { MonthDiscounts } from "./MonthDiscounts";
 import { MonthProfitColumn } from "./MonthProfitColumn";
+import { MonthVat } from "./MonthVat";
 import { useMonth } from "./Pay";
 import {
   type Column,
@@ -23,13 +24,13 @@ import {
   isNothing,
   LineFigure,
   minus,
+  monthTaxText,
   ORG,
   useAddressWith,
   useMonthProfit,
   useProfitLines,
   useShare,
 } from "./profitLines";
-import { taxText } from "./SettingsEconomics";
 
 // The Profit tab of Economics, from the mock-ups (the month_economics feature, #1313): what the organisation
 // earned in a month and what each point did, the same lines for everybody in one table, and Costs by category as
@@ -65,11 +66,10 @@ function ProfitTable() {
   const profit = useMonthProfit(orgId, month);
   useListPlace(profit.data !== undefined);
 
-  const lines = useProfitLines(orgId, month, profit.data?.tax);
+  const lines = useProfitLines(orgId, month, profit.data);
   const addressWith = useAddressWith();
   const shareOf = useShare();
   const data = profit.data;
-  const tax = data?.tax;
   const columns = data === undefined ? [] : columnsOf(data, t);
   let body: ReactNode;
   if (profit.isError) {
@@ -135,11 +135,7 @@ function ProfitTable() {
             <Figure
               label={t.profit.tax}
               amount={minus(money(organisation.tax))}
-              note={
-                tax === undefined
-                  ? t.profit.withoutTax
-                  : taxText(tax, t, locale)
-              }
+              note={monthTaxText(data, t, locale) ?? t.profit.withoutTax}
             />
           )}
           {organisation.net !== undefined && (
@@ -166,7 +162,7 @@ function ProfitTable() {
           )}
           <div className="ml-auto flex flex-col gap-1 text-right">
             <dt className="text-small text-text-secondary">
-              {t.profit.revenue}
+              {data.with_vat === true ? t.vat.revenueWith : t.profit.revenue}
             </dt>
             <dd className="text-h1 text-text-primary tabular-nums">
               {minus(money(chosen.lines.revenue))}
@@ -312,6 +308,7 @@ function ProfitTable() {
       <div className="mb-4 md:hidden">{switcher}</div>
       {body}
       <MonthDiscounts orgId={orgId} month={month} columns={columns} />
+      <MonthVat month={month} columns={columns} />
     </section>
   );
 }

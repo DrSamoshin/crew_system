@@ -208,6 +208,7 @@ func (s *Server) claudeMoney() mcpserver.Money {
 			}}, nil
 		}
 		if s.monthReport && s.monthEconomics {
+			m.VAT = s.vat
 			m.MonthReport = func(ctx context.Context, sub *access.Subject, month string) (any, bool, error) {
 				year, mon, err := monthOf(month)
 				if err != nil {

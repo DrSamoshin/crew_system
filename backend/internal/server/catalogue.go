@@ -14,6 +14,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/report"
 )
@@ -71,6 +72,9 @@ func (s *Server) product(p catalogue.Product) api.Product {
 	if s.consumables {
 		c := p.Consumable
 		out.Consumable = &c
+	}
+	if s.vat {
+		out.VatRate = economics.RateText(p.VATRate)
 	}
 	return out
 }
@@ -216,11 +220,13 @@ type productBody struct {
 	Hidden          *bool              `json:"hidden"`
 	ContentQuantity string             `json:"content_quantity"`
 	ContentUnit     string             `json:"content_unit"`
+	VatRate         *string            `json:"vat_rate"`
 	Fields          []api.FieldEntry   `json:"fields"`
 }
 
 // readProduct reads a card as sent; what is inside one piece only with the pack_contents feature,
-// ignored without it, and so are the fields without category_fields. The Consumable mark is read always and refused without the consumables feature.
+// ignored without it, and so are the fields without category_fields and the
+// rate of its sales without vat. The Consumable mark is read always and refused without the consumables feature.
 func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden bool) (catalogue.Draft, bool) {
 	var body productBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
@@ -229,7 +235,8 @@ func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden 
 		return catalogue.Draft{}, false
 	}
 	d := catalogue.Draft{Name: body.Name, CategoryID: catalogueID(body.CategoryID), BaseUnit: body.BaseUnit,
-		Ingredient: *body.Ingredient, Sold: *body.Product, Consumables: s.consumables, Consumable: body.Consumable}
+		Ingredient: *body.Ingredient, Sold: *body.Product, Consumables: s.consumables, Consumable: body.Consumable,
+		VAT: s.vatEntry(body.VatRate)}
 	if withHidden {
 		d.Hidden = *body.Hidden
 	}

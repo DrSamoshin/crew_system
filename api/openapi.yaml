@@ -637,7 +637,8 @@ paths:
       summary: Lists the changes of the organisation's VAT
       description: >-
         Needs costs.view, at the organisation or at any point, or point.stock.edit or
-        point.prices.edit at any point: what a sum is entered by.
+        point.prices.edit at any point, or org.catalog.edit: what a sum and the sales of
+        a product are entered by.
         Every change, the latest first; the organisation pays VAT on a date by the
         change with the latest month not after it, and does not before the first one.
         Answers 404 until vat is on (#1319). See
@@ -1872,7 +1873,8 @@ paths:
         and with nothing in it is left out. By category: a row for each category
         with a cost in the month, by name, and one for the write-off of
         equipment, always, last; labour is not in it. Each line is rounded to cents. Calculated
-        when read; nothing is stored.
+        when read; nothing is stored. Every sum is with VAT; in a month when the
+        organisation pays it, with_vat says so and the lines have vat (#1321).
       security:
         - bearer: []
       parameters:
@@ -3287,7 +3289,9 @@ paths:
             above zero with up to four decimals in g or ml, one is given
             without the other, or the card is not in pcs; with the
             category_fields feature `product_field_value` — what is given in a
-            field does not fit its kind — and `product_field_option_name`
+            field does not fit its kind — and `product_field_option_name`; with
+            the vat feature `tax_rate` — the rate is not from 0 to 100 with up to
+            two decimals
           content:
             application/json:
               schema:
@@ -3413,7 +3417,8 @@ paths:
           description: >-
             Codes: `product_name`, `product_unit`, `product_marks`,
             `product_consumable_alone`, `product_contents`,
-            `product_field_value`, `product_field_option_name`, as when created
+            `product_field_value`, `product_field_option_name`, `tax_rate`, as when
+            created
           content:
             application/json:
               schema:
@@ -12264,6 +12269,13 @@ components:
           description: >-
             Whether pay is in it; without payroll.view there is no labour nor any
             figure it is in
+        with_vat:
+          type: boolean
+          description: >-
+            True when the organisation pays VAT in the month: the sums are with it,
+            and a tax of the revenue is taken of the revenue without it. Absent in any
+            other month and until vat is on (#1321). See
+            docs/operations/economics/point-economics.md#vat
         tax:
           $ref: "#/components/schemas/MonthProfitTax"
         organisation:
@@ -12392,22 +12404,39 @@ components:
             costs and the write-off of common equipment, by opening hours; of the
             organisation only its costs and that write-off, since all pay is in
             its labour. Absent without payroll.view and in a point reader's report
+        vat:
+          type: string
+          description: >-
+            VAT, an expense: vat_of_sales less vat_from_suppliers, below zero when it
+            adds to the profit, as at a workshop. Of a point with its share of what is
+            common, by opening hours; between own points there is none. Absent unless
+            with_vat, and where common is (#1321)
+        vat_of_sales:
+          type: string
+          description: >-
+            The VAT in the revenue and in the price of equipment sold in the month;
+            absent where vat is
+        vat_from_suppliers:
+          type: string
+          description: >-
+            The VAT in the expenses that stand in the lines above, of what was entered
+            with a rate; absent where vat is
         tax:
           type: string
           description: >-
-            The tax of the month, 0.00 without one. Of the revenue: each one's
-            own. Of the profit: a rate of the organisation's profit in the month
-            when it is above zero, divided between the points by opening hours.
-            Absent where common is
+            The tax of the month, 0.00 without one. Of the revenue, without the VAT
+            in it when with_vat: each one's own. Of the profit: a rate of the
+            organisation's profit in the month, after vat, when it is above zero,
+            divided between the points by opening hours. Absent where common is
         net:
           type: string
           description: >-
-            Net profit: before_common less common and tax; absent where common is
+            Net profit: before_common less common, vat and tax; absent where common is
         expenses:
           type: string
           description: >-
             Only of the organisation: everything between revenue and the profit
-            before the tax, positive; absent without payroll.view
+            before the tax, vat included, positive; absent without payroll.view
     MonthDiscounts:
       type: object
       description: What discounts took off the sales of a month, of the organisation or of a point
@@ -13023,6 +13052,14 @@ components:
           type: string
           enum: [g, ml]
           description: With the pack_contents feature, the unit of content_quantity; set exactly when content_quantity is
+        vat_rate:
+          type: string
+          description: >-
+            The VAT within the price a card with the Product mark is sold at, a
+            percentage, two decimals, 0.00 for no VAT; absent while it follows the
+            organisation's rate, and until vat is on (#1321). See
+            docs/operations/economics/point-economics.md#vat
+          example: "9.00"
         fields:
           type: array
           description: >-
@@ -13353,6 +13390,14 @@ components:
           type: string
           enum: [g, ml]
           description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
+        vat_rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: >-
+            The VAT within the price it is sold at, a percentage from 0 to 100, up to two
+            decimals; 0 is no VAT. Absent — it follows the organisation's rate. A card
+            without the Product mark keeps none. Ignored until vat is on (#1321)
+          example: "9"
         fields:
           type: array
           description: >-
@@ -13400,6 +13445,14 @@ components:
           type: string
           enum: [g, ml]
           description: With the pack_contents feature, the unit of content_quantity; given exactly when content_quantity is
+        vat_rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: >-
+            The VAT within the price it is sold at, a percentage from 0 to 100, up to two
+            decimals; 0 is no VAT. Absent — it follows the organisation's rate. A card
+            without the Product mark keeps none. Ignored until vat is on (#1321)
+          example: "9"
         fields:
           type: array
           description: >-

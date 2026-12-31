@@ -9,9 +9,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -158,6 +160,9 @@ type Product struct {
 	// when not said (#989). See docs/operations/catalog/units.md#what-is-inside-a-pack.
 	ContentQuantity string
 	ContentUnit     string
+	// VATRate is the percentage of VAT within the price it is sold at (#1321), nil while it follows the
+	// organisation's. See docs/operations/economics/point-economics.md#vat.
+	VATRate *decimal.Decimal
 }
 
 // Kind filters the list by a mark.
@@ -204,6 +209,10 @@ type Draft struct {
 	// Fields are the fields to fill in, change or empty: the category_fields feature (#1333). One not
 	// named keeps what it has. See docs/operations/catalog/product-fields.md.
 	Fields []FieldEntry
+	// VAT is the rate of its sales: the vat feature (#1321). With none given it follows the organisation's; a card
+	// without the Product mark keeps none, and without the feature a changed one keeps its own, untouched.
+	VAT     economics.Entry
+	vatRate *decimal.Decimal
 }
 
 // Products lists the organisation's cards by name, filtered. It needs org.catalog.view.
@@ -224,10 +233,14 @@ func Products(ctx context.Context, conn db.DBTX, s *access.Subject, f Filter, no
 	}
 	out := make([]Product, 0, len(rows))
 	for _, r := range rows {
+		rate, err := economics.ReadRate(r.VatRate)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, Product{ID: r.ID, CategoryID: r.CategoryID, CategoryName: r.CategoryName, Name: r.Name,
 			BaseUnit: r.BaseUnit, Ingredient: r.IsStored, Sold: r.IsSold, Consumable: r.IsConsumable,
 			RecipeYield: r.RecipeYield, Hidden: !r.IsActive, PointsSold: r.PointsSold, ContentQuantity: r.ContentQuantity,
-			ContentUnit: r.ContentUnit})
+			ContentUnit: r.ContentUnit, VATRate: rate})
 	}
 	return out, nil
 }
@@ -252,6 +265,12 @@ func check(d *Draft) error {
 	}
 	if d.Consumable && (d.Ingredient || d.Sold) {
 		return ErrConsumableAlone
+	}
+	if d.vatRate, err = economics.RateOfSales(d.VAT); err != nil {
+		return err
+	}
+	if !d.Sold {
+		d.vatRate = nil
 	}
 	if d.Contents {
 		return checkContents(d)
@@ -320,7 +339,7 @@ func category(ctx context.Context, q *db.Queries, s *access.Subject, id, current
 }
 
 // fields are a card's columns as recorded; what is inside one piece only with the pack_contents
-// feature, and the Consumable mark only with the consumables feature, so that the records stay as they
+// feature, the Consumable mark only with the consumables feature, and the rate of its sales only with vat, so that the records stay as they
 // were without them.
 func fields(d Draft) audit.Fields {
 	f := audit.Fields{"category_id": d.CategoryID, "name": d.Name, "base_unit": d.BaseUnit,
@@ -331,11 +350,15 @@ func fields(d Draft) audit.Fields {
 	if d.Contents {
 		f["content_quantity"], f["content_unit"] = orNil(d.ContentQuantity), orNil(d.ContentUnit)
 	}
+	if d.VAT.On {
+		f["vat_rate"] = economics.RateText(d.vatRate)
+	}
 	return f
 }
 
 // request adds what is inside one piece to a write's request, with the pack_contents feature, the
-// Consumable mark with the consumables feature, and the fields given with the category_fields feature.
+// Consumable mark with the consumables feature, the fields given with the category_fields feature, and the
+// rate of its sales given with the vat feature.
 func request(r map[string]any, d Draft) map[string]any {
 	if d.Consumables {
 		r["consumable"] = d.Consumable
@@ -345,6 +368,9 @@ func request(r map[string]any, d Draft) map[string]any {
 	}
 	if len(d.Fields) > 0 {
 		r["fields"] = entriesRequest(d.Fields)
+	}
+	if d.VAT.On && d.VAT.Rate != nil {
+		r["vat_rate"] = *d.VAT.Rate
 	}
 	return r
 }
@@ -380,9 +406,13 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if err != nil {
 			return err
 		}
+		rate, err := economics.StoredRate(d.vatRate)
+		if err != nil {
+			return err
+		}
 		id, err := q.InsertProduct(ctx, db.InsertProductParams{OrgID: s.OrgID, CategoryID: d.CategoryID, Name: d.Name,
 			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsConsumable: d.Consumable,
-			ContentQuantity: cq, ContentUnit: cu, Now: ts(now)})
+			ContentQuantity: cq, ContentUnit: cu, VatRate: rate, Now: ts(now)})
 		if err != nil {
 			return fmt.Errorf("catalogue: create the card: %w", err)
 		}
@@ -395,7 +425,7 @@ func CreateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		}
 		created = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
 			Ingredient: d.Ingredient, Sold: d.Sold, Consumable: d.Consumable, ContentQuantity: d.ContentQuantity,
-			ContentUnit: d.ContentUnit}
+			ContentUnit: d.ContentUnit, VATRate: d.vatRate}
 		return nil
 	})
 	if err != nil {
@@ -463,23 +493,35 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		if !d.Contents {
 			d.ContentQuantity, d.ContentUnit = before.ContentQuantity, before.ContentUnit
 		}
+		had, err := economics.ReadRate(before.VatRate)
+		if err != nil {
+			return err
+		}
+		if !d.VAT.On {
+			d.vatRate = had
+		}
 		cq, cu, err := contentParams(d.ContentQuantity, d.ContentUnit)
+		if err != nil {
+			return err
+		}
+		rate, err := economics.StoredRate(d.vatRate)
 		if err != nil {
 			return err
 		}
 		if err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, CategoryID: d.CategoryID, Name: d.Name,
 			BaseUnit: d.BaseUnit, IsStored: d.Ingredient, IsSold: d.Sold, IsConsumable: d.Consumable,
 			IsActive: !d.Hidden, ContentQuantity: cq,
-			ContentUnit: cu, Now: ts(now)}); err != nil {
+			ContentUnit: cu, VatRate: rate, Now: ts(now)}); err != nil {
 			return fmt.Errorf("catalogue: change the card: %w", err)
 		}
 		change.Target("products", id)
-		// Before and after carry the same keys: the contents and the Consumable mark only with their
+		// Before and after carry the same keys: the contents, the Consumable mark and the rate only with their
 		// features, as fields says.
 		if err := change.Updated("products", id, fields(Draft{Name: before.Name, CategoryID: before.CategoryID,
 			BaseUnit: before.BaseUnit, Ingredient: before.IsStored, Sold: before.IsSold, Hidden: !before.IsActive,
 			Consumables: d.Consumables, Consumable: before.IsConsumable, Contents: d.Contents,
-			ContentQuantity: before.ContentQuantity, ContentUnit: before.ContentUnit}),
+			ContentQuantity: before.ContentQuantity, ContentUnit: before.ContentUnit, VAT: d.VAT,
+			vatRate: had}),
 			fields(d)); err != nil {
 			return err
 		}
@@ -498,7 +540,7 @@ func UpdateProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		updated = Product{ID: id, CategoryID: d.CategoryID, CategoryName: c.Name, Name: d.Name, BaseUnit: d.BaseUnit,
 			Ingredient: d.Ingredient, Sold: d.Sold, Consumable: d.Consumable, RecipeYield: before.RecipeYield,
 			Hidden:          d.Hidden,
-			ContentQuantity: d.ContentQuantity, ContentUnit: d.ContentUnit}
+			ContentQuantity: d.ContentQuantity, ContentUnit: d.ContentUnit, VATRate: d.vatRate}
 		return nil
 	})
 	if err != nil {

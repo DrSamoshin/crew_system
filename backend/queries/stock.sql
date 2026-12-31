@@ -421,10 +421,14 @@ GROUP BY d.point_id;
 -- less surpluses, less what refunds brought back. ingredients is what the point bought or made, from_points what other
 -- points sent it, at internal prices. org_cost is the same for the organisation: goods from own points at what they
 -- really cost where it is known, and nothing of what only moved between its points. Consumables stand in
--- MonthConsumables. See docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
+-- MonthConsumables. vat and org_vat are the VAT in what the point and the organisation count; goods from own points have
+-- none in their price (#1321). See docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
 SELECT m.point_id, (-sum(m.amount - m.internal_amount))::text AS ingredients,
        (-sum(m.internal_amount))::text AS from_points,
-       (-sum(CASE WHEN m.type = 'transfer_out' OR o.customer = 'point' THEN 0 ELSE COALESCE(m.made_amount, m.amount) END))::text AS org_cost
+       (-sum(CASE WHEN m.type = 'transfer_out' OR o.customer = 'point' THEN 0 ELSE COALESCE(m.made_amount, m.amount) END))::text AS org_cost,
+       (-sum(m.vat_amount))::text AS vat,
+       (-sum(CASE WHEN m.type = 'transfer_out' OR o.customer = 'point' THEN 0
+                  WHEN m.made_amount IS NULL THEN m.vat_amount ELSE m.made_vat_amount END))::text AS org_vat
 FROM stock_movements m
 JOIN points p ON p.id = m.point_id
 JOIN products pr ON pr.id = m.product_id
@@ -436,8 +440,10 @@ GROUP BY m.point_id;
 -- name: MonthLostOnTheWay :one
 -- What an organisation lost of the goods sent between its points, between two days (#1313): the refund rows of orders
 -- to other points whose goods did not come back, at what they really cost where it is known. They left the stock for
--- good and reached no other.
-SELECT COALESCE(sum(l.quantity * COALESCE(t.made_amount, t.amount) / t.quantity), 0)::text AS amount
+-- good and reached no other. With the VAT in that (#1321).
+SELECT COALESCE(sum(l.quantity * COALESCE(t.made_amount, t.amount) / t.quantity), 0)::text AS amount,
+       COALESCE(sum(l.quantity * CASE WHEN t.made_amount IS NULL THEN t.vat_amount ELSE t.made_vat_amount END
+                    / t.quantity), 0)::text AS vat
 FROM order_lines l
 JOIN orders o ON o.id = l.order_id
 JOIN points p ON p.id = o.point_id
@@ -448,8 +454,10 @@ WHERE p.org_id = @org_id AND o.type = 'shipment' AND o.customer = 'point' AND l.
 -- name: MonthOnePriceProfit :one
 -- The profit on shipments of the goods own points received with one price, on the days their orders were completed
 -- (#1313): the organisation counts such goods the former way, less this profit. Goods received with both prices need
--- none of it.
-SELECT COALESCE(sum(i.amount - i.quantity * COALESCE(t.made_amount, t.amount) / t.quantity), 0)::text AS amount
+-- none of it. With the VAT in it (#1321).
+SELECT COALESCE(sum(i.amount - i.quantity * COALESCE(t.made_amount, t.amount) / t.quantity), 0)::text AS amount,
+       COALESCE(sum(i.vat_amount - i.quantity * CASE WHEN t.made_amount IS NULL THEN t.vat_amount
+                                                     ELSE t.made_vat_amount END / t.quantity), 0)::text AS vat
 FROM stock_movements i
 JOIN shipments s ON s.id = i.shipment_id
 JOIN orders o ON o.id = s.order_id
@@ -489,6 +497,43 @@ FROM d
 JOIN points p ON p.id = d.point_id
 WHERE p.org_id = @org_id
 GROUP BY d.point_id;
+
+-- name: MonthSalesByRate :many
+-- What guests paid at each point of an organisation between two days by the rate of its VAT (#1321), of the same orders
+-- and refunds as MonthRevenue: the lines after their discounts at their own rates, less their refunds, and deliveries at
+-- the organisation's rate on the day they were paid, less those given back. What was sold without VAT is left out. See
+-- docs/operations/economics/point-economics.md#vat.
+WITH d AS (
+    SELECT o.point_id, l.vat_rate AS rate, l.total AS amount
+    FROM orders o
+    JOIN order_lines l ON l.order_id = o.id AND NOT l.is_refund
+    WHERE o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
+      AND o.paid_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, l.vat_rate, -l.total
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    WHERE o.customer = 'guest' AND l.is_refund AND l.refunded_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, v.rate,
+           CASE WHEN o.status <> 'cancelled' AND o.total IS NOT NULL AND o.paid_on BETWEEN @from_day AND @to_day
+                THEN o.delivery_price ELSE 0 END
+           - CASE WHEN o.delivery_refunded_on BETWEEN @from_day AND @to_day THEN o.delivery_price ELSE 0 END
+    FROM orders o
+    JOIN points p ON p.id = o.point_id
+    JOIN LATERAL (
+        SELECT CASE WHEN c.pays THEN c.rate END AS rate FROM org_vat c
+        WHERE c.org_id = p.org_id AND c.starts_on <= o.paid_on
+        ORDER BY c.starts_on DESC LIMIT 1
+    ) v ON true
+    WHERE o.customer = 'guest' AND o.delivery_price IS NOT NULL
+      AND (o.paid_on BETWEEN @from_day AND @to_day OR o.delivery_refunded_on BETWEEN @from_day AND @to_day)
+)
+SELECT d.point_id, d.rate::text AS rate, sum(d.amount)::text AS amount
+FROM d
+JOIN points p ON p.id = d.point_id
+WHERE p.org_id = @org_id AND d.rate > 0 AND d.amount IS NOT NULL
+GROUP BY d.point_id, d.rate;
 
 -- name: MonthDiscounts :many
 -- What each discount took off at each point of an organisation between two days, with the month_economics feature
@@ -544,8 +589,10 @@ WHERE pc.product_id = ANY(@ids::uuid[]) AND pc.order_type = @order_type;
 -- name: MonthConsumables :many
 -- The consumables each point of an organisation used between two days (#1145): what orders took, less what
 -- cancelling them brought back, and count shortages less surpluses of consumable cards, at cost, on their days.
+-- With the VAT in them (#1321), for the organisation that in what those from own points really cost.
 -- See docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
-SELECT m.point_id, (-sum(m.amount))::text AS consumables
+SELECT m.point_id, (-sum(m.amount))::text AS consumables, (-sum(m.vat_amount))::text AS vat,
+       (-sum(CASE WHEN m.made_amount IS NULL THEN m.vat_amount ELSE m.made_vat_amount END))::text AS org_vat
 FROM stock_movements m
 JOIN points p ON p.id = m.point_id
 JOIN products pr ON pr.id = m.product_id

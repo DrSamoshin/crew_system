@@ -105,12 +105,16 @@ func (s *Server) GetMonthDiscounts(w http.ResponseWriter, r *http.Request, orgID
 // readMonthProfit is what getMonthProfit answers; Claude's get_month_report answers the same.
 func (s *Server) readMonthProfit(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.MonthProfit, error) {
-	p, err := report.ReadProfit(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
+	p, err := report.ReadProfit(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.vat)
 	if err != nil {
 		return api.MonthProfit{}, err
 	}
 	out := api.MonthProfit{Month: monthText(year, month), WithLabour: p.WithLabour,
 		Points: make([]api.MonthProfitPoint, 0, len(p.Points)), Categories: categoriesOf(p.Categories)}
+	if p.WithVAT {
+		with := true
+		out.WithVat = &with
+	}
 	if p.Tax != nil {
 		out.Tax = &api.MonthProfitTax{Base: api.TaxBase(p.Tax.Base), Rate: p.Tax.Rate.StringFixed(2)}
 	}
@@ -126,12 +130,17 @@ func (s *Server) readMonthProfit(ctx context.Context, subject *access.Subject, y
 }
 
 func profitLines(l report.Lines) api.MonthProfitLines {
-	return api.MonthProfitLines{FullPrice: l.FullPrice.StringFixed(2), Discounts: l.Discounts.StringFixed(2),
+	out := api.MonthProfitLines{FullPrice: l.FullPrice.StringFixed(2), Discounts: l.Discounts.StringFixed(2),
 		Refunds: l.Refunds.StringFixed(2), Revenue: l.Revenue.StringFixed(2), InternalIncome: cents(l.InternalIncome),
 		Ingredients: l.Ingredients.StringFixed(2), GoodsFromOwnPoints: cents(l.GoodsFromOwnPoints),
 		Consumables: l.Consumables.StringFixed(2), Labour: cents(l.Labour), Costs: l.Costs.StringFixed(2),
 		CardFee: l.CardFee.StringFixed(2), Tax: cents(l.Tax), WriteOff: l.WriteOff.StringFixed(2),
 		BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common), Net: cents(l.Net), Expenses: cents(l.Expenses)}
+	if l.VAT != nil {
+		amount := l.VAT.Amount()
+		out.Vat, out.VatOfSales, out.VatFromSuppliers = cents(&amount), cents(&l.VAT.Sales), cents(&l.VAT.Suppliers)
+	}
+	return out
 }
 
 // categoriesOf answers the table by category.

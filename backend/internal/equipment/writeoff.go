@@ -11,6 +11,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 )
 
@@ -23,6 +24,9 @@ type Item struct {
 	OutOfUseOn *time.Time
 	// SalePrice is nil unless the item was sold.
 	SalePrice *decimal.Decimal
+	// VATRate is the percentage of VAT within the price and SaleVATRate within the sale price, nil without one; the
+	// write-off is of the whole price whatever they are.
+	VATRate, SaleVATRate *decimal.Decimal
 }
 
 // Place is one row of equipment_points: where the item stood, and when.
@@ -194,6 +198,31 @@ func WriteOff(item Item, places []Place, byCreation []string, year int, month ti
 		}
 	}
 	return out
+}
+
+// VAT returns the VAT in what the item writes off in a month at each place, and in the price it was sold at, not rounded:
+// the write-off goes by the rate of the price. In the month the item goes out of use the whole rest of the price is an
+// expense, and the sale price has a VAT of its own, that of a sale, where the item stands on that date. See
+// docs/operations/economics/point-economics.md#vat.
+func VAT(item Item, places []Place, byCreation []string, year int, month time.Month) (writtenOff, sold []Share) {
+	if out := item.OutOfUseOn; out != nil && out.Year() == year && out.Month() == month {
+		p, ok := placeOn(places, day(*out))
+		if !ok {
+			return nil, nil
+		}
+		unsold := item
+		unsold.SalePrice = nil
+		writtenOff = []Share{{PointID: p.PointID, Amount: economics.VATWithin(Month(unsold, year, month), item.VATRate)}}
+		if item.SalePrice != nil {
+			sold = []Share{{PointID: p.PointID,
+				Amount: economics.VATWithin(payroll.HalfUp(*item.SalePrice), item.SaleVATRate)}}
+		}
+		return writtenOff, sold
+	}
+	for _, sh := range WriteOff(item, places, byCreation, year, month) {
+		writtenOff = append(writtenOff, Share{PointID: sh.PointID, Amount: economics.VATWithin(sh.Amount, item.VATRate)})
+	}
+	return writtenOff, nil
 }
 
 // order puts the places' point ids in the order of the points' creation, first created first; a

@@ -33,6 +33,7 @@ import {
 } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
+import { rateOf, rateToFollow, useVat } from "../lib/vat";
 import { CatalogueCategories } from "./CatalogueCategories";
 import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
 import {
@@ -50,7 +51,9 @@ import {
   useFieldFilters,
 } from "./FieldFilters";
 import { lineUnder } from "./findByFields";
+import { thisMonth } from "./Pay";
 import { message, refused } from "./Staff";
+import { rateText } from "./SumWithVat";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
 // with its category, the marks, the unit and at how many points it is sold (what its recipe is for
@@ -575,6 +578,8 @@ export function CardDialog({
   const formId = useId();
   const queryClient = useQueryClient();
   const nameId = useId();
+  const rateId = useId();
+  const locale = useLocale();
   const from = editing ?? similar;
   const [name, setName] = useState(from?.name ?? "");
   // The name of a similar card is there to be typed over.
@@ -647,6 +652,22 @@ export function CardDialog({
     chosenCategory?.id ?? "",
     categoryFields,
   );
+  // The rate of its sales: null while it follows the organisation's (#1321). It is asked as soon as VAT is set, even from a
+  // month to come; while it is not asked the card keeps what it has.
+  const followed = rateToFollow(useVat(orgId), thisMonth());
+  const asksRate = followed !== undefined && product;
+  const [heldRate] = useState(
+    from?.vat_rate === undefined ? null : rateText(from.vat_rate, locale),
+  );
+  const [rate, setRate] = useState(heldRate);
+  const typedRate = rate === null || rate.trim() === "" ? null : rate;
+  const ownRate = typedRate === null ? undefined : rateOf(typedRate);
+  // Typed back to the organisation's rate, it is not changed.
+  const typedBack =
+    rate !== heldRate &&
+    ownRate !== undefined &&
+    Number(ownRate) === Number(followed);
+  const rateValid = !asksRate || typedRate === null || ownRate !== undefined;
   const entries = categoryFields ? held.entries(editing === undefined) : [];
   const [endings, setEndings] = useState<Ending[] | null>(null);
   const sale = saleOf(ingredient, product, consumable, sales);
@@ -672,6 +693,10 @@ export function CardDialog({
                 content_unit: editing.content_unit,
               }
             : {}),
+        // Left out, it follows the organisation's.
+        ...(product &&
+          ownRate !== undefined &&
+          !typedBack && { vat_rate: ownRate }),
         ...(entries.length > 0 && { fields: entries }),
       };
       const { data, error, response } =
@@ -738,6 +763,7 @@ export function CardDialog({
     (similar === undefined || chosenCategory !== undefined) &&
     sale !== "none" &&
     contentsValid &&
+    rateValid &&
     // The fields of the category are seen before the card is saved.
     !(categoryFields && chosenCategory !== undefined && asked.isPending) &&
     fieldsFit(asked.data ?? [], held);
@@ -893,6 +919,34 @@ export function CardDialog({
             />
           )}
         </fieldset>
+        {asksRate && (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <label
+                htmlFor={rateId}
+                className="text-body-strong text-text-primary"
+              >
+                {t.vat.productRate}
+              </label>
+              <span className="text-right text-caption text-text-muted">
+                <span className="max-md:hidden">{t.vat.follows}</span>
+                <span className="md:hidden">{t.vat.followsShort}</span>
+              </span>
+            </div>
+            <Input
+              id={rateId}
+              inputMode="decimal"
+              value={rate ?? rateText(followed, locale)}
+              hint={t.vat.productNone}
+              error={rateValid ? undefined : t.vat.rateFormat}
+              onChange={(e) => {
+                setRate(e.target.value);
+                add.reset();
+                ask.reset();
+              }}
+            />
+          </div>
+        )}
         {categoryFields && chosenCategory !== undefined && (
           <CategoryFieldInputs
             title={chosenCategory.name}

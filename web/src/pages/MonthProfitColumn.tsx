@@ -10,6 +10,7 @@ import { backToList } from "../lib/listView";
 import { MonthSwitcher } from "./DesignCalendar";
 import { monthName } from "./DesignCosts";
 import { MonthDiscounts } from "./MonthDiscounts";
+import { MonthVat } from "./MonthVat";
 import { thisMonth, useMonth } from "./Pay";
 import {
   columnsOf,
@@ -33,7 +34,7 @@ export function MonthProfitColumn({ of }: { of: string }) {
   const locale = useLocale();
   const share = useShare();
   const profit = useMonthProfit(orgId, month);
-  const lines = useProfitLines(orgId, month, profit.data?.tax);
+  const lines = useProfitLines(orgId, month, profit.data);
   const data = profit.data;
   const columns = data === undefined ? [] : columnsOf(data, t);
   const column = columns.find((c) => (c.point ?? ORG) === of);
@@ -56,6 +57,7 @@ export function MonthProfitColumn({ of }: { of: string }) {
     }
   }
   params.delete("discounts");
+  params.delete("vat");
   const search = params.toString();
   const table = search === "" ? path : `${path}?${search}`;
 
@@ -91,6 +93,11 @@ export function MonthProfitColumn({ of }: { of: string }) {
       const whole = internal
         ? (column.lines.internal_income ?? "0")
         : column.lines.revenue;
+      // The share of a VAT that adds to the profit has its plus too.
+      const vatShare = (amount: string, of: string) =>
+        Number(amount) < 0 && Number(of) > 0
+          ? `+${share(String(-Number(amount)), of)}`
+          : share(amount, of);
       const cell =
         "h-10 border-b border-border-default px-3 group-last:border-b-0 md:px-4";
       const head =
@@ -102,7 +109,7 @@ export function MonthProfitColumn({ of }: { of: string }) {
               <tr>
                 <td className={head} />
                 <th scope="col" className={head}>
-                  {t.profit.sum}
+                  {data.with_vat === true ? t.vat.withVat : t.profit.sum}
                 </th>
                 <th scope="col" className={head}>
                   {internal ? t.profit.ofInternalHead : t.profit.ofRevenueHead}
@@ -133,7 +140,9 @@ export function MonthProfitColumn({ of }: { of: string }) {
                   <td
                     className={`${cell} text-right whitespace-nowrap text-text-muted tabular-nums`}
                   >
-                    {share(column.lines[line.key] ?? "0", whole)}
+                    {line.signed === true
+                      ? vatShare(column.lines[line.key] ?? "0", whole)
+                      : share(column.lines[line.key] ?? "0", whole)}
                   </td>
                 </tr>
               ))}
@@ -166,6 +175,7 @@ export function MonthProfitColumn({ of }: { of: string }) {
       </div>
       {body}
       <MonthDiscounts orgId={orgId} month={month} columns={columns} />
+      <MonthVat month={month} columns={columns} />
     </section>
   );
 }

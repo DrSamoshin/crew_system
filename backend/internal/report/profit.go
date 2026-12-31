@@ -49,9 +49,11 @@ type Lines struct {
 	BeforeCommon *decimal.Decimal
 	// Common is the point's share of what is common; for the organisation its own costs and the write-off of common
 	// equipment, since all pay stands in its Labour. Tax is the tax of the month (#1315), zero without one: of the
-	// revenue each one's own, of the profit the organisation's, divided between the points as common costs are. Net is
-	// the profit after both. Nil in a point reader's report too.
+	// revenue, without the VAT in it, each one's own; of the profit, after VAT, the organisation's, divided between the
+	// points as common costs are. Net is the profit after both. Nil in a point reader's report too.
 	Common, Tax, Net *decimal.Decimal
+	// VAT is the VAT of a month in which the organisation pays it (#1321), nil in any other and where Common is.
+	VAT *VATLine
 	// Expenses are everything between the revenue and the profit the tax is taken of; only of the organisation.
 	Expenses *decimal.Decimal
 }
@@ -67,6 +69,8 @@ type PointLines struct {
 // is in it: without payroll.view nothing is answered from which pay could be worked out.
 type Profit struct {
 	WithLabour bool
+	// WithVAT says the organisation pays VAT in the month: every sum is with it.
+	WithVAT bool
 	// Tax is the tax in force in the month, nil without one and wherever the lines have no Tax.
 	Tax          *economics.Tax
 	Organisation *Lines
@@ -97,7 +101,7 @@ func (l Lines) nothing() bool {
 			return false
 		}
 	}
-	return true
+	return l.VAT == nil || l.VAT.Sales.IsZero() && l.VAT.Suppliers.IsZero()
 }
 
 // goodsAndSales are what stock and orders say of a month, unrounded: by the point's id, and of the organisation.
@@ -105,13 +109,16 @@ type goodsAndSales struct {
 	fullPrice, discounts, refunds, internal, ingredients, fromPoints, consumables map[string]decimal.Decimal
 	// orgGoods is what the organisation's goods cost it.
 	orgGoods decimal.Decimal
+	// vat is the VAT in the ingredients and the consumables of each point, orgVAT in those of the organisation (#1321).
+	vat    map[string]decimal.Decimal
+	orgVAT decimal.Decimal
 }
 
 func readGoodsAndSales(ctx context.Context, q *db.Queries, org pgtype.UUID, first time.Time) (goodsAndSales, error) {
 	g := goodsAndSales{fullPrice: map[string]decimal.Decimal{}, discounts: map[string]decimal.Decimal{},
 		refunds: map[string]decimal.Decimal{}, internal: map[string]decimal.Decimal{},
 		ingredients: map[string]decimal.Decimal{}, fromPoints: map[string]decimal.Decimal{},
-		consumables: map[string]decimal.Decimal{}}
+		consumables: map[string]decimal.Decimal{}, vat: map[string]decimal.Decimal{}}
 	from := pgtype.Date{Time: first, Valid: true}
 	to := pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}
 	add := func(into map[string]decimal.Decimal, point pgtype.UUID, text string) error {
@@ -158,11 +165,18 @@ func readGoodsAndSales(ctx context.Context, q *db.Queries, org pgtype.UUID, firs
 		if err := add(g.fromPoints, r.PointID, r.FromPoints); err != nil {
 			return g, err
 		}
+		if err := add(g.vat, r.PointID, r.Vat); err != nil {
+			return g, err
+		}
 		d, err := decimal.NewFromString(r.OrgCost)
 		if err != nil {
 			return g, err
 		}
-		g.orgGoods = g.orgGoods.Add(d)
+		v, err := decimal.NewFromString(r.OrgVat)
+		if err != nil {
+			return g, err
+		}
+		g.orgGoods, g.orgVAT = g.orgGoods.Add(d), g.orgVAT.Add(v)
 	}
 	// Lost between two points: it left the stock for good and reached no other.
 	lost, err := q.MonthLostOnTheWay(ctx, db.MonthLostOnTheWayParams{OrgID: org, FromDay: from, ToDay: to})
@@ -174,15 +188,23 @@ func readGoodsAndSales(ctx context.Context, q *db.Queries, org pgtype.UUID, firs
 	if err != nil {
 		return g, fmt.Errorf("report: read the profit on shipments at one price: %w", err)
 	}
-	l, err := decimal.NewFromString(lost)
+	l, err := decimal.NewFromString(lost.Amount)
 	if err != nil {
 		return g, err
 	}
-	o, err := decimal.NewFromString(onePrice)
+	lostVAT, err := decimal.NewFromString(lost.Vat)
 	if err != nil {
 		return g, err
 	}
-	g.orgGoods = g.orgGoods.Add(l).Sub(o)
+	o, err := decimal.NewFromString(onePrice.Amount)
+	if err != nil {
+		return g, err
+	}
+	onePriceVAT, err := decimal.NewFromString(onePrice.Vat)
+	if err != nil {
+		return g, err
+	}
+	g.orgGoods, g.orgVAT = g.orgGoods.Add(l).Sub(o), g.orgVAT.Add(lostVAT).Sub(onePriceVAT)
 	packed, err := q.MonthConsumables(ctx, db.MonthConsumablesParams{OrgID: org, FromDay: from, ToDay: to})
 	if err != nil {
 		return g, fmt.Errorf("report: read the consumables: %w", err)
@@ -191,6 +213,14 @@ func readGoodsAndSales(ctx context.Context, q *db.Queries, org pgtype.UUID, firs
 		if err := add(g.consumables, r.PointID, r.Consumables); err != nil {
 			return g, err
 		}
+		if err := add(g.vat, r.PointID, r.Vat); err != nil {
+			return g, err
+		}
+		v, err := decimal.NewFromString(r.OrgVat)
+		if err != nil {
+			return g, err
+		}
+		g.orgVAT = g.orgVAT.Add(v)
 	}
 	return g, nil
 }
@@ -221,13 +251,7 @@ func readCardFees(ctx context.Context, conn db.DBTX, org pgtype.UUID, first time
 }
 
 // all adds up a figure of every point and rounds the sum: the organisation's own, not made of the points' lines.
-func all(byPoint map[string]decimal.Decimal) decimal.Decimal {
-	sum := decimal.Zero
-	for _, d := range byPoint {
-		sum = sum.Add(d)
-	}
-	return payroll.HalfUp(sum)
-}
+func all(byPoint map[string]decimal.Decimal) decimal.Decimal { return payroll.HalfUp(total(byPoint)) }
 
 // ReadProfit calculates the profit of a month within the reader's reach. With org.costs.view the organisation and
 // every point, down to the net profit. With point.costs.view only, the points the role reaches, down to the profit
@@ -235,10 +259,11 @@ func all(byPoint map[string]decimal.Decimal) decimal.Decimal {
 // figure it is in, the tax too. A point that was not open in the month and has nothing in it is left out. By
 // category is a table with the same points: a row for each category with a cost in the month, one for the card fee
 // while one is in force, and one for the write-off of equipment. With
-// taxes (the pay_taxes feature) pay is with the taxes of the list in force in the month. Without costs.view anywhere it
-// is not found. See docs/web/economics.md#profit.
+// taxes (the pay_taxes feature) pay is with the taxes of the list in force in the month, and with vat (the vat feature) a
+// month in which the organisation pays VAT has the line VAT wherever it has the tax. Without costs.view anywhere it is not
+// found. See docs/web/economics.md#profit.
 func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
-	taxes bool) (Profit, error) {
+	taxes, vat bool) (Profit, error) {
 	reach, err := reachOf(s)
 	if err != nil {
 		return Profit{}, err
@@ -286,10 +311,25 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 		return Profit{}, err
 	}
 
+	var ofVAT monthVAT
+	if vat {
+		rate, err := economics.RateOn(ctx, db.New(conn), s.OrgID, first)
+		if err != nil {
+			return Profit{}, err
+		}
+		out.WithVAT = rate != nil
+	}
+	// Read by whoever sees the lines around it alone.
+	if out.WithVAT && reach.org && out.WithLabour {
+		if ofVAT, err = readMonthVAT(ctx, conn, s.OrgID, byCreation, first, g, entered); err != nil {
+			return Profit{}, err
+		}
+	}
+
 	// What is common besides pay: the organisation's own costs and the write-off of common equipment.
 	otherCommon := entered.shared.Add(writeOff[payroll.Shared])
 	// The organisation first: a tax on the profit is a rate of its own.
-	var shares, taxShares map[string]decimal.Decimal
+	var shares, taxShares, commonSales, commonSuppliers map[string]decimal.Decimal
 	sharedWriteOff := decimal.Zero
 	if reach.org {
 		sharedWriteOff = writeOff[payroll.Shared]
@@ -307,9 +347,15 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 			org.Labour = &orgLabour
 			before, common := org.beforeCommon(), payroll.HalfUp(otherCommon)
 			profit := before.Sub(common)
+			if out.WithVAT {
+				line := ofVAT.organisation()
+				org.VAT, profit = &line, profit.Sub(line.Amount())
+				commonSales = divided(ofVAT.sold[payroll.Shared], points, year, month)
+				commonSuppliers = divided(ofVAT.others[payroll.Shared], points, year, month)
+			}
 			tax := decimal.Zero
 			if out.Tax != nil && out.Tax.Base == economics.OfRevenue {
-				tax = payroll.HalfUp(economics.Of(out.Tax.Rate, org.Revenue))
+				tax = payroll.HalfUp(economics.Of(out.Tax.Rate, org.Revenue.Sub(all(ofVAT.revenue))))
 			}
 			if out.Tax != nil && out.Tax.Base == economics.OfProfit && profit.IsPositive() {
 				tax = payroll.HalfUp(economics.Of(out.Tax.Rate, profit))
@@ -346,9 +392,14 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 				common, tax := shares[p.ID], taxShares[p.ID]
 				if out.Tax != nil && out.Tax.Base == economics.OfRevenue {
 					// A tax on the revenue is each point's own.
-					tax = payroll.HalfUp(economics.Of(out.Tax.Rate, line.Revenue))
+					own := payroll.HalfUp(ofVAT.revenue[p.ID])
+					tax = payroll.HalfUp(economics.Of(out.Tax.Rate, line.Revenue.Sub(own)))
 				}
 				net := before.Sub(common).Sub(tax)
+				if out.WithVAT {
+					v := ofVAT.point(p.ID, commonSales, commonSuppliers)
+					line.VAT, net = &v, net.Sub(v.Amount())
+				}
 				line.Common, line.Tax, line.Net = &common, &tax, &net
 			}
 		}

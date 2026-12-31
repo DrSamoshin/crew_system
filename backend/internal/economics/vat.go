@@ -77,7 +77,7 @@ func VATSettings(ctx context.Context, conn db.DBTX, s *access.Subject, now time.
 	if _, err := s.Can(access.OrgSettingsView, access.OrgResource{ID: s.OrgID}); err != nil {
 		return nil, nil, err
 	}
-	all, err := readVAT(ctx, conn, s.OrgID)
+	all, err := readVAT(ctx, db.New(conn), s.OrgID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -92,10 +92,14 @@ func VATSettings(ctx context.Context, conn db.DBTX, s *access.Subject, now time.
 
 // VATForEntry reads every change of VAT, the latest first, for whoever sees or enters sums: it needs costs.view, at the
 // organisation or at any point, or at any point stock.edit, to enter supplies, or prices.edit, to correct a batch's price
-// (#1320), and no right to the settings.
+// (#1320), or org.catalog.edit, to say the rate of a product's sales (#1321), and no right to the settings.
 func VATForEntry(ctx context.Context, conn db.DBTX, s *access.Subject) ([]VAT, error) {
 	if _, err := s.Can(access.OrgCostsView, access.OrgResource{ID: s.OrgID}); errors.Is(err, access.ErrNotFound) {
-		enters := false
+		_, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
+		if err != nil && !errors.Is(err, access.ErrNotFound) {
+			return nil, err
+		}
+		enters := err == nil
 		for _, right := range []access.Right{access.PointCostsView, access.PointStockEdit, access.PointPricesEdit} {
 			all, points, _ := s.PointsWith(right)
 			enters = enters || all || len(points) > 0
@@ -106,13 +110,13 @@ func VATForEntry(ctx context.Context, conn db.DBTX, s *access.Subject) ([]VAT, e
 	} else if err != nil {
 		return nil, err
 	}
-	return readVAT(ctx, conn, s.OrgID)
+	return readVAT(ctx, db.New(conn), s.OrgID)
 }
 
 // VATChanges reads every change of VAT, the latest first, for a figure the system works out: the caller checks the right
 // to that figure.
 func VATChanges(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) ([]VAT, error) {
-	return readVAT(ctx, conn, orgID)
+	return readVAT(ctx, db.New(conn), orgID)
 }
 
 // OfferedOn is the rate offered for a sum dated on a day by the changes, the latest first; nil when VAT is not paid then.
@@ -131,8 +135,25 @@ func OfferedOn(changes []VAT, day time.Time) *decimal.Decimal {
 	return nil
 }
 
-func readVAT(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) ([]VAT, error) {
-	rows, err := db.New(conn).OrgVats(ctx, orgID)
+// RateOn is the rate the organisation offers on a day, nil when it does not pay VAT then.
+func RateOn(ctx context.Context, q *db.Queries, orgID pgtype.UUID, day time.Time) (*decimal.Decimal, error) {
+	changes, err := readVAT(ctx, q, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return OfferedOn(changes, day), nil
+}
+
+// VATWithin is the VAT within a sum entered with it, not rounded; zero without a rate.
+func VATWithin(sum decimal.Decimal, rate *decimal.Decimal) decimal.Decimal {
+	if rate == nil {
+		return decimal.Zero
+	}
+	return sum.Mul(*rate).Div(hundred.Add(*rate))
+}
+
+func readVAT(ctx context.Context, q *db.Queries, orgID pgtype.UUID) ([]VAT, error) {
+	rows, err := q.OrgVats(ctx, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("economics: read VAT: %w", err)
 	}
@@ -198,6 +219,15 @@ func RateOfRecurring(ctx context.Context, q *db.Queries, orgID pgtype.UUID, from
 		}
 	}
 	return rateGiven(e, takes)
+}
+
+// RateOfSales is the rate given for the sales of a product, nil when none was: it then follows the organisation's. It may
+// be given before the organisation pays VAT, so the rates are filled in before the first sale with it.
+func RateOfSales(e Entry) (*decimal.Decimal, error) {
+	if !e.On || e.Rate == nil {
+		return nil, nil
+	}
+	return rateGiven(e, true)
 }
 
 func rateGiven(e Entry, takes bool) (*decimal.Decimal, error) {

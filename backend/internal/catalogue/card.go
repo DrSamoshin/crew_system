@@ -14,6 +14,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -564,6 +565,10 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 	if err != nil {
 		return Card{}, fmt.Errorf("catalogue: find the card: %w", err)
 	}
+	rate, err := economics.ReadRate(p.VatRate)
+	if err != nil {
+		return Card{}, err
+	}
 	points, err := pricePoints(ctx, q, s, now)
 	if err != nil {
 		return Card{}, err
@@ -584,7 +589,7 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 	out := Card{Product: Product{ID: p.ID, CategoryID: p.CategoryID, CategoryName: p.CategoryName, Name: p.Name,
 		BaseUnit: p.BaseUnit, Ingredient: p.IsStored, Sold: p.IsSold, Consumable: p.IsConsumable,
 		RecipeYield: p.RecipeYield, Hidden: !p.IsActive, PointsSold: p.PointsSold, ContentQuantity: p.ContentQuantity,
-		ContentUnit: p.ContentUnit}, RecipeMinutes: p.RecipeMinutes,
+		ContentUnit: p.ContentUnit, VATRate: rate}, RecipeMinutes: p.RecipeMinutes,
 		Sale: sale(p.IsStored, p.IsSold, p.RecipeYield != "", opts.sales), GoesInto: []Use{}, Points: []PointFigures{}}
 	held, err := q.ProductOnHand(ctx, id)
 	if err != nil {

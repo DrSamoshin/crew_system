@@ -142,7 +142,8 @@ func shortOf(ctx context.Context, q *db.Queries, pointID pgtype.UUID, usedNames 
 
 // makeLine makes a quantity of a product by its current recipe on day: its ingredients leave stock as used,
 // oldest batches first, at what those batches cost, and the product enters as made at that cost, with the
-// internal price in force (internalOf, per kilogram, litre or piece). usedNames gathers the ingredients.
+// internal price in force (internalOf, per kilogram, litre or piece), and beside it what it really cost when goods
+// from own points are in it (#1336). usedNames gathers the ingredients.
 func makeLine(ctx context.Context, q *db.Queries, s *access.Subject, change *audit.Change, pointID, orderID,
 	product pgtype.UUID, baseUnit string, quantity decimal.Decimal, making *catalogue.Making,
 	internalOf map[pgtype.UUID]string, day, now time.Time, usedNames map[pgtype.UUID]string) error {
@@ -153,6 +154,7 @@ func makeLine(ctx context.Context, q *db.Queries, s *access.Subject, change *aud
 		return ErrOrderProduct
 	}
 	cost := decimal.Zero
+	var used []Taken
 	for _, r := range recipe {
 		need := r.PerUnit.Mul(quantity).Round(4)
 		if !need.IsPositive() {
@@ -172,6 +174,7 @@ func makeLine(ctx context.Context, q *db.Queries, s *access.Subject, change *aud
 			amount = amount.Add(t.Quantity.Mul(t.UnitPrice))
 		}
 		cost = cost.Add(amount)
+		used = append(used, taken...)
 		if err := recordBatches(ctx, q, change, pointID, r.Input, before); err != nil {
 			return err
 		}
@@ -194,8 +197,9 @@ func makeLine(ctx context.Context, q *db.Queries, s *access.Subject, change *aud
 	if err != nil {
 		return err
 	}
-	m := Move{PointID: pointID, ProductID: product, Type: MoveMade, Day: day, UserID: s.UserID, OrderID: orderID}
 	paid := cost.Round(4)
+	m := Move{PointID: pointID, ProductID: product, Type: MoveMade, Day: day, UserID: s.UserID, OrderID: orderID,
+		Made: madeInto(used, quantity, paid)}
 	id, err := put(ctx, q, m, quantity, cost.Div(quantity), in, &paid, now)
 	if err != nil {
 		return err

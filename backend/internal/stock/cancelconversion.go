@@ -192,8 +192,12 @@ func CancelConversion(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		}
 		day := r.OccurredOn.Time
 		// Newest first: what came in leaves, no longer an arrival; then what was taken comes back.
-		inBack, err := takeBack(ctx, q, Move{PointID: pointID, ProductID: r.ToProductID, Type: MoveConvertedIn,
-			Day: day, UserID: s.UserID, CancelsID: r.InID}, came, amount, now)
+		toMade, err := optionalDec(r.ToMadeAmount)
+		if err != nil {
+			return err
+		}
+		inBack, err := takeBackOf(ctx, q, Move{PointID: pointID, ProductID: r.ToProductID, Type: MoveConvertedIn,
+			Day: day, UserID: s.UserID, CancelsID: r.InID}, came, amount, toMade, false, now)
 		if err != nil {
 			return err
 		}

@@ -78,12 +78,12 @@ type Move struct {
 	// into batches that are is_internal, apart from the point's own goods at the same price (#1149).
 	FromPoint bool
 	// Made is what goods from an own point really cost the point that made them, with the month_economics
-	// feature; nil when not known (#1313).
+	// feature; nil when not known (#1313). Goods the point made or converted of such goods have it too (#1336).
 	Made *Made
 }
 
-// Made is what goods from an own point really cost the point that made them: a base unit, and the whole
-// quantity, positive (#1313). See
+// Made is what goods from an own point, or made or converted of such goods (#1336), really cost: a base unit, and
+// the whole quantity, positive (#1313). See
 // docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
 type Made struct {
 	Price, Amount decimal.Decimal
@@ -97,8 +97,8 @@ type Taken struct {
 	InternalPrice *decimal.Decimal
 	// FromPoint says the batch holds goods from an own point (#1149).
 	FromPoint bool
-	// MadePrice is what a base unit of such goods really cost the point that made them, nil when not known
-	// (#1313).
+	// MadePrice is what a base unit of such goods, or of goods made of them (#1336), really cost, nil when not
+	// known (#1313).
 	MadePrice *decimal.Decimal
 }
 
@@ -111,7 +111,8 @@ type batch struct {
 	lastIn   time.Time
 	// fromPoint is is_internal: goods from an own point (#1149).
 	fromPoint bool
-	// made is made_price: what a base unit of such goods really cost, nil when not known (#1313).
+	// made is made_price: what a base unit of such goods, or of goods made of them (#1336), really cost, nil when
+	// not known (#1313).
 	made *decimal.Decimal
 }
 
@@ -282,9 +283,10 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 	}
 	// Goods from an own point keep to batches of their own while sales are on (#1149).
 	fromPoint := m.FromPoint && salesOn(ctx)
-	// What they really cost is part of the batch's identity too, with the month_economics feature (#1313).
+	// What they really cost is part of the batch's identity too, with the month_economics feature (#1313), also of
+	// what the point made or converted of them, which is its own (#1336).
 	var madePrice, madeAmount *decimal.Decimal
-	if fromPoint && m.Made != nil && economicsOn(ctx) {
+	if m.Made != nil && fromPoint == m.FromPoint && economicsOn(ctx) {
 		p, a := m.Made.Price.Round(6), m.Made.Amount
 		madePrice, madeAmount = &p, &a
 	}
@@ -322,7 +324,7 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 				return pgtype.UUID{}, fmt.Errorf("stock: top the batch up: %w", err)
 			}
 		} else if err := q.RepriceBatch(ctx, db.RepriceBatchParams{ID: negative.id, UnitPrice: pn, InternalPrice: in,
-			Quantity: qn, Now: ts(now)}); err != nil {
+			MadePrice: mn, Quantity: qn, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: pay the debt: %w", err)
 		}
 	case same != nil:
@@ -449,15 +451,15 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 	return taken, id, nil
 }
 
-// madeOfTaken is what the goods taken really cost: those from own points at what they cost the point that made
-// them, the rest at their price. Goods received before from an own point have one price and count at it beside the
-// others: the profit in it is taken off with their own shipment. It is nil when nothing taken has both prices
-// (#1313).
+// madeOfTaken is what the goods taken really cost: those from own points, and those made or converted of them
+// (#1336), at what they cost the points that made them, the rest at their price. Goods received before from an own
+// point have one price and count at it beside the others: the profit in it is taken off with their own shipment. It
+// is nil when nothing taken has both prices (#1313).
 func madeOfTaken(taken []Taken) *decimal.Decimal {
 	sum, known := decimal.Zero, false
 	for _, t := range taken {
 		price := t.UnitPrice
-		if t.FromPoint && t.MadePrice != nil {
+		if t.MadePrice != nil {
 			known, price = true, *t.MadePrice
 		}
 		sum = sum.Add(t.Quantity.Mul(price))
@@ -466,6 +468,16 @@ func madeOfTaken(taken []Taken) *decimal.Decimal {
 		return nil
 	}
 	return &sum
+}
+
+// madeInto is what a quantity made or converted of the goods taken really cost, beside the amount it comes in at:
+// nil when that is not known, or is the amount itself, so goods with one cost stay one batch (#1336).
+func madeInto(taken []Taken, quantity, amount decimal.Decimal) *Made {
+	sum := madeOfTaken(taken)
+	if sum == nil || !quantity.IsPositive() || sum.Round(4).Equal(amount.Round(4)) {
+		return nil
+	}
+	return &Made{Price: unitPrice(quantity, *sum), Amount: sum.Round(4)}
 }
 
 // LastPrice is the last price of a product at a point: the price of the batch goods last came into,

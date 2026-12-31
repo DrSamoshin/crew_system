@@ -274,8 +274,8 @@ const DiscountsAndTags = true
 // comment; refunds with an optional reason; a guest's request that may be paid at once; the new
 // point feature sales, apart from stock; deliveries to guests move from Stock to Sales; a product
 // without a recipe is sold; sales to guests in the month report. Story #1101. Declared false
-// 2026-12-30 (#1102).
-const Sales = false
+// 2026-12-30 (#1102); released 2026-12-31 (#1140).
+const Sales = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {

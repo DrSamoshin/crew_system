@@ -22,6 +22,7 @@ import {
   INGREDIENTS_REPORT,
   LANDING,
   LANGUAGES,
+  LIMITS_TAB_AND_CARD,
   ME,
   ME_EMAIL,
   MONTH_REPORT,
@@ -106,6 +107,7 @@ const router = createBrowserRouter(
     consumables: CONSUMABLES,
     discountsAndTags: DISCOUNTS_AND_TAGS,
     sales: SALES,
+    limitsTabAndCard: LIMITS_TAB_AND_CARD,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -271,3 +271,9 @@ func TestSalesIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().Sales = false, want true since the sales release task #1140")
 	}
 }
+
+func TestLimitsTabAndCardIsOffInProduction(t *testing.T) {
+	if Production().LimitsTabAndCard {
+		t.Fatal("Production().LimitsTabAndCard = true, want false until the limits_tab_and_card release task")
+	}
+}

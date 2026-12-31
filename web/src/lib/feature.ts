@@ -275,3 +275,8 @@ export const DISCOUNTS_AND_TAGS = true;
 // sold; sales to guests in the month report. Story #1101. Declared false 2026-12-30 (#1102); released
 // 2026-12-31 (#1140).
 export const SALES = true;
+
+// limits_tab_and_card: the limits of a point's stock are set in the Stock tab Limits, which
+// replaces the page opened from Purchasing, and those of one product at every point on its
+// catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
+export const LIMITS_TAB_AND_CARD = false;

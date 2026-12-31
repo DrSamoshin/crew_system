@@ -41,10 +41,9 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   which products it goes
 - **Details**: category, unit, how much is in stock and at how many points, which recipes it goes into, what
   happens when it is sold
-- **Recipe**: for how much it is, each ingredient for that much and for one, its [last price](../operations/stock/balances.md#the-last-price) at the chosen point and
-  what it costs, the material cost of one. The point is chosen among those the reader sees prices at; without
-  such a right there are quantities only. An ingredient with no price shows a dash, and in place of the material cost
-  stands which prices are missing. No recipe — an empty state with Add a recipe
+- **Recipe**: for how much it is and the minutes, then each ingredient with one quantity — for as much as the recipe is for: "For 1 pc",
+  "For 40 pcs". **No prices, no costs and no choice of a point**: a recipe is one for every point, and what the thing costs each of them
+  stands in Prices. Decided 2026-12-31, was: the price of each ingredient at a chosen point. No recipe — an empty state with Add a recipe
 - **Prices**, a row for each point: what the thing
   [costs the point](../operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation) and the production
   price, calculated, then the internal and the external price, each with its markup in percent over the production
@@ -52,6 +51,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   the thing, what it costs is that. Change opens the prices of that point; a change is a new row from today, and the
   earlier prices are listed there with the date they started, without who set them — that is in the audit log. Decided
   2026-12-27. An empty price means that the product is not sold, or ships at cost
+  **The internal price is there only on a card with the mark Ingredient and a recipe**: a thing made and kept in stock, which other
+  points can take. A drink made for the guest has the external price alone
 - **Limits**, on a card kept in stock — with the mark Ingredient or Consumable: a row for each point where the reader holds
   `stock.view`, with what is available there, in red when it is below the minimum, and the [minimum and up to](../operations/supply/restocking.md#limits);
   without them a dash, on a phone "Not set". Change, with `purchasing.edit` at that point, opens a dialog; on a phone a press on the row opens it as a page.

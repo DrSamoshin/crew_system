@@ -143,6 +143,50 @@ func bothPricesGo(t *testing.T, on bool) {
 	}
 }
 
+// Goods accepted from an own point at one internal price and made at different costs are two batches (#1316), and
+// each leaves the stock at its own cost.
+func TestGoodsMadeAtDifferentCostsAreTwoBatches(t *testing.T) {
+	pool := fixture(t)
+	ctx := WithEconomics(WithSales(context.Background()))
+	q := db.New(pool)
+	point, flour := uuid(t, soho), productID(t, pool, "flour")
+	accept := func(quantity, made string, at time.Time) {
+		t.Helper()
+		if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveTransferIn, Day: day("2026-12-26"),
+			FromPoint: true, Made: &Made{Price: dec(made), Amount: dec(quantity).Mul(dec(made))}}, dec(quantity),
+			dec("0.005"), nil, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accept("100", "0.002", now.Add(-3*time.Hour))
+	accept("100", "0.003", now.Add(-2*time.Hour))
+	if got, want := madeBatches(t, pool, point, flour),
+		"100.0000@0.005000+0.002000,100.0000@0.005000+0.003000"; got != want {
+		t.Fatalf("flour after two receipts = %s, want %s", got, want)
+	}
+	// A receipt made at a cost already there tops its batch up.
+	accept("50", "0.002", now.Add(-time.Hour))
+	if got, want := madeBatches(t, pool, point, flour),
+		"150.0000@0.005000+0.002000,100.0000@0.005000+0.003000"; got != want {
+		t.Fatalf("flour after the third receipt = %s, want %s", got, want)
+	}
+	// Sold, the older batch leaves first at its cost, then the other at its own.
+	for _, c := range []struct{ quantity, want string }{
+		{"100", "-0.5000|-0.5000|-0.2000"},
+		{"100", "-0.5000|-0.5000|-0.2500"}, // 50 made for 0.10 and 50 made for 0.15
+		{"50", "-0.2500|-0.2500|-0.1500"},
+	} {
+		_, sold, err := Take(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveSale, Day: day("2026-12-27")},
+			dec(c.quantity), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pricesOf(t, pool, sold); got != c.want {
+			t.Errorf("%s sold = %s, want %s", c.quantity, got, c.want)
+		}
+	}
+}
+
 // A cancelled conversion puts goods from an own point back at both prices.
 func TestACancellationPutsBothPricesBack(t *testing.T) {
 	pool := fixture(t)

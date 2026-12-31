@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { scrollsAlone } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -56,7 +57,11 @@ test("Settings shows the name and the vacation norm with the planned one and the
   screen.getByText("28 days a year");
   screen.getByText(/In force since 1 Jan 2026/);
   screen.getByText("Planned: from 1 Jan 2099 · 30 days a year");
-  screen.getByText("1 Jan 2026 – now · 28 days a year");
+  await scrollsAlone(
+    screen
+      .getByText("1 Jan 2026 – now · 28 days a year")
+      .closest("ul") as HTMLElement,
+  );
   screen.getByText("1 Mar 2025 – 31 Dec 2025 · 24 days a year");
   screen.getByText("An organisation is deactivated by the Crew team, not here");
 });

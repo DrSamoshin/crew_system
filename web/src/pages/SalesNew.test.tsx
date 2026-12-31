@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { onPhone, pinnedOnPhone, scrollsAlone } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { lineCents, priceOrder } from "./SalesNew";
 
@@ -556,4 +557,45 @@ test("a delivery's day is the point's tomorrow (#1210)", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("the products scroll under the search and the categories, and the order stays in view", async () => {
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  const list = await screen.findByRole("list", { name: "Products" });
+  await scrollsAlone(list);
+  expect(
+    list.contains(screen.getByRole("searchbox", { name: "Search by name" })),
+  ).toBe(false);
+  // The order is no higher than the window: what is above To pay scrolls, the payment does not.
+  await waitFor(() => expect(order().style.maxHeight).not.toBe(""));
+  const above = within(order())
+    .getByRole("textbox", { name: "Comment" })
+    .closest('[class*="md:overflow-y-auto"]') as HTMLElement;
+  expect(
+    above.contains(
+      within(order()).getByRole("button", { name: "Take payment" }),
+    ),
+  ).toBe(false);
+  // The list of discounts stands over the page, so that this block does not cut it.
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(
+    within(order()).getByRole("button", { name: "Discount: Cappuccino" }),
+  );
+  const discounts = await screen.findByRole("dialog", {
+    name: "Discount on Cappuccino",
+  });
+  expect(discounts.style.position).toBe("fixed");
+});
+
+test("on a phone the products scroll with the page under the search and the categories", async () => {
+  onPhone();
+  stub();
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  const list = await screen.findByRole("list", { name: "Products" });
+  expect(list.style.maxHeight).toBe("");
+  const search = screen.getByRole("searchbox", { name: "Search by name" });
+  expect(pinnedOnPhone(search)).toBe(
+    pinnedOnPhone(screen.getByRole("group", { name: "Categories" })),
+  );
 });

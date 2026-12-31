@@ -13,8 +13,14 @@ import { SectionHeader } from "../components/DesignFrame";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
+import {
+  pinnedFilters,
+  pinnedHead,
+  pinnedTotal,
+} from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -29,6 +35,7 @@ import {
 } from "../lib/language";
 import { backToList, useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
+import { useListBlock } from "../lib/window-height";
 import { CalculationTaxes, sumAmounts } from "./CalculationTaxes";
 import { MineHeader, MonthSwitcher } from "./DesignCalendar";
 import { absenceFormula, differs, thisMonth, useMonth } from "./Pay";
@@ -232,8 +239,7 @@ function Warnings({
   );
 }
 
-const th =
-  "h-10 border-b border-border-default px-4 text-caption font-semibold text-text-muted";
+const th = `h-10 ${pinnedHead} px-4 text-caption font-semibold text-text-muted`;
 
 /** The table by point, with its total row in the organisation's view. */
 function PointsTable({
@@ -253,6 +259,7 @@ function PointsTable({
 }) {
   const t = useT();
   const locale = useLocale();
+  const block = useListBlock(true);
   const cells = (p: {
     shifts: string;
     salaries: string;
@@ -311,7 +318,10 @@ function PointsTable({
         }
       : undefined;
   return (
-    <div className="overflow-x-auto rounded-card border border-border-default">
+    <div
+      {...block}
+      className="scroll-pt-10 overflow-x-auto overflow-y-auto rounded-card border border-border-default"
+    >
       <table className="w-full border-collapse text-small text-text-primary">
         <thead className="bg-bg-subtle">
           <tr>
@@ -329,7 +339,7 @@ function PointsTable({
           {data.points.map((p) => (
             <tr
               key={p.point_id}
-              className="h-11 border-b border-border-default"
+              className="h-11 border-b border-border-default last:border-b-0"
             >
               <th scope="row" className="px-4 text-left font-normal">
                 {p.name}
@@ -344,7 +354,7 @@ function PointsTable({
         </tbody>
         {total !== undefined && (
           <tfoot className="bg-bg-subtle">
-            <tr className="h-11">
+            <tr className={`h-11 ${pinnedTotal}`}>
               <th scope="row" className="px-4 text-left font-normal">
                 {t.payroll.total}
               </th>
@@ -493,7 +503,9 @@ export function DesignPayroll({
       save(data, `payroll-${month}.csv`);
     },
   });
-  useListPlace(payroll.data !== undefined);
+  // The block of the employees, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(payroll.data !== undefined, block);
   const data = payroll.data;
   const totals = data?.totals;
   const org = totals !== undefined;
@@ -555,6 +567,8 @@ export function DesignPayroll({
         <>
           <div className="max-md:hidden">
             <Table
+              scrolls
+              onBlock={setBlock}
               columns={[
                 { label: t.payroll.employee },
                 { label: "" },
@@ -798,7 +812,7 @@ export function DesignPayroll({
           </Banner>
         )}
         <Warnings warnings={data.warnings ?? []} money={money} />
-        <div className="md:hidden">
+        <div className={`md:hidden ${pinnedFilters}`}>
           <Segmented
             label={t.payroll.view}
             value={view}
@@ -865,11 +879,11 @@ export function DesignPayroll({
   }
 
   return (
-    <section>
+    <BlocksPage>
       <SectionHeader action={<div className="max-md:hidden">{controls}</div>} />
       <div className="mb-4 md:hidden">{controls}</div>
       {body}
-    </section>
+    </BlocksPage>
   );
 }
 

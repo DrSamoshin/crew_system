@@ -11,6 +11,12 @@ export async function scrollsInBlock(table: HTMLElement) {
   }
 }
 
+/** A list that is not a table scrolls inside itself, under the head that stands above it. */
+export async function scrollsAlone(list: HTMLElement) {
+  expect(list.className.split(" ")).toContain("md:overflow-y-auto");
+  await waitFor(() => expect(list.style.maxHeight).not.toBe(""));
+}
+
 /** The row of totals stays in view at the bottom of the block. */
 export function pinsTotal(row: HTMLElement) {
   expect(row.className.split(" ")).toEqual(

@@ -7,8 +7,10 @@ import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -24,6 +26,7 @@ import {
 } from "../lib/language";
 import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
+import { useIsPhone } from "../lib/phone";
 import {
   decimalOf,
   quantityOf,
@@ -88,6 +91,7 @@ export function ShipOrder({
   const [drafts, setDrafts] = useState<Draft[] | undefined>(undefined);
   const [cancelling, setCancelling] = useState(false);
   const [adding, setAdding] = useState(false);
+  const phone = useIsPhone();
   // The stock cards a line may be added from, only while the order can be changed.
   const cards = useQuery({
     queryKey: ["orgs", orgId, "stock", "directory"],
@@ -337,8 +341,33 @@ export function ShipOrder({
     </Link>
   );
 
+  // On a phone the actions stay at the bottom.
+  const pinned = (edits && isOpen) || refundable || shipsAgain;
+  // Refund and Ship again, of a completed order.
+  const later = (large: boolean) => (
+    <>
+      {refundable && (
+        <Button large={large} onClick={() => setRefunding(true)}>
+          {s.refund}
+        </Button>
+      )}
+      {shipsAgain && (
+        <Button
+          variant="primary"
+          large={large}
+          disabled={again.isPending}
+          onClick={() => again.mutate()}
+        >
+          {s.shipAgain}
+        </Button>
+      )}
+    </>
+  );
+
   return (
-    <section className="flex flex-col gap-6">
+    <BlocksPage
+      className={`flex flex-col gap-6 ${pinned ? "max-md:pb-36" : ""}`}
+    >
       <div className="flex items-start justify-between gap-4 max-md:flex-col">
         <div className="flex flex-col gap-1">
           {back}
@@ -400,18 +429,7 @@ export function ShipOrder({
               {s.complete}
             </Button>
           )}
-          {refundable && (
-            <Button onClick={() => setRefunding(true)}>{s.refund}</Button>
-          )}
-          {shipsAgain && (
-            <Button
-              variant="primary"
-              disabled={again.isPending}
-              onClick={() => again.mutate()}
-            >
-              {s.shipAgain}
-            </Button>
-          )}
+          {!phone && later(false)}
         </div>
       </div>
       {completes && reason !== undefined && (
@@ -441,6 +459,7 @@ export function ShipOrder({
         <h2 className="text-h3 text-text-primary">{s.whatIsInTheOrder}</h2>
         <div className="max-md:hidden">
           <Table
+            scrolls
             columns={[
               { label: t.stock.orders.detail.product },
               { label: s.asked, align: "right" },
@@ -616,6 +635,20 @@ export function ShipOrder({
             </h2>
             <div className="max-md:hidden">
               <Table
+                scrolls
+                total={
+                  prices && o.cost !== undefined ? (
+                    <>
+                      <td className="px-4 text-body-strong">
+                        {t.stock.orders.detail.total}
+                      </td>
+                      <td colSpan={isOpen ? 3 : 1} />
+                      <td className="px-4 text-right text-body-strong tabular-nums">
+                        {money(o.cost)}
+                      </td>
+                    </>
+                  ) : undefined
+                }
                 columns={[
                   { label: t.stock.orders.detail.ingredient },
                   { label: t.stock.orders.detail.leaves, align: "right" },
@@ -673,17 +706,6 @@ export function ShipOrder({
                       </TableRow>
                     );
                   },
-                )}
-                {prices && o.cost !== undefined && (
-                  <tr className="h-13 bg-bg-subtle">
-                    <td className="px-4 text-body-strong">
-                      {t.stock.orders.detail.total}
-                    </td>
-                    <td colSpan={isOpen ? 3 : 1} />
-                    <td className="px-4 text-right text-body-strong tabular-nums">
-                      {money(o.cost)}
-                    </td>
-                  </tr>
                 )}
               </Table>
             </div>
@@ -753,6 +775,7 @@ export function ShipOrder({
           <h2 className="text-h3 text-text-primary">{s.refundsTitle}</h2>
           {(o.refunds ?? []).length > 0 && (
             <Table
+              scrolls
               columns={[
                 { label: s.refundDay },
                 { label: t.stock.orders.detail.product },
@@ -791,22 +814,33 @@ export function ShipOrder({
       )}
 
       {edits && isOpen && (
-        <div className="flex flex-col gap-3 md:hidden">
-          {completes && (
+        <PinnedAction>
+          <div className="flex flex-col gap-3">
+            {completes && (
+              <Button
+                variant="primary"
+                large
+                className="w-full"
+                disabled={reason !== undefined || complete.isPending}
+                onClick={finish}
+              >
+                {s.complete}
+              </Button>
+            )}
             <Button
-              variant="primary"
               large
               className="w-full"
-              disabled={reason !== undefined || complete.isPending}
-              onClick={finish}
+              onClick={() => setCancelling(true)}
             >
-              {s.complete}
+              {s.cancel}
             </Button>
-          )}
-          <Button large className="w-full" onClick={() => setCancelling(true)}>
-            {s.cancel}
-          </Button>
-        </div>
+          </div>
+        </PinnedAction>
+      )}
+      {phone && (refundable || shipsAgain) && (
+        <PinnedAction>
+          <div className="flex flex-col-reverse gap-3">{later(true)}</div>
+        </PinnedAction>
       )}
 
       {refunding && (
@@ -863,7 +897,7 @@ export function ShipOrder({
           </div>
         </Modal>
       )}
-    </section>
+    </BlocksPage>
   );
 }
 

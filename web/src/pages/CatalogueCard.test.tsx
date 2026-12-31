@@ -13,6 +13,7 @@ import {
   catalogueRu,
 } from "../lib/dictionaries/sections/catalogue";
 import { token } from "../lib/session";
+import { scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import {
   choices,
@@ -1615,6 +1616,10 @@ test("with consumables a Product card shows a row for each consumable and a colu
   renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
   const section = await screen.findByRole("region", { name: "Consumables" });
   const table = await within(section).findByRole("table");
+  // The recipe, the consumables and the prices each scroll in a block of their own.
+  for (const list of screen.getAllByRole("table")) {
+    await scrollsInBlock(list);
+  }
   expect(
     within(table)
       .getAllByRole("columnheader")
@@ -1988,7 +1993,14 @@ test("a phone has the details as rows of their own, and its button opens the sam
   within(phone).getByText("60 min for 40 pcs");
   fireEvent.click(within(phone).getByRole("button", { name: "1 recipe" }));
   const sheet = within(phone).getByRole("dialog", { name: "Goes into" });
-  within(sheet).getByRole("link", { name: /Breakfast set/ });
+  // The content of the sheet scrolls as a whole under its title, with no block scrolling inside.
+  const link = within(sheet).getByRole("link", { name: /Breakfast set/ });
+  expect(sheet.className).toContain("max-md:max-h-");
+  const scrolling = link.closest('[class*="max-md:overflow-y-auto"]');
+  expect(scrolling?.parentElement).toBe(sheet);
+  expect(link.closest("ul")?.className.split(" ")).not.toContain(
+    "overflow-y-auto",
+  );
   fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });

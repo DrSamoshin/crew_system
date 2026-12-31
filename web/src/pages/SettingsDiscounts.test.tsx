@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { scrollsAlone } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -93,6 +94,7 @@ test("Settings show Discounts, each with its name and its percentage or sum, a h
   stub();
   renderAt("/orgs/o1/settings", { discountsAndTags: true });
   const card = await section();
+  await scrollsAlone(within(card).getByRole("list"));
   within(card).getByText("Discounts");
   within(card).getByText("10%");
   within(card).getByText("0.30");

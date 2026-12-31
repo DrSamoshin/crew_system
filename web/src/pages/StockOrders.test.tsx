@@ -9,7 +9,14 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
-import { keepsPlace, pinnedOnPhone, scrollsInBlock } from "../test/block";
+import {
+  keepsPlace,
+  onPhone,
+  pinnedOnPhone,
+  pinnedToBottom,
+  pinsTotal,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import {
   choices,
@@ -224,6 +231,9 @@ test("an open order follows the Made field, warns of what is short, completes an
     HTMLElement,
     HTMLElement,
   ];
+  await scrollsInBlock(made);
+  await scrollsInBlock(leaves);
+  pinsTotal(within(leaves).getByText("Total").closest("tr") as HTMLElement);
   within(made).getByText("0.53");
   const yeast = within(leaves)
     .getByText("Yeast, fresh")
@@ -478,6 +488,9 @@ test("an order to ship: for whom, asked, from stock, to make or to buy; Complete
     within(table).getByText(name).closest("tr") as HTMLElement;
   within(row("Croissant")).getByText("20 pcs");
   within(row("Syrup")).getByText("4 pcs missing, to buy");
+  for (const list of screen.getAllByRole("table")) {
+    await scrollsInBlock(list);
+  }
   for (const complete of screen.getAllByRole("button", {
     name: "Complete the order",
   })) {
@@ -575,7 +588,9 @@ test("a completed order to ship names its shipment and what left stock for it (#
     shipments: true,
   });
   await screen.findByText("Its shipment to Gedimino 12: On the way");
-  screen.getByRole("heading", { name: "What left stock for it" });
+  const left = screen.getByRole("heading", { name: "What left stock for it" })
+    .parentElement as HTMLElement;
+  pinsTotal(within(left).getByText("Total").closest("tr") as HTMLElement);
   expect(screen.queryByRole("button", { name: "Complete the order" })).toBe(
     null,
   );
@@ -946,6 +961,7 @@ test("a completed order whose shipment was not accepted: Ship again, Refund, its
   await screen.findByRole("heading", { name: /Order 4 for Mantas/ });
   const refunds = (await screen.findByRole("heading", { name: "Refunds" }))
     .parentElement as HTMLElement;
+  await scrollsInBlock(within(refunds).getByRole("table"));
   within(refunds).getByText("Syrup");
   within(refunds).getByText("Lost");
   within(refunds).getByText("7.00");
@@ -1250,4 +1266,29 @@ test("coming back from a card brings the same place in the list", async () => {
       );
     },
   );
+});
+
+test("on a phone the actions of an order stay at the bottom", async () => {
+  onPhone();
+  stub();
+  renderAt("/orgs/o1/points/m1/orders/r3", {
+    stock: true,
+    ordersToStock: true,
+  });
+  pinnedToBottom(
+    await screen.findByRole("button", { name: "Complete the order" }),
+  );
+  pinnedToBottom(screen.getByRole("button", { name: "Cancel order" }));
+  cleanup();
+
+  stub({
+    "/v1/orgs/{org_id}/stock/points/{point_id}/orders/{order_id}": notAccepted,
+  });
+  renderAt("/orgs/o1/points/m1/orders/s4", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  pinnedToBottom(await screen.findByRole("button", { name: "Ship again" }));
+  pinnedToBottom(screen.getByRole("button", { name: "Refund" }));
 });

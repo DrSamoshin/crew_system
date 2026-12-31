@@ -33,8 +33,10 @@ Look for departures from the documentation and the rules:
 1. **Scope** — exactly what the task asks: nothing missing, nothing extra.
 2. **Tests** — every acceptance criterion has a test; tests check behaviour, not implementation.
 3. **Flag** — the feature's logic sits behind its flag; the flag is `false` unless this is the release
-   task or a single-task story (`CLAUDE.md`, Feature Flags).
-4. **Migrations** — follow the approved `type:migration` plan and stay backward compatible.
+   task or a single-task story (`CLAUDE.md`, Feature Flags). Only new functionality has one: a change of
+   what exists has none, and leaves nothing of what it replaced.
+4. **Migrations** — stay backward compatible: a migration inside a feature task only adds; one that changes or
+   removes follows its approved `type:migration` plan.
 5. **Security** — no secrets or personal data leaked, no unsafe handling of money.
 6. **Documentation** — the change matches `docs/`; never suggest changing `docs/`.
 7. **Escalation list** (`CLAUDE.md`) — say if the change touches it beyond what the task describes.

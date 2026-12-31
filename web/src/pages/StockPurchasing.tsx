@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -24,7 +24,6 @@ import {
   holdsAt,
   quantityOf,
   stockTabs,
-  useLimitsTab,
   usePurchasingTab,
   useShipments,
   useStockPoints,
@@ -63,7 +62,6 @@ export function StockPurchasing() {
   const points = useStockPoints(orgId);
   const shipments = useShipments();
   const purchasing = usePurchasingTab(orgId);
-  const limitsTab = useLimitsTab();
   const [{ point: only, view }, set] = useListView({
     point: "",
     view: VIEWS,
@@ -197,16 +195,6 @@ export function StockPurchasing() {
       ))}
     </Select>
   );
-  // Limits (#1039): the limits of one chosen point, opened from here until they are a tab (#1233).
-  const limitsLink = (className: string) =>
-    limitsTab ? null : (
-      <Link
-        to={`/orgs/${orgId}/purchasing/limits`}
-        className={`inline-flex h-9 items-center justify-center rounded-control border border-border-control bg-bg-canvas px-4 text-body text-text-primary hover:bg-bg-subtle ${className}`}
-      >
-        {p.limitsOpen}
-      </Link>
-    );
   const tick = (l: Line) =>
     edits(l) ? (
       <input
@@ -448,18 +436,10 @@ export function StockPurchasing() {
     >
       <SectionHeader
         tabs={tabs}
-        action={
-          <div className="flex items-center gap-3 max-md:hidden">
-            {filter("w-62")}
-            {limitsLink("w-28")}
-          </div>
-        }
+        action={<div className="max-md:hidden">{filter("w-62")}</div>}
       />
       <div className="flex flex-col gap-4">
-        <div className="flex gap-3 md:hidden">
-          {filter("min-w-0 flex-1")}
-          {limitsLink("w-25")}
-        </div>
+        <div className="md:hidden">{filter("w-full")}</div>
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <Segmented
             label={p.view}

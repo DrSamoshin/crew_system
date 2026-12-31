@@ -70,6 +70,9 @@ type Server struct {
 	// limitsTabAndCard turns on the limits_tab_and_card feature: the points of Stock say where the user
 	// holds purchasing (#1231); the limits of a product at every point for its catalogue card (#1232).
 	limitsTabAndCard bool
+	// catalogueCardClear turns on the catalogue_card_clear feature: the category and Hidden of each card a
+	// card goes into or with (#1246).
+	catalogueCardClear bool
 	// restocking turns on the restocking feature: the limits of a point for the Limits screen (#1031).
 	restocking bool
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,

@@ -31,6 +31,8 @@
 #   deploy. After a healthy deploy the task gets status:deployed. See close-tasks.sh.
 # - A pull request whose checks fail, or that conflicts with main, goes back to a developer: its
 #   task is labelled ci-failed (mark-failed.sh).
+# - After a merge and every half an hour sweep.sh wakes a developer for the next pull request of the
+#   queue, and starts again a task whose event was lost.
 # - A push of the image that fails is tried again: the registry has failed on its own before
 #   (#1207).
 # - A run starts when a pull request's checks end, when needs-owner is taken off a task, when a
@@ -103,6 +105,12 @@ jobs:
           PR: ${{ steps.merge.outputs.merged }}
           STAGE: merged
         run: .github/scripts/close-tasks.sh
+
+      # After a merge the next pull request may open: its checks run while this deploy goes on. On the
+      # schedule it is the net for a lost event.
+      - name: Start the next pull request and what was lost
+        continue-on-error: true
+        run: .github/scripts/sweep.sh
 
       # The merged commit, apart from the checkout above that runs the scripts.
       - name: Check out the merged commit

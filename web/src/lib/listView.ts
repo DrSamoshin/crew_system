@@ -96,7 +96,10 @@ const PREFIX = "list:";
 
 interface Kept {
   search: string;
+  /** How far the window is scrolled. */
   y: number;
+  /** How far the block of a list that scrolls inside it is scrolled. */
+  top: number;
 }
 
 /** How the list at a path was last looked at in this tab; undefined when it was not. */
@@ -131,34 +134,56 @@ export function forgetLists() {
   }
 }
 
+function scrollBlock(block: HTMLElement, top: number) {
+  block.scrollTop = top;
+}
+
 /**
  * Remembers the address of the list shown and the place in it, and scrolls to that place on coming back
  * to the same view — by the browser's Back, a reload or the link over a card. `ready` once the rows are
- * drawn. The window is what scrolls.
+ * drawn. The window is what scrolls, and `block` too where the list scrolls inside one: null until it
+ * has its height, as it cannot be scrolled before.
  */
-export function useListPlace(ready: boolean) {
+export function useListPlace(ready: boolean, block: HTMLElement | null = null) {
   const { pathname, search, state } = useLocation();
   const type = useNavigationType();
   const back =
     type === "POP" || (state as Partial<typeof BACK> | null)?.listBack === true;
   // The list already put in its place: later changes of its view leave the scrolling alone.
   const placed = useRef<string | undefined>(undefined);
+  // The place in the block, held until the block is there.
+  const waiting = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!ready) {
       return;
     }
     if (placed.current !== pathname) {
       placed.current = pathname;
-      const kept = recall(pathname);
-      if (back && kept?.search === search && kept.y !== window.scrollY) {
+      const last = recall(pathname);
+      const kept = back && last?.search === search ? last : undefined;
+      waiting.current = kept?.top;
+      if (kept !== undefined && kept.y !== window.scrollY) {
         window.scrollTo(0, kept.y);
       }
     }
-    const save = () => remember(pathname, { search, y: window.scrollY });
+    if (block !== null && waiting.current !== undefined) {
+      scrollBlock(block, waiting.current);
+      waiting.current = undefined;
+    }
+    const save = () =>
+      remember(pathname, {
+        search,
+        y: window.scrollY,
+        top: block?.scrollTop ?? waiting.current ?? 0,
+      });
     save();
     window.addEventListener("scroll", save, { passive: true });
-    return () => window.removeEventListener("scroll", save);
-  }, [ready, pathname, search, back]);
+    block?.addEventListener("scroll", save, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", save);
+      block?.removeEventListener("scroll", save);
+    };
+  }, [ready, pathname, search, back, block]);
 }
 
 // Marks the way back to a list, which returns to the place in it.

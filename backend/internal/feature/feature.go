@@ -279,8 +279,27 @@ const Sales = true
 
 // LimitsTabAndCard is the limits_tab_and_card flag: the limits of a point's stock are set in the
 // Stock tab Limits, which replaces the page opened from Purchasing, and those of one product at
-// every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
-const LimitsTabAndCard = false
+// every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230);
+// released 2026-12-31 (#1236).
+const LimitsTabAndCard = true
+
+// CatalogueCardClear is the catalogue_card_clear flag: each thing is said once on a catalogue card
+// — the recipe has quantities only and no choice of a point, the details have the time to make and
+// a list of what the card goes into, and the internal price is shown only where there can be one.
+// Story #1244. Declared false 2026-12-31 (#1245); released 2026-12-31 (#1250).
+const CatalogueCardClear = true
+
+// SelectOwnList is the select_own_list flag: every drop-down list of the application opens a list
+// of its own in place of the browser's, with search for what the organisation has and for the long
+// lists of the system. Web only: nothing in the backend reads it. Story #1252. Declared false
+// 2026-12-31 (#1253).
+const SelectOwnList = false
+
+// CatalogueListScrolls is the catalogue_list_scrolls flag: the catalogue's list scrolls inside its
+// block on a desktop, under the title, the search with the filters and the head of the table; on a
+// phone the search and the filters stay at the top and the cards scroll under them. Web only. Story
+// #1265, of a single task: declared true and released 2026-12-31 (#1266).
+const CatalogueListScrolls = true
 
 // Flags is the set of features a component runs with.
 type Flags struct {
@@ -330,6 +349,9 @@ type Flags struct {
 	DiscountsAndTags        bool
 	Sales                   bool
 	LimitsTabAndCard        bool
+	CatalogueCardClear      bool
+	SelectOwnList           bool
+	CatalogueListScrolls    bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -381,5 +403,8 @@ func Production() Flags {
 		DiscountsAndTags:        DiscountsAndTags,
 		Sales:                   Sales,
 		LimitsTabAndCard:        LimitsTabAndCard,
+		CatalogueCardClear:      CatalogueCardClear,
+		SelectOwnList:           SelectOwnList,
+		CatalogueListScrolls:    CatalogueListScrolls,
 	}
 }

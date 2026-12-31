@@ -27,6 +27,9 @@ blockers (`gh api "$R/issues/<n>/dependencies/blocked_by"`), and **what it touch
 list** (`CLAUDE.md`) — an API change, a schema change with its migration plan, money, a new
 dependency. Say it plainly: approving the task approves these.
 
+A story with `needs-owner` has more than five tasks: show the planner's comment and ask whether to join some. On yes remove
+`needs-owner` and approve the whole story, its release apart.
+
 Then discuss with the owner, one story at a time:
 
 - **Yes** (for a task or for the whole story) → remove `status:draft`, then set `status:ready`, which starts a

@@ -49,6 +49,13 @@ func (s *Server) WithConsumables() *Server {
 	return s
 }
 
+// WithCatalogueCardClear turns on the catalogue_card_clear feature: a card's answer says the category and
+// whether it is hidden of each card it goes into or with (#1246). See docs/web/catalogue.md#a-card.
+func (s *Server) WithCatalogueCardClear() *Server {
+	s.catalogueCardClear = true
+	return s
+}
+
 func (s *Server) product(p catalogue.Product) api.Product {
 	out := api.Product{Id: p.ID.Bytes, Name: p.Name, CategoryId: p.CategoryID.Bytes, CategoryName: p.CategoryName,
 		BaseUnit: api.ProductBaseUnit(p.BaseUnit), Ingredient: p.Ingredient, Product: p.Sold, Hidden: p.Hidden,
@@ -429,12 +436,26 @@ func namedCards(list []catalogue.Named) []api.NamedCard {
 	return out
 }
 
+// cardUses are the cards another goes into or with: with the catalogue_card_clear feature each says its
+// category's name and whether it is hidden, without it the id and the name only (#1246).
+func (s *Server) cardUses(list []catalogue.Use) []api.CardUse {
+	out := make([]api.CardUse, 0, len(list))
+	for _, u := range list {
+		use := api.CardUse{Id: u.ID.Bytes, Name: u.Name}
+		if s.catalogueCardClear {
+			use.CategoryName, use.Hidden = &u.CategoryName, &u.Hidden
+		}
+		out = append(out, use)
+	}
+	return out
+}
+
 func (s *Server) productCard(c catalogue.Card) api.ProductCard {
 	out := api.ProductCard{Product: s.product(c.Product), RecipeMinutes: opt(c.RecipeMinutes), OnHand: c.OnHand,
-		OnHandPoints: int(c.OnHandPoints), GoesInto: namedCards(c.GoesInto), Sale: api.ProductCardSale(c.Sale),
+		OnHandPoints: int(c.OnHandPoints), GoesInto: s.cardUses(c.GoesInto), Sale: api.ProductCardSale(c.Sale),
 		Points: make([]api.PointFigures, 0, len(c.Points))}
 	if c.GoesWith != nil {
-		with := namedCards(c.GoesWith)
+		with := s.cardUses(c.GoesWith)
 		out.GoesWith = &with
 	}
 	if r := c.Recipe; r != nil {

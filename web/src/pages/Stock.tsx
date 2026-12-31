@@ -173,7 +173,7 @@ export function ShipmentsScope({
   restocking?: boolean;
   // The sales feature: guests' orders are in Sales, and a guest's request is paid (#1136).
   sales?: boolean;
-  // The limits_tab_and_card feature: the Limits tab, and no button Limits in Purchasing (#1233).
+  // The limits_tab_and_card feature: the Limits tab (#1233).
   limitsTab?: boolean;
 }) {
   // The frame's context — the section and its tabs — passes through to the pages.
@@ -216,7 +216,7 @@ export function useSalesInStock(): boolean {
 }
 
 /** Whether Limits is a tab of a point in Stock: the limits_tab_and_card feature (#1233). */
-export function useLimitsTab(): boolean {
+function useLimitsTab(): boolean {
   return useContext(LimitsTabOn);
 }
 

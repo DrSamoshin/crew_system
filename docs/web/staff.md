@@ -19,7 +19,8 @@ change; amounts need `payroll`. Decided 2026-12-13.
 - **Name, roles with their points, account** — linked, invitation sent, or no account
 - **Filters** by point and by role
 - **Former employees** — who have held roles and have none valid today and none starting later — are
-  hidden by default and seen alone with [Show only former](design.md#patterns). An employee who has never held a role is shown: they wait for their first role
+  hidden by default and seen alone with [Show only former](design.md#patterns). There the filters by point and by role look at the roles the person held, the choices of
+  the role filter come from them too, and the column Roles shows them. Decided 2026-12-31. An employee who has never held a role is shown: they wait for their first role
   — see [employees](../operations/access/employees.md)
 
 ## Creating an employee

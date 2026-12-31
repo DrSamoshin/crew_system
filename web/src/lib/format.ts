@@ -21,6 +21,21 @@ export function formatMoney(
 }
 
 /**
+ * The number of a product's field (the API's decimal string), its thousands parted from 10,000 up: a year
+ * reads `2025` and a height `1900` (docs/operations/catalog/product-fields.md).
+ */
+export function formatFieldNumber(
+  number: string,
+  locale: string = ENGLISH,
+): string {
+  const n = Number(number);
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 4,
+    useGrouping: n >= 10_000,
+  }).format(n);
+}
+
+/**
  * Russian as docs/web/languages.md#formats writes it: no "г." after the year and no comma after
  * the weekday — `18 дек. 2026`, `чт 17 дек.`.
  */

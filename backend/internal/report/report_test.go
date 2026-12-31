@@ -803,3 +803,144 @@ func TestConsumablesAreInTheMonthReport(t *testing.T) {
 		}
 	}
 }
+
+// Sales to guests in the month report (#1150): each point's sales — on site, to go and delivered, with the
+// delivery price — on the day each was paid, less refunds on their own day, and of them what was sold without a
+// recipe; deliveries leave Deliveries for Sales, a workshop counts its sales with the profit on shipments, and the
+// organisation has its points' sales. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func TestSalesToGuestsAreInTheMonthReport(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	// A is a workshop: to stock and shipment, neither on site nor takeaway; B sells on site.
+	exec(`UPDATE points SET orders_to_stock = true, orders_shipment = true, orders_on_site = false,
+		orders_takeaway = false WHERE id = $1`, pointA)
+	exec(`UPDATE points SET orders_on_site = true WHERE id = $1`, pointB)
+	card := func(name string, stored bool) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+				VALUES (gen_random_uuid(), $1, $2 || ' category', now(), now()) RETURNING id)
+			INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, created_at, updated_at)
+			SELECT gen_random_uuid(), $1, c.id, $2, 'pcs', $3, true, now(), now() FROM c RETURNING id::text`,
+			orgID, name, stored).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	croissant, tea, cappuccino, milk := card("Croissant", true), card("Tea", false), card("Cappuccino", false),
+		card("Milk", true)
+	// The cappuccino is made by its recipe; the tea has none.
+	exec(`INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 100, now(), now())`, cappuccino, milk)
+	order := func(point, kind, status, total string, paidOn, completedOn any) string {
+		t.Helper()
+		var id string
+		delivery := kind == "shipment"
+		if err := pool.QueryRow(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
+			guest_name, guest_phone, guest_address, delivery_price, payment_method, paid_on, needed_on, total,
+			completed_on, completed_at, created_by, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, (SELECT COALESCE(max(number), 0) + 1 FROM orders), '2026-11-01', $2, 'guest', $3,
+				CASE WHEN $4 THEN 'Anna' END, CASE WHEN $4 THEN '+100' END, CASE WHEN $4 THEN 'Main st 1' END,
+				CASE WHEN $4 THEN 3.50 END, 'cash', $5::date, CASE WHEN $4 THEN $5::date END, $6::numeric, $7::date,
+				CASE WHEN $7::date IS NULL THEN NULL ELSE now() END, $8, now(), now()) RETURNING id::text`,
+			point, kind, status, delivery, paidOn, total, completedOn, owner).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	line := func(orderID, product, quantity, fromStock, total string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO order_lines (id, order_id, position, product_id, quantity, from_stock,
+			total, created_at) VALUES (gen_random_uuid(), $1, (SELECT COALESCE(max(position), 0) + 1 FROM order_lines
+			WHERE order_id = $1), $2, $3::numeric, $4::numeric, $5::numeric, now()) RETURNING id::text`,
+			orderID, product, quantity, fromStock, total).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// At B, paid and completed on the 5th: a croissant from stock 3.00, two teas 4.00 and a cappuccino 5.00 —
+	// only the teas took neither goods nor ingredients. One tea was refunded on the 6th at 2.00.
+	onSite := order(pointB, "on_site", "completed", "12", "2026-11-05", "2026-11-05")
+	line(onSite, croissant, "1", "1", "3")
+	teas := line(onSite, tea, "2", "0", "4")
+	line(onSite, cappuccino, "1", "0", "5")
+	exec(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,
+		returned_to_stock, refunded_on, created_at) VALUES (gen_random_uuid(), $1, 2, $2, 1, 2, true, $3, false,
+		'2026-11-06', now())`, onSite, tea, teas)
+	// Paid on the 20th and still in progress: in the sales, not yet in what was sold without a recipe.
+	open := order(pointB, "on_site", "open", "4", "2026-11-20", nil)
+	line(open, tea, "2", "0", "4")
+	// At A, a delivery paid on the 28th with its price of 3.50 and completed on 1 December: in November's sales,
+	// not in November's deliveries.
+	delivery := order(pointA, "shipment", "completed", "8.70", "2026-11-28", "2026-12-01")
+	line(delivery, croissant, "2", "2", "5.20")
+
+	text := func(d *decimal.Decimal) string {
+		if d == nil {
+			return "nil"
+		}
+		return d.StringFixed(2)
+	}
+	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range off.Points {
+		if p.Sales != nil || p.WithoutRecipe != nil {
+			t.Errorf("without the feature %s = %+v", p.Name, p)
+		}
+		// Without sales a delivery stands on the day it was completed: December.
+		if p.Name == "A" && text(p.Deliveries) != "0.00" {
+			t.Errorf("A's deliveries without sales = %s", text(p.Deliveries))
+		}
+	}
+	if off.Totals.Sales != nil || off.Totals.WithoutRecipe != nil {
+		t.Errorf("totals without the feature = %+v", off.Totals)
+	}
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, true, WithSales())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, p := range m.Points {
+		switch p.Name {
+		case "A":
+			seen++
+			if text(p.Sales) != "8.70" || text(p.WithoutRecipe) != "0.00" || p.Deliveries != nil ||
+				text(p.Earned) != "8.70" || p.ProfitBefore == nil || !p.ProfitBefore.Equal(p.Earned.Sub(p.Before)) {
+				t.Errorf("A = %+v", p)
+			}
+		case "B":
+			seen++
+			// 12.00 less the tea's 2.00, and 4.00 in progress; without a recipe the teas' 4.00 less 2.00.
+			if text(p.Sales) != "14.00" || text(p.WithoutRecipe) != "2.00" || p.Deliveries != nil ||
+				text(p.Earned) != "14.00" || p.ProfitBefore != nil {
+				t.Errorf("B = %+v", p)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("points = %+v", m.Points)
+	}
+	if text(m.Totals.Sales) != "22.70" || text(m.Totals.WithoutRecipe) != "2.00" {
+		t.Errorf("totals = %+v", m.Totals)
+	}
+	// The delivery price given back in December lowers December's sales, not November's.
+	exec(`UPDATE orders SET delivery_refunded_on = '2026-12-02' WHERE id = $1`, delivery)
+	dec, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.December, false, true, WithSales())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range dec.Points {
+		if p.Name == "A" && text(p.Sales) != "-3.50" {
+			t.Errorf("A in December = %+v", p)
+		}
+	}
+}

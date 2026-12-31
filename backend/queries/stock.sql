@@ -423,6 +423,48 @@ JOIN points p ON p.id = d.point_id
 WHERE p.org_id = @org_id
 GROUP BY d.point_id, d.customer;
 
+-- name: MonthSales :many
+-- What each point of an organisation sold to guests between two days, with the sales feature (#1150): its guests'
+-- orders — on site, to go and delivered, with the delivery price — on the day they were paid, less the refund rows
+-- dated on those days and the delivery prices given back on them. Of them, sold without a recipe: the lines of
+-- completed orders paid on those days that took neither goods nor ingredients — nothing from stock, and a product
+-- with no recipe — at what was paid, less the refund rows of such lines dated on those days. See
+-- docs/operations/economics/costs.md#ingredients-in-the-month-report.
+WITH bare AS (
+    SELECT l.id
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    WHERE o.customer = 'guest' AND NOT l.is_refund AND COALESCE(l.from_stock, 0) = 0
+      AND NOT EXISTS (SELECT 1 FROM recipe_lines r WHERE r.product_id = l.product_id)
+), d AS (
+    SELECT o.point_id, o.total AS sales, 0::numeric AS bare
+    FROM orders o
+    WHERE o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
+      AND o.paid_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, 0, l.total
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    WHERE o.customer = 'guest' AND o.status = 'completed' AND o.paid_on BETWEEN @from_day AND @to_day
+      AND l.total IS NOT NULL AND l.id IN (SELECT id FROM bare)
+    UNION ALL
+    SELECT o.point_id, -l.total, CASE WHEN l.original_line_id IN (SELECT id FROM bare) THEN -l.total ELSE 0 END
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    WHERE o.customer = 'guest' AND l.is_refund AND l.total IS NOT NULL
+      AND l.refunded_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, -o.delivery_price, 0
+    FROM orders o
+    WHERE o.customer = 'guest' AND o.delivery_price IS NOT NULL
+      AND o.delivery_refunded_on BETWEEN @from_day AND @to_day
+)
+SELECT d.point_id, COALESCE(sum(d.sales), 0)::text AS sales, COALESCE(sum(d.bare), 0)::text AS bare
+FROM d
+JOIN points p ON p.id = d.point_id
+WHERE p.org_id = @org_id
+GROUP BY d.point_id;
+
 -- name: LockConversion :one
 -- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
 -- converted_in joined to it and the cancellation of the converted_out if any; the part of its amount from goods of

@@ -186,3 +186,35 @@ func TestTheMonthReportToolNamesIngredientsWithItsFeature(t *testing.T) {
 		srv.Close()
 	}
 }
+
+// get_month_report names the sales to guests and what was sold without a recipe only with the sales feature (#1150).
+func TestTheMonthReportToolNamesSalesWithItsFeature(t *testing.T) {
+	pool := fixture(t)
+	for _, on := range []bool{false, true} {
+		money := fakeMoney()
+		money.Ingredients, money.Sales = true, on
+		srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
+			ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
+			Now:              func() time.Time { return now }, Version: "test", Reader: Reader{Money: money}}))
+		cs, err := session(t, srv, connectionToken(t, ann, live))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tools, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range tools.Tools {
+			if tool.Name != "get_month_report" {
+				continue
+			}
+			names := strings.Contains(tool.Description, "sales to guests") &&
+				strings.Contains(tool.Description, "without a recipe")
+			if names != on {
+				t.Errorf("with the feature %v the description is %q", on, tool.Description)
+			}
+		}
+		_ = cs.Close()
+		srv.Close()
+	}
+}

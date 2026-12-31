@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect } from "react";
 
 import { Icon } from "../Icon";
 import { useT } from "../../lib/language";
@@ -22,6 +22,7 @@ export function Table({
   columns,
   opensRows = false,
   scrolls = false,
+  onBlock,
   children,
 }: {
   columns: readonly Column[];
@@ -29,10 +30,21 @@ export function Table({
   opensRows?: boolean;
   // The rows scroll inside the table under its head, down to the bottom of the window.
   scrolls?: boolean;
+  // With `scrolls`: given the block once it has its height, and null when it goes, so that the list
+  // keeps the place in it (useListPlace). A stable function, as a state's setter.
+  onBlock?: (block: HTMLElement | null) => void;
   children: ReactNode;
 }) {
   const t = useT();
-  const { setElement, height } = useWindowHeight(scrolls);
+  const { element, setElement, height } = useWindowHeight(scrolls);
+  const sized = height !== undefined;
+  useEffect(() => {
+    if (!sized || onBlock === undefined) {
+      return;
+    }
+    onBlock(element);
+    return () => onBlock(null);
+  }, [sized, element, onBlock]);
   const head = scrolls ? pinnedHead : plainHead;
   return (
     <div

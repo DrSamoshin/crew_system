@@ -890,3 +890,25 @@ test("a role's default rate per shift is filled in", async () => {
     (within(dialog).getByLabelText("Rate per shift") as HTMLInputElement).value,
   ).toBe("45.00");
 });
+
+test("the filters stand in the address, and the link over a card comes back to them", async () => {
+  const get = stub(["org.staff.view"]);
+  const router = renderAt("/orgs/o1/staff?point=p1&role=r1&former=true");
+  const table = await screen.findByRole("table");
+  expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/staff", {
+    params: {
+      path: { org_id: "o1" },
+      query: { point_id: "p1", role_id: "r1", former: true },
+    },
+  });
+  fireEvent.click(within(table).getByText("Boris"));
+  fireEvent.click(
+    await within(screen.getByRole("main")).findByRole("link", {
+      name: "Employees",
+    }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/staff"),
+  );
+  expect(router.state.location.search).toBe("?point=p1&role=r1&former=true");
+});

@@ -23,6 +23,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { AddCost, amountOf, monthYear, type Place } from "./CostDialogs";
@@ -110,7 +111,7 @@ export function EquipmentCard() {
 
   const back = (
     <Link
-      to={`/orgs/${orgId}/equipment`}
+      {...backToList(`/orgs/${orgId}/equipment`)}
       className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
     >
       <Icon icon={ChevronLeft} />
@@ -899,7 +900,8 @@ function DeleteItem({
       await queryClient.invalidateQueries({
         queryKey: ["orgs", orgId, "equipment"],
       });
-      void navigate(`/orgs/${orgId}/equipment`);
+      const list = backToList(`/orgs/${orgId}/equipment`);
+      void navigate(list.to, { state: list.state });
     },
   });
   return (

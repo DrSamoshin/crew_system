@@ -32,6 +32,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { backToList, useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
@@ -115,10 +116,12 @@ export function StockOrders() {
   const navigate = useNavigate();
   const points = useStockPoints(orgId);
   const { edits, prices } = useOrdersAccess(orgId, pointId);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [{ status: filter, type: kind }, set] = useListView({
+    status: FILTERS,
+    type: KINDS,
+  });
   // With the shipments feature both types are listed, and chosen (#930).
   const shipments = useShipments();
-  const [kind, setKind] = useState<Kind>("all");
   const orders = useQuery({
     queryKey: [
       "orgs",
@@ -146,6 +149,7 @@ export function StockOrders() {
       return data ?? refused(response, error);
     },
   });
+  useListPlace(orders.data !== undefined);
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
   // New order: to stock, or to ship where the point ships (#816, #972).
@@ -371,7 +375,7 @@ export function StockOrders() {
                 label: t.stock.orders.filters[f],
               }))}
               value={filter}
-              onChange={setFilter}
+              onChange={(status) => set({ status })}
             />
           </div>
           {shipments && (
@@ -379,7 +383,7 @@ export function StockOrders() {
               aria-label={t.stock.orders.kind}
               className="md:w-55"
               value={kind}
-              onChange={(e) => setKind(e.target.value as Kind)}
+              onChange={(e) => set({ type: e.target.value as Kind })}
             >
               {KINDS.map((k) => (
                 <option key={k} value={k}>
@@ -599,7 +603,7 @@ export function StockNewOrder() {
   return (
     <section className="flex flex-col gap-6">
       <Link
-        to={`/orgs/${orgId}/points/${pointId}/orders`}
+        {...backToList(`/orgs/${orgId}/points/${pointId}/orders`)}
         className="inline-flex items-center gap-1 self-start text-small text-accent-text"
       >
         <Icon icon={ChevronLeft} />
@@ -783,7 +787,7 @@ export function StockOrder() {
 
   const back = (
     <Link
-      to={`/orgs/${orgId}/points/${pointId}/orders`}
+      {...backToList(`/orgs/${orgId}/points/${pointId}/orders`)}
       className="inline-flex items-center gap-1 self-start text-small text-accent-text"
     >
       <Icon icon={ChevronLeft} />

@@ -26,6 +26,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { backToList, useListPlace } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import {
@@ -107,6 +108,7 @@ export function StockCounts() {
   const access = useAccess(orgId);
   const points = useStockPoints(orgId);
   const counts = useCounts(orgId, pointId);
+  useListPlace(counts.data !== undefined);
   const [starting, setStarting] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.inventory.edit");
   const list = points.data ?? [];
@@ -497,14 +499,15 @@ export function StockCount() {
       }
     },
     onSuccess: async () => {
-      navigate(`/orgs/${orgId}/points/${pointId}/counts`);
+      const list = backToList(`/orgs/${orgId}/points/${pointId}/counts`);
+      navigate(list.to, { state: list.state });
       await reload();
     },
   });
 
   const back = (
     <Link
-      to={`/orgs/${orgId}/points/${pointId}/counts`}
+      {...backToList(`/orgs/${orgId}/points/${pointId}/counts`)}
       className="inline-flex items-center gap-1 self-start text-small text-accent-text"
     >
       <Icon icon={ChevronLeft} />

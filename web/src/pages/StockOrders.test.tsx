@@ -1199,3 +1199,30 @@ test("with sales a new order is for a point, and a guest's delivery is not shipp
   expect(screen.queryByRole("button", { name: "Ship again" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Refund" })).toBeNull();
 });
+
+test("the status chosen is kept in the address and by the link over an order", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/orders", {
+    stock: true,
+    ordersToStock: true,
+  });
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByRole("radio", { name: "Open" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?status=open"),
+  );
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Order 3"),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/orders/r3"),
+  );
+  const back = await screen.findByRole("link", {
+    name: /^(Back to )?orders$/i,
+  });
+  await waitFor(() =>
+    expect(back.getAttribute("href")).toBe(
+      "/orgs/o1/points/m1/orders?status=open",
+    ),
+  );
+});

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -23,6 +23,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useAccess } from "../lib/queries";
 import { CatalogueCategories } from "./CatalogueCategories";
 import { type Ending, EndingConfirm, endingPrices } from "./CatalogueEnding";
@@ -42,30 +43,6 @@ type Kind = "all" | "ingredients" | "products" | "consumables";
 
 const KINDS: readonly Kind[] = ["all", "ingredients", "products"];
 const KINDS_WITH_CONSUMABLES: readonly Kind[] = [...KINDS, "consumables"];
-
-/** The category, kind and Show hidden asked for in the address; empty or absent is all of them. */
-function useFilters(kinds: readonly Kind[]) {
-  const [params, setParams] = useSearchParams();
-  const asked = params.get("kind");
-  const kind: Kind = kinds.find((k) => k === asked) ?? "all";
-  const category = params.get("category") ?? "";
-  const hidden = params.get("hidden") === "true";
-  const set = (next: { kind?: Kind; category?: string; hidden?: boolean }) => {
-    const values = { kind, category, hidden, ...next };
-    const out: Record<string, string> = {};
-    if (values.category !== "") {
-      out.category = values.category;
-    }
-    if (values.kind !== "all") {
-      out.kind = values.kind;
-    }
-    if (values.hidden) {
-      out.hidden = "true";
-    }
-    setParams(out, { replace: true });
-  };
-  return { kind, category, hidden, set };
-}
 
 /**
  * How much a recipe makes, in the unit a person reads it in: pieces as they are, grams and
@@ -141,8 +118,12 @@ export function Catalogue({
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
-  const { kind, category, hidden, set } = useFilters(kinds);
-  const [search, setSearch] = useState("");
+  const [{ search, category, kind, hidden }, set] = useListView({
+    search: "",
+    category: "",
+    kind: kinds,
+    hidden: false,
+  });
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
@@ -179,6 +160,9 @@ export function Catalogue({
       ...(hidden && { hidden: true }),
     }),
   );
+  // The table's block, which scrolls on a desktop with catalogue_list_scrolls.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(products.data !== undefined, block);
   // Every card, hidden ones with Show hidden, for "12 of 46 cards" while a filter is on.
   const all = useQuery({
     ...list(hidden ? { hidden: true } : {}),
@@ -216,7 +200,7 @@ export function Catalogue({
           className="md:w-80"
           value={search}
           maxLength={100}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => set({ search: e.target.value })}
         />
         <Select
           compact
@@ -331,6 +315,7 @@ export function Catalogue({
           <Table
             opensRows
             scrolls={scrolls}
+            onBlock={setBlock}
             columns={[
               { label: t.catalogue.name },
               { label: t.catalogue.marks },

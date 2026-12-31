@@ -31,6 +31,13 @@ function russian(text: string, locale: string): string {
   return text.replace(/\s?г\.$/, "").replace(/^([^\s,]+), /, "$1 ");
 }
 
+/** Whether a text is a day as the API writes it, `2026-12-18`, for one that comes from an address. */
+export function isDay(text: string): boolean {
+  const at = new Date(`${text}T00:00:00Z`);
+  // A day past the end of its month may be read as one of the next month.
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === text;
+}
+
 /** A date with its year: `18 Dec 2026`, `18 дек. 2026`. */
 export function formatDate(
   moment: Date,

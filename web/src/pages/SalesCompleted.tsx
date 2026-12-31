@@ -15,8 +15,10 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { refused } from "../lib/errors";
-import { formatDate, formatTime } from "../lib/format";
+import { formatDate, formatTime, isDay } from "../lib/format";
+import { todayIn } from "../lib/hours";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { quantityOf } from "./Stock";
 
@@ -34,6 +36,9 @@ type SaleOrder = components["schemas"]["SaleOrder"];
 type SalePoint = components["schemas"]["SalePoint"];
 type Kind = "on_site" | "takeaway" | "shipment";
 type Payment = "cash" | "card" | "transfer";
+
+const TYPES: readonly (Kind | "")[] = ["", "on_site", "takeaway", "shipment"];
+const PAYMENTS: readonly (Payment | "")[] = ["", "cash", "card", "transfer"];
 
 /** `2026-12-01` moved by n days. */
 function shiftDay(day: string, n: number): string {
@@ -73,11 +78,18 @@ export function SalesCompleted({
   const [, setParams] = useSearchParams();
   // The point's today comes from the first answer, asked for with no date; a day chosen is asked for by date.
   const [today, setToday] = useState<string | undefined>();
-  const [day, setDay] = useState<string | undefined>();
-  const [number, setNumber] = useState("");
-  const [kind, setKind] = useState<Kind | "">("");
-  const [payment, setPayment] = useState<Payment | "">("");
-  const [tag, setTag] = useState<{ id: string; name: string } | undefined>();
+  const [view, set] = useListView({
+    day: "",
+    number: "",
+    type: TYPES,
+    payment: PAYMENTS,
+    tag: "",
+  });
+  const { number, type: kind, payment, tag } = view;
+  const day = isDay(view.day) ? view.day : undefined;
+  const setDay = (d: string) => set({ day: d });
+  // The name of the tag chosen: the address keeps its id only.
+  const [tagName, setTagName] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const wanted = /^\d{1,7}$/.test(number.trim())
     ? Number(number.trim())
@@ -89,7 +101,7 @@ export function SalesCompleted({
     ...(wanted !== undefined && wanted >= 1 && !beyond && { number: wanted }),
     ...(kind !== "" && { type: kind }),
     ...(payment !== "" && { payment }),
-    ...(tag !== undefined && { tag_id: tag.id }),
+    ...(tag !== "" && { tag_id: tag }),
   };
   const sales = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "completed", query],
@@ -102,10 +114,14 @@ export function SalesCompleted({
     },
     enabled: !beyond,
   });
+  useListPlace(sales.data !== undefined);
   if (today === undefined && day === undefined && sales.data !== undefined) {
     setToday(sales.data.date);
   }
   const shown = day ?? today;
+  // Opened at a day of the address, no answer has said the point's today: its clock does.
+  const current =
+    today ?? (day === undefined ? undefined : todayIn(point.timezone));
   const tillTags = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "tags"],
     queryFn: async () => {
@@ -120,7 +136,7 @@ export function SalesCompleted({
   // The tags offered: the till's with sales.edit, else those the day's orders carry; the chosen one stays.
   const carried = [
     ...(sales.data?.orders ?? []).flatMap((o) => o.tags),
-    ...(tag === undefined ? [] : [tag]),
+    ...(tag === "" ? [] : [{ id: tag, name: tagName || f.columns.tags }]),
   ].filter((g, i, all) => all.findIndex((x) => x.id === g.id) === i);
   const tags =
     point.edit && tillTags.data !== undefined ? tillTags.data : carried;
@@ -150,7 +166,7 @@ export function SalesCompleted({
         aria-label={f.columns.type}
         className="md:w-40"
         value={kind}
-        onChange={(e) => setKind(e.target.value as Kind | "")}
+        onChange={(e) => set({ type: e.target.value as Kind | "" })}
       >
         <option value="">{f.allTypes}</option>
         {(["on_site", "takeaway", "shipment"] as const).map((k) => (
@@ -163,7 +179,7 @@ export function SalesCompleted({
         aria-label={f.columns.payment}
         className="md:w-40"
         value={payment}
-        onChange={(e) => setPayment(e.target.value as Payment | "")}
+        onChange={(e) => set({ payment: e.target.value as Payment | "" })}
       >
         <option value="">{f.allPayments}</option>
         {(["cash", "card", "transfer"] as const).map((p) => (
@@ -175,8 +191,12 @@ export function SalesCompleted({
       <Select
         aria-label={f.columns.tags}
         className="md:w-40"
-        value={tag?.id ?? ""}
-        onChange={(e) => setTag(tags.find((g) => g.id === e.target.value))}
+        value={tag}
+        onChange={(e) => {
+          const id = e.target.value;
+          setTagName(tags.find((g) => g.id === id)?.name ?? "");
+          set({ tag: id });
+        }}
       >
         <option value="">{f.allTags}</option>
         {tags.map((g) => (
@@ -204,7 +224,7 @@ export function SalesCompleted({
             <Icon icon={ChevronLeft} />
           </button>
           <div className="relative flex h-9 flex-1 items-center rounded-control border border-border-control bg-bg-canvas md:w-37 md:flex-none">
-            {shown !== undefined && today !== undefined && (
+            {shown !== undefined && current !== undefined && (
               <DayPicker
                 day={shown}
                 label={formatDate(
@@ -212,7 +232,7 @@ export function SalesCompleted({
                   locale,
                   "UTC",
                 )}
-                today={today}
+                today={current}
                 onChoose={setDay}
               />
             )}
@@ -234,7 +254,7 @@ export function SalesCompleted({
             aria-label={f.number}
             placeholder={f.number}
             value={number}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) => set({ number: e.target.value })}
             className="h-9 min-w-0 flex-1 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:outline-none md:w-44 md:flex-none"
           />
           <Button className="md:hidden" onClick={() => setFiltersOpen(true)}>

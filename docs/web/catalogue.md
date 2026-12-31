@@ -30,9 +30,10 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
   excludes the other two**: choosing it takes them off, and choosing one of them takes it off. Decided 2026-12-30. The recipe and the prices are added on the card. With Pieces
-  chosen it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
-  empty; it is changed there later, also when the unit is locked, and stands among the card's details, for a card in pieces only:
-  after Unit on a desktop, after In stock on a phone, with a dash when it was not said
+  chosen and the mark Ingredient it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
+  empty; it is changed there later, also when the unit is locked, and stands among the card's details, for an ingredient in pieces only:
+  after Unit on a desktop, after In stock on a phone, with a dash when it was not said. A drink made for the guest has nothing to open, so
+  neither its form nor its card has the field. Decided 2026-12-31
 
 ## A card
 
@@ -42,7 +43,7 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   a row for each consumable and a column for each type of order. Edit opens it as a dialog: a consumable is chosen from the
   catalogue and its quantity typed under each type, empty for none. A consumable's own card has no recipe and no prices, and says with
   which products it goes
-- **Details**: category, unit, how much is in stock and at how many points, how many recipes it goes into, and the **time to make**: the
+- **Details**, as many columns on a desktop as there are fields, over the whole width: category, unit, how much is in stock and at how many points, how many recipes it goes into, and the **time to make**: the
   [minutes of its recipe](../operations/catalog/recipes.md), "2 min", with the quantity when it is not one, "60 min for 40 pcs"; a dash without them. It is
   changed in the recipe. What happens when it is sold is not said there: the marks and the recipe say it. Decided 2026-12-31
 - **Goes into** is pressed when there is something: "2 recipes" opens a list of the products whose recipe takes this card, by name, each

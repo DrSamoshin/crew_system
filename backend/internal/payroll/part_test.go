@@ -40,7 +40,7 @@ func anna(t *testing.T, ivan bool) Calculation {
 		byID[r.ID] = r
 	}
 	for _, l := range c.Month.Salaries {
-		c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation))
+		c.SalaryCharges = append(c.SalaryCharges, ChargeSalary(l, byID[l.RowID], byCreation, nil))
 	}
 	for _, l := range c.Month.Shifts {
 		c.ShiftsCharges = append(c.ShiftsCharges, ChargeShifts(l))
@@ -52,7 +52,7 @@ func anna(t *testing.T, ivan bool) Calculation {
 	}
 	earned := map[string]decimal.Decimal{"A": money("5400.00"), "B": money("1800.00")}
 	for _, l := range c.Month.Absences {
-		c.AbsenceCharges = append(c.AbsenceCharges, ChargeAbsence(l, earned, nil, byCreation))
+		c.AbsenceCharges = append(c.AbsenceCharges, ChargeAbsence(l, earned, nil, byCreation, nil))
 	}
 	return c
 }

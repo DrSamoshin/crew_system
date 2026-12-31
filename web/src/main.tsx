@@ -26,6 +26,7 @@ import {
   LIMITS_TAB_AND_CARD,
   ME,
   ME_EMAIL,
+  MONTH_ECONOMICS,
   MONTH_REPORT,
   MY_VACATION_BALANCE,
   ORDERS_TO_STOCK,
@@ -112,6 +113,7 @@ const router = createBrowserRouter(
     limitsTabAndCard: LIMITS_TAB_AND_CARD,
     selectOwnList: SELECT_OWN_LIST,
     catalogueListScrolls: CATALOGUE_LIST_SCROLLS,
+    monthEconomics: MONTH_ECONOMICS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, choose, offered, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -409,19 +410,16 @@ test("a new request: the asked point, the day, products with what is left here, 
     )[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog");
-  await within(dialog).findByRole("option", { name: "Soho" });
-  expect(within(dialog).queryByRole("option", { name: "Kitchen" })).toBeNull();
+  const asked = within(dialog).getByLabelText("Ask");
+  await offered(asked, "Soho");
+  expect(choices(asked)).not.toContain("Kitchen");
   // Only a point that ships is asked (#972).
-  expect(within(dialog).queryByRole("option", { name: "Zarasai" })).toBeNull();
-  fireEvent.change(within(dialog).getByLabelText("Ask"), {
-    target: { value: "s1" },
-  });
+  expect(choices(asked)).not.toContain("Zarasai");
+  await choose(within(dialog).getByLabelText("Ask"), "Soho");
   fireEvent.change(within(dialog).getByLabelText("For"), {
     target: { value: "2026-12-30" },
   });
-  fireEvent.change(within(dialog).getByLabelText("Product 1"), {
-    target: { value: "p1" },
-  });
+  await choose(within(dialog).getByLabelText("Product 1"), "Croissant");
   await within(dialog).findByText("4 pcs left here");
   fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
     target: { value: "30" },
@@ -590,8 +588,9 @@ test("a guest's request: name, telephone, address, products at external prices, 
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(within(dialog).getByRole("radio", { name: "A guest" }));
   // A guest asks this point first, as it ships, and never a point that does not (#972).
-  await within(dialog).findByRole("option", { name: "Kitchen" });
-  expect(within(dialog).queryByRole("option", { name: "Zarasai" })).toBeNull();
+  const asked = within(dialog).getByLabelText("Ask");
+  await offered(asked, "Kitchen");
+  expect(choices(asked)).not.toContain("Zarasai");
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Egle" },
   });
@@ -602,16 +601,11 @@ test("a guest's request: name, telephone, address, products at external prices, 
     target: { value: "Subaciaus 9" },
   });
   // The point itself is asked first.
-  expect(
-    (within(dialog).getByLabelText("Ask") as HTMLSelectElement).value,
-  ).toBe("m1");
+  expect(shown(within(dialog).getByLabelText("Ask"))).toBe("Kitchen");
   fireEvent.change(within(dialog).getByLabelText("For"), {
     target: { value: "2026-12-30" },
   });
-  await within(dialog).findByRole("option", { name: "Cheesecake" });
-  fireEvent.change(within(dialog).getByLabelText("Product 1"), {
-    target: { value: "p2" },
-  });
+  await choose(within(dialog).getByLabelText("Product 1"), "Cheesecake");
   fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
     target: { value: "1" },
   });

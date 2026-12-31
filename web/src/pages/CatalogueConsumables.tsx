@@ -8,7 +8,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
@@ -244,20 +244,16 @@ function ConsumablesDialog({
             aria-label={t.catalogue.card.consumable}
             placeholder={t.catalogue.card.chooseConsumable}
             value=""
-            onChange={(e) => {
-              const c = choices.find((x) => x.id === e.target.value);
+            onChange={(v) => {
+              const c = choices.find((x) => x.id === v);
               if (c !== undefined) {
                 setRows([...rows, { id: c.id, name: c.name, quantities: {} }]);
               }
               setChoosing(false);
             }}
-          >
-            {choices.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+            search
+            options={named(choices)}
+          />
         ) : (
           <button
             type="button"

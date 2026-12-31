@@ -217,15 +217,11 @@ function LimitsList({ orgId, pointId }: { orgId: string; pointId: string }) {
           aria-label={t.stock.category}
           className="max-md:hidden md:w-48"
           value={category}
-          onChange={(e) => set({ category: e.target.value })}
-        >
-          <option value="">{t.stock.allCategories}</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </Select>
+          onChange={(v) => set({ category: v })}
+          empty={t.stock.allCategories}
+          search
+          options={categories.map((c) => ({ value: c, label: c }))}
+        />
         <label className="inline-flex items-center gap-2 text-body text-text-secondary">
           <input
             type="checkbox"

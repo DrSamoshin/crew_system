@@ -9,7 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
@@ -163,20 +163,18 @@ export function DesignEquipment() {
         aria-label={t.equipment.point}
         className="max-md:w-full md:w-56"
         value={point}
-        onChange={(e) => set({ point: e.target.value })}
-      >
-        <option value="">
-          {everything ? t.equipment.allPointsAndShared : t.equipment.allPoints}
-        </option>
-        {[...offered]
-          .sort(([, a], [, b]) => a.localeCompare(b, locale))
-          .map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        {everything && <option value={SHARED}>{t.equipment.shared}</option>}
-      </Select>
+        onChange={(v) => set({ point: v })}
+        empty={
+          everything ? t.equipment.allPointsAndShared : t.equipment.allPoints
+        }
+        search
+        options={[
+          ...[...offered]
+            .sort(([, a], [, b]) => a.localeCompare(b, locale))
+            .map(([id, name]) => ({ value: id, label: name })),
+          ...(everything ? [{ value: SHARED, label: t.equipment.shared }] : []),
+        ]}
+      />
       <Toggle
         checked={outOfUse}
         onChange={(on) => set({ out_of_use: on })}
@@ -492,17 +490,15 @@ function AddEquipment({
             label={t.equipment.for}
             placeholder={t.equipment.choosePlace}
             value={draft.place}
-            onChange={(e) => set({ place: e.target.value })}
-          >
-            {open.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-            {sharedOffered && (
-              <option value={SHARED}>{t.equipment.shared}</option>
-            )}
-          </Select>
+            onChange={(v) => set({ place: v })}
+            search
+            options={[
+              ...named(open),
+              ...(sharedOffered
+                ? [{ value: SHARED, label: t.equipment.shared }]
+                : []),
+            ]}
+          />
           <Input
             label={t.equipment.boughtOn}
             type="date"

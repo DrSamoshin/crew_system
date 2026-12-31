@@ -26,10 +26,10 @@ export function showOnTop(element: HTMLElement) {
 }
 
 /**
- * The bottom sheet of OwnSelect on a phone (docs/web/design.md#choosing-from-a-list): the name of the
+ * The bottom sheet of Select on a phone (docs/web/design.md#choosing-from-a-list): the name of the
  * field, the search if there is one, and the list, which scrolls inside.
  */
-export function OwnSelectSheet({
+export function SelectSheet({
   title,
   search,
   onClose,

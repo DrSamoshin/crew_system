@@ -25,7 +25,7 @@ import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -345,21 +345,17 @@ export function PointChooser({
       aria-label={t.stock.point}
       className={className}
       value={pointId}
-      {...(pointId === "" && { placeholder: t.stock.choosePoint })}
-      onChange={(e) => {
-        const chosen = points.find((p) => p.id === e.target.value);
+      placeholder={t.stock.choosePoint}
+      onChange={(v) => {
+        const chosen = points.find((p) => p.id === v);
         if (chosen !== undefined) {
           const path = pathOf(orgId, chosen, tab);
           navigate(path.endsWith(`/${tab}`) ? `${path}${search}` : path);
         }
       }}
-    >
-      {points.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </Select>
+      search
+      options={named(points)}
+    />
   );
 }
 
@@ -692,15 +688,11 @@ export function StockBalances({
             aria-label={t.stock.category}
             className="max-md:hidden md:w-48"
             value={category}
-            onChange={(e) => set({ category: e.target.value })}
-          >
-            <option value="">{t.stock.allCategories}</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
+            onChange={(v) => set({ category: v })}
+            empty={t.stock.allCategories}
+            search
+            options={categories.map((c) => ({ value: c, label: c }))}
+          />
           {limits && (
             <Segmented
               label={t.stock.lowFilter}
@@ -1228,7 +1220,7 @@ export function SupplyDialog({
             placeholder={t.stock.supply.choose}
             value={productId}
             disabled={ordered !== undefined}
-            onChange={(e) => setProductId(e.target.value)}
+            onChange={setProductId}
             {...(card !== undefined && {
               hint: fill(
                 ordered === undefined
@@ -1254,13 +1246,9 @@ export function SupplyDialog({
                 },
               ),
             })}
-          >
-            {cards.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+            search
+            options={named(cards)}
+          />
           <div className="grid grid-cols-[1fr_9rem] items-end gap-3">
             <Input
               label={t.stock.supply.quantity}
@@ -1280,16 +1268,15 @@ export function SupplyDialog({
               aria-label={t.stock.supply.unit}
               value={chosenUnit ?? ""}
               disabled={card === undefined}
-              onChange={(e) => setUnit(e.target.value as SupplyUnit)}
-            >
-              {units.map((u) => (
-                <option key={u} value={u}>
-                  {u === "pcs"
+              onChange={(v) => setUnit(v as SupplyUnit)}
+              options={units.map((u) => ({
+                value: u,
+                label:
+                  u === "pcs"
                     ? t.catalogue.unitsShort.pcs
-                    : fill(t.stock.quantity[u], { n: "" }).trim()}
-                </option>
-              ))}
-            </Select>
+                    : fill(t.stock.quantity[u], { n: "" }).trim(),
+              }))}
+            />
           </div>
           {ordered !== undefined && card !== undefined && restLeft > 0 && (
             <div className="flex flex-col gap-2">

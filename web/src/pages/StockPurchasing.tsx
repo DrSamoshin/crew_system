@@ -11,7 +11,7 @@ import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -176,24 +176,25 @@ export function StockPurchasing() {
       aria-label={p.filter}
       className={className}
       value={only}
-      onChange={(e) => {
-        set({ point: e.target.value });
+      onChange={(v) => {
+        set({ point: v });
         setChosen([]);
       }}
-    >
-      <option value="">{p.allPoints}</option>
-      {/* The point of the address stays listed when nothing is left to decide there. */}
-      {only !== "" && !known.some((x) => x.id === only) && (
-        <option value={only}>
-          {opened.find((x) => x.id === only)?.name ?? p.point}
-        </option>
-      )}
-      {known.map((x) => (
-        <option key={x.id} value={x.id}>
-          {x.name}
-        </option>
-      ))}
-    </Select>
+      empty={p.allPoints}
+      search
+      options={[
+        // The point of the address stays listed when nothing is left to decide there.
+        ...(only !== "" && !known.some((x) => x.id === only)
+          ? [
+              {
+                value: only,
+                label: opened.find((x) => x.id === only)?.name ?? p.point,
+              },
+            ]
+          : []),
+        ...named(known),
+      ]}
+    />
   );
   const tick = (l: Line) =>
     edits(l) ? (
@@ -772,17 +773,13 @@ function FromPointDialog({
           <Select
             label={p.whichPoint}
             value={pointId}
-            onChange={(e) => setPointId(e.target.value)}
+            onChange={setPointId}
             {...(availability.length > 0 && {
               hint: availability.join(" · "),
             })}
-          >
-            {options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </Select>
+            search
+            options={named(options)}
+          />
         )}
         <Input
           label={p.neededOn}

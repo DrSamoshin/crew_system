@@ -10,7 +10,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
@@ -372,13 +372,12 @@ export function ShipOrder({
               className="w-40"
               value="shipment"
               disabled={change.isPending}
-              onChange={(e) =>
-                change.mutate({ type: e.target.value as "to_stock" })
-              }
-            >
-              <option value="shipment">{s.types.shipment}</option>
-              <option value="to_stock">{s.types.to_stock}</option>
-            </Select>
+              onChange={(v) => change.mutate({ type: v as "to_stock" })}
+              options={(["shipment", "to_stock"] as const).map((k) => ({
+                value: k,
+                label: s.types[k],
+              }))}
+            />
           )}
           {edits && isOpen && o.customer === "point" && (
             <Select
@@ -386,16 +385,10 @@ export function ShipOrder({
               className="w-40"
               value={o.customer_point_id ?? ""}
               disabled={change.isPending}
-              onChange={(e) =>
-                change.mutate({ customerPointId: e.target.value })
-              }
-            >
-              {others.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
+              onChange={(v) => change.mutate({ customerPointId: v })}
+              search
+              options={named(others)}
+            />
           )}
           {completes && (
             <Button
@@ -574,14 +567,10 @@ export function ShipOrder({
               className="w-62"
               placeholder={t.stock.orders.form.choose}
               value=""
-              onChange={(e) => add(e.target.value)}
-            >
-              {offered.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+              onChange={add}
+              search
+              options={named(offered)}
+            />
           ) : (
             <button
               type="button"
@@ -1095,14 +1084,16 @@ function RefundDialog({
   const goods = (i: number, label: string) => (
     <Select
       aria-label={label}
+      className="md:w-48"
       value={stock[i] === true ? "back" : "lost"}
-      onChange={(e) =>
-        setStock(stock.map((x, j) => (j === i ? e.target.value === "back" : x)))
+      onChange={(v) =>
+        setStock(stock.map((x, j) => (j === i ? v === "back" : x)))
       }
-    >
-      <option value="lost">{r.lost}</option>
-      <option value="back">{r.backInStock}</option>
-    </Select>
+      options={[
+        { value: "lost", label: r.lost },
+        { value: "back", label: r.backInStock },
+      ]}
+    />
   );
   const giveBack = (l: OrderLine, i: number, wide = false) => (
     <input

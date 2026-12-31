@@ -9,7 +9,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -268,28 +268,22 @@ export function AskToRestockDialog({
                       aria-label={fill(t.stock.ask.line, { n: String(i + 1) })}
                       placeholder={t.stock.ask.choose}
                       value={l.productId}
-                      onChange={(e) =>
+                      onChange={(v) =>
                         update((all) =>
                           all.map((x) =>
-                            x.key === l.key
-                              ? { ...x, productId: e.target.value }
-                              : x,
+                            x.key === l.key ? { ...x, productId: v } : x,
                           ),
                         )
                       }
-                    >
-                      {cards
-                        .filter(
+                      search
+                      options={named(
+                        cards.filter(
                           (c) =>
                             c.id === l.productId ||
                             !shown.some((x) => x.productId === c.id),
-                        )
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                    </Select>
+                        ),
+                      )}
+                    />
                     <span className="self-center text-caption text-text-muted max-md:hidden">
                       {standing(l.productId, false)}
                     </span>

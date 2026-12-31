@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
+import { choices, shown } from "../test/select";
 import { AddCost } from "./CostDialogs";
 
 afterEach(() => cleanup());
@@ -38,12 +39,10 @@ test("opened from an item's card, Add cost starts with the item chosen and its p
     [{ id: "i1", name: "Grinder", pointId: "pB", pointName: "Pilies 4" }],
     "i1",
   );
-  expect(
-    (within(dialog).getByLabelText("Equipment") as HTMLSelectElement).value,
-  ).toBe("i1");
-  const place = within(dialog).getByLabelText("For") as HTMLSelectElement;
-  expect(place.disabled).toBe(true);
-  expect(place.value).toBe("pB");
+  expect(shown(within(dialog).getByLabelText("Equipment"))).toBe("Grinder");
+  const place = within(dialog).getByLabelText("For");
+  expect((place as HTMLInputElement).disabled).toBe(true);
+  expect(shown(place)).toBe("Pilies 4");
 });
 
 test("only items standing where the reader may enter costs are offered", () => {
@@ -52,9 +51,8 @@ test("only items standing where the reader may enter costs are offered", () => {
     { id: "i2", name: "Oven", pointId: "pX", pointName: "Elsewhere" },
     { id: "i3", name: "Scooter" },
   ]);
-  expect(
-    within(within(dialog).getByLabelText("Equipment"))
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["No item", "Grinder"]);
+  expect(choices(within(dialog).getByLabelText("Equipment"))).toEqual([
+    "No item",
+    "Grinder",
+  ]);
 });

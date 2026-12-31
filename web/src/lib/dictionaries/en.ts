@@ -330,8 +330,6 @@ export const en = {
     from: "From",
     to: "To",
     whoActedName: "Who acted",
-    actorSearch: "Search by name",
-    actorsNone: "Nobody found",
     onlyThisUser: "Only {name}’s records",
     onlyThisTarget: "Only this target’s history",
     period: "Period",

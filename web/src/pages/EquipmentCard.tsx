@@ -12,7 +12,7 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { formatDate } from "../lib/format";
@@ -598,20 +598,18 @@ function MoveItem({
             label={t.equipment.to}
             placeholder={t.equipment.choosePlace}
             value={chosen}
-            onChange={(e) => {
-              setTo(e.target.value);
+            onChange={(v) => {
+              setTo(v);
               move.reset();
             }}
-          >
-            {open.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-            {sharedOffered && (
-              <option value={SHARED}>{t.equipment.shared}</option>
-            )}
-          </Select>
+            search
+            options={[
+              ...named(open),
+              ...(sharedOffered
+                ? [{ value: SHARED, label: t.equipment.shared }]
+                : []),
+            ]}
+          />
           <Input
             label={t.equipment.from}
             type="date"

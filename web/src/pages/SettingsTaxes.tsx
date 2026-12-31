@@ -254,11 +254,12 @@ function ChangeTaxes({
                 label={i === 0 ? t.taxes.whoPays : undefined}
                 aria-label={t.taxes.whoPays}
                 value={l.kind}
-                onChange={(e) => set(l.key, { kind: e.target.value as Kind })}
-              >
-                <option value="withheld">{t.taxes.withheld}</option>
-                <option value="on_top">{t.taxes.onTop}</option>
-              </Select>
+                onChange={(v) => set(l.key, { kind: v as Kind })}
+                options={[
+                  { value: "withheld", label: t.taxes.withheld },
+                  { value: "on_top", label: t.taxes.onTop },
+                ]}
+              />
               <button
                 type="button"
                 aria-label={t.taxes.remove}

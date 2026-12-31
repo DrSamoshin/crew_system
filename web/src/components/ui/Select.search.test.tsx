@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { en } from "../../lib/dictionaries/en";
 import { ru } from "../../lib/dictionaries/ru";
 import { Modal } from "./Dialog";
-import { OwnSelect } from "./OwnSelect";
+import { Select } from "./Select";
 
 // Select with search, and Select on a phone (#1255). See docs/web/design.md#choosing-from-a-list.
 
@@ -15,12 +15,12 @@ const OPTIONS = [
   { value: "g", label: "Big alpha", detail: "Third" },
 ];
 
-type Props = Partial<ComponentProps<typeof OwnSelect>>;
+type Props = Partial<ComponentProps<typeof Select>>;
 
 function Field({ value: start = "", onChange, ...props }: Props) {
   const [value, setValue] = useState(start);
   return (
-    <OwnSelect
+    <Select
       label="Letter"
       options={OPTIONS}
       search

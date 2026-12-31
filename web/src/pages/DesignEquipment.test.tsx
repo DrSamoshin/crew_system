@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt } from "../test/render";
+import { choices, choose, offered, offers, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -162,9 +163,7 @@ test("Show only out of use lists that alone with its sums; the filter keeps to a
   await waitFor(() => within(screen.getByRole("table")).getByText("Grinder"));
   expect(screen.queryByRole("listitem", { name: "Old kettle" })).toBeNull();
 
-  fireEvent.change(screen.getByLabelText("Point"), {
-    target: { value: "shared" },
-  });
+  await choose(screen.getByLabelText("Point"), "Shared");
   const shared = screen.getByRole("table");
   within(shared).getByText("Delivery scooter");
   expect(within(shared).queryByText("Grinder")).toBeNull();
@@ -182,26 +181,22 @@ test("Add equipment says what a month will cost and sends the item; no point wit
   const [add] = await screen.findAllByRole("button", { name: "Add equipment" });
   fireEvent.click(add as HTMLElement);
   const dialog = await screen.findByRole("dialog", { name: "Add equipment" });
-  const options = () =>
-    within(within(dialog).getByLabelText("Where"))
-      .getAllByRole("option")
-      .map((o) => o.textContent);
-  await waitFor(() =>
-    expect(options()).toEqual(["Choose a point", "Gedimino 12", "Shared"]),
-  );
+  const options = () => choices(within(dialog).getByLabelText("Where"));
+  await offers(within(dialog).getByLabelText("Where"), [
+    "Gedimino 12",
+    "Shared",
+  ]);
   // Closing in the past or still ahead, whatever the date bought.
   for (const day of ["2026-11-01", "2026-12-01", "2027-03-01"]) {
     fireEvent.change(within(dialog).getByLabelText("Date bought"), {
       target: { value: day },
     });
-    expect(options()).toEqual(["Choose a point", "Gedimino 12", "Shared"]);
+    expect(options()).toEqual(["Gedimino 12", "Shared"]);
   }
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Grinder" },
   });
-  fireEvent.change(within(dialog).getByLabelText("Where"), {
-    target: { value: "pA" },
-  });
+  await choose(within(dialog).getByLabelText("Where"), "Gedimino 12");
   fireEvent.change(within(dialog).getByLabelText("Date bought"), {
     target: { value: "2026-02-01" },
   });
@@ -241,21 +236,14 @@ test("a point editor adds equipment at the points of the costs read, without Sha
   renderAt("/orgs/o1/equipment", { costs: true, equipment: true });
 
   await screen.findByRole("table");
-  expect(
-    within(screen.getByLabelText("Point"))
-      .getAllByRole("option")
-      .map((o) => o.textContent),
-  ).toEqual(["All points", "Gedimino 12"]);
+  expect(choices(screen.getByLabelText("Point"))).toEqual([
+    "All points",
+    "Gedimino 12",
+  ]);
   const [add] = await screen.findAllByRole("button", { name: "Add equipment" });
   fireEvent.click(add as HTMLElement);
   const dialog = await screen.findByRole("dialog", { name: "Add equipment" });
-  await waitFor(() =>
-    expect(
-      within(within(dialog).getByLabelText("Where"))
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Choose a point", "Gedimino 12"]),
-  );
+  await offers(within(dialog).getByLabelText("Where"), ["Gedimino 12"]);
 });
 
 test("Add equipment names the closing date when the server refuses a point with one", async () => {
@@ -273,17 +261,14 @@ test("Add equipment names the closing date when the server refuses a point with 
   const [add] = await screen.findAllByRole("button", { name: "Add equipment" });
   fireEvent.click(add as HTMLElement);
   const dialog = await screen.findByRole("dialog", { name: "Add equipment" });
-  await waitFor(() =>
-    expect(
-      within(within(dialog).getByLabelText("Where")).getAllByRole("option"),
-    ).toHaveLength(3),
-  );
+  await offers(within(dialog).getByLabelText("Where"), [
+    "Gedimino 12",
+    "Shared",
+  ]);
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Grinder" },
   });
-  fireEvent.change(within(dialog).getByLabelText("Where"), {
-    target: { value: "pA" },
-  });
+  await choose(within(dialog).getByLabelText("Where"), "Gedimino 12");
   fireEvent.change(within(dialog).getByLabelText("Date bought"), {
     target: { value: "2026-12-10" },
   });
@@ -324,8 +309,7 @@ test("a point where nothing out of use stood has the words for no match and stay
 
   await screen.findByText("No equipment matches");
   const point = screen.getByLabelText("Point");
-  await waitFor(() => within(point).getByText("Gedimino 12"));
-  expect((point as HTMLSelectElement).value).toBe("pA");
+  await waitFor(() => expect(shown(point)).toBe("Gedimino 12"));
   // The choices are where the items out of use stood.
-  within(point).getByText("Pilies 4");
+  await offered(point, "Pilies 4");
 });

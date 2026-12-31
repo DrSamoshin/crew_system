@@ -290,8 +290,9 @@ export const CATALOGUE_CARD_CLEAR = true;
 
 // select_own_list: every drop-down list of the application opens a list of its own in place of the
 // browser's, with search for what the organisation has and for the long lists of the system. Story
-// #1252. Declared false 2026-12-31 (#1253).
-export const SELECT_OWN_LIST = false;
+// #1252. Declared false 2026-12-31 (#1253); released 2026-12-31 (#1257), the browser's list removed
+// with it.
+export const SELECT_OWN_LIST = true;
 
 // catalogue_list_scrolls: the catalogue's list scrolls inside its block on a desktop, under the
 // title, the search with the filters and the head of the table; on a phone the search and the

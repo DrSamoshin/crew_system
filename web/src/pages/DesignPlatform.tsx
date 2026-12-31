@@ -36,7 +36,7 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -62,7 +62,6 @@ type Organisation = components["schemas"]["PlatformOrganisation"];
 type Invitation = components["schemas"]["RegistrationInvitation"];
 type User = components["schemas"]["PlatformUser"];
 type AuditRecord = components["schemas"]["AuditRecord"];
-type AuditActor = components["schemas"]["AuditActor"];
 
 interface PlatformContext {
   // platform_admin: the administrators and the audit log.
@@ -1254,101 +1253,6 @@ function RecordDetail({ record }: { record: AuditRecord }) {
 const filterInput =
   "h-9 rounded-control border border-border-control bg-bg-canvas px-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:ring-2 focus:ring-accent-border focus:outline-none";
 
-/**
- * Who acted, as a list with a search by name: the users with records in
- * the log within the chosen organisation. Choosing one reads the log once; typing in the search
- * only narrows the list. See docs/web/platform.md#audit-log.
- */
-function WhoActed({
-  actors,
-  value,
-  onChoose,
-}: {
-  actors: AuditActor[];
-  value: string;
-  onChoose: (userId: string) => void;
-}) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const current =
-    value === ""
-      ? t.platform.anyone
-      : (actors.find((a) => a.id === value)?.name ?? value.slice(0, 8));
-  const words = search.trim().toLocaleLowerCase();
-  const shown = actors.filter((a) =>
-    a.name.toLocaleLowerCase().includes(words),
-  );
-  const pick = (id: string) => {
-    setOpen(false);
-    setSearch("");
-    if (id !== value) {
-      onChoose(id);
-    }
-  };
-  const option = (id: string, name: string) => (
-    <li key={id === "" ? "anyone" : id}>
-      <button
-        type="button"
-        role="option"
-        aria-selected={id === value}
-        className={`w-full rounded-control px-2 py-1.5 text-left text-small hover:bg-bg-subtle ${
-          id === value ? "text-accent-text" : "text-text-primary"
-        }`}
-        onClick={() => pick(id)}
-      >
-        {name}
-      </button>
-    </li>
-  );
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-label={t.platform.whoActedName}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        className={`${filterInput} inline-flex min-w-36 items-center justify-between gap-2`}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="truncate">{current}</span>
-        <Icon icon={ChevronDown} />
-      </button>
-      {open && (
-        <div className="absolute top-10 left-0 z-30 flex w-64 flex-col gap-2 rounded-small-card border border-border-default bg-bg-canvas p-2 shadow-lg">
-          <input
-            type="search"
-            aria-label={t.platform.actorSearch}
-            placeholder={t.platform.actorSearch}
-            className={filterInput}
-            value={search}
-            autoFocus
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setOpen(false);
-              }
-            }}
-          />
-          <ul
-            role="listbox"
-            aria-label={t.platform.whoActedName}
-            className="flex max-h-64 flex-col overflow-y-auto"
-          >
-            {words === "" && option("", t.platform.anyone)}
-            {shown.map((a) => option(a.id, a.name))}
-            {shown.length === 0 && (
-              <li className="px-2 py-1.5 text-small text-text-muted">
-                {t.platform.actorsNone}
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** A `YYYY-MM-DD` day as a local date. */
 function asDate(d: string): Date {
   return new Date(`${d}T00:00:00`);
@@ -1711,39 +1615,51 @@ export function PlatformAuditLog() {
         <Select
           aria-label={t.platform.organisation}
           compact
+          className="w-52 max-md:w-full"
           value={applied.org_id}
-          onChange={(e) => choose("org_id", e.target.value)}
-        >
-          <option value="">{t.platform.allOrganisations}</option>
-          {(organisations.data ?? []).map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </Select>
-        <WhoActed
-          actors={actors.data ?? []}
+          onChange={(v) => choose("org_id", v)}
+          empty={t.platform.allOrganisations}
+          search
+          options={named(organisations.data ?? [])}
+        />
+        <Select
+          aria-label={t.platform.whoActedName}
+          compact
+          className="w-52 max-md:w-full"
           value={applied.user_id}
-          onChoose={(id) => choose("user_id", id)}
+          onChange={(v) => choose("user_id", v)}
+          empty={t.platform.anyone}
+          search
+          // Whoever is chosen stays listed when another organisation has none of their records.
+          options={[
+            ...(applied.user_id !== "" && !names.has(applied.user_id)
+              ? [
+                  {
+                    value: applied.user_id,
+                    label: applied.user_id.slice(0, 8),
+                  },
+                ]
+              : []),
+            ...named(actors.data ?? []),
+          ]}
         />
         <Select
           aria-label={t.platform.action}
           compact
+          className="w-52 max-md:w-full"
           value={applied.action}
-          onChange={(e) => choose("action", e.target.value)}
-        >
-          <option value="">{t.platform.allActions}</option>
-          {/* The chosen action stays listed when another organisation has none of it. */}
-          {applied.action !== "" &&
-            !(actions.data ?? []).includes(applied.action) && (
-              <option value={applied.action}>{applied.action}</option>
-            )}
-          {(actions.data ?? []).map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </Select>
+          onChange={(v) => choose("action", v)}
+          empty={t.platform.allActions}
+          search
+          // The chosen action stays listed when another organisation has none of it.
+          options={[
+            ...(applied.action !== "" &&
+            !(actions.data ?? []).includes(applied.action)
+              ? [applied.action]
+              : []),
+            ...(actions.data ?? []),
+          ].map((a) => ({ value: a, label: a }))}
+        />
         <input
           aria-label={t.platform.targetId}
           placeholder={t.platform.targetId}

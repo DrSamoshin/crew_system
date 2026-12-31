@@ -13,7 +13,7 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -413,31 +413,25 @@ export function DesignStaff() {
           aria-label={t.staff.point}
           className="w-44 max-md:w-full"
           value={filter.pointId}
-          onChange={(e) => set({ point: e.target.value })}
-        >
-          <option value="">{t.staff.allPoints}</option>
-          {(points.data ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
+          onChange={(v) => set({ point: v })}
+          empty={t.staff.allPoints}
+          search
+          options={named(points.data ?? [])}
+        />
         <Select
           aria-label={t.staff.role}
           className="w-44 max-md:w-full"
           value={filter.roleId}
-          onChange={(e) => set({ role: e.target.value })}
-        >
-          <option value="">{t.staff.allRoles}</option>
-          {[...roles].map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-          {carriedName !== undefined && (
-            <option value={filter.roleId}>{carriedName}</option>
-          )}
-        </Select>
+          onChange={(v) => set({ role: v })}
+          empty={t.staff.allRoles}
+          search
+          options={[
+            ...[...roles].map(([id, name]) => ({ value: id, label: name })),
+            ...(carriedName !== undefined
+              ? [{ value: filter.roleId, label: carriedName }]
+              : []),
+          ]}
+        />
         <div className="md:ml-6 max-md:col-span-2">
           <Toggle
             checked={filter.former}
@@ -741,39 +735,26 @@ function GiveRole({
         }}
       >
         <div className="grid gap-4 md:grid-cols-[1fr_auto]">
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor={`${formId}-role`}
-              className="text-body-strong text-text-primary"
-            >
-              {t.staff.role}
-            </label>
-            <Select
-              id={`${formId}-role`}
-              className="w-full"
-              value={roleId}
-              onChange={(e) => {
-                const next = card.givable_roles.find(
-                  (g) => g.id === e.target.value,
-                );
-                setRoleId(e.target.value);
-                setPoints([]);
-                setPay(payInput(next?.default_pay));
-              }}
-            >
-              {card.givable_roles.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} ·{" "}
-                  {g.level === "org"
-                    ? t.staff.levelOrganisation
-                    : t.staff.levelPoint}
-                </option>
-              ))}
-            </Select>
-            <span className="text-caption text-text-muted">
-              {t.staff.notOffered}
-            </span>
-          </div>
+          <Select
+            label={t.staff.role}
+            hint={t.staff.notOffered}
+            value={roleId}
+            onChange={(v) => {
+              const next = card.givable_roles.find((g) => g.id === v);
+              setRoleId(v);
+              setPoints([]);
+              setPay(payInput(next?.default_pay));
+            }}
+            search
+            options={card.givable_roles.map((g) => ({
+              value: g.id,
+              label: `${g.name} · ${
+                g.level === "org"
+                  ? t.staff.levelOrganisation
+                  : t.staff.levelPoint
+              }`,
+            }))}
+          />
           <Input
             label={t.staff.startsOn}
             type="date"

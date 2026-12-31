@@ -19,7 +19,7 @@ import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -383,14 +383,12 @@ export function StockOrders() {
               aria-label={t.stock.orders.kind}
               className="md:w-55"
               value={kind}
-              onChange={(e) => set({ type: e.target.value as Kind })}
-            >
-              {KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {t.stock.orders.kinds[k]}
-                </option>
-              ))}
-            </Select>
+              onChange={(v) => set({ type: v as Kind })}
+              options={KINDS.map((k) => ({
+                value: k,
+                label: t.stock.orders.kinds[k],
+              }))}
+            />
           )}
         </div>
         {body}
@@ -455,14 +453,10 @@ function LinesEditor({
                 label={t.stock.orders.form.product}
                 placeholder={t.stock.orders.form.choose}
                 value={l.product}
-                onChange={(e) => set(i, { product: e.target.value })}
-              >
-                {options.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={(v) => set(i, { product: v })}
+                search
+                options={named(options)}
+              />
             </div>
             <Input
               label={`${t.stock.orders.form.planned}, ${entryUnit(unitOf(l.product))}`}

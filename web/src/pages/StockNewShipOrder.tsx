@@ -9,7 +9,7 @@ import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import { CodedError, codeOf, message, refused } from "../lib/errors";
@@ -329,16 +329,10 @@ export function NewShipOrder({
       aria-label={fill(f.productN, { n: String(i + 1) })}
       placeholder={f.choose}
       value={l.product}
-      onChange={(e) =>
-        set(i, { product: e.target.value, fromStock: undefined })
-      }
-    >
-      {options.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name}
-        </option>
-      ))}
-    </Select>
+      onChange={(v) => set(i, { product: v, fromStock: undefined })}
+      search
+      options={named(options)}
+    />
   );
 
   return (
@@ -367,14 +361,10 @@ export function NewShipOrder({
             label={f.point}
             placeholder={f.choosePoint}
             value={customer}
-            onChange={(e) => setCustomer(e.target.value)}
-          >
-            {points.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
+            onChange={setCustomer}
+            search
+            options={named(points)}
+          />
         )}
         <Input
           label={f.neededOn}

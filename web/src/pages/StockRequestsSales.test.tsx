@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choose } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -224,10 +225,7 @@ test("a guest's new request carries its payment: not paid yet, cash, card or tra
   fireEvent.change(within(dialog).getByLabelText("For"), {
     target: { value: "2026-12-30" },
   });
-  await within(dialog).findByRole("option", { name: "Cheesecake" });
-  fireEvent.change(within(dialog).getByLabelText("Product 1"), {
-    target: { value: "p2" },
-  });
+  await choose(within(dialog).getByLabelText("Product 1"), "Cheesecake");
   fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
     target: { value: "1" },
   });

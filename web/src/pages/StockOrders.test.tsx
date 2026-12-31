@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
+import { choices, choose, offered, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -330,9 +331,9 @@ test("a new order is opened, or completed at once with what was made", async () 
   });
 
   const product = await screen.findByLabelText("Product");
-  await screen.findByRole("option", { name: "Croissant" });
-  expect(screen.queryByRole("option", { name: "Flour" })).toBeNull();
-  fireEvent.change(product, { target: { value: "p1" } });
+  await offered(product, "Croissant");
+  expect(choices(product)).not.toContain("Flour");
+  await choose(product, "Croissant");
   fireEvent.change(screen.getByLabelText("Planned, pcs"), {
     target: { value: "60" },
   });
@@ -435,9 +436,10 @@ test("with shipments the list chooses the type and says for whom an order to shi
   });
   const table = await screen.findByRole("table");
   within(table).getByText("For Gedimino 12 · 1 Dec · Tomas");
-  fireEvent.change(screen.getByRole("combobox", { name: "Which type" }), {
-    target: { value: "shipment" },
-  });
+  await choose(
+    screen.getByRole("combobox", { name: "Which type" }),
+    "Shipment",
+  );
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
       "/v1/orgs/{org_id}/stock/points/{point_id}/orders",
@@ -512,9 +514,9 @@ test("an order to ship: a product added, the type changed (#930)", async () => {
   });
   await screen.findByRole("heading", { name: /Order 4 for Gedimino 12/ });
   fireEvent.click(screen.getByRole("button", { name: "+ Add a product" }));
-  fireEvent.change(
+  await choose(
     await screen.findByRole("combobox", { name: "+ Add a product" }),
-    { target: { value: "f1" } },
+    "Flour",
   );
   const table = screen.getAllByRole("table")[0] as HTMLElement;
   fireEvent.change(
@@ -534,9 +536,7 @@ test("an order to ship: a product added, the type changed (#930)", async () => {
     from_stock: "0",
   });
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Type" }), {
-    target: { value: "to_stock" },
-  });
+  await choose(screen.getByRole("combobox", { name: "Type" }), "To stock");
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
   const typed = put.mock.calls[1] as unknown as [
     string,
@@ -635,10 +635,7 @@ test("a new order to ship for a guest: who, the day, products at external prices
     target: { value: "2026-12-30" },
   });
   const table = screen.getAllByRole("table")[0] as HTMLElement;
-  await within(table).findByRole("option", { name: "Croissant" });
-  fireEvent.change(within(table).getByLabelText("Product 1"), {
-    target: { value: "p1" },
-  });
+  await choose(within(table).getByLabelText("Product 1"), "Croissant");
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "2" },
   });
@@ -724,15 +721,12 @@ test("a new order to ship for a point: Complete the order asks nothing more (#81
     ordersToStock: true,
     shipments: true,
   });
-  await screen.findByRole("option", { name: "Gedimino 12" });
-  expect(screen.queryByRole("option", { name: "Kitchen" })).toBeNull();
-  fireEvent.change(screen.getByLabelText("Point"), {
-    target: { value: "g1" },
-  });
+  const point = await screen.findByLabelText("Point");
+  await offered(point, "Gedimino 12");
+  expect(choices(point)).not.toContain("Kitchen");
+  await choose(screen.getByLabelText("Point"), "Gedimino 12");
   const table = screen.getAllByRole("table")[0] as HTMLElement;
-  fireEvent.change(within(table).getByLabelText("Product 1"), {
-    target: { value: "p1" },
-  });
+  await choose(within(table).getByLabelText("Product 1"), "Croissant");
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "20" },
   });
@@ -862,14 +856,10 @@ test("a new order to ship waits, with the reason, while a product without a reci
     ordersToStock: true,
     shipments: true,
   });
-  await screen.findByRole("option", { name: "Gedimino 12" });
-  fireEvent.change(screen.getByLabelText("Point"), {
-    target: { value: "g1" },
-  });
+  await offered(await screen.findByLabelText("Point"), "Gedimino 12");
+  await choose(screen.getByLabelText("Point"), "Gedimino 12");
   const table = screen.getAllByRole("table")[0] as HTMLElement;
-  fireEvent.change(within(table).getByLabelText("Product 1"), {
-    target: { value: "c1" },
-  });
+  await choose(within(table).getByLabelText("Product 1"), "Syrup");
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "4" },
   });
@@ -965,17 +955,17 @@ test("a completed order whose shipment was not accepted: Ship again, Refund, its
   within(row("Syrup")).getByText("7.00");
   // Lost by default.
   expect(
-    (
+    shown(
       within(row("Syrup")).getByRole("combobox", {
         name: "The goods — Syrup",
-      }) as HTMLSelectElement
-    ).value,
-  ).toBe("lost");
-  fireEvent.change(
+      }),
+    ),
+  ).toBe("Lost");
+  await choose(
     within(row("Croissant")).getByRole("combobox", {
       name: "The goods — Croissant",
     }),
-    { target: { value: "back" } },
+    "Back in stock",
   );
   fireEvent.change(
     within(row("Syrup")).getByRole("textbox", { name: "Give back — Syrup" }),
@@ -1191,7 +1181,7 @@ test("with sales a new order is for a point, and a guest's delivery is not shipp
     sales: true,
   };
   renderAt("/orgs/o1/points/m1/orders/new", flags);
-  await screen.findByRole("option", { name: "Gedimino 12" });
+  await offered(await screen.findByLabelText("Point"), "Gedimino 12");
   expect(screen.queryByRole("radio", { name: "A guest" })).toBeNull();
   cleanup();
   renderAt("/orgs/o1/points/m1/orders/s4", flags);

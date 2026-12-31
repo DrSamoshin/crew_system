@@ -11,7 +11,7 @@ import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
-import { Select } from "../components/ui/Select";
+import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
@@ -216,15 +216,11 @@ export function Catalogue({
           aria-label={t.catalogue.category}
           className="md:w-48"
           value={category}
-          onChange={(e) => set({ category: e.target.value })}
-        >
-          <option value="">{t.catalogue.allCategories}</option>
-          {(categories.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+          onChange={(v) => set({ category: v })}
+          empty={t.catalogue.allCategories}
+          search
+          options={named(categories.data ?? [])}
+        />
         <div className="col-span-2 *:w-full *:*:flex-1 md:*:w-auto">
           <Segmented
             label={t.catalogue.kind}
@@ -725,19 +721,14 @@ export function CardDialog({
             <Select
               label={t.catalogue.category}
               value={category}
-              required
               placeholder={t.catalogue.chooseCategory}
-              onChange={(e) => {
-                setCategory(e.target.value);
+              onChange={(v) => {
+                setCategory(v);
                 add.reset();
               }}
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+              search
+              options={named(categories)}
+            />
             <div className="flex flex-col gap-1">
               <span className="text-body-strong text-text-primary">
                 {t.catalogue.unit}

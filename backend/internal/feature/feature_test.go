@@ -284,9 +284,9 @@ func TestCatalogueCardClearIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestSelectOwnListIsOffInProduction(t *testing.T) {
-	if Production().SelectOwnList {
-		t.Fatal("Production().SelectOwnList = true, want false until the select_own_list release task")
+func TestSelectOwnListIsOnInProduction(t *testing.T) {
+	if !Production().SelectOwnList {
+		t.Fatal("Production().SelectOwnList = false, want true since #1257")
 	}
 }
 

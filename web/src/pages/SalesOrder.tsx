@@ -23,7 +23,9 @@ import { quantityOf } from "./Stock";
 // the total and how it was paid; the tags and the comment, changed there with sales.edit; its refunds with who,
 // when and the reason. Refund stands while something is left to give back — only on a completed order, and on a
 // delivery once its shipment has ended, as the answer's `refundable` says; it opens the refund (the `refund`
-// parameter, #1135). Times are on this device's clock. See docs/web/sales.md#an-order.
+// parameter, #1135). Ship again, with sales.edit, for a delivery whose latest shipment was cancelled or not
+// accepted while something is not refunded, as the answer's `ships_again` says (#1155). Times are on this device's
+// clock. See docs/web/sales.md#an-order.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
 type SalePoint = components["schemas"]["SalePoint"];
@@ -314,6 +316,7 @@ export function SaleOrderView({
 }) {
   const t = useT();
   const f = t.sales.order;
+  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const orderId = params.get("order") ?? "";
   const order = useQuery({
@@ -331,6 +334,27 @@ export function SaleOrderView({
     },
     enabled: orderId !== "",
   });
+  // Ship again (#1155): a new ready shipment of what was not refunded.
+  const again = useMutation({
+    mutationFn: async () => {
+      const { data, error, response } = await client.POST(
+        "/v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/ship-again",
+        {
+          params: {
+            path: { org_id: orgId, point_id: point.id, order_id: orderId },
+          },
+        },
+      );
+      return data ?? refused(response, error);
+    },
+    onSuccess: async (data) => {
+      queryClient.setQueryData(saleOrderKey(orgId, point.id, orderId), data);
+      // Stock reads the new shipment.
+      await queryClient.invalidateQueries({
+        queryKey: ["orgs", orgId, "stock"],
+      });
+    },
+  });
   if (orderId === "") {
     return null;
   }
@@ -340,6 +364,7 @@ export function SaleOrderView({
       return p;
     });
   const refundable = order.data?.refundable === true && point.edit;
+  const shipsAgain = order.data?.ships_again === true && point.edit;
   return (
     <Drawer
       title={
@@ -348,19 +373,37 @@ export function SaleOrderView({
           : fill(f.title, { n: String(order.data.number) })
       }
       onClose={close}
-      {...(refundable && {
+      {...((refundable || shipsAgain) && {
         footer: (
-          <Button
-            className="w-full md:w-full"
-            onClick={() =>
-              setParams((p) => {
-                p.set("refund", orderId);
-                return p;
-              })
-            }
-          >
-            {f.refund}
-          </Button>
+          <div className="flex w-full flex-col gap-2">
+            {again.error !== null && (
+              <Banner tone="error">{message(again.error)}</Banner>
+            )}
+            <div className="flex w-full gap-3">
+              {shipsAgain && (
+                <Button
+                  className="flex-1"
+                  disabled={again.isPending}
+                  onClick={() => again.mutate()}
+                >
+                  {f.shipAgain}
+                </Button>
+              )}
+              {refundable && (
+                <Button
+                  className="flex-1"
+                  onClick={() =>
+                    setParams((p) => {
+                      p.set("refund", orderId);
+                      return p;
+                    })
+                  }
+                >
+                  {f.refund}
+                </Button>
+              )}
+            </div>
+          </div>
         ),
       })}
     >

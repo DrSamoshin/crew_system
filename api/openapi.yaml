@@ -13967,6 +13967,7 @@ components:
           refunds,
           refundable,
           brings_now,
+          ships_again,
         ]
       properties:
         id:
@@ -14060,6 +14061,11 @@ components:
           description: >-
             Its total less what was given back, two decimals; total stays what
             was sold
+        ships_again:
+          type: boolean
+          description: >-
+            A completed delivery whose latest shipment was cancelled or not
+            accepted, with something not refunded: it may be shipped again
     OrderLineDraft:
       type: object
       required: [product_id, quantity, unit]

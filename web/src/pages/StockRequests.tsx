@@ -294,12 +294,17 @@ export function StockRequests({
     </button>
   );
   const steps = (r: Request): ReactNode[] => {
-    // A request with a live order is followed through its order (#924), opened at the asked point.
+    // A request with a live order is followed through its order (#924), opened at the asked point; with the sales
+    // feature a guest's opens in Sales (#1155).
     if (r.order !== undefined && r.order.status !== "cancelled") {
       return r.direction === "to"
         ? [
             <Link
-              to={`/orgs/${orgId}/points/${pointId}/orders/${r.order.id}`}
+              to={
+                sales && r.customer === "guest"
+                  ? `/orgs/${orgId}/points/${pointId}/sales?order=${r.order.id}`
+                  : `/orgs/${orgId}/points/${pointId}/orders/${r.order.id}`
+              }
               className="text-small text-accent-text hover:underline"
             >
               {t.stock.requests.openOrder}

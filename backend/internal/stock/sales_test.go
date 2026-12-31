@@ -1427,8 +1427,8 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		return id, status, lines
 	}
 	first, _, _ := latest()
-	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || got.Refundable {
-		t.Errorf("refundable while its shipment is ready = %+v %v", got.Refundable, err)
+	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || got.Refundable || got.ShipsAgain {
+		t.Errorf("refundable or shipped again while its shipment is ready = %+v %+v %v", got.Refundable, got.ShipsAgain, err)
 	}
 	// While its shipment is ready it is not shipped again.
 	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrOrderNotShippedAgain) {
@@ -1444,8 +1444,8 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Refundable once its shipment has ended, not while it was ready (#1134).
-	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || !got.Refundable {
-		t.Errorf("refundable once not accepted = %+v %v", got.Refundable, err)
+	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || !got.Refundable || !got.ShipsAgain {
+		t.Errorf("refundable and shipped again once not accepted = %+v %+v %v", got.Refundable, got.ShipsAgain, err)
 	}
 	// Stock no longer ships a guest's delivery again; sales.view does nothing; without the feature Sales does not.
 	if _, err := ShipOrderAgain(ctx, pool, keeper, point, o.ID, now); !errors.Is(err, ErrOrderGuestInSales) {
@@ -1472,9 +1472,16 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	if second == first || status != ShipmentReady || lines != "1.0000,1.0000" {
 		t.Errorf("the new shipment = %s %s", status, lines)
 	}
+	if again.ShipsAgain {
+		t.Errorf("shipped again while its new shipment is ready")
+	}
 	// Cancelled again and the rest refunded: refunded whole, it is not shipped again.
 	if _, err := CancelShipment(ctx, pool, keeper, point, second, later); err != nil {
 		t.Fatal(err)
+	}
+	// Cancelled with something not refunded, it is shipped again (#1155).
+	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, later); err != nil || !got.ShipsAgain {
+		t.Errorf("shipped again once cancelled = %+v %v", got.ShipsAgain, err)
 	}
 	if _, err := RefundOrder(ctx, pool, seller, point, o.ID, RefundDraft{Lines: []RefundLineDraft{
 		{ProductID: croissant, Quantity: "1", Unit: "pcs"}, {ProductID: cappuccino, Quantity: "1", Unit: "pcs"}}}, now); err != nil {
@@ -1482,6 +1489,9 @@ func TestADeliveryIsShippedAgainInSales(t *testing.T) {
 	}
 	if _, err := ShipSaleOrderAgain(ctx, pool, seller, point, o.ID, now); !errors.Is(err, ErrOrderRefundedWhole) {
 		t.Errorf("refunded whole and shipped again: %v", err)
+	}
+	if got, err := ReadSaleOrder(ctx, pool, seller, point, o.ID, now); err != nil || got.ShipsAgain {
+		t.Errorf("refunded whole, shipped again = %+v %v", got.ShipsAgain, err)
 	}
 	// An order for another point is shipped again in Stock as before, and not in Sales.
 	exec(`INSERT INTO stock_balances (id, point_id, product_id, unit_price, quantity, last_in_at, created_at, updated_at)

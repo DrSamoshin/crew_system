@@ -367,7 +367,7 @@ func saleOrderToAPI(o stock.SaleOrder) api.SaleOrder {
 		out.Tags = append(out.Tags, api.SaleTag{Id: t.ID.Bytes, Name: t.Name})
 	}
 	out.CompletedAt = o.CompletedAt
-	out.Refundable, out.BringsNow = o.Refundable, o.BringsNow
+	out.Refundable, out.BringsNow, out.ShipsAgain = o.Refundable, o.BringsNow, o.ShipsAgain
 	out.GuestName, out.GuestPhone, out.GuestAddress = opt(o.GuestName), opt(o.GuestPhone), opt(o.GuestAddress)
 	out.DeliveryPrice = opt(o.DeliveryPrice)
 	if o.NeededOn != nil {

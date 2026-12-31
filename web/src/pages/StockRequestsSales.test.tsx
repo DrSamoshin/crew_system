@@ -74,6 +74,14 @@ const requests = {
       paid_on: "2026-12-01",
     }),
     guestRequest({
+      id: "q8",
+      guest_name: "Lina",
+      status: "accepted",
+      order: { id: "o8", number: 8, status: "open" },
+      payment_method: "cash",
+      paid_on: "2026-12-01",
+    }),
+    guestRequest({
       id: "q6",
       guest_name: "Egle",
       payment_method: "cash",
@@ -272,4 +280,26 @@ test("with sales.edit alone New request writes down a guest's", async () => {
   ).toBeNull();
   within(dialog).getByLabelText("Name");
   within(dialog).getByRole("radiogroup", { name: "Payment" });
+});
+
+test("with sales Open the order of an accepted guest's request opens it in Sales (#1155)", async () => {
+  stub(["point.stock.view", "point.sales.edit"]);
+  renderAt("/orgs/o1/points/m1/requests", flags);
+  await screen.findAllByText("Lina");
+  expect(
+    within(row("Lina"))
+      .getByRole("link", { name: "Open the order" })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/sales?order=o8");
+});
+
+test("without sales Open the order of a guest's request opens the Stock order (#1155)", async () => {
+  stub(["point.stock.edit", "point.stock.view"]);
+  renderAt("/orgs/o1/points/m1/requests", { ...flags, sales: false });
+  await screen.findAllByText("Lina");
+  expect(
+    within(row("Lina"))
+      .getByRole("link", { name: "Open the order" })
+      .getAttribute("href"),
+  ).toBe("/orgs/o1/points/m1/orders/o8");
 });

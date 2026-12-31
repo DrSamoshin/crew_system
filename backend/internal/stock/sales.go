@@ -196,6 +196,9 @@ type SaleOrder struct {
 	Refunded   string
 	Refundable bool
 	BringsNow  string
+	// ShipsAgain says a completed delivery whose latest shipment was cancelled or not accepted, with something not
+	// refunded, may be shipped again (#1155).
+	ShipsAgain bool
 }
 
 // salesAt finds the point and answers its today, for whoever holds the right there.

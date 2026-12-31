@@ -133,7 +133,8 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 		out.Refunded = RefundedWhole
 	}
 	out.Refundable = out.Status == OrderCompleted && left
-	// A delivery is refunded once its shipment has ended (#1134): not while it is ready or on the way.
+	// A delivery is refunded once its shipment has ended (#1134): not while it is ready or on the way. It is shipped
+	// again while its latest shipment was cancelled or not accepted and something is not refunded (#1155).
 	if out.Refundable && out.Type == OrderTypeShipment {
 		statuses, err := q.OrderShipmentStatuses(ctx, out.ID)
 		if err != nil {
@@ -142,6 +143,8 @@ func saleRefunds(ctx context.Context, q *db.Queries, out *SaleOrder) error {
 		if len(statuses) > 0 && (statuses[0] == ShipmentReady || statuses[0] == ShipmentOnTheWay) {
 			out.Refundable = false
 		}
+		// Refundable here already means completed with something left.
+		out.ShipsAgain = len(statuses) > 0 && (statuses[0] == ShipmentCancelled || statuses[0] == ShipmentNotAccepted)
 	}
 	total := decimal.Zero
 	if out.Total != "" {

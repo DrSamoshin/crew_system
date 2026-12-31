@@ -99,6 +99,7 @@ const order = {
   refunded: "partly_refunded",
   refundable: true,
   brings_now: "8.00",
+  ships_again: false,
 };
 
 function stub(o: unknown = order, point: unknown = gedimino) {
@@ -253,6 +254,61 @@ test("in Russian the order follows the glossary", async () => {
   await within(drawer).findByText("Оплачено картой");
   within(drawer).getByText("Возвраты");
   within(drawer).getByRole("button", { name: "Возврат" });
+});
+
+test("a delivery whose shipment was cancelled or not accepted has Ship again (#1155)", async () => {
+  stub({
+    ...order,
+    type: "shipment",
+    guest_name: "Mantas",
+    guest_phone: "+370 600",
+    guest_address: "Gedimino 1",
+    needed_on: "2026-12-02",
+    delivery_price: "3.50",
+    ships_again: true,
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: { ...order, type: "shipment", ships_again: false },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
+  const drawer = await screen.findByRole("dialog", { name: "Order 11" });
+  fireEvent.click(
+    await within(drawer).findByRole("button", { name: "Ship again" }),
+  );
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0]?.[0]).toBe(
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders/{order_id}/ship-again",
+  );
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    params: { path: { org_id: "o1", point_id: "m1", order_id: "s11" } },
+  });
+  // Shipped again, it waits for the new shipment.
+  await waitFor(() =>
+    expect(
+      within(drawer).queryByRole("button", { name: "Ship again" }),
+    ).toBeNull(),
+  );
+});
+
+test("no Ship again when the answer says it is not shipped again, or with sales.view only (#1155)", async () => {
+  stub({ ...order, type: "shipment", ships_again: false });
+  renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
+  const drawer = await screen.findByRole("dialog", { name: "Order 11" });
+  await within(drawer).findByText("Paid by card");
+  expect(
+    within(drawer).queryByRole("button", { name: "Ship again" }),
+  ).toBeNull();
+  cleanup();
+  stub(
+    { ...order, type: "shipment", ships_again: true },
+    { ...gedimino, edit: false },
+  );
+  renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
+  const read = await screen.findByRole("dialog", { name: "Order 11" });
+  await within(read).findByText("Paid by card");
+  expect(within(read).queryByRole("button", { name: "Ship again" })).toBeNull();
 });
 
 test("the day and time and the refunds' times are on the point's clock (#1210)", async () => {

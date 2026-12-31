@@ -61,6 +61,9 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 	if s.consumables {
 		opts = append(opts, report.WithConsumables())
 	}
+	if s.sales {
+		opts = append(opts, report.WithSales())
+	}
 	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.ingredientsReport, opts...)
 	if err != nil {
 		return api.MonthReport{}, err
@@ -79,7 +82,8 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
 			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes),
 			Ingredients: fixed(m.Totals.Ingredients), ShipmentProfit: fixed(m.Totals.ShipmentProfit),
-			Consumables: fixed(m.Totals.Consumables)}}
+			Consumables: fixed(m.Totals.Consumables), Sales: fixed(m.Totals.Sales),
+			WithoutRecipe: fixed(m.Totals.WithoutRecipe)}}
 	for _, p := range m.Points {
 		line := api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
 			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
@@ -88,7 +92,7 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 			Consumables: fixed(p.Consumables),
 			Shipped:     fixed(p.Shipped), ShippedCost: fixed(p.ShippedCost), ShipmentProfit: fixed(p.ShipmentProfit),
 			Deliveries: fixed(p.Deliveries), Earned: fixed(p.Earned), ProfitBefore: fixed(p.ProfitBefore),
-			ProfitAfter: fixed(p.ProfitAfter)}
+			ProfitAfter: fixed(p.ProfitAfter), Sales: fixed(p.Sales), WithoutRecipe: fixed(p.WithoutRecipe)}
 		// Of the ingredients_report feature (#821): the last count and the products taken at no price.
 		if p.Ingredients != nil {
 			if p.LastCount != nil {

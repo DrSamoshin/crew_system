@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, stock, supply, requests, orders, shipments, delivery]
 sources: []
 related: [_index.md, catalogue.md, costs.md, design.md, languages.md, ../operations/stock/_index.md, ../operations/stock/balances.md, ../operations/stock/inventory.md, ../operations/supply/supply.md, ../operations/selling/order.md, ../operations/transfers/_index.md, ../operations/transfers/requests.md, ../operations/transfers/shipment-and-receipt.md, ../operations/access/rights-and-roles.md, design/screens/stock/_index.md, ../first-feature.md, ../operations/stock/conversion.md, ../operations/supply/restocking.md, sales.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -71,7 +71,7 @@ Change opens the two fields. Emptying both removes them.
 - **To make**, above the list at a point that works to stock or ships: for a chosen day each product, how much was ordered, in
   which orders, how much of it is from stock and what is left to make. A row opens the orders it comes from
 - **The list**: from whom or to whom, for which day, what, the status and the next step — Accept and Decline while it is new,
-  Open the order once accepted. Its status then says how far the order has got: being made, ready, on the way, received, not
+  Open the order once accepted: a guest's opens in [Sales](sales.md#an-order), another point's here. Decided 2026-12-31. Its status then says how far the order has got: being made, ready, on the way, received, not
   accepted. Open ones first; those received, not accepted, declined and cancelled behind a switch. A received one shows what
   was asked and, on a line where it differs, what came: "30, 25 came". A declined one shows its reason
 - **An accepted one whose order was cancelled** has Open an order and Decline

@@ -11385,10 +11385,26 @@ components:
           description: >-
             With ingredients, its deliveries to guests completed in the month:
             the goods at external prices and the delivery price, less refunds
-            and delivery prices given back in it
+            and delivery prices given back in it. Absent with the sales
+            feature, which counts deliveries in sales (#1150)
+        sales:
+          type: string
+          description: >-
+            With ingredients and the sales feature (#1150), its sales to
+            guests — on site, to go and delivered, with the delivery price — on
+            the day each was paid, less refunds and delivery prices given back
+            on their own days; absent without the feature
+        without_recipe:
+          type: string
+          description: >-
+            With sales, what of them was sold without a recipe: the lines of
+            completed orders that took neither goods nor ingredients, at what
+            was paid, less their refunds; absent without the feature
         earned:
           type: string
-          description: "With ingredients, what the point earned so far: shipment_profit and deliveries"
+          description: >-
+            With ingredients, what the point earned so far: shipment_profit and
+            deliveries — with the sales feature shipment_profit and sales
         profit_before:
           type: string
           description: >-
@@ -11413,6 +11429,14 @@ components:
           description: >-
             With the consumables feature, in the organisation's view: the points'
             consumables (#1145)
+        sales:
+          type: string
+          description: >-
+            With ingredients and the sales feature, the sales of the points in
+            the report, and below it without_recipe (#1150)
+        without_recipe:
+          type: string
+          description: With sales, what of the points' sales was sold without a recipe
         shipment_profit:
           type: string
           description: >-

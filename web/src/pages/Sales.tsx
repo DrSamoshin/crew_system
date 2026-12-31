@@ -14,6 +14,7 @@ import type { Tab } from "../lib/sections";
 import { SalesCompleted } from "./SalesCompleted";
 import { inProgressKey, SalesInProgress } from "./SalesInProgress";
 import { SaleOrderView } from "./SalesOrder";
+import { SaleRefundView } from "./SalesRefund";
 import { SalesNewOrder } from "./SalesNew";
 
 // The Sales section (the sales feature, #1128): the orders of guests at a chosen point. The point is chosen at
@@ -272,6 +273,7 @@ export function SalesPage({ tab }: { tab: SalesTab }) {
       )}
       {/* The order a card or a row opens (#1134). */}
       {point !== undefined && <SaleOrderView orgId={orgId} point={point} />}
+      {point !== undefined && <SaleRefundView orgId={orgId} point={point} />}
     </section>
   );
 }

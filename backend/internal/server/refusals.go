@@ -210,6 +210,9 @@ var refusals = []refusal{
 	{economics.ErrMonth, http.StatusBadRequest, api.ErrorCodeMonthFormat},
 	{economics.ErrBase, http.StatusBadRequest, api.ErrorCodeTaxBase},
 	{economics.ErrRate, http.StatusBadRequest, api.ErrorCodeTaxRate},
+	{economics.ErrVATMonth, http.StatusConflict, api.ErrorCodeVatMonth},
+	{economics.ErrVATRateMissing, http.StatusBadRequest, api.ErrorCodeVatRateMissing},
+	{economics.ErrVATNotTaken, http.StatusConflict, api.ErrorCodeVatNotTaken},
 
 	{paytaxes.ErrMonth, http.StatusBadRequest, api.ErrorCodeMonthFormat},
 	{paytaxes.ErrEmpty, http.StatusBadRequest, api.ErrorCodePayTaxListEmpty},

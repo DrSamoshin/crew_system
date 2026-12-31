@@ -17,6 +17,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 )
@@ -73,6 +74,10 @@ type Listed struct {
 	UsefulLifeMonths int
 	OutOfUseOn       *time.Time
 	SalePrice        *decimal.Decimal
+	// VATRate and SaleVATRate are the percentages of VAT within the price and the sale price, nil for one entered
+	// without a rate.
+	VATRate     *decimal.Decimal
+	SaleVATRate *decimal.Decimal
 	// Monthly is a month's part: the price divided by the useful life, rounded to cents.
 	Monthly decimal.Decimal
 	// WrittenOff is what is written off up to the end of the last full month; Left the rest of the
@@ -175,7 +180,8 @@ func figures(l *Listed, now time.Time) {
 }
 
 func listed(id pgtype.UUID, name string, bought pgtype.Date, price pgtype.Numeric, life int16,
-	out pgtype.Date, sale pgtype.Numeric, pointID pgtype.UUID, pointName pgtype.Text, now time.Time) (Listed, error) {
+	out pgtype.Date, sale, vatRate, saleVATRate pgtype.Numeric, pointID pgtype.UUID, pointName pgtype.Text,
+	now time.Time) (Listed, error) {
 	p, err := number(price)
 	if err != nil {
 		return Listed{}, fmt.Errorf("equipment: read the price: %w", err)
@@ -188,6 +194,12 @@ func listed(id pgtype.UUID, name string, bought pgtype.Date, price pgtype.Numeri
 			return Listed{}, fmt.Errorf("equipment: read the sale price: %w", err)
 		}
 		l.SalePrice = &s
+	}
+	if l.VATRate, err = economics.ReadRate(vatRate); err != nil {
+		return Listed{}, err
+	}
+	if l.SaleVATRate, err = economics.ReadRate(saleVATRate); err != nil {
+		return Listed{}, err
 	}
 	figures(&l, now)
 	return l, nil
@@ -246,7 +258,7 @@ func List(ctx context.Context, conn db.DBTX, s *access.Subject, outOfUse bool, n
 			continue
 		}
 		l, err := listed(row.ID, row.Name, row.BoughtOn, row.Price, row.UsefulLifeMonths, row.OutOfUseOn,
-			row.SalePrice, row.PointID, row.PointName, now)
+			row.SalePrice, row.VatRate, row.SaleVatRate, row.PointID, row.PointName, now)
 		if err != nil {
 			return nil, err
 		}
@@ -274,7 +286,7 @@ func Get(ctx context.Context, conn db.DBTX, s *access.Subject, id pgtype.UUID, n
 		return Card{}, access.ErrNotFound
 	}
 	l, err := listed(row.ID, row.Name, row.BoughtOn, row.Price, row.UsefulLifeMonths, row.OutOfUseOn,
-		row.SalePrice, row.PointID, row.PointName, now)
+		row.SalePrice, row.VatRate, row.SaleVatRate, row.PointID, row.PointName, now)
 	if err != nil {
 		return Card{}, err
 	}
@@ -288,8 +300,12 @@ func Get(ctx context.Context, conn db.DBTX, s *access.Subject, id pgtype.UUID, n
 		if err != nil {
 			return Card{}, fmt.Errorf("equipment: read the amount %q: %w", c.Amount, err)
 		}
+		vat, err := economics.ReadRate(c.VatRate)
+		if err != nil {
+			return Card{}, err
+		}
 		card.Costs = append(card.Costs, costs.Cost{ID: c.ID, CategoryID: c.CategoryID, CategoryName: c.CategoryName,
-			Name: c.Name, Kind: c.Kind, PeriodMonths: int(c.PeriodMonths.Int16), Amount: amount,
+			Name: c.Name, Kind: c.Kind, PeriodMonths: int(c.PeriodMonths.Int16), Amount: amount, VATRate: vat,
 			StartsOn: day(c.StartsOn.Time), EndsOn: date(c.EndsOn)})
 	}
 	places, err := q.EquipmentPlaces(ctx, db.EquipmentPlacesParams{OrgID: s.OrgID, EquipmentID: id})
@@ -309,6 +325,7 @@ type Draft struct {
 	PointID          pgtype.UUID
 	BoughtOn         time.Time
 	Price            string
+	VAT              economics.Entry
 	UsefulLifeMonths int
 }
 
@@ -348,6 +365,9 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 	d.BoughtOn = day(d.BoughtOn)
 	req := map[string]any{"name": d.Name, "point_id": d.PointID, "bought_on": d.BoughtOn.Format(time.DateOnly),
 		"price": d.Price, "useful_life_months": d.UsefulLifeMonths}
+	if d.VAT.On && d.VAT.Rate != nil {
+		req["vat_rate"] = *d.VAT.Rate
+	}
 	op := audit.Operation{Action: ActionCreateEquipment, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
 		PointID: d.PointID, Request: req}
 	var created Listed
@@ -368,13 +388,21 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 			}
 			pointName = p.Name
 		}
+		vat, err := economics.RateFor(ctx, q, s.OrgID, d.BoughtOn, d.VAT, nil)
+		if err != nil {
+			return err
+		}
+		vatRate, err := economics.StoredRate(vat)
+		if err != nil {
+			return err
+		}
 		var n pgtype.Numeric
 		if err := n.Scan(price.StringFixed(2)); err != nil {
 			return fmt.Errorf("equipment: the price: %w", err)
 		}
 		bought := pgtype.Date{Time: d.BoughtOn, Valid: true}
 		id, err := q.InsertEquipment(ctx, db.InsertEquipmentParams{OrgID: s.OrgID, Name: d.Name, BoughtOn: bought,
-			Price: n, UsefulLifeMonths: int16(d.UsefulLifeMonths), Now: ts(now)}) //nolint:gosec // checked to fit above
+			Price: n, VatRate: vatRate, UsefulLifeMonths: int16(d.UsefulLifeMonths), Now: ts(now)}) //nolint:gosec // checked to fit above
 		if err != nil {
 			return fmt.Errorf("equipment: add: %w", err)
 		}
@@ -386,11 +414,11 @@ func Create(ctx context.Context, conn audit.Beginner, s *access.Subject, d Draft
 		change.Target("equipment", id)
 		change.Created("equipment", id, audit.Fields{"org_id": s.OrgID, "name": d.Name,
 			"bought_on": d.BoughtOn.Format(time.DateOnly), "price": price.StringFixed(2),
-			"useful_life_months": d.UsefulLifeMonths})
+			"vat_rate": economics.RateText(vat), "useful_life_months": d.UsefulLifeMonths})
 		change.Created("equipment_points", placeID, audit.Fields{"equipment_id": id, "point_id": d.PointID,
 			"starts_on": d.BoughtOn.Format(time.DateOnly)})
 		created = Listed{ID: id, Name: d.Name, PointID: d.PointID, PointName: pointName, BoughtOn: d.BoughtOn,
-			Price: payroll.HalfUp(price), UsefulLifeMonths: d.UsefulLifeMonths}
+			Price: payroll.HalfUp(price), VATRate: vat, UsefulLifeMonths: d.UsefulLifeMonths}
 		figures(&created, now)
 		return nil
 	})

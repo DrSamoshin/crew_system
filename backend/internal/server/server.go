@@ -36,6 +36,9 @@ type Server struct {
 	// monthEconomics turns on the month_economics feature: what is common is divided by the points'
 	// opening hours in the payroll, the month report and the hour of a point (#1312).
 	monthEconomics bool
+	// vat turns on the vat feature: the VAT of the organisation in the settings, and the rate of a cost and of
+	// equipment.
+	vat bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
 	// staff turns on the employees endpoints (the staff feature).

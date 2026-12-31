@@ -17,6 +17,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -45,7 +46,10 @@ type Correction struct {
 	UsefulLifeMonths int
 	OutOfUseOn       *time.Time
 	SalePrice        string
-	Places           []PlaceDraft
+	// VAT is within the price; SaleVAT within the sale price, read only for an item sold.
+	VAT     economics.Entry
+	SaleVAT economics.Entry
+	Places  []PlaceDraft
 }
 
 // check normalises the correction and refuses what is wrong in itself: the fields as on adding, and
@@ -118,6 +122,12 @@ func (c Correction) request(id pgtype.UUID) map[string]any {
 	}
 	if c.OutOfUseOn != nil && c.SalePrice != "" {
 		req["sale_price"] = c.SalePrice
+		if c.SaleVAT.On && c.SaleVAT.Rate != nil {
+			req["sale_vat_rate"] = *c.SaleVAT.Rate
+		}
+	}
+	if c.VAT.On && c.VAT.Rate != nil {
+		req["vat_rate"] = *c.VAT.Rate
 	}
 	return req
 }
@@ -161,10 +171,28 @@ func concerned(s *access.Subject, old []db.EquipmentPlaceIDsRow, places []PlaceD
 	return via, nil
 }
 
-func itemFields(name string, bought time.Time, price decimal.Decimal, life int, out *time.Time,
-	sale *decimal.Decimal) audit.Fields {
-	return audit.Fields{"name": name, "bought_on": bought.Format(time.DateOnly), "price": price.StringFixed(2),
-		"useful_life_months": life, "out_of_use_on": dateValue(out), "sale_price": priceText(sale)}
+func itemFields(l Listed) audit.Fields {
+	return audit.Fields{"name": l.Name, "bought_on": l.BoughtOn.Format(time.DateOnly), "price": l.Price.StringFixed(2),
+		"vat_rate": economics.RateText(l.VATRate), "useful_life_months": l.UsefulLifeMonths,
+		"out_of_use_on": dateValue(l.OutOfUseOn), "sale_price": priceText(l.SalePrice),
+		"sale_vat_rate": economics.RateText(l.SaleVATRate)}
+}
+
+// rates are the VAT rates an item is corrected to: of its price by the date bought, and of its sale price, nil without
+// one, by the date out of use.
+func (c Correction) rates(ctx context.Context, q *db.Queries, orgID pgtype.UUID, sale *decimal.Decimal,
+	old locked) (vat, saleVAT *decimal.Decimal, err error) {
+	vat, err = economics.RateFor(ctx, q, orgID, c.BoughtOn, c.VAT,
+		&economics.Entered{Rate: old.VATRate, On: old.BoughtOn})
+	if err != nil || sale == nil || c.OutOfUseOn == nil {
+		return vat, nil, err
+	}
+	var was *economics.Entered
+	if old.SalePrice != nil && old.OutOfUseOn != nil {
+		was = &economics.Entered{Rate: old.SaleVATRate, On: *old.OutOfUseOn}
+	}
+	saleVAT, err = economics.RateFor(ctx, q, orgID, *c.OutOfUseOn, c.SaleVAT, was)
+	return vat, saleVAT, err
 }
 
 func placeFields(pointID pgtype.UUID, starts time.Time, ends *time.Time) audit.Fields {
@@ -244,14 +272,29 @@ func Correct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 			if err != nil {
 				return err
 			}
+			vat, saleVAT, err := c.rates(ctx, q, s.OrgID, sale, old)
+			if err != nil {
+				return err
+			}
+			vatRate, err := economics.StoredRate(vat)
+			if err != nil {
+				return err
+			}
+			saleVATRate, err := economics.StoredRate(saleVAT)
+			if err != nil {
+				return err
+			}
 			if err := q.CorrectEquipment(ctx, db.CorrectEquipmentParams{ID: id, Name: c.Name,
 				BoughtOn: dateValue(&c.BoughtOn), Price: n, UsefulLifeMonths: int16(c.UsefulLifeMonths), //nolint:gosec // checked to fit
-				OutOfUseOn: dateValue(c.OutOfUseOn), SalePrice: sn, Now: ts(now)}); err != nil {
+				OutOfUseOn: dateValue(c.OutOfUseOn), SalePrice: sn, VatRate: vatRate, SaleVatRate: saleVATRate,
+				Now: ts(now)}); err != nil {
 				return fmt.Errorf("equipment: correct: %w", err)
 			}
-			if err := change.Updated("equipment", id,
-				itemFields(old.Name, old.BoughtOn, old.Price, old.UsefulLifeMonths, old.OutOfUseOn, old.SalePrice),
-				itemFields(c.Name, c.BoughtOn, price, c.UsefulLifeMonths, c.OutOfUseOn, sale)); err != nil {
+			last := c.Places[len(c.Places)-1]
+			corrected = Listed{ID: id, Name: c.Name, PointID: last.PointID, PointName: names[last.PointID],
+				BoughtOn: c.BoughtOn, Price: price, UsefulLifeMonths: c.UsefulLifeMonths, OutOfUseOn: c.OutOfUseOn,
+				SalePrice: sale, VATRate: vat, SaleVATRate: saleVAT}
+			if err := change.Updated("equipment", id, itemFields(old.Listed), itemFields(corrected)); err != nil {
 				return err
 			}
 			for i, p := range c.Places {
@@ -286,10 +329,6 @@ func Correct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgt
 				before["equipment_id"] = id
 				change.Deleted("equipment_points", o.ID, before)
 			}
-			last := c.Places[len(c.Places)-1]
-			corrected = Listed{ID: id, Name: c.Name, PointID: last.PointID, PointName: names[last.PointID],
-				BoughtOn: c.BoughtOn, Price: price, UsefulLifeMonths: c.UsefulLifeMonths, OutOfUseOn: c.OutOfUseOn,
-				SalePrice: sale}
 			figures(&corrected, now)
 			return nil
 		})

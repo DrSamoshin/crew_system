@@ -122,8 +122,10 @@ export function ShipOrder({
   const pointName = point?.name ?? "";
   // The types of those the point works with: To stock only where the point works to stock.
   const types = point?.to_stock === true;
-  // The other open points that take goods, for whom it may be.
-  const others = (points.data ?? []).filter((p) => p.id !== pointId);
+  // The other open points that take goods, for whom it may be; not those opened for Limits alone (#1233).
+  const others = (points.data ?? []).filter(
+    (p) => p.id !== pointId && (p.stock || p.inventory),
+  );
 
   const change = useMutation({
     mutationFn: async (to: {

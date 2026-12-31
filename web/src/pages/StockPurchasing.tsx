@@ -23,6 +23,7 @@ import {
   holdsAt,
   quantityOf,
   stockTabs,
+  useLimitsTab,
   usePurchasingTab,
   useShipments,
   useStockPoints,
@@ -59,6 +60,7 @@ export function StockPurchasing() {
   const points = useStockPoints(orgId);
   const shipments = useShipments();
   const purchasing = usePurchasingTab(orgId);
+  const limitsTab = useLimitsTab();
   const [only, setOnly] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -147,9 +149,13 @@ export function StockPurchasing() {
     },
   });
 
-  // The point tabs are the chosen point's when the filter names one the reader opens in Stock.
-  const opened = (points.data ?? []).filter((x) => x.stock || x.inventory);
-  const tabsPoint = opened.find((x) => x.id === only) ?? opened[0];
+  // The point tabs are the chosen point's when the filter names one the reader opens in Stock; for all
+  // points, those of the first where purchasing is held, so that Limits is among them (#1233).
+  const opened = points.data ?? [];
+  const tabsPoint =
+    opened.find((x) => x.id === only) ??
+    opened.find((x) => x.purchasing === true) ??
+    opened[0];
   const tabs = stockTabs(
     t,
     orgId,
@@ -178,15 +184,16 @@ export function StockPurchasing() {
       ))}
     </Select>
   );
-  // Limits (#1039): the limits of one chosen point, opened from here.
-  const limitsLink = (className: string) => (
-    <Link
-      to={`/orgs/${orgId}/purchasing/limits`}
-      className={`inline-flex h-9 items-center justify-center rounded-control border border-border-control bg-bg-canvas px-4 text-body text-text-primary hover:bg-bg-subtle ${className}`}
-    >
-      {p.limitsOpen}
-    </Link>
-  );
+  // Limits (#1039): the limits of one chosen point, opened from here until they are a tab (#1233).
+  const limitsLink = (className: string) =>
+    limitsTab ? null : (
+      <Link
+        to={`/orgs/${orgId}/purchasing/limits`}
+        className={`inline-flex h-9 items-center justify-center rounded-control border border-border-control bg-bg-canvas px-4 text-body text-text-primary hover:bg-bg-subtle ${className}`}
+      >
+        {p.limitsOpen}
+      </Link>
+    );
   const tick = (l: Line) =>
     edits(l) ? (
       <input

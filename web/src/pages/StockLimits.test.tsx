@@ -251,3 +251,227 @@ test("Limits opens from Purchasing", async () => {
     expect(router.state.location.pathname).toBe("/orgs/o1/purchasing/limits"),
   );
 });
+
+// Limits as a tab of the chosen point, with the limits_tab_and_card feature (#1233).
+
+const tabFlags = { ...flags, shipments: true, limitsTabAndCard: true };
+const stockPoints = [
+  {
+    id: "g1",
+    name: "Gedimino",
+    stock: true,
+    inventory: true,
+    purchasing: true,
+  },
+  { id: "k1", name: "Kitchen", stock: true, inventory: true },
+  {
+    id: "p4",
+    name: "Pilies",
+    stock: false,
+    inventory: false,
+    purchasing: true,
+  },
+];
+
+function stubTab(points: object[] = stockPoints) {
+  vi.mocked(token).mockResolvedValue("t1");
+  return stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": {
+      employee_id: "e1",
+      rights: [],
+      points: [
+        {
+          point_id: "g1",
+          rights: [
+            "point.stock.view",
+            "point.inventory.view",
+            "point.purchasing.edit",
+          ],
+        },
+        { point_id: "k1", rights: ["point.stock.view"] },
+        { point_id: "p4", rights: ["point.purchasing.view"] },
+      ],
+    },
+    "/v1/orgs/{org_id}/stock/points": points,
+    "/v1/orgs/{org_id}/stock/directory": {
+      cards: [],
+      categories: [],
+      points: [],
+    },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/balances": { products: [] },
+    "/v1/orgs/{org_id}/stock/points/{point_id}/counts": { counts: [] },
+    "/v1/orgs/{org_id}/purchasing/to-decide": [],
+    "/v1/orgs/{org_id}/purchasing/coming": [],
+    "/v1/orgs/{org_id}/purchasing/points/{point_id}/limits": limits,
+  });
+}
+
+const tabNames = () =>
+  within(screen.getByRole("navigation", { name: "Stock" }))
+    .getAllByRole("link")
+    .map((a) => a.textContent);
+
+const choosePoint = (id: string) =>
+  fireEvent.change(
+    screen.getAllByRole("combobox", { name: "Point" })[0] as HTMLElement,
+    { target: { value: id } },
+  );
+
+test.each(["stock", "requests", "orders", "shipments", "counts", "limits"])(
+  "the tab Limits stands after Counts and before Purchasing on %s",
+  async (page) => {
+    stubTab([{ ...stockPoints[0], to_stock: true }]);
+    renderAt(`/orgs/o1/points/g1/${page}`, {
+      ...tabFlags,
+      ordersToStock: true,
+    });
+    await waitFor(() =>
+      expect(tabNames()).toEqual([
+        "Balances",
+        "Requests",
+        "Orders",
+        "Shipments",
+        "Counts",
+        "Limits",
+        "Purchasing",
+      ]),
+    );
+    expect(
+      screen.getByRole("link", { name: "Limits" }).getAttribute("href"),
+    ).toBe("/orgs/o1/points/g1/limits");
+  },
+);
+
+test("the tab Limits is absent where purchasing is not held, and its address opens what is", async () => {
+  stubTab();
+  const router = renderAt("/orgs/o1/points/k1/limits", tabFlags);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/k1/stock"),
+  );
+  await waitFor(() => expect(tabNames()).toContain("Purchasing"));
+  expect(tabNames()).not.toContain("Limits");
+});
+
+test("Limits of the chosen point; another point opens its Limits, read only without purchasing.edit", async () => {
+  const get = stubTab();
+  const router = renderAt("/orgs/o1/points/g1/limits", tabFlags);
+  const table = await screen.findByRole("table");
+  within(table).getByText("Milk");
+  expect(field("Minimum for Milk").disabled).toBe(false);
+  await waitFor(() => expect(tabNames()).toContain("Limits"));
+  choosePoint("p4");
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p4/limits"),
+  );
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/purchasing/points/{point_id}/limits",
+      { params: { path: { org_id: "o1", point_id: "p4" } } },
+    ),
+  );
+  await screen.findByRole("table");
+  expect(field("Minimum for Milk").disabled).toBe(true);
+  expect(field("Up to for Milk").disabled).toBe(true);
+  // With neither stock nor inventory there, Limits is the point's only tab.
+  expect(tabNames()).toEqual(["Limits", "Purchasing"]);
+});
+
+test("in the tab the list is narrowed, and a row saves itself or says that the other figure is needed", async () => {
+  stubTab();
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: {},
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/g1/limits", tabFlags);
+  const table = await screen.findByRole("table");
+  within(table).getByText("8 l");
+  const search = screen.getByLabelText("Search by name");
+  fireEvent.change(search, { target: { value: "cup" } });
+  within(table).getByText("Paper cup");
+  expect(within(table).queryByText("Milk")).toBeNull();
+  fireEvent.change(search, { target: { value: "" } });
+  const category = screen.getByRole("combobox", { name: "Category" });
+  fireEvent.change(category, { target: { value: "Dairy" } });
+  within(table).getByText("Milk");
+  expect(within(table).queryByText("Paper cup")).toBeNull();
+  fireEvent.change(category, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Not set only" }));
+  expect(within(table).queryByText("Milk")).toBeNull();
+  const napkins = field("Minimum for Paper napkins");
+  fireEvent.change(napkins, { target: { value: "50" } });
+  fireEvent.blur(napkins);
+  expect(
+    screen.getAllByText("Fill in the other figure too, or empty both.").length,
+  ).toBeGreaterThan(0);
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.change(field("Up to for Paper napkins"), {
+    target: { value: "200" },
+  });
+  fireEvent.blur(field("Up to for Paper napkins"));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}/limits",
+      {
+        params: {
+          path: { org_id: "o1", point_id: "g1", product_id: "napkins" },
+        },
+        body: { minimum: "50.0000", up_to: "200.0000" },
+      },
+    ),
+  );
+});
+
+test("Purchasing has the tab Limits and no button Limits, also when the first point holds no purchasing", async () => {
+  const [gedimino, kitchen] = stockPoints;
+  stubTab([kitchen as object, gedimino as object]);
+  renderAt("/orgs/o1/purchasing", tabFlags);
+  await waitFor(() =>
+    expect(tabNames()).toEqual([
+      "Balances",
+      "Requests",
+      "Shipments",
+      "Counts",
+      "Limits",
+      "Purchasing",
+    ]),
+  );
+  expect(
+    screen
+      .getAllByRole("link", { name: "Limits" })
+      .map((a) => a.getAttribute("href")),
+  ).toEqual(["/orgs/o1/points/g1/limits"]);
+});
+
+test("Stock opens Limits of the only point where just purchasing is held", async () => {
+  stubTab(stockPoints.slice(2));
+  const router = renderAt("/orgs/o1/stock", tabFlags);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/points/p4/limits"),
+  );
+});
+
+test("Stock opens Purchasing when just purchasing is held at several points", async () => {
+  const only = stockPoints[2] as object;
+  stubTab([only, { ...only, id: "z1", name: "Zarasai" }]);
+  const router = renderAt("/orgs/o1/stock", tabFlags);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/purchasing"),
+  );
+});
+
+test("while the feature is off there is no tab, and such a point is not offered", async () => {
+  stubTab();
+  const off = { ...tabFlags, limitsTabAndCard: false };
+  renderAt("/orgs/o1/points/g1/stock", off);
+  await waitFor(() => expect(tabNames()).toContain("Counts"));
+  expect(tabNames()).not.toContain("Limits");
+  const chooser = screen.getAllByRole("combobox", {
+    name: "Point",
+  })[0] as HTMLSelectElement;
+  expect([...chooser.options].map((o) => o.text)).toEqual([
+    "Gedimino",
+    "Kitchen",
+  ]);
+});

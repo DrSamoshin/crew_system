@@ -38,7 +38,7 @@ import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
 import { StockProduct } from "./pages/StockProduct";
-import { StockLimits } from "./pages/StockLimits";
+import { StockLimits, StockPointLimits } from "./pages/StockLimits";
 import { StockPurchasing } from "./pages/StockPurchasing";
 import { StockRequests } from "./pages/StockRequests";
 import { StockShipments } from "./pages/StockShipments";
@@ -361,6 +361,7 @@ export function routes(flags: Flags): RouteObject[] {
                       on={flags.shipments}
                       restocking={flags.restocking}
                       sales={flags.sales}
+                      limitsTab={flags.restocking && flags.limitsTabAndCard}
                     />
                   ),
                   children: [
@@ -397,6 +398,15 @@ export function routes(flags: Flags): RouteObject[] {
                       path: "points/:pointId/counts",
                       element: <StockCounts />,
                     },
+                    // Limits as a tab of a point (#1233).
+                    ...(flags.restocking && flags.limitsTabAndCard
+                      ? [
+                          {
+                            path: "points/:pointId/limits",
+                            element: <StockPointLimits />,
+                          },
+                        ]
+                      : []),
                     ...(flags.ordersToStock
                       ? [
                           {

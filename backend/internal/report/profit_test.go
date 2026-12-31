@@ -296,6 +296,18 @@ func TestCountsRefundsAndGoodsSentOnInTheProfit(t *testing.T) {
 	// At A: a croissant of an order to B that came back.
 	move(pointA, croissant, "refund", "1", "1.2", "0", nil, order(pointA, pointB))
 
+	// Made of goods from own points (#1336), it is the point's own and keeps what it really cost: B sells one made for
+	// 1.20 at its 2.00, and one of the four A made and sent the same way was lost.
+	move(pointB, croissant, "sale", "-1", "-2", "0", "-1.2", nil)
+	lost := order(pointA, pointB)
+	move(pointA, croissant, "transfer_out", "-4", "-8", "0", "-4.8", lost)
+	sentLine := one(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, created_at)
+		VALUES (gen_random_uuid(), $1, 1, $2, 4, 12, now()) RETURNING id::text`, lost, croissant)
+	one(`INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,
+		returned_to_stock, refunded_on, created_at)
+		VALUES (gen_random_uuid(), $1, 1, $2, 1, 3, true, $3, false, '2026-11-11', now()) RETURNING id::text`, lost,
+		croissant, sentLine)
+
 	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
 	if err != nil || p.Organisation == nil || len(p.Points) != 2 {
 		t.Fatalf("profit = %+v %v", p, err)
@@ -305,9 +317,9 @@ func TestCountsRefundsAndGoodsSentOnInTheProfit(t *testing.T) {
 		return strings.Join(f[5:8], " ")
 	}
 	for _, c := range []struct{ name, got, want string }{
-		{"the organisation", goods(*p.Organisation), "-1.20 - 0.50"},
-		{"A", goods(p.Points[0].Lines), "-1.20 0.00 0.00"},
-		{"B", goods(p.Points[1].Lines), "-2.00 12.00 0.50"},
+		{"the organisation", goods(*p.Organisation), "1.20 - 0.50"},
+		{"A", goods(p.Points[0].Lines), "6.80 0.00 0.00"},
+		{"B", goods(p.Points[1].Lines), "0.00 12.00 0.50"},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: goods = %s, want %s", c.name, c.got, c.want)

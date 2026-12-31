@@ -56,7 +56,8 @@ FOR UPDATE;
 
 -- name: InsertBatch :one
 -- A batch of goods from an own point is is_internal (#1149), apart from the point's own goods at the same price;
--- made_price is what a base unit of them really cost the point that made it, null when not known (#1313).
+-- made_price is what a base unit of them really cost the point that made it, null when not known (#1313). The point's
+-- own goods made or converted of such goods have it too, where it differs from their price (#1336).
 INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, made_price, quantity,
                             last_in_at, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
@@ -75,10 +76,11 @@ WHERE id = @id;
 
 -- name: RepriceBatch :exec
 -- A supply into a negative batch: it pays the debt at its own price, and the batch takes that price; it is the
--- point's own goods (#1149).
+-- point's own goods (#1149), with what they really cost when they were converted of goods from own points (#1336).
 UPDATE stock_balances
 SET unit_price = @unit_price::numeric, internal_price = sqlc.narg(internal_price)::numeric,
-    quantity = quantity + @quantity::numeric, is_internal = false, made_price = NULL, last_in_at = @now, updated_at = @now
+    quantity = quantity + @quantity::numeric, is_internal = false,
+    made_price = sqlc.narg(made_price)::numeric, last_in_at = @now, updated_at = @now
 WHERE id = @id;
 
 -- name: TakeFromBatch :exec
@@ -134,12 +136,14 @@ SELECT EXISTS (
 -- whatever was cancelled: the arrival before a cancelled supply. What a conversion brought in is an arrival
 -- too (#995). A movement's price is read from its
 -- amount: its quantity times the price, within what rounding the price to six decimals and the amount
--- to four can move it.
+-- to four can move it. Batches at one price may differ by what they really cost (#1336), read the same way.
 SELECT max(m.created_at)::timestamptz AS last_in
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
   AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in', 'converted_in')
   AND abs((m.quantity * sqlc.arg(unit_price)::numeric) - m.amount) <= (m.quantity * 0.0000005) + 0.00005
+  AND ((sqlc.narg(made_price)::numeric IS NULL AND m.made_amount IS NULL)
+       OR abs((m.quantity * sqlc.narg(made_price)::numeric) - m.made_amount) <= (m.quantity * 0.0000005) + 0.00005)
   AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id);
 
 -- name: SetBatchLastIn :exec
@@ -148,9 +152,12 @@ UPDATE stock_balances SET last_in_at = @last_in, updated_at = @now WHERE id = @i
 -- name: LatestArrival :one
 -- The latest arrival of the product at the point, leaving out one movement and whatever was cancelled; a
 -- conversion's included (#995); whether it brought goods from an own point (#1149) and what they really cost,
--- empty when not known (#1313).
+-- empty when not known (#1313). Goods from own points at no price have no internal_amount: a receipt that keeps what
+-- they really cost, or a count's surplus at a zero sum, is of such goods; what was made or converted of them is the
+-- point's own (#1336).
 SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount,
-       (m.internal_amount <> 0 OR m.made_amount IS NOT NULL)::boolean AS from_point,
+       (m.internal_amount <> 0 OR (m.made_amount IS NOT NULL
+         AND (m.type = 'transfer_in' OR (m.type = 'inventory' AND m.amount = 0))))::boolean AS from_point,
        COALESCE(m.made_amount::text, '')::text AS made_amount
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
@@ -158,6 +165,15 @@ WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @exclude
   AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id)
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT 1;
+
+-- name: MadeOfOwnPoints :one
+-- Whether the point ever made or converted the product of goods from own points, so its own goods may have really
+-- cost something else than their price (#1336).
+SELECT EXISTS (
+  SELECT 1 FROM stock_movements
+  WHERE point_id = @point_id AND product_id = @product_id AND type IN ('made', 'converted_in')
+    AND quantity > 0 AND made_amount IS NOT NULL
+);
 
 -- name: SupplyCancelled :one
 -- Whether a supply has a cancelling movement, read after its row is locked.
@@ -555,11 +571,12 @@ GROUP BY d.point_id;
 -- name: LockConversion :one
 -- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
 -- converted_in joined to it and the cancellation of the converted_out if any; the part of its amount from goods of
--- own points (#1149), and what it really cost, empty when not known (#1313).
+-- own points (#1149), and what it really cost, empty when not known (#1313); the same of the converted_in (#1336).
 SELECT o.id, o.product_id AS from_product_id, (-o.quantity)::text AS from_quantity, (-o.amount)::text AS amount,
        (-o.internal_amount)::text AS internal_amount, COALESCE((-o.made_amount)::text, '')::text AS made_amount,
        o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
-       i.quantity::text AS to_quantity, c.created_at AS cancelled_at, c.user_id AS cancelled_by
+       i.quantity::text AS to_quantity, COALESCE(i.made_amount::text, '')::text AS to_made_amount,
+       c.created_at AS cancelled_at, c.user_id AS cancelled_by
 FROM stock_movements o
 JOIN stock_movements i ON i.converts_id = o.id
 LEFT JOIN stock_movements c ON c.cancels_id = o.id

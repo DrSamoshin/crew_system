@@ -93,12 +93,75 @@ func TestTheBalancesOfAPoint(t *testing.T) {
 			t.Errorf("a price without prices.view: %+v", b)
 		}
 	}
-	if got.Sum != "" {
-		t.Errorf("the whole stock without prices.view = %q", got.Sum)
+	if got.Sum != "" || got.Month != "" || got.Bought != "" {
+		t.Errorf("sums without prices.view = %q, bought %q in %q", got.Sum, got.Bought, got.Month)
 	}
 	// Without stock.view at the point, nothing.
 	if _, err := PointStock(ctx, pool, subject(t, pool, counter), uuid(t, soho), now); err == nil {
 		t.Error("inventory alone reads the balances")
+	}
+}
+
+// What was bought in the current month (#1308): by the day of the supply in the point's timezone, not by
+// when it was entered, without cancelled supplies and without what own points sent.
+func TestWhatWasBoughtThisMonth(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	q := db.New(pool)
+	point, flour, croissant := uuid(t, mira), productID(t, pool, "flour"), productID(t, pool, "Croissant")
+	k, p := subject(t, pool, keeper), pricer(t, pool)
+	bought := func(at time.Time) string {
+		t.Helper()
+		got, err := PointStock(ctx, pool, p, point, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Month + " " + got.Bought
+	}
+	if got := bought(now); got != "2026-12 0.00" {
+		t.Errorf("nothing bought = %s", got)
+	}
+	supply := func(on, quantity, total string, at time.Time) Supply {
+		t.Helper()
+		d := day(on)
+		sp, err := EnterSupply(ctx, pool, k, point, SupplyDraft{ProductID: flour, Quantity: quantity, Unit: "kg",
+			Total: total, Day: &d}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sp
+	}
+	supply("2026-11-30", "1", "7.00", now) // entered in December, dated in November
+	supply("2026-12-01", "3", "10.00", now.Add(time.Minute))
+	supply("2026-12-27", "2", "4.50", now.Add(2*time.Minute))
+	wrong := supply("2026-12-27", "5", "99.00", now.Add(3*time.Minute))
+	if _, err := CancelSupply(ctx, pool, k, point, wrong.ID, now.Add(4*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{MoveTransferIn, MoveOpening} {
+		if _, err := Put(ctx, q, Move{PointID: point, ProductID: croissant, Type: kind, Day: day("2026-12-27")},
+			dec("10"), dec("0.5"), nil, now.Add(5*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Another point's supply.
+	if _, err := Put(ctx, q, Move{PointID: uuid(t, soho), ProductID: croissant, Type: MoveSupply,
+		Day: day("2026-12-27")}, dec("10"), dec("0.5"), nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := bought(now.Add(time.Hour)); got != "2026-12 14.50" {
+		t.Errorf("bought in December = %s, want 14.50", got)
+	}
+	// The month is the point's own: at 23:00 UTC on 31 December it is already January in Vilnius.
+	end := time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)
+	if got := bought(end); got != "2026-12 14.50" {
+		t.Errorf("the last evening of December = %s", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE points SET timezone = 'Europe/Vilnius' WHERE id = $1`, mira); err != nil {
+		t.Fatal(err)
+	}
+	if got := bought(end); got != "2027-01 0.00" {
+		t.Errorf("January in Vilnius = %s", got)
 	}
 }
 

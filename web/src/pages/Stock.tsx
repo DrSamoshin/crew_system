@@ -507,6 +507,14 @@ export function StockBalances({
 
   const data = balances.data;
   const prices = data?.sum !== undefined;
+  // What was bought in the point's current month, whatever narrows the list (#1308).
+  const bought = data?.bought && {
+    month: new Intl.DateTimeFormat(locale, {
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(`${data.bought.month}-01T00:00:00Z`)),
+    sum: money(data.bought.sum),
+  };
   const categories = [
     ...new Set((data?.products ?? []).map((b) => b.category_name)),
   ].sort((a, b) => a.localeCompare(b, locale));
@@ -718,11 +726,28 @@ export function StockBalances({
             </Button>
           )}
           {prices && !low && (
-            <p
-              className={`text-body-strong text-text-primary md:ml-auto ${limits ? "max-md:w-full" : ""}`}
-            >
-              {fill(t.stock.total, { sum: money(data.sum) })}
-            </p>
+            <>
+              <div className="flex flex-col items-end max-md:hidden md:ml-auto">
+                <p className="text-body-strong text-text-primary">
+                  {fill(t.stock.total, { sum: money(data.sum) })}
+                </p>
+                {bought !== undefined && (
+                  <p className="text-caption text-text-secondary">
+                    {fill(t.stock.bought, bought)}
+                  </p>
+                )}
+              </div>
+              <div className="flex w-full flex-wrap justify-between gap-x-3 text-caption md:hidden">
+                <p className="font-semibold text-text-primary">
+                  {fill(t.stock.totalPhone, { sum: money(data.sum) })}
+                </p>
+                {bought !== undefined && (
+                  <p className="text-text-secondary">
+                    {fill(t.stock.boughtPhone, bought)}
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </div>
         {shown.length === 0 && low && term === "" && category === "" ? (

@@ -48,12 +48,15 @@ type Balance struct {
 	Coming []Coming
 }
 
-// Balances are a point's balances, what is below zero first, and the sum of the whole stock at cost,
-// empty without point.prices.view. With the stock_limits feature what is low follows what is below zero,
+// Balances are a point's balances, what is below zero first, the sum of the whole stock at cost, and
+// what was paid for the supplies dated in Month, the point's current one ("2026-12", #1308); the sums
+// and Month are empty without point.prices.view. With the stock_limits feature what is low follows what is below zero,
 // and Low counts it (#1017).
 type Balances struct {
 	Products []Balance
 	Sum      string
+	Month    string
+	Bought   string
 	Low      int
 }
 
@@ -284,11 +287,12 @@ func balanceOf(card StockCard, onHand, reserved, cost, last decimal.Decimal, has
 }
 
 // PointStock answers a point's balances: each product with a batch there, by name with what is below
-// zero first, with its card, on hand, reserved, available, last price and sum at cost by batches, and
-// the sum of the whole stock at cost. It needs point.stock.view at the point; prices, costs and sums
-// need point.prices.view there. With the stock_limits feature (WithLimits) each product carries its
-// limits and whether it is low, a product with limits and nothing here is listed too, what is low
-// follows what is below zero, and Low counts it. See docs/web/stock.md#balances.
+// zero first, with its card, on hand, reserved, available, last price and sum at cost by batches; the
+// sum of the whole stock at cost; and what was bought in the point's current month (#1308). It needs
+// point.stock.view at the point; prices, costs and sums need point.prices.view there. With the
+// stock_limits feature (WithLimits) each product carries its limits and whether it is low, a product
+// with limits and nothing here is listed too, what is low follows what is below zero, and Low counts
+// it. See docs/web/stock.md#balances.
 func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pgtype.UUID,
 	now time.Time) (Balances, error) {
 	q := db.New(conn)
@@ -409,8 +413,33 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 	sort.SliceStable(out.Products, func(a, b int) bool { return rank(a) < rank(b) })
 	if prices {
 		out.Sum = total.Round(2).StringFixed(2)
+		if out.Month, out.Bought, err = boughtThisMonth(ctx, q, s, pointID, now); err != nil {
+			return Balances{}, err
+		}
 	}
 	return out, nil
+}
+
+// boughtThisMonth answers the point's current month and what was paid for the supplies dated in it,
+// without cancelled ones and without what own points sent (#1308).
+func boughtThisMonth(ctx context.Context, q *db.Queries, s *access.Subject, pointID pgtype.UUID,
+	now time.Time) (string, string, error) {
+	day, err := pointToday(ctx, q, s, pointID, now)
+	if err != nil {
+		return "", "", err
+	}
+	first := time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
+	amount, err := q.BoughtBetween(ctx, db.BoughtBetweenParams{PointID: pointID,
+		FromDay: pgtype.Date{Time: first, Valid: true},
+		ToDay:   pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}})
+	if err != nil {
+		return "", "", fmt.Errorf("stock: read what was bought: %w", err)
+	}
+	sum, err := parseDec(amount)
+	if err != nil {
+		return "", "", err
+	}
+	return first.Format("2006-01"), sum.Round(2).StringFixed(2), nil
 }
 
 // ProductAtPoint answers the page of a product at a point: its balance, its batches with their

@@ -182,6 +182,14 @@ WHERE b.point_id = @point_id
 GROUP BY p.id, p.name, c.name, p.base_unit, p.is_active
 ORDER BY LOWER(p.name), p.id;
 
+-- name: BoughtBetween :one
+-- What was paid for the supplies of a point dated between two days, whenever they were entered (#1308): not the
+-- cancelled ones, nor what own points sent, which is another type of movement. See docs/web/stock.md#balances.
+SELECT COALESCE(sum(m.amount), 0)::text AS amount
+FROM stock_movements m
+WHERE m.point_id = @point_id AND m.type = 'supply' AND m.occurred_on BETWEEN @from_day AND @to_day
+  AND NOT EXISTS (SELECT 1 FROM stock_movements c WHERE c.cancels_id = m.id);
+
 -- name: StockProductCard :one
 -- A card of the organisation as the stock of a point shows it, hidden or not, with what is inside one
 -- piece (#989).

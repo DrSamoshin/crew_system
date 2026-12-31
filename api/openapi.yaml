@@ -3037,8 +3037,8 @@ paths:
         by name with what is below zero first: its card, hidden ones included
         without catalog.view, on hand, reserved — from open shipments, zero
         until they exist — available, its last price per kilogram, litre or
-        piece and its sum at cost by batches; and the sum of the whole stock at
-        cost. Every price and sum is absent without point.prices.view there.
+        piece and its sum at cost by batches; the sum of the whole stock at
+        cost; and what was bought in the current month. Every price and sum is absent without point.prices.view there.
         With the stock_limits feature each product carries its limits and
         whether it is low, what is low follows what is below zero, a product
         with limits and nothing at the point is listed too, and the balances
@@ -12283,11 +12283,29 @@ components:
         sum:
           type: string
           description: The whole stock at cost, two decimals; absent without point.prices.view
+        bought:
+          $ref: "#/components/schemas/BoughtInMonth"
         low:
           type: integer
           description: >-
             With the stock_limits feature, how many products are low; absent
             without it. See docs/operations/supply/restocking.md#low
+    BoughtInMonth:
+      type: object
+      description: >-
+        What was bought in the point's current month: the supplies dated in it
+        at what was paid, without cancelled ones and without what own points
+        sent; absent without point.prices.view. See docs/web/stock.md#balances
+      required: [month, sum]
+      properties:
+        month:
+          type: string
+          description: The current month by the point's timezone
+          example: "2026-12"
+        sum:
+          type: string
+          description: Two decimals
+          example: "184.50"
     StockBalance:
       type: object
       required:

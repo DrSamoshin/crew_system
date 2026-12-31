@@ -89,6 +89,10 @@ function looksUnused(card: ProductCard): boolean {
   );
 }
 
+// The details on a desktop: as many equal columns as there are fields, over the whole width.
+const detailColumns =
+  "grid auto-cols-fr grid-flow-col gap-4 rounded-card border border-border-default p-5 max-md:hidden";
+
 function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -252,10 +256,10 @@ export function CatalogueCard({
   }
   const p = data.product;
   const unused = looksUnused(data);
-  // What is inside one piece, among the details of a card in pieces: `330 ml`, or a dash when not
-  // said (#990).
+  // What is inside one piece, among the details of an ingredient in pieces only: `330 ml`, or a dash
+  // when not said (#990). A card that lost the mark keeps what it said, and it is not shown.
   const inside =
-    packContents && p.base_unit === "pcs"
+    packContents && p.ingredient && p.base_unit === "pcs"
       ? p.content_quantity !== undefined && p.content_unit !== undefined
         ? amountOf(p.content_quantity, p.content_unit, t, locale)
         : "—"
@@ -476,7 +480,7 @@ export function CatalogueCard({
       </div>
       {error !== null && <Banner tone="error">{message(error)}</Banner>}
       {consumable && (
-        <dl className="grid grid-cols-4 gap-4 rounded-card border border-border-default p-5 max-md:hidden">
+        <dl className={detailColumns}>
           <Detail label={t.catalogue.card.category} value={p.category_name} />
           <Detail
             label={t.catalogue.card.unit}
@@ -490,9 +494,7 @@ export function CatalogueCard({
         </dl>
       )}
       {!consumable && (
-        <dl
-          className={`grid ${inside === undefined || !kept ? "grid-cols-5" : "grid-cols-6"} gap-4 rounded-card border border-border-default p-5 max-md:hidden`}
-        >
+        <dl className={detailColumns}>
           <Detail label={t.catalogue.card.category} value={p.category_name} />
           <Detail
             label={t.catalogue.card.unit}

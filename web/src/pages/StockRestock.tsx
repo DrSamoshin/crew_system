@@ -495,6 +495,7 @@ export function RestockingOfPoint({
       )}
       <div className="max-md:hidden">
         <Table
+          scrolls
           columns={[
             { label: s.product },
             { label: s.asked, align: "right" },

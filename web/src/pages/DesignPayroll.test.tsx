@@ -8,6 +8,12 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 
 import { token } from "../lib/session";
+import {
+  keepsPlace,
+  pinnedOnPhone,
+  pinsTotal,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -225,6 +231,9 @@ test("the organisation's view: totals, warnings, points with their total and rul
   const total = within(byPoint)
     .getByRole("rowheader", { name: "Total" })
     .closest("tr") as HTMLElement;
+  await scrollsInBlock(byPoint);
+  pinsTotal(total);
+  await scrollsInBlock(tables[1] as HTMLElement);
   for (const v of ["102.50", "170.00", "56", "900.00", "1070.00"]) {
     within(total).getByText(v);
   }
@@ -249,6 +258,7 @@ test("on a phone the payroll is by employee or by point", async () => {
   renderAt("/orgs/o1/payroll?month=2026-02");
 
   const view = await screen.findByRole("radiogroup", { name: "View" });
+  pinnedOnPhone(view);
   expect(
     within(view)
       .getByRole("radio", { name: "By employee" })
@@ -623,4 +633,23 @@ test("a salary with no shifts says it was divided by the opening hours of its po
     /by opening hours 360 : 240, A 180\.00 · B 120\.00/,
   );
   line("Helper, salary").getByText(/equally, A 150\.00 · B 150\.00/);
+});
+
+test("coming back from a calculation brings the same place among the employees", async () => {
+  stub({
+    "/v1/orgs/{org_id}/payroll": organisation,
+    "/v1/orgs/{org_id}/staff/{employee_id}/payroll": anna,
+  });
+  const router = renderAt("/orgs/o1/payroll?month=2026-02");
+  await keepsPlace(
+    router,
+    async () =>
+      (await screen.findAllByRole("table")).find(
+        (table) => within(table).queryByText("Vera") !== null,
+      ) as HTMLElement,
+    async (table) => {
+      fireEvent.click(within(table).getByText("Vera"));
+      await screen.findByRole("heading", { name: "Anna" });
+    },
+  );
 });

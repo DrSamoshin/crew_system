@@ -13,6 +13,7 @@ import {
   catalogueRu,
 } from "../lib/dictionaries/sections/catalogue";
 import { token } from "../lib/session";
+import { scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import {
   choices,
@@ -1615,6 +1616,10 @@ test("with consumables a Product card shows a row for each consumable and a colu
   renderAt("/orgs/o1/catalogue/p3", { catalogue: true, consumables: true });
   const section = await screen.findByRole("region", { name: "Consumables" });
   const table = await within(section).findByRole("table");
+  // The recipe, the consumables and the prices each scroll in a block of their own.
+  for (const list of screen.getAllByRole("table")) {
+    await scrollsInBlock(list);
+  }
   expect(
     within(table)
       .getAllByRole("columnheader")

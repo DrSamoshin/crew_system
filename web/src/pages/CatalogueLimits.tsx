@@ -90,6 +90,7 @@ export function CardLimits({
       <h2 className="text-h2 text-text-primary">{texts.title}</h2>
       <div className="max-md:hidden">
         <Table
+          scrolls
           columns={[
             { label: texts.point },
             { label: texts.available, align: "right" },

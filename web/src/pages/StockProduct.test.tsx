@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -125,6 +126,8 @@ test("a product at a point: its figures, its batches and what came and went", as
     HTMLElement,
     HTMLElement,
   ];
+  await scrollsInBlock(batches);
+  await scrollsInBlock(moves);
   within(batches).getByText("28 Nov 2026");
   within(batches).getByText("8.40 / kg");
   within(batches).getByText("80.64");

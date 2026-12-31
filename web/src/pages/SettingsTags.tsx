@@ -9,6 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { ListBlock } from "../components/ui/ListBlock";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { fill, useT } from "../lib/language";
@@ -197,7 +198,7 @@ export function SettingsTags({
     body = <p className="text-body text-text-secondary">{t.tags.none}</p>;
   } else {
     body = (
-      <ul className="flex flex-col">
+      <ListBlock className="flex flex-col">
         {list.data.map((d) => (
           <li
             key={d.id}
@@ -234,7 +235,7 @@ export function SettingsTags({
             )}
           </li>
         ))}
-      </ul>
+      </ListBlock>
     );
   }
 

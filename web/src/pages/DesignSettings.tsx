@@ -4,10 +4,12 @@ import { useParams } from "react-router";
 
 import { SectionHeader } from "../components/DesignFrame";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { ListBlock } from "../components/ui/ListBlock";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { formatDate } from "../lib/format";
@@ -266,7 +268,7 @@ function VacationNorm({
           <h4 className="text-micro text-text-muted uppercase">
             {t.settings.history}
           </h4>
-          <ul className="flex flex-col gap-1 text-small text-text-secondary">
+          <ListBlock className="flex flex-col gap-1 text-small text-text-secondary">
             {past
               .map((n, i) => {
                 const next = past[i + 1];
@@ -282,7 +284,7 @@ function VacationNorm({
                 );
               })
               .reverse()}
-          </ul>
+          </ListBlock>
         </div>
       )}
       <p className="text-caption text-text-muted">{t.settings.newNormHint}</p>
@@ -358,9 +360,9 @@ export function DesignSettings({
     );
   }
   return (
-    <section className="max-w-2xl">
+    <BlocksPage className="max-w-2xl">
       <SectionHeader subtitle={settings.data?.name} />
       <div className="flex flex-col gap-6">{body}</div>
-    </section>
+    </BlocksPage>
   );
 }

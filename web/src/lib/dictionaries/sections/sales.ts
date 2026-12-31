@@ -19,6 +19,7 @@ export const salesEn = {
   new: {
     search: "Search by name",
     categories: "Categories",
+    products: "Products",
     all: "All",
     productsFailed: "The products could not be loaded",
     noProducts: "Nothing has an external price here",
@@ -156,6 +157,7 @@ export const salesRu: typeof salesEn = {
   new: {
     search: "Поиск по названию",
     categories: "Категории",
+    products: "Продукты",
     all: "Все",
     productsFailed: "Не удалось загрузить товары",
     noProducts: "Здесь ни у чего нет внешней цены",

@@ -142,10 +142,16 @@ function scrollBlock(block: HTMLElement, top: number) {
  * Remembers the address of the list shown and the place in it, and scrolls to that place on coming back
  * to the same view — by the browser's Back, a reload or the link over a card. `ready` once the rows are
  * drawn. The window is what scrolls, and `block` too where the list scrolls inside one: null until it
- * has its height, as it cannot be scrolled before.
+ * has its height, as it cannot be scrolled before. `part` names a further list of the same page, such as
+ * `#to-make`: its block alone is put in its place, the window being the page's.
  */
-export function useListPlace(ready: boolean, block: HTMLElement | null = null) {
+export function useListPlace(
+  ready: boolean,
+  block: HTMLElement | null = null,
+  part = "",
+) {
   const { pathname, search, state } = useLocation();
+  const key = pathname + part;
   const type = useNavigationType();
   const back =
     type === "POP" || (state as Partial<typeof BACK> | null)?.listBack === true;
@@ -157,12 +163,12 @@ export function useListPlace(ready: boolean, block: HTMLElement | null = null) {
     if (!ready) {
       return;
     }
-    if (placed.current !== pathname) {
-      placed.current = pathname;
-      const last = recall(pathname);
+    if (placed.current !== key) {
+      placed.current = key;
+      const last = recall(key);
       const kept = back && last?.search === search ? last : undefined;
       waiting.current = kept?.top;
-      if (kept !== undefined && kept.y !== window.scrollY) {
+      if (part === "" && kept !== undefined && kept.y !== window.scrollY) {
         window.scrollTo(0, kept.y);
       }
     }
@@ -171,7 +177,7 @@ export function useListPlace(ready: boolean, block: HTMLElement | null = null) {
       waiting.current = undefined;
     }
     const save = () =>
-      remember(pathname, {
+      remember(key, {
         search,
         y: window.scrollY,
         top: block?.scrollTop ?? waiting.current ?? 0,
@@ -183,7 +189,7 @@ export function useListPlace(ready: boolean, block: HTMLElement | null = null) {
       window.removeEventListener("scroll", save);
       block?.removeEventListener("scroll", save);
     };
-  }, [ready, pathname, search, back, block]);
+  }, [ready, key, part, search, back, block]);
 }
 
 // Marks the way back to a list, which returns to the place in it.

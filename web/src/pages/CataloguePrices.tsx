@@ -179,6 +179,7 @@ export function CardPrices({
       </div>
       <div className="max-md:hidden">
         <Table
+          scrolls
           columns={[
             { label: t.catalogue.prices.point },
             { label: t.catalogue.prices.costsPoint, align: "right" },

@@ -64,6 +64,9 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 	if s.sales {
 		opts = append(opts, report.WithSales())
 	}
+	if s.monthEconomics {
+		opts = append(opts, report.WithOpeningHours())
+	}
 	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.ingredientsReport, opts...)
 	if err != nil {
 		return api.MonthReport{}, err

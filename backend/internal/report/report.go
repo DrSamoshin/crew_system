@@ -34,7 +34,7 @@ type Point struct {
 	// Before is what the point cost before distribution: labour, costs and write-off (fact).
 	Before      decimal.Decimal
 	WorkingDays *int
-	// Share is its share of the shared costs, by working days; After is Before plus Share (estimate).
+	// Share is its share of the shared costs, by working days or WithOpeningHours; After is Before plus Share (estimate).
 	Share *decimal.Decimal
 	After *decimal.Decimal
 	// LabourTakeHome and LabourTaxes open Labour, which is with taxes, while the month has a list of
@@ -101,8 +101,9 @@ type Totals struct {
 type Option func(*options)
 
 type options struct {
-	consumables bool
-	sales       bool
+	consumables  bool
+	sales        bool
+	openingHours bool
 }
 
 // WithConsumables is the consumables feature (#1145): with ingredients, each point has Consumables, a cost
@@ -119,6 +120,14 @@ func WithConsumables() Option {
 // docs/operations/economics/costs.md#ingredients-in-the-month-report and #between-own-points.
 func WithSales() Option {
 	return func(o *options) { o.sales = true }
+}
+
+// WithOpeningHours is the month_economics feature (#1312): the shared costs are distributed by the hours each
+// point was open in the month in place of its working days, as payroll.WithOpeningHours does, so one month never
+// shows two shares of one cost. WorkingDays stay the point's working days.
+// See docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
+func WithOpeningHours() Option {
+	return func(o *options) { o.openingHours = true }
 }
 
 // Category is a row of the table by category: a category with a cost in the month, or the write-off
@@ -221,6 +230,7 @@ func (r readerReach) has(point string) bool { return r.org || r.points == nil ||
 // With WithSales each point's sales to guests on the day each was paid and what of them was sold without a recipe,
 // deliveries counted there and not as deliveries; the organisation has its points' sales. With it too each point's
 // goods from own points stand apart from its ingredients, and the organisation's ingredients hold both (#1151).
+// With WithOpeningHours the shared costs are distributed by opening hours in place of working days.
 // See docs/operations/economics/costs.md#ingredients-in-the-month-report.
 func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
 	taxes, ingredients bool, opts ...Option) (Month, error) {
@@ -252,7 +262,11 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	// The organisation's labour opened: its take-home and its taxes.
 	var orgTakeHome, orgTaxes decimal.Decimal
 	if out.WithLabour {
-		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, taxes)
+		var payOpts []payroll.Option
+		if o.openingHours {
+			payOpts = append(payOpts, payroll.WithOpeningHours())
+		}
+		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, taxes, payOpts...)
 		if err != nil {
 			return Month{}, err
 		}
@@ -446,7 +460,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	shares := map[string]decimal.Decimal{}
 	undistributed := decimal.Zero
 	if reach.org && !shared.IsZero() {
-		for _, x := range payroll.Distribute(shared, points, year, month) {
+		for _, x := range payroll.Distribute(shared, points, year, month, o.openingHours) {
 			// With no working day at any point the shared costs stay on the organisation.
 			if x.PointID == payroll.Shared {
 				undistributed = x.Amount

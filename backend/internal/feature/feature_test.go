@@ -295,3 +295,9 @@ func TestCatalogueListScrollsIsOnInProduction(t *testing.T) {
 		t.Fatal("Production().CatalogueListScrolls = false, want true since its only task #1266")
 	}
 }
+
+func TestMonthEconomicsIsOffInProduction(t *testing.T) {
+	if Production().MonthEconomics {
+		t.Fatal("Production().MonthEconomics = true, want false until the month_economics release task")
+	}
+}

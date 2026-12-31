@@ -33,6 +33,9 @@ type Server struct {
 	// payTaxes turns on the pay_taxes feature: the lists of taxes on pay in the settings and the
 	// taxes in the payroll.
 	payTaxes bool
+	// monthEconomics turns on the month_economics feature: what is common is divided by the points'
+	// opening hours in the payroll, the month report and the hour of a point (#1312).
+	monthEconomics bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
 	// staff turns on the employees endpoints (the staff feature).

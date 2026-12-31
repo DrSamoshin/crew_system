@@ -1585,7 +1585,8 @@ paths:
         distribution (fact), its working days, its share of the shared costs
         and its total after distribution (estimate). The shared costs are the
         shared part of payroll, the organisation's costs and the write-off of
-        shared equipment, distributed together by working days; a point with
+        shared equipment, distributed together by working days, with the
+        month_economics feature by opening hours; a point with
         no working days, such as one not open yet, carries no share, and a
         month in which no point has one keeps them on the organisation as
         undistributed. A point with nothing in the month and no working day
@@ -8464,7 +8465,8 @@ paths:
         With org.payroll.view: the organisation's payroll, the points' labour
         and the shared costs; by point the shifts, salaries and absences
         charged to it, its labour, working days, share of the shared costs
-        (distributed by working days) and the figure after distribution; by
+        (distributed by working days, with the month_economics feature by
+        opening hours, given in their place) and the figure after distribution; by
         employee their salaries, shifts, absences and total; and the warnings
         (sick leave waiting for an amount, vacation amounts differing from
         their calculation). With point.payroll.view only: those points' labour
@@ -10315,7 +10317,8 @@ components:
         the month has a list of taxes on pay: payroll is then the take-home,
         taxes every tax of the month, total_with_taxes their sum, and labour
         and shared are with taxes, the taxes on shared pay distributed with
-        it by working days. See docs/web/payroll.md#with-taxes.
+        it by working days, with the month_economics feature by opening
+        hours. See docs/web/payroll.md#with-taxes.
       required: [payroll, labour, shared]
       properties:
         payroll:
@@ -10353,6 +10356,17 @@ components:
           $ref: "#/components/schemas/Money"
         working_days:
           type: integer
+          description: >-
+            In the organisation's view, while month_economics is off: the days
+            the point worked in the month, by which shared costs are distributed
+        opening_hours:
+          type: string
+          example: "390.00"
+          description: >-
+            In the organisation's view with the month_economics feature, in
+            place of working_days: the hours the point was open in the month by
+            its opening hours in force on each day, to two decimals, by which
+            shared costs are distributed (#1312)
         share:
           $ref: "#/components/schemas/Money"
         after_distribution:
@@ -10638,8 +10652,18 @@ components:
           description: >-
             For a salary divided by its shifts: the role's shifts at the point dated within the row's period
             that month, missed ones left out, that the share follows. A salary
-            line with no charge carrying shifts was divided equally between its
-            points, or is a shared cost; absent for every other line
+            line with no charge carrying shifts was divided by opening_hours when
+            its charges carry them, otherwise equally between its points, or is a
+            shared cost; absent for every other line
+        opening_hours:
+          type: string
+          example: "390.00"
+          description: >-
+            With the month_economics feature, for a salary with no shifts and an
+            absence of somebody with no earnings in the averaging period: the
+            hours the point was open in the month, to two decimals, that the
+            share follows; absent when none of the points was open in the month
+            and the line was divided equally, and for every other line (#1312)
     AccessToken:
       type: object
       required: [access_token, token_type, expires_in]
@@ -11383,7 +11407,10 @@ components:
           description: Absent in a point reader's report
         share:
           type: string
-          description: Its share of the shared costs, by working days; absent in a point reader's report
+          description: >-
+            Its share of the shared costs, by working days, with the
+            month_economics feature by opening hours; absent in a point reader's
+            report
         after:
           type: string
           description: What the point cost after distribution (estimate); absent in a point reader's report

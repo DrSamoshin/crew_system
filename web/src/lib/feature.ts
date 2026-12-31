@@ -299,3 +299,9 @@ export const SELECT_OWN_LIST = true;
 // filters stay at the top and the cards scroll under them. Web only. Story #1265, of a single task:
 // declared true and released 2026-12-31 (#1266).
 export const CATALOGUE_LIST_SCROLLS = true;
+
+// month_economics: for any month the net profit of the organisation and of each point, line by line
+// in one table, with what discounts took off by name, common costs divided by opening hours, the tax
+// and the card fee, in place of the month report's tables "By point" and "What the points earned".
+// Story #1311. Declared false 2026-12-31 (#1312).
+export const MONTH_ECONOMICS = false;

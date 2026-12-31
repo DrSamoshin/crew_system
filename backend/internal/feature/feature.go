@@ -301,6 +301,12 @@ const SelectOwnList = true
 // #1265, of a single task: declared true and released 2026-12-31 (#1266).
 const CatalogueListScrolls = true
 
+// MonthEconomics is the month_economics flag: for any month the net profit of the organisation and of
+// each point, line by line in one table, with what discounts took off by name, common costs divided by
+// opening hours, the tax and the card fee, in place of the month report's tables "By point" and "What
+// the points earned". Story #1311. Declared false 2026-12-31 (#1312).
+const MonthEconomics = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -352,6 +358,7 @@ type Flags struct {
 	CatalogueCardClear      bool
 	SelectOwnList           bool
 	CatalogueListScrolls    bool
+	MonthEconomics          bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -406,5 +413,6 @@ func Production() Flags {
 		CatalogueCardClear:      CatalogueCardClear,
 		SelectOwnList:           SelectOwnList,
 		CatalogueListScrolls:    CatalogueListScrolls,
+		MonthEconomics:          MonthEconomics,
 	}
 }

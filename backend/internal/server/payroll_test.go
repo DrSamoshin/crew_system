@@ -26,6 +26,7 @@ const (
 	payrollUser  = "00000000-0000-0000-0000-0000000001c1"
 	payrollOle   = "00000000-0000-0000-0000-0000000001c2"
 	payrollBo    = "00000000-0000-0000-0000-0000000001e4"
+	payrollZoe   = "00000000-0000-0000-0000-0000000001e5"
 )
 
 func TestPayrollAnswers404WhileOff(t *testing.T) {
@@ -66,6 +67,10 @@ func TestPayrollOverHTTP(t *testing.T) {
 		ivanRow    = "00000000-0000-0000-0000-0000000001f5"
 		miaRow     = "00000000-0000-0000-0000-0000000001f6"
 		boRow      = "00000000-0000-0000-0000-0000000001f7"
+		zoeRow     = "00000000-0000-0000-0000-0000000001f8"
+		bakery     = "00000000-0000-0000-0000-000000000601"
+		flour      = "00000000-0000-0000-0000-000000000602"
+		bread      = "00000000-0000-0000-0000-000000000603"
 	)
 	every := `'{"monday":{"open":"08:00","close":"20:00"},"tuesday":{"open":"08:00","close":"20:00"},` +
 		`"wednesday":{"open":"08:00","close":"20:00"},"thursday":{"open":"08:00","close":"20:00"},` +
@@ -464,6 +469,91 @@ func TestPayrollOverHTTP(t *testing.T) {
 	}
 	if got := exportCSV("2026-03"); !strings.Contains(got, "\nIvan,1000.00,0.00,0.00,1000.00,123.60,1123.60,112.36,1235.96\n") {
 		t.Errorf("export of March: %q", got)
+	}
+
+	// By opening hours (the month_economics feature, #1312). B is open 6 hours a day in place of 12, so
+	// February is 336 hours at A and 168 at B. Zoe, a manager of both on 900 with no shift, goes 600 to A
+	// and 300 to B; Ivan's shared 928.57 goes 619.05 and 309.52. What anybody is paid does not change.
+	for _, q := range []string{
+		`UPDATE point_hours SET hours = replace(hours::text, '20:00', '14:00')::jsonb WHERE point_id = '` + payrollB + `'`,
+		`INSERT INTO employees (id, org_id, user_id, display_name, created_at, updated_at) VALUES
+			('` + payrollZoe + `', '` + payrollOrgID + `', NULL, 'Zoe', now(), now())`,
+		`INSERT INTO employee_roles (id, employee_id, role_id, salary, hourly_rate, starts_on, created_at, updated_at)
+			VALUES ('` + zoeRow + `', '` + payrollZoe + `', '` + manager + `', 900, NULL, '2026-01-01', now(), now())`,
+		`INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at) VALUES
+			(gen_random_uuid(), '` + zoeRow + `', '` + payrollA + `', now()),
+			(gen_random_uuid(), '` + zoeRow + `', '` + payrollB + `', now())`,
+		// A card with a recipe, to read the hour of A behind its production price.
+		`INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES ('` + bakery + `', '` + payrollOrgID + `', 'Bakery', now(), now())`,
+		`INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, recipe_yield, recipe_minutes,
+			created_at, updated_at) VALUES
+			('` + flour + `', '` + payrollOrgID + `', '` + bakery + `', 'Flour', 'g', true, NULL, NULL, now(), now()),
+			('` + bread + `', '` + payrollOrgID + `', '` + bakery + `', 'Bread', 'pcs', true, 1, 60, now(), now())`,
+		`INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)
+			VALUES (gen_random_uuid(), '` + bread + `', '` + flour + `', 500, now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for _, on := range []bool{false, true} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer,
+			Now: func() time.Time { return time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC) }}).WithPayroll().WithCosts().
+			WithMonthReport().WithCatalogue()
+		hourOfA := "173.63"
+		// The hours, the share, the figure after distribution and Zoe's part of each point.
+		want := map[string][4]string{"A": {"", "464.29", "1041.79", "450.00"}, "B": {"", "464.28", "956.78", "450.00"}}
+		if on {
+			srv.WithMonthEconomics()
+			hourOfA = "224.43"
+			want = map[string][4]string{"A": {"336.00", "619.05", "1346.55", "600.00"},
+				"B": {"168.00", "309.52", "652.02", "300.00"}}
+		}
+		h = Handler(srv, web)
+		var byHours api.OrgPayroll
+		if code := get(admin, "/payroll?month=2026-02", &byHours); code != http.StatusOK || byHours.Totals == nil ||
+			byHours.Totals.Payroll != "1998.57" || byHours.Totals.Shared != "928.57" || len(byHours.Points) != 2 {
+			t.Fatalf("month_economics %v: %d %+v", on, code, byHours)
+		}
+		for _, p := range byHours.Points {
+			x := want[p.Name]
+			if (p.OpeningHours != nil) != on || (p.WorkingDays != nil) == on || (on && *p.OpeningHours != x[0]) ||
+				p.Share == nil || *p.Share != x[1] || p.AfterDistribution == nil || *p.AfterDistribution != x[2] {
+				t.Errorf("month_economics %v: point %+v, want %v", on, p, x)
+			}
+		}
+		var zoe api.EmployeePayroll
+		if code := get(admin, "/staff/"+payrollZoe+"/payroll?month=2026-02", &zoe); code != http.StatusOK ||
+			zoe.Total != "900.00" || len(zoe.Salaries) != 1 || len(zoe.Salaries[0].Charges) != 2 {
+			t.Fatalf("month_economics %v: Zoe's calculation: %d %+v", on, code, zoe)
+		}
+		for _, c := range zoe.Salaries[0].Charges {
+			x := want[*c.PointName]
+			if c.Amount != x[3] || (c.OpeningHours != nil) != on || (on && *c.OpeningHours != x[0]) {
+				t.Errorf("month_economics %v: Zoe's charge %+v, want %v", on, c, x)
+			}
+		}
+		// The month report shows the same shares, and the hour of A takes them: what A cost after
+		// distribution over the 6 hours worked there.
+		var rep api.MonthReport
+		if code := get(admin, "/month-report?month=2026-02", &rep); code != http.StatusOK || len(rep.Points) != 2 {
+			t.Fatalf("month_economics %v: the month report: %d %+v", on, code, rep)
+		}
+		for _, p := range rep.Points {
+			if p.Share == nil || *p.Share != want[p.PointName][1] {
+				t.Errorf("month_economics %v: the month report's %+v, want a share of %s", on, p, want[p.PointName][1])
+			}
+		}
+		var card api.ProductCard
+		if code := get(admin, "/products/"+bread, &card); code != http.StatusOK || len(card.Points) != 2 {
+			t.Fatalf("month_economics %v: the card: %d %+v", on, code, card)
+		}
+		for _, p := range card.Points {
+			if p.PointName == "A" && (p.Hour == nil || *p.Hour != hourOfA) {
+				t.Errorf("month_economics %v: the hour of A = %v, want %s", on, p.Hour, hourOfA)
+			}
+		}
 	}
 }
 

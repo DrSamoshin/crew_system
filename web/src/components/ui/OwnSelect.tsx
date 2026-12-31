@@ -160,6 +160,8 @@ export function OwnSelect({
   }
   // The rows may change while the list is open; -1 when there are none.
   const active = Math.min(moved, count - 1);
+  // The row Enter takes. On a phone there is one only once the arrows have moved.
+  const marked = phone && !keyed ? -1 : active;
 
   const show = () => {
     if (!canOpen || all.length === 0) {
@@ -295,7 +297,9 @@ export function OwnSelect({
   const move = (to: number) => {
     byPointer.current = false;
     setKeyed(true);
-    setMoved(Math.max(Math.min(to, count - 1), 0));
+    // On a phone the first arrow starts at a row not marked yet, unless it is the ticked one.
+    const start = marked < 0 && rows[active]?.value !== value;
+    setMoved(Math.max(Math.min(start ? active : to, count - 1), 0));
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -375,8 +379,6 @@ export function OwnSelect({
         ? { "aria-labelledby": labelId }
         : {};
 
-  // The row Enter takes. On a phone there is one only once the arrows have moved.
-  const marked = phone && !keyed ? -1 : active;
   const activeId = open && marked >= 0 ? rowId(marked) : undefined;
   const fieldProps = {
     id: fieldId,

@@ -275,6 +275,9 @@ test("Enter in the search of the sheet chooses only a row the arrows have marked
   expect(document.activeElement).toBe(list());
   expect(names()).toEqual(["Alpha one", "Big alpha"]);
   expect(onChange).not.toHaveBeenCalled();
+  // The first arrow marks the first row found, the next one moves on.
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  expect(rows()[0]?.className).toMatch(/(^| )bg-accent-subtle/);
   fireEvent.keyDown(search, { key: "ArrowDown" });
   expect(rows()[1]?.className).toMatch(/(^| )bg-accent-subtle/);
   fireEvent.keyDown(search, { key: "Enter" });

@@ -12,6 +12,7 @@ import { Icon } from "../components/Icon";
 import { Drawer, Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -120,7 +121,9 @@ export function StockShipments() {
       return data ?? refused(response, error);
     },
   });
-  useListPlace(shipments.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(shipments.data !== undefined, block);
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
@@ -295,6 +298,8 @@ export function StockShipments() {
         <div className="max-md:hidden">
           <Table
             opensRows
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: s.fromTo },
               { label: s.what },
@@ -402,7 +407,9 @@ export function StockShipments() {
             })}
           </Banner>
         ))}
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div
+          className={`flex flex-col gap-3 md:flex-row md:items-center md:justify-between ${pinnedFilters}`}
+        >
           <div className="*:w-full *:*:flex-1 md:*:w-auto">
             <Segmented
               label={s.filter}

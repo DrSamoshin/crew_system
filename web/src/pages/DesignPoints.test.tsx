@@ -9,6 +9,13 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import {
+  keepsPlace,
+  onPhone,
+  pinnedOnPhone,
+  pinnedToBottom,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { shown } from "../test/select";
 
@@ -107,6 +114,8 @@ test("the list shows name, address and status only, closed points alone behind a
   renderAt("/orgs/o1/points");
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("switch", { name: "Show only closed" }));
   const rows = within(table).getAllByRole("row");
   // The header and the two points that are not closed.
   expect(rows).toHaveLength(3);
@@ -801,4 +810,27 @@ test("with sales a point's card no longer says On site and Takeaway only mark it
   expect(
     screen.queryByText("The first two only mark the point for now"),
   ).toBeNull();
+});
+
+test("on a phone New point stays at the bottom", async () => {
+  onPhone();
+  stub(edit);
+  renderAt("/orgs/o1/points");
+
+  pinnedToBottom(await screen.findByRole("button", { name: "New point" }));
+});
+
+test("coming back from a card brings the same place in the list", async () => {
+  stub(view);
+  const router = renderAt("/orgs/o1/points");
+  await keepsPlace(
+    router,
+    () => screen.findByRole("table"),
+    async (table) => {
+      fireEvent.click(within(table).getByText("Gedimino pr. 12, Vilnius"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/orgs/o1/points/p1"),
+      );
+    },
+  );
 });

@@ -18,6 +18,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -149,7 +150,9 @@ export function StockOrders() {
       return data ?? refused(response, error);
     },
   });
-  useListPlace(orders.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(orders.data !== undefined, block);
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
   // New order: to stock, or to ship where the point ships (#816, #972).
@@ -243,6 +246,8 @@ export function StockOrders() {
         <div className="max-md:hidden">
           <Table
             opensRows
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.stock.orders.order },
               { label: t.stock.orders.what },
@@ -366,7 +371,9 @@ export function StockOrders() {
             />
           </div>
         )}
-        <div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch">
+        <div
+          className={`flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch ${pinnedFilters}`}
+        >
           <div className="*:w-full *:*:flex-1 md:*:w-auto">
             <Segmented
               label={t.stock.orders.filter}

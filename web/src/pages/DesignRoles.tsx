@@ -11,6 +11,8 @@ import { Button } from "../components/ui/Button";
 import { Drawer, Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
@@ -26,6 +28,7 @@ import {
 } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
+import { useIsPhone } from "../lib/phone";
 import { useAccess } from "../lib/queries";
 import {
   type Grant,
@@ -538,10 +541,13 @@ export function DesignRoles() {
   const roles = useRoles(orgId, view);
   const catalogue = useCatalogue(orgId, edit);
   const [{ archived }, set] = useListView({ archived: false });
-  useListPlace(roles.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(roles.data !== undefined, block);
   // The role being edited: "new", a role's id, or none.
   const [editing, setEditing] = useState<string | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
+  const phone = useIsPhone();
 
   if (!view) {
     return <p className="text-body text-text-secondary">{t.roles.mayNotSee}</p>;
@@ -582,6 +588,8 @@ export function DesignRoles() {
               { label: t.roles.defaultPay, align: "right" },
             ]}
             opensRows={edit}
+            scrolls
+            onBlock={setBlock}
           >
             {list.map((r) => (
               <TableRow key={r.id} onOpen={open(r)}>
@@ -640,31 +648,33 @@ export function DesignRoles() {
     );
   }
 
+  const newRole = edit ? (
+    <Button
+      variant="primary"
+      large={phone}
+      className={phone ? "w-full" : undefined}
+      onClick={() => setEditing("new")}
+    >
+      <Icon icon={Plus} />
+      {t.roles.newRole}
+    </Button>
+  ) : undefined;
+
   return (
-    <section>
-      <SectionHeader
-        action={
-          edit ? (
-            <Button variant="primary" onClick={() => setEditing("new")}>
-              <Icon icon={Plus} />
-              {t.roles.newRole}
-            </Button>
-          ) : undefined
-        }
-      />
-      <div className="mb-4">
-        <Toggle
-          checked={archived}
-          onChange={(on) => set({ archived: on })}
-          label={t.roles.showOnlyArchived}
-        />
-      </div>
-      {removed !== null && (
-        <div className="mb-4">
-          <Banner tone="success">{removed}</Banner>
+    <section className={edit ? "max-md:pb-20" : undefined}>
+      <SectionHeader action={phone ? undefined : newRole} />
+      <div className="flex flex-col gap-4">
+        <div className={pinnedFilters}>
+          <Toggle
+            checked={archived}
+            onChange={(on) => set({ archived: on })}
+            label={t.roles.showOnlyArchived}
+          />
         </div>
-      )}
-      {body}
+        {removed !== null && <Banner tone="success">{removed}</Banner>}
+        {body}
+      </div>
+      {phone && newRole && <PinnedAction>{newRole}</PinnedAction>}
       {editing !== null &&
         (catalogue.data === undefined ? (
           catalogue.isError ? (

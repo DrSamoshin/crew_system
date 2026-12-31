@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { en } from "../lib/dictionaries/en";
 import { token } from "../lib/session";
+import { keepsPlace, pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { chooseWithSearch } from "../test/select";
 import { decimalOf, holdsAt, quantityOf } from "./Stock";
@@ -146,6 +147,12 @@ test("one point opens at once: balances with what is below zero first and a bann
   const router = renderAt("/orgs/o1/stock", { stock: true });
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  // The search stays at the top of a phone; the sums scroll away with the cards.
+  const filters = pinnedOnPhone(
+    screen.getByRole("textbox", { name: "Search by name" }),
+  );
+  expect(filters.contains(screen.getByText("In stock 226.36"))).toBe(false);
   expect(router.state.location.pathname).toBe("/orgs/o1/points/m1/stock");
   const rows = within(table).getAllByRole("row");
   expect(within(rows[1] as HTMLElement).getByText("Yeast, fresh")).toBeTruthy();
@@ -376,6 +383,7 @@ test("what is low has the badge Low, and Low narrows the list to it with its lim
 
   fireEvent.click(within(filter).getByRole("radio", { name: "Low 1" }));
   const low = await screen.findByRole("table");
+  await scrollsInBlock(low);
   expect(within(low).queryByText("Butter 82%")).toBeNull();
   within(low).getByRole("columnheader", { name: "Minimum" });
   within(low).getByRole("columnheader", { name: "Up to" });
@@ -762,4 +770,21 @@ test("Ask to restock needs stock.edit and the restocking feature", async () => {
   );
   await screen.findByRole("columnheader", { name: "Up to" });
   expect(screen.queryByRole("button", { name: "Ask to restock" })).toBeNull();
+});
+
+test("coming back from a card brings the same place in the list", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/stock", { stock: true });
+  await keepsPlace(
+    router,
+    () => screen.findByRole("table"),
+    async (table) => {
+      fireEvent.click(within(table).getByText("Croissant"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(
+          "/orgs/o1/points/m1/stock/p2",
+        ),
+      );
+    },
+  );
 });

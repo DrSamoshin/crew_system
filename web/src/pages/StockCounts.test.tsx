@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { keepsPlace, pinsTotal, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { chooseWithSearch, offered } from "../test/select";
 import { entryOf, entryUnit } from "./StockCounts";
@@ -185,6 +186,7 @@ test("the counts: day, scope, who, counted, difference or Opening stock, status;
   const router = renderAt("/orgs/o1/points/m1/counts", { stock: true });
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
   const row = (day: string) =>
     within(table).getByText(day).closest("tr") as HTMLElement;
   for (const v of ["The whole stock", "Ona", "9 of 10", "Open", "\u2014"]) {
@@ -261,6 +263,7 @@ test("a count: what should be there only beside a quantity, Not counted left as 
   screen.getByText("3 of 4 products");
   screen.getAllByText("244.80");
   const table = screen.getByRole("table");
+  await scrollsInBlock(table);
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
   within(row("Coffee beans")).getByText("21.5 kg");
@@ -271,6 +274,7 @@ test("a count: what should be there only beside a quantity, Not counted left as 
   within(row("Sugar")).getByText("Left as it is");
   expect(within(row("Sugar")).queryByText(/kg/)).toBeNull();
   within(row("Total")).getByText("\u2212242.70");
+  pinsTotal(row("Total"));
 
   // A quantity is saved when the field is left, in kg for grams.
   const sugar = within(row("Sugar")).getByLabelText("Found — Sugar");
@@ -480,4 +484,21 @@ test("a count names what is ready to ship under a product, also before a quantit
     "Packaging · 100 pcs ready to ship, not to be counted",
   );
   screen.getByText("100 pcs ready to ship");
+});
+
+test("coming back from a card brings the same place in the list", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/counts", { stock: true });
+  await keepsPlace(
+    router,
+    () => screen.findByRole("table"),
+    async (table) => {
+      fireEvent.click(within(table).getByText("31 Oct 2026"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(
+          "/orgs/o1/points/m1/counts/c3",
+        ),
+      );
+    },
+  );
 });

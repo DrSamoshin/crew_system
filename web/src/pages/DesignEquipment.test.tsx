@@ -9,6 +9,12 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import {
+  keepsPlace,
+  pinnedOnPhone,
+  pinsTotal,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt } from "../test/render";
 import {
   choices,
@@ -114,6 +120,8 @@ test("the list: name with the date bought, where, price, useful life, a month, l
   renderAt("/orgs/o1/equipment", { costs: true, equipment: true });
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("switch", { name: "Show only out of use" }));
   const row = within(table).getByText("Grinder").closest("tr") as HTMLElement;
   for (const text of [
     "Bought 1 Feb 2026",
@@ -132,6 +140,7 @@ test("the list: name with the date bought, where, price, useful life, a month, l
   const total = within(table)
     .getByRole("rowheader", { name: "Total" })
     .closest("tr") as HTMLElement;
+  pinsTotal(total);
   for (const text of ["5400.00", "200.00", "3900.00"]) {
     within(total).getByText(text);
   }
@@ -318,4 +327,22 @@ test("a point where nothing out of use stood has the words for no match and stay
   await waitFor(() => expect(shown(point)).toBe("Gedimino 12"));
   // The choices are where the items out of use stood.
   await offered(point, "Pilies 4");
+});
+
+test("coming back from a card brings the same place in the list", async () => {
+  stub(["org.costs.view"]);
+  const router = renderAt("/orgs/o1/equipment", {
+    costs: true,
+    equipment: true,
+  });
+  await keepsPlace(
+    router,
+    () => screen.findByRole("table"),
+    async (table) => {
+      fireEvent.click(within(table).getByText("Grinder"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/orgs/o1/equipment/i1"),
+      );
+    },
+  );
 });

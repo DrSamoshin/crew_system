@@ -10,6 +10,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -97,11 +98,6 @@ function PhoneMark({ product }: { product: Product }) {
     <Badge>{t.catalogue.ingredient}</Badge>
   );
 }
-
-// On a phone the search and the filters stick to the top of the window and the cards scroll under
-// them; the padding covers the cards around them and the margin takes its room back.
-const pinnedFilters =
-  "max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-5 max-md:-my-2 max-md:bg-bg-canvas max-md:px-5 max-md:py-2";
 
 export function Catalogue({
   packContents = false,

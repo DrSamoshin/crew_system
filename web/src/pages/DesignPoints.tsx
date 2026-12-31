@@ -13,11 +13,14 @@ import { Card } from "../components/ui/Card";
 import { Drawer, Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
+import { useIsPhone } from "../lib/phone";
 import { useAccess } from "../lib/queries";
 import { rightsOf } from "./EmployeeCard";
 import type { Dictionary } from "../lib/dictionaries/en";
@@ -423,15 +426,26 @@ export function DesignPoints({
   const points = usePoints(orgId);
   const { view, edit } = useRights(orgId);
   const [{ closed }, set] = useListView({ closed: false });
-  useListPlace(points.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(points.data !== undefined, block);
   const [creating, setCreating] = useState(false);
+  const phone = useIsPhone();
   if (!view) {
     return <NoRight />;
   }
   const all = points.data ?? [];
   const list = all.filter((p) => (p.status === "closed") === closed);
+  // With no point yet the button stands in the empty state; with some, in the header or, on a phone, at
+  // the bottom.
+  const pinned = phone && edit && all.length > 0;
   const newPoint = edit ? (
-    <Button variant="primary" onClick={() => setCreating(true)}>
+    <Button
+      variant="primary"
+      large={pinned}
+      className={pinned ? "w-full" : undefined}
+      onClick={() => setCreating(true)}
+    >
       <Icon icon={Plus} />
       {t.points.newPoint}
     </Button>
@@ -469,6 +483,8 @@ export function DesignPoints({
               { label: t.points.columnStatus, align: "right" },
             ]}
             opensRows
+            scrolls
+            onBlock={setBlock}
           >
             {list.map((p) => (
               <TableRow key={p.id} onOpen={() => open(p)}>
@@ -500,18 +516,21 @@ export function DesignPoints({
   }
 
   return (
-    <section>
-      <SectionHeader action={all.length > 0 ? newPoint : undefined} />
-      {all.length > 0 && (
-        <div className="mb-4">
-          <Toggle
-            checked={closed}
-            onChange={(on) => set({ closed: on })}
-            label={t.points.showOnlyClosed}
-          />
-        </div>
-      )}
-      {body}
+    <section className={edit && all.length > 0 ? "max-md:pb-20" : undefined}>
+      <SectionHeader action={all.length > 0 && !phone ? newPoint : undefined} />
+      <div className="flex flex-col gap-4">
+        {all.length > 0 && (
+          <div className={pinnedFilters}>
+            <Toggle
+              checked={closed}
+              onChange={(on) => set({ closed: on })}
+              label={t.points.showOnlyClosed}
+            />
+          </div>
+        )}
+        {body}
+      </div>
+      {pinned && <PinnedAction>{newPoint}</PinnedAction>}
       {creating && (
         <NewPoint
           orgId={orgId}

@@ -36,6 +36,8 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -50,8 +52,10 @@ import {
   useT,
 } from "../lib/language";
 import { useListPlace, useListView } from "../lib/listView";
+import { useIsPhone } from "../lib/phone";
 import { useMe, useSession } from "../lib/queries";
 import { userId } from "../lib/session";
+import { useListBlock } from "../lib/window-height";
 import { useInvitations, usePlatformOrganisations } from "./Platform";
 
 // The Platform section built from the mock-ups (the design flag): its own frame, organisations,
@@ -549,7 +553,9 @@ function SearchField({
 export function PlatformOrganisations() {
   const [{ search }, set] = useListView({ search: "" });
   const list = usePlatformOrganisations(true, search.trim());
-  useListPlace(list.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(list.data !== undefined, block);
   // The invitations need orgs.edit, so their answer also says whether organisations may change.
   const invitations = useInvitations(true).data;
   const edit = invitations !== null && invitations !== undefined;
@@ -587,6 +593,8 @@ export function PlatformOrganisations() {
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.platform.organisation },
               { label: t.platform.employees, align: "right" },
@@ -663,14 +671,16 @@ export function PlatformOrganisations() {
   return (
     <section>
       <PageHeader title={t.platform.organisations} />
-      <div className="mb-4">
-        <SearchField
-          label={t.platform.searchByName}
-          value={search}
-          onChange={(v) => set({ search: v })}
-        />
+      <div className="flex flex-col gap-4">
+        <div className={pinnedFilters}>
+          <SearchField
+            label={t.platform.searchByName}
+            value={search}
+            onChange={(v) => set({ search: v })}
+          />
+        </div>
+        {body}
       </div>
-      {body}
       {deactivating !== null && (
         <Deactivate org={deactivating} onClose={() => setDeactivating(null)} />
       )}
@@ -737,6 +747,10 @@ function CopyField({ label, text }: { label: string; text: string }) {
 export function PlatformInvitations() {
   const queryClient = useQueryClient();
   const list = useInvitations(true);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(list.data !== undefined, block);
+  const phone = useIsPhone();
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   const t = useT();
   const locale = useLocale();
@@ -776,6 +790,8 @@ export function PlatformInvitations() {
   const createButton = (
     <Button
       variant="primary"
+      large={phone}
+      className={phone ? "w-full" : undefined}
       disabled={create.isPending}
       onClick={() => create.mutate()}
     >
@@ -798,7 +814,7 @@ export function PlatformInvitations() {
       <EmptyState
         title={t.platform.noInvitations}
         help={t.platform.noInvitationsHelp}
-        action={createButton}
+        action={phone ? undefined : createButton}
       />
     );
   } else {
@@ -834,6 +850,8 @@ export function PlatformInvitations() {
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.platform.code },
               { label: t.platform.status },
@@ -887,12 +905,13 @@ export function PlatformInvitations() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4 max-md:pb-20">
       <PageHeader
         title={t.platform.invitationsTitle}
         subtitle={t.platform.invitationsSubtitle}
-        action={createButton}
+        action={phone ? undefined : createButton}
       />
+      {phone && <PinnedAction>{createButton}</PinnedAction>}
       {create.data !== undefined && (
         <Banner tone="success" title={t.platform.invitationMade}>
           <div className="flex flex-col gap-2 pt-1 text-text-primary">
@@ -1099,7 +1118,10 @@ export function PlatformAdministrators() {
     const admins = list.data;
     const last = admins.length <= 1;
     table = (
-      <Table columns={[{ label: t.platform.administrator }, { label: "" }]}>
+      <Table
+        scrolls
+        columns={[{ label: t.platform.administrator }, { label: "" }]}
+      >
         {admins.map((u) => {
           const self = me.data === u.id;
           return (
@@ -1462,7 +1484,10 @@ export function PlatformAuditLog() {
   }
   const [open, setOpen] = useState<string | null>(null);
   const records = useRecords(applied);
-  useListPlace(records.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(records.data !== undefined, block);
+  const scrolling = useListBlock(true, setBlock);
   // Who acted and the actions within the chosen organisation, for the lists and the names.
   const actors = useAuditActors(applied.org_id);
   const actions = useAuditActions(applied.org_id);
@@ -1502,10 +1527,13 @@ export function PlatformAuditLog() {
     );
   } else {
     body = (
-      <ul className="flex flex-col overflow-hidden rounded-card border border-border-default">
+      <ul
+        {...scrolling}
+        className="flex flex-col overflow-hidden rounded-card border border-border-default md:block md:scroll-pt-10 md:overflow-y-auto"
+      >
         <li
           aria-hidden="true"
-          className="grid grid-cols-[8rem_10rem_10rem_1fr_1fr] gap-4 border-b border-border-default bg-bg-subtle px-4 py-2 text-caption font-semibold text-text-muted max-md:hidden"
+          className="sticky top-0 z-10 grid grid-cols-[8rem_10rem_10rem_1fr_1fr] gap-4 border-b border-border-default bg-bg-subtle px-4 py-2 text-caption font-semibold text-text-muted max-md:hidden"
         >
           <span>{t.platform.when}</span>
           <span>{t.platform.who}</span>
@@ -1603,84 +1631,86 @@ export function PlatformAuditLog() {
         title={t.platform.auditLog}
         subtitle={t.platform.auditSubtitle}
       />
-      {/* No Apply button: every read of the log is recorded, so nothing reads it per keystroke. */}
-      <form
-        aria-label={t.platform.filters}
-        className="mb-4 flex flex-wrap items-end gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          commitTarget();
-        }}
-      >
-        <Select
-          aria-label={t.platform.organisation}
-          compact
-          className="w-52 max-md:w-full"
-          value={applied.org_id}
-          onChange={(v) => choose("org_id", v)}
-          empty={t.platform.allOrganisations}
-          search
-          options={named(organisations.data ?? [])}
-        />
-        <Select
-          aria-label={t.platform.whoActedName}
-          compact
-          className="w-52 max-md:w-full"
-          value={applied.user_id}
-          onChange={(v) => choose("user_id", v)}
-          empty={t.platform.anyone}
-          search
-          // Whoever is chosen stays listed when another organisation has none of their records.
-          options={[
-            ...(applied.user_id !== "" && !names.has(applied.user_id)
-              ? [
-                  {
-                    value: applied.user_id,
-                    label: applied.user_id.slice(0, 8),
-                  },
-                ]
-              : []),
-            ...named(actors.data ?? []),
-          ]}
-        />
-        <Select
-          aria-label={t.platform.action}
-          compact
-          className="w-52 max-md:w-full"
-          value={applied.action}
-          onChange={(v) => choose("action", v)}
-          empty={t.platform.allActions}
-          search
-          // The chosen action stays listed when another organisation has none of it.
-          options={[
-            ...(applied.action !== "" &&
-            !(actions.data ?? []).includes(applied.action)
-              ? [applied.action]
-              : []),
-            ...(actions.data ?? []),
-          ].map((a) => ({ value: a, label: a }))}
-        />
-        <input
-          aria-label={t.platform.targetId}
-          placeholder={t.platform.targetId}
-          className={filterInput}
-          value={target.typed}
-          onChange={(e) => setTarget({ ...target, typed: e.target.value })}
-          onBlur={commitTarget}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitTarget();
-            }
+      <div className="flex flex-col gap-4">
+        {/* No Apply button: every read of the log is recorded, so nothing reads it per keystroke. */}
+        <form
+          aria-label={t.platform.filters}
+          className={`flex flex-wrap items-end gap-3 ${pinnedFilters}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            commitTarget();
           }}
-        />
-        <Period
-          from={applied.from}
-          to={applied.to}
-          onChoose={(from, to) => setApplied({ from, to })}
-        />
-      </form>
-      {body}
+        >
+          <Select
+            aria-label={t.platform.organisation}
+            compact
+            className="w-52 max-md:w-full"
+            value={applied.org_id}
+            onChange={(v) => choose("org_id", v)}
+            empty={t.platform.allOrganisations}
+            search
+            options={named(organisations.data ?? [])}
+          />
+          <Select
+            aria-label={t.platform.whoActedName}
+            compact
+            className="w-52 max-md:w-full"
+            value={applied.user_id}
+            onChange={(v) => choose("user_id", v)}
+            empty={t.platform.anyone}
+            search
+            // Whoever is chosen stays listed when another organisation has none of their records.
+            options={[
+              ...(applied.user_id !== "" && !names.has(applied.user_id)
+                ? [
+                    {
+                      value: applied.user_id,
+                      label: applied.user_id.slice(0, 8),
+                    },
+                  ]
+                : []),
+              ...named(actors.data ?? []),
+            ]}
+          />
+          <Select
+            aria-label={t.platform.action}
+            compact
+            className="w-52 max-md:w-full"
+            value={applied.action}
+            onChange={(v) => choose("action", v)}
+            empty={t.platform.allActions}
+            search
+            // The chosen action stays listed when another organisation has none of it.
+            options={[
+              ...(applied.action !== "" &&
+              !(actions.data ?? []).includes(applied.action)
+                ? [applied.action]
+                : []),
+              ...(actions.data ?? []),
+            ].map((a) => ({ value: a, label: a }))}
+          />
+          <input
+            aria-label={t.platform.targetId}
+            placeholder={t.platform.targetId}
+            className={filterInput}
+            value={target.typed}
+            onChange={(e) => setTarget({ ...target, typed: e.target.value })}
+            onBlur={commitTarget}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitTarget();
+              }
+            }}
+          />
+          <Period
+            from={applied.from}
+            to={applied.to}
+            onChoose={(from, to) => setApplied({ from, to })}
+          />
+        </form>
+        {body}
+      </div>
     </section>
   );
 }

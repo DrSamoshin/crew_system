@@ -10,6 +10,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { DayPicker } from "../components/ui/PeriodPicker";
+import { pinnedFilters } from "../components/ui/pinned";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
@@ -114,7 +115,9 @@ export function SalesCompleted({
     },
     enabled: !beyond,
   });
-  useListPlace(sales.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(sales.data !== undefined, block);
   if (today === undefined && day === undefined && sales.data !== undefined) {
     setToday(sales.data.date);
   }
@@ -203,7 +206,9 @@ export function SalesCompleted({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3">
+      <div
+        className={`flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3 ${pinnedFilters}`}
+      >
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -328,6 +333,8 @@ export function SalesCompleted({
               <div className="hidden md:block">
                 <Table
                   opensRows
+                  scrolls
+                  onBlock={setBlock}
                   columns={[
                     { label: f.columns.number },
                     { label: f.columns.time },

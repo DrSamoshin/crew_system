@@ -4,6 +4,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import { presetPeriod } from "../components/AuditLog";
 import { client } from "../lib/client";
 import { token, userId } from "../lib/session";
+import {
+  onPhone,
+  pinnedOnPhone,
+  pinnedToBottom,
+  scrollsInBlock,
+} from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { chooseWithSearch, offers } from "../test/select";
 
@@ -86,6 +92,8 @@ test("the organisations list as a table with a search; Open enters one", async (
   renderAt("/platform");
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("searchbox", { name: "Search by name" }));
   const row = within(table)
     .getByText("Coffee on Mira")
     .closest("tr") as HTMLElement;
@@ -202,6 +210,7 @@ test("registration invitations list with their statuses and are created and revo
   renderAt("/platform/invitations");
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
   const validRow = within(table)
     .getByText("K7Q2M9XW4H")
     .closest("tr") as HTMLElement;
@@ -255,6 +264,7 @@ test("administrators: never removing oneself; others removed after a confirmatio
   renderAt("/platform/administrators", { platformAdmin: true });
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
   const me = within(table).getByText("Darius").closest("tr") as HTMLElement;
   await within(me).findByText("Cannot remove yourself");
   within(me).getByText("You");
@@ -365,6 +375,12 @@ test("the log is read on choosing, with no Apply button", async () => {
   const record = await screen.findByRole("listitem", {
     name: "renameEmployee 2026-12-14T10:00:00Z",
   });
+  // The records scroll inside their block, under the head of the list.
+  const block = record.parentElement as HTMLElement;
+  expect(block.className.split(" ")).toContain("md:overflow-y-auto");
+  await waitFor(() => expect(block.style.maxHeight).not.toBe(""));
+  expect(block.firstElementChild?.className.split(" ")).toContain("sticky");
+  pinnedOnPhone(screen.getByRole("form", { name: "Filters" }));
   // Who acted reads as a name.
   await within(record).findByText("Anna Admin");
   const filters = screen.getByRole("form", { name: "Filters" });
@@ -612,5 +628,15 @@ test("the log opens as its address says, read once; half a period is none", asyn
   expect(reads(get)).toEqual([{ action: "renameEmployee", target_id: "e1" }]);
   expect((screen.getByLabelText("Target id") as HTMLInputElement).value).toBe(
     "e1",
+  );
+});
+
+test("on a phone Create invitation stays at the bottom", async () => {
+  onPhone();
+  stub(true);
+  renderAt("/platform/invitations");
+
+  pinnedToBottom(
+    await screen.findByRole("button", { name: "Create invitation" }),
   );
 });

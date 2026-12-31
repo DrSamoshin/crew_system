@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { choose } from "../test/select";
 
@@ -140,6 +141,8 @@ test("the shipments in and out: whom, which order, what, status, since, the next
   await screen.findByText(
     "A shipment from Kitchen has been on the way for 2 days: accept it, or the sender cancels it",
   );
+  await scrollsInBlock(screen.getByRole("table"));
+  pinnedOnPhone(screen.getByRole("radio", { name: "Cancelled" }));
   within(row("From Kitchen")).getByText("In · order 2 · for 2 Dec");
   within(row("From Kitchen")).getByText("Croissant 12 pcs");
   within(row("From Kitchen")).getByText("On the way");

@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { keepsPlace, pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import {
   choices,
@@ -172,6 +173,8 @@ test("the orders: number, day, who, what, planned, made, material cost and statu
   });
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("radio", { name: "Completed" }));
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
   within(row("Order 3")).getByText("1 Dec · Tomas");
@@ -1226,5 +1229,25 @@ test("the status chosen is kept in the address and by the link over an order", a
     expect(back.getAttribute("href")).toBe(
       "/orgs/o1/points/m1/orders?status=open",
     ),
+  );
+});
+
+test("coming back from a card brings the same place in the list", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/orders", {
+    stock: true,
+    ordersToStock: true,
+  });
+  await keepsPlace(
+    router,
+    () => screen.findByRole("table"),
+    async (table) => {
+      fireEvent.click(within(table).getByText("Order 3"));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(
+          "/orgs/o1/points/m1/orders/r3",
+        ),
+      );
+    },
   );
 });

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Lock } from "lucide-react";
+import { Check, ChevronDown, Lock, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { Icon } from "../Icon";
-import { useT } from "../../lib/language";
+import { fill, useT } from "../../lib/language";
 import { useIsPhone } from "../../lib/phone";
 import { Input } from "./Input";
 import { SelectSheet, showOnTop } from "./SelectSheet";
@@ -22,6 +22,10 @@ import { SelectSheet, showOnTop } from "./SelectSheet";
 //
 // With `search` the field is typed in and narrows the list; what is typed is never a value. On a phone the
 // field is a button in both cases, and the list is in a bottom sheet with the search at its top.
+//
+// The fields of a product (docs/web/catalogue.md#a-similar-card) are the one exception to "typed text is no
+// value": with `onAdd` the last row adds what is typed when no choice has the name. With `several` what is
+// chosen stands in the field as chips, and the list stays open for the next choice.
 
 export type SelectOption = {
   value: string;
@@ -50,6 +54,11 @@ const BORDER = 1;
 const OFFSET = 4;
 /** Between the list and the edge of the window. */
 const EDGE = 8;
+
+/** The value of the row that adds what is typed; never the value of a choice. */
+const ADD = "\u0000add";
+/** How long a name typed to be added may be. */
+const MAX_NAME = 100;
 
 /** Where the list stands in the window: under the field, or above it when there is no room below. */
 export function placeList(
@@ -82,6 +91,8 @@ export function Select({
   options,
   value,
   onChange,
+  several,
+  onAdd,
   compact = false,
   className = "",
   id,
@@ -103,7 +114,12 @@ export function Select({
   search?: boolean;
   options: readonly SelectOption[];
   value: string;
+  /** With `several`, the value pressed: one not chosen yet is added and a chosen one taken off. */
   onChange: (value: string) => void;
+  /** What is chosen where there may be several; `value` is then not read. With search only. */
+  several?: readonly SelectOption[];
+  /** With search: takes a name no choice has. The caller puts it among the options once it is chosen. */
+  onAdd?: (name: string) => void;
   /** The height of a filter bar (36 px) instead of a form's (40 px). */
   compact?: boolean;
   className?: string;
@@ -126,6 +142,8 @@ export function Select({
   // The field: an input with search on a desktop, a button otherwise.
   const field = useRef<HTMLInputElement | HTMLButtonElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  // The field with its chips, where there are any: the list stands under all of it.
+  const box = useRef<HTMLDivElement>(null);
   // The pointer moved onto the active row: it is in view already, and the list must not jump under it.
   const byPointer = useRef(false);
   // Where it is open: a window that changes its layout closes it.
@@ -140,10 +158,23 @@ export function Select({
     empty === undefined ? options : [{ value: "", label: empty }, ...options];
   const text = (query ?? "").trim().toLowerCase();
   // The empty choice is not among what is searched.
-  const rows =
+  const found =
     text === ""
       ? all
       : options.filter((row) => row.label.toLowerCase().includes(text));
+  const adds =
+    onAdd !== undefined &&
+    text !== "" &&
+    !options.some((row) => row.label.trim().toLowerCase() === text);
+  const rows: readonly SelectOption[] = adds
+    ? [
+        ...found,
+        {
+          value: ADD,
+          label: fill(t.common.addTyped, { name: (query ?? "").trim() }),
+        },
+      ]
+    : found;
   const count = rows.length;
   // One height for the whole list, whatever is typed.
   const size = phone ? CARD : ROW;
@@ -151,14 +182,17 @@ export function Select({
     ? size.two
     : size.one;
   const rowGap = phone ? CARD_GAP : ROW_GAP;
-  const chosen = all.find((row) => row.value === value);
-  const chosenIndex = Math.max(
-    all.findIndex((row) => row.value === value),
-    0,
-  );
+  const chips = several?.length;
+  const isChosen = (row: SelectOption) =>
+    several === undefined
+      ? row.value === value
+      : several.some((one) => one.value === row.value);
+  const chosen = several === undefined ? all.find(isChosen) : undefined;
+  const chosenIndex = Math.max(all.findIndex(isChosen), 0);
   const canOpen = !locked && !disabled;
-  // A list without a single choice opens only to say that the text typed finds nothing.
-  const open = opened === place && canOpen && (all.length > 0 || text !== "");
+  // A list without a single choice opens only to say that the text typed finds nothing, or to add the first.
+  const openable = all.length > 0 || onAdd !== undefined;
+  const open = opened === place && canOpen && (openable || text !== "");
   if (opened !== null && !open) {
     // Locked, disabled or emptied while open: it does not come back by itself afterwards.
     setOpened(null);
@@ -170,7 +204,7 @@ export function Select({
   const marked = phone && !keyed ? -1 : active;
 
   const show = () => {
-    if (!canOpen || all.length === 0) {
+    if (!canOpen || !openable) {
       return;
     }
     byPointer.current = false;
@@ -193,7 +227,22 @@ export function Select({
     }
   };
   const choose = (row: SelectOption) => {
-    closeToField();
+    if (several === undefined) {
+      closeToField();
+    } else if (query !== null) {
+      // The list stays open, whole again, at what was pressed.
+      byPointer.current = false;
+      setQuery(null);
+      setMoved(Math.max(all.indexOf(row), 0));
+    }
+    if (row.value === ADD) {
+      onAdd?.((query ?? "").trim());
+      return;
+    }
+    if (several !== undefined) {
+      onChange(row.value);
+      return;
+    }
     if (row.value !== value) {
       onChange(row.value);
     }
@@ -239,20 +288,21 @@ export function Select({
     }
     showOnTop(panel);
     const put = () => {
-      const box = field.current?.getBoundingClientRect();
-      if (box === undefined) {
+      const under = chips === undefined ? field.current : box.current;
+      const at = under?.getBoundingClientRect();
+      if (at === undefined) {
         return;
       }
       const { top, height } = placeList(
-        box,
+        at,
         window.innerHeight,
         // "Nothing found" takes a row.
         Math.max(count, 1),
         rowHeight,
       );
       panel.style.top = `${top}px`;
-      panel.style.left = `${box.left}px`;
-      panel.style.width = `${box.width}px`;
+      panel.style.left = `${at.left}px`;
+      panel.style.width = `${at.width}px`;
       panel.style.height = `${height}px`;
     };
     const onScroll = (event: Event) => {
@@ -268,7 +318,8 @@ export function Select({
       window.removeEventListener("resize", put);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, phone, count, rowHeight]);
+    // A chip more may make the field higher.
+  }, [open, phone, count, rowHeight, chips]);
 
   // The active row is in view; the page around the list does not scroll for it.
   useLayoutEffect(() => {
@@ -291,7 +342,7 @@ export function Select({
     }
     const onPress = (event: PointerEvent) => {
       const target = event.target as Node | null;
-      if (!field.current?.contains(target) && !list.current?.contains(target)) {
+      if (!box.current?.contains(target) && !list.current?.contains(target)) {
         setOpened(null);
         setQuery(null);
       }
@@ -304,7 +355,8 @@ export function Select({
     byPointer.current = false;
     setKeyed(true);
     // On a phone the first arrow starts at a row not marked yet, unless it is the ticked one.
-    const start = marked < 0 && rows[active]?.value !== value;
+    const row = rows[active];
+    const start = marked < 0 && !(row !== undefined && isChosen(row));
     setMoved(Math.max(Math.min(start ? active : to, count - 1), 0));
   };
 
@@ -402,17 +454,22 @@ export function Select({
     onBlur: phone ? undefined : close,
   } as const;
   const look = (muted: boolean) =>
-    `${compact ? "h-9" : "h-10"} w-full truncate rounded-control border pr-9 pl-3 text-left text-body focus:ring-2 focus:ring-accent-border focus:outline-none ${
-      locked
-        ? "cursor-not-allowed border-border-control bg-bg-subtle text-text-muted"
-        : `bg-bg-canvas ${border} ${muted ? "text-text-muted" : "text-text-primary"}`
-    }`;
+    several !== undefined
+      ? "h-7 min-w-12 flex-1 bg-transparent px-1 text-left text-body text-text-primary focus:outline-none"
+      : `${compact ? "h-9" : "h-10"} w-full truncate rounded-control border pr-9 pl-3 text-left text-body focus:ring-2 focus:ring-accent-border focus:outline-none ${
+          locked
+            ? "cursor-not-allowed border-border-control bg-bg-subtle text-text-muted"
+            : `bg-bg-canvas ${border} ${muted ? "text-text-muted" : "text-text-primary"}`
+        }`;
 
   const choices = open && (
     <div
       ref={list}
       id={listId}
       role={count === 0 ? undefined : "listbox"}
+      aria-multiselectable={
+        several !== undefined && count > 0 ? true : undefined
+      }
       {...(count === 0 ? {} : named)}
       {...(phone
         ? {
@@ -444,7 +501,7 @@ export function Select({
           key={row.value}
           id={rowId(index)}
           role="option"
-          aria-selected={row.value === value}
+          aria-selected={isChosen(row)}
           onPointerMove={() => {
             byPointer.current = true;
             setKeyed(false);
@@ -471,7 +528,7 @@ export function Select({
               </div>
             )}
           </div>
-          {row.value === value && (
+          {isChosen(row) && (
             <span className="shrink-0 text-accent-default">
               <Icon icon={Check} />
             </span>
@@ -480,6 +537,46 @@ export function Select({
       ))}
     </div>
   );
+
+  const control =
+    search && !phone ? (
+      <input
+        {...fieldProps}
+        ref={(element) => {
+          field.current = element;
+        }}
+        type="text"
+        maxLength={onAdd === undefined ? undefined : MAX_NAME}
+        autoComplete="off"
+        spellCheck={false}
+        aria-autocomplete="list"
+        readOnly={locked}
+        placeholder={placeholder}
+        value={query ?? chosen?.label ?? ""}
+        onChange={(event) => type(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        // A press while it is open places the cursor in the text.
+        onClick={() => {
+          if (!open) {
+            show();
+          }
+        }}
+        className={`${look(false)} placeholder:text-text-muted`}
+      />
+    ) : (
+      <button
+        {...fieldProps}
+        ref={(element) => {
+          field.current = element;
+        }}
+        type="button"
+        aria-haspopup={phone ? "dialog" : "listbox"}
+        onClick={() => (open ? close() : show())}
+        className={look(chosen === undefined)}
+      >
+        {chosen?.label ?? placeholder}
+      </button>
+    );
 
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
@@ -497,43 +594,48 @@ export function Select({
           {label}
         </label>
       )}
-      <div className="relative">
-        {search && !phone ? (
-          <input
-            {...fieldProps}
-            ref={(element) => {
-              field.current = element;
-            }}
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            aria-autocomplete="list"
-            readOnly={locked}
-            placeholder={placeholder}
-            value={query ?? chosen?.label ?? ""}
-            onChange={(event) => type(event.target.value)}
-            onFocus={(event) => event.currentTarget.select()}
-            // A press while it is open places the cursor in the text.
-            onClick={() => {
-              if (!open) {
+      <div ref={box} className="relative">
+        {several === undefined ? (
+          control
+        ) : (
+          <div
+            // A press beside the chips is a press on the field.
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                field.current?.focus();
                 show();
               }
             }}
-            className={`${look(false)} placeholder:text-text-muted`}
-          />
-        ) : (
-          <button
-            {...fieldProps}
-            ref={(element) => {
-              field.current = element;
-            }}
-            type="button"
-            aria-haspopup={phone ? "dialog" : "listbox"}
-            onClick={() => (open ? close() : show())}
-            className={look(chosen === undefined)}
+            className={`flex min-h-10 flex-wrap items-center gap-1 rounded-control border py-1 pr-9 pl-2 focus-within:ring-2 focus-within:ring-accent-border ${
+              canOpen ? "bg-bg-canvas" : "bg-bg-subtle"
+            } ${error ? "border-status-danger-outline" : "border-border-control focus-within:border-accent-default"}`}
           >
-            {chosen?.label ?? placeholder}
-          </button>
+            {several.map((one) => (
+              <span
+                key={one.value}
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-bg-muted py-1 pr-1 pl-3 text-caption text-text-secondary"
+              >
+                <span className="truncate">{one.label}</span>
+                {canOpen && (
+                  <button
+                    type="button"
+                    aria-label={fill(t.common.takeOff, { name: one.label })}
+                    // The focus stays on the field, and an open list stays open.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      // From the keyboard the cross had the focus, and it goes away.
+                      field.current?.focus();
+                      onChange(one.value);
+                    }}
+                    className="rounded-full p-0.5 text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
+                  >
+                    <Icon icon={X} />
+                  </button>
+                )}
+              </span>
+            ))}
+            {control}
+          </div>
         )}
         <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted">
           {locked ? (
@@ -561,6 +663,7 @@ export function Select({
                   aria-activedescendant={activeId}
                   autoComplete="off"
                   spellCheck={false}
+                  maxLength={onAdd === undefined ? undefined : MAX_NAME}
                   value={query ?? ""}
                   onChange={(event) => type(event.target.value)}
                 />

@@ -494,6 +494,7 @@ export function routes(flags: Flags): RouteObject[] {
                       consumables={flags.consumables}
                       sales={flags.sales}
                       limits={flags.limitsTabAndCard}
+                      categoryFields={flags.categoryFields}
                     />
                   ),
                 },

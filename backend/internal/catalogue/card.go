@@ -136,6 +136,9 @@ type Card struct {
 	Sale     string
 	Recipe   *PricedRecipe
 	Points   []PointFigures
+	// Fields are those of its category, then those kept unseen; nil without the category_fields feature
+	// (#1333).
+	Fields []CardField
 }
 
 // node is a recipe in the calculation: how much it makes, the minutes it takes (nil — not said) and
@@ -508,6 +511,7 @@ type cardOptions struct {
 	ordersToStock bool
 	consumables   bool
 	sales         bool
+	fields        bool
 }
 
 // WithSales is the sales feature (#1127): a product without a recipe that is not an ingredient is sold like any
@@ -527,6 +531,11 @@ func WithConsumables() CardOption {
 // its last batch. See docs/operations/catalog/pricing.md#what-an-ingredient-costs-in-a-calculation.
 func WithOrdersToStock() CardOption {
 	return func(o *cardOptions) { o.ordersToStock = true }
+}
+
+// WithFields answers the fields of the card: the category_fields feature (#1333).
+func WithFields() CardOption {
+	return func(o *cardOptions) { o.fields = true }
 }
 
 // ReadCard opens a card: its details — category, unit, marks, how much is on hand at all points and at
@@ -605,6 +614,11 @@ func ReadCard(ctx context.Context, conn db.DBTX, s *access.Subject, id, pointID 
 				out.GoesWith = append(out.GoesWith, Use{Named: Named{ID: r.ID, Name: r.Name},
 					CategoryName: r.CategoryName, Hidden: !r.IsActive})
 			}
+		}
+	}
+	if opts.fields {
+		if out.Fields, err = cardFields(ctx, q, id, p.CategoryID); err != nil {
+			return Card{}, err
 		}
 	}
 

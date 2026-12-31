@@ -17,6 +17,7 @@ func TestCategoryFieldsAnswer404WhileOff(t *testing.T) {
 	const id = "/00000000-0000-0000-0000-000000000001"
 	for _, c := range [][3]string{
 		{http.MethodGet, "/product-categories" + id, ""},
+		{http.MethodGet, "/product-categories" + id + "/fields", ""},
 		{http.MethodPut, "/product-categories" + id + "/fields", `{"field_ids":[]}`},
 		{http.MethodPut, "/product-categories" + id + "/fields" + id, ""},
 		{http.MethodDelete, "/product-categories" + id + "/fields" + id, ""},
@@ -141,4 +142,74 @@ func TestCategoryFieldsOverHTTP(t *testing.T) {
 	do(http.MethodPut, fields+"/"+country.ID, "", http.StatusNoContent, nil)
 	do(http.MethodDelete, "/product-fields/"+country.ID, "", http.StatusNoContent, nil)
 	do(http.MethodGet, "/product-fields/"+country.ID, "", http.StatusNotFound, nil)
+}
+
+// The fields of a card go with it (#1333), and without the feature nothing of them is read or answered.
+func TestTheFieldsOfACardOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	server := func(on bool) http.Handler {
+		s := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue()
+		if on {
+			s = s.WithCategoryFields()
+		}
+		return Handler(s, web)
+	}
+	do := func(h http.Handler, method, target, body string, status int, into any) string {
+		t.Helper()
+		r := httptest.NewRequest(method, "/v1/orgs/"+costsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != status {
+			t.Fatalf("%s %s %s = %d %s, want %d", method, target, body, rec.Code, rec.Body, status)
+		}
+		if into != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Body.String()
+	}
+	type row struct {
+		ID string `json:"id"`
+	}
+	on, off := server(true), server(false)
+	var beans, country, height, product row
+	do(on, http.MethodPost, "/product-categories", `{"name":"Beans"}`, http.StatusCreated, &beans)
+	do(on, http.MethodPost, "/product-fields", `{"name":"Country","kind":"many","category_id":"`+beans.ID+`"}`,
+		http.StatusCreated, &country)
+	do(on, http.MethodPost, "/product-fields", `{"name":"Grown at","kind":"number","unit":"m","category_id":"`+beans.ID+`"}`,
+		http.StatusCreated, &height)
+	draft := func(name, fields string) string {
+		return `{"name":"` + name + `","category_id":"` + beans.ID +
+			`","base_unit":"pcs","ingredient":true,"product":false,"hidden":false,"fields":[` + fields + `]}`
+	}
+	do(on, http.MethodPost, "/products", draft("Huila", `{"field_id":"`+country.ID+`","new_values":["Colombia"]},
+		{"field_id":"`+height.ID+`","number":"1900"}`), http.StatusCreated, &product)
+	card := do(on, http.MethodGet, "/products/"+product.ID, "", http.StatusOK, nil)
+	for _, want := range []string{`"name":"Colombia"`, `"number":"1900.0000"`, `"unit":"m"`, `"in_category":true`} {
+		if !strings.Contains(card, want) {
+			t.Errorf("the card has no %s: %s", want, card)
+		}
+	}
+	form := do(on, http.MethodGet, "/product-categories/"+beans.ID+"/fields", "", http.StatusOK, nil)
+	if !strings.Contains(form, `"name":"Colombia"`) || !strings.Contains(form, `"options":[]`) {
+		t.Errorf("the form asks %s", form)
+	}
+	refused := func(entry string, status int, code string) {
+		t.Helper()
+		if got := do(on, http.MethodPut, "/products/"+product.ID, draft("Huila", entry), status, nil); !strings.Contains(got, `"`+code+`"`) {
+			t.Errorf("%s: %s, want %s", entry, got, code)
+		}
+	}
+	refused(`{"field_id":"`+height.ID+`","number":"-1"}`, http.StatusBadRequest, "product_field_value")
+	refused(`{"field_id":"`+beans.ID+`","number":"1"}`, http.StatusConflict, "product_fields_changed")
+
+	if got := do(off, http.MethodGet, "/products/"+product.ID, "", http.StatusOK, nil); strings.Contains(got, `"fields"`) {
+		t.Errorf("without the feature the card has fields: %s", got)
+	}
+	do(off, http.MethodPut, "/products/"+product.ID, draft("Huila", `{"field_id":"`+country.ID+`"}`), http.StatusOK, nil)
+	if got := do(on, http.MethodGet, "/products/"+product.ID, "", http.StatusOK, nil); !strings.Contains(got, "Colombia") {
+		t.Errorf("without the feature a change emptied a field: %s", got)
+	}
 }

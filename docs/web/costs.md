@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
 related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md, stock.md, catalogue.md, sales.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -79,7 +79,7 @@ otherwise. A month is chosen at the top of Month report and Costs, as [any perio
 `/orgs/{org_id}/equipment` and `/orgs/{org_id}/equipment/{equipment_id}`
 
 - **The list**: name, point or Shared, date bought, price, useful life, a month's write-off, what is
-  left at the end of the last full month. "Show out of use" adds the rest
+  left at the end of the last full month. [Show only out of use](design.md#patterns) shows those that are not used any more, alone
 - **Add equipment**: name, point or Shared, date bought, price, useful life in months. The dialog says
   what a month will cost
 - **The card**: the write-off — price, a month's part, written off, left, until when; the maintenance

@@ -25,7 +25,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   What its recipe is for is said on the card and not here, on a phone either. Decided 2026-12-30
 - **The list scrolls inside its block** on a desktop: the title, the search with the filters and the head of the table stay in view, as the days do
   in the [schedule](schedule.md). On a phone the search and the filters stay at the top and the cards scroll under them. Decided 2026-12-31
-- **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards stand behind "Show hidden"
+- **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards are seen with [Show only hidden](design.md#patterns), alone and
+  without the others. All of it is kept when a card is opened and one [comes back](design.md#patterns)
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
   excludes the other two**: choosing it takes them off, and choosing one of them takes it off. Decided 2026-12-30. The recipe and the prices are added on the card. With Pieces

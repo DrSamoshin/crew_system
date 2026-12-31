@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, staff, employees, roles]
 sources: []
 related: [_index.md, organisation.md, calendar.md, payroll.md, ../operations/access/employees.md, ../operations/access/memberships.md, ../operations/staff/pay.md, schedule.md, design.md, design/screens/organisation/_index.md, design/screens/employees/_index.md]
-updated: 2026-12-20
+updated: 2026-12-31
 stable: false
 ---
 
@@ -19,7 +19,7 @@ change; amounts need `payroll`. Decided 2026-12-13.
 - **Name, roles with their points, account** — linked, invitation sent, or no account
 - **Filters** by point and by role
 - **Former employees** — who have held roles and have none valid today and none starting later — are
-  hidden by default. An employee who has never held a role is shown: they wait for their first role
+  hidden by default and seen alone with [Show only former](design.md#patterns). An employee who has never held a role is shown: they wait for their first role
   — see [employees](../operations/access/employees.md)
 
 ## Creating an employee

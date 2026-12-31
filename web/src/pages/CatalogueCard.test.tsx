@@ -289,6 +289,103 @@ test("without prices there are quantities only, and no Hide without catalog.edit
   expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
 });
 
+test("with catalogue_card_clear the recipe has one quantity for each ingredient, no prices and no choice of a point", async () => {
+  const get = stub();
+  renderAt("/orgs/o1/catalogue/p3?point=pB", {
+    catalogue: true,
+    catalogueCardClear: true,
+  });
+  const recipe = await screen.findByRole("region", { name: "Recipe" });
+  within(recipe).getByText("For 40 pcs · 60 min");
+  within(recipe).getByRole("heading", { name: "Recipe for 40 pcs · 60 min" });
+  const rows = within(within(recipe).getByRole("table")).getAllByRole("row");
+  expect(
+    rows.map((r) => Array.from(r.children).map((c) => c.textContent)),
+  ).toEqual([
+    ["Ingredient", "For 40 pcs"],
+    ["Flour, type 550", "2.4 kg"],
+    ["Eggs", "6 pcs"],
+  ]);
+  // The phone's list has the same.
+  expect(
+    within(within(recipe).getByRole("list"))
+      .getAllByRole("listitem")
+      .map((l) => Array.from(l.children).map((c) => c.textContent)),
+  ).toEqual([
+    ["Flour, type 550", "2.4 kg"],
+    ["Eggs", "6 pcs"],
+  ]);
+  expect(within(recipe).queryByRole("combobox")).toBeNull();
+  expect(recipe.textContent).not.toMatch(
+    /material cost|production price|costs at|no price/i,
+  );
+  // A point left in the address is not read.
+  expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products/{product_id}", {
+    params: { path: { org_id: "o1", product_id: "p3" }, query: {} },
+  });
+});
+
+test("with catalogue_card_clear a recipe for one says For 1 pc", async () => {
+  stub({
+    ...croissant,
+    product: { ...croissant.product, recipe_yield: "1.0000" },
+    recipe_minutes: undefined,
+  });
+  renderAt("/orgs/o1/catalogue/p3", {
+    catalogue: true,
+    catalogueCardClear: true,
+  });
+  const recipe = await screen.findByRole("region", { name: "Recipe" });
+  expect(
+    within(recipe)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["Ingredient", "For 1 pc"]);
+  within(recipe).getByRole("heading", { name: "Recipe for 1 pc" });
+});
+
+test("with catalogue_card_clear Prices says what is missing: the ingredients by name, the minutes", async () => {
+  stub({
+    ...croissant,
+    recipe_minutes: undefined,
+    points: croissant.points.map((f) =>
+      f.point_id === "pB"
+        ? {
+            ...f,
+            minutes: undefined,
+            production_missing: ["prices", "minutes"],
+          }
+        : f,
+    ),
+  });
+  renderAt("/orgs/o1/catalogue/p3", {
+    catalogue: true,
+    catalogueCardClear: true,
+  });
+  const prices = await screen.findByRole("region", { name: "Prices" });
+  // The table of a desktop and the card of a phone.
+  expect(
+    within(prices).getAllByText(
+      "No price: Flour, type 550 · No minutes in the recipe",
+    ),
+  ).toHaveLength(2);
+});
+
+test("with catalogue_card_clear a card without a recipe keeps the empty state with Add a recipe", async () => {
+  stub({
+    ...croissant,
+    product: { ...croissant.product, recipe_yield: undefined },
+    recipe_minutes: undefined,
+    recipe: undefined,
+  });
+  renderAt("/orgs/o1/catalogue/p3", {
+    catalogue: true,
+    catalogueCardClear: true,
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Add a recipe" }));
+  screen.getByRole("dialog", { name: "Recipe of Croissant" });
+});
+
 test("Hide sends the card hidden", async () => {
   stub();
   const put = vi.spyOn(client, "PUT").mockImplementation((async () => ({

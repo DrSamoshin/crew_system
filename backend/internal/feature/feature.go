@@ -282,6 +282,18 @@ const Sales = true
 // every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
 const LimitsTabAndCard = false
 
+// CatalogueCardClear is the catalogue_card_clear flag: each thing is said once on a catalogue card
+// — the recipe has quantities only and no choice of a point, the details have the time to make and
+// a list of what the card goes into, and the internal price is shown only where there can be one.
+// Story #1244. Declared false 2026-12-31 (#1245).
+const CatalogueCardClear = false
+
+// SelectOwnList is the select_own_list flag: every drop-down list of the application opens a list
+// of its own in place of the browser's, with search for what the organisation has and for the long
+// lists of the system. Web only: nothing in the backend reads it. Story #1252. Declared false
+// 2026-12-31 (#1253).
+const SelectOwnList = false
+
 // CatalogueListScrolls is the catalogue_list_scrolls flag: the catalogue's list scrolls inside its
 // block on a desktop, under the title, the search with the filters and the head of the table; on a
 // phone the search and the filters stay at the top and the cards scroll under them. Web only. Story
@@ -336,6 +348,8 @@ type Flags struct {
 	DiscountsAndTags        bool
 	Sales                   bool
 	LimitsTabAndCard        bool
+	CatalogueCardClear      bool
+	SelectOwnList           bool
 	CatalogueListScrolls    bool
 }
 
@@ -388,6 +402,8 @@ func Production() Flags {
 		DiscountsAndTags:        DiscountsAndTags,
 		Sales:                   Sales,
 		LimitsTabAndCard:        LimitsTabAndCard,
+		CatalogueCardClear:      CatalogueCardClear,
+		SelectOwnList:           SelectOwnList,
 		CatalogueListScrolls:    CatalogueListScrolls,
 	}
 }

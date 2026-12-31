@@ -11785,16 +11785,17 @@ components:
           description: At how many points the balance is not zero
         goes_into:
           type: array
-          description: The cards whose recipe takes it, by name
+          description: The cards whose recipe takes it, hidden ones among them, by name
           items:
-            $ref: "#/components/schemas/NamedCard"
+            $ref: "#/components/schemas/CardUse"
         goes_with:
           type: array
           description: >-
             With the consumables feature, the products a consumable goes with,
-            by name; empty for any other card; absent without the feature
+            hidden ones among them, by name; empty for any other card; absent
+            without the feature
           items:
-            $ref: "#/components/schemas/NamedCard"
+            $ref: "#/components/schemas/CardUse"
         sale:
           type: string
           enum: [itself, recipe, needs_recipe, no_ingredients, not_sold]
@@ -11872,6 +11873,22 @@ components:
       description: >-
         The type of order a consumable goes with a product for; delivery is an
         order of the type shipment for a guest
+    CardUse:
+      type: object
+      description: A card that another goes into or with. See docs/web/catalogue.md#a-card
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category_name:
+          type: string
+          description: With the catalogue_card_clear feature, the name of its category; absent without the feature
+        hidden:
+          type: boolean
+          description: With the catalogue_card_clear feature, whether the card is hidden; absent without the feature
     NamedCard:
       type: object
       required: [id, name]

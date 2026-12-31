@@ -222,6 +222,8 @@ func TestAConsumablesCard(t *testing.T) {
 		updated_at) VALUES (gen_random_uuid(), $1, $2, 0.05, 300, now(), now(), now()),
 		                   (gen_random_uuid(), $3, $2, 0.06, 200, now(), now(), now())`, vilnius, cup.ID, london)
 
+	exec(t, pool, `UPDATE products SET is_active = false WHERE id = $1`, products[0].ID)
+
 	card, err := ReadCard(ctx, pool, subject(t, pool, viewer), cup.ID, pgtype.UUID{}, now, noHour, WithConsumables())
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +233,12 @@ func TestAConsumablesCard(t *testing.T) {
 		t.Errorf("card = %+v", card)
 	}
 	if len(card.GoesWith) != 2 || card.GoesWith[0].Name != "cappuccino" || card.GoesWith[1].Name != "Latte" {
-		t.Errorf("goes with %+v, want cappuccino and Latte", card.GoesWith)
+		t.Fatalf("goes with %+v, want cappuccino and Latte", card.GoesWith)
+	}
+	// Each says its category and whether it is hidden (#1246); the hidden latte is among them.
+	if a, b := card.GoesWith[0], card.GoesWith[1]; a.CategoryName != "Packaging" || a.Hidden ||
+		b.CategoryName != "Packaging" || !b.Hidden {
+		t.Errorf("goes with %+v, want both in Packaging and only the latte hidden", card.GoesWith)
 	}
 	latte, err := ReadCard(ctx, pool, subject(t, pool, viewer), products[0].ID, pgtype.UUID{}, now, noHour,
 		WithConsumables())

@@ -21,8 +21,9 @@ import type { ProductCard } from "./CatalogueCard";
 // and the hour of the point, or why there is none, then the internal and the external price with
 // their markups — and, with point.prices.edit there, Change, which opens that point's prices. A
 // change is a new row from the point's today; the earlier rows are listed in the dialog. The
-// figures are the server's. See docs/web/catalogue.md#a-card and
-// docs/operations/catalog/pricing.md.
+// figures are the server's. With catalogue_card_clear the internal price is shown only where there
+// can be one, or while one that outlived its recipe is in force, which Change only ends (#1249).
+// See docs/web/catalogue.md#a-card and docs/operations/catalog/pricing.md.
 
 type PointFigures = ProductCard["points"][number];
 type Kind = components["schemas"]["PriceRow"]["kind"];
@@ -38,6 +39,14 @@ export function kindsOf(card: ProductCard): Kind[] {
     out.push("external");
   }
   return out;
+}
+
+/** Whether an internal price in force outlived the recipe it was set with: it may only be ended. */
+export function outlived(
+  card: ProductCard,
+  internalPrice: string | undefined,
+): boolean {
+  return internalPrice !== undefined && !kindsOf(card).includes("internal");
 }
 
 /** A price as typed: empty, or zero or more with up to two decimals, a comma taken for the point. */
@@ -105,21 +114,30 @@ export function missingOf(f: PointFigures, t: Dictionary): string {
 
 /**
  * The Prices part: shown while the reader sees prices at some point. `editsAt` says where the
- * reader holds point.prices.edit.
+ * reader holds point.prices.edit; `clear` is the catalogue_card_clear feature.
  */
 export function CardPrices({
   orgId,
   card,
   editsAt,
+  clear = false,
 }: {
   orgId: string;
   card: ProductCard;
   editsAt: (pointId: string) => boolean;
+  clear?: boolean;
 }) {
   const t = useT();
   const money = useMoney();
   const [open, setOpen] = useState<PointFigures | null>(null);
   const kinds = kindsOf(card);
+  const showsInternal =
+    !clear ||
+    kinds.includes("internal") ||
+    card.points.some((f) => outlived(card, f.internal_price));
+  const changes = (f: PointFigures) =>
+    editsAt(f.point_id) &&
+    (kinds.length > 0 || (clear && outlived(card, f.internal_price)));
   const empty = (kind: Kind) =>
     !kinds.includes(kind)
       ? "—"
@@ -156,9 +174,11 @@ export function CardPrices({
         <h2 className="text-h2 text-text-primary">
           {t.catalogue.prices.title}
         </h2>
-        <p className="text-caption text-text-muted max-md:hidden">
-          {t.catalogue.prices.markupNote}
-        </p>
+        {showsInternal && (
+          <p className="text-caption text-text-muted max-md:hidden">
+            {t.catalogue.prices.markupNote}
+          </p>
+        )}
       </div>
       <div className="max-md:hidden">
         <Table
@@ -166,8 +186,12 @@ export function CardPrices({
             { label: t.catalogue.prices.point },
             { label: t.catalogue.prices.costsPoint, align: "right" },
             { label: t.catalogue.prices.productionPrice, align: "right" },
-            { label: t.catalogue.prices.internal, align: "right" },
-            { label: t.catalogue.prices.markup, align: "right" },
+            ...(showsInternal
+              ? ([
+                  { label: t.catalogue.prices.internal, align: "right" },
+                  { label: t.catalogue.prices.markup, align: "right" },
+                ] as const)
+              : []),
             { label: t.catalogue.prices.external, align: "right" },
             { label: t.catalogue.prices.markup, align: "right" },
             { label: "" },
@@ -178,16 +202,22 @@ export function CardPrices({
               <TableCell>{f.point_name}</TableCell>
               <TableCell align="right">{f.costs_point ?? "—"}</TableCell>
               <TableCell align="right">{production(f)}</TableCell>
-              <TableCell align="right">
-                {price(f.internal_price, "internal")}
-              </TableCell>
-              <TableCell align="right">{markup(f.internal_markup)}</TableCell>
+              {showsInternal && (
+                <>
+                  <TableCell align="right">
+                    {price(f.internal_price, "internal")}
+                  </TableCell>
+                  <TableCell align="right">
+                    {markup(f.internal_markup)}
+                  </TableCell>
+                </>
+              )}
               <TableCell align="right">
                 {price(f.external_price, "external")}
               </TableCell>
               <TableCell align="right">{markup(f.external_markup)}</TableCell>
               <TableCell align="right">
-                {editsAt(f.point_id) && kinds.length > 0 && (
+                {changes(f) && (
                   <button
                     type="button"
                     aria-label={fill(t.catalogue.prices.changeAt, {
@@ -231,7 +261,7 @@ export function CardPrices({
                     : `${money(f.production_price)} · ${minutes(f) ?? ""}`}
                 </span>
               </span>
-              {lines.length === 0 && (
+              {lines.length === 0 && (!clear || kinds.length > 0) && (
                 <span className="text-caption text-text-muted">
                   {kinds.includes("external")
                     ? t.catalogue.prices.notSold
@@ -265,7 +295,7 @@ export function CardPrices({
           );
           return (
             <li key={f.point_id}>
-              {editsAt(f.point_id) && kinds.length > 0 ? (
+              {changes(f) ? (
                 <button
                   type="button"
                   aria-label={fill(t.catalogue.prices.changeAt, {
@@ -285,17 +315,22 @@ export function CardPrices({
           );
         })}
       </ul>
-      <p className="text-caption text-text-muted max-md:hidden">
-        {t.catalogue.prices.footNote}
-      </p>
-      <p className="text-caption text-text-muted md:hidden">
-        {t.catalogue.prices.phoneNote}
-      </p>
+      {showsInternal && (
+        <>
+          <p className="text-caption text-text-muted max-md:hidden">
+            {t.catalogue.prices.footNote}
+          </p>
+          <p className="text-caption text-text-muted md:hidden">
+            {t.catalogue.prices.phoneNote}
+          </p>
+        </>
+      )}
       {open !== null && (
         <PriceDialog
           orgId={orgId}
           card={card}
           point={open}
+          clear={clear}
           onClose={() => setOpen(null)}
         />
       )}
@@ -307,17 +342,20 @@ export function CardPrices({
  * The prices of a card at one point: what one costs and the production price there, a field for
  * each kind the card may have with its markup as it is typed, from today in the point's timezone,
  * and the earlier rows of each kind. Saving writes each changed kind; an empty one is not sold here,
- * or ships at cost.
+ * or ships at cost. With `clear`, an internal price that outlived its recipe stands locked with a
+ * button that ends it.
  */
 export function PriceDialog({
   orgId,
   card,
   point,
+  clear = false,
   onClose,
 }: {
   orgId: string;
   card: ProductCard;
   point: PointFigures;
+  clear?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -326,7 +364,6 @@ export function PriceDialog({
   const formId = useId();
   const queryClient = useQueryClient();
   const p = card.product;
-  const kinds = kindsOf(card);
   const prices = useQuery({
     queryKey: ["orgs", orgId, "products", p.id, "prices", point.point_id],
     queryFn: async () => {
@@ -341,6 +378,10 @@ export function PriceDialog({
       return data ?? refused(response, error);
     },
   });
+  const onlyEnds = clear && outlived(card, prices.data?.internal?.price);
+  const kinds: Kind[] = onlyEnds
+    ? ["internal", ...kindsOf(card)]
+    : kindsOf(card);
   const [typed, setTyped] = useState<Partial<Record<Kind, string>>>({});
   const current = (k: Kind) =>
     (k === "internal" ? prices.data?.internal : prices.data?.external)?.price ??
@@ -503,6 +544,38 @@ export function PriceDialog({
             {kinds.map((k) => {
               const v = priceOf(value(k));
               const h = hint(k);
+              if (k === "internal" && onlyEnds) {
+                const ends = v === "";
+                return (
+                  <div key={k} className="flex flex-col items-start gap-2">
+                    <Input
+                      className="w-full"
+                      label={t.catalogue.prices.internal}
+                      placeholder={t.catalogue.prices.atCostPlaceholder}
+                      value={value(k)}
+                      hint={
+                        ends
+                          ? t.catalogue.prices.emptyInternal
+                          : t.catalogue.prices.onlyEnds
+                      }
+                      locked
+                    />
+                    <Button
+                      onClick={() => {
+                        setTyped({
+                          ...typed,
+                          internal: ends ? current(k) : "",
+                        });
+                        save.reset();
+                      }}
+                    >
+                      {ends
+                        ? t.catalogue.prices.keepInternal
+                        : t.catalogue.prices.endInternal}
+                    </Button>
+                  </div>
+                );
+              }
               return (
                 <Input
                   key={k}

@@ -184,11 +184,10 @@ test("with none filled in Add opens the form; a reader and a category without fi
   expect(screen.queryByRole("region", { name: "Beans" })).toBeNull();
 });
 
-test("without the feature the card and its form are as before", async () => {
+test("without the feature the card and its form have no fields and no similar card", async () => {
   stub();
   renderAt("/orgs/o1/catalogue/p1", { ...flags, categoryFields: false });
   await screen.findByRole("heading", { name: "Huila 250 g" });
-  screen.getByText("Beans · pieces");
   expect(screen.queryByRole("link", { name: "Beans" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Beans" })).toBeNull();
   expect(

@@ -374,6 +374,19 @@ func TestMonthProfitOverHTTP(t *testing.T) {
 		p.Organisation.InternalIncome != nil || len(p.Points) != 0 {
 		t.Errorf("on: %d %+v %v", rec.Code, p, err)
 	}
+	// With a tax in force the profit names it (#1315).
+	if p.Tax != nil || p.Organisation == nil || p.Organisation.Tax == nil || *p.Organisation.Tax != "0.00" {
+		t.Errorf("without a tax: %+v", p)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO org_taxes (id, org_id, starts_on, base, rate, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, '2026-01-01', 'revenue', 5, now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	p = api.MonthProfit{}
+	if err := json.NewDecoder(get(on, "2026-11").Body).Decode(&p); err != nil || p.Tax == nil ||
+		p.Tax.Base != "revenue" || p.Tax.Rate != "5.00" {
+		t.Errorf("with a tax: %+v %v", p, err)
+	}
 	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
 		t.Errorf("a bad month: %d, want 400", rec.Code)
 	}

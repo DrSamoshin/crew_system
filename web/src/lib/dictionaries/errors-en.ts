@@ -125,6 +125,9 @@ const sentences: Sentences = {
   norm_in_past: "A new norm starts today or later.",
   norm_exists: "A norm from today is already in force.",
 
+  tax_base: "Choose what the tax is taken of: the revenue or the profit.",
+  tax_rate: "A rate is from 0% to 100%, with up to 2 decimals.",
+
   pay_tax_list_empty:
     "A list of taxes holds at least one tax. To remove taxes entered by mistake, delete the list.",
   pay_tax_name: "A tax needs a name of 1 to 100 characters.",

@@ -505,7 +505,7 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	}
 	var hourOptions []report.Option
 	if s.monthEconomics {
-		hourOptions = append(hourOptions, report.WithOpeningHours())
+		hourOptions = append(hourOptions, report.WithOpeningHours(), report.WithCardFee())
 	}
 	hourOf := func(ctx context.Context, pointID pgtype.UUID, year int, month time.Month) (decimal.Decimal, bool, error) {
 		return report.Hour(ctx, s.orgs.Pool, subject.OrgID, pointID, year, month, s.payTaxes, hourOptions...)

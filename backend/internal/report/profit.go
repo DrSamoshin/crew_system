@@ -9,6 +9,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
@@ -40,12 +41,17 @@ type Lines struct {
 	Labour *decimal.Decimal
 	// Costs and WriteOff are those of the point; for the organisation those of its points.
 	Costs, WriteOff decimal.Decimal
+	// CardFee is the percentage in force of what guests paid by card at the point (#1315); a refund does not lower it.
+	// For the organisation that of its points, as it is charged where they paid.
+	CardFee decimal.Decimal
 	// BeforeCommon is the profit before common costs.
 	BeforeCommon *decimal.Decimal
 	// Common is the point's share of what is common; for the organisation its own costs and the write-off of common
-	// equipment, since all pay stands in its Labour. Net is the profit after it. Nil in a point reader's report too.
-	Common, Net *decimal.Decimal
-	// Expenses are everything between the revenue and the net profit; only of the organisation.
+	// equipment, since all pay stands in its Labour. Tax is the tax of the month (#1315), zero without one: of the
+	// revenue each one's own, of the profit the organisation's, divided between the points as common costs are. Net is
+	// the profit after both. Nil in a point reader's report too.
+	Common, Tax, Net *decimal.Decimal
+	// Expenses are everything between the revenue and the profit the tax is taken of; only of the organisation.
 	Expenses *decimal.Decimal
 }
 
@@ -59,7 +65,9 @@ type PointLines struct {
 // Profit is the profit of a month. Organisation is nil in a point reader's report. WithLabour says whether pay
 // is in it: without payroll.view nothing is answered from which pay could be worked out.
 type Profit struct {
-	WithLabour   bool
+	WithLabour bool
+	// Tax is the tax in force in the month, nil without one and wherever the lines have no Tax.
+	Tax          *economics.Tax
 	Organisation *Lines
 	Points       []PointLines
 	Categories   []Category
@@ -67,7 +75,7 @@ type Profit struct {
 
 // beforeCommon is the profit before common costs, from the rounded lines.
 func (l Lines) beforeCommon() decimal.Decimal {
-	p := l.Revenue.Sub(l.Ingredients).Sub(l.Consumables).Sub(l.Costs).Sub(l.WriteOff)
+	p := l.Revenue.Sub(l.Ingredients).Sub(l.Consumables).Sub(l.Costs).Sub(l.CardFee).Sub(l.WriteOff)
 	if l.InternalIncome != nil {
 		p = p.Add(*l.InternalIncome)
 	}
@@ -83,7 +91,7 @@ func (l Lines) beforeCommon() decimal.Decimal {
 // nothing says every line of the point is empty.
 func (l Lines) nothing() bool {
 	for _, d := range []*decimal.Decimal{&l.FullPrice, &l.Discounts, &l.Refunds, l.InternalIncome, &l.Ingredients,
-		l.GoodsFromOwnPoints, &l.Consumables, l.Labour, &l.Costs, &l.WriteOff, l.Common} {
+		l.GoodsFromOwnPoints, &l.Consumables, l.Labour, &l.Costs, &l.CardFee, &l.WriteOff, l.Common, l.Tax} {
 		if d != nil && !d.IsZero() {
 			return false
 		}
@@ -190,6 +198,31 @@ func readGoodsAndSales(ctx context.Context, q *db.Queries, org pgtype.UUID, firs
 	return g, nil
 }
 
+// readCardFees is the card fee of each point in a month, by its id, rounded to cents: the percentage in force of what
+// guests paid by card there. on is false in a month with no fee in force. See
+// docs/operations/economics/point-economics.md#the-card-fee.
+func readCardFees(ctx context.Context, conn db.DBTX, org pgtype.UUID, first time.Time) (fees map[string]decimal.Decimal,
+	on bool, err error) {
+	fees = map[string]decimal.Decimal{}
+	rate, err := economics.CardFeeIn(ctx, conn, org, first)
+	if err != nil || rate.IsZero() {
+		return fees, false, err
+	}
+	rows, err := db.New(conn).MonthPaidByCard(ctx, db.MonthPaidByCardParams{OrgID: org,
+		FromDay: pgtype.Date{Time: first, Valid: true}, ToDay: pgtype.Date{Time: first.AddDate(0, 1, -1), Valid: true}})
+	if err != nil {
+		return fees, false, fmt.Errorf("report: read what was paid by card: %w", err)
+	}
+	for _, r := range rows {
+		paid, err := decimal.NewFromString(r.Paid)
+		if err != nil {
+			return fees, false, fmt.Errorf("report: the amount %q: %w", r.Paid, err)
+		}
+		fees[payroll.IDOf(r.PointID)] = payroll.HalfUp(economics.Of(rate, paid))
+	}
+	return fees, true, nil
+}
+
 // all adds up a figure of every point and rounds the sum: the organisation's own, not made of the points' lines.
 func all(byPoint map[string]decimal.Decimal) decimal.Decimal {
 	sum := decimal.Zero
@@ -202,9 +235,10 @@ func all(byPoint map[string]decimal.Decimal) decimal.Decimal {
 // ReadProfit calculates the profit of a month within the reader's reach. With org.costs.view the organisation and
 // every point, down to the net profit. With point.costs.view only, the points the role reaches, down to the profit
 // before common costs, and no organisation. Without payroll.view over the same reach there is no labour and no
-// figure it is in. A point that had no working day in the month and has nothing in it is left out. By category is the
-// month report's table, with the same points. With taxes (the pay_taxes feature) pay is with the taxes of the list in
-// force in the month. Without costs.view anywhere it is not found. See docs/web/economics.md#profit.
+// figure it is in, the tax too. A point that had no working day in the month and has nothing in it is left out. By
+// category is the month report's table, with the same points and a row for the card fee while one is in force. With
+// taxes (the pay_taxes feature) pay is with the taxes of the list in force in the month. Without costs.view anywhere it
+// is not found. See docs/web/economics.md#profit.
 func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
 	taxes bool) (Profit, error) {
 	reach, err := reachOf(s)
@@ -244,20 +278,61 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 	if err != nil {
 		return Profit{}, err
 	}
-	g, err := readGoodsAndSales(ctx, db.New(conn), s.OrgID, time.Date(year, month, 1, 0, 0, 0, 0, time.UTC))
+	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	g, err := readGoodsAndSales(ctx, db.New(conn), s.OrgID, first)
+	if err != nil {
+		return Profit{}, err
+	}
+	cardFees, withCardFee, err := readCardFees(ctx, conn, s.OrgID, first)
 	if err != nil {
 		return Profit{}, err
 	}
 
 	// What is common besides pay: the organisation's own costs and the write-off of common equipment.
 	otherCommon := entered.shared.Add(writeOff[payroll.Shared])
-	shares := map[string]decimal.Decimal{}
-	if reach.org && out.WithLabour {
-		// In a month when no point works, what is common stays with the organisation.
-		for _, x := range payroll.Distribute(commonPay.Add(otherCommon), points, year, month, true) {
+	// divided shares out what is common by opening hours; in a month when no point works it stays with the
+	// organisation.
+	divided := func(amount decimal.Decimal) map[string]decimal.Decimal {
+		shares := map[string]decimal.Decimal{}
+		for _, x := range payroll.Distribute(amount, points, year, month, true) {
 			shares[x.PointID] = x.Amount
 		}
 		delete(shares, payroll.Shared)
+		return shares
+	}
+
+	// The organisation first: a tax on the profit is a rate of its own.
+	var shares, taxShares map[string]decimal.Decimal
+	sharedWriteOff := decimal.Zero
+	if reach.org {
+		sharedWriteOff = writeOff[payroll.Shared]
+		org := Lines{FullPrice: all(g.fullPrice), Discounts: all(g.discounts), Refunds: all(g.refunds),
+			Ingredients: payroll.HalfUp(g.orgGoods), Consumables: all(g.consumables), Costs: all(entered.own),
+			CardFee: all(cardFees)}
+		for _, p := range points {
+			org.WriteOff = org.WriteOff.Add(writeOff[p.ID])
+		}
+		org.Revenue = org.FullPrice.Sub(org.Discounts).Sub(org.Refunds)
+		if out.WithLabour {
+			if out.Tax, err = economics.TaxIn(ctx, conn, s.OrgID, first); err != nil {
+				return Profit{}, err
+			}
+			org.Labour = &orgLabour
+			before, common := org.beforeCommon(), payroll.HalfUp(otherCommon)
+			profit := before.Sub(common)
+			tax := decimal.Zero
+			if out.Tax != nil && out.Tax.Base == economics.OfRevenue {
+				tax = payroll.HalfUp(economics.Of(out.Tax.Rate, org.Revenue))
+			}
+			if out.Tax != nil && out.Tax.Base == economics.OfProfit && profit.IsPositive() {
+				tax = payroll.HalfUp(economics.Of(out.Tax.Rate, profit))
+				taxShares = divided(tax)
+			}
+			net, expenses := profit.Sub(tax), org.Revenue.Sub(profit)
+			org.BeforeCommon, org.Common, org.Tax, org.Net, org.Expenses = &before, &common, &tax, &net, &expenses
+			shares = divided(commonPay.Add(otherCommon))
+		}
+		out.Organisation = &org
 	}
 
 	var shown []string
@@ -269,7 +344,8 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 		line := PointLines{Name: names[p.ID], Lines: Lines{FullPrice: payroll.HalfUp(g.fullPrice[p.ID]),
 			Discounts: payroll.HalfUp(g.discounts[p.ID]), Refunds: payroll.HalfUp(g.refunds[p.ID]),
 			InternalIncome: &internal, Ingredients: payroll.HalfUp(g.ingredients[p.ID]), GoodsFromOwnPoints: &fromPoints,
-			Consumables: payroll.HalfUp(g.consumables[p.ID]), Costs: entered.own[p.ID], WriteOff: writeOff[p.ID]}}
+			Consumables: payroll.HalfUp(g.consumables[p.ID]), Costs: entered.own[p.ID],
+			CardFee: cardFees[p.ID], WriteOff: writeOff[p.ID]}}
 		if err := line.ID.Scan(p.ID); err != nil {
 			return Profit{}, err
 		}
@@ -280,9 +356,13 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 			before := line.beforeCommon()
 			line.BeforeCommon = &before
 			if reach.org {
-				common := shares[p.ID]
-				net := before.Sub(common)
-				line.Common, line.Net = &common, &net
+				common, tax := shares[p.ID], taxShares[p.ID]
+				if out.Tax != nil && out.Tax.Base == economics.OfRevenue {
+					// A tax on the revenue is each point's own.
+					tax = payroll.HalfUp(economics.Of(out.Tax.Rate, line.Revenue))
+				}
+				net := before.Sub(common).Sub(tax)
+				line.Common, line.Tax, line.Net = &common, &tax, &net
 			}
 		}
 		if line.nothing() && payroll.WorkingDays(p, year, month) == 0 {
@@ -291,24 +371,9 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 		out.Points = append(out.Points, line)
 		shown = append(shown, p.ID)
 	}
-	sharedWriteOff := decimal.Zero
-	if reach.org {
-		sharedWriteOff = writeOff[payroll.Shared]
-		org := Lines{FullPrice: all(g.fullPrice), Discounts: all(g.discounts), Refunds: all(g.refunds),
-			Ingredients: payroll.HalfUp(g.orgGoods), Consumables: all(g.consumables), Costs: all(entered.own)}
-		for _, p := range points {
-			org.WriteOff = org.WriteOff.Add(writeOff[p.ID])
-		}
-		org.Revenue = org.FullPrice.Sub(org.Discounts).Sub(org.Refunds)
-		if out.WithLabour {
-			org.Labour = &orgLabour
-			before, common := org.beforeCommon(), payroll.HalfUp(otherCommon)
-			net := before.Sub(common)
-			expenses := org.Revenue.Sub(net)
-			org.BeforeCommon, org.Common, org.Net, org.Expenses = &before, &common, &net, &expenses
-		}
-		out.Organisation = &org
+	if !withCardFee {
+		cardFees = nil
 	}
-	out.Categories = entered.table(shown, reach.org, writeOff, sharedWriteOff)
+	out.Categories = entered.table(shown, reach.org, cardFees, writeOff, sharedWriteOff)
 	return out, nil
 }

@@ -18,7 +18,7 @@ import (
 // nothing for a missed one. ok is false when the month gives no hour: the point has no line in it or
 // no hour worked. It is calculated for the production price whoever reads it, so it reads the month
 // report as the organisation, with labour, and without ingredients (#821), which are taken out here.
-// opts are those the report is read with, WithOpeningHours among them.
+// opts are those the report is read with, WithOpeningHours and WithCardFee among them.
 // See docs/operations/catalog/pricing.md#the-production-price-goes-by-the-time-of-making.
 func Hour(ctx context.Context, conn db.DBTX, orgID, pointID pgtype.UUID, year int, month time.Month,
 	taxes bool, opts ...Option) (hour decimal.Decimal, ok bool, err error) {

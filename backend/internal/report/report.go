@@ -104,6 +104,7 @@ type options struct {
 	consumables  bool
 	sales        bool
 	openingHours bool
+	cardFee      bool
 }
 
 // WithConsumables is the consumables feature (#1145): with ingredients, each point has Consumables, a cost
@@ -130,12 +131,21 @@ func WithOpeningHours() Option {
 	return func(o *options) { o.openingHours = true }
 }
 
-// Category is a row of the table by category: a category with a cost in the month, or the write-off
-// of equipment when Equipment is set. Points holds an amount for each point of the report, in its
+// WithCardFee is the card fee of the month_economics feature (#1315): it is a cost of the point where guests paid by
+// card, so it is in what the point cost before distribution and in every total. The month report has no line for it,
+// since the profit of the month takes its place: it is for the hour of a point. See
+// docs/operations/economics/point-economics.md#the-card-fee.
+func WithCardFee() Option {
+	return func(o *options) { o.cardFee = true }
+}
+
+// Category is a row of the table by category: a category with a cost in the month, the card fee when CardFee is
+// set (only in the profit of a month, #1315), or the write-off of equipment when Equipment is set. Points holds an amount for each point of the report, in its
 // order; Shared is nil in a point reader's report.
 type Category struct {
 	ID        pgtype.UUID
 	Name      string
+	CardFee   bool
 	Equipment bool
 	Points    []decimal.Decimal
 	Shared    *decimal.Decimal
@@ -301,6 +311,13 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		shared = shared.Add(sharedWriteOff)
 	}
 
+	cardFees := map[string]decimal.Decimal{}
+	if o.cardFee {
+		if cardFees, _, err = readCardFees(ctx, conn, s.OrgID, time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+			return Month{}, err
+		}
+	}
+
 	used := map[string]decimal.Decimal{}
 	fromPoints := map[string]decimal.Decimal{}
 	packed := map[string]decimal.Decimal{}
@@ -460,7 +477,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		if err := line.ID.Scan(p.ID); err != nil {
 			return Month{}, err
 		}
-		line.Before = line.Costs.Add(line.WriteOff)
+		line.Before = line.Costs.Add(line.WriteOff).Add(cardFees[p.ID])
 		if ingredients {
 			u := used[p.ID]
 			line.Ingredients, line.NoPrice = &u, noPrice[p.ID]
@@ -579,7 +596,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		}
 	}
 
-	out.Categories = entered.table(shown, reach.org, writeOff, sharedWriteOff)
+	out.Categories = entered.table(shown, reach.org, nil, writeOff, sharedWriteOff)
 	return out, nil
 }
 
@@ -623,9 +640,9 @@ func readCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, m
 	return out, nil
 }
 
-// table is the table by category, by name, then the write-off of equipment: a column for each point shown, and
-// shared costs in the organisation's view.
-func (m monthCosts) table(shown []string, org bool, writeOff map[string]decimal.Decimal,
+// table is the table by category, by name, then the card fee unless it is nil, then the write-off of equipment: a
+// column for each point shown, and shared costs in the organisation's view.
+func (m monthCosts) table(shown []string, org bool, cardFees, writeOff map[string]decimal.Decimal,
 	sharedWriteOff decimal.Decimal) []Category {
 	rows := make([]*categoryCosts, 0, len(m.categories))
 	for _, r := range m.categories {
@@ -650,11 +667,16 @@ func (m monthCosts) table(shown []string, org bool, writeOff map[string]decimal.
 		}
 		return c
 	}
-	out := make([]Category, 0, len(rows)+1)
+	out := make([]Category, 0, len(rows)+2)
 	for _, r := range rows {
 		c := column(r.points, r.shared)
 		c.ID, c.Name = r.id, r.name
 		out = append(out, c)
+	}
+	if cardFees != nil {
+		fee := column(cardFees, decimal.Zero)
+		fee.CardFee = true
+		out = append(out, fee)
 	}
 	equip := column(writeOff, sharedWriteOff)
 	equip.Equipment = true

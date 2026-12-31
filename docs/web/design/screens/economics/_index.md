@@ -3,8 +3,8 @@ title: Economics — mock-ups
 type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
-related: [../_index.md, ../../../costs.md, ../../../payroll.md]
-updated: 2026-12-30
+related: [../_index.md, ../../../costs.md, ../../../economics.md, ../../../payroll.md]
+updated: 2026-12-31
 stable: false
 ---
 
@@ -42,5 +42,11 @@ Payroll, an employee's calculation for a manager, the month report, costs, equip
 | [economics payroll desktop](economics-payroll-desktop.png) | [payroll](../../../payroll.md) |
 | [economics payroll with taxes desktop](economics-payroll-with-taxes-desktop.png) | [payroll](../../../payroll.md) |
 | [economics payroll with taxes phone](economics-payroll-with-taxes-phone.png) | [payroll](../../../payroll.md) |
+| [economics profit desktop](economics-profit-desktop.png) | [economics](../../../economics.md#profit) |
+| [economics profit discounts desktop](economics-profit-discounts-desktop.png) | [economics](../../../economics.md#profit) |
+| [economics profit discounts phone](economics-profit-discounts-phone.png) | [economics](../../../economics.md#profit) |
+| [economics profit phone](economics-profit-phone.png) | [economics](../../../economics.md#profit) |
+| [economics profit the organisation with vat desktop](economics-profit-the-organisation-with-vat-desktop.png) | [economics](../../../economics.md#profit) |
+| [economics profit the organisation with vat phone](economics-profit-the-organisation-with-vat-phone.png) | [economics](../../../economics.md#profit) |
 | [employee calculation organisation reader desktop](employee-calculation-organisation-reader-desktop.png) | [payroll](../../../payroll.md#an-employees-calculation) |
 | [employee calculation point reader gedimino 12 only phone](employee-calculation-point-reader-gedimino-12-only-phone.png) | [payroll](../../../payroll.md#an-employees-calculation) |

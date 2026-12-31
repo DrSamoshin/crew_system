@@ -3,8 +3,8 @@ title: The Economics of the Organisation and of a Point
 type: page
 tags: [crew_system, operations, economics, profit, taxes, vat, distribution]
 sources: []
-related: [_index.md, profit.md, costs.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md]
-updated: 2026-12-30
+related: [_index.md, profit.md, costs.md, month-close.md, ../selling/order.md, ../catalog/pricing.md, ../staff/pay.md, ../points/points.md, ../organisation/organisations.md, ../transfers/shipment-and-receipt.md, ../_todo.md, ../../web/economics.md]
+updated: 2026-12-31
 stable: false
 ---
 
@@ -12,18 +12,21 @@ stable: false
 
 **The purpose is to understand how each point works, not exact bookkeeping.** Decided with the owner 2026-12-30.
 
-**The second stage after sales: decided, not drawn and not in the scope yet.** Until it is built, [costs](costs.md),
+**The second stage after sales: decided and [drawn](../../web/economics.md), not in the scope yet.** Until it is built, [costs](costs.md),
 [profit](profit.md), [pay](../staff/pay.md) and [pricing](../catalog/pricing.md) describe what the system does. Where they
 differ, this page says what replaces them.
 
 ## The order of counting
 
 1. **VAT is taken out**, when the organisation pays it: every income and every expense is read without it
-2. **The organisation**: all income less all expenses, then the tax
-3. **Each point**: its own income and expenses, then its share of what is common
+2. **The organisation first**: all income less all expenses, from everything its points did and what is common, then the tax. It is not put
+   together from the points
+3. **Then each point**: its own income and expenses, then its share of what is common
 
-**The points' net profits add up to the organisation's.** In a month when no point works, what is common stays with the
-organisation.
+**The points need not add up to the organisation.** Each is counted by itself, to see how it works; it is economics and not bookkeeping. A workshop
+has its profit when its goods are sent, and the organisation only when a guest buys them, so a croissant still on the shelf at the end of a
+month is in one and not in the other. The difference is not shown and nothing is corrected by it. Decided 2026-12-31. In a month when no
+point works, what is common stays with the organisation.
 
 ## Two blocks with the same lines
 
@@ -31,7 +34,10 @@ The section shows the organisation and each point apart, with the same lines:
 
 | Line | At a point |
 |---|---|
-| Revenue | What guests paid on their day, less refunds |
+| Sales at full price | What was sold to guests on its day, at the prices before discounts |
+| Discounts | What was taken off, opened by name — see [where a discount is counted](../discounts/bearers.md) |
+| Refunds | On the day they were made |
+| **Revenue** | What guests paid: the three lines above |
 | Internal income | Goods sent to other points at internal prices, on the day the order is completed. Never added into revenue, and no tax is taken from it |
 | Ingredients | What was used of what was bought or made here: orders, counts |
 | Goods from own points | The same of what other points sent, at internal prices |
@@ -96,8 +102,3 @@ price and the markup over it stand beside it as now. The screens carry no explan
 ## Sold without a recipe
 
 The report names the sum sold of products with no recipe: their ingredients are not known, so the profit looks better than it is.
-
-## Not decided
-
-**Who bears a discount.** The design of 2026-09-19 has the organisation bear it — see [bearers](../discounts/bearers.md) — while
-revenue is now what the guest paid. Recorded in [_todo.md](../_todo.md).

@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, operations, entity, discounts, channels]
 sources: []
 related: [_index.md, directory.md, bearers.md, ../customers/loyalty-programmes.md, ../selling/orders.md, ../access/memberships.md, ../schema.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -31,8 +31,7 @@ The directory a till chooses from. Nothing is typed by hand — see
 
 - `name` is unique on `(org_id, LOWER(name))`
 - `CHECK (value > 0)` and, for `percent`, `CHECK (value <= 100)`
-- **No bearer column.** The organisation carries every discount, because only an owner maintains the
-  directory and every entry is therefore its decision — see [bearers](bearers.md)
+- **No bearer column.** A discount lowers the revenue where it was given — see [where it is counted](bearers.md)
 - **The channel is the guard.** A `guest` order never offers an `internal` entry, which is why no
   right had to protect the internal price
 

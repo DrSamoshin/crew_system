@@ -97,11 +97,10 @@ The consolidated report separates two figures that must never be added together:
 - **External revenue** — sales and deliveries to guests
 - **Internal turnover** — [shipments](../transfers/shipment-and-receipt.md) between points, shown on its own line
 
-## Discounts never touch a point's profit
+## Discounts lower the revenue
 
-Every discount is borne by the organisation: the point records the sale at its external price, and
-the difference appears as a marketing cost one level up, broken down by point so it stays visible.
-See [bearers](../discounts/bearers.md).
+Revenue is what guests paid. Discounts stand above it as a line of their own, for the organisation and for each point, and are no
+cost. See [where a discount is counted](../discounts/bearers.md).
 
 ## Exact over a month, approximate over a day
 

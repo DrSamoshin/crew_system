@@ -3,8 +3,8 @@ title: Settings and menus — mock-ups
 type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
-related: [../_index.md, ../../../_index.md, ../../../claude.md, ../../../organisation.md]
-updated: 2026-12-30
+related: [../_index.md, ../../../_index.md, ../../../claude.md, ../../../economics.md, ../../../organisation.md]
+updated: 2026-12-31
 stable: false
 ---
 
@@ -31,6 +31,10 @@ Settings, the vacation norm, the phone menu, the user menu and language, connect
 | [settings discounts and tags desktop](settings-discounts-and-tags-desktop.png) | [organisation](../../../organisation.md#settings) |
 | [settings discounts and tags phone](settings-discounts-and-tags-phone.png) | [organisation](../../../organisation.md#settings) |
 | [settings phone](settings-phone.png) | [organisation](../../../organisation.md#settings) |
+| [settings tax and vat change the tax desktop](settings-tax-and-vat-change-the-tax-desktop.png) | [economics](../../../economics.md#settings) |
+| [settings tax and vat change the tax phone](settings-tax-and-vat-change-the-tax-phone.png) | [economics](../../../economics.md#settings) |
+| [settings tax and vat desktop](settings-tax-and-vat-desktop.png) | [economics](../../../economics.md#settings) |
+| [settings tax and vat phone](settings-tax-and-vat-phone.png) | [economics](../../../economics.md#settings) |
 | [settings taxes on pay change desktop](settings-taxes-on-pay-change-desktop.png) | [organisation](../../../organisation.md#settings) |
 | [settings taxes on pay change phone](settings-taxes-on-pay-change-phone.png) | [organisation](../../../organisation.md#settings) |
 | [settings taxes on pay desktop](settings-taxes-on-pay-desktop.png) | [organisation](../../../organisation.md#settings) |

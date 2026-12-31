@@ -2627,6 +2627,38 @@ paths:
         default:
           $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/product-categories/{product_category_id}:
+    get:
+      operationId: getProductCategory
+      summary: Answers the card of a product category
+      description: >-
+        Needs org.catalog.view. The category with its fields in its order, and
+        its cards without the hidden ones by name, each with the first three
+        fields that are filled in. See docs/web/catalogue.md#a-category.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+      responses:
+        "200":
+          description: >-
+            The category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductCategoryCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
     put:
       operationId: updateProductCategory
       summary: Renames, hides or shows again a product category
@@ -2704,6 +2736,464 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: A card has the category. Code `product_category_has_products`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-categories/{product_category_id}/fields:
+    put:
+      operationId: orderCategoryFields
+      summary: Puts the fields of a category in an order
+      description: >-
+        Needs org.catalog.edit. The order on a product and among the filters:
+        every field of the category, each once. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryFieldsOrder"
+      responses:
+        "204":
+          description: Saved
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The fields named are not those the category has now, each once. Code
+            `category_fields_order`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-categories/{product_category_id}/fields/{product_field_id}:
+    put:
+      operationId: addCategoryField
+      summary: Switches a field on for a category
+      description: >-
+        Needs org.catalog.edit. The field stands last. The values the category's
+        cards already had are back. One the category has already stays where it
+        is. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "204":
+          description: The category has the field
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category or field in the organisation, no right,
+            or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: removeCategoryField
+      summary: Takes a field off a category
+      description: >-
+        Needs org.catalog.edit. The values of the cards are kept, unseen, and
+        are back when the field is switched on again. It is recorded in the
+        audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "204":
+          description: Taken off
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation or it has not the
+            field, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields:
+    get:
+      operationId: listProductFields
+      summary: Lists the fields of the organisation
+      description: >-
+        Needs org.catalog.view. By name, each with the categories that have it
+        and how many cards have a value of it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: >-
+            The fields
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductField"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, or the feature is not
+            released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createProductField
+      summary: Creates a field and switches it on for a category
+      description: >-
+        Needs org.catalog.edit. The kind and the unit do not change afterwards.
+        A name is not repeated in the organisation, whatever its case. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProductField"
+      responses:
+        "201":
+          description: >-
+            The field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductField"
+        "400":
+          description: >-
+            Codes: `product_field_name` — a name of 1 to 100 characters is
+            missing; `product_field_kind` — not one of the three kinds;
+            `product_field_unit` — a unit longer than 20 characters, or on a
+            field that is not a number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another field of the organisation has the name, in any letter case.
+            Code `product_field_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields/{product_field_id}:
+    get:
+      operationId: getProductField
+      summary: Answers a field with its values
+      description: >-
+        Needs org.catalog.view. The values to choose from by name, each with how
+        many cards of the organisation have it; for a number the least and the
+        greatest instead. Hidden cards and values not seen are counted.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "200":
+          description: >-
+            The field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    put:
+      operationId: updateProductField
+      summary: Renames a field
+      description: >-
+        Needs org.catalog.edit. Its kind and its unit do not change. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductFieldName"
+      responses:
+        "200":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing. Code `product_field_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another field of the organisation has the name, in any letter case.
+            Code `product_field_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteProductField
+      summary: Deletes a field no card has a value of
+      description: >-
+        Needs org.catalog.edit. It goes with its unused values and from every
+        category that has it. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card has a value of it, one not seen included. Code
+            `product_field_has_values`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields/{product_field_id}/options:
+    post:
+      operationId: createProductFieldOption
+      summary: Enters a value to choose from
+      description: >-
+        Needs org.catalog.edit. No card has it yet. It is recorded in the audit
+        log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductFieldName"
+      responses:
+        "201":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "400":
+          description: >-
+            A value of 1 to 100 characters is missing. Code
+            `product_field_option_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Codes: `product_field_option_exists`, with the parameters `name` and
+            `products` — the field has the value, in any letter case;
+            `product_field_number` — a number has no values to choose from
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields/{product_field_id}/options/{product_field_option_id}:
+    put:
+      operationId: updateProductFieldOption
+      summary: Renames a value, or makes it another one that exists
+      description: >-
+        Needs org.catalog.edit. Every card that has the value shows the new
+        name. A name another value of the field has, in any letter case, is
+        refused with how many cards would change; sent again with merge the
+        value becomes that one: the cards of both have the one value, once each.
+        It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+        - $ref: "#/components/parameters/ProductFieldOptionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductFieldOptionChange"
+      responses:
+        "200":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "400":
+          description: >-
+            A value of 1 to 100 characters is missing. Code
+            `product_field_option_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field or value in the organisation, no right, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Without merge, another value of the field has the name, in any
+            letter case. Code `product_field_option_exists`, with the parameters
+            `name`, the value that exists, and `products`, how many cards would
+            change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteProductFieldOption
+      summary: Deletes a value no card has
+      description: >-
+        Needs org.catalog.edit. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+        - $ref: "#/components/parameters/ProductFieldOptionId"
+      responses:
+        "200":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field or value in the organisation, no right, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card has the value. Code `product_field_option_used`
           content:
             application/json:
               schema:
@@ -10355,6 +10845,20 @@ components:
       schema:
         type: string
         format: uuid
+    ProductFieldId:
+      name: product_field_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProductFieldOptionId:
+      name: product_field_option_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProductId:
       name: product_id
       in: path
@@ -12363,6 +12867,224 @@ components:
         hidden:
           type: boolean
           description: A hidden category is not offered for a card and stays on its cards
+    ProductCategoryCard:
+      type: object
+      required: [category, fields, products]
+      properties:
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        fields:
+          type: array
+          description: The fields of the category, in its order
+          items:
+            $ref: "#/components/schemas/CategoryField"
+        products:
+          type: array
+          description: Its cards without the hidden ones, by name
+          items:
+            $ref: "#/components/schemas/CategoryProduct"
+    ProductFieldKind:
+      type: string
+      enum: [one, many, number]
+      description: One value, several values or a number
+    CategoryRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    CategoryField:
+      type: object
+      required: [id, name, kind, options, filled, also_in]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+        options:
+          type: array
+          description: The values entered so far, by name; empty for a number
+          items:
+            type: string
+        least:
+          type: string
+          description: The least number of the field, four decimals; absent without one
+          example: "1100.0000"
+        greatest:
+          type: string
+          description: The greatest number of the field, four decimals; absent without one
+          example: "2100.0000"
+        filled:
+          type: integer
+          description: In how many cards of the category that are not hidden it is filled in
+        also_in:
+          type: array
+          description: The other categories that have the field, by name
+          items:
+            $ref: "#/components/schemas/CategoryRef"
+    CategoryProduct:
+      type: object
+      required: [id, name, base_unit, fields]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        content_quantity:
+          type: string
+          description: >-
+            What is inside one piece of an ingredient in pieces, in
+            content_unit, with four decimals; absent when not said
+          example: "250.0000"
+        content_unit:
+          type: string
+          enum: [g, ml]
+        on_hand:
+          type: string
+          description: >-
+            How much is on hand at all points together, in the base unit, four
+            decimals; absent for a card with the mark Product alone that has
+            nothing in stock and stands in no recipe
+          example: "34.0000"
+        fields:
+          type: array
+          description: The first three fields that are filled in, in the order of the category
+          items:
+            $ref: "#/components/schemas/FilledField"
+    FilledField:
+      type: object
+      required: [field_id, values]
+      properties:
+        field_id:
+          type: string
+          format: uuid
+        values:
+          type: array
+          description: The names of the values, by name; empty for a number
+          items:
+            type: string
+        number:
+          type: string
+          description: The number, four decimals; absent for a field that is not a number
+          example: "1900.0000"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+    ProductField:
+      type: object
+      required: [id, name, kind, categories, products]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+        categories:
+          type: array
+          description: The categories that have the field, by name
+          items:
+            $ref: "#/components/schemas/CategoryRef"
+        products:
+          type: integer
+          description: How many cards have a value of it, hidden ones and values not seen included
+    ProductFieldDetail:
+      type: object
+      required: [field, options]
+      properties:
+        field:
+          $ref: "#/components/schemas/ProductField"
+        options:
+          type: array
+          description: The values to choose from, by name; empty for a number
+          items:
+            $ref: "#/components/schemas/ProductFieldOption"
+        least:
+          type: string
+          description: The least number, four decimals; absent without one
+          example: "1100.0000"
+        greatest:
+          type: string
+          description: The greatest number, four decimals; absent without one
+          example: "2100.0000"
+    ProductFieldOption:
+      type: object
+      required: [id, name, products]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        products:
+          type: integer
+          description: How many cards of the organisation have it, hidden ones included
+    NewProductField:
+      type: object
+      required: [name, kind, category_id]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          maxLength: 20
+          description: For a number only; may be left out
+        category_id:
+          type: string
+          format: uuid
+          description: The category it is switched on for
+    ProductFieldName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+    ProductFieldOptionChange:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        merge:
+          type: boolean
+          description: Whether the value may become another one that has the name; false when left out
+    CategoryFieldsOrder:
+      type: object
+      required: [field_ids]
+      properties:
+        field_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
     Product:
       type: object
       required:
@@ -17145,7 +17867,8 @@ components:
         `requests` (each with id, status, other and needed_on, YYYY-MM-DD) and
         `shipments` (each with id, status and other) for transfers_after_closing,
         `date` (YYYY-MM-DD, the day of the product's last count) for
-        stock_before_count.
+        stock_before_count, `name` (the value that exists) and `products` (a
+        count) for product_field_option_exists.
       enum:
         - invalid_request
         - sign_in_again
@@ -17368,6 +18091,16 @@ components:
         - product_category_name
         - product_category_name_taken
         - product_category_has_products
+        - product_field_name
+        - product_field_name_taken
+        - product_field_kind
+        - product_field_unit
+        - product_field_has_values
+        - product_field_number
+        - product_field_option_name
+        - product_field_option_exists
+        - product_field_option_used
+        - category_fields_order
         - product_name
         - product_name_taken
         - product_unit

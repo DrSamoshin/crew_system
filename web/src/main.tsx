@@ -26,6 +26,7 @@ import {
   LIMITS_TAB_AND_CARD,
   ME,
   ME_EMAIL,
+  CATEGORY_FIELDS,
   MONTH_ECONOMICS,
   VAT,
   MONTH_REPORT,
@@ -116,6 +117,7 @@ const router = createBrowserRouter(
     catalogueListScrolls: CATALOGUE_LIST_SCROLLS,
     monthEconomics: MONTH_ECONOMICS,
     vat: VAT,
+    categoryFields: CATEGORY_FIELDS,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

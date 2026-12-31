@@ -66,8 +66,8 @@ func TestVATUpAndDown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	if _, err := provider.UpTo(ctx, 41); err != nil {
-		t.Fatalf("UpTo(41): %v", err)
+	if _, err := provider.UpTo(ctx, 42); err != nil {
+		t.Fatalf("UpTo(42): %v", err)
 	}
 	if _, err := pool.Exec(ctx, accessInsertOrg, peopleOrgID); err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestVATUpAndDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, step := range []string{"Up", "Up again"} {
-		if _, err := provider.UpTo(ctx, 42); err != nil {
+		if _, err := provider.UpTo(ctx, 43); err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
 		var n int
@@ -86,8 +86,8 @@ func TestVATUpAndDown(t *testing.T) {
 			AND sale_vat_rate IS NULL`).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s: %d items without a rate %v, want 1", step, n, err)
 		}
-		if _, err := provider.DownTo(ctx, 41); err != nil {
-			t.Fatalf("DownTo(41): %v", err)
+		if _, err := provider.DownTo(ctx, 42); err != nil {
+			t.Fatalf("DownTo(42): %v", err)
 		}
 		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM information_schema.tables
 			WHERE table_schema = 'public' AND table_name = 'org_vat') + (SELECT count(*) FROM information_schema.columns

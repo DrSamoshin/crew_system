@@ -79,6 +79,9 @@ type Server struct {
 	// catalogueCardClear turns on the catalogue_card_clear feature: the category and Hidden of each card a
 	// card goes into or with (#1246).
 	catalogueCardClear bool
+	// categoryFields turns on the category_fields feature: the card of a category, its fields and their
+	// values (#1332).
+	categoryFields bool
 	// restocking turns on the restocking feature: the limits of a point for the Limits screen (#1031).
 	restocking bool
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,

@@ -423,26 +423,33 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 // supply's amount; when it is gone, a batch at that price goes negative.
 func takeBack(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
 	now time.Time) (pgtype.UUID, error) {
-	return takeBackOf(ctx, q, m, quantity, amount, false, now)
+	return takeBackOf(ctx, q, m, quantity, amount, nil, false, now)
 }
 
 // takeBackOf is takeBack; with made it takes back goods an order made, whose batch may carry an
-// internal price (#798).
-func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal, made bool,
-	now time.Time) (pgtype.UUID, error) {
+// internal price (#798). really is what the goods really cost, nil when not known: they leave the batch at both
+// their costs (#1336).
+func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount decimal.Decimal,
+	really *decimal.Decimal, made bool, now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
 	guess := unitPrice(quantity, amount)
+	var madePrice *decimal.Decimal
+	if really != nil {
+		d := unitPrice(quantity, *really)
+		madePrice = &d
+	}
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
 		// What is taken back came into the point's own batches, never one of goods from an own point (#1149).
-		if b.fromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
+		if b.fromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) ||
+			!madeAt(quantity, b.made, really) {
 			continue
 		}
-		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
+		if at == nil || b.away(guess, madePrice).LessThan(at.away(guess, madePrice)) {
 			at = b
 		}
 	}
@@ -453,7 +460,7 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	var batchID pgtype.UUID
 	price := guess
 	if at != nil {
-		price, batchID = at.price, at.id
+		price, madePrice, batchID = at.price, at.made, at.id
 		if err := q.TakeFromBatch(ctx, db.TakeFromBatchParams{ID: at.id, Quantity: qn, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: take the supply back: %w", err)
 		}
@@ -462,12 +469,16 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 		if err != nil {
 			return pgtype.UUID{}, err
 		}
+		mn, err := optional(madePrice)
+		if err != nil {
+			return pgtype.UUID{}, err
+		}
 		neg, err := numeric(quantity.Neg(), 4)
 		if err != nil {
 			return pgtype.UUID{}, err
 		}
 		if batchID, err = q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
-			UnitPrice: pn, Quantity: neg, Now: ts(now)}); err != nil {
+			UnitPrice: pn, MadePrice: mn, Quantity: neg, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: take the supply back: %w", err)
 		}
 	}
@@ -476,8 +487,12 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
+	mn, err := optional(madePrice)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
 	prev, err := q.PreviousArrival(ctx, db.PreviousArrivalParams{PointID: m.PointID, ProductID: m.ProductID,
-		Excluded: m.CancelsID, UnitPrice: pn})
+		Excluded: m.CancelsID, UnitPrice: pn, MadePrice: mn})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, fmt.Errorf("stock: find the arrival before: %w", err)
 	}
@@ -491,7 +506,21 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	if err := restoreLastArrival(ctx, q, m, batches, made, now); err != nil {
 		return pgtype.UUID{}, err
 	}
-	return record(ctx, q, m, quantity.Neg(), amount.Neg(), decimal.Zero, nil, now)
+	if really != nil {
+		d := really.Neg()
+		really = &d
+	}
+	return record(ctx, q, m, quantity.Neg(), amount.Neg(), decimal.Zero, really, now)
+}
+
+// away is how far a batch's price, and what its goods really cost where both are known, stand from those read
+// from a movement (#1336).
+func (b *batch) away(price decimal.Decimal, made *decimal.Decimal) decimal.Decimal {
+	d := b.price.Sub(price).Abs()
+	if b.made != nil && made != nil {
+		d = d.Add(b.made.Sub(*made).Abs())
+	}
+	return d
 }
 
 // restoreLastArrival makes the arrival before a cancelled supply the last one again: its batch holds
@@ -519,6 +548,11 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 		return err
 	}
 	guess := unitPrice(quantity, amount)
+	var madePrice *decimal.Decimal
+	if really != nil {
+		d := unitPrice(quantity, *really)
+		madePrice = &d
+	}
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
@@ -528,7 +562,7 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 			!madeAt(quantity, b.made, really) {
 			continue
 		}
-		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
+		if at == nil || b.away(guess, madePrice).LessThan(at.away(guess, madePrice)) {
 			at = b
 		}
 	}
@@ -543,11 +577,6 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 		zero, err := numeric(decimal.Zero, 4)
 		if err != nil {
 			return err
-		}
-		var madePrice *decimal.Decimal
-		if really != nil {
-			d := unitPrice(quantity, *really)
-			madePrice = &d
 		}
 		mn, err := optional(madePrice)
 		if err != nil {

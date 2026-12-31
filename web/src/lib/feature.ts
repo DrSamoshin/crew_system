@@ -310,3 +310,9 @@ export const MONTH_ECONOMICS = false;
 // rate, and VAT is a line of its own in the profit of a month; one that does not pay it sees nothing but the setting.
 // Story #1318. Declared false 2026-12-31 (#1319).
 export const VAT = false;
+
+// category_fields: a category gives its products optional fields — one value, several values or a
+// number — kept on a card of its own; they are filled in on a card, found by the search and the
+// filters in the catalogue and in the balances of a point, and a new card is made from a similar one.
+// Story #1331. Declared false 2026-12-31 (#1332).
+export const CATEGORY_FIELDS = false;

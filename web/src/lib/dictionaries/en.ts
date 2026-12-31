@@ -36,6 +36,7 @@ export const en = {
     signOut: "Sign out",
     yourMenu: "Your menu",
     close: "Close",
+    back: "Back",
     locked: "Locked",
     open: "Open",
     // No choice of a list has the text typed in its search.

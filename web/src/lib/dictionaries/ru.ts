@@ -35,6 +35,7 @@ export const ru: Dictionary = {
     signOut: "Выйти",
     yourMenu: "Ваше меню",
     close: "Закрыть",
+    back: "Назад",
     locked: "Заблокировано",
     open: "Открыть",
     nothingFound: "Ничего не найдено",

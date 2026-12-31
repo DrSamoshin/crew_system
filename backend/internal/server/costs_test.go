@@ -421,3 +421,35 @@ func TestMonthProfitOverHTTP(t *testing.T) {
 		t.Error("Claude's month report does not follow month_economics")
 	}
 }
+
+// The discounts of a month (#1314): 404 without month_economics, and of a point that is not the organisation's.
+func TestMonthDiscountsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	get := func(s *Server, query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/month-discounts?month="+query, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(s, web).ServeHTTP(rec, r)
+		return rec
+	}
+	server := func() *Server {
+		return New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport()
+	}
+	if rec := get(server(), "2026-11"); rec.Code != http.StatusNotFound {
+		t.Errorf("while month_economics is off: %d, want 404", rec.Code)
+	}
+	on := server().WithMonthEconomics()
+	rec := get(on, "2026-11")
+	var d api.MonthDiscounts
+	if err := json.NewDecoder(rec.Body).Decode(&d); err != nil || rec.Code != http.StatusOK || d.Month != "2026-11" ||
+		d.FullPrice != "0.00" || d.Discounts == nil || len(d.Discounts) != 0 || d.Total.Orders != 0 ||
+		d.Total.Pieces != "0" || d.Total.Amount != "0.00" || d.Points == nil || len(*d.Points) != 0 {
+		t.Errorf("on: %d %+v %v", rec.Code, d, err)
+	}
+	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
+		t.Errorf("a bad month: %d, want 400", rec.Code)
+	}
+	if rec := get(on, "2026-11&point=00000000-0000-0000-0000-00000000dead"); rec.Code != http.StatusNotFound {
+		t.Errorf("no such point: %d, want 404", rec.Code)
+	}
+}

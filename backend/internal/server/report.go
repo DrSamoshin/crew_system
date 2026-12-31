@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/shopspring/decimal"
 
@@ -84,6 +85,51 @@ func (s *Server) GetMonthProfit(w http.ResponseWriter, r *http.Request, orgID ap
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// GetMonthDiscounts answers what each discount took off the sales of a month, of the organisation or of a point
+// (#1314). It is of the month_economics feature and answers 404 without it.
+func (s *Server) GetMonthDiscounts(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	params api.GetMonthDiscountsParams) {
+	if !s.monthReport || !s.monthEconomics {
+		notFound(w, r)
+		return
+	}
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	year, month, err := payroll.ParseMonth(params.Month)
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	var point *pgtype.UUID
+	if params.Point != nil {
+		point = &pgtype.UUID{Bytes: *params.Point, Valid: true}
+	}
+	d, err := report.ReadDiscounts(r.Context(), s.orgs.Pool, subject, point, year, month)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	figures := func(f report.DiscountFigures) api.MonthDiscountFigures {
+		return api.MonthDiscountFigures{Orders: f.Orders, Pieces: f.Pieces.String(), Amount: f.Amount.StringFixed(2)}
+	}
+	out := api.MonthDiscounts{Month: monthText(year, month), FullPrice: d.FullPrice.StringFixed(2),
+		Discounts: make([]api.MonthDiscount, 0, len(d.List)), Total: figures(d.Total)}
+	for _, x := range d.List {
+		out.Discounts = append(out.Discounts, api.MonthDiscount{Name: x.Name, Figures: figures(x.DiscountFigures)})
+	}
+	if d.Points != nil {
+		points := make([]api.MonthDiscountPoint, 0, len(d.Points))
+		for _, p := range d.Points {
+			points = append(points, api.MonthDiscountPoint{PointId: p.ID.Bytes, PointName: p.Name,
+				FullPrice: p.FullPrice.StringFixed(2), Amount: p.Amount.StringFixed(2)})
+		}
+		out.Points = &points
 	}
 	writeJSON(w, http.StatusOK, out)
 }

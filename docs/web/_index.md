@@ -3,7 +3,7 @@ title: Web
 type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
-related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md, stock.md, catalogue.md, sales.md]
+related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md, stock.md, catalogue.md, sales.md, economics.md]
 updated: 2026-12-31
 stable: false
 ---
@@ -41,6 +41,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 15 | The catalogue: cards, recipes, prices | [catalogue](catalogue.md) |
 | 16 | Stock: balances, requests, orders to stock, shipments, counts, limits, purchasing | [stock](stock.md) |
 | 17 | Sales: a new order, in progress, completed, refunds | [sales](sales.md) |
+| 18 | The economics of a month: the organisation, each point, discounts, the tax, VAT and card fee — drawn, not in the scope yet | [economics](economics.md) |
 
 ## The frame
 

@@ -27,10 +27,11 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { backToList, useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { CalculationTaxes, sumAmounts } from "./CalculationTaxes";
 import { MineHeader, MonthSwitcher } from "./DesignCalendar";
-import { absenceFormula, differs, useMonth } from "./Pay";
+import { absenceFormula, differs, thisMonth, useMonth } from "./Pay";
 import { message, refused } from "./Staff";
 
 // The Payroll tab of Economics, an employee's calculation and My pay, built from the mock-ups (the
@@ -436,7 +437,7 @@ export function DesignPayroll({
   const money = useMoney();
   const t = useT();
   const { language } = useLanguage();
-  const [view, setView] = useState<"points" | "employees">("employees");
+  const [{ view }, set] = useListView({ view: ["employees", "points"] });
   const payroll = useQuery({
     queryKey: ["orgs", orgId, "payroll", month],
     queryFn: async () => {
@@ -462,6 +463,7 @@ export function DesignPayroll({
       save(data, `payroll-${month}.csv`);
     },
   });
+  useListPlace(payroll.data !== undefined);
   const data = payroll.data;
   const totals = data?.totals;
   const org = totals !== undefined;
@@ -765,7 +767,7 @@ export function DesignPayroll({
               { value: "points", label: t.payroll.byPoint },
               { value: "employees", label: t.payroll.byEmployee },
             ]}
-            onChange={setView}
+            onChange={(v) => set({ view: v })}
           />
         </div>
         <section
@@ -1215,6 +1217,18 @@ function Calculation({
   );
 }
 
+/** The payroll as it was last looked at, in the month the calculation is of. */
+function backToPayroll(orgId: string, month: string) {
+  const { to, state } = backToList(`/orgs/${orgId}/payroll`);
+  const [path = "", search = ""] = to.split("?");
+  const params = new URLSearchParams(search);
+  if ((params.get("month") ?? thisMonth()) !== month) {
+    params.set("month", month);
+  }
+  const kept = params.toString();
+  return { to: kept === "" ? path : `${path}?${kept}`, state };
+}
+
 /**
  * `/orgs/{org_id}/staff/{employee_id}/payroll?month=` from the mock-ups: an employee's calculation,
  * opened from the month's payroll or the card. With parts a point-level reader sees only their
@@ -1254,11 +1268,9 @@ export function DesignEmployeePay({
         <div className="flex flex-col gap-1">
           {/* A point reader comes back to the employee; the organisation's reader to the payroll. */}
           <Link
-            to={
-              part
-                ? `/orgs/${orgId}/staff/${employeeId}`
-                : `/orgs/${orgId}/payroll?month=${month}`
-            }
+            {...(part
+              ? { to: `/orgs/${orgId}/staff/${employeeId}` }
+              : backToPayroll(orgId, month))}
             className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
           >
             <Icon icon={ChevronLeft} />

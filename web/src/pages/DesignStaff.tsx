@@ -23,6 +23,7 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { explain } from "../lib/errors";
 import { formatDate } from "../lib/format";
 import { fill, useLocale, useT } from "../lib/language";
+import { backToList, useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess, useMyOrganisations } from "../lib/queries";
 import { payEditable, rightsOf, useCard, useStaffChange } from "./EmployeeCard";
@@ -236,12 +237,14 @@ export function DesignStaff() {
   const navigate = useNavigate();
   const access = useAccess(orgId);
   const rights = staffRights(access.data);
-  const [filter, setFilter] = useState<Filter>({
-    pointId: "",
-    roleId: "",
-    former: false,
-  });
+  const [view, set] = useListView({ point: "", role: "", former: false });
+  const filter: Filter = {
+    pointId: view.point,
+    roleId: view.role,
+    former: view.former,
+  };
   const employees = useEmployees(orgId, filter, rights.view);
+  useListPlace(employees.data !== undefined);
   // The role filter offers every role anyone listed holds now or later, whatever is filtered: the
   // list carries no ended roles, and listing roles needs org.roles.view, which staff.view lacks.
   const everyone = useEmployees(
@@ -388,7 +391,7 @@ export function DesignStaff() {
           aria-label={t.staff.point}
           className="w-44 max-md:w-full"
           value={filter.pointId}
-          onChange={(e) => setFilter({ ...filter, pointId: e.target.value })}
+          onChange={(e) => set({ point: e.target.value })}
         >
           <option value="">{t.staff.allPoints}</option>
           {(points.data ?? []).map((p) => (
@@ -401,7 +404,7 @@ export function DesignStaff() {
           aria-label={t.staff.role}
           className="w-44 max-md:w-full"
           value={filter.roleId}
-          onChange={(e) => setFilter({ ...filter, roleId: e.target.value })}
+          onChange={(e) => set({ role: e.target.value })}
         >
           <option value="">{t.staff.allRoles}</option>
           {[...roles].map(([id, name]) => (
@@ -413,7 +416,7 @@ export function DesignStaff() {
         <div className="md:ml-6 max-md:col-span-2">
           <Toggle
             checked={filter.former}
-            onChange={(former) => setFilter({ ...filter, former })}
+            onChange={(former) => set({ former })}
             label={t.staff.showFormer}
           />
         </div>
@@ -1232,7 +1235,8 @@ function Delete({
     },
     onSuccess: () => {
       // The card is gone: leave it before the staff queries are read again.
-      void navigate(`/orgs/${orgId}/staff`);
+      const list = backToList(`/orgs/${orgId}/staff`);
+      void navigate(list.to, { state: list.state });
       void changed();
     },
   });
@@ -1727,7 +1731,7 @@ export function DesignEmployeeCard({
   }
   const back = (
     <Link
-      to={`/orgs/${orgId}/staff`}
+      {...backToList(`/orgs/${orgId}/staff`)}
       className="inline-flex items-center gap-1 self-start text-small text-text-secondary"
     >
       <Icon icon={ChevronLeft} />

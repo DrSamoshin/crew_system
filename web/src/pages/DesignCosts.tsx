@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -19,10 +19,11 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { MonthSwitcher } from "./DesignCalendar";
-import { thisMonth } from "./Pay";
+import { useMonth } from "./Pay";
 import { CategoriesWindow } from "./CostCategories";
 import { AddCost, CostWindow, type Item, type Place } from "./CostDialogs";
 import { refused } from "./Staff";
@@ -39,35 +40,6 @@ type Cost = components["schemas"]["Cost"];
 
 /** The point filter's value for the organisation's own costs, as the API takes it. */
 export const SHARED = "shared";
-
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-/**
- * The month, point and category asked for in the address. The month is this month when absent and
- * is left out of the address then; a filter left empty is all of them.
- */
-function useFilters() {
-  const [search, setSearch] = useSearchParams();
-  const asked = search.get("month");
-  const month = asked !== null && MONTH.test(asked) ? asked : thisMonth();
-  const point = search.get("point") ?? "";
-  const category = search.get("category") ?? "";
-  const set = (next: { month?: string; point?: string; category?: string }) => {
-    const values = { month, point, category, ...next };
-    const params: Record<string, string> = {};
-    if (values.month !== thisMonth()) {
-      params.month = values.month;
-    }
-    if (values.point !== "") {
-      params.point = values.point;
-    }
-    if (values.category !== "") {
-      params.category = values.category;
-    }
-    setSearch(params);
-  };
-  return { month, point, category, set };
-}
 
 /** `November`, `ноябрь`: the month named on its own, as the language writes it. */
 export function monthName(month: string, locale: string): string {
@@ -140,7 +112,8 @@ export function DesignCosts({
   equipment?: boolean;
 }) {
   const { orgId = "" } = useParams();
-  const { month, point, category, set } = useFilters();
+  const [month, setMonth] = useMonth();
+  const [{ point, category }, set] = useListView({ point: "", category: "" });
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
@@ -166,6 +139,7 @@ export function DesignCosts({
       return data ?? refused(response, error);
     },
   });
+  useListPlace(costs.data !== undefined);
   const categories = useQuery({
     queryKey: ["orgs", orgId, "cost-categories"],
     queryFn: async () => {
@@ -486,9 +460,7 @@ export function DesignCosts({
     );
   }
 
-  const switcher = (
-    <MonthSwitcher month={month} setMonth={(m) => set({ month: m })} />
-  );
+  const switcher = <MonthSwitcher month={month} setMonth={setMonth} />;
   return (
     <section className={canAdd ? "max-md:pb-20" : undefined}>
       <SectionHeader

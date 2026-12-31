@@ -3,7 +3,7 @@ title: Languages
 type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
-related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md, stock.md, catalogue.md, sales.md]
+related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md, stock.md, catalogue.md, sales.md, economics.md]
 updated: 2026-12-31
 stable: false
 ---

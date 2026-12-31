@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { token } from "../lib/session";
@@ -314,6 +320,32 @@ test("an employee's calculation for an organisation reader: every line, where it
       .getByRole("link", { name: /Payroll · February 2026/ })
       .getAttribute("href"),
   ).toBe("/orgs/o1/payroll?month=2026-02");
+});
+
+test("the payroll's tab is kept when its month changes, and by the link over a calculation", async () => {
+  stub({
+    "/v1/orgs/{org_id}/payroll": organisation,
+    "/v1/orgs/{org_id}/staff/{employee_id}/payroll": anna,
+  });
+  const router = renderAt("/orgs/o1/payroll?month=2026-02&view=points");
+  // The switcher stands twice, for a desktop and for a phone.
+  fireEvent.click(
+    (
+      await screen.findAllByRole("button", { name: "Previous month" })
+    )[0] as HTMLElement,
+  );
+  await waitFor(() =>
+    expect(router.state.location.search).toBe("?month=2026-01&view=points"),
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole("table").length).toBeGreaterThan(0),
+  );
+  await act(() => router.navigate("/orgs/o1/staff/e2/payroll?month=2026-03"));
+  const back = await screen.findByRole("link", { name: /March 2026/ });
+  // The month is the calculation's, the rest as the payroll was looked at.
+  expect(back.getAttribute("href")).toBe(
+    "/orgs/o1/payroll?month=2026-03&view=points",
+  );
 });
 
 test("a point reader sees their points' part, with pay charged elsewhere noted", async () => {

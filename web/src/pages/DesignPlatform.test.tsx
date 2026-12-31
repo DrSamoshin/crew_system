@@ -602,3 +602,21 @@ test("a record opens to its before and after, and to its request", async () => {
   );
   within(record).getByText(/"name": "Anna K."/);
 });
+
+test("the log opens as its address says, read once; half a period is none", async () => {
+  const get = stub(true, {
+    "/v1/platform/audit-records": [renamed],
+    "/v1/platform/audit-actors": [],
+    "/v1/platform/audit-actions": ["renameEmployee"],
+  });
+  renderAt(
+    "/platform/audit-log?action=renameEmployee&target_id=e1&from=2026-12-01",
+  );
+  await screen.findByRole("listitem", {
+    name: "renameEmployee 2026-12-14T10:00:00Z",
+  });
+  expect(reads(get)).toEqual([{ action: "renameEmployee", target_id: "e1" }]);
+  expect((screen.getByLabelText("Target id") as HTMLInputElement).value).toBe(
+    "e1",
+  );
+});

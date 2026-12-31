@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, customers, loyalty, stamps, coupons]
 sources: []
 related: [_index.md, identification.md, cabinet.md, ../discounts/bearers.md, ../discounts/directory.md, ../organisation/income-and-costs.md, ../overview/scope.md, loyalty-programmes.md, ../discounts/_index.md]
-updated: 2026-09-20
+updated: 2026-12-31
 stable: false
 ---
 
@@ -23,13 +23,10 @@ Neither needs machinery of its own. A programme is a condition on a
 Accumulation is counted **per customer, per organisation**: stamps collected in one network mean
 nothing in another.
 
-## The organisation bears it
+## Counted as any discount
 
-A loyalty discount is marketing, and marketing belongs to the organisation. The point records the
-sale at its external price and the difference becomes a marketing cost one level up, broken down by
-point so it stays visible — see [bearers](../discounts/bearers.md).
-
-A point's revenue is therefore untouched by a campaign it did not choose.
+A loyalty discount is a line of the directory like the others: it lowers the revenue of the point where it was given and of the
+organisation, and is seen by its name in both — see [where a discount is counted](../discounts/bearers.md).
 
 ## No cashback, no points as currency
 

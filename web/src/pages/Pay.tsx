@@ -20,7 +20,17 @@ export function useMonth(): [string, (month: string) => void] {
     asked !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked)
       ? asked
       : thisMonth();
-  return [month, (m) => setSearch(m === thisMonth() ? {} : { month: m })];
+  // What else the address keeps, such as a list's filters, stays.
+  const set = (m: string) =>
+    setSearch((params) => {
+      if (m === thisMonth()) {
+        params.delete("month");
+      } else {
+        params.set("month", m);
+      }
+      return params;
+    });
+  return [month, set];
 }
 
 /** The kinds of absence in the order they are offered; each one's name is t.kinds[kind]. */

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -154,7 +155,7 @@ test("a row opens the card", async () => {
   );
 });
 
-test("search, category, kind and Show hidden filter the list; the address keeps all but the search", async () => {
+test("search, category, kind and Show hidden filter the list; the address keeps them all", async () => {
   const get = stub();
   const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
 
@@ -174,7 +175,7 @@ test("search, category, kind and Show hidden filter the list; the address keeps 
   });
   await waitFor(() =>
     expect(router.state.location.search).toBe(
-      "?category=k3&kind=products&hidden=true",
+      "?search=+cro+&category=k3&kind=products&hidden=true",
     ),
   );
   await waitFor(() =>
@@ -675,6 +676,30 @@ test("Consumable is Расходник in Russian", async () => {
   screen.getByRole("radio", { name: "Расходники" });
 });
 
+test("a card opened from a filtered list leads back to the same list", async () => {
+  stub();
+  const address = "?search=cro&category=k3&kind=products";
+  const router = renderAt(`/orgs/o1/catalogue${address}`, { catalogue: true });
+  fireEvent.click(
+    within(await screen.findByRole("table")).getByText("Croissant"),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p3"),
+  );
+  // The card's answer is not stubbed: the link stands over the error too.
+  fireEvent.click(
+    await within(screen.getByRole("main")).findByRole("link", {
+      name: en.catalogue.card.back,
+    }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue"),
+  );
+  expect(router.state.location.search).toBe(address);
+  const search = await screen.findByRole("textbox", { name: "Search by name" });
+  expect((search as HTMLInputElement).value).toBe("cro");
+});
+
 // The list scrolls inside its block (catalogue_list_scrolls). See docs/web/catalogue.md#the-list.
 
 test("the rows scroll inside the block under the head of the table, and a phone's cards under the filters", async () => {
@@ -740,4 +765,40 @@ test("without catalogue_list_scrolls the list scrolls with the page, as before",
       .getByRole("textbox", { name: "Search by name" })
       .closest('[class*="sticky"]'),
   ).toBeNull();
+});
+
+test("coming back from a card scrolls the block to where it was", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/catalogue?kind=products", {
+    catalogue: true,
+    catalogueListScrolls: true,
+  });
+  const block = async () =>
+    (await screen.findByRole("table")).parentElement as HTMLElement;
+  const first = await block();
+  await waitFor(() => expect(first.style.maxHeight).not.toBe(""));
+  first.scrollTop = 240;
+  fireEvent.scroll(first);
+  fireEvent.click(within(first).getByText("Croissant"));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p3"),
+  );
+  fireEvent.click(
+    await within(screen.getByRole("main")).findByRole("link", {
+      name: en.catalogue.card.back,
+    }),
+  );
+  const again = await block();
+  expect(again).not.toBe(first);
+  await waitFor(() => expect(again.scrollTop).toBe(240));
+
+  // The browser's Back does the same.
+  fireEvent.click(within(again).getByText("Croissant"));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/orgs/o1/catalogue/p3"),
+  );
+  await act(() => router.navigate(-1));
+  const back = await block();
+  expect(back).not.toBe(again);
+  await waitFor(() => expect(back.scrollTop).toBe(240));
 });

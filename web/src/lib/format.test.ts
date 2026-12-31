@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatTime,
   formatTimeRange,
+  isDay,
 } from "./format";
 
 test("money formats as the mock-ups show it", () => {
@@ -29,4 +30,11 @@ test("time is 24-hour, on the given clock, and a span uses an en dash", () => {
   expect(formatTimeRange(start, end, undefined, "Europe/Vilnius")).toBe(
     "07:30–15:00",
   );
+});
+
+test("a day of an address is one that exists", () => {
+  expect(isDay("2026-12-18")).toBe(true);
+  for (const text of ["", "2026-12", "2026-02-31", "2026-13-01", "today"]) {
+    expect(isDay(text)).toBe(false);
+  }
 });

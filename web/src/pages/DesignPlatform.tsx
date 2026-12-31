@@ -41,7 +41,7 @@ import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
-import { formatDate } from "../lib/format";
+import { formatDate, isDay } from "../lib/format";
 import {
   fill,
   pluralText,
@@ -49,6 +49,7 @@ import {
   useLocale,
   useT,
 } from "../lib/language";
+import { useListPlace, useListView } from "../lib/listView";
 import { useMe, useSession } from "../lib/queries";
 import { userId } from "../lib/session";
 import { useInvitations, usePlatformOrganisations } from "./Platform";
@@ -547,8 +548,9 @@ function SearchField({
  * Deactivate… confirmed by typing the name, and Reactivate. See docs/web/platform.md#organisations.
  */
 export function PlatformOrganisations() {
-  const [search, setSearch] = useState("");
+  const [{ search }, set] = useListView({ search: "" });
   const list = usePlatformOrganisations(true, search.trim());
+  useListPlace(list.data !== undefined);
   // The invitations need orgs.edit, so their answer also says whether organisations may change.
   const invitations = useInvitations(true).data;
   const edit = invitations !== null && invitations !== undefined;
@@ -666,7 +668,7 @@ export function PlatformOrganisations() {
         <SearchField
           label={t.platform.searchByName}
           value={search}
-          onChange={setSearch}
+          onChange={(v) => set({ search: v })}
         />
       </div>
       {body}
@@ -1158,14 +1160,14 @@ export function PlatformAdministrators() {
 // ---------------------------------------------------------------------------------------------
 // The audit log
 
-const NO_FILTERS: Filters = {
+const NO_FILTERS = {
   org_id: "",
   user_id: "",
   action: "",
   target_id: "",
   from: "",
   to: "",
-};
+} as const;
 
 function value(v: unknown): string {
   return v === undefined ? "—" : typeof v === "string" ? v : JSON.stringify(v);
@@ -1542,10 +1544,21 @@ function Period({
  */
 export function PlatformAuditLog() {
   const organisations = usePlatformOrganisations(true, "");
-  const [draft, setDraft] = useState<Filters>(NO_FILTERS);
-  const [applied, setApplied] = useState<Filters>(NO_FILTERS);
+  const [view, setApplied] = useListView(NO_FILTERS);
+  // A period from the address is taken only whole: the calendar cannot show half of one or no date.
+  const whole = isDay(view.from) && isDay(view.to);
+  const applied: Filters = whole ? view : { ...view, from: "", to: "" };
+  // The target being typed, over the one the log is read by.
+  const [target, setTarget] = useState({
+    typed: applied.target_id,
+    over: applied.target_id,
+  });
+  if (target.over !== applied.target_id) {
+    setTarget({ typed: applied.target_id, over: applied.target_id });
+  }
   const [open, setOpen] = useState<string | null>(null);
   const records = useRecords(applied);
+  useListPlace(records.data !== undefined);
   // Who acted and the actions within the chosen organisation, for the lists and the names.
   const actors = useAuditActors(applied.org_id);
   const actions = useAuditActions(applied.org_id);
@@ -1553,17 +1566,15 @@ export function PlatformAuditLog() {
   const orgs = new Map((organisations.data ?? []).map((o) => [o.id, o.name]));
   const t = useT();
   const locale = useLocale();
-  const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
-    setDraft({ ...draft, [key]: e.target.value });
   // Every filter but the target reads the log on choosing; the target only on
   // Enter or on leaving its field. A filter not yet committed (a target being typed) is not read.
   const choose = (key: keyof Filters, v: string) => {
-    setDraft({ ...draft, [key]: v });
     setApplied({ ...applied, [key]: v });
   };
   const commitTarget = () => {
-    if (draft.target_id.trim() !== applied.target_id) {
-      setApplied({ ...applied, target_id: draft.target_id.trim() });
+    const typed = target.typed.trim();
+    if (typed !== applied.target_id) {
+      setApplied({ target_id: typed });
     }
   };
 
@@ -1737,8 +1748,8 @@ export function PlatformAuditLog() {
           aria-label={t.platform.targetId}
           placeholder={t.platform.targetId}
           className={filterInput}
-          value={draft.target_id}
-          onChange={set("target_id")}
+          value={target.typed}
+          onChange={(e) => setTarget({ ...target, typed: e.target.value })}
           onBlur={commitTarget}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -1750,10 +1761,7 @@ export function PlatformAuditLog() {
         <Period
           from={applied.from}
           to={applied.to}
-          onChoose={(from, to) => {
-            setDraft({ ...draft, from, to });
-            setApplied({ ...applied, from, to });
-          }}
+          onChoose={(from, to) => setApplied({ from, to })}
         />
       </form>
       {body}

@@ -164,6 +164,25 @@ test("on a phone the menu opens over a scrim from the top bar and closes", async
   expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
 });
 
+test("signing out forgets how the lists were looked at", async () => {
+  vi.mocked(token).mockResolvedValue("t1");
+  stubGet({
+    "/v1/me/organisations": { platform: false, organisations: [coffee] },
+    "/v1/orgs/{org_id}/me/access": access(every),
+  });
+  renderAt("/orgs/o1/nowhere");
+  fireEvent.click(await screen.findByRole("button", { name: "Open the menu" }));
+  window.sessionStorage.setItem("list:/orgs/o1/staff", "{}");
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Menu" })).getByRole("button", {
+      name: "Sign out",
+    }),
+  );
+  await waitFor(() =>
+    expect(window.sessionStorage.getItem("list:/orgs/o1/staff")).toBeNull(),
+  );
+});
+
 test("a section's header shows its tabs, each at the API's address", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   stubGet({

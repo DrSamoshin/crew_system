@@ -3,7 +3,7 @@ title: Costs and Equipment
 type: page
 tags: [crew_system, web, ui, economics, costs, equipment]
 sources: []
-related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md, stock.md, catalogue.md, sales.md]
+related: [../operations/staff/pay-taxes.md, _index.md, payroll.md, organisation.md, design.md, languages.md, ../operations/economics/costs.md, ../operations/economics/equipment.md, ../operations/economics/profit.md, ../operations/access/rights-and-roles.md, ../first-feature.md, design/screens/economics/_index.md, stock.md, catalogue.md, sales.md, economics.md]
 updated: 2026-12-31
 stable: false
 ---

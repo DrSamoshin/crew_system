@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, discounts, directory, channels]
 sources: []
 related: [_index.md, bearers.md, ../catalog/pricing.md, ../access/rights-and-roles.md, ../customers/loyalty.md, ../selling/order.md, discounts.md, ../../web/organisation.md, ../../web/sales.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -34,7 +34,7 @@ What an entry gains later:
 | Condition | A customer's programme, a coupon, an accumulation, or none |
 | Availability | Which rights are needed to apply it |
 
-A bearer is not among them: the organisation carries every discount — see [bearers](bearers.md).
+Who pays is not among them: a discount lowers the revenue where it was given — see [where it is counted](bearers.md).
 
 ## A discount reduces a price, and nothing else
 

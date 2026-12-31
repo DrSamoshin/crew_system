@@ -443,3 +443,96 @@ test("Discount on the order gives one to every line, in place of theirs", async 
     },
   );
 });
+
+test("Delivery at a point with Shipment on adds the guest, the day and the price; it has Take payment and no Paid and completed", async () => {
+  stub({ ...gedimino, shipment: true });
+  const post = posted(19);
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  const type = within(order()).getByRole("radiogroup", { name: "Type" });
+  expect(
+    within(type)
+      .getAllByRole("radio")
+      .map((r) => r.textContent),
+  ).toEqual(["On site", "Takeaway", "Delivery"]);
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(within(type).getByRole("radio", { name: "Delivery" }));
+  expect(
+    within(order()).queryByRole("button", { name: "Paid and completed" }),
+  ).toBeNull();
+  const take = within(order()).getByRole("button", { name: "Take payment" });
+  fireEvent.click(within(order()).getByRole("radio", { name: "Transfer" }));
+  // It waits for the guest.
+  expect((take as HTMLButtonElement).disabled).toBe(true);
+  const field = (name: string, value: string) =>
+    fireEvent.change(within(order()).getByLabelText(name), {
+      target: { value },
+    });
+  // The day is tomorrow until changed.
+  const next = new Date();
+  next.setDate(next.getDate() + 1);
+  expect(
+    (within(order()).getByLabelText("Day") as HTMLInputElement).value,
+  ).toBe(next.toLocaleDateString("sv"));
+  field("Name", "Mantas Ž.");
+  field("Telephone", "+370 612 04417");
+  field("Address", "Pylimo 21-8, Vilnius");
+  field("Day", "2027-01-02");
+  expect((take as HTMLButtonElement).disabled).toBe(true);
+  field("Delivery price", "5,00");
+  expect((take as HTMLButtonElement).disabled).toBe(false);
+  // The delivery price is in what is to pay.
+  within(order()).getByText("8.20");
+  fireEvent.click(take);
+  await screen.findByText("Order 19 is paid");
+  expect(post).toHaveBeenCalledWith(
+    "/v1/orgs/{org_id}/sales/points/{point_id}/orders",
+    {
+      params: { path: { org_id: "o1", point_id: "m1" } },
+      body: {
+        type: "shipment",
+        payment_method: "transfer",
+        lines: [{ product_id: "p1", quantity: "1", unit: "pcs" }],
+        delivery: {
+          guest_name: "Mantas Ž.",
+          guest_phone: "+370 612 04417",
+          guest_address: "Pylimo 21-8, Vilnius",
+          needed_on: "2027-01-02",
+          delivery_price: "5.00",
+        },
+      },
+    },
+  );
+  // The form empties, the first type chosen again.
+  expect(within(order()).queryByLabelText("Name")).toBeNull();
+});
+
+test("in Russian Delivery follows the glossary", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub({ ...gedimino, shipment: true });
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(
+    within(screen.getByRole("complementary", { name: "Заказ" })).getByRole(
+      "radio",
+      { name: "Доставка" },
+    ),
+  );
+  screen.getByLabelText("Стоимость доставки");
+});
+
+test("on a phone a delivery's order page has Take payment and no Paid and completed", async () => {
+  stub({ ...gedimino, shipment: true });
+  renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+  await screen.findByText("Cappuccino");
+  fireEvent.click(tile("Cappuccino"));
+  fireEvent.click(within(order()).getByRole("radio", { name: "Delivery" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "1 · 3.20 — to the order" }),
+  );
+  const page = await screen.findByRole("dialog");
+  within(page).getByRole("button", { name: "Take payment" });
+  expect(
+    within(page).queryByRole("button", { name: "Paid and completed" }),
+  ).toBeNull();
+});

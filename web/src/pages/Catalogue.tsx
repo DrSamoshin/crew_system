@@ -518,7 +518,7 @@ export function CardDialog({
   editing?: Product;
   // The card being changed was used, so its unit is fixed.
   unitLocked?: boolean;
-  // The pack_contents feature: a card in pieces asks what is inside one (#990).
+  // The pack_contents feature: an ingredient in pieces asks what is inside one (#990).
   packContents?: boolean;
   // The consumables feature: the Consumable mark, which takes the other two off (#1108).
   consumables?: boolean;
@@ -569,8 +569,8 @@ export function CardDialog({
       setConsumable(false);
     }
   };
-  // What is inside one piece: a quantity, empty for none, in grams or millilitres. It is asked of a
-  // card in pieces only, whether its unit is locked or not.
+  // What is inside one piece: a quantity, empty for none, in grams or millilitres. It is asked of an
+  // ingredient in pieces only, whether its unit is locked or not.
   const [contentQuantity, setContentQuantity] = useState(
     editing?.content_quantity === undefined
       ? ""
@@ -579,8 +579,8 @@ export function CardDialog({
   const [contentUnit, setContentUnit] = useState<"g" | "ml">(
     editing?.content_unit ?? "g",
   );
-  // A consumable is never converted, so what is inside one is not asked of it.
-  const asksContents = packContents && unit === "pcs" && !consumable;
+  // Only an ingredient is opened into another one (docs/web/catalogue.md#the-list).
+  const asksContents = packContents && unit === "pcs" && ingredient;
   const contents = contentQuantity.trim().replace(",", ".");
   const [endings, setEndings] = useState<Ending[] | null>(null);
   const sale = saleOf(ingredient, product, consumable, sales);
@@ -593,11 +593,11 @@ export function CardDialog({
         ingredient,
         product,
         ...(consumables && { consumable }),
-        // Left out, or for a card not in pieces, it is none. A card changed into a consumable keeps
-        // what it said, as it is not asked any more.
+        // Left out, or for a card not in pieces, it is none. A card without the mark Ingredient
+        // keeps what it said, as it is not asked any more.
         ...(asksContents && contents !== ""
           ? { content_quantity: contents, content_unit: contentUnit }
-          : consumable &&
+          : !ingredient &&
               unit === "pcs" &&
               editing?.content_quantity !== undefined &&
               editing.content_unit !== undefined

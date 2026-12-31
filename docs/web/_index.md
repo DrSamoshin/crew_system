@@ -4,7 +4,7 @@ type: topic-index
 tags: [crew_system, web, ui, navigation]
 sources: []
 related: [../_index.md, ../first-feature.md, ../architecture.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, ../operations/access/rights-and-roles.md, ../operations/overview/concept.md, ../_todo.md, design.md, design/_index.md, languages.md, costs.md, claude.md, stock.md, catalogue.md, sales.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -38,8 +38,8 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 12 | Platform administration | [platform](platform.md) |
 | 13 | The month report, costs, equipment | [costs](costs.md) |
 | 14 | Connecting Claude | [claude](claude.md) |
-| 15 | The catalogue: cards, recipes, prices — drawn, not in the scope yet | [catalogue](catalogue.md) |
-| 16 | Stock: balances, requests, orders to stock, shipments, counts — drawn, not in the scope yet | [stock](stock.md) |
+| 15 | The catalogue: cards, recipes, prices | [catalogue](catalogue.md) |
+| 16 | Stock: balances, requests, orders to stock, shipments, counts | [stock](stock.md) |
 | 17 | Sales: a new order, in progress, completed, refunds | [sales](sales.md) |
 
 ## The frame

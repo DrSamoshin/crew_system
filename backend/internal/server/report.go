@@ -116,8 +116,8 @@ func profitLines(l report.Lines) api.MonthProfitLines {
 		Refunds: l.Refunds.StringFixed(2), Revenue: l.Revenue.StringFixed(2), InternalIncome: cents(l.InternalIncome),
 		Ingredients: l.Ingredients.StringFixed(2), GoodsFromOwnPoints: cents(l.GoodsFromOwnPoints),
 		Consumables: l.Consumables.StringFixed(2), Labour: cents(l.Labour), Costs: l.Costs.StringFixed(2),
-		CardFee: l.CardFee.StringFixed(2), Tax: cents(l.Tax), WriteOff: l.WriteOff.StringFixed(2), BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common),
-		Net: cents(l.Net), Expenses: cents(l.Expenses)}
+		CardFee: l.CardFee.StringFixed(2), Tax: cents(l.Tax), WriteOff: l.WriteOff.StringFixed(2),
+		BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common), Net: cents(l.Net), Expenses: cents(l.Expenses)}
 }
 
 // readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.

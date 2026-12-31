@@ -94,10 +94,10 @@ function ChangeRate({
   );
   const title =
     kind === "tax" ? t.economics.changeTax : t.economics.changeCardFee;
+  const typed = rate.trim().replace(",", ".").replace(/%$/, "").trim();
   const save = useMutation({
     mutationFn: async () => {
       const params = { path: { org_id: orgId, month } };
-      const typed = rate.trim().replace(",", ".").replace(/%$/, "").trim();
       const { data, error, response } =
         kind === "tax"
           ? await client.PUT("/v1/orgs/{org_id}/taxes/{month}", {
@@ -200,7 +200,8 @@ function ChangeRate({
             <p>{keeps}</p>
           </Banner>
         )}
-        {kind === "card_fee" && (
+        {/* A rate of 0 stops the fee: from then on it is entered by hand again. */}
+        {kind === "card_fee" && !(typed !== "" && Number(typed) === 0) && (
           <p className="text-small text-text-secondary">
             {t.economics.notByHand}
           </p>

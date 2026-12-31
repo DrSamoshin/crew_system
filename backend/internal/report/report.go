@@ -140,8 +140,8 @@ func WithCardFee() Option {
 }
 
 // Category is a row of the table by category: a category with a cost in the month, the card fee when CardFee is
-// set (only in the profit of a month, #1315), or the write-off of equipment when Equipment is set. Points holds an amount for each point of the report, in its
-// order; Shared is nil in a point reader's report.
+// set (only in the profit of a month, #1315), or the write-off of equipment when Equipment is set. Points holds an
+// amount for each point of the report, in its order; Shared is nil in a point reader's report.
 type Category struct {
 	ID        pgtype.UUID
 	Name      string

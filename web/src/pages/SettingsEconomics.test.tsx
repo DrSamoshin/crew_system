@@ -180,6 +180,11 @@ test("Change the card fee says that it is no longer entered by hand", async () =
   );
   within(dialog).getByText("The months before keep 1.5%");
   expect(within(dialog).queryByRole("radio")).toBeNull();
+  // 0 stops the fee, so it may be entered by hand again.
+  fireEvent.change(within(dialog).getByLabelText("Rate, %"), {
+    target: { value: "0" },
+  });
+  expect(within(dialog).queryByText(/by hand/)).toBeNull();
   fireEvent.change(within(dialog).getByLabelText("Rate, %"), {
     target: { value: "2" },
   });

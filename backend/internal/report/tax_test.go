@@ -22,8 +22,8 @@ func afterText(l Lines) string {
 	return out
 }
 
-// The tax and the card fee of November 2026 (#1315): B sells 1000.00 by card, of which 20.00 is given back, and 50.00
-// in cash; A sells nothing. The month costs B 50.00 and the organisation 200.00 in common, two to one by opening hours.
+// The tax and the card fee of November 2026 (#1315): B sells 1000.00 by card, 100.00 of it a
+// delivery with its price, of which 20.00 is given back, and 50.00 in cash and by transfer; A sells nothing. The month costs B 50.00 and the organisation 200.00 in common, two to one by opening hours.
 // See docs/operations/economics/point-economics.md#taxes and #the-card-fee.
 func TestTheTaxAndTheCardFeeInTheProfit(t *testing.T) {
 	pool := fixture(t)
@@ -43,23 +43,28 @@ func TestTheTaxAndTheCardFeeInTheProfit(t *testing.T) {
 		orgID).Scan(&croissant); err != nil {
 		t.Fatal(err)
 	}
-	sale := func(number int, method, total, on string) string {
+	sale := func(point string, number int, method, total, on string) string {
 		t.Helper()
 		var id string
 		if err := pool.QueryRow(ctx, `INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status,
 			payment_method, paid_on, total, completed_on, completed_at, created_by, created_at, updated_at)
 			VALUES (gen_random_uuid(), $1, $2, $5::date, 'on_site', 'guest', 'completed', $3, $5::date, $4::numeric,
-			$5::date, now(), $6, now(), now()) RETURNING id::text`, pointB, number, method, total, on, owner).
+			$5::date, now(), $6, now(), now()) RETURNING id::text`, point, number, method, total, on, owner).
 			Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
-	card := sale(1, "card", "1000", "2026-11-12")
-	sale(2, "cash", "50", "2026-11-12")
-	sale(3, "card", "400", "2026-10-31")
+	card := sale(pointB, 1, "card", "900", "2026-11-12")
+	sale(pointB, 2, "cash", "30", "2026-11-12")
+	sale(pointB, 3, "transfer", "20", "2026-11-12")
+	sale(pointB, 4, "card", "400", "2026-10-31")
+	exec(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, guest_name, guest_phone,
+		guest_address, delivery_price, payment_method, paid_on, needed_on, total, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, 5, '2026-11-14', 'shipment', 'guest', 'open', 'Anna', '+100', 'Main st 1', 3.50,
+		'card', '2026-11-14', '2026-11-14', 100, $2, now(), now())`, pointB, owner)
 	exec(`WITH l AS (INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, created_at)
-			VALUES (gen_random_uuid(), $1, 1, $2, 10, 1000, now()) RETURNING id)
+			VALUES (gen_random_uuid(), $1, 1, $2, 9, 900, now()) RETURNING id)
 		INSERT INTO order_lines (id, order_id, position, product_id, quantity, total, is_refund, original_line_id,
 			returned_to_stock, refunded_on, created_at)
 		SELECT gen_random_uuid(), $1, 1, $2, 1, 20, true, id, false, '2026-11-13', now() FROM l`, card, croissant)
@@ -118,6 +123,13 @@ func TestTheTaxAndTheCardFeeInTheProfit(t *testing.T) {
 	}
 	if loss := read(owner, time.December); loss.Tax == nil || !loss.Organisation.Tax.IsZero() {
 		t.Errorf("December = %+v", loss)
+	}
+	// Each point has the fee of what was paid there, and the organisation that of both.
+	sale(pointA, 6, "card", "200", "2026-12-10")
+	sale(pointB, 7, "card", "100", "2026-12-10")
+	if p := read(owner, time.December); p.Organisation.CardFee.StringFixed(2) != "4.50" ||
+		p.Points[0].CardFee.StringFixed(2) != "3.00" || p.Points[1].CardFee.StringFixed(2) != "1.50" {
+		t.Errorf("the card fee of two points = %+v", p)
 	}
 	// Without payroll.view the card fee stands and nothing of the tax.
 	v := read(viewer, time.November)

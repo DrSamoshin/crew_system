@@ -64,8 +64,8 @@ const aboutProfit = "The profit of a month, the same lines for the organisation 
 	"own points, consumables, labour with taxes, costs, the card fee — a percentage of what guests paid by card — and " +
 	"the write-off of equipment, all positive; the profit before common costs, the common costs, the tax and the net " +
 	"profit. A tax on the revenue is each point's own; one on the profit is the organisation's, divided between the " +
-	"points by opening hours; tax says which it is, and is absent in a month without one. The organisation is counted by itself, with goods from " +
-	"own points at what they really cost, all pay in its labour and only its other costs in common costs; the points " +
+	"points by opening hours; tax says which it is, and is absent in a month without one. The organisation is " +
+	"counted by itself, with goods from own points at what they really cost, all pay in its labour and only its other costs in common costs; the points " +
 	"carry their share of what is common by opening hours, and need not add up to the organisation. A reader of " +
 	"points only gets those points, down to the profit before common costs. Without the payroll right it comes " +
 	"without labour and without profit, and says so."

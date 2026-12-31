@@ -42,7 +42,8 @@ type Lines struct {
 	// Costs and WriteOff are those of the point; for the organisation those of its points.
 	Costs, WriteOff decimal.Decimal
 	// CardFee is the percentage in force of what guests paid by card at the point (#1315); a refund does not lower it.
-	// For the organisation that of its points, as it is charged where they paid.
+	// For the organisation the sum of its points' in cents, as its costs are: it is charged where they paid, and so
+	// meets the row of the costs by category.
 	CardFee decimal.Decimal
 	// BeforeCommon is the profit before common costs.
 	BeforeCommon *decimal.Decimal

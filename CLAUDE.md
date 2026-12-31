@@ -17,12 +17,12 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 
 ## Labels
 
-- **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:ready` (approved, the developer may take it), `status:in-progress`, `status:in-review`, `status:deployed`.
+- **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:planned` (approved, waits for its blockers), `status:ready` (approved and free; adding it starts a developer), `status:in-progress`, `status:in-review`, `status:deployed`.
 - **Story status:** `status:draft`, `status:in-progress`, `status:deployed`, `status:released`.
-- **Overlays:** `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
+- **Overlays:** `ci-failed` (CI could not merge its pull request; adding it starts a repair), `pr-queue` (waits for its turn to open a pull request), `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
-- `status:ready` is set by the task planner on every task it plans except a release, by the owner's word, and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise. The owner approves a feature in its documentation; the planner plans only what is fully clear there.
+- `status:ready` is set by the task planner on every task it plans that has no open blocker, except a release; by CI on a `status:planned` task when its last blocker merges, and on a failed deploy; by the nightly cycle; by the owner's word; and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise. The owner approves a feature in its documentation; the planner plans only what is fully clear there.
 - **A release waits for the owner**: the release task of a story, and the only task of a single-task story, whose flag is on from the start, stay in `status:draft` until the owner's word.
 
 ## Feature Flags
@@ -38,9 +38,10 @@ Process: [principles](https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/
 
 ## Bugs and Deploy
 
+- **A task closes at the merge** and frees what waited for it; `status:deployed` comes after a healthy deploy.
 - **Bugs are fixed without the owner's approval** when the expected behaviour is clear from `docs/`; otherwise ask with `needs-owner`. A fix touching the escalation list still waits for the owner before it merges.
 - **One merge, one deploy.** The next pull request merges only after the previous deploy is confirmed healthy.
-- **Deploy freeze.** After a rollback CI opens a `p0` `type:bug` with `deploy-blocked`. While it is open nothing merges except the pull request that closes it. The fix goes forward; never revert the faulty commit. The developer takes it first.
+- **Deploy freeze.** After a rollback CI opens a `p0` `type:bug` with `deploy-blocked`. While it is open nothing merges except the pull request that closes it. The fix goes forward; never revert the faulty commit. It starts a developer at once, and its pull request waits for nobody.
 
 ## Blockers
 
@@ -51,11 +52,11 @@ gh api -X POST repos/DrSamoshin/crew_system/issues/<blocked>/dependencies/blocke
 gh api -X POST repos/DrSamoshin/crew_system/issues/<blocked>/labels -f "labels[]=blocked"
 ```
 
-Whoever closes an issue checks the issues it blocks (`.../issues/<n>/dependencies/blocking`) and removes `blocked` from those with no open blockers left.
+Whoever closes an issue checks the issues it blocks (`.../issues/<n>/dependencies/blocking`), removes `blocked` from those with no open blockers left, and turns their `status:planned` into `status:ready`. CI does it for every merge. A task with an open blocker is never `status:ready`.
 
 ## Claiming
 
-An agent claims an issue by adding `status:in-progress` before any work. An issue that already has `status:in-progress` belongs to another run: skip it.
+An agent claims an issue by adding `status:in-progress` before any work. An issue that already has `status:in-progress` belongs to another run: skip it. The developer first removes the label that started it.
 
 ## Comments
 
@@ -76,6 +77,8 @@ Every agent comment starts with its role in bold, for example `**Task planner**`
 **Recommendation:** option N, because ...
 ```
 
+**Whoever answers a question on a task** posts the answer (`**Owner** — answer`, or the role that speaks for the owner), removes `needs-owner` and `status:in-review`, and adds `status:ready` last: that starts a developer.
+
 In a local chat session, discuss with the owner in the chat first; anything that changes documented behaviour still goes to the documentation through a clarification issue.
 
 ## Review
@@ -92,14 +95,16 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Developer and CI
 
-- One task at a time: after opening a pull request the developer waits for CI (at most 30 minutes, short polls), fixes failures (at most three attempts), and takes the next task only after the merge — or after leaving the pull request with `needs-owner`.
+- **One run, one task.** GitHub starts a developer when a task gets `status:ready` or `ci-failed`. It writes the code, waits until no other task's pull request is open, merges `main` into its branch, opens the pull request and ends. It does not wait for CI.
+- **One open pull request at a time**; tasks that do not depend on each other are written in parallel.
+- **CI merges a green pull request.** When a check fails or it conflicts with `main`, CI labels the task `ci-failed`, and a new run repairs it; after three repairs CI adds `needs-owner`.
 
 ## Skills
 
-- `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The nightly cloud task runs only this.
+- `/cycle` — the nightly safety net: runs `/plan-tasks`, releases claims older than 3 hours, starts again what no event started. It writes no code. The nightly cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. A cloud task of its own runs it as soon as that issue is opened or gets `docs-updated`; the nightly cycle is the fallback. Only the planner closes a `type:docs-change` issue. The rules for stories and tasks live in this skill.
 - `/review` — the owner's session: approves releases and other drafts (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
-- `/develop` — developer: one task at a time, takes the reviewer's notes, opens a pull request, waits for CI and the merge.
+- `/develop` — developer: one run, one task; takes the reviewer's notes, waits for its turn, opens the pull request and ends; repairs one that CI could not merge.
 
 ## Subagents
 

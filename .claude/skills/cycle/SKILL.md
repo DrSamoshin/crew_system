@@ -1,42 +1,54 @@
 ---
 name: cycle
-description: The nightly cycle. Releases stale claims, then runs the stages in order - /plan-tasks, /develop. The scheduled cloud task runs only this skill.
+description: The nightly safety net. Developers and the planner are started by GitHub events; this run plans what no event picked up and starts again what was lost. The scheduled nightly task runs only this skill.
 ---
 
 # /cycle
 
-The nightly cycle. Read `CLAUDE.md` first; its rules apply. `R=repos/DrSamoshin/crew_system` below.
-State lives only in GitHub labels; the cycle keeps none of its own.
+The nightly safety net. Read `CLAUDE.md` first; its rules apply. `R=repos/DrSamoshin/crew_system` below.
+State lives only in GitHub labels; the cycle keeps none of its own. **It writes no code and does not run
+`/develop`**: a label it sets starts a developer.
 
-## 1. Release Stale Claims
-
-An issue claimed with `status:in-progress` more than **12 hours** ago belongs to a run that has
-ended. For each one:
+`status:ready` and `ci-failed` start a run only at the moment they are added. To start one again, remove the
+label and add it:
 
 ```bash
-gh api "$R/issues?labels=status:in-progress&state=open&per_page=100" --jq '.[] | {number, labels: [.labels[].name]}'
-gh api "$R/issues/<n>/events?per_page=100" \
-  --jq '[.[] | select(.event == "labeled" and .label.name == "status:in-progress")] | last | .created_at'
+restart() { gh api -X DELETE "$R/issues/$1/labels/$2" --silent; gh api -X POST "$R/issues/$1/labels" -f "labels[]=$2" --silent; }
+labeled_at() { gh api --paginate "$R/issues/$1/events?per_page=100" \
+  --jq ".[] | select(.event == \"labeled\" and .label.name == \"$2\") | .created_at" | tail -1; }
 ```
 
-- **skip it** when it has `needs-owner` or an open pull request from a `task/<n>-` branch: that work
-  is waiting for the owner or for CI, not abandoned
-- older than 12 hours → remove `status:in-progress`; a task (not `type:docs-change`) also gets
-  `status:ready` back
-- otherwise leave it
-
-## 2. Plan
+## 1. Plan
 
 Run `/plan-tasks`.
 
-## 3. Develop
+## 2. Release Stale Claims
 
-Run `/develop` until nothing is left.
+An issue with `status:in-progress` for more than **3 hours** belongs to a run that has ended: one run does one
+task. Skip it when it has `needs-owner`. Otherwise remove `status:in-progress` and `pr-queue`, then:
 
-## Stopping
+- a `type:docs-change` issue → nothing more, `/plan-tasks` takes it; run that again
+- its pull request is open and not a draft → add `ci-failed` when a check failed or it conflicts with `main`,
+  otherwise `status:in-review`
+- otherwise → add `status:ready`
 
-When the subscription's usage runs out, stop where you are. The next night continues from the labels.
+## 3. Free What Is Planned
+
+A task with `status:planned` and no open blocker (`gh api "$R/issues/<n>/dependencies/blocked_by"`) → remove
+`blocked` and `status:planned`, then add `status:ready`.
+
+## 4. Start What Was Lost
+
+Longer than an hour, without `status:in-progress` and `needs-owner`:
+
+- `status:ready`, not a story, no open blocker → `restart <n> status:ready`
+- `ci-failed` → `restart <n> ci-failed`
+- `status:in-review` with an open pull request that is not a draft, whose checks failed or which conflicts with
+  `main` → remove `status:in-review`, add `ci-failed`
+
+Before any restart, look at the task's comments: when two runs already ended without a result, add `needs-owner`
+with what happened instead.
 
 ## Result
 
-One report: claims released, the planner's result, the developer's result.
+One report: the planner's result; claims released, tasks freed and restarted, each with its number and why.

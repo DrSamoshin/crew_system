@@ -80,6 +80,10 @@ for n in "${candidates[@]}"; do
   fi
   if [ "$(jq -r '.mergeable' <<<"$pr")" != true ]; then
     echo "#$n: not mergeable"
+    # null means GitHub has not computed it yet; false is a conflict with main.
+    if [ "$(jq -r '.mergeable' <<<"$pr")" = false ]; then
+      SHA="" "$(dirname "$0")/mark-failed.sh" "$n" "it conflicts with main" || true
+    fi
     continue
   fi
 

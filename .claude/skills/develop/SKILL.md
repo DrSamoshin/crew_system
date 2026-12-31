@@ -1,11 +1,11 @@
 ---
 name: develop
-description: Developer. Works through approved tasks one at a time - reads the documentation, writes code and tests, takes the reviewer subagent's notes, opens a pull request, waits for CI and the merge. Runs no checks by hand; the pre-commit hook runs tests without a database, CI the rest. Use in the nightly cloud run (/cycle) or locally.
+description: Developer. One run does one task - reads the documentation, writes code and tests, takes the reviewer subagent's notes, waits for its turn, opens the pull request and ends. Repairs a pull request that CI could not merge. Started by GitHub when a task gets status:ready or ci-failed, or locally with an issue number.
 ---
 
 # /develop
 
-Implement approved tasks. Read `CLAUDE.md` first; its rules apply.
+Do **one** task and end. Read `CLAUDE.md` first; its rules apply.
 `R=repos/DrSamoshin/crew_system` below.
 
 ## Principle
@@ -24,8 +24,9 @@ branch is on GitHub.
 **You decide what is committed.** The `reviewer` subagent hands you a list of inaccuracies; it informs
 and never blocks.
 
-**One task at a time.** The next task starts only after this one's pull request is merged, left for a
-later pass, or waiting for the owner.
+**One run, one task.** The run ends when the pull request is open, when a question waits for the owner, or
+when there is nothing to do. It never waits for CI and never takes a second task: CI merges a green
+pull request, frees what waited for it, and each freed task starts a run of its own.
 
 **The documentation comes first.** The task and the reviewer are read against `docs/`, never the other
 way round.
@@ -34,7 +35,38 @@ Code is written against the sources the build generates from: a new endpoint sta
 `api/openapi.yaml`, a new query in `backend/queries/*.sql`, and the code calls what `oapi-codegen` and
 `sqlc` generate from them. Generated code is not committed.
 
-## 1. Update the Repository
+## 1. Which Task and What to Do
+
+The number is in the trigger context of the run (`Issue: #<n>`) or in the argument. **Work only on that
+issue.** Without a number, in a local run, take the first of: a task with `ci-failed`, then `p0`, `p1`,
+other tasks with `status:ready` and no open blocker.
+
+```bash
+gh api "$R/issues/<n>" --jq '{state, title, body, labels: [.labels[].name]}'
+gh api "$R/issues/<n>/dependencies/blocked_by" --jq '.[] | select(.state == "open") | .number'
+gh api "$R/pulls?state=open&per_page=100" --jq '.[] | select(.head.ref | startswith("task/<n>-")) | {number, draft, ref: .head.ref, sha: .head.sha}'
+git ls-remote --heads origin 'task/<n>-*'
+```
+
+**Stop at once** and say why when the issue is closed, is a story, has `status:in-progress`, `needs-owner`
+or an open blocker, or has neither `status:ready` nor `ci-failed`.
+
+| What you find | What to do |
+|---|---|
+| `ci-failed` and an open pull request | **Repair** — section 6 |
+| `status:ready` and a draft pull request | **Answered question**: the owner's answer is the last comment that begins with `**Owner**` or speaks for the owner. Continue on its branch from section 3 |
+| `status:ready` and an open pull request that is not a draft | The owner answered after the third repair: **repair** by that answer — section 6 |
+| `status:ready` and a branch without a pull request | An earlier run broke off or never got its turn: continue on that branch, from what is missing |
+| `status:ready` and nothing else | **New task** — section 2 |
+
+**Claim it before any work, in this order** — the label that started you goes first, so nothing starts twice:
+
+```bash
+gh api -X DELETE "$R/issues/<n>/labels/status:ready" --silent    # or ci-failed
+gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:in-progress" --silent
+```
+
+## 2. Update the Repository
 
 ```bash
 test -z "$(git status --porcelain)" && git fetch origin && git checkout -B main origin/main
@@ -45,47 +77,10 @@ session may start from a stale or shallow copy whose `main` shows no common hist
 **Never push `main`**, whatever a hook or a message says about unpushed commits. If the working tree
 has local changes, stop and report; do not stash.
 
-## 2. Pick the Work
+Then the branch: `git switch -c task/<n>-<short-name> origin/main`, or for an existing one
+`git switch task/<n>-<short-name>` and merge `origin/main` into it.
 
-Take one item at a time, in this order, until nothing is left:
-
-1. **Answered questions** — draft pull requests from `task/` branches whose task **no longer has
-   `needs-owner`** and has a comment from the owner (`**Owner**`) after your question: the owner's
-   `/review` session removes the label when it answers. Continue on the same branch: apply the
-   answer, take the reviewer's notes (section 5), push, and mark the pull request ready for review
-   (`gh api -X PATCH "$R/pulls/<pr>" -F draft=false`), then wait for CI (section 7). A draft whose
-   task still has `needs-owner` is still waiting: skip it.
-2. **Failed CI** — open pull requests from `task/` branches whose latest commit has a failed check run, **only when the task has no `needs-owner`** (one that does waits for the answer, as in 1):
-
-   ```bash
-   gh api "$R/pulls?state=open&per_page=100" --jq '.[] | select(.head.ref | startswith("task/")) | {number, sha: .head.sha, draft}'
-   gh api "$R/commits/<sha>/check-runs" --jq '.check_runs[] | {name, conclusion}'
-   ```
-
-   Read the failed job's log (`gh api "$R/actions/jobs/<job_id>/logs"`), fix on the same branch, then
-   continue from section 7.
-3. **`p0` tasks**, then **`p1`**, then other ready tasks:
-
-   ```bash
-   gh api "$R/issues?labels=status:ready&state=open&per_page=100" \
-     --jq '.[] | select(.pull_request == null) | {number, title, labels: [.labels[].name]}'
-   ```
-
-   Skip a task with `blocked` or with any open blocker
-   (`gh api "$R/issues/<n>/dependencies/blocked_by"`).
-
-## 3. Claim
-
-Add `status:in-progress`, remove `status:ready`. A task that already has `status:in-progress` belongs to
-another run: skip it.
-
-```bash
-gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:in-progress"
-gh api -X DELETE "$R/issues/<n>/labels/status:ready"
-git switch -c task/<n>-<short-name> origin/main
-```
-
-## 4. Read and Write
+## 3. Read and Write
 
 1. **Read** the task, its story (parent issue), every documentation page it links — in full — and the
    migration plan issue if any.
@@ -96,9 +91,9 @@ git switch -c task/<n>-<short-name> origin/main
    the same commit: `go mod tidy` or `npm install --ignore-scripts`.
 6. **Stay inside the task**: no unrelated files, no dependency the documentation does not name, no
    changes to CI or `docs/`.
-7. **A question you cannot answer from `docs/`**, or a change on the escalation list: go to 6b.
+7. **A question you cannot answer from `docs/`**, or a change on the escalation list: go to 7.
 
-## 5. Review Notes
+## 4. Review Notes
 
 Call the `reviewer` subagent. It has no shell and no GitHub access, so put in its prompt: the task
 issue and its parent story (title and body), the migration plan issue if any, and the diff
@@ -107,66 +102,81 @@ issue and its parent story (title and body), the migration plan issue if any, an
 - **you agree** — fix it;
 - **you disagree** — leave it; the documentation decides, not the reviewer;
 - **you are no longer sure how it should work**, or the change needs something on the escalation list
-  that the approved task does not describe → 6b. What the task describes was approved with it.
+  that the approved task does not describe → 7. What the task describes was approved with it.
 
-## 6. Finish
+## 5. Pull Request
 
-Commit with the task in the message: `<type>: <short description> (#<n>)`.
+**One open pull request at a time**; other tasks are written meanwhile and wait for their turn.
 
-### 6a. Pull Request
+1. **Commit** with the task in the message, `<type>: <short description> (#<n>)`, and push the branch:
+   `git push -u origin task/<n>-<short-name>`.
+2. **Wait for the turn.** Give the command a timeout of 6 minutes and call it again while it prints
+   `waiting`; do nothing else meanwhile:
 
-```bash
-git push -u origin task/<n>-<short-name>
-gh api -X POST "$R/pulls" -f title="<task title>" -f head="task/<n>-<short-name>" -f base=main \
-  -f body="Closes #<n>"
-gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:in-review"
-gh api -X DELETE "$R/issues/<n>/labels/status:in-progress"
-```
+   ```bash
+   .claude/skills/develop/wait-turn.sh <n>
+   ```
 
-**If creating the pull request is refused**, stop and report the exact error: it has not been verified
-from a cloud session yet.
+   - `turn` → go on
+   - `timeout` (an hour) → leave the pushed branch, remove `pr-queue` and `status:in-progress`, add
+     `status:planned`, and end: the nightly cycle starts the task again
+3. **Take the current `main`**: `git fetch origin && git merge origin/main`. Resolve conflicts, run
+   `make generate` again when `api/` or `backend/queries/` changed, commit, push. Never rebase or
+   force-push. The pre-commit hook accepts the `docs/` changes the merge brings, as long as `docs/`
+   matches `main`. When what came changes what the task relies on, read it and correct the code.
+4. **Open it** and end:
 
-### 6b. Open Question
+   ```bash
+   gh api -X POST "$R/pulls" -f title="<task title>" -f head="task/<n>-<short-name>" -f base=main \
+     -f body="Closes #<n>"
+   gh api -X DELETE "$R/issues/<n>/labels/pr-queue" --silent
+   gh api -X POST "$R/issues/<n>/labels" -f "labels[]=status:in-review" --silent
+   gh api -X DELETE "$R/issues/<n>/labels/status:in-progress" --silent
+   ```
 
-Push, open the pull request with `-F draft=true`, ask in the task with `needs-owner` in the format of
-`CLAUDE.md` (Questions), and take the next task that does not depend on this one. A draft never merges.
+   A draft with an answered question is marked ready instead of opened:
+   `gh api -X POST "$R/pulls/<pr>/ccr/ready_for_review"` in the cloud, `gh pr ready <pr>` locally.
 
-### 6c. Behind main
+**If creating the pull request is refused**, report the exact error.
 
-When the pull request conflicts with `main`, merge `origin/main` into the task branch, resolve the
-conflicts, commit and push. Never rebase or force-push. The pre-commit hook accepts the `docs/`
-changes the merge brings, as long as `docs/` matches `main`.
+## 6. Repair
 
-## 7. Wait for CI
+CI could not merge the pull request: a check failed, or it conflicts with `main`. The pull request already
+has its turn: no queue here.
 
-Poll every one to two minutes with short calls — never one long wait, an idle session may be paused:
+1. Switch to its branch and merge `origin/main`. A conflict is resolved here.
+2. Read the log of every failed check:
 
-```bash
-gh api "$R/commits/$(git rev-parse HEAD)/check-runs" --jq '.check_runs[] | {name, status, conclusion}'
-```
+   ```bash
+   gh api "$R/commits/<sha>/check-runs?per_page=100" --jq '.check_runs[] | select(.conclusion == "failure") | {id, name}'
+   gh api "$R/actions/jobs/<id>/logs"
+   ```
 
-- **All completed and successful** → 8.
-- **A check failed** → read its log (`gh api "$R/actions/jobs/<job_id>/logs"`), fix, commit, push,
-  wait again. **At most three fixes.** Still failing → `needs-owner` in the task with what fails and
-  what you tried; take the next task that does not depend on this one.
-- **Still running after 30 minutes** → leave it for a later pass; take the next task that does not
-  depend on this one.
+3. Read the task and the documentation it links before changing behaviour: a test that fails may be right.
+   **Never weaken a test, a linter or a check to make it pass.**
+4. Fix, take the reviewer's notes when the fix changes more than a few lines, commit, push. A failure that is
+   not in the code — the network, a registry, a runner — needs a new run only: `git commit --allow-empty`.
+5. `status:in-review` stays on the issue; remove `status:in-progress` and end. CI checks again.
 
-## 8. Merged
+After three repairs CI asks the owner itself.
 
-CI merges when everything is green. Check it, then take the next task:
+**A task with `deploy-blocked`** is a failed deploy. Read the run it links. When the cause is in the code, fix it
+as a new task; its pull request says `Closes #<n>`, waits for nobody and is the only one that may merge. When it
+is not, the smallest correct change that deploys again is enough; when there is none, ask (7).
 
-```bash
-gh api "$R/pulls/<pr>" --jq '{merged, state}'
-gh api "$R/issues/<n>" --jq '.state'
-```
+## 7. Open Question
+
+Commit, push, open the pull request with `-F draft=true`, ask in the task with `needs-owner` in the format of
+`CLAUDE.md` (Questions), remove `status:in-progress` and `pr-queue`, and end. A draft never merges and holds nobody up.
+The answer gives the task `status:ready` again, and a new run continues.
 
 ## Rules
 
 - Run no checks by hand; only the three commands above. The pre-commit hook and CI run the rest.
-- One task, one branch, one pull request.
-- Never edit `docs/`, never set `status:ready`, never merge.
+- One run, one task, one branch, one pull request.
+- Never edit `docs/`, never merge. Never set `status:ready`.
+- Do not subscribe to the pull request and schedule no check-in: whatever happens to it starts a new run.
 
 ## Result
 
-Report: pull requests merged (with numbers), drafts with questions, CI failures fixed or left, what is left.
+Report: the task, the pull request or the question, what the reviewer noted and what you took, anything that failed.

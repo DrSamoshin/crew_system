@@ -87,6 +87,7 @@ func TestVATOverHTTP(t *testing.T) {
 	}
 
 	now = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	bearer, _ = signer.Issue(adminUserID, now) // the first one has expired by then
 	if rec := do(on, http.MethodDelete, "/vat/2027-01", ""); rec.Code != http.StatusConflict {
 		t.Errorf("deleting one that has begun: %d, want 409", rec.Code)
 	}

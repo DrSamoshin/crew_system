@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { scrollsAlone } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { choices, choose, shown } from "../test/select";
 import { costOf } from "./SettingsTaxes";
@@ -103,6 +104,13 @@ test("the list in force, its example, its month and the history", async () => {
   expect(screen.getAllByText("Paid on top")).toHaveLength(2);
   screen.getByText("Accident insurance");
   screen.getByText("0.6%");
+  // The rates and the history each scroll in a block of their own.
+  for (const text of [
+    "Accident insurance",
+    "January 2026 – now · 14% withheld, 34.6% on top",
+  ]) {
+    await scrollsAlone(screen.getByText(text).closest("ul") as HTMLElement);
+  }
   // In the order entered.
   const names = [
     "Income tax",

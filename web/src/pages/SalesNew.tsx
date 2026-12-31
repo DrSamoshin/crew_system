@@ -9,12 +9,14 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { PeriodPopover } from "../components/ui/PeriodPicker";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useMoney } from "../lib/money";
+import { useListBlock } from "../lib/window-height";
 import { decimalOf, quantityOf } from "./Stock";
 
 // New order in Sales (#1129, the sales feature), from the mock-ups "sales new order" and "sales the order before
@@ -299,6 +301,7 @@ function DiscountChooser({
           anchor={anchor}
           onClose={close}
           footer={null}
+          over
         >
           <div className="flex flex-col gap-2 pb-3 md:gap-0.5">
             {option(undefined, f.noDiscount, undefined)}
@@ -422,7 +425,11 @@ function GuestFields({
   );
 }
 
-/** The order: the type, the lines, what is to pay, the payment and the two buttons. */
+/**
+ * The order: the type, the lines, what is to pay, the payment and the two buttons. On a desktop, in a window
+ * lower than the order, what is above To pay scrolls and the payment stays in view; on a phone's page all of it
+ * scrolls together.
+ */
 function OrderPanel({
   kinds,
   kind,
@@ -486,162 +493,165 @@ function OrderPanel({
     id === undefined ? undefined : discounts.find((d) => d.id === id);
   const whole = discountOf(orderDiscount);
   return (
-    <div className="flex flex-col gap-4">
-      {kinds.length > 0 && kind !== undefined && (
-        <div className="*:w-full *:*:flex-1">
-          <Segmented
-            label={f.type}
-            options={kinds.map((k) => ({ value: k, label: f.types[k] }))}
-            value={kind}
-            onChange={onKind}
-          />
-        </div>
-      )}
-      {lines.length === 0 ? (
-        <p className="text-small text-text-muted">{f.empty}</p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-border-default">
-          {lines.map((l, i) => {
-            const p = products.find((x) => x.id === l.product);
-            if (p === undefined) {
-              return null;
-            }
-            const pieces = p.base_unit === "pcs";
-            const sum = priced[i] ?? { gross: 0, total: 0 };
-            // The order's discount stands in place of the line's own.
-            const d = whole ?? discountOf(l.discount);
-            const named =
-              d === undefined
-                ? undefined
-                : fill(f.discountName, { name: d.name, value: valueOf(d) });
-            return (
-              <li key={l.product} className="flex flex-col gap-2 py-3">
-                <div className="flex items-baseline justify-between gap-4">
-                  <span className="text-body-strong text-text-primary">
-                    {p.name}
-                  </span>
-                  <span className="text-body-strong tabular-nums text-text-primary">
-                    {money(amountOf(sum.total))}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="inline-flex h-8 w-fit items-center rounded-control border border-border-control">
-                      <button
-                        type="button"
-                        aria-label={`${f.less}: ${p.name}`}
-                        onClick={() => onLess(l.product)}
-                        className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
-                      >
-                        <Icon icon={Minus} />
-                      </button>
-                      {pieces ? (
-                        <span className="min-w-8 px-1 text-center text-small tabular-nums text-text-primary">
-                          {l.quantity}
-                        </span>
-                      ) : (
+    <div className="flex min-h-0 flex-col gap-4">
+      {/* The margin and the padding keep the outline of a focused field from being cut. */}
+      <div className="flex flex-col gap-4 md:-m-1 md:overflow-y-auto md:p-1">
+        {kinds.length > 0 && kind !== undefined && (
+          <div className="*:w-full *:*:flex-1">
+            <Segmented
+              label={f.type}
+              options={kinds.map((k) => ({ value: k, label: f.types[k] }))}
+              value={kind}
+              onChange={onKind}
+            />
+          </div>
+        )}
+        {lines.length === 0 ? (
+          <p className="text-small text-text-muted">{f.empty}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border-default">
+            {lines.map((l, i) => {
+              const p = products.find((x) => x.id === l.product);
+              if (p === undefined) {
+                return null;
+              }
+              const pieces = p.base_unit === "pcs";
+              const sum = priced[i] ?? { gross: 0, total: 0 };
+              // The order's discount stands in place of the line's own.
+              const d = whole ?? discountOf(l.discount);
+              const named =
+                d === undefined
+                  ? undefined
+                  : fill(f.discountName, { name: d.name, value: valueOf(d) });
+              return (
+                <li key={l.product} className="flex flex-col gap-2 py-3">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span className="text-body-strong text-text-primary">
+                      {p.name}
+                    </span>
+                    <span className="text-body-strong tabular-nums text-text-primary">
+                      {money(amountOf(sum.total))}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="inline-flex h-8 w-fit items-center rounded-control border border-border-control">
                         <button
                           type="button"
-                          aria-label={`${f.changeQuantity}: ${p.name}`}
-                          onClick={() => onAsk(l.product)}
-                          className="px-2 text-small tabular-nums text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
+                          aria-label={`${f.less}: ${p.name}`}
+                          onClick={() => onLess(l.product)}
+                          className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
                         >
-                          {quantityOf(
-                            String(Number(l.quantity) * 1000),
-                            p.base_unit,
-                            t,
-                            language,
-                            locale,
-                          )}
+                          <Icon icon={Minus} />
                         </button>
+                        {pieces ? (
+                          <span className="min-w-8 px-1 text-center text-small tabular-nums text-text-primary">
+                            {l.quantity}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`${f.changeQuantity}: ${p.name}`}
+                            onClick={() => onAsk(l.product)}
+                            className="px-2 text-small tabular-nums text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
+                          >
+                            {quantityOf(
+                              String(Number(l.quantity) * 1000),
+                              p.base_unit,
+                              t,
+                              language,
+                              locale,
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`${f.more}: ${p.name}`}
+                          onClick={() =>
+                            pieces ? onMore(l.product) : onAsk(l.product)
+                          }
+                          className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
+                        >
+                          <Icon icon={Plus} />
+                        </button>
+                      </div>
+                      {whole !== undefined ? (
+                        <span className="text-small text-accent-text">
+                          {named}
+                        </span>
+                      ) : (
+                        <DiscountChooser
+                          discounts={discounts}
+                          chosen={l.discount}
+                          onChoose={(id) => onLineDiscount(l.product, id)}
+                          label={named ?? f.discount}
+                          name={fill(f.discountOf, { name: p.name })}
+                          title={fill(f.discountOn, { name: p.name })}
+                        />
                       )}
-                      <button
-                        type="button"
-                        aria-label={`${f.more}: ${p.name}`}
-                        onClick={() =>
-                          pieces ? onMore(l.product) : onAsk(l.product)
-                        }
-                        className="flex h-full w-8 items-center justify-center text-text-secondary focus-visible:outline-2 focus-visible:outline-accent-default"
-                      >
-                        <Icon icon={Plus} />
-                      </button>
                     </div>
-                    {whole !== undefined ? (
-                      <span className="text-small text-accent-text">
-                        {named}
-                      </span>
-                    ) : (
-                      <DiscountChooser
-                        discounts={discounts}
-                        chosen={l.discount}
-                        onChoose={(id) => onLineDiscount(l.product, id)}
-                        label={named ?? f.discount}
-                        name={fill(f.discountOf, { name: p.name })}
-                        title={fill(f.discountOn, { name: p.name })}
-                      />
+                    {sum.total !== sum.gross && (
+                      <s className="text-caption tabular-nums text-text-muted">
+                        {money(amountOf(sum.gross))}
+                      </s>
                     )}
                   </div>
-                  {sum.total !== sum.gross && (
-                    <s className="text-caption tabular-nums text-text-muted">
-                      {money(amountOf(sum.gross))}
-                    </s>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {lines.length > 0 && (
-        <div>
-          <DiscountChooser
-            discounts={discounts}
-            chosen={orderDiscount}
-            onChoose={onOrderDiscount}
-            label={f.orderDiscount}
-            name={f.orderDiscount}
-            title={f.orderDiscount}
-          />
-        </div>
-      )}
-      {guest}
-      {tags.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <span className="text-body-strong text-text-primary">{f.tags}</span>
-          <div
-            role="group"
-            aria-label={f.tags}
-            className="flex flex-wrap gap-2"
-          >
-            {tags.map((g) => {
-              const on = chosenTags.includes(g.id);
-              return (
-                <Chip
-                  key={g.id}
-                  on={on}
-                  onClick={() =>
-                    onTags(
-                      on
-                        ? chosenTags.filter((x) => x !== g.id)
-                        : [...chosenTags, g.id],
-                    )
-                  }
-                >
-                  {g.name}
-                </Chip>
+                </li>
               );
             })}
+          </ul>
+        )}
+        {lines.length > 0 && (
+          <div>
+            <DiscountChooser
+              discounts={discounts}
+              chosen={orderDiscount}
+              onChoose={onOrderDiscount}
+              label={f.orderDiscount}
+              name={f.orderDiscount}
+              title={f.orderDiscount}
+            />
           </div>
-        </div>
-      )}
-      <Input
-        aria-label={f.comment}
-        placeholder={f.comment}
-        maxLength={500}
-        value={comment}
-        onChange={(e) => onComment(e.target.value)}
-      />
-      <div className="flex flex-col gap-4 border-t border-border-default pt-4">
+        )}
+        {guest}
+        {tags.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <span className="text-body-strong text-text-primary">{f.tags}</span>
+            <div
+              role="group"
+              aria-label={f.tags}
+              className="flex flex-wrap gap-2"
+            >
+              {tags.map((g) => {
+                const on = chosenTags.includes(g.id);
+                return (
+                  <Chip
+                    key={g.id}
+                    on={on}
+                    onClick={() =>
+                      onTags(
+                        on
+                          ? chosenTags.filter((x) => x !== g.id)
+                          : [...chosenTags, g.id],
+                      )
+                    }
+                  >
+                    {g.name}
+                  </Chip>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <Input
+          aria-label={f.comment}
+          placeholder={f.comment}
+          maxLength={500}
+          value={comment}
+          onChange={(e) => onComment(e.target.value)}
+        />
+      </div>
+      <div className="flex shrink-0 flex-col gap-4 border-t border-border-default pt-4">
         <div className="flex items-baseline justify-between gap-4">
           <span className="text-h3 text-text-primary">{f.toPay}</span>
           <span className="text-h1 tabular-nums text-text-primary">
@@ -693,6 +703,9 @@ export function SalesNewOrder({
   const [chosenTags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState("");
   const [guest, setGuest] = useState<Guest>(() => noGuest(point.timezone));
+  // On a desktop the products scroll under the search and the categories, and the order stays in view.
+  const productsBlock = useListBlock(true);
+  const orderBlock = useListBlock(true);
   const discounts = useQuery({
     queryKey: ["orgs", orgId, "sales", "points", point.id, "discounts"],
     queryFn: async () => {
@@ -939,45 +952,51 @@ export function SalesNewOrder({
         {paid !== undefined && (
           <Banner tone="success">{fill(f.paid, { n: String(paid) })}</Banner>
         )}
-        <div className="relative">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
-            <Icon icon={Search} />
-          </span>
-          <input
-            type="search"
-            aria-label={f.search}
-            placeholder={f.search}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-9 w-full rounded-control border border-border-control bg-bg-canvas pl-9 pr-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:outline-none"
-          />
-        </div>
-        {categories.length > 0 && (
-          <div
-            role="group"
-            aria-label={f.categories}
-            className="flex gap-2 overflow-x-auto md:flex-wrap"
-          >
-            <Chip on={category === ""} onClick={() => setCategory("")}>
-              {f.all}
-            </Chip>
-            {categories.map((c) => (
-              <Chip
-                key={c.id}
-                on={category === c.id}
-                onClick={() => setCategory(c.id)}
-              >
-                {c.name}
-              </Chip>
-            ))}
+        <div className={`flex flex-col gap-4 ${pinnedFilters}`}>
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
+              <Icon icon={Search} />
+            </span>
+            <input
+              type="search"
+              aria-label={f.search}
+              placeholder={f.search}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9 w-full rounded-control border border-border-control bg-bg-canvas pl-9 pr-3 text-body text-text-primary placeholder:text-text-muted focus:border-accent-default focus:outline-none"
+            />
           </div>
-        )}
+          {categories.length > 0 && (
+            <div
+              role="group"
+              aria-label={f.categories}
+              className="flex gap-2 overflow-x-auto md:flex-wrap"
+            >
+              <Chip on={category === ""} onClick={() => setCategory("")}>
+                {f.all}
+              </Chip>
+              {categories.map((c) => (
+                <Chip
+                  key={c.id}
+                  on={category === c.id}
+                  onClick={() => setCategory(c.id)}
+                >
+                  {c.name}
+                </Chip>
+              ))}
+            </div>
+          )}
+        </div>
         {list.length === 0 || shown.length === 0 ? (
           <p className="text-small text-text-muted">
             {list.length === 0 ? f.noProducts : f.noMatch}
           </p>
         ) : (
-          <ul className="grid grid-cols-2 gap-2 md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
+          <ul
+            aria-label={f.products}
+            {...productsBlock}
+            className="grid grid-cols-2 gap-2 md:-m-0.5 md:overflow-y-auto md:p-0.5 md:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]"
+          >
             {shown.map((p) => {
               const line = lines.find((l) => l.product === p.id);
               return (
@@ -1012,6 +1031,7 @@ export function SalesNewOrder({
         )}
       </div>
       <aside
+        {...orderBlock}
         aria-label={f.order}
         className="hidden rounded-large-card border border-border-default bg-bg-canvas p-5 md:flex md:flex-col md:gap-4"
       >

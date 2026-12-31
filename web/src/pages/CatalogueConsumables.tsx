@@ -322,6 +322,7 @@ export function CardConsumables({
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
             columns={[
               { label: t.catalogue.card.consumable },
               ...TYPES.map((type) => ({

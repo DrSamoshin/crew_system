@@ -10,6 +10,7 @@ import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
+import { ListBlock } from "../components/ui/ListBlock";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { client } from "../lib/client";
 import { fill, useLocale, useT } from "../lib/language";
@@ -271,7 +272,7 @@ export function SettingsDiscounts({
     body = <p className="text-body text-text-secondary">{t.discounts.none}</p>;
   } else {
     body = (
-      <ul className="flex flex-col">
+      <ListBlock className="flex flex-col">
         {list.data.map((d) => (
           <li
             key={d.id}
@@ -313,7 +314,7 @@ export function SettingsDiscounts({
             )}
           </li>
         ))}
-      </ul>
+      </ListBlock>
     );
   }
 

@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -131,4 +132,59 @@ test("a list never looked at, or forgotten on signing out, opens with nothing ch
   expect(backToList("/list").to).toBe("/list?search=cro");
   forgetLists();
   expect(backToList("/list").to).toBe("/list");
+});
+
+test("the place in a block waits until the block can scroll to it", () => {
+  window.sessionStorage.setItem(
+    "list:/list",
+    JSON.stringify({ search: "", y: 0, top: 240 }),
+  );
+  let resized = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(run: () => void) {
+        resized = run;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  // All its rows are in view until the other blocks of the page come.
+  let most = 0;
+  let top = 0;
+  const block = document.createElement("div");
+  Object.defineProperty(block, "scrollTop", {
+    get: () => top,
+    set: (to: number) => {
+      top = Math.min(to, most);
+    },
+  });
+  function Block() {
+    useListPlace(true, block);
+    return null;
+  }
+  const router = createMemoryRouter([{ path: "/list", element: <Block /> }], {
+    initialEntries: ["/list"],
+  });
+  render(<RouterProvider router={router} />);
+  const kept = () =>
+    (
+      JSON.parse(window.sessionStorage.getItem("list:/list") ?? "{}") as {
+        top?: number;
+      }
+    ).top;
+  expect(top).toBe(0);
+  expect(kept()).toBe(240);
+  most = 500;
+  resized();
+  expect(top).toBe(240);
+  // From here on the reader's own scrolling is kept.
+  block.scrollTop = 100;
+  fireEvent.scroll(block);
+  expect(kept()).toBe(100);
+  resized();
+  expect(top).toBe(100);
+  cleanup();
+  vi.unstubAllGlobals();
 });

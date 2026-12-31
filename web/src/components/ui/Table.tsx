@@ -4,19 +4,14 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { Icon } from "../Icon";
 import { useT } from "../../lib/language";
 import { useListBlock } from "../../lib/window-height";
+import { pinnedHead, pinnedTotal } from "./pinned";
 
 // Table (docs/web/design.md, Components): Header, Row. A row opens its card; a chevron on the right
 // says so. Money and statuses are right-aligned. On a phone a list shows as cards with the same
 // fields (Patterns, Lists) — that is the screen's choice of layout, not the table's.
 export type Column = { label: string; align?: "left" | "right" };
 
-// A collapsed border does not move with a sticky cell, so the pinned head draws its own line.
-const pinnedHead =
-  "sticky top-0 z-10 bg-bg-subtle shadow-[inset_0_-1px_0_var(--color-border-default)]";
 const plainHead = "border-b border-border-default";
-// The row of totals stays in view at the bottom of the block; its line is drawn over the row above it.
-const pinnedTotal =
-  "*:sticky *:bottom-0 *:z-10 *:bg-bg-subtle *:shadow-[0_-1px_0_var(--color-border-default)]";
 const plainTotal = "border-t border-border-default bg-bg-subtle";
 
 export function Table({
@@ -30,7 +25,8 @@ export function Table({
   columns: readonly Column[];
   // The rows open cards: the header keeps a column for their chevrons.
   opensRows?: boolean;
-  // On a desktop the rows scroll inside the table under its head, down to the bottom of the window.
+  // On a desktop the rows scroll inside the table under its head, down to the bottom of the window or, on a
+  // BlocksPage, in its part of the height.
   scrolls?: boolean;
   // With `scrolls`: given the block, for the place in the list (useListBlock, useListPlace).
   onBlock?: (block: HTMLElement | null) => void;

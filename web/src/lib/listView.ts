@@ -142,48 +142,86 @@ function scrollBlock(block: HTMLElement, top: number) {
  * Remembers the address of the list shown and the place in it, and scrolls to that place on coming back
  * to the same view — by the browser's Back, a reload or the link over a card. `ready` once the rows are
  * drawn. The window is what scrolls, and `block` too where the list scrolls inside one: null until it
- * has its height, as it cannot be scrolled before.
+ * has its height, as it cannot be scrolled before. `part` names a further list of the same page, such as
+ * `#to-make`: its block alone is put in its place, the window being the page's.
  */
-export function useListPlace(ready: boolean, block: HTMLElement | null = null) {
+export function useListPlace(
+  ready: boolean,
+  block: HTMLElement | null = null,
+  part = "",
+) {
   const { pathname, search, state } = useLocation();
+  const key = pathname + part;
   const type = useNavigationType();
   const back =
     type === "POP" || (state as Partial<typeof BACK> | null)?.listBack === true;
   // The list already put in its place: later changes of its view leave the scrolling alone.
   const placed = useRef<string | undefined>(undefined);
-  // The place in the block, held until the block is there.
-  const waiting = useRef<number | undefined>(undefined);
+  // The place in the block, held until the block is there and has the rows to scroll to it: beside the other
+  // blocks of a page it gets its height only when they are there too.
+  const waiting = useRef<{ search: string; top: number } | undefined>(
+    undefined,
+  );
   useLayoutEffect(() => {
     if (!ready) {
       return;
     }
-    if (placed.current !== pathname) {
-      placed.current = pathname;
-      const last = recall(pathname);
+    if (placed.current !== key) {
+      placed.current = key;
+      const last = recall(key);
       const kept = back && last?.search === search ? last : undefined;
-      waiting.current = kept?.top;
-      if (kept !== undefined && kept.y !== window.scrollY) {
+      waiting.current = kept && { search, top: kept.top };
+      if (part === "" && kept !== undefined && kept.y !== window.scrollY) {
         window.scrollTo(0, kept.y);
       }
     }
-    if (block !== null && waiting.current !== undefined) {
-      scrollBlock(block, waiting.current);
+    if (waiting.current?.search !== search) {
       waiting.current = undefined;
     }
+    // How far the block got, to tell the reader's own scrolling.
+    let reached: number | undefined;
+    const place = () => {
+      const top = waiting.current?.top;
+      if (block === null || top === undefined) {
+        return;
+      }
+      scrollBlock(block, top);
+      reached = block.scrollTop;
+      if (reached >= top - 1) {
+        waiting.current = undefined;
+      }
+    };
+    place();
+    const observer =
+      block === null ||
+      waiting.current === undefined ||
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(place);
+    if (block !== null) {
+      observer?.observe(block);
+    }
     const save = () =>
-      remember(pathname, {
+      remember(key, {
         search,
         y: window.scrollY,
-        top: block?.scrollTop ?? waiting.current ?? 0,
+        top: waiting.current?.top ?? block?.scrollTop ?? 0,
       });
     save();
+    const scrolled = () => {
+      if (block?.scrollTop !== reached) {
+        waiting.current = undefined;
+      }
+      save();
+    };
     window.addEventListener("scroll", save, { passive: true });
-    block?.addEventListener("scroll", save, { passive: true });
+    block?.addEventListener("scroll", scrolled, { passive: true });
     return () => {
       window.removeEventListener("scroll", save);
-      block?.removeEventListener("scroll", save);
+      block?.removeEventListener("scroll", scrolled);
+      observer?.disconnect();
     };
-  }, [ready, pathname, search, back, block]);
+  }, [ready, key, part, search, back, block]);
 }
 
 // Marks the way back to a list, which returns to the place in it.

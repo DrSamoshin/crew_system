@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { scrollsAlone } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 
 vi.mock("../lib/session", () => ({
@@ -73,6 +74,7 @@ test("Settings show Tags with their names, a hidden one marked", async () => {
   stub();
   renderAt("/orgs/o1/settings", { discountsAndTags: true });
   const card = await section();
+  await scrollsAlone(within(card).getByRole("list"));
   within(card).getByText("Tags");
   within(card).getByText("Hidden");
   const row = (name: string) =>

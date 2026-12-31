@@ -9,6 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
+import { ListBlock } from "../components/ui/ListBlock";
 import { Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import { fill, useLocale, useT } from "../lib/language";
@@ -437,7 +438,7 @@ export function PayTaxes({
               })}
             </p>
           </div>
-          <ul className="flex flex-col border-t border-border-default">
+          <ListBlock className="flex flex-col border-t border-border-default">
             {current.rates.map((r, i) => (
               <li
                 key={i}
@@ -454,7 +455,7 @@ export function PayTaxes({
                 </span>
               </li>
             ))}
-          </ul>
+          </ListBlock>
         </>
       )}
       {byMonth.length > 0 && (
@@ -462,7 +463,7 @@ export function PayTaxes({
           <h4 className="text-micro text-text-muted uppercase">
             {t.taxes.history}
           </h4>
-          <ul className="flex flex-col gap-1 text-small text-text-secondary">
+          <ListBlock className="flex flex-col gap-1 text-small text-text-secondary">
             {byMonth.map((l, i) => {
               const later = byMonth[i - 1];
               const start = monthLabel(l.month, locale);
@@ -499,7 +500,7 @@ export function PayTaxes({
                 </li>
               );
             })}
-          </ul>
+          </ListBlock>
         </div>
       )}
       <p className="text-caption text-text-muted">{t.taxes.newListHint}</p>

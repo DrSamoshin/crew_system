@@ -31,6 +31,14 @@ func (s *Server) WithStockLimits() *Server {
 	return s
 }
 
+// WithLimitsTabAndCard turns on the limits_tab_and_card feature: the points of Stock say where the user
+// holds purchasing, and those where they hold only that are answered too (#1231). See
+// docs/web/stock.md#limits.
+func (s *Server) WithLimitsTabAndCard() *Server {
+	s.limitsTabAndCard = true
+	return s
+}
+
 // stockSubject returns the subject for the stock endpoints: 404 while the feature is off.
 func (s *Server) stockSubject(w http.ResponseWriter, r *http.Request, orgID api.OrgId) *access.Subject {
 	if !s.stock {
@@ -46,7 +54,7 @@ func (s *Server) ListStockPoints(w http.ResponseWriter, r *http.Request, orgID a
 	if subject == nil {
 		return
 	}
-	list, err := stock.Points(r.Context(), s.orgs.Pool, subject)
+	list, err := stock.Points(r.Context(), s.orgs.Pool, subject, s.limitsTabAndCard)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -57,6 +65,10 @@ func (s *Server) ListStockPoints(w http.ResponseWriter, r *http.Request, orgID a
 		if s.ordersToStock {
 			toStock := p.ToStock
 			sp.ToStock = &toStock
+		}
+		if s.limitsTabAndCard {
+			purchasing := p.Purchasing
+			sp.Purchasing = &purchasing
 		}
 		if p.ClosesOn != nil {
 			sp.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}

@@ -47,6 +47,32 @@ func TestStockEndpointsFollowTheFlag(t *testing.T) {
 	}
 }
 
+// The points of Stock say where purchasing is held only with the limits_tab_and_card flag (#1231).
+func TestStockPointsSayPurchasingWithTheFlag(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO points (id, org_id, name, timezone, opens_on,
+		created_at, updated_at) VALUES (gen_random_uuid(), $1, 'Mira', 'UTC', '2026-01-01', now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	for _, on := range []bool{false, true} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithStock()
+		if on {
+			srv.WithLimitsTabAndCard()
+		}
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/stock/points", nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(srv, web).ServeHTTP(rec, r)
+		var points []api.StockPoint
+		if err := json.NewDecoder(rec.Body).Decode(&points); err != nil || rec.Code != http.StatusOK || len(points) != 1 {
+			t.Fatalf("limits_tab_and_card %v: %d %+v %v", on, rec.Code, points, err)
+		}
+		if got := points[0].Purchasing; (got != nil) != on || (on && !*got) {
+			t.Errorf("limits_tab_and_card %v: purchasing = %v", on, got)
+		}
+	}
+}
+
 func TestStockAndInventoryOfferedWithTheFlag(t *testing.T) {
 	pool, signer, bearer := costsFixture(t)
 	h := Handler(New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithRoles().WithStock(), web)

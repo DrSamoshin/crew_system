@@ -32,7 +32,7 @@ export function OrgLanding({
   landing?: boolean;
   // The costs feature: Economics shows with costs too.
   costs?: boolean;
-  // The month_report feature: Economics opens on Month report with costs.
+  // The month_economics feature: Economics opens on Profit with costs.
   report?: boolean;
 }) {
   const { orgId = "" } = useParams();

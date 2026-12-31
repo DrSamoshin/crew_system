@@ -138,15 +138,11 @@ func readGoodsAndSales(ctx context.Context, q *db.Queries, org pgtype.UUID, firs
 			return g, err
 		}
 	}
-	earned, err := q.MonthEarned(ctx, db.MonthEarnedParams{OrgID: org, FromDay: from, ToDay: to})
+	sent, err := q.MonthInternalIncome(ctx, db.MonthInternalIncomeParams{OrgID: org, FromDay: from, ToDay: to})
 	if err != nil {
 		return g, fmt.Errorf("report: read the internal income: %w", err)
 	}
-	for _, r := range earned {
-		// A guest's delivery is in the revenue, on the day it was paid.
-		if r.Customer == "guest" {
-			continue
-		}
+	for _, r := range sent {
 		if err := add(g.internal, r.PointID, r.Amount); err != nil {
 			return g, err
 		}
@@ -236,8 +232,9 @@ func all(byPoint map[string]decimal.Decimal) decimal.Decimal {
 // ReadProfit calculates the profit of a month within the reader's reach. With org.costs.view the organisation and
 // every point, down to the net profit. With point.costs.view only, the points the role reaches, down to the profit
 // before common costs, and no organisation. Without payroll.view over the same reach there is no labour and no
-// figure it is in, the tax too. A point that had no working day in the month and has nothing in it is left out. By
-// category is the month report's table, with the same points and a row for the card fee while one is in force. With
+// figure it is in, the tax too. A point that was not open in the month and has nothing in it is left out. By
+// category is a table with the same points: a row for each category with a cost in the month, one for the card fee
+// while one is in force, and one for the write-off of equipment. With
 // taxes (the pay_taxes feature) pay is with the taxes of the list in force in the month. Without costs.view anywhere it
 // is not found. See docs/web/economics.md#profit.
 func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
@@ -259,7 +256,7 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 	labour := map[string]decimal.Decimal{}
 	commonPay, orgLabour := decimal.Zero, decimal.Zero
 	if out.WithLabour {
-		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, taxes, payroll.WithOpeningHours())
+		pay, err := payroll.OrgMonth(ctx, conn, s, year, month, taxes)
 		if err != nil {
 			return Profit{}, err
 		}
@@ -291,17 +288,6 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 
 	// What is common besides pay: the organisation's own costs and the write-off of common equipment.
 	otherCommon := entered.shared.Add(writeOff[payroll.Shared])
-	// divided shares out what is common by opening hours; in a month when no point works it stays with the
-	// organisation.
-	divided := func(amount decimal.Decimal) map[string]decimal.Decimal {
-		shares := map[string]decimal.Decimal{}
-		for _, x := range payroll.Distribute(amount, points, year, month, true) {
-			shares[x.PointID] = x.Amount
-		}
-		delete(shares, payroll.Shared)
-		return shares
-	}
-
 	// The organisation first: a tax on the profit is a rate of its own.
 	var shares, taxShares map[string]decimal.Decimal
 	sharedWriteOff := decimal.Zero
@@ -327,11 +313,11 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 			}
 			if out.Tax != nil && out.Tax.Base == economics.OfProfit && profit.IsPositive() {
 				tax = payroll.HalfUp(economics.Of(out.Tax.Rate, profit))
-				taxShares = divided(tax)
+				taxShares = divided(tax, points, year, month)
 			}
 			net, expenses := profit.Sub(tax), org.Revenue.Sub(profit)
 			org.BeforeCommon, org.Common, org.Tax, org.Net, org.Expenses = &before, &common, &tax, &net, &expenses
-			shares = divided(commonPay.Add(otherCommon))
+			shares = divided(commonPay.Add(otherCommon), points, year, month)
 		}
 		out.Organisation = &org
 	}
@@ -366,7 +352,7 @@ func ReadProfit(ctx context.Context, conn db.DBTX, s *access.Subject, year int, 
 				line.Common, line.Tax, line.Net = &common, &tax, &net
 			}
 		}
-		if line.nothing() && payroll.WorkingDays(p, year, month) == 0 {
+		if line.nothing() && payroll.OpeningMinutes(p, year, month) == 0 {
 			continue
 		}
 		out.Points = append(out.Points, line)

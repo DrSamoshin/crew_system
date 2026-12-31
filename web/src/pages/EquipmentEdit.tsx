@@ -143,7 +143,7 @@ export function EditItem({
         queryKey: ["orgs", orgId, "costs"],
       });
       await queryClient.invalidateQueries({
-        queryKey: ["orgs", orgId, "month-report"],
+        queryKey: ["orgs", orgId, "month-profit"],
       });
       onClose();
     },

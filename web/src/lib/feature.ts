@@ -173,6 +173,7 @@ export const EQUIPMENT = true;
 // month_report: the month report — for any month, each point's labour, costs and equipment
 // write-off, its share of the shared costs and what it cost, and the organisation's totals, also by
 // category. Story #600. Declared false 2026-12-25 (#601); released 2026-12-26 (#606).
+// Since #1317 the tab Profit (month_economics) stands in its place.
 export const MONTH_REPORT = true;
 
 // cost_points_offered: whoever enters costs is offered every point they may enter them for, with its
@@ -228,6 +229,7 @@ export const SHIPMENTS = true;
 // costs, what the points earned so far and the profit of a point that works to stock and does not
 // sell to guests, before and after distribution. Story #819. Declared false 2026-12-27 (#820); released
 // 2026-12-28 (#825).
+// Replaced by Profit (month_economics) in #1317; nothing reads the flag since.
 export const INGREDIENTS_REPORT = true;
 
 // pack_contents: a card in pieces may say what is inside one piece — 1000 g, 330 ml — or leave it
@@ -303,5 +305,6 @@ export const CATALOGUE_LIST_SCROLLS = true;
 // month_economics: for any month the net profit of the organisation and of each point, line by line
 // in one table, with what discounts took off by name, common costs divided by opening hours, the tax
 // and the card fee, in place of the month report's tables "By point" and "What the points earned".
-// Story #1311. Declared false 2026-12-31 (#1312).
-export const MONTH_ECONOMICS = false;
+// Story #1311. Declared false 2026-12-31 (#1312); released 2026-12-31 (#1317), those tables removed
+// with it.
+export const MONTH_ECONOMICS = true;

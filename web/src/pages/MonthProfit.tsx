@@ -39,7 +39,7 @@ import { taxText } from "./SettingsEconomics";
 
 type Lines = components["schemas"]["MonthProfitLines"];
 
-/** `/orgs/{org_id}/costs/report?month=` with the month_economics feature; with `&of=` one column of it alone. */
+/** `/orgs/{org_id}/costs/report?month=`; with `&of=` one column of it alone. */
 export function MonthProfit() {
   const [params] = useSearchParams();
   const of = params.get("of");

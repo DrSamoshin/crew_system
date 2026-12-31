@@ -15,44 +15,12 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/report"
 )
 
-// WithMonthReport turns on the month_report feature: the month report, which answers 404 without it.
-// It is given only while the flag is on, and needs the costs endpoints (WithCosts). See
-// docs/operations/economics/costs.md#what-a-month-costs.
+// WithMonthReport turns on the month_report feature: the economics of a month, which answers 404 without it.
+// It is given only while the flag is on, and needs the costs endpoints (WithCosts) and month_economics
+// (WithMonthEconomics). See docs/web/economics.md#profit.
 func (s *Server) WithMonthReport() *Server {
 	s.monthReport = true
 	return s
-}
-
-// WithIngredientsReport turns on the ingredients_report feature: the ingredients of each point in the month
-// report, with the day of its last count and the products taken at no price (#821). It needs the month report
-// (WithMonthReport). See docs/operations/economics/costs.md#ingredients-in-the-month-report.
-func (s *Server) WithIngredientsReport() *Server {
-	s.ingredientsReport = true
-	return s
-}
-
-// GetMonthReport answers what each point and the organisation cost in a month.
-func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
-	params api.GetMonthReportParams) {
-	if !s.monthReport {
-		notFound(w, r)
-		return
-	}
-	subject := s.costsSubject(w, r, orgID)
-	if subject == nil {
-		return
-	}
-	year, month, err := payroll.ParseMonth(params.Month)
-	if err != nil {
-		failed(w, r, err)
-		return
-	}
-	out, err := s.readMonthReport(r.Context(), subject, year, month)
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // cents is an amount as it is answered, two decimals; nil stays absent.
@@ -134,7 +102,7 @@ func (s *Server) GetMonthDiscounts(w http.ResponseWriter, r *http.Request, orgID
 	writeJSON(w, http.StatusOK, out)
 }
 
-// readMonthProfit is what getMonthProfit answers; with month_economics Claude's get_month_report answers the same.
+// readMonthProfit is what getMonthProfit answers; Claude's get_month_report answers the same.
 func (s *Server) readMonthProfit(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.MonthProfit, error) {
 	p, err := report.ReadProfit(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
@@ -166,64 +134,11 @@ func profitLines(l report.Lines) api.MonthProfitLines {
 		BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common), Net: cents(l.Net), Expenses: cents(l.Expenses)}
 }
 
-// readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
-func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, year int,
-	month time.Month) (api.MonthReport, error) {
-	var opts []report.Option
-	if s.consumables {
-		opts = append(opts, report.WithConsumables())
-	}
-	if s.sales {
-		opts = append(opts, report.WithSales())
-	}
-	if s.monthEconomics {
-		opts = append(opts, report.WithOpeningHours())
-	}
-	m, err := report.Read(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.ingredientsReport, opts...)
-	if err != nil {
-		return api.MonthReport{}, err
-	}
-	fixed := cents
-	out := api.MonthReport{Month: monthText(year, month), WithLabour: m.WithLabour,
-		Points: make([]api.MonthReportPoint, 0, len(m.Points)),
-		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
-			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
-			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes),
-			Ingredients: fixed(m.Totals.Ingredients), ShipmentProfit: fixed(m.Totals.ShipmentProfit),
-			Consumables: fixed(m.Totals.Consumables), Sales: fixed(m.Totals.Sales),
-			WithoutRecipe: fixed(m.Totals.WithoutRecipe)}}
-	for _, p := range m.Points {
-		line := api.MonthReportPoint{PointId: p.ID.Bytes, PointName: p.Name,
-			Labour: fixed(p.Labour), Costs: p.Costs.StringFixed(2), WriteOff: p.WriteOff.StringFixed(2),
-			Before: p.Before.StringFixed(2), WorkingDays: p.WorkingDays, Share: fixed(p.Share), After: fixed(p.After),
-			LabourTakeHome: fixed(p.LabourTakeHome), LabourTaxes: fixed(p.LabourTaxes), Ingredients: fixed(p.Ingredients),
-			Consumables: fixed(p.Consumables),
-			Shipped:     fixed(p.Shipped), ShippedCost: fixed(p.ShippedCost), ShipmentProfit: fixed(p.ShipmentProfit),
-			Deliveries: fixed(p.Deliveries), Earned: fixed(p.Earned), ProfitBefore: fixed(p.ProfitBefore),
-			ProfitAfter: fixed(p.ProfitAfter), Sales: fixed(p.Sales), WithoutRecipe: fixed(p.WithoutRecipe),
-			GoodsFromOwnPoints: fixed(p.GoodsFromOwnPoints)}
-		// Of the ingredients_report feature (#821): the last count and the products taken at no price.
-		if p.Ingredients != nil {
-			if p.LastCount != nil {
-				line.LastCount = &openapi_types.Date{Time: *p.LastCount}
-			}
-			free := make([]api.NamedCard, 0, len(p.NoPrice))
-			for _, n := range p.NoPrice {
-				free = append(free, api.NamedCard{Id: n.ID.Bytes, Name: n.Name})
-			}
-			line.NoPrice = &free
-		}
-		out.Points = append(out.Points, line)
-	}
-	out.Categories = categoriesOf(m.Categories)
-	return out, nil
-}
-
 // categoriesOf answers the table by category.
-func categoriesOf(categories []report.Category) []api.MonthReportCategory {
-	out := make([]api.MonthReportCategory, 0, len(categories))
+func categoriesOf(categories []report.Category) []api.MonthProfitCategory {
+	out := make([]api.MonthProfitCategory, 0, len(categories))
 	for _, c := range categories {
-		row := api.MonthReportCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),
+		row := api.MonthProfitCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),
 			Shared: cents(c.Shared), Total: c.Total.StringFixed(2)}
 		if c.CardFee {
 			fee := true

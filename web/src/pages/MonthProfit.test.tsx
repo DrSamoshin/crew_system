@@ -261,7 +261,7 @@ test("the tab and its lines are in Russian too", async () => {
   );
 });
 
-test("without the flag the month report is as before", async () => {
+test("without the flag there is no Profit", async () => {
   vi.mocked(token).mockResolvedValue("t1");
   const get = stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -271,12 +271,13 @@ test("without the flag the month report is as before", async () => {
       points: [],
     },
   });
-  renderAt("/orgs/o1/costs/report?month=2026-11", {
+  renderAt("/orgs/o1/costs?month=2026-11", {
     costs: true,
     monthReport: true,
   });
-  await screen.findByText("The month report could not be loaded");
-  screen.getByRole("link", { name: "Month report" });
+  const tabs = await screen.findByRole("navigation", { name: "Economics" });
+  within(tabs).getByRole("link", { name: "Costs" });
+  expect(screen.queryByRole("link", { name: "Profit" })).toBeNull();
   expect(get).not.toHaveBeenCalledWith(
     "/v1/orgs/{org_id}/month-profit",
     expect.anything(),

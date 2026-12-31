@@ -170,7 +170,6 @@ export const en = {
     roles: "Roles",
     payroll: "Payroll",
     costs: "Costs",
-    "month report": "Month report",
     profit: "Profit",
     equipment: "Equipment",
   },

@@ -92,8 +92,7 @@ func run() error {
 			if flags.PayTaxes {
 				api.WithPayTaxes()
 			}
-			// Common costs by opening hours, in the payroll, the month report and the hour of a point; the profit of a
-			// month; the tax and the card fee in the settings.
+			// The profit and the discounts of a month; the tax and the card fee in the settings.
 			if flags.MonthEconomics {
 				api.WithMonthEconomics()
 			}
@@ -150,9 +149,6 @@ func run() error {
 				}
 				if flags.MonthReport {
 					api.WithMonthReport()
-					if flags.IngredientsReport {
-						api.WithIngredientsReport()
-					}
 				}
 			}
 			if flags.Equipment {

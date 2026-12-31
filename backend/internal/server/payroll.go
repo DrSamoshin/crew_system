@@ -89,28 +89,18 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 	writeJSON(w, http.StatusOK, out)
 }
 
-// WithMonthEconomics turns on the month_economics feature: what is common in a month is divided by the
-// hours each point was open in place of its working days, in the payroll (with WithPayroll), the month
-// report and the hour of a point behind the production price; the profit of the organisation and of each point
-// is answered (with WithMonthReport), to Claude in place of the month report; and goods from own points keep what
-// they really cost (#1313).
+// WithMonthEconomics turns on the month_economics feature: the profit of the organisation and of each point and the
+// discounts of a month are answered (with WithMonthReport), to Claude too; the tax and the card fee stand in the
+// settings (with WithSettings); and goods from own points keep what they really cost (#1313).
 func (s *Server) WithMonthEconomics() *Server {
 	s.monthEconomics = true
 	return s
 }
 
-// payrollOptions are the features the payroll is read with.
-func (s *Server) payrollOptions() []payroll.Option {
-	if s.monthEconomics {
-		return []payroll.Option{payroll.WithOpeningHours()}
-	}
-	return nil
-}
-
 // readOrgPayroll is what getOrgPayroll answers; Claude's get_payroll answers the same.
 func (s *Server) readOrgPayroll(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.OrgPayroll, error) {
-	rep, err := payroll.OrgMonth(ctx, s.orgs.Pool, subject, year, month, s.payTaxes, s.payrollOptions()...)
+	rep, err := payroll.OrgMonth(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
 	if err != nil {
 		return api.OrgPayroll{}, err
 	}
@@ -123,7 +113,7 @@ func (s *Server) readOrgPayroll(ctx context.Context, subject *access.Subject, ye
 		}
 		out.Points = append(out.Points, api.PayrollPoint{PointId: pid, Name: p.Name, Shifts: fixed(p.Shifts),
 			Salaries: fixed(p.Salaries), Absences: fixed(p.Absences), Labour: fixed(p.Labour),
-			WorkingDays: p.WorkingDays, OpeningHours: fixedOf(p.OpeningHours), Share: fixedOf(p.Share),
+			OpeningHours: fixedOf(p.OpeningHours), Share: fixedOf(p.Share),
 			AfterDistribution: fixedOf(p.After), Taxes: fixedOf(p.Taxes)})
 	}
 	for _, e := range rep.Employees {
@@ -207,7 +197,7 @@ func (s *Server) calculation(w http.ResponseWriter, r *http.Request, orgID api.O
 func (s *Server) readCalculation(ctx context.Context, subject *access.Subject, employeeID pgtype.UUID, mine bool,
 	year int, month time.Month) (api.EmployeePayroll, error) {
 	c, names, err := payroll.EmployeeCalculation(ctx, s.orgs.Pool, subject, employeeID, mine, year, month,
-		s.payTaxes, s.payrollOptions()...)
+		s.payTaxes)
 	if err != nil {
 		return api.EmployeePayroll{}, err
 	}
@@ -369,7 +359,7 @@ func (s *Server) ExportOrgPayroll(w http.ResponseWriter, r *http.Request, orgID 
 		fail(w, r, err)
 		return
 	}
-	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.payTaxes, s.payrollOptions()...)
+	rep, err := payroll.OrgMonth(r.Context(), s.orgs.Pool, subject, year, month, s.payTaxes)
 	if err != nil {
 		fail(w, r, err)
 		return

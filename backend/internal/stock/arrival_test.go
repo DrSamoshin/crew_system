@@ -72,15 +72,15 @@ func TestAConversionSetsTheLastPriceOfWhatCameIn(t *testing.T) {
 	if got := last(coffee); got != "0.028000" {
 		t.Errorf("the last price after the supply was cancelled = %s, want the conversion's 0.028000", got)
 	}
-	// Neither movement is used or sold: the month report's ingredients count nothing.
-	rows, err := q.MonthIngredients(ctx, db.MonthIngredientsParams{OrgID: uuid(t, orgID),
+	// Neither movement is used or sold: the goods used in the month count nothing.
+	rows, err := q.MonthGoods(ctx, db.MonthGoodsParams{OrgID: uuid(t, orgID),
 		FromDay: pgtype.Date{Time: day("2026-12-01"), Valid: true}, ToDay: pgtype.Date{Time: day("2026-12-31"), Valid: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range rows {
 		if r.PointID == point {
-			t.Errorf("the month's ingredients at the point = %s, want none", r.Ingredients)
+			t.Errorf("the goods used in the month at the point = %+v, want none", r)
 		}
 	}
 }

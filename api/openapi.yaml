@@ -1729,62 +1729,6 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
-  /v1/orgs/{org_id}/month-report:
-    get:
-      operationId: getMonthReport
-      summary: What each point and the organisation cost in a month
-      description: >-
-        Needs costs.view. With org.costs.view the organisation's view; with
-        point.costs.view only, the points the role reaches — their labour,
-        costs, equipment and total, by category too — and no shared costs,
-        shares, working days or figures after distribution. The labour line
-        needs payroll.view over the same reach (org.payroll.view in the
-        organisation's view, with the shared part of payroll); without it the
-        report says it is without labour. Each point: its labour as payroll charges it,
-        its costs, the write-off of its equipment, its total before
-        distribution (fact), its working days, its share of the shared costs
-        and its total after distribution (estimate). The shared costs are the
-        shared part of payroll, the organisation's costs and the write-off of
-        shared equipment, distributed together by working days, with the
-        month_economics feature by opening hours; a point with
-        no working days, such as one not open yet, carries no share, and a
-        month in which no point has one keeps them on the organisation as
-        undistributed. A point with nothing in the month and no working day
-        is left out. By category: a row for each category with a cost in the
-        month, by name, and one for the write-off of equipment, always, last; a column for each point of the report, one for shared
-        costs and a total; labour is not in it. Each line is rounded to cents
-        and every total is the sum of its lines. Calculated when read; nothing
-        is stored.
-      security:
-        - bearer: []
-      parameters:
-        - $ref: "#/components/parameters/OrgId"
-        - $ref: "#/components/parameters/Month"
-      responses:
-        "200":
-          description: The month report
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MonthReport"
-        "400":
-          description: The month is not YYYY-MM. Code `month_format`
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: >-
-            Not found — no such organisation, no costs.view anywhere in it, or
-            the feature is not released
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        default:
-          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/month-profit:
     get:
       operationId: getMonthProfit
@@ -1795,8 +1739,10 @@ paths:
         point down to its net profit; with point.costs.view only, the points the
         role reaches, down to the profit before common costs, and no
         organisation. Without payroll.view over the same reach there is no
-        labour and no figure it is in. A point with no working day in the month
-        and nothing in it is left out. Each line is rounded to cents. Calculated
+        labour and no figure it is in. A point not open in the month
+        and with nothing in it is left out. By category: a row for each category
+        with a cost in the month, by name, and one for the write-off of
+        equipment, always, last; labour is not in it. Each line is rounded to cents. Calculated
         when read; nothing is stored.
       security:
         - bearer: []
@@ -8715,9 +8661,8 @@ paths:
       description: >-
         With org.payroll.view: the organisation's payroll, the points' labour
         and the shared costs; by point the shifts, salaries and absences
-        charged to it, its labour, working days, share of the shared costs
-        (distributed by working days, with the month_economics feature by
-        opening hours, given in their place) and the figure after distribution; by
+        charged to it, its labour, opening hours, share of the shared costs
+        (distributed by opening hours) and the figure after distribution; by
         employee their salaries, shifts, absences and total; and the warnings
         (sick leave waiting for an amount, vacation amounts differing from
         their calculation). With point.payroll.view only: those points' labour
@@ -10540,7 +10485,7 @@ components:
       type: object
       description: >-
         totals and warnings come only with org.payroll.view; a point's
-        working days, share and after-distribution figure too.
+        opening hours, share and after-distribution figure too.
       required: [month, points, employees]
       properties:
         month:
@@ -10552,7 +10497,7 @@ components:
           type: array
           description: >-
             First created first. In the organisation's view the points carrying
-            labour or working days in the month; in a point's view every point
+            labour or opening hours in the month; in a point's view every point
             where the user holds point.payroll.view
           items:
             $ref: "#/components/schemas/PayrollPoint"
@@ -10568,17 +10513,16 @@ components:
     PayrollTotals:
       type: object
       description: >-
-        undistributed are the shared costs of a month in which no point has a
-        working day, kept on the organisation as a line of their own: no point
+        undistributed are the shared costs of a month in which no point has
+        opening hours, kept on the organisation as a line of their own: no point
         carries any of them, and the points' figures after distribution plus
-        this amount equal the organisation's payroll; 0.00 in a month with a
-        working day. Given with the payroll_parts feature.
+        this amount equal the organisation's payroll; 0.00 in a month with
+        opening hours. Given with the payroll_parts feature.
         taxes and total_with_taxes are given once pay_taxes is on and while
         the month has a list of taxes on pay: payroll is then the take-home,
         taxes every tax of the month, total_with_taxes their sum, and labour
         and shared are with taxes, the taxes on shared pay distributed with
-        it by working days, with the month_economics feature by opening
-        hours. See docs/web/payroll.md#with-taxes.
+        it by opening hours. See docs/web/payroll.md#with-taxes.
       required: [payroll, labour, shared]
       properties:
         payroll:
@@ -10614,19 +10558,13 @@ components:
           $ref: "#/components/schemas/Money"
         labour:
           $ref: "#/components/schemas/Money"
-        working_days:
-          type: integer
-          description: >-
-            In the organisation's view, while month_economics is off: the days
-            the point worked in the month, by which shared costs are distributed
         opening_hours:
           type: string
           example: "390.00"
           description: >-
-            In the organisation's view with the month_economics feature, in
-            place of working_days: the hours the point was open in the month by
-            its opening hours in force on each day, to two decimals, by which
-            shared costs are distributed (#1312)
+            In the organisation's view: the hours the point was open in the
+            month by its opening hours in force on each day, to two decimals, by
+            which shared costs are distributed (#1312)
         share:
           $ref: "#/components/schemas/Money"
         after_distribution:
@@ -10919,7 +10857,7 @@ components:
           type: string
           example: "390.00"
           description: >-
-            With the month_economics feature, for a salary with no shifts and an
+            For a salary with no shifts and an
             absence of somebody with no earnings in the averaging period: the
             hours the point was open in the month, to two decimals, that the
             share follows; absent when none of the points was open in the month
@@ -11607,211 +11545,6 @@ components:
         hidden:
           type: boolean
           description: A hidden category is not offered for a cost and stays on its costs
-    MonthReport:
-      type: object
-      required: [month, with_labour, points, categories, totals]
-      properties:
-        month:
-          type: string
-          example: "2026-11"
-        with_labour:
-          type: boolean
-          description: Whether labour is in the report; without payroll.view it is not, nor the shared part of payroll
-        points:
-          type: array
-          description: The points, first created first
-          items:
-            $ref: "#/components/schemas/MonthReportPoint"
-        categories:
-          type: array
-          description: The table by category
-          items:
-            $ref: "#/components/schemas/MonthReportCategory"
-        totals:
-          $ref: "#/components/schemas/MonthReportTotals"
-    MonthReportPoint:
-      type: object
-      required: [point_id, point_name, costs, write_off, before]
-      properties:
-        point_id:
-          type: string
-          format: uuid
-        point_name:
-          type: string
-        labour:
-          type: string
-          description: >-
-            Labour of the point as payroll charges it, with the taxes on it
-            while the month has a list of taxes on pay; absent without labour
-        labour_take_home:
-          type: string
-          description: >-
-            Of labour, the take-home; given with labour_taxes once pay_taxes is
-            on and while the month has a list of taxes on pay
-        labour_taxes:
-          type: string
-          description: Of labour, the taxes on it; given with labour_take_home
-        costs:
-          type: string
-          description: The point's own costs
-        write_off:
-          type: string
-          description: The write-off of the equipment standing at the point
-        before:
-          type: string
-          description: >-
-            What the point cost before distribution (fact): labour, with the
-            ingredients_report feature ingredients, costs and write-off
-        working_days:
-          type: integer
-          description: Absent in a point reader's report
-        share:
-          type: string
-          description: >-
-            Its share of the shared costs, by working days, with the
-            month_economics feature by opening hours; absent in a point reader's
-            report
-        after:
-          type: string
-          description: What the point cost after distribution (estimate); absent in a point reader's report
-        ingredients:
-          type: string
-          description: >-
-            With the ingredients_report feature, the goods that left the
-            point's stock for good in the month, at cost: count shortages less
-            surpluses, and the goods of completed orders delivered to guests on
-            the day they were completed, less what refunds returned on their own
-            day; in before. Absent without the feature (#821)
-        consumables:
-          type: string
-          description: >-
-            With ingredients and the consumables feature, the consumables the
-            point used in the month, at cost: what orders took and count
-            shortages less surpluses of consumable cards, on their days; in
-            before, and their count differences are not in ingredients. Absent
-            without the feature (#1145)
-        goods_from_own_points:
-          type: string
-          description: >-
-            With ingredients and the sales feature (#1151), the part of the
-            goods the point sold, delivered or found missing by a count that
-            came from other points, at the internal price it received them at;
-            in before, and not in ingredients, which keep the rest. What the
-            point made or converted of them counts whole in ingredients. Absent
-            without the feature
-        last_count:
-          type: string
-          format: date
-          description: >-
-            With ingredients, the day of the point's last count on or before
-            the month's last day; absent when it was not counted yet
-        no_price:
-          type: array
-          description: >-
-            With ingredients, the products taken out of the point's stock at no
-            price in the month, by name
-          items:
-            $ref: "#/components/schemas/NamedCard"
-        shipped:
-          type: string
-          description: >-
-            With ingredients, what the point sent to other points at internal
-            prices: the totals of its orders to ship completed in the month,
-            less refunds dated in it (#822)
-        shipped_cost:
-          type: string
-          description: With ingredients, what those goods cost as they left, less what refunds brought back
-        shipment_profit:
-          type: string
-          description: With ingredients, shipped less shipped_cost
-        deliveries:
-          type: string
-          description: >-
-            With ingredients, its deliveries to guests completed in the month:
-            the goods at external prices and the delivery price, less refunds
-            and delivery prices given back in it. Absent with the sales
-            feature, which counts deliveries in sales (#1150)
-        sales:
-          type: string
-          description: >-
-            With ingredients and the sales feature (#1150), its sales to
-            guests — on site, to go and delivered, with the delivery price — on
-            the day each was paid, less refunds and delivery prices given back
-            on their own days; absent without the feature
-        without_recipe:
-          type: string
-          description: >-
-            With sales, what of them was sold without a recipe: the lines of
-            completed orders that took neither goods nor ingredients, at what
-            was paid, less their refunds; absent without the feature
-        earned:
-          type: string
-          description: >-
-            With ingredients, what the point earned so far: shipment_profit and
-            deliveries — with the sales feature shipment_profit and sales
-        profit_before:
-          type: string
-          description: >-
-            Of a point with To stock and neither On site nor Takeaway, with
-            labour: earned less before; absent otherwise
-        profit_after:
-          type: string
-          description: >-
-            Of such a point, with labour and in the organisation's view: earned
-            less after; absent otherwise
-    MonthReportTotals:
-      type: object
-      required: [total, own]
-      properties:
-        ingredients:
-          type: string
-          description: >-
-            With the ingredients_report feature, in the organisation's view: the
-            points' ingredients (#822), with the sales feature their goods from
-            own points too — the organisation has no such line (#1151)
-        consumables:
-          type: string
-          description: >-
-            With the consumables feature, in the organisation's view: the points'
-            consumables (#1145)
-        sales:
-          type: string
-          description: >-
-            With ingredients and the sales feature, the sales of the points in
-            the report, and below it without_recipe (#1150)
-        without_recipe:
-          type: string
-          description: With sales, what of the points' sales was sold without a recipe
-        shipment_profit:
-          type: string
-          description: >-
-            With it, the points' profit on shipments, taken off the ingredients
-            in total: it stayed inside the organisation
-        total:
-          type: string
-          description: What the month cost, the points' own part and the shared costs
-        own:
-          type: string
-          description: The points' own part, the sum of their totals before distribution
-        shared:
-          type: string
-          description: The shared costs; absent in a point reader's report
-        undistributed:
-          type: string
-          description: >-
-            Of the shared costs, what no point carries — a month in which no
-            point has a working day; absent in a point reader's report
-        labour_take_home:
-          type: string
-          description: >-
-            The labour of the report — in the organisation's view the whole
-            payroll, shared pay included; in a point reader's report that of
-            their points — opened into take-home and labour_taxes; given once
-            pay_taxes is on and while the month has a list of taxes on pay,
-            and never without labour
-        labour_taxes:
-          type: string
-          description: The taxes on that labour; given with labour_take_home
     MonthProfit:
       type: object
       description: The profit of a month, the same lines for the organisation and for each point
@@ -11840,7 +11573,7 @@ components:
             Costs by category, an amount for each of the points in their order,
             the card fee while one is in force, the write-off of equipment last
           items:
-            $ref: "#/components/schemas/MonthReportCategory"
+            $ref: "#/components/schemas/MonthProfitCategory"
     MonthProfitTax:
       type: object
       description: >-
@@ -12030,7 +11763,7 @@ components:
         amount:
           type: string
           description: What discounts took off them, positive
-    MonthReportCategory:
+    MonthProfitCategory:
       type: object
       required: [equipment, points, total]
       properties:
@@ -12044,8 +11777,7 @@ components:
         card_fee:
           type: boolean
           description: >-
-            True on the row of the card fee, only in the profit of a month
-            (#1315); absent on any other
+            True on the row of the card fee (#1315); absent on any other
         equipment:
           type: boolean
           description: Whether the row is the write-off of equipment
@@ -14047,7 +13779,7 @@ components:
           type: string
           description: >-
             The total of the lines' settled, when they are answered. No answer
-            carries the sender's cost or profit: they are in the month report
+            carries the sender's cost or profit: they are in the profit of the month
         created_at:
           type: string
           format: date-time

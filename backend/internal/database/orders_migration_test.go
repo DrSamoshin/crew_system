@@ -71,6 +71,8 @@ func TestOrderTablesAsDocumented(t *testing.T) {
 			"returned_to_stock boolean NULL",
 			"total numeric(10,2) NULL",
 			"unit_price numeric(10,2) NULL",
+			// Added by #1321 with vat.
+			"vat_rate numeric(5,2) NULL",
 		},
 	}
 	for table, cols := range want {

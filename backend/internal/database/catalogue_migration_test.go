@@ -54,6 +54,8 @@ func TestCatalogueTablesAsDocumented(t *testing.T) {
 			"recipe_minutes numeric(8,2) NULL",
 			"recipe_yield numeric(14,4) NULL",
 			"updated_at timestamp with time zone NOT NULL",
+			// Added by #1321 with vat.
+			"vat_rate numeric(5,2) NULL",
 		},
 		"recipe_lines": {
 			"created_at timestamp with time zone NOT NULL",

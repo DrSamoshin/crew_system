@@ -4,6 +4,7 @@ import { claudeRu } from "./sections/claude";
 import { costsRu } from "./sections/costs";
 import { catalogueRu } from "./sections/catalogue";
 import { stockRu } from "./sections/stock";
+import { profitRu } from "./sections/profit";
 import { reportRu } from "./sections/report";
 import { equipmentRu } from "./sections/equipment";
 import { payrollRu } from "./sections/payroll";
@@ -158,6 +159,7 @@ export const ru: Dictionary = {
     payroll: "Зарплата",
     costs: "Расходы",
     "month report": "Итоги месяца",
+    profit: "Прибыль",
     equipment: "Оборудование",
   },
   frame: {
@@ -353,6 +355,7 @@ export const ru: Dictionary = {
   catalogue: catalogueRu,
   stock: stockRu,
   report: reportRu,
+  profit: profitRu,
   equipment: equipmentRu,
   claude: claudeRu,
   taxes: taxesRu,

@@ -118,6 +118,16 @@ FROM stock_movements
 WHERE shipment_id = @shipment_id AND type = 'transfer_in'
 GROUP BY product_id;
 
+-- name: OrderSentCosts :many
+-- What the goods an order sent to another point cost, per product, as they left (#1313): the quantity, what it really
+-- cost the points that made it, empty when a part of it came from an own point at one price.
+SELECT product_id, (-quantity)::text AS quantity,
+       (CASE WHEN made_amount IS NOT NULL THEN (-made_amount)::text
+             WHEN internal_amount = 0 THEN (-amount)::text
+             ELSE '' END)::text AS made_amount
+FROM stock_movements
+WHERE order_id = @order_id AND type = 'transfer_out';
+
 -- name: OnTheWayAt :one
 -- What shipments of a point carried of a product on the way at a moment, for a count of the same day, or at the end
 -- of a day of the point, for an earlier one (#812): sent by then and not yet received or cancelled. A shipment is

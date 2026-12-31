@@ -3,6 +3,7 @@ import { claudeEn } from "./sections/claude";
 import { costsEn } from "./sections/costs";
 import { catalogueEn } from "./sections/catalogue";
 import { stockEn } from "./sections/stock";
+import { profitEn } from "./sections/profit";
 import { reportEn } from "./sections/report";
 import { equipmentEn } from "./sections/equipment";
 import { payrollEn } from "./sections/payroll";
@@ -168,6 +169,7 @@ export const en = {
     payroll: "Payroll",
     costs: "Costs",
     "month report": "Month report",
+    profit: "Profit",
     equipment: "Equipment",
   },
   frame: {
@@ -364,6 +366,7 @@ export const en = {
   catalogue: catalogueEn,
   stock: stockEn,
   report: reportEn,
+  profit: profitEn,
   equipment: equipmentEn,
   claude: claudeEn,
   taxes: taxesEn,

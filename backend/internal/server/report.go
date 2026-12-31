@@ -54,6 +54,69 @@ func (s *Server) GetMonthReport(w http.ResponseWriter, r *http.Request, orgID ap
 	writeJSON(w, http.StatusOK, out)
 }
 
+// cents is an amount as it is answered, two decimals; nil stays absent.
+func cents(d *decimal.Decimal) *string {
+	if d == nil {
+		return nil
+	}
+	x := d.StringFixed(2)
+	return &x
+}
+
+// GetMonthProfit answers the profit of a month, of the organisation and of each point (#1313). It is of the
+// month_economics feature and answers 404 without it.
+func (s *Server) GetMonthProfit(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	params api.GetMonthProfitParams) {
+	if !s.monthReport || !s.monthEconomics {
+		notFound(w, r)
+		return
+	}
+	subject := s.costsSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	year, month, err := payroll.ParseMonth(params.Month)
+	if err != nil {
+		failed(w, r, err)
+		return
+	}
+	out, err := s.readMonthProfit(r.Context(), subject, year, month)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// readMonthProfit is what getMonthProfit answers; with month_economics Claude's get_month_report answers the same.
+func (s *Server) readMonthProfit(ctx context.Context, subject *access.Subject, year int,
+	month time.Month) (api.MonthProfit, error) {
+	p, err := report.ReadProfit(ctx, s.orgs.Pool, subject, year, month, s.payTaxes)
+	if err != nil {
+		return api.MonthProfit{}, err
+	}
+	out := api.MonthProfit{Month: monthText(year, month), WithLabour: p.WithLabour,
+		Points: make([]api.MonthProfitPoint, 0, len(p.Points)), Categories: categoriesOf(p.Categories)}
+	if p.Organisation != nil {
+		l := profitLines(*p.Organisation)
+		out.Organisation = &l
+	}
+	for _, x := range p.Points {
+		out.Points = append(out.Points, api.MonthProfitPoint{PointId: x.ID.Bytes, PointName: x.Name,
+			Lines: profitLines(x.Lines)})
+	}
+	return out, nil
+}
+
+func profitLines(l report.Lines) api.MonthProfitLines {
+	return api.MonthProfitLines{FullPrice: l.FullPrice.StringFixed(2), Discounts: l.Discounts.StringFixed(2),
+		Refunds: l.Refunds.StringFixed(2), Revenue: l.Revenue.StringFixed(2), InternalIncome: cents(l.InternalIncome),
+		Ingredients: l.Ingredients.StringFixed(2), GoodsFromOwnPoints: cents(l.GoodsFromOwnPoints),
+		Consumables: l.Consumables.StringFixed(2), Labour: cents(l.Labour), Costs: l.Costs.StringFixed(2),
+		WriteOff: l.WriteOff.StringFixed(2), BeforeCommon: cents(l.BeforeCommon), Common: cents(l.Common),
+		Net: cents(l.Net), Expenses: cents(l.Expenses)}
+}
+
 // readMonthReport is what getMonthReport answers; Claude's get_month_report answers the same.
 func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, year int,
 	month time.Month) (api.MonthReport, error) {
@@ -71,16 +134,9 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 	if err != nil {
 		return api.MonthReport{}, err
 	}
-	fixed := func(d *decimal.Decimal) *string {
-		if d == nil {
-			return nil
-		}
-		x := d.StringFixed(2)
-		return &x
-	}
+	fixed := cents
 	out := api.MonthReport{Month: monthText(year, month), WithLabour: m.WithLabour,
-		Points:     make([]api.MonthReportPoint, 0, len(m.Points)),
-		Categories: make([]api.MonthReportCategory, 0, len(m.Categories)),
+		Points: make([]api.MonthReportPoint, 0, len(m.Points)),
 		Totals: api.MonthReportTotals{Total: m.Totals.Total.StringFixed(2), Own: m.Totals.Own.StringFixed(2),
 			Shared: fixed(m.Totals.Shared), Undistributed: fixed(m.Totals.Undistributed),
 			LabourTakeHome: fixed(m.Totals.LabourTakeHome), LabourTaxes: fixed(m.Totals.LabourTaxes),
@@ -110,9 +166,16 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 		}
 		out.Points = append(out.Points, line)
 	}
-	for _, c := range m.Categories {
+	out.Categories = categoriesOf(m.Categories)
+	return out, nil
+}
+
+// categoriesOf answers the table by category.
+func categoriesOf(categories []report.Category) []api.MonthReportCategory {
+	out := make([]api.MonthReportCategory, 0, len(categories))
+	for _, c := range categories {
 		row := api.MonthReportCategory{Equipment: c.Equipment, Points: make([]string, 0, len(c.Points)),
-			Shared: fixed(c.Shared), Total: c.Total.StringFixed(2)}
+			Shared: cents(c.Shared), Total: c.Total.StringFixed(2)}
 		if !c.Equipment {
 			id := openapi_types.UUID(c.ID.Bytes)
 			name := c.Name
@@ -121,7 +184,7 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 		for _, x := range c.Points {
 			row.Points = append(row.Points, x.StringFixed(2))
 		}
-		out.Categories = append(out.Categories, row)
+		out = append(out, row)
 	}
-	return out, nil
+	return out
 }

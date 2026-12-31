@@ -118,6 +118,29 @@ test("with the month report, Economics opens on it with costs and on Payroll oth
   expect(sectionOf("o1", "/orgs/o1/equipment")).toBe("economics");
 });
 
+test("with month_economics the month report's tab is Profit, first in Economics", () => {
+  const economics = menu(
+    "o1",
+    access(["org.payroll.view", "org.costs.view"]),
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    true,
+  ).find((s) => s.key === "economics");
+  expect(economics?.to).toBe("/orgs/o1/costs/report");
+  expect(economics?.tabs.map((t) => t.label)).toEqual([
+    "Profit",
+    "Payroll",
+    "Costs",
+    "Equipment",
+  ]);
+});
+
 test("a page belongs to its section by its address", () => {
   expect(sectionOf("o1", "/orgs/o1/me/payroll")).toBe("mine");
   expect(sectionOf("o1", "/orgs/o1/points/p1/schedule")).toBe("schedule");

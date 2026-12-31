@@ -122,7 +122,8 @@ export interface MenuSection {
  * (the stock feature) Stock shows after Employees with stock or inventory at any point; its tabs are
  * the chosen point's, so the page draws them (docs/web/stock.md). With purchasing (the restocking feature)
  * Stock shows with purchasing at any point too (#1036). With sales (the sales feature) Sales shows after
- * Schedule with sales at any point; its tabs are the chosen point's (docs/web/sales.md, #1128).
+ * Schedule with sales at any point; its tabs are the chosen point's (docs/web/sales.md, #1128). With profit (the
+ * month_economics feature) the tab Month report is Profit (docs/web/economics.md#profit, #1313).
  */
 export function menu(
   orgId: string,
@@ -135,6 +136,7 @@ export function menu(
   stock = false,
   purchasing = false,
   sales = false,
+  profit = false,
 ): MenuSection[] {
   const org = `/orgs/${orgId}`;
   const held = new Set(allRights(access).map(feature));
@@ -182,7 +184,10 @@ export function menu(
   const economics: Tab[] = [];
   const costsHeld = costs && held.has("costs");
   if (costsHeld && report) {
-    economics.push({ label: "Month report", to: `${org}/costs/report` });
+    economics.push({
+      label: profit ? "Profit" : "Month report",
+      to: `${org}/costs/report`,
+    });
   }
   if (held.has("payroll")) {
     economics.push({ label: "Payroll", to: `${org}/payroll` });

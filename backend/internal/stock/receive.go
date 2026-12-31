@@ -191,6 +191,22 @@ type orderShare struct {
 	lineID   pgtype.UUID
 	quantity decimal.Decimal
 	total    decimal.Decimal
+	// cost is what the goods sent of it really cost, with the month_economics feature; nil when not known (#1313).
+	cost *sentCost
+}
+
+// sentCost is what a quantity sent to another point really cost.
+type sentCost struct {
+	quantity, amount decimal.Decimal
+}
+
+// of is what a part of the quantity sent really cost, and a base unit of it.
+func (c *sentCost) of(quantity decimal.Decimal) *Made {
+	if c == nil || !c.quantity.IsPositive() || !quantity.IsPositive() {
+		return nil
+	}
+	amount := c.amount.Mul(quantity).Div(c.quantity).Round(4)
+	return &Made{Price: c.amount.DivRound(c.quantity, 6), Amount: amount}
 }
 
 // of is a quantity's share of the line's sum, two decimals.
@@ -201,11 +217,33 @@ func (o orderShare) of(quantity decimal.Decimal) decimal.Decimal {
 	return o.total.Mul(quantity).Div(o.quantity).Round(2)
 }
 
-// orderSharesOf answers the lines of an order by product, refund rows left out.
+// orderSharesOf answers the lines of an order by product, refund rows left out, with what each really cost as it
+// left the sender's stock while the month_economics feature is on.
 func orderSharesOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map[pgtype.UUID]orderShare, error) {
 	lines, err := q.OrderLines(ctx, orderID)
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the order's lines: %w", err)
+	}
+	costs := map[pgtype.UUID]*sentCost{}
+	if economicsOn(ctx) {
+		rows, err := q.OrderSentCosts(ctx, orderID)
+		if err != nil {
+			return nil, fmt.Errorf("stock: read what the goods sent cost: %w", err)
+		}
+		for _, r := range rows {
+			made, err := optionalDec(r.MadeAmount)
+			if err != nil {
+				return nil, err
+			}
+			if made == nil {
+				continue
+			}
+			quantity, err := parseDec(r.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			costs[r.ProductID] = &sentCost{quantity: quantity, amount: *made}
+		}
 	}
 	out := make(map[pgtype.UUID]orderShare, len(lines))
 	for _, l := range lines {
@@ -219,7 +257,8 @@ func orderSharesOf(ctx context.Context, q *db.Queries, orderID pgtype.UUID) (map
 				return nil, err
 			}
 		}
-		out[l.ProductID] = orderShare{lineID: l.ID, quantity: quantity, total: total}
+		out[l.ProductID] = orderShare{lineID: l.ID, quantity: quantity, total: total,
+			cost: costs[l.ProductID]}
 	}
 	return out, nil
 }
@@ -239,9 +278,10 @@ func receiveOrderLine(ctx context.Context, q *db.Queries, s *access.Subject, cha
 		if err != nil {
 			return err
 		}
-		// Goods from an own point: with the sales feature they keep to batches of their own (#1149).
+		// Goods from an own point: with the sales feature they keep to batches of their own (#1149), and with
+		// month_economics both prices (#1313).
 		in := Move{PointID: receiverID, ProductID: productID, Type: MoveTransferIn, Day: receiverDay, UserID: s.UserID,
-			ShipmentID: shipmentID, FromPoint: true}
+			ShipmentID: shipmentID, FromPoint: true, Made: share.cost.of(accepted)}
 		id, err := PutPaid(ctx, q, in, accepted, pays.Div(accepted).Round(6), pays, now)
 		if err != nil {
 			return err

@@ -28,9 +28,13 @@ The list of cards, a card with its recipe and prices, a new card, the recipe. Ex
 | [catalogue change the limits phone](catalogue-change-the-limits-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the prices desktop](catalogue-change-the-prices-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue change the prices phone](catalogue-change-the-prices-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue choose an ingredient desktop](catalogue-choose-an-ingredient-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue choose an ingredient phone](catalogue-choose-an-ingredient-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the consumables desktop](catalogue-edit-the-consumables-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the consumables phone](catalogue-edit-the-consumables-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the recipe desktop](catalogue-edit-the-recipe-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue edit the recipe phone](catalogue-edit-the-recipe-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue list desktop](catalogue-list-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue list phone](catalogue-list-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue what it goes into desktop](catalogue-what-it-goes-into-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue what it goes into phone](catalogue-what-it-goes-into-phone.png) | [catalogue](../../../catalogue.md) |

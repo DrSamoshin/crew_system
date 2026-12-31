@@ -58,6 +58,11 @@ type Point struct {
 	// neither On site nor Takeaway and only with labour; ProfitAfter also needs the organisation's view.
 	Shipped, ShippedCost, ShipmentProfit, Deliveries, Earned *decimal.Decimal
 	ProfitBefore, ProfitAfter                                *decimal.Decimal
+	// Of the sales feature with ingredients (#1150), nil without it: Sales is what the point sold to guests — on
+	// site, to go and delivered, with the delivery price — on the day each was paid, less refunds on their own day,
+	// and WithoutRecipe what of it was sold without a recipe, the lines that took neither goods nor ingredients.
+	// With it Deliveries is nil: deliveries are in Sales, and Earned is the profit on shipments and Sales.
+	Sales, WithoutRecipe *decimal.Decimal
 }
 
 // Named is a product named in the report.
@@ -81,6 +86,9 @@ type Totals struct {
 	Ingredients, ShipmentProfit *decimal.Decimal
 	// Consumables are the points' consumables, of the consumables feature, in the organisation's view (#1145).
 	Consumables *decimal.Decimal
+	// Sales and WithoutRecipe are the points' sales to guests and what of them was sold without a recipe, of the
+	// sales feature with ingredients (#1150), in every view.
+	Sales, WithoutRecipe *decimal.Decimal
 }
 
 // Option is a feature the report runs with.
@@ -88,6 +96,7 @@ type Option func(*options)
 
 type options struct {
 	consumables bool
+	sales       bool
 }
 
 // WithConsumables is the consumables feature (#1145): with ingredients, each point has Consumables, a cost
@@ -95,6 +104,14 @@ type options struct {
 // there and not in Ingredients. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
 func WithConsumables() Option {
 	return func(o *options) { o.consumables = true }
+}
+
+// WithSales is the sales feature (#1150): with ingredients, each point has Sales — its sales to guests on the day
+// each was paid, deliveries included, less refunds on their own day — and WithoutRecipe, what of them took neither
+// goods nor ingredients; deliveries leave Deliveries for Sales, and a workshop's profit counts its sales with the
+// profit on shipments. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+func WithSales() Option {
+	return func(o *options) { o.sales = true }
 }
 
 // Category is a row of the table by category: a category with a cost in the month, or the write-off
@@ -194,6 +211,8 @@ func (r readerReach) has(point string) bool { return r.org || r.points == nil ||
 // and the goods delivered to guests on the day their orders were completed, less what refunds returned on
 // their own day — are in what it costs before distribution, with the day of its last count and the products
 // taken at no price. With WithConsumables also their consumables, a line of their own in the same totals.
+// With WithSales each point's sales to guests on the day each was paid and what of them was sold without a recipe,
+// deliveries counted there and not as deliveries; the organisation has its points' sales.
 // See docs/operations/economics/costs.md#ingredients-in-the-month-report.
 func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
 	taxes, ingredients bool, opts ...Option) (Month, error) {
@@ -202,6 +221,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		opt(&o)
 	}
 	consumables := ingredients && o.consumables
+	sales := ingredients && o.sales
 	reach, err := reachOf(s)
 	if err != nil {
 		return Month{}, err
@@ -285,7 +305,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	packed := map[string]decimal.Decimal{}
 	counted := map[string]time.Time{}
 	noPrice := map[string][]Named{}
-	type earning struct{ shipped, cost, deliveries decimal.Decimal }
+	type earning struct{ shipped, cost, deliveries, sales, bare decimal.Decimal }
 	earned := map[string]*earning{}
 	workshop := map[string]bool{}
 	if ingredients {
@@ -355,9 +375,35 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 				earned[k] = e
 			}
 			if r.Customer == "guest" {
-				e.deliveries = e.deliveries.Add(amount)
+				// With sales a guest's delivery is in Sales, on the day it was paid.
+				if !sales {
+					e.deliveries = e.deliveries.Add(amount)
+				}
 			} else {
 				e.shipped, e.cost = e.shipped.Add(amount), e.cost.Add(cost)
+			}
+		}
+		if sales {
+			sold, err := q.MonthSales(ctx, db.MonthSalesParams{OrgID: s.OrgID, FromDay: days.FromDay, ToDay: days.ToDay})
+			if err != nil {
+				return Month{}, fmt.Errorf("report: read what the points sold: %w", err)
+			}
+			for _, r := range sold {
+				amount, err := decimal.NewFromString(r.Sales)
+				if err != nil {
+					return Month{}, err
+				}
+				bare, err := decimal.NewFromString(r.Bare)
+				if err != nil {
+					return Month{}, err
+				}
+				k := payroll.IDOf(r.PointID)
+				e := earned[k]
+				if e == nil {
+					e = &earning{}
+					earned[k] = e
+				}
+				e.sales, e.bare = e.sales.Add(amount), e.bare.Add(bare)
 			}
 		}
 		ids := make([]pgtype.UUID, 0, len(points))
@@ -394,6 +440,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	out.Points = []Point{}
 	var shown []string
 	totalUsed, totalProfit, totalPacked := decimal.Zero, decimal.Zero, decimal.Zero
+	totalSales, totalBare := decimal.Zero, decimal.Zero
 	for _, p := range points {
 		if !reach.has(p.ID) {
 			continue
@@ -439,7 +486,15 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			profit := shipped.Sub(cost)
 			total := profit.Add(deliveries)
 			line.Shipped, line.ShippedCost, line.ShipmentProfit = &shipped, &cost, &profit
-			line.Deliveries, line.Earned = &deliveries, &total
+			if sales {
+				// Deliveries are in Sales; what the point earned is the profit on shipments and its sales (#1150). It is
+				// a profit only of a workshop, below; any other point shows its sales and no profit yet.
+				sold, bare := payroll.HalfUp(e.sales), payroll.HalfUp(e.bare)
+				total = profit.Add(sold)
+				line.Sales, line.WithoutRecipe, line.Earned = &sold, &bare, &total
+			} else {
+				line.Deliveries, line.Earned = &deliveries, &total
+			}
 			if out.WithLabour && workshop[p.ID] {
 				before := total.Sub(line.Before)
 				line.ProfitBefore = &before
@@ -469,6 +524,9 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		if ingredients {
 			totalUsed = totalUsed.Add(*line.Ingredients)
 			totalProfit = totalProfit.Add(*line.ShipmentProfit)
+			if sales {
+				totalSales, totalBare = totalSales.Add(*line.Sales), totalBare.Add(*line.WithoutRecipe)
+			}
 			if consumables {
 				totalPacked = totalPacked.Add(*line.Consumables)
 			}
@@ -480,6 +538,10 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	}
 	if taxed {
 		out.Totals.LabourTakeHome, out.Totals.LabourTaxes = &orgTakeHome, &orgTaxes
+	}
+	// The organisation has its points' sales (#1150).
+	if sales {
+		out.Totals.Sales, out.Totals.WithoutRecipe = &totalSales, &totalBare
 	}
 	out.Totals.Total = out.Totals.Own
 	if reach.org {

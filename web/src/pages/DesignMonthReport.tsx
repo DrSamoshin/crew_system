@@ -33,6 +33,8 @@ import { refused } from "./Staff";
 // between labour and costs, with each point's last count and the products taken at no price, and under it
 // what the points earned so far — shipped at internal prices, their cost, the profit on shipments,
 // deliveries to guests — with the profit of a point that only makes goods; these figures open nothing.
+// With the sales feature (#1152) Sales to guests is the first of the totals, with Without a recipe under it when
+// there is any, and What the points earned has both for each point and the total in place of deliveries.
 // With the consumables feature (#1146) By point gains Consumables after Ingredients, among the costs,
 // shown only when a point has any.
 // See docs/web/costs.md#month-report and docs/web/design.md.
@@ -135,10 +137,12 @@ export function DesignMonthReport({
   taxes = false,
   ingredients = false,
   consumables = false,
+  sales = false,
 }: {
   taxes?: boolean;
   ingredients?: boolean;
   consumables?: boolean;
+  sales?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
@@ -224,6 +228,11 @@ export function DesignMonthReport({
       consumables &&
       withIngredients &&
       data.points.some((p) => Number(p.consumables ?? "0") !== 0);
+    // Sales to guests, as the server answers them with the feature (#1152).
+    const withSales =
+      sales && withIngredients && data.totals.sales !== undefined;
+    const withoutRecipe =
+      withSales && Number(data.totals.without_recipe ?? "0") !== 0;
     const shipmentProfit = data.totals.shipment_profit;
     const takenOff =
       withIngredients &&
@@ -266,13 +275,32 @@ export function DesignMonthReport({
       t.report.pointsOwnNote,
     );
 
+    // The cards of the totals: the month cost and the points' own, the shared costs and sales to guests.
+    const columnsOf: Record<number, string> = {
+      2: "md:grid-cols-2",
+      3: "md:grid-cols-3",
+      4: "md:grid-cols-4",
+    };
     const totals = (
       <>
         <div
-          className={`grid gap-4 max-md:hidden ${org ? "md:grid-cols-3" : "md:grid-cols-2"}`}
+          className={`grid gap-4 max-md:hidden ${columnsOf[(org ? 3 : 2) + (withSales ? 1 : 0)]}`}
         >
+          {withSales && (
+            <Figure
+              label={t.report.salesToGuests}
+              amount={money(data.totals.sales)}
+              note={
+                withoutRecipe
+                  ? fill(t.report.withoutRecipeNote, {
+                      amount: money(data.totals.without_recipe),
+                    })
+                  : undefined
+              }
+            />
+          )}
           <Figure
-            display
+            display={!withSales}
             label={monthCostLabel}
             amount={money(data.totals.total)}
             note={
@@ -322,10 +350,35 @@ export function DesignMonthReport({
           )}
         </div>
         <div className="flex flex-col gap-1 rounded-card border border-accent-border bg-accent-subtle px-4 py-3 md:hidden">
-          <span className="text-small text-accent-text">{monthCostLabel}</span>
-          <span className="text-display text-text-primary tabular-nums">
-            {money(data.totals.total)}
-          </span>
+          {withSales ? (
+            <>
+              <span className="flex justify-between text-body-strong text-text-primary">
+                {t.report.salesToGuests}
+                <span className="tabular-nums">{money(data.totals.sales)}</span>
+              </span>
+              {withoutRecipe && (
+                <span className="flex justify-between text-small text-text-secondary">
+                  {t.report.withoutRecipe}
+                  <span className="tabular-nums">
+                    {money(data.totals.without_recipe)}
+                  </span>
+                </span>
+              )}
+              <span className="flex justify-between text-body-strong text-text-primary">
+                {monthCostLabel}
+                <span className="tabular-nums">{money(data.totals.total)}</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-small text-accent-text">
+                {monthCostLabel}
+              </span>
+              <span className="text-display text-text-primary tabular-nums">
+                {money(data.totals.total)}
+              </span>
+            </>
+          )}
           <span className="flex justify-between text-small text-text-secondary">
             {ownLabel}
             <span className="tabular-nums">{money(data.totals.own)}</span>
@@ -505,7 +558,27 @@ export function DesignMonthReport({
       const deliveries = !nothing(p.deliveries);
       return (
         <div className="flex flex-col gap-0.5 text-small">
-          {earns && (
+          {/* With sales: Sales to guests in green and Without a recipe under it, each only when there is any (#1152). */}
+          {withSales && !nothing(p.sales) && (
+            <span className="flex justify-between text-status-positive-text">
+              {t.report.salesToGuests}
+              <span className="tabular-nums">{money(p.sales)}</span>
+            </span>
+          )}
+          {withSales && !nothing(p.without_recipe) && (
+            <span className="flex justify-between text-text-secondary">
+              {t.report.withoutRecipe}
+              <span className="tabular-nums">{money(p.without_recipe)}</span>
+            </span>
+          )}
+          {withSales && shipments && (
+            <span className="text-status-positive-text">
+              {fill(t.report.earnedShipments, {
+                amount: money(p.shipment_profit),
+              })}
+            </span>
+          )}
+          {!withSales && earns && (
             <span className="text-status-positive-text">
               {shipments && deliveries
                 ? fill(t.report.earnedBoth, {
@@ -547,20 +620,53 @@ export function DesignMonthReport({
     const afters = data.points.some((p) => p.profit_after !== undefined);
     const dash = (v: string | undefined) =>
       nothing(v) ? <span className="text-text-muted">—</span> : money(v);
+    // With sales: Sales to guests and Without a recipe first, in place of deliveries and what was earned (#1152).
+    const earnedColumns: {
+      head: string;
+      of: (p: ReportPoint) => string | undefined;
+      strong?: boolean;
+    }[] = withSales
+      ? [
+          // A line with nothing in it at any point is not shown.
+          ...(data.points.some((p) => !nothing(p.sales))
+            ? [
+                {
+                  head: t.report.salesToGuests,
+                  of: (p: ReportPoint) => p.sales,
+                },
+              ]
+            : []),
+          ...(data.points.some((p) => !nothing(p.without_recipe))
+            ? [
+                {
+                  head: t.report.withoutRecipe,
+                  of: (p: ReportPoint) => p.without_recipe,
+                },
+              ]
+            : []),
+          { head: t.report.shipped, of: (p) => p.shipped },
+          { head: t.report.shippedCost, of: (p) => p.shipped_cost },
+          { head: t.report.shipmentProfit, of: (p) => p.shipment_profit },
+        ]
+      : [
+          { head: t.report.shipped, of: (p) => p.shipped },
+          { head: t.report.shippedCost, of: (p) => p.shipped_cost },
+          { head: t.report.shipmentProfit, of: (p) => p.shipment_profit },
+          { head: t.report.deliveries, of: (p) => p.deliveries },
+          { head: t.report.earned, of: (p) => p.earned, strong: true },
+        ];
     const earnedHeads = [
-      t.report.shipped,
-      t.report.shippedCost,
-      t.report.shipmentProfit,
-      t.report.deliveries,
-      t.report.earned,
+      ...earnedColumns.map((c) => c.head),
       ...(profits ? [t.report.profit] : []),
       ...(afters ? [t.report.afterDistribution] : []),
     ];
     const earnedTable = !showsEarned ? null : (
       <section className="flex flex-col gap-3 max-md:hidden">
         <div className="flex items-center gap-3">
-          <h2 className="text-h3 text-text-primary">{t.report.earnedTitle}</h2>
-          <Badge tone="warning">{t.report.earnedBadge}</Badge>
+          <h2 className="text-h3 text-text-primary">
+            {withSales ? t.report.earnedTitleSales : t.report.earnedTitle}
+          </h2>
+          {!withSales && <Badge tone="warning">{t.report.earnedBadge}</Badge>}
         </div>
         <div className="overflow-x-auto rounded-card border border-border-default">
           <table className="w-full border-collapse text-small text-text-primary">
@@ -585,21 +691,18 @@ export function DesignMonthReport({
                   <th scope="row" className="px-4 text-left font-normal">
                     {p.point_name}
                   </th>
-                  <td className="px-4 text-right tabular-nums">
-                    {dash(p.shipped)}
-                  </td>
-                  <td className="px-4 text-right tabular-nums">
-                    {dash(p.shipped_cost)}
-                  </td>
-                  <td className="px-4 text-right tabular-nums">
-                    {dash(p.shipment_profit)}
-                  </td>
-                  <td className="px-4 text-right tabular-nums">
-                    {dash(p.deliveries)}
-                  </td>
-                  <td className="px-4 text-right font-semibold tabular-nums">
-                    {dash(p.earned)}
-                  </td>
+                  {earnedColumns.map((c) => (
+                    <td
+                      key={c.head}
+                      className={
+                        c.strong === true
+                          ? "px-4 text-right font-semibold tabular-nums"
+                          : "px-4 text-right tabular-nums"
+                      }
+                    >
+                      {dash(c.of(p))}
+                    </td>
+                  ))}
                   {profits && (
                     <td
                       className={`px-4 text-right tabular-nums ${p.profit_before === undefined ? "" : signed(p.profit_before)}`}
@@ -630,27 +733,25 @@ export function DesignMonthReport({
                 <th scope="row" className="px-4 text-left font-normal">
                   {t.report.total}
                 </th>
-                {[
-                  data.points.map((p) => p.shipped),
-                  data.points.map((p) => p.shipped_cost),
-                  data.points.map((p) => p.shipment_profit),
-                  data.points.map((p) => p.deliveries),
-                  data.points.map((p) => p.earned),
-                ].map((amounts, i) => (
-                  <td
-                    key={i}
-                    className="px-4 text-right font-semibold tabular-nums"
-                  >
-                    {money(sum(amounts))}
-                  </td>
-                ))}
+                {earnedColumns
+                  .map((c) => data.points.map(c.of))
+                  .map((amounts, i) => (
+                    <td
+                      key={i}
+                      className="px-4 text-right font-semibold tabular-nums"
+                    >
+                      {money(sum(amounts))}
+                    </td>
+                  ))}
                 {profits && <td />}
                 {afters && <td />}
               </tr>
             </tfoot>
           </table>
         </div>
-        <p className="text-caption text-text-muted">{t.report.earnedNote}</p>
+        {!withSales && (
+          <p className="text-caption text-text-muted">{t.report.earnedNote}</p>
+        )}
       </section>
     );
     const pointCards = (
@@ -925,6 +1026,7 @@ export function DesignMonthReport({
           <div className="max-md:hidden">{byPointTable}</div>
           <div className="md:hidden">{pointCards}</div>
           {showsEarned &&
+            !withSales &&
             !data.points.every((p) => p.profit_before !== undefined) && (
               <p className="text-caption text-text-muted md:hidden">
                 {t.report.earnedNoteShort}

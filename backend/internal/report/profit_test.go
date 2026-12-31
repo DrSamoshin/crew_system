@@ -116,7 +116,7 @@ func TestTheProfitOfAMonth(t *testing.T) {
 		VALUES (gen_random_uuid(), $1, 2, '2026-11-14', 'shipment', 'guest', 'open', 'Anna', '+100', 'Main st 1', 3.50,
 		'card', '2026-11-14', '2026-11-14', 8.50, $2, now(), now())`, pointB, owner)
 
-	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestTheProfitOfAMonth(t *testing.T) {
 	}
 
 	// Without payroll.view nothing from which pay could be worked out.
-	v, err := ReadProfit(ctx, pool, subject(t, pool, viewer), 2026, time.November, false)
+	v, err := ReadProfit(ctx, pool, subject(t, pool, viewer), 2026, time.November, false, false)
 	if err != nil || v.WithLabour || v.Organisation == nil || len(v.Points) != 2 {
 		t.Fatalf("without payroll.view: %+v %v", v, err)
 	}
@@ -153,7 +153,7 @@ func TestTheProfitOfAMonth(t *testing.T) {
 	if got, want := linesText(v.Points[0].Lines), "0.00 0.00 0.00 0.00 58.00 36.00 0.00 0.00 - 0.00 0.00 - - - -"; got != want {
 		t.Errorf("A without payroll.view =\n%s, want\n%s", got, want)
 	}
-	if _, err := ReadProfit(ctx, pool, subject(t, pool, nobody), 2026, time.November, false); !errors.Is(err, access.ErrNotFound) {
+	if _, err := ReadProfit(ctx, pool, subject(t, pool, nobody), 2026, time.November, false, false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without costs.view: %v, want not found", err)
 	}
 }
@@ -201,7 +201,7 @@ func TestTheProfitOfAReaderOfPoints(t *testing.T) {
 			role, string(c.right)); err != nil {
 			t.Fatal(err)
 		}
-		p, err := ReadProfit(ctx, pool, subject(t, pool, reader), 2026, time.November, false)
+		p, err := ReadProfit(ctx, pool, subject(t, pool, reader), 2026, time.November, false, false)
 		if err != nil || p.Organisation != nil || p.WithLabour != c.labour || len(p.Points) != 1 {
 			t.Fatalf("with %s: %+v %v", c.right, p, err)
 		}
@@ -225,7 +225,7 @@ func TestTheProfitOfAReaderOfPoints(t *testing.T) {
 		string(access.PointCostsView)); err != nil {
 		t.Fatal(err)
 	}
-	p, err := ReadProfit(ctx, pool, subject(t, pool, reader), 2026, time.November, false)
+	p, err := ReadProfit(ctx, pool, subject(t, pool, reader), 2026, time.November, false, false)
 	if err != nil || p.WithLabour || len(p.Points) != 2 || p.Points[1].Labour != nil {
 		t.Errorf("payroll.view at B of A and B: %+v %v", p, err)
 	}
@@ -259,7 +259,7 @@ func TestPayInTheProfitOfAMonth(t *testing.T) {
 		SELECT gen_random_uuid(), id, 'Social fund', 'on_top', 10, 1 FROM l`, orgID); err != nil {
 		t.Fatal(err)
 	}
-	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, true)
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, true, false)
 	if err != nil || p.Organisation == nil || len(p.Points) != 2 {
 		t.Fatalf("profit = %+v %v", p, err)
 	}
@@ -338,7 +338,7 @@ func TestCountsRefundsAndGoodsSentOnInTheProfit(t *testing.T) {
 		VALUES (gen_random_uuid(), $1, 1, $2, 1, 3, true, $3, false, '2026-11-11', now()) RETURNING id::text`, lost,
 		croissant, sentLine)
 
-	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil || p.Organisation == nil || len(p.Points) != 2 {
 		t.Fatalf("profit = %+v %v", p, err)
 	}
@@ -397,7 +397,7 @@ func TestInternalIncomeAndADeliveryGivenBack(t *testing.T) {
 		3.50, '2026-11-14', 'cash', '2026-11-11', '2026-11-11', 8.70, '2026-11-11', now(), $2, now(), now())
 		RETURNING id::text`, pointA, owner)
 
-	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false)
+	p, err := ReadProfit(ctx, pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil || len(p.Points) == 0 || p.Points[0].Name != "A" {
 		t.Fatalf("profit = %+v %v", p, err)
 	}

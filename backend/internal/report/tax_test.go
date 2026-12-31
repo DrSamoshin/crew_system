@@ -75,7 +75,7 @@ func TestTheTaxAndTheCardFeeInTheProfit(t *testing.T) {
 
 	read := func(user string, month time.Month) Profit {
 		t.Helper()
-		p, err := ReadProfit(ctx, pool, subject(t, pool, user), 2026, month, false)
+		p, err := ReadProfit(ctx, pool, subject(t, pool, user), 2026, month, false, false)
 		if err != nil || p.Organisation == nil {
 			t.Fatalf("profit = %+v %v", p, err)
 		}

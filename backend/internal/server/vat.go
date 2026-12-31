@@ -14,7 +14,8 @@ import (
 )
 
 // WithVAT turns on the vat feature: the VAT of the organisation, set in the settings (with WithSettings), and the rate a
-// cost, equipment and a supply are entered with. It is given only while the flag is on. See
+// cost, equipment, a supply and the sales of a product are entered with, kept by each line of a guest's order and counted in
+// the profit of a month (#1321). It is given only while the flag is on. See
 // docs/operations/economics/point-economics.md#vat.
 func (s *Server) WithVAT() *Server {
 	s.vat = true

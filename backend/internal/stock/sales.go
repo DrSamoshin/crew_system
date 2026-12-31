@@ -14,6 +14,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
 	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -810,6 +811,13 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 		created["request_id"] = w.requestID
 	}
 	change.Created("orders", row.ID, created)
+	// A line keeps the rate of the day its income stands on, so a later change moves no past sale (#1321).
+	var offered *decimal.Decimal
+	if vatOn(ctx) {
+		if offered, err = economics.RateOn(ctx, q, s.OrgID, w.paidOn); err != nil {
+			return none, nil, err
+		}
+	}
 	for i, l := range w.lines {
 		fromStock := decimal.Zero
 		if l.card.IsStored {
@@ -820,6 +828,16 @@ func writeSaleOrder(ctx context.Context, q *db.Queries, s *access.Subject, chang
 			"category_name": l.card.CategoryName, "unit_price": l.price.StringFixed(2),
 			"total": l.total.StringFixed(2)}
 		params := db.InsertGuestOrderLineParams{}
+		rate, err := lineRate(l.card, offered)
+		if err != nil {
+			return none, nil, err
+		}
+		if rate != nil {
+			fields["vat_rate"] = rate.StringFixed(2)
+			if params.VatRate, err = economics.StoredRate(rate); err != nil {
+				return none, nil, err
+			}
+		}
 		if l.discount != nil {
 			fields["discount_id"], fields["discount_name"] = l.discount.ID, l.discount.Name
 			fields["discount_amount"] = l.off.StringFixed(2)

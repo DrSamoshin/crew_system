@@ -22,7 +22,7 @@ import (
 type vatKey struct{}
 
 // WithVAT marks a request made while the vat feature is on: the batches of a product answer the rate a correction of
-// their price starts from.
+// their price starts from, and a guest's line keeps the rate it was sold with (#1321).
 func WithVAT(ctx context.Context) context.Context {
 	return context.WithValue(ctx, vatKey{}, true)
 }
@@ -36,10 +36,7 @@ var hundred = decimal.NewFromInt(100)
 
 // vatIn is the VAT within a sum entered with it, zero without a rate.
 func vatIn(sum decimal.Decimal, rate *decimal.Decimal) decimal.Decimal {
-	if rate == nil {
-		return decimal.Zero
-	}
-	return sum.Mul(*rate).Div(hundred.Add(*rate))
+	return economics.VATWithin(sum, rate)
 }
 
 // worth is what a quantity a movement moves cost: its amount with the VAT in it, and what it really cost, nil when not
@@ -238,6 +235,19 @@ func offers(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) (func(day time
 		return nil, err
 	}
 	return func(day time.Time) *decimal.Decimal { return economics.OfferedOn(changes, day) }, nil
+}
+
+// lineRate is the rate a guest's line is sold with: the product's own, or the organisation's while the product follows it;
+// nil when the organisation pays no VAT on the day of the income, which has offered nil.
+func lineRate(card db.SaleProductRow, offered *decimal.Decimal) (*decimal.Decimal, error) {
+	if offered == nil {
+		return nil, nil
+	}
+	own, err := economics.ReadRate(card.VatRate)
+	if err != nil || own != nil {
+		return own, err
+	}
+	return offered, nil
 }
 
 // batchRate is the rate of the VAT in a batch's price, which keeps the VAT and not the rate: the one offered when it makes

@@ -26,6 +26,8 @@ type Money struct {
 	EquipmentCard   func(ctx context.Context, s *access.Subject, equipmentID pgtype.UUID) (any, error)
 	// MonthReport answers the profit of the month, as the Profit screen shows it, and whether it carries labour, which needs payroll.view.
 	MonthReport func(ctx context.Context, s *access.Subject, month string) (report any, withLabour bool, err error)
+	// VAT says the vat feature is on: the report of a month has the line VAT when the organisation pays it (#1321).
+	VAT bool
 }
 
 // Listing is a list that may come in pages, and what is answered around one page of it.
@@ -52,6 +54,11 @@ const aboutMonthReport = "The profit of a month, the same lines for the organisa
 	"carry their share of what is common by opening hours, and need not add up to the organisation. A reader of " +
 	"points only gets those points, down to the profit before common costs. Without the payroll right it comes " +
 	"without labour and without profit, and says so."
+
+// aboutVAT is what the report says of VAT, with the vat feature.
+const aboutVAT = " Every sum is with VAT. In a month when the organisation pays it with_vat is true, and vat is an expense of " +
+	"its own between the common costs and the tax: vat_of_sales less vat_from_suppliers, below zero when it adds to the " +
+	"profit; a tax on the revenue is then taken of the revenue without VAT, and one on the profit after vat."
 
 // MonthIn is what a tool of one month takes.
 type MonthIn struct {
@@ -194,8 +201,12 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 			})
 	}
 	if m.MonthReport != nil {
+		about := aboutMonthReport
+		if m.VAT {
+			about += aboutVAT
+		}
 		tool(s, cfg, id, "get_month_report", "Month report",
-			aboutMonthReport,
+			about,
 			func(in MonthIn) string { return in.Organisation },
 			func(ctx context.Context, sub *access.Subject, org string, in MonthIn) (*mcp.CallToolResult, Answer, error) {
 				r, withLabour, err := m.MonthReport(ctx, sub, strings.TrimSpace(in.Month))

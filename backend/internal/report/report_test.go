@@ -113,7 +113,7 @@ func subject(t *testing.T, pool *pgxpool.Pool, user string) *access.Subject {
 // equipment last; a column for each point, the shared part and a total, and no labour.
 func TestTheTableByCategory(t *testing.T) {
 	pool := fixture(t)
-	p, err := ReadProfit(context.Background(), pool, subject(t, pool, owner), 2026, time.November, false)
+	p, err := ReadProfit(context.Background(), pool, subject(t, pool, owner), 2026, time.November, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestTheTableByCategory(t *testing.T) {
 // In a month when no point works what is common stays with the organisation.
 func TestCommonCostsStayWithTheOrganisationWhenNoPointWorks(t *testing.T) {
 	pool := fixture(t)
-	p, err := ReadProfit(context.Background(), pool, subject(t, pool, owner), 2025, time.October, false)
+	p, err := ReadProfit(context.Background(), pool, subject(t, pool, owner), 2025, time.October, false, false)
 	if err != nil || p.Organisation == nil || len(p.Points) != 0 {
 		t.Fatalf("October 2025 = %+v %v", p, err)
 	}

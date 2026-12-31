@@ -17,6 +17,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 )
@@ -95,6 +96,8 @@ type monthCosts struct {
 	own        map[string]decimal.Decimal
 	shared     decimal.Decimal
 	categories map[pgtype.UUID]*categoryCosts
+	// vat is the VAT in them, unrounded, by the point's id and payroll.Shared (#1321).
+	vat map[string]decimal.Decimal
 }
 
 type categoryCosts struct {
@@ -106,7 +109,8 @@ type categoryCosts struct {
 
 // readCosts reads the costs by point and category; costs.MonthCosts already keeps to the reader's reach.
 func readCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (monthCosts, error) {
-	out := monthCosts{own: map[string]decimal.Decimal{}, categories: map[pgtype.UUID]*categoryCosts{}}
+	out := monthCosts{own: map[string]decimal.Decimal{}, categories: map[pgtype.UUID]*categoryCosts{},
+		vat: map[string]decimal.Decimal{}}
 	m, err := costs.MonthCosts(ctx, conn, s, year, month, costs.Filter{})
 	if err != nil {
 		return out, err
@@ -117,13 +121,16 @@ func readCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, m
 			row = &categoryCosts{id: c.CategoryID, name: c.CategoryName, points: map[string]decimal.Decimal{}}
 			out.categories[c.CategoryID] = row
 		}
+		vat := economics.VATWithin(c.InMonth, c.VATRate)
 		if !c.PointID.Valid {
+			out.vat[payroll.Shared] = out.vat[payroll.Shared].Add(vat)
 			out.shared = out.shared.Add(c.InMonth)
 			row.shared = row.shared.Add(c.InMonth)
 			continue
 		}
 		k := payroll.IDOf(c.PointID)
 		out.own[k] = out.own[k].Add(c.InMonth)
+		out.vat[k] = out.vat[k].Add(vat)
 		row.points[k] = row.points[k].Add(c.InMonth)
 	}
 	return out, nil

@@ -159,7 +159,7 @@ function stubSend(
   })) as never);
 }
 
-test("the list is a table with roles, points and the account; former employees behind a toggle", async () => {
+test("the list is a table with roles, points and the account; former employees alone behind a toggle", async () => {
   const get = stub(["org.staff.view"]);
   renderAt("/orgs/o1/staff");
 
@@ -176,14 +176,104 @@ test("the list is a table with roles, points and the account; former employees b
   // Without staff.edit nobody is created.
   expect(screen.queryByRole("button", { name: /New employee/ })).toBeNull();
 
-  fireEvent.click(
-    screen.getByRole("switch", { name: "Show former employees" }),
-  );
+  fireEvent.click(screen.getByRole("switch", { name: "Show only former" }));
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/staff", {
       params: { path: { org_id: "o1" }, query: { former: true } },
     }),
   );
+});
+
+const dan = {
+  id: "e8",
+  name: "Dan",
+  account: "none",
+  former: true,
+  roles: [
+    {
+      id: "er8",
+      role_id: "r8",
+      name: "Baker",
+      level: "point",
+      starts_on: "2026-01-01",
+      ends_on: "2026-06-30",
+      points: ["p1"],
+    },
+  ],
+};
+
+/** Answers the list as the server does: former employees alone or the others, by the filters. */
+function stubPeople(former: (typeof dan)[]) {
+  const get = stub(["org.staff.view"]);
+  const others = get.getMockImplementation() as unknown as (
+    path: string,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (
+    path: string,
+    init?: {
+      params?: {
+        query?: { point_id?: string; role_id?: string; former?: boolean };
+      };
+    },
+  ) => {
+    if (path !== "/v1/orgs/{org_id}/staff") {
+      return others(path);
+    }
+    const query = init?.params?.query;
+    return {
+      data: (query?.former === true ? former : list).filter(
+        (e) =>
+          query?.role_id === undefined ||
+          e.roles.some((r) => r.role_id === query.role_id),
+      ),
+      error: undefined,
+      response: new Response(),
+    };
+  }) as never);
+}
+
+const roleChoices = () =>
+  within(screen.getByLabelText("Role"))
+    .getAllByRole("option")
+    .map((o) => o.textContent);
+
+test("Show only former lists former employees alone, with the roles they held and the choices from those", async () => {
+  stubPeople([dan]);
+  renderAt("/orgs/o1/staff");
+  await screen.findByRole("table");
+  await waitFor(() =>
+    expect(roleChoices()).toEqual(["All roles", "Barista", "Manager"]),
+  );
+
+  fireEvent.click(screen.getByRole("switch", { name: "Show only former" }));
+  // Nobody of the others is shown for a former employee while the list loads.
+  expect(screen.queryByText("Anna")).toBeNull();
+  const table = await screen.findByRole("table");
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(1);
+  within(rows[0] as HTMLElement).getByText("Dan");
+  within(rows[0] as HTMLElement).getByText("Baker");
+  within(rows[0] as HTMLElement).getByText(/until 30 Jun 2026 · Centre/);
+  // The second line of the card on a phone.
+  screen.getByText("Baker · Centre");
+  expect(roleChoices()).toEqual(["All roles", "Baker"]);
+});
+
+test("with no former employees the list says so, a title alone, whatever is filtered", async () => {
+  stubPeople([]);
+  renderAt("/orgs/o1/staff?former=true&role=r1");
+  const title = await screen.findByText("No former employees");
+  expect(title.parentElement?.textContent).toBe("No former employees");
+});
+
+test("a role no former employee held has the words for no match and stays chosen", async () => {
+  stubPeople([dan]);
+  renderAt("/orgs/o1/staff?former=true&role=r1");
+  await screen.findByText("Nobody matches");
+  await waitFor(() =>
+    expect(roleChoices()).toEqual(["All roles", "Baker", "Barista"]),
+  );
+  expect((screen.getByLabelText("Role") as HTMLSelectElement).value).toBe("r1");
 });
 
 test("a row opens the employee's card", async () => {

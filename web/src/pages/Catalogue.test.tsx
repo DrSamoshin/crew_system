@@ -155,7 +155,7 @@ test("a row opens the card", async () => {
   );
 });
 
-test("search, category, kind and Show hidden filter the list; the address keeps them all", async () => {
+test("search, category, kind and Show only hidden filter the list; the address keeps them all", async () => {
   const get = stub();
   const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
 
@@ -169,7 +169,10 @@ test("search, category, kind and Show hidden filter the list; the address keeps 
   );
   fireEvent.change(category, { target: { value: "k3" } });
   fireEvent.click(screen.getByRole("radio", { name: "Products" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Show hidden" }));
+  // Beside Add a card on a desktop, under the filters on a phone.
+  const toggles = screen.getAllByRole("switch", { name: "Show only hidden" });
+  expect(toggles).toHaveLength(2);
+  fireEvent.click(toggles[0] as HTMLElement);
   fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
     target: { value: " cro " },
   });
@@ -191,7 +194,7 @@ test("search, category, kind and Show hidden filter the list; the address keeps 
       },
     }),
   );
-  // While filtered, the count is of every card.
+  // While filtered, the count is of every card the toggle shows.
   await screen.findByText("4 of 4 cards");
 });
 
@@ -331,16 +334,70 @@ test("the categories window: New, Rename, Hide, Delete an empty one after asking
   );
 });
 
-test("with Show hidden the total counts hidden cards too", async () => {
+/** Answers the cards as the server does: the hidden ones alone or the shown ones, by the search. */
+function stubCards(hidden: (typeof cards)[number][]) {
   const get = stub();
+  const others = get.getMockImplementation() as unknown as (
+    path: string,
+  ) => Promise<unknown>;
+  get.mockImplementation((async (
+    path: string,
+    init?: { params?: { query?: { search?: string; hidden?: boolean } } },
+  ) => {
+    if (path !== "/v1/orgs/{org_id}/products") {
+      return others(path);
+    }
+    const query = init?.params?.query;
+    const term = (query?.search ?? "").toLowerCase();
+    return {
+      data: (query?.hidden === true ? hidden : cards).filter((c) =>
+        c.name.toLowerCase().includes(term),
+      ),
+      error: undefined,
+      response: new Response(),
+    };
+  }) as never);
+}
+
+const oldCake = {
+  ...(cards[2] as (typeof cards)[number]),
+  id: "p8",
+  name: "Old cake",
+  hidden: true,
+};
+const oldTea = { ...oldCake, id: "p9", name: "Old tea" };
+
+test("Show only hidden lists the hidden cards alone, and the count counts them", async () => {
+  stubCards([oldCake, oldTea]);
   renderAt("/orgs/o1/catalogue?hidden=true", { catalogue: true });
-  await screen.findByRole("table");
-  await waitFor(() =>
-    expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
-      params: { path: { org_id: "o1" }, query: { hidden: true } },
-    }),
-  );
-  await screen.findByText("4 of 4 cards");
+  const table = await screen.findByRole("table");
+  within(table).getByText("Old cake");
+  expect(within(table).queryByText("Croissant")).toBeNull();
+  screen.getByText("2 cards");
+
+  const search = screen.getByRole("textbox", { name: "Search by name" });
+  fireEvent.change(search, { target: { value: "tea" } });
+  await screen.findByText("1 of 2 cards");
+  // A search that fits nothing has the usual words.
+  fireEvent.change(search, { target: { value: "bread" } });
+  await screen.findByText("No cards match");
+  fireEvent.change(search, { target: { value: "" } });
+
+  const [toggle] = screen.getAllByRole("switch", { name: "Show only hidden" });
+  fireEvent.click(toggle as HTMLElement);
+  await screen.findByText("4 cards");
+  expect(screen.queryByText("Old cake")).toBeNull();
+});
+
+test("with no hidden cards the list says so, a title alone, whatever is searched", async () => {
+  stubCards([]);
+  renderAt("/orgs/o1/catalogue?hidden=true", { catalogue: true });
+  const title = await screen.findByText("Nothing hidden");
+  expect(title.parentElement?.textContent).toBe("Nothing hidden");
+  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
+    target: { value: "tea" },
+  });
+  await screen.findByText("Nothing hidden");
 });
 
 test("Add a card says what a sale takes with the marks chosen, sends the card and opens it", async () => {

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 // Empty state (docs/web/design.md, Components and Patterns): a dashed panel with a title, one line
-// of help and the action that fills it.
+// of help and the action that fills it; a title alone where nothing is put away.
 export function EmptyState({
   icon,
   title,
@@ -11,7 +11,7 @@ export function EmptyState({
   // An icon over the title, on an accent circle.
   icon?: ReactNode;
   title: ReactNode;
-  help: ReactNode;
+  help?: ReactNode;
   action?: ReactNode;
 }) {
   return (
@@ -22,7 +22,9 @@ export function EmptyState({
         </span>
       )}
       <p className="text-h3 text-text-primary">{title}</p>
-      <p className="text-small text-text-secondary">{help}</p>
+      {help !== undefined && (
+        <p className="text-small text-text-secondary">{help}</p>
+      )}
       {action !== undefined && <div className="mt-4">{action}</div>}
     </div>
   );

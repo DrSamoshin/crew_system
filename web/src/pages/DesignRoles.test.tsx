@@ -84,7 +84,10 @@ const catalogue = [
   },
 ];
 
-function stub(rights: string[]) {
+function stub(
+  rights: string[],
+  roles: unknown[] = [owner, pointManager, barista, cleaner],
+) {
   vi.mocked(token).mockResolvedValue("t1");
   return stubGet({
     "/v1/me/organisations": { platform: false, organisations: [coffee] },
@@ -93,7 +96,7 @@ function stub(rights: string[]) {
       rights: rights.map((right) => ({ right, via_platform_role: false })),
       points: [],
     },
-    "/v1/orgs/{org_id}/roles": [owner, pointManager, barista, cleaner],
+    "/v1/orgs/{org_id}/roles": roles,
     "/v1/orgs/{org_id}/rights": catalogue,
   });
 }
@@ -114,7 +117,7 @@ const manager = [
   "point.staff.view",
 ];
 
-test("the Roles tab lists level, holders and default pay; Owner fixed; archived roles behind a toggle", async () => {
+test("the Roles tab lists level, holders and default pay; Owner fixed; archived roles alone behind a toggle", async () => {
   stub(["org.roles.view"]);
   renderAt("/orgs/o1/roles");
 
@@ -132,9 +135,20 @@ test("the Roles tab lists level, holders and default pay; Owner fixed; archived 
   // Without roles.edit nothing opens and no role is created.
   expect(screen.queryByRole("button", { name: "New role" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("switch", { name: "Show archived roles" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Show only archived" }));
   const cleanerRow = within(table).getByText("Cleaner").closest("tr");
   within(cleanerRow as HTMLElement).getByText("Archived");
+  // The header and the archived role alone.
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+});
+
+test("with no archived roles Show only archived says so, a title alone", async () => {
+  stub(["org.roles.view"], [owner, barista]);
+  renderAt("/orgs/o1/roles?archived=true");
+
+  const title = await screen.findByText("No archived roles");
+  expect(title.parentElement?.textContent).toBe("No archived roles");
+  expect(screen.queryByRole("table")).toBeNull();
 });
 
 test("the editor of a point role offers point features; a right the editor does not hold is disabled", async () => {

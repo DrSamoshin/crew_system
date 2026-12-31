@@ -415,7 +415,7 @@ function NewPoint({
 
 /**
  * `/orgs/{org_id}/points` from the mock-ups: name, address and status only — hours and timezone
- * are on the card; closed points hidden behind a toggle; a new point with points.edit. See
+ * are on the card; closed points alone behind a toggle; a new point with points.edit. See
  * docs/web/organisation.md#points.
  */
 export function DesignPoints({
@@ -442,7 +442,7 @@ export function DesignPoints({
     return <NoRight />;
   }
   const all = points.data ?? [];
-  const list = all.filter((p) => closed || p.status !== "closed");
+  const list = all.filter((p) => (p.status === "closed") === closed);
   const newPoint = edit ? (
     <Button variant="primary" onClick={() => setCreating(true)}>
       <Icon icon={Plus} />
@@ -470,6 +470,8 @@ export function DesignPoints({
         action={newPoint}
       />
     );
+  } else if (closed && list.length === 0) {
+    body = <EmptyState title={t.points.noClosed} />;
   } else {
     body = (
       <>
@@ -518,7 +520,7 @@ export function DesignPoints({
           <Toggle
             checked={closed}
             onChange={(on) => set({ closed: on })}
-            label={t.points.showClosed}
+            label={t.points.showOnlyClosed}
           />
         </div>
       )}

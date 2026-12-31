@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import type { components } from "../api/schema";
 import { client } from "../lib/client";
@@ -11,7 +11,7 @@ import { message, refused } from "../lib/errors";
 
 export { message, refused };
 
-/** The list's filters: a point, a role, and whether former employees are shown. */
+/** The list's filters: a point, a role, and former employees alone or the others. */
 export interface Filter {
   pointId: string;
   roleId: string;
@@ -22,8 +22,12 @@ export function useEmployees(orgId: string, filter: Filter, enabled: boolean) {
   return useQuery({
     queryKey: ["orgs", orgId, "staff", filter],
     enabled,
-    // While a filter changes the previous list stays, and the filters with it.
-    placeholderData: keepPreviousData,
+    // While a filter changes the previous list stays, and the filters with it; former employees and
+    // the others are never shown for each other.
+    placeholderData: (previous, query) =>
+      (query?.queryKey[3] as Filter | undefined)?.former === filter.former
+        ? previous
+        : undefined,
     queryFn: async () => {
       const { data } = await client.GET("/v1/orgs/{org_id}/staff", {
         params: {

@@ -14,6 +14,7 @@ import { Segmented } from "../components/ui/Segmented";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
+import { Toggle } from "../components/ui/Toggle";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
 import {
@@ -32,7 +33,8 @@ import { message, refused } from "./Staff";
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
 // with its category, the marks, the unit and at how many points it is sold (what its recipe is for
 // is said on the card only) — filtered by a search, a category, All / Ingredients / Products (and
-// Consumables with the consumables feature, #1108) and Show hidden; a row opens the card. With
+// Consumables with the consumables feature, #1108); Show only hidden lists the hidden
+// cards alone; a row opens the card. With
 // org.catalog.edit, the categories window (CatalogueCategories) and Add a card. With the
 // catalogue_list_scrolls feature the list scrolls under what stands above it (#1266). See docs/web/catalogue.md#the-list and docs/web/design.md.
 
@@ -136,7 +138,7 @@ export function Catalogue({
   const [adding, setAdding] = useState(false);
 
   const term = search.trim();
-  const filtered = term !== "" || category !== "" || kind !== "all" || hidden;
+  const filtered = term !== "" || category !== "" || kind !== "all";
   const list = (query: {
     search?: string;
     category?: string;
@@ -163,7 +165,7 @@ export function Catalogue({
   // The table's block, which scrolls on a desktop with catalogue_list_scrolls.
   const [block, setBlock] = useState<HTMLElement | null>(null);
   useListPlace(products.data !== undefined, block);
-  // Every card, hidden ones with Show hidden, for "12 of 46 cards" while a filter is on.
+  // Every card the toggle shows, for "12 of 46 cards" while a filter is on.
   const all = useQuery({
     ...list(hidden ? { hidden: true } : {}),
     enabled: filtered,
@@ -191,6 +193,13 @@ export function Catalogue({
       ? "—"
       : pluralText(language, p.points_sold, t.catalogue.points);
 
+  const onlyHidden = (
+    <Toggle
+      checked={hidden}
+      onChange={(on) => set({ hidden: on })}
+      label={t.catalogue.showOnlyHidden}
+    />
+  );
   const filters = (
     <div className={`flex flex-col gap-3 ${scrolls ? pinnedFilters : ""}`}>
       <div className="grid grid-cols-2 gap-3 md:flex md:items-center">
@@ -227,15 +236,7 @@ export function Catalogue({
             onChange={(k) => set({ kind: k })}
           />
         </div>
-        <label className="col-span-2 flex items-center gap-2 text-small text-text-secondary md:ml-2">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-accent-default"
-            checked={hidden}
-            onChange={(e) => set({ hidden: e.target.checked })}
-          />
-          {t.catalogue.showHidden}
-        </label>
+        <div className="col-span-2 flex md:hidden">{onlyHidden}</div>
         {edits && (
           <Button
             className="max-md:hidden md:ml-auto"
@@ -259,6 +260,12 @@ export function Catalogue({
     );
   } else if (data === undefined) {
     body = <SkeletonRows rows={8} />;
+  } else if (
+    hidden &&
+    data.length === 0 &&
+    (!filtered || all.data?.length === 0)
+  ) {
+    body = <EmptyState title={t.catalogue.nothingHidden} />;
   } else if (categories.data?.length === 0) {
     // While there is no category a card cannot be added: create one first, or ask for one.
     body = edits ? (
@@ -371,7 +378,8 @@ export function Catalogue({
     <section className={canAdd ? "max-md:pb-20" : undefined}>
       <SectionHeader
         action={
-          <>
+          <div className="flex items-center gap-8">
+            <div className="flex max-md:hidden">{onlyHidden}</div>
             {canAdd && (
               <Button
                 variant="primary"
@@ -390,7 +398,7 @@ export function Catalogue({
                 {t.catalogue.categories}
               </button>
             )}
-          </>
+          </div>
         }
       />
       <div className="flex flex-col gap-4">

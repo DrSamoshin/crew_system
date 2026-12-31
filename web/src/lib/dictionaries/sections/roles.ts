@@ -95,7 +95,8 @@ export const rolesEn = {
   role: "Role",
   employeesNow: "Employees now",
   archivedBadge: "Archived",
-  showArchived: "Show archived roles",
+  showOnlyArchived: "Show only archived",
+  noArchived: "No archived roles",
   rightsLoadFailed: "The rights could not be loaded",
 };
 
@@ -190,6 +191,7 @@ export const rolesRu: typeof rolesEn = {
   role: "Роль",
   employeesNow: "Сотрудников сейчас",
   archivedBadge: "В архиве",
-  showArchived: "Показать роли в архиве",
+  showOnlyArchived: "Показать только архивные",
+  noArchived: "Архивных ролей нет",
   rightsLoadFailed: "Не удалось загрузить права",
 };

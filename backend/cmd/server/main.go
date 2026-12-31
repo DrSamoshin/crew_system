@@ -114,6 +114,9 @@ func run() error {
 				if flags.CatalogueCardClear {
 					api.WithCatalogueCardClear()
 				}
+				if flags.CategoryFields {
+					api.WithCategoryFields()
+				}
 			}
 			if flags.DiscountsAndTags {
 				api.WithDiscountsAndTags()

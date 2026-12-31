@@ -95,6 +95,7 @@ export interface Flags {
   selectOwnList: boolean;
   catalogueListScrolls: boolean;
   monthEconomics: boolean;
+  categoryFields: boolean;
   deleteEmployee: boolean;
 }
 

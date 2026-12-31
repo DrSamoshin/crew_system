@@ -305,3 +305,9 @@ export const CATALOGUE_LIST_SCROLLS = true;
 // and the card fee, in place of the month report's tables "By point" and "What the points earned".
 // Story #1311. Declared false 2026-12-31 (#1312).
 export const MONTH_ECONOMICS = false;
+
+// category_fields: a category gives its products optional fields — one value, several values or a
+// number — kept on a card of its own; they are filled in on a card, found by the search and the
+// filters in the catalogue and in the balances of a point, and a new card is made from a similar one.
+// Story #1331. Declared false 2026-12-31 (#1332).
+export const CATEGORY_FIELDS = false;

@@ -574,7 +574,7 @@ func keepsStock(ctx context.Context, q *db.Queries, before db.LockProductRow, d 
 }
 
 // DeleteProduct deletes a card used nowhere; one used in a recipe, a price or stock is refused, to
-// be hidden instead. It needs org.catalog.edit and is recorded.
+// be hidden instead. The values of its fields go with it (#1332). It needs org.catalog.edit and is recorded.
 // See docs/operations/catalog/product.md#changing-a-card.
 func DeleteProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID) error {
 	g, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
@@ -591,6 +591,9 @@ func DeleteProduct(ctx context.Context, conn audit.Beginner, s *access.Subject, 
 		}
 		if before.Used {
 			return ErrUsed
+		}
+		if err := dropFieldValues(ctx, q, change, id); err != nil {
+			return err
 		}
 		if err := q.DeleteProduct(ctx, id); err != nil {
 			return fmt.Errorf("catalogue: delete the card: %w", err)

@@ -259,3 +259,87 @@ test("a window that becomes a desktop closes the sheet", async () => {
   expect(field().tagName).toBe("INPUT");
   expect(list()).toBeNull();
 });
+
+test("Enter in the search of the sheet chooses only a row the arrows have marked", () => {
+  onPhone();
+  const onChange = vi.fn();
+  render(<Field value="b" onChange={onChange} />);
+  fireEvent.click(field());
+  const sheet = screen.getByRole("dialog", { name: "Letter" });
+  const search = within(sheet).getByRole("combobox");
+  search.focus();
+  type(search, "alpha");
+  expect(search.getAttribute("aria-activedescendant")).toBeNull();
+  fireEvent.keyDown(search, { key: "Enter" });
+  // The keyboard of the phone goes away; the sheet and what was found stay.
+  expect(document.activeElement).toBe(list());
+  expect(names()).toEqual(["Alpha one", "Big alpha"]);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  expect(rows()[1]?.className).toMatch(/(^| )bg-accent-subtle/);
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(onChange.mock.calls).toEqual([["g"]]);
+});
+
+test("in the phone layout typing on the field or on the list goes to the search", () => {
+  onPhone();
+  render(<Field value="b" />);
+  const search = () =>
+    within(
+      screen.getByRole("dialog", { name: "Letter" }),
+    ).getByRole<HTMLInputElement>("combobox");
+  fireEvent.keyDown(field(), { key: "p" });
+  expect(search().value).toBe("p");
+  expect(document.activeElement).toBe(search());
+  expect(names()).toEqual(["Alpha one", "Big alpha"]);
+  fireEvent.keyDown(search(), { key: "Escape" });
+  fireEvent.click(field());
+  fireEvent.keyDown(list() as HTMLElement, { key: "t" });
+  expect(search().value).toBe("t");
+  expect(names()).toEqual(["Beta"]);
+});
+
+test("Escape of an input method closes neither the list, nor the sheet, nor the dialog", () => {
+  const onClose = vi.fn();
+  const form = (
+    <Modal title="Form" onClose={onClose}>
+      <Field value="b" />
+    </Modal>
+  );
+  const { unmount } = render(form);
+  type(field(), "a");
+  fireEvent.keyDown(field(), { key: "Escape", isComposing: true });
+  expect(list()).not.toBeNull();
+  unmount();
+  onPhone();
+  render(form);
+  fireEvent.click(field());
+  const sheet = screen.getByRole("dialog", { name: "Letter" });
+  fireEvent.keyDown(within(sheet).getByRole("combobox"), {
+    key: "Escape",
+    isComposing: true,
+  });
+  expect(list()).not.toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("a list without choices opens only to say that what is typed finds nothing", () => {
+  render(<Field options={[]} />);
+  fireEvent.click(field());
+  expect(screen.queryByRole("status")).toBeNull();
+  type(field(), "a");
+  screen.getByRole("status");
+});
+
+test("the sheet opens scrolled to the choice", () => {
+  onPhone();
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(310);
+  const options = Array.from({ length: 20 }, (_, i) => ({
+    value: `${i}`,
+    label: `Row ${i}`,
+  }));
+  render(<Field value="15" options={options} />);
+  fireEvent.click(field());
+  // Rows of 44 px, 8 px apart.
+  expect(list()?.scrollTop).toBe(15 * 52 + 44 + 8 - 310);
+});

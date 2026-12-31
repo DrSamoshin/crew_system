@@ -111,6 +111,7 @@ export function OwnSelect({
   const fieldId = id ?? ownId;
   const labelId = `${fieldId}-label`;
   const listId = `${fieldId}-list`;
+  const searchId = `${fieldId}-search`;
   const noteId = `${fieldId}-note`;
   const rowId = (index: number) => `${listId}-${index}`;
 
@@ -149,8 +150,9 @@ export function OwnSelect({
     all.findIndex((row) => row.value === value),
     0,
   );
-  const canOpen = !locked && !disabled && (search || all.length > 0);
-  const open = opened === place && canOpen;
+  const canOpen = !locked && !disabled;
+  // A list without a single choice opens only to say that the text typed finds nothing.
+  const open = opened === place && canOpen && (all.length > 0 || text !== "");
   if (opened !== null && !open) {
     // Locked, disabled or emptied while open: it does not come back by itself afterwards.
     setOpened(null);
@@ -160,7 +162,7 @@ export function OwnSelect({
   const active = Math.min(moved, count - 1);
 
   const show = () => {
-    if (!canOpen) {
+    if (!canOpen || all.length === 0) {
       return;
     }
     byPointer.current = false;
@@ -212,12 +214,14 @@ export function OwnSelect({
   }, [open, query, chosen?.label]);
 
   // The sheet takes the focus to its list and not to the search: it is a list first, and the keyboard of
-  // the phone would cover it.
+  // the phone would cover it. Letters typed on the field or on the list go on in the search.
+  const typing = query !== null;
   useLayoutEffect(() => {
     if (open && phone) {
-      list.current?.focus({ preventScroll: true });
+      const target = typing ? document.getElementById(searchId) : list.current;
+      target?.focus({ preventScroll: true });
     }
-  }, [open, phone]);
+  }, [open, phone, typing, searchId]);
 
   // On a desktop the list is a popover under the field.
   useLayoutEffect(() => {
@@ -296,14 +300,32 @@ export function OwnSelect({
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) {
-      // The key belongs to the input method.
+      // The key belongs to the input method; a dialog must not take its Escape either.
+      if (open && event.key === "Escape") {
+        event.stopPropagation();
+      }
+      return;
+    }
+    // On a phone the field and the list are not typed in: a letter there starts the search.
+    if (
+      phone &&
+      search &&
+      event.key.length === 1 &&
+      event.key !== " " &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !(event.target instanceof HTMLInputElement)
+    ) {
+      event.preventDefault();
+      type((query ?? "") + event.key);
       return;
     }
     if (!open) {
       // Enter presses a button by itself; in an input it would send the form.
       if (
         event.key === "ArrowDown" ||
-        (event.key === "Enter" && search && !phone && canOpen)
+        (event.key === "Enter" && search && !phone)
       ) {
         event.preventDefault();
         show();
@@ -322,7 +344,10 @@ export function OwnSelect({
       case "Enter":
         // Prevented, or the browser presses the field and opens the list again.
         event.preventDefault();
-        if (rows[active] !== undefined) {
+        if (phone && !keyed) {
+          // No row is marked, so none is chosen: Enter only puts the keyboard of the phone away.
+          list.current?.focus({ preventScroll: true });
+        } else if (rows[active] !== undefined) {
           choose(rows[active]);
         }
         break;
@@ -350,7 +375,9 @@ export function OwnSelect({
         ? { "aria-labelledby": labelId }
         : {};
 
-  const activeId = open && active >= 0 ? rowId(active) : undefined;
+  // The row Enter takes. On a phone there is one only once the arrows have moved.
+  const marked = phone && !keyed ? -1 : active;
+  const activeId = open && marked >= 0 ? rowId(marked) : undefined;
   const fieldProps = {
     id: fieldId,
     role: "combobox",
@@ -424,7 +451,7 @@ export function OwnSelect({
             phone
               ? "rounded-small-card border border-border-default px-4 hover:bg-accent-subtle"
               : "rounded-control px-3"
-          } ${index === active && (keyed || !phone) ? "bg-accent-subtle" : ""}`}
+          } ${index === marked ? "bg-accent-subtle" : ""}`}
         >
           <div className="min-w-0 flex-1">
             <div className="truncate text-body text-text-primary">
@@ -510,7 +537,7 @@ export function OwnSelect({
         {!phone && choices}
         {phone && open && (
           <OwnSelectSheet
-            title={label ?? ariaLabel}
+            title={ariaLabel ?? label}
             onClose={closeToField}
             onLeave={close}
             onKeyDown={onKeyDown}
@@ -518,7 +545,8 @@ export function OwnSelect({
               search ? (
                 <Input
                   role="combobox"
-                  aria-label={label ?? ariaLabel}
+                  id={searchId}
+                  aria-label={ariaLabel ?? label}
                   aria-autocomplete="list"
                   aria-expanded
                   aria-controls={listId}

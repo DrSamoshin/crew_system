@@ -80,7 +80,7 @@ export function OwnSelectSheet({
       ref={root}
       className="fixed inset-0 z-60 m-0 h-full w-full overflow-hidden border-0 bg-transparent p-0"
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
           // Closes the sheet only: a dialog listens to Escape on the document.
           event.preventDefault();
           event.stopPropagation();

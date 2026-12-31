@@ -130,9 +130,9 @@ WHERE id = @id;
 
 -- name: OrderMovementRows :many
 -- The movements of a completed order, its cancellations left out, in the order they were written, with the part
--- of each amount from goods of own points (#1149).
+-- of each amount from goods of own points (#1149), and what it really cost, empty when not known (#1313).
 SELECT id, product_id, type, quantity::text AS quantity, amount::text AS amount,
-       internal_amount::text AS internal_amount
+       internal_amount::text AS internal_amount, COALESCE(made_amount::text, '')::text AS made_amount
 FROM stock_movements
 WHERE order_id = $1 AND cancels_id IS NULL
 ORDER BY created_at, id;

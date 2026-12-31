@@ -34,11 +34,11 @@ ORDER BY LOWER(c.name), c.id;
 -- name: InsertStockMovement :one
 -- A movement, append-only (#777): every change to a balance writes one. See
 -- docs/operations/stock/stock-movements.md.
-INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, internal_amount, user_id,
-                             inventory_id, cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on,
+INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, internal_amount, made_amount,
+                             user_id, inventory_id, cancels_id, order_id, shipment_id, converts_id, restock_line_id, occurred_on,
                              created_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @type, @quantity::numeric, @amount::numeric,
-        @internal_amount::numeric,
+        @internal_amount::numeric, sqlc.narg(made_amount)::numeric,
         sqlc.narg(user_id)::uuid, sqlc.narg(inventory_id)::uuid, sqlc.narg(cancels_id)::uuid,
         sqlc.narg(order_id)::uuid, sqlc.narg(shipment_id)::uuid, sqlc.narg(converts_id)::uuid,
         sqlc.narg(restock_line_id)::uuid, @occurred_on, @now)
@@ -48,20 +48,21 @@ RETURNING id;
 -- A product's batches at a point, oldest first by when they were created — the FIFO order — locked
 -- until the transaction ends (#779). See docs/operations/stock/stock-balances.md.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, last_in_at, is_internal
+       quantity::text AS quantity, last_in_at, is_internal, COALESCE(made_price::text, '')::text AS made_price
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id
 ORDER BY created_at, id
 FOR UPDATE;
 
 -- name: InsertBatch :one
--- A batch of goods from an own point is is_internal (#1149), apart from the point's own goods at the same price.
-INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, quantity,
+-- A batch of goods from an own point is is_internal (#1149), apart from the point's own goods at the same price;
+-- made_price is what a base unit of them really cost the point that made it, null when not known (#1313).
+INSERT INTO stock_balances (id, point_id, product_id, unit_price, internal_price, is_internal, made_price, quantity,
                             last_in_at, created_at, updated_at)
 VALUES (gen_random_uuid(), @point_id, @product_id, @unit_price::numeric, sqlc.narg(internal_price)::numeric,
-        @is_internal, @quantity::numeric, @now, @now, @now)
+        @is_internal, sqlc.narg(made_price)::numeric, @quantity::numeric, @now, @now, @now)
 -- Two first arrivals, or two first deductions, at once: the second tops up the batch the first made.
-ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal)
+ON CONFLICT (point_id, product_id, unit_price, internal_price, is_internal, made_price)
 DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity, last_in_at = EXCLUDED.last_in_at,
               updated_at = EXCLUDED.updated_at
 RETURNING id;
@@ -77,7 +78,7 @@ WHERE id = @id;
 -- point's own goods (#1149).
 UPDATE stock_balances
 SET unit_price = @unit_price::numeric, internal_price = sqlc.narg(internal_price)::numeric,
-    quantity = quantity + @quantity::numeric, is_internal = false, last_in_at = @now, updated_at = @now
+    quantity = quantity + @quantity::numeric, is_internal = false, made_price = NULL, last_in_at = @now, updated_at = @now
 WHERE id = @id;
 
 -- name: TakeFromBatch :exec
@@ -146,9 +147,11 @@ UPDATE stock_balances SET last_in_at = @last_in, updated_at = @now WHERE id = @i
 
 -- name: LatestArrival :one
 -- The latest arrival of the product at the point, leaving out one movement and whatever was cancelled; a
--- conversion's included (#995); whether it brought goods from an own point (#1149).
+-- conversion's included (#995); whether it brought goods from an own point (#1149) and what they really cost,
+-- empty when not known (#1313).
 SELECT m.created_at, m.quantity::text AS quantity, m.amount::text AS amount,
-       (m.internal_amount <> 0)::boolean AS from_point
+       (m.internal_amount <> 0 OR m.made_amount IS NOT NULL)::boolean AS from_point,
+       COALESCE(m.made_amount::text, '')::text AS made_amount
 FROM stock_movements m
 WHERE m.point_id = @point_id AND m.product_id = @product_id AND m.id <> @excluded AND m.quantity > 0
   AND m.type IN ('supply', 'opening', 'inventory', 'made', 'transfer_in', 'converted_in')
@@ -335,8 +338,9 @@ SELECT id, name FROM product_categories WHERE org_id = @org_id AND id = @id;
 
 -- name: StockLastBatch :one
 -- The batch of the last price of a product at a point, with its internal price: a count's surplus comes
--- into it (#784).
-SELECT unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price
+-- into it (#784). Whether it holds goods from an own point, and what they really cost (#1313).
+SELECT unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price, is_internal,
+       COALESCE(made_price::text, '')::text AS made_price
 FROM stock_balances
 WHERE point_id = @point_id AND product_id = @product_id AND last_in_at > '0001-01-02'
 ORDER BY last_in_at DESC, created_at DESC, id DESC
@@ -473,12 +477,88 @@ JOIN points p ON p.id = d.point_id
 WHERE p.org_id = @org_id
 GROUP BY d.point_id;
 
+-- name: MonthGoods :many
+-- What left the stock of each point of an organisation for good between two days, with the month_economics feature
+-- (#1313): what guests' orders took, what was sent to other points on the day the order was completed, count shortages
+-- less surpluses, less what refunds brought back. ingredients is what the point bought or made, from_points what other
+-- points sent it, at internal prices. org_cost is the same for the organisation: goods from own points at what they
+-- really cost where it is known, and nothing of what only moved between its points. Consumables stand in
+-- MonthConsumables. See docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
+SELECT m.point_id, (-sum(m.amount - m.internal_amount))::text AS ingredients,
+       (-sum(m.internal_amount))::text AS from_points,
+       (-sum(CASE WHEN m.type = 'transfer_out' OR o.customer = 'point' THEN 0 ELSE COALESCE(m.made_amount, m.amount) END))::text AS org_cost
+FROM stock_movements m
+JOIN points p ON p.id = m.point_id
+JOIN products pr ON pr.id = m.product_id
+LEFT JOIN orders o ON o.id = m.order_id
+WHERE p.org_id = @org_id AND m.type IN ('inventory', 'sale', 'refund', 'transfer_out') AND NOT pr.is_consumable
+  AND m.occurred_on BETWEEN @from_day AND @to_day
+GROUP BY m.point_id;
+
+-- name: MonthLostOnTheWay :one
+-- What an organisation lost of the goods sent between its points, between two days (#1313): the refund rows of orders
+-- to other points whose goods did not come back, at what they really cost where it is known. They left the stock for
+-- good and reached no other.
+SELECT COALESCE(sum(l.quantity * COALESCE(t.made_amount, t.amount) / t.quantity), 0)::text AS amount
+FROM order_lines l
+JOIN orders o ON o.id = l.order_id
+JOIN points p ON p.id = o.point_id
+JOIN stock_movements t ON t.order_id = o.id AND t.product_id = l.product_id AND t.type = 'transfer_out'
+WHERE p.org_id = @org_id AND o.type = 'shipment' AND o.customer = 'point' AND l.is_refund
+  AND l.returned_to_stock IS NOT TRUE AND l.refunded_on BETWEEN @from_day AND @to_day;
+
+-- name: MonthOnePriceProfit :one
+-- The profit on shipments of the goods own points received with one price, on the days their orders were completed
+-- (#1313): the organisation counts such goods the former way, less this profit. Goods received with both prices need
+-- none of it.
+SELECT COALESCE(sum(i.amount - i.quantity * COALESCE(t.made_amount, t.amount) / t.quantity), 0)::text AS amount
+FROM stock_movements i
+JOIN shipments s ON s.id = i.shipment_id
+JOIN orders o ON o.id = s.order_id
+JOIN points p ON p.id = o.point_id
+JOIN stock_movements t ON t.order_id = o.id AND t.product_id = i.product_id AND t.type = 'transfer_out'
+WHERE p.org_id = @org_id AND i.type = 'transfer_in' AND i.made_amount IS NULL
+  AND o.completed_on BETWEEN @from_day AND @to_day;
+
+-- name: MonthRevenue :many
+-- What each point of an organisation sold to guests between two days, with the month_economics feature (#1313): the
+-- orders paid on those days at the prices before discounts, deliveries with their price; what discounts took off them;
+-- and what was given back on those days, whenever the order was paid. The three make what guests paid. See
+-- docs/operations/discounts/bearers.md.
+WITH d AS (
+    SELECT o.point_id, o.total + COALESCE(x.off, 0) AS full_price, COALESCE(x.off, 0) AS discounts,
+           0::numeric AS refunds
+    FROM orders o
+    LEFT JOIN (SELECT l.order_id, sum(l.discount_amount) AS off
+               FROM order_lines l WHERE NOT l.is_refund GROUP BY l.order_id) x ON x.order_id = o.id
+    WHERE o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
+      AND o.paid_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, 0, 0, l.total
+    FROM order_lines l
+    JOIN orders o ON o.id = l.order_id
+    WHERE o.customer = 'guest' AND l.is_refund AND l.total IS NOT NULL
+      AND l.refunded_on BETWEEN @from_day AND @to_day
+    UNION ALL
+    SELECT o.point_id, 0, 0, o.delivery_price
+    FROM orders o
+    WHERE o.customer = 'guest' AND o.delivery_price IS NOT NULL
+      AND o.delivery_refunded_on BETWEEN @from_day AND @to_day
+)
+SELECT d.point_id, COALESCE(sum(d.full_price), 0)::text AS full_price, COALESCE(sum(d.discounts), 0)::text AS discounts,
+       COALESCE(sum(d.refunds), 0)::text AS refunds
+FROM d
+JOIN points p ON p.id = d.point_id
+WHERE p.org_id = @org_id
+GROUP BY d.point_id;
+
 -- name: LockConversion :one
 -- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
 -- converted_in joined to it and the cancellation of the converted_out if any; the part of its amount from goods of
--- own points (#1149).
+-- own points (#1149), and what it really cost, empty when not known (#1313).
 SELECT o.id, o.product_id AS from_product_id, (-o.quantity)::text AS from_quantity, (-o.amount)::text AS amount,
-       (-o.internal_amount)::text AS internal_amount, o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
+       (-o.internal_amount)::text AS internal_amount, COALESCE((-o.made_amount)::text, '')::text AS made_amount,
+       o.occurred_on, o.created_at, o.user_id, i.id AS in_id, i.product_id AS to_product_id,
        i.quantity::text AS to_quantity, c.created_at AS cancelled_at, c.user_id AS cancelled_by
 FROM stock_movements o
 JOIN stock_movements i ON i.converts_id = o.id

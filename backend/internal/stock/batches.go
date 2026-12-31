@@ -77,6 +77,16 @@ type Move struct {
 	// FromPoint says the goods came from another point of the organisation: with the sales feature they come
 	// into batches that are is_internal, apart from the point's own goods at the same price (#1149).
 	FromPoint bool
+	// Made is what goods from an own point really cost the point that made them, with the month_economics
+	// feature; nil when not known (#1313).
+	Made *Made
+}
+
+// Made is what goods from an own point really cost the point that made them: a base unit, and the whole
+// quantity, positive (#1313). See
+// docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
+type Made struct {
+	Price, Amount decimal.Decimal
 }
 
 // Taken is a part of what left the stock: how much, from a batch at which price and internal price
@@ -87,6 +97,9 @@ type Taken struct {
 	InternalPrice *decimal.Decimal
 	// FromPoint says the batch holds goods from an own point (#1149).
 	FromPoint bool
+	// MadePrice is what a base unit of such goods really cost the point that made them, nil when not known
+	// (#1313).
+	MadePrice *decimal.Decimal
 }
 
 // batch is a batch as the walk reads it.
@@ -98,6 +111,8 @@ type batch struct {
 	lastIn   time.Time
 	// fromPoint is is_internal: goods from an own point (#1149).
 	fromPoint bool
+	// made is made_price: what a base unit of such goods really cost, nil when not known (#1313).
+	made *decimal.Decimal
 }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
@@ -129,7 +144,8 @@ func optional(d *decimal.Decimal) (pgtype.Numeric, error) {
 	return numeric(*d, 6)
 }
 
-func sameInternal(a, b *decimal.Decimal) bool {
+// samePrice says two nullable prices are the same: two absent ones, or two equal.
+func samePrice(a, b *decimal.Decimal) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
@@ -158,6 +174,13 @@ func lockBatches(ctx context.Context, q *db.Queries, point, product pgtype.UUID)
 			}
 			b.internal = &ip
 		}
+		if r.MadePrice != "" {
+			mp, err := decimal.NewFromString(r.MadePrice)
+			if err != nil {
+				return nil, fmt.Errorf("stock: a batch's made price %q: %w", r.MadePrice, err)
+			}
+			b.made = &mp
+		}
 		out = append(out, b)
 	}
 	return out, nil
@@ -177,9 +200,10 @@ func checkDay(ctx context.Context, q *db.Queries, m Move) error {
 }
 
 // record writes the movement of a change: its signed quantity and its amount with the same sign, at
-// four decimals, and the part of the amount from goods of own points (#1149), with the same sign.
+// four decimals, the part of the amount from goods of own points (#1149) and what the quantity really cost,
+// nil when it holds no such goods or it is not known (#1313), both with the same sign.
 func record(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPoints decimal.Decimal,
-	now time.Time) (pgtype.UUID, error) {
+	made *decimal.Decimal, now time.Time) (pgtype.UUID, error) {
 	qn, err := numeric(quantity, 4)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -192,8 +216,14 @@ func record(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPo
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
+	var mn pgtype.Numeric
+	if made != nil {
+		if mn, err = numeric(*made, 4); err != nil {
+			return pgtype.UUID{}, err
+		}
+	}
 	id, err := q.InsertStockMovement(ctx, db.InsertStockMovementParams{PointID: m.PointID, ProductID: m.ProductID,
-		Type: m.Type, Quantity: qn, Amount: an, InternalAmount: fn, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
+		Type: m.Type, Quantity: qn, Amount: an, InternalAmount: fn, MadeAmount: mn, UserID: m.UserID, InventoryID: m.InventoryID, CancelsID: m.CancelsID,
 		OrderID: m.OrderID, ShipmentID: m.ShipmentID, ConvertsID: m.ConvertsID, RestockLineID: m.RestockLineID,
 		OccurredOn: pgtype.Date{Time: m.Day, Valid: true}, Now: ts(now)})
 	if err != nil {
@@ -252,10 +282,21 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 	}
 	// Goods from an own point keep to batches of their own while sales are on (#1149).
 	fromPoint := m.FromPoint && salesOn(ctx)
+	// What they really cost is part of the batch's identity too, with the month_economics feature (#1313).
+	var madePrice, madeAmount *decimal.Decimal
+	if fromPoint && m.Made != nil && economicsOn(ctx) {
+		p, a := m.Made.Price.Round(6), m.Made.Amount
+		madePrice, madeAmount = &p, &a
+	}
+	mn, err := optional(madePrice)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
 	var same, negative *batch
 	for i := range batches {
 		b := &batches[i]
-		if b.price.Equal(price) && sameInternal(b.internal, internal) && b.fromPoint == fromPoint {
+		if b.price.Equal(price) && samePrice(b.internal, internal) && b.fromPoint == fromPoint &&
+			samePrice(b.made, madePrice) {
 			same = b
 		}
 		if b.quantity.IsNegative() && negative == nil {
@@ -290,7 +331,7 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 		}
 	default:
 		if _, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID, UnitPrice: pn,
-			InternalPrice: in, IsInternal: fromPoint, Quantity: qn, Now: ts(now)}); err != nil {
+			InternalPrice: in, IsInternal: fromPoint, MadePrice: mn, Quantity: qn, Now: ts(now)}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: create the batch: %w", err)
 		}
 	}
@@ -302,7 +343,7 @@ func put(ctx context.Context, q *db.Queries, m Move, quantity, price decimal.Dec
 	if fromPoint {
 		fromPoints = amount
 	}
-	return record(ctx, q, m, quantity, amount, fromPoints, now)
+	return record(ctx, q, m, quantity, amount, fromPoints, madeAmount, now)
 }
 
 // Take takes goods out of a product's stock at a point, oldest batch first by when it was created.
@@ -383,7 +424,7 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 				return nil, pgtype.UUID{}, fmt.Errorf("stock: take from the batch: %w", err)
 			}
 			taken = append(taken, Taken{Quantity: give, UnitPrice: b.price, InternalPrice: b.internal,
-				FromPoint: b.fromPoint})
+				FromPoint: b.fromPoint, MadePrice: b.made})
 			remaining = remaining.Sub(give)
 		}
 	}
@@ -396,11 +437,37 @@ func Take(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decimal,
 	}
 	// A batch of goods from an own point that goes below zero counts its deficit as such goods too: what was
 	// taken is sold or used as goods from the point until a supply pays the debt into the point's own.
-	id, err := record(ctx, q, m, quantity.Neg(), amount.Neg(), fromPoints.Neg(), now)
+	made := madeOfTaken(taken)
+	if made != nil {
+		out := made.Neg()
+		made = &out
+	}
+	id, err := record(ctx, q, m, quantity.Neg(), amount.Neg(), fromPoints.Neg(), made, now)
 	if err != nil {
 		return nil, pgtype.UUID{}, err
 	}
 	return taken, id, nil
+}
+
+// madeOfTaken is what the goods taken really cost: those from own points at what they cost the point that made
+// them, the rest at their price. It is nil when none came from an own point, and when what a part of them cost
+// is not known: the whole then counts at the one price it has (#1313).
+func madeOfTaken(taken []Taken) *decimal.Decimal {
+	sum, fromPoint := decimal.Zero, false
+	for _, t := range taken {
+		price := t.UnitPrice
+		if t.FromPoint {
+			if t.MadePrice == nil {
+				return nil
+			}
+			fromPoint, price = true, *t.MadePrice
+		}
+		sum = sum.Add(t.Quantity.Mul(price))
+	}
+	if !fromPoint {
+		return nil
+	}
+	return &sum
 }
 
 // LastPrice is the last price of a product at a point: the price of the batch goods last came into,

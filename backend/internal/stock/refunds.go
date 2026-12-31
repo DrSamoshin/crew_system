@@ -539,7 +539,7 @@ func refundLine(ctx context.Context, q *db.Queries, s *access.Subject, change *a
 	}
 	// Back in stock at the last price and with that batch's internal price: it tops up the batch the goods
 	// entered last.
-	price, internal, _, err := lastBatch(ctx, q, pointID, line.ProductID)
+	arrival, _, err := lastBatch(ctx, q, pointID, line.ProductID)
 	if err != nil {
 		return err
 	}
@@ -548,12 +548,12 @@ func refundLine(ctx context.Context, q *db.Queries, s *access.Subject, change *a
 		return err
 	}
 	m := Move{PointID: pointID, ProductID: line.ProductID, Type: MoveRefund, Day: day, UserID: s.UserID, OrderID: orderID}
-	moveID, err := Put(ctx, q, m, quantity, price, internal, now)
+	moveID, err := Put(ctx, q, arrival.into(m, quantity), quantity, arrival.price, arrival.internal, now)
 	if err != nil {
 		return err
 	}
 	change.Created("stock_movements", moveID, audit.Fields{"point_id": pointID, "product_id": line.ProductID,
-		"type": MoveRefund, "quantity": quantity.StringFixed(4), "amount": quantity.Mul(price.Round(6)).StringFixed(4),
+		"type": MoveRefund, "quantity": quantity.StringFixed(4), "amount": quantity.Mul(arrival.price.Round(6)).StringFixed(4),
 		"occurred_on": day.Format(time.DateOnly), "user_id": s.UserID, "order_id": orderID})
 	return recordBatches(ctx, q, change, pointID, line.ProductID, before)
 }

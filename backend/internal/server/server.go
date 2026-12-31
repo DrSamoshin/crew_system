@@ -203,6 +203,9 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	if s.sales {
 		h = goodsFromPoints(h)
 	}
+	if s.monthEconomics {
+		h = bothPrices(h)
+	}
 	return noFraming(h)
 }
 
@@ -211,6 +214,14 @@ func Handler(s *Server, web http.Handler) http.Handler {
 func goodsFromPoints(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r.WithContext(stock.WithSales(r.Context())))
+	})
+}
+
+// bothPrices marks every request while the month_economics feature is on: goods from own points keep what they
+// really cost beside their internal price (#1313). See stock.WithEconomics.
+func bothPrices(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(stock.WithEconomics(r.Context())))
 	})
 }
 

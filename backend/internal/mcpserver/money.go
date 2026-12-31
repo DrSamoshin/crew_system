@@ -36,6 +36,9 @@ type Money struct {
 	// (the sales feature, #1150), deliveries counted there on the day they were paid, and each point's goods from own
 	// points apart from its ingredients (#1151).
 	Sales bool
+	// Profit says the report is the profit of the month, as the Profit screen shows it (the month_economics
+	// feature, #1313), which its description then says in place of all the above.
+	Profit bool
 }
 
 // Listing is a list that may come in pages, and what is answered around one page of it.
@@ -49,6 +52,21 @@ type Listing struct {
 // withoutLabour is the note of a month report read without payroll.view.
 const withoutLabour = "Labour is not included: it needs the payroll view right, which you do not hold here. " +
 	"The figures are the costs and write-offs alone."
+
+// profitWithoutLabour is the note of the profit of a month read without payroll.view.
+const profitWithoutLabour = "Labour is not included: it needs the payroll view right, which you do not hold here. " +
+	"So there is no profit either, nor common costs."
+
+// aboutProfit is what get_month_report answers with the month_economics feature.
+const aboutProfit = "The profit of a month, the same lines for the organisation and for each point, and costs by " +
+	"category. Full price less discounts and refunds is revenue, what guests paid; internal income is the goods a " +
+	"point sent to other points at internal prices, and is never revenue; then the expenses: ingredients, goods from " +
+	"own points, consumables, labour with taxes, costs and the write-off of equipment, all positive; the profit " +
+	"before common costs, the common costs and the net profit. The organisation is counted by itself, with goods from " +
+	"own points at what they really cost, all pay in its labour and only its other costs in common costs; the points " +
+	"carry their share of what is common by opening hours, and need not add up to the organisation. A reader of " +
+	"points only gets those points, down to the profit before common costs. Without the payroll right it comes " +
+	"without labour and without profit, and says so."
 
 // MonthIn is what a tool of one month takes.
 type MonthIn struct {
@@ -217,6 +235,10 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 					"found missing, at cost — a line of its own in what it costs and in every total."
 			}
 		}
+		note := withoutLabour
+		if m.Profit {
+			about, note = aboutProfit, profitWithoutLabour
+		}
 		tool(s, cfg, id, "get_month_report", "Month report",
 			about,
 			func(in MonthIn) string { return in.Organisation },
@@ -224,7 +246,7 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 				r, withLabour, err := m.MonthReport(ctx, sub, strings.TrimSpace(in.Month))
 				res, a, err := out(answerOf(ctx, org, r, err))
 				if res == nil && err == nil && !withLabour {
-					a.Note = withoutLabour
+					a.Note = note
 				}
 				return res, a, err
 			})

@@ -29,6 +29,36 @@ func salesOn(ctx context.Context) bool {
 	return on
 }
 
+type economicsKey struct{}
+
+// WithEconomics marks a request made while the month_economics feature is on: goods from own points keep both
+// prices, the one they were received at and what they really cost the point that made them (#1313). A batch has
+// the second in made_price and a movement in made_amount; it goes with the goods when they are sent on to another
+// own point and comes back with a refund or a cancellation. It needs the sales feature (WithSales): without it
+// goods from own points have no batches of their own. See
+// docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
+func WithEconomics(ctx context.Context) context.Context {
+	return context.WithValue(ctx, economicsKey{}, true)
+}
+
+// economicsOn reports whether goods from own points keep both prices.
+func economicsOn(ctx context.Context) bool {
+	on, _ := ctx.Value(economicsKey{}).(bool)
+	return on
+}
+
+// optionalDec reads a nullable number as a query answers it, empty for none.
+func optionalDec(s string) (*decimal.Decimal, error) {
+	if s == "" {
+		return nil, nil
+	}
+	d, err := parseDec(s)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 // splitBack divides what a movement took between the point's own goods and goods from own points, by the part
 // of its amount from own points: the quantity in the same proportion as the amount, both at its unit price.
 // It answers the quantity and amount of each part; without that part the whole is own.

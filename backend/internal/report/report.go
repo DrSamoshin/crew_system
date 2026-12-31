@@ -284,34 +284,12 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		}
 	}
 
-	// The costs by point and category; MonthCosts already keeps to the reader's reach.
-	own := map[string]decimal.Decimal{}
-	type catRow struct {
-		id     pgtype.UUID
-		name   string
-		points map[string]decimal.Decimal
-		shared decimal.Decimal
-	}
-	cats := map[pgtype.UUID]*catRow{}
-	m, err := costs.MonthCosts(ctx, conn, s, year, month, costs.Filter{})
+	entered, err := readCosts(ctx, conn, s, year, month)
 	if err != nil {
 		return Month{}, err
 	}
-	for _, c := range m.Costs {
-		row := cats[c.CategoryID]
-		if row == nil {
-			row = &catRow{id: c.CategoryID, name: c.CategoryName, points: map[string]decimal.Decimal{}}
-			cats[c.CategoryID] = row
-		}
-		if !c.PointID.Valid {
-			shared = shared.Add(c.InMonth)
-			row.shared = row.shared.Add(c.InMonth)
-			continue
-		}
-		k := payroll.IDOf(c.PointID)
-		own[k] = own[k].Add(c.InMonth)
-		row.points[k] = row.points[k].Add(c.InMonth)
-	}
+	own := entered.own
+	shared = shared.Add(entered.shared)
 
 	writeOff, err := equipment.MonthWriteOff(ctx, conn, s.OrgID, byCreation, year, month)
 	if err != nil {
@@ -601,9 +579,56 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		}
 	}
 
-	// The table by category, by name, then the write-off of equipment.
-	rows := make([]*catRow, 0, len(cats))
-	for _, r := range cats {
+	out.Categories = entered.table(shown, reach.org, writeOff, sharedWriteOff)
+	return out, nil
+}
+
+// monthCosts are the costs that reach a month within the reader's reach: each point's by its id, the
+// organisation's own, and both by category.
+type monthCosts struct {
+	own        map[string]decimal.Decimal
+	shared     decimal.Decimal
+	categories map[pgtype.UUID]*categoryCosts
+}
+
+type categoryCosts struct {
+	id     pgtype.UUID
+	name   string
+	points map[string]decimal.Decimal
+	shared decimal.Decimal
+}
+
+// readCosts reads the costs by point and category; costs.MonthCosts already keeps to the reader's reach.
+func readCosts(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month) (monthCosts, error) {
+	out := monthCosts{own: map[string]decimal.Decimal{}, categories: map[pgtype.UUID]*categoryCosts{}}
+	m, err := costs.MonthCosts(ctx, conn, s, year, month, costs.Filter{})
+	if err != nil {
+		return out, err
+	}
+	for _, c := range m.Costs {
+		row := out.categories[c.CategoryID]
+		if row == nil {
+			row = &categoryCosts{id: c.CategoryID, name: c.CategoryName, points: map[string]decimal.Decimal{}}
+			out.categories[c.CategoryID] = row
+		}
+		if !c.PointID.Valid {
+			out.shared = out.shared.Add(c.InMonth)
+			row.shared = row.shared.Add(c.InMonth)
+			continue
+		}
+		k := payroll.IDOf(c.PointID)
+		out.own[k] = out.own[k].Add(c.InMonth)
+		row.points[k] = row.points[k].Add(c.InMonth)
+	}
+	return out, nil
+}
+
+// table is the table by category, by name, then the write-off of equipment: a column for each point shown, and
+// shared costs in the organisation's view.
+func (m monthCosts) table(shown []string, org bool, writeOff map[string]decimal.Decimal,
+	sharedWriteOff decimal.Decimal) []Category {
+	rows := make([]*categoryCosts, 0, len(m.categories))
+	for _, r := range m.categories {
 		rows = append(rows, r)
 	}
 	sort.Slice(rows, func(a, b int) bool {
@@ -618,21 +643,20 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			c.Points[i] = byPoint[id]
 			c.Total = c.Total.Add(byPoint[id])
 		}
-		if reach.org {
+		if org {
 			sp := sharedPart
 			c.Shared = &sp
 			c.Total = c.Total.Add(sp)
 		}
 		return c
 	}
-	out.Categories = []Category{}
+	out := make([]Category, 0, len(rows)+1)
 	for _, r := range rows {
 		c := column(r.points, r.shared)
 		c.ID, c.Name = r.id, r.name
-		out.Categories = append(out.Categories, c)
+		out = append(out, c)
 	}
 	equip := column(writeOff, sharedWriteOff)
 	equip.Equipment = true
-	out.Categories = append(out.Categories, equip)
-	return out, nil
+	return append(out, equip)
 }

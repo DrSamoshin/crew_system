@@ -491,7 +491,7 @@ func takeBackOf(ctx context.Context, q *db.Queries, m Move, quantity, amount dec
 	if err := restoreLastArrival(ctx, q, m, batches, made, now); err != nil {
 		return pgtype.UUID{}, err
 	}
-	return record(ctx, q, m, quantity.Neg(), amount.Neg(), decimal.Zero, now)
+	return record(ctx, q, m, quantity.Neg(), amount.Neg(), decimal.Zero, nil, now)
 }
 
 // restoreLastArrival makes the arrival before a cancelled supply the last one again: its batch holds
@@ -514,12 +514,18 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 	if err != nil {
 		return fmt.Errorf("stock: an arrival's amount %q: %w", a.Amount, err)
 	}
+	really, err := optionalDec(a.MadeAmount)
+	if err != nil {
+		return err
+	}
 	guess := unitPrice(quantity, amount)
 	var at *batch
 	for i := range batches {
 		b := &batches[i]
-		// An arrival of goods from an own point holds its batch of such goods, any other the point's own (#1149).
-		if b.fromPoint != a.FromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) {
+		// An arrival of goods from an own point holds its batch of such goods, at both prices (#1313), any other the
+		// point's own (#1149).
+		if b.fromPoint != a.FromPoint || (b.internal != nil && !made) || !makes(quantity, b.price, amount) ||
+			!madeAt(quantity, b.made, really) {
 			continue
 		}
 		if at == nil || b.price.Sub(guess).Abs().LessThan(at.price.Sub(guess).Abs()) {
@@ -538,8 +544,17 @@ func restoreLastArrival(ctx context.Context, q *db.Queries, m Move, batches []ba
 		if err != nil {
 			return err
 		}
+		var madePrice *decimal.Decimal
+		if really != nil {
+			d := unitPrice(quantity, *really)
+			madePrice = &d
+		}
+		mn, err := optional(madePrice)
+		if err != nil {
+			return err
+		}
 		if id, err = q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID,
-			UnitPrice: pn, IsInternal: a.FromPoint, Quantity: zero, Now: ts(now)}); err != nil {
+			UnitPrice: pn, IsInternal: a.FromPoint, MadePrice: mn, Quantity: zero, Now: ts(now)}); err != nil {
 			return fmt.Errorf("stock: bring the batch of the last arrival back: %w", err)
 		}
 	}

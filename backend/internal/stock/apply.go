@@ -53,28 +53,50 @@ func (e *CountPriceError) Unwrap() error { return ErrCountPriceMissing }
 // Params are the error's parameters for the answer with a code: the products without a price.
 func (e *CountPriceError) Params() map[string]any { return map[string]any{"products": e.Products} }
 
-// lastBatch is the price and internal price of a product's last-price batch at a point; ok is false
-// when the point never had a price for it.
-func lastBatch(ctx context.Context, q *db.Queries, point, product pgtype.UUID) (decimal.Decimal, *decimal.Decimal, bool, error) {
+// lastArrival is a product's last-price batch at a point: its price and internal price, and with the
+// month_economics feature whether it holds goods from an own point and what those really cost, nil when not
+// known (#1313).
+type lastArrival struct {
+	price     decimal.Decimal
+	internal  *decimal.Decimal
+	fromPoint bool
+	made      *decimal.Decimal
+}
+
+// into marks a move that brings a quantity into that batch: goods from an own point stay such goods, at both
+// their prices.
+func (l lastArrival) into(m Move, quantity decimal.Decimal) Move {
+	m.FromPoint = l.fromPoint
+	if l.made != nil {
+		m.Made = &Made{Price: *l.made, Amount: quantity.Round(4).Mul(*l.made)}
+	}
+	return m
+}
+
+// lastBatch is a product's last-price batch at a point; ok is false when the point never had a price for it.
+func lastBatch(ctx context.Context, q *db.Queries, point, product pgtype.UUID) (lastArrival, bool, error) {
 	b, err := q.StockLastBatch(ctx, db.StockLastBatchParams{PointID: point, ProductID: product})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return decimal.Zero, nil, false, nil
+		return lastArrival{}, false, nil
 	}
 	if err != nil {
-		return decimal.Zero, nil, false, fmt.Errorf("stock: read the last price: %w", err)
+		return lastArrival{}, false, fmt.Errorf("stock: read the last price: %w", err)
 	}
-	price, err := parseDec(b.UnitPrice)
-	if err != nil {
-		return decimal.Zero, nil, false, err
+	var out lastArrival
+	if out.price, err = parseDec(b.UnitPrice); err != nil {
+		return lastArrival{}, false, err
 	}
-	if b.InternalPrice == "" {
-		return price, nil, true, nil
+	if out.internal, err = optionalDec(b.InternalPrice); err != nil {
+		return lastArrival{}, false, err
 	}
-	internal, err := parseDec(b.InternalPrice)
-	if err != nil {
-		return decimal.Zero, nil, false, err
+	// Without the feature what comes back is the point's own, as before.
+	if economicsOn(ctx) {
+		out.fromPoint = b.IsInternal
+		if out.made, err = optionalDec(b.MadePrice); err != nil {
+			return lastArrival{}, false, err
+		}
 	}
-	return price, &internal, true, nil
+	return out, true, nil
 }
 
 // ApplyCount applies an open count: on each line with a quantity, what should be there is kept and the
@@ -126,12 +148,12 @@ func ApplyCount(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 			inScope[card.ID] = true
 		}
 		type plan struct {
-			line     db.CountLinesRow
-			exp      decimal.Decimal
-			diff     decimal.Decimal
-			priced   bool
-			price    decimal.Decimal
-			internal *decimal.Decimal
+			line   db.CountLinesRow
+			exp    decimal.Decimal
+			diff   decimal.Decimal
+			priced bool
+			price  decimal.Decimal
+			last   lastArrival
 		}
 		plans := make([]plan, 0, len(lines))
 		var missing []NamedProduct
@@ -147,11 +169,11 @@ func ApplyCount(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 			if err != nil {
 				return err
 			}
-			price, internal, priced, err := lastBatch(ctx, q, pointID, l.ProductID)
+			last, priced, err := lastBatch(ctx, q, pointID, l.ProductID)
 			if err != nil {
 				return err
 			}
-			pl := plan{line: l, exp: exp, diff: found.Sub(exp), priced: priced, price: price, internal: internal}
+			pl := plan{line: l, exp: exp, diff: found.Sub(exp), priced: priced, price: last.price, last: last}
 			if !priced && pl.diff.IsPositive() {
 				if l.UnitPrice == "" {
 					card, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: l.ProductID})
@@ -208,7 +230,7 @@ func ApplyCount(ctx context.Context, conn audit.Beginner, s *access.Subject, poi
 					amount = amount.Sub(t.Quantity.Mul(t.UnitPrice))
 				}
 			case pl.priced:
-				if id, err = Put(ctx, q, m, pl.diff, pl.price, pl.internal, now); err != nil {
+				if id, err = Put(ctx, q, pl.last.into(m, pl.diff), pl.diff, pl.price, pl.last.internal, now); err != nil {
 					return err
 				}
 				amount = quantity.Mul(pl.price.Round(6))

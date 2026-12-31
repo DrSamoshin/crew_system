@@ -18,6 +18,8 @@ The list of cards, a card with its recipe and prices, a new card, the recipe. Ex
 |---|---|
 | [catalogue add a card desktop](catalogue-add-a-card-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a card phone](catalogue-add-a-card-phone.png) | [catalogue](../../../catalogue.md) |
+| [catalogue add a card with vat desktop](catalogue-add-a-card-with-vat-desktop.png) | [catalogue](../../../catalogue.md) |
+| [catalogue add a card with vat phone](catalogue-add-a-card-with-vat-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a consumable desktop](catalogue-add-a-consumable-desktop.png) | [catalogue](../../../catalogue.md) |
 | [catalogue add a consumable phone](catalogue-add-a-consumable-phone.png) | [catalogue](../../../catalogue.md) |
 | [catalogue card desktop](catalogue-card-desktop.png) | [catalogue](../../../catalogue.md) |

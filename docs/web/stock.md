@@ -24,6 +24,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 
 - **A row**: the product with its category, on hand, reserved, available, the [last price](../operations/stock/balances.md#the-last-price) of a
   kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
+- **Bought this month** stands beside that sum: the supplies dated in the current month at what was paid, without cancelled ones and without what own points sent. It says where the
+  money went and is in nobody's profit. With `prices.view`, as every sum. Decided 2026-12-31
 - **Search by name and a category**, over the loaded list; a phone has the search only
 - **What is below zero stands first**, and a banner names it. After it stands what is [low](../operations/supply/restocking.md#low), with
   the badge Low and nothing more: its limits and what is coming are seen in Low and on the product
@@ -36,6 +38,8 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   the section is absent when nothing is reserved. A batch's price is changed there with `prices.edit`, and a supply is cancelled there, confirmed, while
   the product was not counted since. A batch says since when it is there; each movement says what was on hand after it, counted
   back from today's balance in the order movements were entered
+- **VAT beside the price** of a supply and of a batch, when the organisation pays it — see
+  [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add a supply**: what came, how much and in which unit, the price for all of it or per unit, the date — today by
   default. It shows what is there now, the price per unit it comes to and the last one. "Add and enter another"
   keeps the form open for the next line of a delivery
@@ -178,6 +182,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [stock add a supply desktop](design/screens/stock/stock-add-a-supply-desktop.png)
 - [stock add a supply phone](design/screens/stock/stock-add-a-supply-phone.png)
+- [stock add a supply with vat desktop](design/screens/stock/stock-add-a-supply-with-vat-desktop.png)
+- [stock add a supply with vat phone](design/screens/stock/stock-add-a-supply-with-vat-phone.png)
 - [stock ask to restock desktop](design/screens/stock/stock-ask-to-restock-desktop.png)
 - [stock ask to restock phone](design/screens/stock/stock-ask-to-restock-phone.png)
 - [stock balances desktop](design/screens/stock/stock-balances-desktop.png)

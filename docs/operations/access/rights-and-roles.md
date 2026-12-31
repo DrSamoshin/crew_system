@@ -58,7 +58,7 @@ The [first feature](../../first-feature.md) — staff, shifts, salaries and payr
 | `admins` | platform | The platform's administrators | Appointing and removing one — never oneself, never the last |
 | `audit` | platform | The [audit log](audit.md) of every organisation; the reading is itself recorded | — no `edit` exists |
 | `points` | org | Every point of the organisation: address, hours, timezone | Creating a point, changing it and its hours, closing it |
-| `settings` | org | The organisation's name and settings | Changing them, the vacation norm, the taxes on pay, the tax and the card fee among them |
+| `settings` | org | The organisation's name and settings | Changing them, the vacation norm, the taxes on pay, the tax, VAT and the card fee among them |
 | `roles` | org | Roles, their rights and default pay | Creating and changing roles |
 | `staff` | org, point | Employees and the roles they hold, without amounts | Creating employees, giving roles at default pay, invitations, unlinking a user |
 | `shifts` | point | The point's schedule | Arranging shifts, correcting actual times |

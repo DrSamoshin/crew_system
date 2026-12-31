@@ -22,7 +22,11 @@ sales at full price − discounts − refunds = revenue, what the guests paid
 - **Nothing is divided.** A discount was given in one order at one point, so it is the point's own line, as its revenue is. Only what is
   common goes by working hours
 - **It is no cost.** Nothing is paid for it, so it stands above the revenue and never among the costs: it is taken off once
-- **Discounts open by name**: how many times each entry of the [directory](directory.md) was given and for how much; for the organisation
+- **Two counts and a sum for each discount**: in how many **orders** it was given, once for an order on however many of its lines it stands, and on how many
+  **pieces**, the quantity of those lines: three croissants on one line are three. Staff is read by orders, Yesterday's by pieces. The sum is of all the lines. An
+  order with two different discounts counts for each. **A refund changes none of the three**: it is a line of its own. Decided 2026-12-31
+- **No table of its own for analytics**: everything is counted from the order lines, so it cannot differ from the receipts
+- **Discounts open by name**: in how many orders and on how many pieces each entry of the [directory](directory.md) was given, and for how much; for the organisation
   also by point. An order line keeps the price, the name of the discount and the sum taken off, so a later change of the directory moves
   no past month — see [order_lines](../selling/orders.md)
 

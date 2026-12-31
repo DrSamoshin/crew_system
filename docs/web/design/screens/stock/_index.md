@@ -4,7 +4,7 @@ type: reference
 tags: [crew_system, web, design, mock-ups]
 sources: []
 related: [../_index.md, ../../../stock.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -18,6 +18,8 @@ Balances, a supply, counts, requests, orders, shipments. Exports of the Sketch f
 |---|---|
 | [stock add a supply desktop](stock-add-a-supply-desktop.png) | [stock](../../../stock.md#balances) |
 | [stock add a supply phone](stock-add-a-supply-phone.png) | [stock](../../../stock.md#balances) |
+| [stock add a supply with vat desktop](stock-add-a-supply-with-vat-desktop.png) | [stock](../../../stock.md#balances) |
+| [stock add a supply with vat phone](stock-add-a-supply-with-vat-phone.png) | [stock](../../../stock.md#balances) |
 | [stock ask to restock desktop](stock-ask-to-restock-desktop.png) | [stock](../../../stock.md#ask-to-restock) |
 | [stock ask to restock phone](stock-ask-to-restock-phone.png) | [stock](../../../stock.md#ask-to-restock) |
 | [stock balances desktop](stock-balances-desktop.png) | [stock](../../../stock.md#balances) |

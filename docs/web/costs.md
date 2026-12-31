@@ -60,6 +60,8 @@ otherwise. A month is chosen at the top of Month report and Costs, as [any perio
 - **A point's name comes with the cost**, so whoever sees a cost sees where it is, with or without
   `points.view`. Decided 2026-12-25
 - **Filters** by point, Shared among them, and by category
+- **VAT beside the amount**, here and in Add equipment, when the organisation pays it — see
+  [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add cost**: one-off or recurring; name, category, point or Shared, equipment when there is one,
   amount, the date, and for a recurring one how often it repeats and an optional end. Choosing an
   item sets the point and locks it. The dialog says what a month will cost. For a closed point it asks for an end by the point's last
@@ -105,10 +107,14 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [economics costs add a cost desktop](design/screens/economics/economics-costs-add-a-cost-desktop.png)
 - [economics costs add a cost phone](design/screens/economics/economics-costs-add-a-cost-phone.png)
+- [economics costs add a cost with vat desktop](design/screens/economics/economics-costs-add-a-cost-with-vat-desktop.png)
+- [economics costs add a cost with vat phone](design/screens/economics/economics-costs-add-a-cost-with-vat-phone.png)
 - [economics costs categories desktop](design/screens/economics/economics-costs-categories-desktop.png)
 - [economics costs categories phone](design/screens/economics/economics-costs-categories-phone.png)
 - [economics costs desktop](design/screens/economics/economics-costs-desktop.png)
 - [economics costs phone](design/screens/economics/economics-costs-phone.png)
+- [economics equipment add equipment with vat desktop](design/screens/economics/economics-equipment-add-equipment-with-vat-desktop.png)
+- [economics equipment add equipment with vat phone](design/screens/economics/economics-equipment-add-equipment-with-vat-phone.png)
 - [economics equipment card desktop](design/screens/economics/economics-equipment-card-desktop.png)
 - [economics equipment card phone](design/screens/economics/economics-equipment-card-phone.png)
 - [economics equipment desktop](design/screens/economics/economics-equipment-desktop.png)

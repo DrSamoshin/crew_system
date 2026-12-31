@@ -33,6 +33,8 @@ Settings, the vacation norm, the phone menu, the user menu and language, connect
 | [settings phone](settings-phone.png) | [organisation](../../../organisation.md#settings) |
 | [settings tax and vat change the tax desktop](settings-tax-and-vat-change-the-tax-desktop.png) | [economics](../../../economics.md#settings) |
 | [settings tax and vat change the tax phone](settings-tax-and-vat-change-the-tax-phone.png) | [economics](../../../economics.md#settings) |
+| [settings tax and vat change the vat desktop](settings-tax-and-vat-change-the-vat-desktop.png) | [economics](../../../economics.md#settings) |
+| [settings tax and vat change the vat phone](settings-tax-and-vat-change-the-vat-phone.png) | [economics](../../../economics.md#settings) |
 | [settings tax and vat desktop](settings-tax-and-vat-desktop.png) | [economics](../../../economics.md#settings) |
 | [settings tax and vat phone](settings-tax-and-vat-phone.png) | [economics](../../../economics.md#settings) |
 | [settings taxes on pay change desktop](settings-taxes-on-pay-change-desktop.png) | [organisation](../../../organisation.md#settings) |

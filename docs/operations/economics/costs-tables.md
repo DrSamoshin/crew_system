@@ -3,8 +3,8 @@ title: costs, cost_categories, equipment, acquiring_rates
 type: reference
 tags: [crew_system, operations, entity, economics, costs, acquiring]
 sources: []
-related: [_index.md, costs.md, profit.md, periods.md, ../organisation/organisations.md, ../points/points.md, ../selling/orders.md, ../schema.md, ../access/memberships.md, equipment.md]
-updated: 2026-12-25
+related: [_index.md, point-economics.md, costs.md, profit.md, periods.md, ../organisation/organisations.md, ../points/points.md, ../selling/orders.md, ../schema.md, ../access/memberships.md, equipment.md]
+updated: 2026-12-31
 stable: false
 ---
 
@@ -91,6 +91,9 @@ mistake is corrected in place. The last row stays open when the item goes out of
 where its costs are charged. A cost with `equipment_id` has `starts_on >= bought_on`.
 
 ## `acquiring_rates`
+
+**Replaced by one percentage of the organisation in force from a month**, see [the card fee](point-economics.md#the-card-fee). Decided 2026-12-31. This table
+is not built; what follows is the former design.
 
 Not built before selling. The cost of selling, which is calculated rather than entered — see
 [costs](costs.md#the-cost-of-selling-is-calculated-not-entered).

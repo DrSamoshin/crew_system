@@ -41,7 +41,7 @@ implementer's" of 2026-12-13. Decided 2026-12-17
 | 15 | The catalogue: cards, recipes, prices | [catalogue](catalogue.md) |
 | 16 | Stock: balances, requests, orders to stock, shipments, counts, limits, purchasing | [stock](stock.md) |
 | 17 | Sales: a new order, in progress, completed, refunds | [sales](sales.md) |
-| 18 | The economics of a month: the organisation, each point, discounts, the tax and card fee; VAT is drawn, not in the scope yet | [economics](economics.md) |
+| 18 | The economics of a month: the organisation, each point, discounts, the tax, VAT and the card fee | [economics](economics.md) |
 
 ## The frame
 

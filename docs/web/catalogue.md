@@ -28,6 +28,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 - **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards are seen with [Show only hidden](design.md#patterns), alone and
   without the others. All of it is kept when a card is opened and one [comes back](design.md#patterns)
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
+- **VAT of its sales**, on a card with the mark Product, in Add a card and Edit, when the organisation pays it; the organisation's rate when empty — see
+  [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
   excludes the other two**: choosing it takes them off, and choosing one of them takes it off. Decided 2026-12-30. The recipe and the prices are added on the card. With Pieces
   chosen and the mark Ingredient it also asks [what is inside one](../operations/catalog/units.md#what-is-inside-a-pack), in grams or millilitres, which may be left
@@ -93,6 +95,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 
 - [catalogue add a card desktop](design/screens/catalogue/catalogue-add-a-card-desktop.png)
 - [catalogue add a card phone](design/screens/catalogue/catalogue-add-a-card-phone.png)
+- [catalogue add a card with vat desktop](design/screens/catalogue/catalogue-add-a-card-with-vat-desktop.png)
+- [catalogue add a card with vat phone](design/screens/catalogue/catalogue-add-a-card-with-vat-phone.png)
 - [catalogue add a consumable desktop](design/screens/catalogue/catalogue-add-a-consumable-desktop.png)
 - [catalogue add a consumable phone](design/screens/catalogue/catalogue-add-a-consumable-phone.png)
 - [catalogue card desktop](design/screens/catalogue/catalogue-card-desktop.png)

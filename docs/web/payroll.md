@@ -26,10 +26,10 @@ period](design.md#choosing-a-period); so it is on an employee's calculation and 
 - **Totals**: the organisation's payroll, the points' labour, the shared costs
 - **By point**:
 
-  | Point | Shifts | Salaries | Absences | Labour of the point | Working days | Share of shared costs | After distribution |
+  | Point | Shifts | Salaries | Absences | Labour of the point | Opening hours | Share of shared costs | After distribution |
   |---|---|---|---|---|---|---|---|
 
-  The rule — by working days — is named under the table — see
+  The rule — by the [opening hours](../operations/economics/point-economics.md#common-costs-go-by-working-hours) of each point in the month, by working days until the economics of a month is built — is named under the table — see
   [profit](../operations/economics/profit.md#shared-costs-are-distributed-by-working-days)
 - **By employee**: name, salaries, shifts, absences, total; a row opens the employee's calculation
 - **Warnings**: sick leave waiting for an amount; vacation amounts differing from their calculation
@@ -104,7 +104,7 @@ sees the point's part of each tax, as of the pay, and the rates without the whol
   shifts that month, whose salary is wholly a shared cost, is not found at point level, even though
   the role reaches every point. Decided 2026-12-15
 - **A salary line shows how it was divided**: by the role's shifts at each point that month, or
-  equally between its points when it had none — see [pay](../operations/staff/pay.md#where-a-salary-is-charged).
+  by the opening hours of its points when it had none — see [pay](../operations/staff/pay.md#where-a-salary-is-charged).
   Decided 2026-12-20
 
 ## Mock-ups

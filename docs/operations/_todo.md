@@ -39,8 +39,8 @@ built now; the rest is under discussion.
   [sales](../web/sales.md). First stage of the block
 - **The economics of the organisation and of a point** *(2026-12-30)* — the second stage, described in
   [point-economics](economics/point-economics.md): two blocks, common costs by working hours, the tax on revenue or on profit, VAT, the
-  card fee. Drawn 2026-12-31, see [economics](../web/economics.md). In the scope since 2026-12-31 without VAT.
-  Next: draw where a rate of VAT is entered — supplies, costs, equipment, a product — then take it too
+  card fee. Drawn 2026-12-31, see [economics](../web/economics.md). In the scope since 2026-12-31, VAT
+  included
 - **Filling consumables** *(2026-12-30)* — the owner names which cup and lid go with each drink; the first filling is done for them
 - **Ingredients and stock** — discussed 2026-12-26 and described 2026-12-27: see [stock](stock/_index.md),
   [catalogue](catalog/_index.md), [supply](supply/supply.md), [order to stock](selling/order.md#an-order-to-stock),

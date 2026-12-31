@@ -266,6 +266,9 @@ export function Catalogue({
     (!filtered || all.data?.length === 0)
   ) {
     body = <EmptyState title={t.catalogue.nothingHidden} />;
+  } else if (hidden && data.length === 0 && all.isPending) {
+    // Whether nothing is hidden at all or the filters fit nothing is not known yet.
+    body = <SkeletonRows rows={8} />;
   } else if (categories.data?.length === 0) {
     // While there is no category a card cannot be added: create one first, or ask for one.
     body = edits ? (

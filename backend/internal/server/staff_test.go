@@ -158,4 +158,23 @@ func TestStaffOverHTTP(t *testing.T) {
 	if rec := do(http.MethodPost, "/"+e.Id.String()+"/dismiss", `{"ends_on":"2026-12-20"}`); rec.Code != http.StatusNoContent {
 		t.Errorf("dismiss: %d %s", rec.Code, rec.Body)
 	}
+
+	// Once the roles have ended she is listed among former employees alone, with the role she held.
+	if _, err := pool.Exec(ctx, `UPDATE employee_roles SET ends_on = '2026-03-31' WHERE employee_id = $1`,
+		e.Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string]int{"": 0, "?former=false": 0, "?former=true": 1,
+		"?former=true&role_id=" + clerk: 1, "?former=true&role_id=" + staffOrgID: 0} {
+		var list []api.Employee
+		rec := do(http.MethodGet, query, "")
+		if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || rec.Code != http.StatusOK || len(list) != want {
+			t.Errorf("the list%s: %d %+v %v, want %d", query, rec.Code, list, err, want)
+			continue
+		}
+		if want == 1 && (!list[0].Former || len(list[0].Roles) != 1 || list[0].Roles[0].Name != "Clerk" ||
+			list[0].Roles[0].EndsOn == nil || list[0].Roles[0].EndsOn.String() != "2026-03-31") {
+			t.Errorf("the list%s: %+v, want Anna K. with the role she held", query, list[0])
+		}
+	}
 }

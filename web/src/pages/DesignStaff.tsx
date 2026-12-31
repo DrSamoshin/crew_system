@@ -296,6 +296,13 @@ export function DesignStaff() {
     body = <SkeletonRows rows={6} />;
   } else if (filter.former && everyone.data?.length === 0) {
     body = <EmptyState title={t.staff.noFormer} />;
+  } else if (
+    filter.former &&
+    employees.data.length === 0 &&
+    everyone.isPending
+  ) {
+    // Whether there are no former employees at all or the filters fit nobody is not known yet.
+    body = <SkeletonRows rows={6} />;
   } else if (employees.data.length === 0) {
     body = filtered ? (
       <EmptyState

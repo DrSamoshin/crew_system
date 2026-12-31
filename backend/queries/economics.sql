@@ -62,3 +62,30 @@ JOIN points p ON p.id = o.point_id
 WHERE p.org_id = @org_id AND o.customer = 'guest' AND o.status <> 'cancelled' AND o.payment_method = 'card'
   AND o.total IS NOT NULL AND o.paid_on BETWEEN @from_day AND @to_day
 GROUP BY o.point_id;
+
+-- name: OrgVats :many
+-- Every change of the organisation's VAT, the latest month first (#1319).
+SELECT id, starts_on, pays, rate::text AS rate FROM org_vat WHERE org_id = $1 ORDER BY starts_on DESC;
+
+-- name: OrgVatFrom :one
+-- The change of VAT from that month, if any, locked until the transaction ends.
+SELECT id, pays, rate::text AS rate FROM org_vat WHERE org_id = $1 AND starts_on = $2 FOR UPDATE;
+
+-- name: OrgPaysVat :one
+-- Whether the organisation pays VAT on the day: the change with the latest month not after it.
+SELECT pays FROM org_vat
+WHERE org_id = @org_id AND starts_on <= @day
+ORDER BY starts_on DESC
+LIMIT 1;
+
+-- name: InsertOrgVat :one
+INSERT INTO org_vat (id, org_id, starts_on, pays, rate, created_at, updated_at)
+VALUES (gen_random_uuid(), @org_id, @starts_on, @pays, @rate::numeric, @now, @now)
+RETURNING id;
+
+-- name: ReplaceOrgVat :exec
+-- A second change for the same month replaces the first and keeps its row.
+UPDATE org_vat SET pays = @pays, rate = @rate::numeric, updated_at = @now WHERE id = @id;
+
+-- name: DeleteOrgVat :exec
+DELETE FROM org_vat WHERE id = $1;

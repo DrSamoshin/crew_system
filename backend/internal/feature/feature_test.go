@@ -302,6 +302,12 @@ func TestMonthEconomicsIsOffInProduction(t *testing.T) {
 	}
 }
 
+func TestVATIsOffInProduction(t *testing.T) {
+	if Production().VAT {
+		t.Fatal("Production().VAT = true, want false until the vat release task #1323")
+	}
+}
+
 func TestCategoryFieldsIsOffInProduction(t *testing.T) {
 	if Production().CategoryFields {
 		t.Fatal("Production().CategoryFields = true, want false until the category_fields release task")

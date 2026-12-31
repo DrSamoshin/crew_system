@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 )
 
 func month(s string) time.Time {
@@ -81,7 +82,7 @@ func TestChangeFromADate(t *testing.T) {
 	pool, _, lease, fine := actionsFixture(t)
 	ctx := context.Background()
 	s := subject(t, pool, owner)
-	c, err := ChangeCost(ctx, pool, s, lease, d("2026-06-01"), "1200", now)
+	c, err := ChangeCost(ctx, pool, s, lease, d("2026-06-01"), "1200", economics.Entry{}, now)
 	if err != nil {
 		t.Fatalf("change: %v", err)
 	}
@@ -122,11 +123,11 @@ func TestChangeFromADate(t *testing.T) {
 		{"from before its first day", c.ID, "2026-05-01", ErrChangeDate},
 		{"after its last day", lease, "2026-06-01", ErrChangeDate},
 	} {
-		if _, err := ChangeCost(ctx, pool, s, x.id, d(x.from), "1", now); !errors.Is(err, x.want) {
+		if _, err := ChangeCost(ctx, pool, s, x.id, d(x.from), "1", economics.Entry{}, now); !errors.Is(err, x.want) {
 			t.Errorf("%s: error %v, want %v", x.what, err, x.want)
 		}
 	}
-	if _, err := ChangeCost(ctx, pool, s, c.ID, d("2026-07-01"), "1.005", now); !errors.Is(err, ErrAmount) {
+	if _, err := ChangeCost(ctx, pool, s, c.ID, d("2026-07-01"), "1.005", economics.Entry{}, now); !errors.Is(err, ErrAmount) {
 		t.Errorf("three decimals: error %v, want %v", err, ErrAmount)
 	}
 }
@@ -171,7 +172,7 @@ func TestEndOnADate(t *testing.T) {
 		RETURNING id`, orgID, uuid(t, closedP), rent).Scan(&open); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ChangeCost(ctx, pool, s, open, d("2026-12-05"), "1", now); !errors.Is(err, ErrPointClosed) {
+	if _, err := ChangeCost(ctx, pool, s, open, d("2026-12-05"), "1", economics.Entry{}, now); !errors.Is(err, ErrPointClosed) {
 		t.Errorf("changing after the closing date: error %v, want %v", err, ErrPointClosed)
 	}
 	if _, err := EndCost(ctx, pool, s, c.ID, d("2026-11-30"), now); err != nil {
@@ -241,7 +242,7 @@ func TestARecurringCostOfAClosedPointEndsByItsLastDay(t *testing.T) {
 	}
 
 	// Changing from a date: the new row runs to the old row's end, which is by the last day here.
-	if _, err := ChangeCost(ctx, pool, s, early.ID, d("2026-04-01"), "120", now); err != nil {
+	if _, err := ChangeCost(ctx, pool, s, early.ID, d("2026-04-01"), "120", economics.Entry{}, now); err != nil {
 		t.Errorf("changing a cost that ends by the last day: %v", err)
 	}
 
@@ -260,7 +261,7 @@ func TestARecurringCostOfAClosedPointEndsByItsLastDay(t *testing.T) {
 		RETURNING id`, orgID, c, rent).Scan(&forgotten); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ChangeCost(ctx, pool, s, forgotten, d("2026-05-01"), "60", now); !errors.Is(err, ErrMustEndBy) ||
+	if _, err := ChangeCost(ctx, pool, s, forgotten, d("2026-05-01"), "60", economics.Entry{}, now); !errors.Is(err, ErrMustEndBy) ||
 		lastDay(err) != "2026-11-30" {
 		t.Errorf("changing a cost with no end: error %v, want %v", err, ErrMustEndBy)
 	}
@@ -278,7 +279,7 @@ func TestARecurringCostOfAClosedPointEndsByItsLastDay(t *testing.T) {
 		RETURNING id`, orgID, c, rent).Scan(&late); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ChangeCost(ctx, pool, s, late, d("2026-05-01"), "80", now); !errors.Is(err, ErrMustEndBy) ||
+	if _, err := ChangeCost(ctx, pool, s, late, d("2026-05-01"), "80", economics.Entry{}, now); !errors.Is(err, ErrMustEndBy) ||
 		lastDay(err) != "2026-11-30" {
 		t.Errorf("changing a cost that ends after the last day: error %v, want %v", err, ErrMustEndBy)
 	}
@@ -354,7 +355,7 @@ func TestActionsNeedCostsEditInTheReach(t *testing.T) {
 		if _, err := DeleteMonths(ctx, pool, b, id); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("deletion months: error %v, want %v", err, access.ErrNotFound)
 		}
-		if _, err := ChangeCost(ctx, pool, b, id, d("2026-12-01"), "1", now); !errors.Is(err, access.ErrNotFound) {
+		if _, err := ChangeCost(ctx, pool, b, id, d("2026-12-01"), "1", economics.Entry{}, now); !errors.Is(err, access.ErrNotFound) {
 			t.Errorf("change: error %v, want %v", err, access.ErrNotFound)
 		}
 		if _, err := CorrectMonths(ctx, pool, b, id, Draft{CategoryID: rent, Name: "X", Kind: OneOff, Amount: "1",

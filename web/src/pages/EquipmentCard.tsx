@@ -26,12 +26,15 @@ import {
 import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { offeredOn, rateOf, useVat, vatIn } from "../lib/vat";
 import { AddCost, amountOf, monthYear, type Place } from "./CostDialogs";
 import { monthName, SHARED, whenOf } from "./DesignCosts";
 import { sum } from "./DesignPayroll";
 import { rightsOf } from "./EmployeeCard";
 import { EditItem } from "./EquipmentEdit";
+import { thisMonth } from "./SettingsTaxes";
 import { message, refused } from "./Staff";
+import { SumWithVat } from "./SumWithVat";
 
 // The card of an item (the equipment feature), built from the mock-ups: the write-off — price, a
 // month's part, written off, left, until when; the maintenance — the costs that name the item, with
@@ -65,6 +68,7 @@ export function EquipmentCard() {
   const [dialog, setDialog] = useState<
     "move" | "out" | "delete" | "cost" | "edit" | null
   >(null);
+  const vat = useVat(orgId);
 
   const card = useQuery({
     queryKey: ["orgs", orgId, "equipment", "card", equipmentId],
@@ -170,8 +174,12 @@ export function EquipmentCard() {
     ? sum(data.costs.map((c) => c.amount))
     : undefined;
 
+  // While the organisation pays VAT the sums say that they are with it.
+  const withVat = offeredOn(vat, thisMonth()) !== undefined;
+  const sumsLabel = (label: string) =>
+    withVat ? fill(t.vat.labelWith, { label }) : label;
   const writeOff = (
-    <Card title={t.equipment.writeOff}>
+    <Card title={sumsLabel(t.equipment.writeOff)}>
       <dl className="grid grid-cols-4 gap-4 max-md:hidden">
         {[
           [t.equipment.price, money(item.price)],
@@ -362,8 +370,12 @@ export function EquipmentCard() {
           {spent !== undefined && (
             <li className="flex items-center justify-between gap-3 border-t border-border-default py-3">
               <span className="text-body-strong text-text-primary">
-                <span className="max-md:hidden">{t.equipment.spentSoFar}</span>
-                <span className="md:hidden">{t.equipment.spentSoFarShort}</span>
+                <span className="max-md:hidden">
+                  {sumsLabel(t.equipment.spentSoFar)}
+                </span>
+                <span className="md:hidden">
+                  {sumsLabel(t.equipment.spentSoFarShort)}
+                </span>
               </span>
               <span className="text-body-strong text-text-primary tabular-nums">
                 {money(spent)}
@@ -668,9 +680,20 @@ function TakeOutOfUse({
   const [kept, setKept] = useState<string[]>([]);
   const sale = sold === "sold" ? amountOf(price) : undefined;
   const ready = on !== "" && (sold === "broken" || sale !== undefined);
+  // The VAT rate of the sale price, by the date out of use.
+  const vat = useVat(orgId);
+  const offered = offeredOn(vat, on);
+  const [typedRate, setTypedRate] = useState<string | null>(null);
+  const rate =
+    sold === "broken" || offered === undefined
+      ? undefined
+      : rateOf(typedRate ?? offered);
+  const rateMissing =
+    sold === "sold" && offered !== undefined && rate === undefined;
   const body = {
     on,
     ...(sale !== undefined && { sale_price: sale }),
+    ...(rate !== undefined && { sale_vat_rate: rate }),
     end_costs: running.filter((c) => !kept.includes(c.id)).map((c) => c.id),
   };
   const path = { org_id: orgId, equipment_id: card.item.id };
@@ -743,6 +766,14 @@ function TakeOutOfUse({
             : fill(t.equipment.leftOfPrice, { left: money(left) })}
         </p>
         <p>{t.equipment.nothingAfter}</p>
+        {sale !== undefined && rate !== undefined && Number(rate) > 0 && (
+          <p>
+            {fill(t.vat.intoMonth, {
+              amount: money(vatIn(sale, rate)),
+              month,
+            })}
+          </p>
+        )}
       </Banner>
     );
   }
@@ -762,7 +793,7 @@ function TakeOutOfUse({
             className="md:h-9"
             type="submit"
             form={formId}
-            disabled={take.isPending || !ready}
+            disabled={take.isPending || !ready || rateMissing}
           >
             {t.equipment.takeOutOfUse}
           </Button>
@@ -796,7 +827,13 @@ function TakeOutOfUse({
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div
+          className={
+            sold === "sold" && offered !== undefined
+              ? "grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+              : "grid grid-cols-2 gap-4"
+          }
+        >
           <Input
             label={t.equipment.outOfUseOn}
             type="date"
@@ -808,9 +845,8 @@ function TakeOutOfUse({
             }}
           />
           {sold === "sold" && (
-            <Input
+            <SumWithVat
               label={t.equipment.soldFor}
-              inputMode="decimal"
               required
               value={price}
               error={
@@ -818,10 +854,17 @@ function TakeOutOfUse({
                   ? t.equipment.amountFormat
                   : undefined
               }
-              onChange={(e) => {
-                setPrice(e.target.value);
+              onChange={(v) => {
+                setPrice(v);
                 take.reset();
               }}
+              offered={offered}
+              rate={typedRate}
+              onRate={(v) => {
+                setTypedRate(v);
+                take.reset();
+              }}
+              none={t.vat.saleNone}
             />
           )}
         </div>

@@ -307,6 +307,11 @@ const CatalogueListScrolls = true
 // the points earned". Story #1311. Declared false 2026-12-31 (#1312).
 const MonthEconomics = false
 
+// VAT is the vat flag: an organisation pays VAT or not from a month to come, costs, equipment, supplies and products are
+// entered with a rate, and VAT is a line of its own in the profit of a month; one that does not pay it sees nothing but
+// the setting. Story #1318. Declared false 2026-12-31 (#1319).
+const VAT = false
+
 // CategoryFields is the category_fields flag: a category gives its products optional fields — one value,
 // several values or a number — kept on a card of its own; they are filled in on a card, found by the
 // search and the filters in the catalogue and in the balances of a point, and a new card is made from a
@@ -365,6 +370,7 @@ type Flags struct {
 	SelectOwnList           bool
 	CatalogueListScrolls    bool
 	MonthEconomics          bool
+	VAT                     bool
 	CategoryFields          bool
 }
 
@@ -421,6 +427,7 @@ func Production() Flags {
 		SelectOwnList:           SelectOwnList,
 		CatalogueListScrolls:    CatalogueListScrolls,
 		MonthEconomics:          MonthEconomics,
+		VAT:                     VAT,
 		CategoryFields:          CategoryFields,
 	}
 }

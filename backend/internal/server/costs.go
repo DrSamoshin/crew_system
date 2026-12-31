@@ -12,6 +12,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/apierror"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/payroll"
 )
@@ -110,7 +111,7 @@ func (s *Server) DeleteCostCategory(w http.ResponseWriter, r *http.Request, orgI
 
 func costToAPI(c costs.Cost) api.Cost {
 	out := api.Cost{Id: c.ID.Bytes, Name: c.Name, CategoryId: c.CategoryID.Bytes, CategoryName: c.CategoryName,
-		Kind: api.CostKind(c.Kind), Amount: c.Amount.StringFixed(2),
+		Kind: api.CostKind(c.Kind), Amount: c.Amount.StringFixed(2), VatRate: economics.RateText(c.VATRate),
 		StartsOn: openapi_types.Date{Time: c.StartsOn}}
 	if c.PointID.Valid {
 		id := openapi_types.UUID(c.PointID.Bytes)
@@ -214,7 +215,8 @@ func (s *Server) readCost(w http.ResponseWriter, r *http.Request) (costs.Draft, 
 		return costs.Draft{}, false
 	}
 	d := costs.Draft{CategoryID: pgtype.UUID{Bytes: body.CategoryId, Valid: true}, Name: body.Name,
-		Kind: string(body.Kind), Amount: body.Amount, StartsOn: body.StartsOn.Time}
+		Kind: string(body.Kind), Amount: body.Amount, VAT: s.vatEntry(body.VatRate),
+		StartsOn: body.StartsOn.Time}
 	if body.PointId != nil {
 		d.PointID = pgtype.UUID{Bytes: *body.PointId, Valid: true}
 	}
@@ -322,7 +324,7 @@ func (s *Server) ChangeCost(w http.ResponseWriter, r *http.Request, orgID api.Or
 		return
 	}
 	changed, err := costs.ChangeCost(r.Context(), s.orgs.Pool, subject, costID(id), body.From.Time, body.Amount,
-		s.orgs.Now())
+		s.vatEntry(body.VatRate), s.orgs.Now())
 	if err != nil {
 		failed(w, r, err)
 		return

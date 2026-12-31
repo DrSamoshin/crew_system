@@ -631,6 +631,130 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/vat:
+    get:
+      operationId: listVat
+      summary: Lists the changes of the organisation's VAT
+      description: >-
+        Needs costs.view, at the organisation or at any point: what a sum is entered by.
+        Every change, the latest first; the organisation pays VAT on a date by the
+        change with the latest month not after it, and does not before the first one.
+        Answers 404 until vat is on (#1319). See
+        docs/operations/economics/point-economics.md#vat.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The changes, none when VAT was never set
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Vat"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/vat/{month}:
+    put:
+      operationId: saveVat
+      summary: Sets from a month to come whether the organisation pays VAT, and the rate offered
+      description: >-
+        Needs org.settings.edit. In force from the first day of the month until
+        the next change. Only a month to come is accepted, so no month is counted partly
+        with VAT. One already from that month is replaced.
+        Answers 404 until vat is on (#1319). See
+        docs/web/economics.md#settings.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewVat"
+      responses:
+        "200":
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vat"
+        "400":
+          description: >-
+            The month is not YYYY-MM, the rate is not from 0 to 100 with up to
+            two decimals, or the body cannot be read. Codes: `month_format`, `tax_rate`,
+            `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "The month has begun. Codes: `vat_month`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteVat
+      summary: Deletes a change of VAT whose month has not begun
+      description: >-
+        Needs org.settings.edit. The one before it then goes on. One whose month has
+        begun is refused: VAT is stopped from a month to come. Answers 404 until vat is on.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "The month is not YYYY-MM. Codes: `month_format`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, none from that month, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "The month has begun. Codes: `vat_month`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/card-fees/{month}:
     put:
       operationId: saveCardFee
@@ -933,7 +1057,7 @@ paths:
             lacks a field the schema requires, or names both a point and an
             item. Codes: `cost_name`,
             `cost_amount`, `cost_kind`, `cost_period`, `cost_dates`,
-            `invalid_request`
+            `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -957,7 +1081,7 @@ paths:
             names an item starts before the day it was bought, named as `date`.
             Codes: `cost_category_unknown`, `cost_category_hidden`,
             `cost_before_bought`,
-            `point_closed_that_day`, `cost_must_end_by`
+            `point_closed_that_day`, `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -999,7 +1123,7 @@ paths:
           description: >-
             As on adding, a point and an item both named included. Codes:
             `cost_name`, `cost_amount`, `cost_kind`, `cost_period`,
-            `cost_dates`, `invalid_request`
+            `cost_dates`, `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1023,7 +1147,7 @@ paths:
             point's last day; a cost that names an item starts before the day it
             was bought, named as `date`. Codes: `cost_category_unknown`,
             `cost_category_hidden`, `cost_before_bought`,
-            `point_closed_that_day`, `cost_must_end_by`
+            `point_closed_that_day`, `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1171,7 +1295,8 @@ paths:
         "400":
           description: >-
             The amount is not up to 10 digits and 2 decimals, or the body cannot
-            be read. Codes: `cost_amount`, `invalid_request`
+            be read. Codes: `cost_amount`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1192,7 +1317,7 @@ paths:
             its last; the point is closed on the date; the new row of a closed
             point's cost would run past the point's last day. Codes:
             `cost_not_recurring`, `cost_change_date`, `point_closed_that_day`,
-            `cost_must_end_by`
+            `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1327,7 +1452,7 @@ paths:
             up to 10 digits and 2 decimals, the useful life is not a number of
             months above zero, or the body cannot be read. Codes:
             `equipment_name`, `equipment_price`, `equipment_useful_life`,
-            `invalid_request`
+            `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1345,8 +1470,8 @@ paths:
         "409":
           description: >-
             The point has a closing date, past or still ahead, whatever the
-            date bought; the date is named as `closes_on`. Code
-            `equipment_point_closing`
+            date bought; the date is named as `closes_on`. Codes
+            `equipment_point_closing`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1429,7 +1554,8 @@ paths:
           description: >-
             As on adding; no places, a sale price without a date out of use,
             or the body cannot be read. Codes: `equipment_name`,
-            `equipment_price`, `equipment_useful_life`, `invalid_request`
+            `equipment_price`, `equipment_useful_life`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1450,7 +1576,7 @@ paths:
             named as `date`; two places in a row are the same; a place at a
             point with a closing date that does not end before it, the date
             named as `closes_on`. Codes: `equipment_dates`, `equipment_same_place`,
-            `equipment_point_closing`
+            `equipment_point_closing`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1701,7 +1827,8 @@ paths:
         "400":
           description: >-
             The sale price is not up to 10 digits and 2 decimals, or the body
-            cannot be read. Codes: `equipment_price`, `invalid_request`
+            cannot be read. Codes: `equipment_price`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1722,7 +1849,8 @@ paths:
             The item is already out of use; the date is before the current
             place's first day, named as `date`; a cost named is one-off; a
             cost named starts after the date. Codes: `equipment_out_of_use`,
-            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`
+            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`,
+            `vat_not_taken`
           content:
             application/json:
               schema:
@@ -11765,6 +11893,8 @@ components:
           description: The write-off starts here, and so does the first place
         price:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         useful_life_months:
           type: integer
           minimum: 1
@@ -11806,6 +11936,10 @@ components:
         sale_price:
           type: string
           description: The price it was sold for; absent unless sold
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
     EquipmentPlace:
       type: object
       required: [starts_on]
@@ -11862,6 +11996,8 @@ components:
           description: The write-off starts here, and so does the first place
         price:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         useful_life_months:
           type: integer
           minimum: 1
@@ -11872,6 +12008,8 @@ components:
           description: The day the item went out of use; absent for an item in use, so one taken out of use by mistake is put back in use
         sale_price:
           $ref: "#/components/schemas/CostAmount"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
         places:
           type: array
           minItems: 1
@@ -11915,6 +12053,8 @@ components:
           description: The day the item goes out of use
         sale_price:
           $ref: "#/components/schemas/CostAmount"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
         end_costs:
           type: array
           description: >-
@@ -11973,6 +12113,8 @@ components:
           description: Recurring only; how often it repeats
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         starts_on:
           type: string
           format: date
@@ -12022,6 +12164,8 @@ components:
           description: Recurring only
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         starts_on:
           type: string
           format: date
@@ -12039,6 +12183,8 @@ components:
           description: The first day of the new amount
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
     CostEnd:
       type: object
       required: ["on"]
@@ -17155,6 +17301,15 @@ components:
             (#1315). tax is the one in force this month, absent when none is
           items:
             $ref: "#/components/schemas/Tax"
+        vat:
+          $ref: "#/components/schemas/Vat"
+        vat_changes:
+          type: array
+          description: >-
+            Every change of VAT, the latest first; absent until vat is on
+            (#1319). vat is the one in force this month, absent when none is
+          items:
+            $ref: "#/components/schemas/Vat"
         card_fee:
           $ref: "#/components/schemas/CardFee"
         card_fees:
@@ -17200,6 +17355,50 @@ components:
           pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
           description: A percentage from 0 to 100, up to two decimals; 0 stops the tax from its month
           example: "5.00"
+    Vat:
+      type: object
+      required: [id, month, pays, rate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: In force from this month until the next one's
+          example: "2027-01"
+        pays:
+          type: boolean
+          description: Whether the organisation pays VAT
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: The percentage offered for new sums; 0.00 when VAT is not paid
+          example: "21.00"
+    NewVat:
+      type: object
+      required: [pays]
+      properties:
+        pays:
+          type: boolean
+          description: Whether the organisation pays VAT
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: >-
+            The percentage offered for new sums, from 0 to 100, up to two decimals; needed
+            when VAT is paid, and read only then
+          example: "21"
+    VatRate:
+      type: string
+      pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+      description: >-
+        The VAT within the sum, a percentage from 0 to 100, up to two decimals; 0 is no
+        VAT. Given when the organisation pays VAT on the date of the entry and only then;
+        a sum entered without a rate gets none while its date stays in months with VAT, and a
+        recurring cost gets none at all.
+        Absent until vat is on (#1319)
+      example: "21.00"
     CardFee:
       type: object
       required: [id, month, rate]
@@ -17873,6 +18072,9 @@ components:
         - claude_nothing_to_allow
         - tax_base
         - tax_rate
+        - vat_month
+        - vat_rate_missing
+        - vat_not_taken
         - pay_tax_list_empty
         - pay_tax_name
         - pay_tax_kind

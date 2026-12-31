@@ -39,7 +39,7 @@ func MonthWriteOff(ctx context.Context, conn db.DBTX, orgID pgtype.UUID, byCreat
 	out := map[string]decimal.Decimal{}
 	for _, it := range items {
 		l, err := listed(it.ID, it.Name, it.BoughtOn, it.Price, it.UsefulLifeMonths, it.OutOfUseOn, it.SalePrice,
-			it.PointID, it.PointName, time.Time{})
+			it.VatRate, it.SaleVatRate, it.PointID, it.PointName, time.Time{})
 		if err != nil {
 			return nil, err
 		}

@@ -127,6 +127,12 @@ const sentences: Sentences = {
 
   tax_base: "Choose what the tax is taken of: the revenue or the profit.",
   tax_rate: "A rate is from 0% to 100%, with up to 2 decimals.",
+  vat_month:
+    "VAT starts, stops and changes its rate only from a month to come. To stop it, choose a month to come.",
+  vat_rate_missing:
+    "The organisation pays VAT on this date: enter the rate, 0% for no VAT. If there is no field for it, reload the page.",
+  vat_not_taken:
+    "This sum takes no VAT rate: the organisation does not pay VAT on its date, or the sum was entered before it did.",
 
   pay_tax_list_empty:
     "A list of taxes holds at least one tax. To remove taxes entered by mistake, delete the list.",

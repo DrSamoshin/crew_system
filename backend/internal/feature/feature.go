@@ -286,8 +286,8 @@ const LimitsTabAndCard = true
 // CatalogueCardClear is the catalogue_card_clear flag: each thing is said once on a catalogue card
 // — the recipe has quantities only and no choice of a point, the details have the time to make and
 // a list of what the card goes into, and the internal price is shown only where there can be one.
-// Story #1244. Declared false 2026-12-31 (#1245).
-const CatalogueCardClear = false
+// Story #1244. Declared false 2026-12-31 (#1245); released 2026-12-31 (#1250).
+const CatalogueCardClear = true
 
 // SelectOwnList is the select_own_list flag: every drop-down list of the application opens a list
 // of its own in place of the browser's, with search for what the organisation has and for the long

@@ -29,6 +29,7 @@ import { CardConsumables } from "./CatalogueConsumables";
 import { CardLimits } from "./CatalogueLimits";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
+import { CardUses } from "./CatalogueUses";
 import { holdsAt } from "./Stock";
 import { message, refused } from "../lib/errors";
 
@@ -101,6 +102,16 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/** A line of the details on a phone with catalogue_card_clear: the name on the left, the value on the right. */
+function DetailRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border-default py-3 last:border-b-0">
+      <dt className="text-body text-text-primary">{label}</dt>
+      <dd className="text-right text-small text-text-secondary">{value}</dd>
+    </div>
+  );
+}
+
 export function CatalogueCard({
   packContents = false,
   consumables = false,
@@ -119,7 +130,10 @@ export function CatalogueCard({
   // The limits_tab_and_card feature: the limits of a card kept in stock at every point (#1234).
   limits?: boolean;
   // The catalogue_card_clear feature: the recipe has one quantity for each ingredient, no prices and no
-  // choice of a point; what is missing is said in Prices (#1248).
+  // choice of a point; what is missing is said in Prices (#1248), and the internal price is there only
+  // where there can be one (#1249).
+  // The details have the time to make instead of When sold, and what the card goes into, or with, is a
+  // list that is pressed (#1247).
   cardClear?: boolean;
 }) {
   const { orgId = "", productId = "" } = useParams();
@@ -312,15 +326,48 @@ export function CatalogueCard({
   // A consumable: no recipe and no prices; its details say with which products it goes.
   const consumable = consumables && p.consumable === true;
   const withProducts = data.goes_with ?? [];
-  const goesWith =
-    withProducts.length === 0
-      ? t.catalogue.card.goesWithNothing
-      : withProducts.map((c) => c.name).join(", ");
+  const goesWith = (phone: boolean): ReactNode =>
+    cardClear ? (
+      <CardUses
+        key={p.id}
+        orgId={orgId}
+        title={t.catalogue.card.goesWith}
+        uses={withProducts}
+        count={pluralText(
+          language,
+          withProducts.length,
+          t.catalogue.card.goesWithCount,
+        )}
+        nothing={t.catalogue.card.goesWithNothing}
+        phone={phone}
+        side="right"
+      />
+    ) : withProducts.length === 0 ? (
+      t.catalogue.card.goesWithNothing
+    ) : (
+      withProducts.map((c) => c.name).join(", ")
+    );
 
-  const goesInto =
-    data.goes_into.length === 0
-      ? t.catalogue.card.goesIntoNothing
-      : data.goes_into.map((c) => c.name).join(", ");
+  const goesInto = (phone: boolean): ReactNode =>
+    cardClear ? (
+      <CardUses
+        key={p.id}
+        orgId={orgId}
+        title={t.catalogue.card.goesInto}
+        uses={data.goes_into}
+        count={pluralText(
+          language,
+          data.goes_into.length,
+          t.catalogue.card.goesIntoCount,
+        )}
+        nothing={t.catalogue.card.goesIntoNothing}
+        phone={phone}
+      />
+    ) : data.goes_into.length === 0 ? (
+      t.catalogue.card.goesIntoNothing
+    ) : (
+      data.goes_into.map((c) => c.name).join(", ")
+    );
 
   const yieldAmount =
     p.recipe_yield === undefined
@@ -329,18 +376,23 @@ export function CatalogueCard({
         ? t.catalogue.card.one.pcs
         : quantityOf(p.recipe_yield, p.base_unit, t, locale);
   const one = t.catalogue.card.one[p.base_unit];
+  const minutes =
+    data.recipe_minutes === undefined
+      ? undefined
+      : fill(t.catalogue.card.minutes, {
+          n: new Intl.NumberFormat(locale).format(Number(data.recipe_minutes)),
+        });
+  // "2 min", "60 min for 40 pcs", or a dash.
+  const timeToMake =
+    minutes === undefined
+      ? "—"
+      : p.recipe_yield === undefined || Number(p.recipe_yield) === 1
+        ? minutes
+        : fill(t.catalogue.card.timeFor, { minutes, amount: yieldAmount });
   // "For 40 pcs · 60 min".
   const recipeBadge = [
     fill(t.catalogue.card.forAmount, { amount: yieldAmount }),
-    ...(data.recipe_minutes === undefined
-      ? []
-      : [
-          fill(t.catalogue.card.minutes, {
-            n: new Intl.NumberFormat(locale).format(
-              Number(data.recipe_minutes),
-            ),
-          }),
-        ]),
+    ...(minutes === undefined ? [] : [minutes]),
   ].join(" · ");
   const pointName = chosen?.point_name ?? "";
   const minutesOne =
@@ -604,15 +656,20 @@ export function CatalogueCard({
               label={t.catalogue.card.inStock}
               value={inStock(data, t, locale, language)}
             />
-            <Detail label={t.catalogue.card.goesWith} value={goesWith} />
+            <Detail label={t.catalogue.card.goesWith} value={goesWith(false)} />
           </dl>
-          <dl className="grid grid-cols-2 gap-4 md:hidden">
-            <Detail
-              label={t.catalogue.card.inStock}
-              value={inStock(data, t, locale, language)}
-            />
-            <Detail label={t.catalogue.card.goesWith} value={goesWith} />
-          </dl>
+          {!cardClear && (
+            <dl className="grid grid-cols-2 gap-4 md:hidden">
+              <Detail
+                label={t.catalogue.card.inStock}
+                value={inStock(data, t, locale, language)}
+              />
+              <Detail
+                label={t.catalogue.card.goesWith}
+                value={goesWith(true)}
+              />
+            </dl>
+          )}
         </>
       )}
       {!consumable && (
@@ -632,27 +689,64 @@ export function CatalogueCard({
               label={t.catalogue.card.inStock}
               value={inStock(data, t, locale, language)}
             />
-            <Detail label={t.catalogue.card.goesInto} value={goesInto} />
-            <Detail
-              label={t.catalogue.card.whenSold}
-              value={t.catalogue.card.sale[data.sale]}
-            />
-          </dl>
-          <dl className="grid grid-cols-2 gap-4 md:hidden">
-            <Detail
-              label={t.catalogue.card.inStock}
-              value={inStock(data, t, locale, language)}
-            />
-            {inside !== undefined && (
-              <Detail label={t.catalogue.insideOne} value={inside} />
+            <Detail label={t.catalogue.card.goesInto} value={goesInto(false)} />
+            {cardClear ? (
+              <Detail label={t.catalogue.card.timeToMake} value={timeToMake} />
+            ) : (
+              <Detail
+                label={t.catalogue.card.whenSold}
+                value={t.catalogue.card.sale[data.sale]}
+              />
             )}
-            <Detail
-              label={t.catalogue.card.whenSold}
-              value={t.catalogue.card.sale[data.sale]}
-            />
-            <Detail label={t.catalogue.card.goesInto} value={goesInto} />
           </dl>
+          {!cardClear && (
+            <dl className="grid grid-cols-2 gap-4 md:hidden">
+              <Detail
+                label={t.catalogue.card.inStock}
+                value={inStock(data, t, locale, language)}
+              />
+              {inside !== undefined && (
+                <Detail label={t.catalogue.insideOne} value={inside} />
+              )}
+              <Detail
+                label={t.catalogue.card.whenSold}
+                value={t.catalogue.card.sale[data.sale]}
+              />
+              <Detail
+                label={t.catalogue.card.goesInto}
+                value={goesInto(true)}
+              />
+            </dl>
+          )}
         </>
+      )}
+      {cardClear && (
+        <dl className="flex flex-col rounded-card border border-border-default px-4 md:hidden">
+          <DetailRow
+            label={t.catalogue.card.inStock}
+            value={inStock(data, t, locale, language)}
+          />
+          {!consumable && inside !== undefined && (
+            <DetailRow label={t.catalogue.insideOne} value={inside} />
+          )}
+          {consumable ? (
+            <DetailRow
+              label={t.catalogue.card.goesWith}
+              value={goesWith(true)}
+            />
+          ) : (
+            <>
+              <DetailRow
+                label={t.catalogue.card.goesInto}
+                value={goesInto(true)}
+              />
+              <DetailRow
+                label={t.catalogue.card.timeToMake}
+                value={timeToMake}
+              />
+            </>
+          )}
+        </dl>
       )}
       {!consumable && (
         <section
@@ -670,15 +764,7 @@ export function CatalogueCard({
                     <Badge>{recipeBadge}</Badge>
                   </span>
                   <h2 className="text-h3 text-text-primary md:hidden">
-                    {`${fill(t.catalogue.card.recipeFor, { amount: yieldAmount })}${
-                      data.recipe_minutes === undefined
-                        ? ""
-                        : ` · ${fill(t.catalogue.card.minutes, {
-                            n: new Intl.NumberFormat(locale).format(
-                              Number(data.recipe_minutes),
-                            ),
-                          })}`
-                    }`}
+                    {`${fill(t.catalogue.card.recipeFor, { amount: yieldAmount })}${minutes === undefined ? "" : ` · ${minutes}`}`}
                   </h2>
                 </>
               )}
@@ -728,7 +814,12 @@ export function CatalogueCard({
         />
       )}
       {!consumable && data.points.length > 0 && (
-        <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
+        <CardPrices
+          orgId={orgId}
+          card={data}
+          editsAt={editsAt}
+          clear={cardClear}
+        />
       )}
       {limits && (p.ingredient || consumable) && (
         <CardLimits

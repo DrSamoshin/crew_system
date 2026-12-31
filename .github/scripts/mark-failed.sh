@@ -36,9 +36,11 @@ for skip in needs-owner ci-failed status:in-progress; do
   fi
 done
 
-# Counted over all pages: every page prints its own events.
+# A repair begins when its developer takes the label off; CI takes it off only to add it again
+# (sweep.sh). Counted over all pages: every page prints its own events.
 events=$(gh api --paginate "repos/$REPO/issues/$n/events?per_page=100" \
-  --jq '.[] | select(.event == "labeled" and .label.name == "ci-failed") | .id')
+  --jq '.[] | select(.event == "unlabeled" and .label.name == "ci-failed"
+    and .actor.login != "github-actions[bot]") | .id')
 repairs=$(grep -c . <<<"$events" || true)
 
 if [ "$repairs" -ge "$MAX_REPAIRS" ]; then

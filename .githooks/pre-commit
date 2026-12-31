@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Pre-commit level of the checks: docs/ is read-only, lockfiles match their manifests, formatting.
+# Pre-commit level of the checks: docs/ is read-only, lockfiles match their manifests, formatting,
+# types of the web, tests without a database.
 # Switched on by the SessionStart hook in .claude/settings.json (core.hooksPath).
 set -euo pipefail
 
@@ -87,6 +88,20 @@ if staged 'backend/*.go' backend/go.mod backend/go.sum backend/queries backend/m
     exit 1
   fi
   rm -f /tmp/pre-commit-go-test.$$
+fi
+
+# Types of the whole web, as CI checks them: a changed type breaks files that were not touched. Also
+# when only the contract changes, since the types come from it.
+if staged 'web/src/*.ts' 'web/src/*.tsx' api/openapi.yaml; then
+  if [ ! -x web/node_modules/.bin/tsc ]; then
+    echo "pre-commit: no web/node_modules, types not checked; CI still checks them" >&2
+  elif [ ! -f web/src/api/schema.d.ts ]; then
+    echo "pre-commit: run 'make generate' first; the type check needs the generated types" >&2
+    exit 1
+  elif ! (cd web && node_modules/.bin/tsc >&2); then
+    echo "pre-commit: the types of the web do not match" >&2
+    exit 1
+  fi
 fi
 
 web_src=()

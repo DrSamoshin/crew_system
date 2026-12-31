@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, points, settings, roles]
 sources: []
 related: [../operations/staff/pay-taxes.md, ../operations/economics/costs.md, costs.md, _index.md, staff.md, ../operations/points/points.md, ../operations/organisation/organisations.md, ../operations/access/memberships.md, ../operations/access/rights-and-roles.md, platform.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/points/_index.md, design/screens/roles/_index.md, design/screens/settings/_index.md, ../operations/points/capabilities.md, sales.md, ../operations/discounts/directory.md, ../operations/selling/tags.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -21,7 +21,7 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
 
 - **The list**: name, address and status — opens on a date, working, closed since a date. Hours and
   timezone are read on the point's card, not in the list (2026-12-17). Closed points are hidden by
-  default
+  default and seen alone with [Show only closed](design.md#patterns)
 - **Creating a point**: name, address, timezone — the browser's by default — opening date and
   opening hours, set per weekday as open from and to, or closed
 - **A point's card**:
@@ -90,7 +90,7 @@ Deactivating an organisation is not here: the platform does it — see [platform
   - **A role nobody has ever held is deleted**
   - **A role with a history is archived**: it is no longer offered when roles are given, and the
     assignments it has run on to their end. It cannot be deleted, because past assignments and payroll
-    refer to it
+    refer to it. The list shows archived roles alone with [Show only archived](design.md#patterns)
 
 ## Mock-ups
 

@@ -16673,7 +16673,8 @@ components:
       description: >-
         The VAT within the sum, a percentage from 0 to 100, up to two decimals; 0 is no
         VAT. Given when the organisation pays VAT on the date of the entry and only then;
-        a sum entered without a rate gets none while its date stays in months with VAT.
+        a sum entered without a rate gets none while its date stays in months with VAT, and a
+        recurring cost gets none at all.
         Absent until vat is on (#1319)
       example: "21.00"
     CardFee:

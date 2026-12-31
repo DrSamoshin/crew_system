@@ -169,13 +169,13 @@ func TestTheRateOfASum(t *testing.T) {
 		}
 	}
 	// A recurring cost without a rate gets none, whatever the date of the change.
-	if got, err := RateOfChange(ctx, q, uuid(t, orgID), on("2027-02-01"), none, nil); err != nil || got != nil {
+	if got, err := RateOfRecurring(ctx, q, uuid(t, orgID), on("2027-02-01"), none, nil); err != nil || got != nil {
 		t.Errorf("a change of one without a rate: %v %v", got, err)
 	}
-	if _, err := RateOfChange(ctx, q, uuid(t, orgID), on("2027-02-01"), given("21"), nil); !errors.Is(err, ErrVATNotTaken) {
+	if _, err := RateOfRecurring(ctx, q, uuid(t, orgID), on("2027-02-01"), given("21"), nil); !errors.Is(err, ErrVATNotTaken) {
 		t.Errorf("a rate for one without: %v, want %v", err, ErrVATNotTaken)
 	}
-	if got, err := RateOfChange(ctx, q, uuid(t, orgID), on("2027-02-01"), given("9"), &nine); err != nil || got == nil {
+	if got, err := RateOfRecurring(ctx, q, uuid(t, orgID), on("2027-02-01"), given("9"), &nine); err != nil || got == nil {
 		t.Errorf("a change of one with a rate: %v %v", got, err)
 	}
 }

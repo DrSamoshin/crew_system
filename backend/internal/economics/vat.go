@@ -133,8 +133,8 @@ type Entered struct {
 }
 
 // RateFor is the rate to keep with a sum dated on a day, nil for none: a rate is given when the organisation pays VAT on
-// that day and only then. A sum corrected (was is not nil) that was entered without a rate for a day with VAT was
-// entered before the organisation paid it: it has no rate and gets none, whatever its new date. See
+// that day and only then. A sum corrected (was is not nil) that stands without a rate on a day with VAT was entered before
+// the organisation paid it and gets none; one dated before VAT takes a rate when its date is corrected to a day with it. See
 // docs/operations/economics/point-economics.md#vat.
 func RateFor(ctx context.Context, q *db.Queries, orgID pgtype.UUID, on time.Time, e Entry,
 	was *Entered) (*decimal.Decimal, error) {
@@ -155,9 +155,9 @@ func RateFor(ctx context.Context, q *db.Queries, orgID pgtype.UUID, on time.Time
 	return rateGiven(e, takes)
 }
 
-// RateOfChange is the rate of a recurring cost changed from a day: a cost with no rate gets none until it is ended and
-// entered anew.
-func RateOfChange(ctx context.Context, q *db.Queries, orgID pgtype.UUID, from time.Time, e Entry,
+// RateOfRecurring is the rate of a recurring cost changed from a day or corrected to it: one with no rate gets none,
+// whatever the day, until it is ended and entered anew.
+func RateOfRecurring(ctx context.Context, q *db.Queries, orgID pgtype.UUID, from time.Time, e Entry,
 	was *decimal.Decimal) (*decimal.Decimal, error) {
 	if !e.On {
 		return nil, nil

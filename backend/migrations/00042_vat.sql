@@ -1,8 +1,8 @@
 -- VAT: whether the organisation pays it, from the first day of a month until the next change, and the rate a cost
 -- and an item of equipment were entered with (#1319, story #1318). Expand only: a new table and three nullable
 -- columns, nothing existing changes, so the running version is unaffected. No data is migrated: what was entered
--- before has no rate and gets none. Nothing reads or writes them before the vat release turns its flag on, so Down,
--- which drops them all, loses nothing until then.
+-- before has no rate and gets none. Nothing but NULL is written to the columns, and nothing to the table, before the
+-- vat release turns its flag on, so Down, which drops them all, loses no data until then.
 -- See docs/operations/economics/point-economics.md#vat.
 
 -- +goose Up

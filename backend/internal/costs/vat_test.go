@@ -42,6 +42,11 @@ func TestTheVATRateOfACost(t *testing.T) {
 		t.Errorf("January = %+v %v, want both whole and one rate", m, err)
 	}
 
+	// Nor does its date corrected into VAT give it one.
+	if _, err := CorrectCost(ctx, pool, s, old.ID, draft("2027-01-01", given("21")), now); !errors.Is(err,
+		economics.ErrVATNotTaken) {
+		t.Errorf("a rate for the old one moved into VAT: %v, want %v", err, economics.ErrVATNotTaken)
+	}
 	changed, err := ChangeCost(ctx, pool, s, old.ID, d("2027-02-01"), "150", none, now)
 	if err != nil || changed.VATRate != nil {
 		t.Errorf("a change of the old one: %+v %v, want no rate", changed, err)

@@ -514,6 +514,7 @@ export function DesignCosts({
           row={opened}
           when={whenOf(opened.cost, t, locale)}
           inMonth={inMonthLabel}
+          withVat={withVat}
           edits={edits(opened.cost)}
           places={places}
           sharedOffered={manages}

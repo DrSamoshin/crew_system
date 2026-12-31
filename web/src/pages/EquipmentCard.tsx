@@ -174,16 +174,15 @@ export function EquipmentCard() {
     ? sum(data.costs.map((c) => c.amount))
     : undefined;
 
-  // While the organisation pays VAT the price says that it is with it.
-  const priceLabel =
-    offeredOn(vat, thisMonth()) === undefined
-      ? t.equipment.price
-      : fill(t.vat.labelWith, { label: t.equipment.price });
+  // While the organisation pays VAT the sums say that they are with it.
+  const withVat = offeredOn(vat, thisMonth()) !== undefined;
+  const sumsLabel = (label: string) =>
+    withVat ? fill(t.vat.labelWith, { label }) : label;
   const writeOff = (
-    <Card title={t.equipment.writeOff}>
+    <Card title={sumsLabel(t.equipment.writeOff)}>
       <dl className="grid grid-cols-4 gap-4 max-md:hidden">
         {[
-          [priceLabel, money(item.price)],
+          [t.equipment.price, money(item.price)],
           [t.equipment.usefulLife, life],
           [t.equipment.aMonth, money(item.month_write_off)],
           [t.equipment.ends, day(data.until, locale)],
@@ -198,7 +197,7 @@ export function EquipmentCard() {
       </dl>
       <dl className="flex flex-col gap-1 text-small md:hidden">
         {[
-          [priceLabel, money(item.price)],
+          [t.equipment.price, money(item.price)],
           [
             fill(t.equipment.aMonthFor, { months: life }),
             money(item.month_write_off),
@@ -371,8 +370,12 @@ export function EquipmentCard() {
           {spent !== undefined && (
             <li className="flex items-center justify-between gap-3 border-t border-border-default py-3">
               <span className="text-body-strong text-text-primary">
-                <span className="max-md:hidden">{t.equipment.spentSoFar}</span>
-                <span className="md:hidden">{t.equipment.spentSoFarShort}</span>
+                <span className="max-md:hidden">
+                  {sumsLabel(t.equipment.spentSoFar)}
+                </span>
+                <span className="md:hidden">
+                  {sumsLabel(t.equipment.spentSoFarShort)}
+                </span>
               </span>
               <span className="text-body-strong text-text-primary tabular-nums">
                 {money(spent)}

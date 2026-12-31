@@ -50,7 +50,12 @@ const grinder = {
 
 function show(
   path: string,
-  { vat = paid as object[], on = true, cost = lease as object } = {},
+  {
+    vat = paid as object[],
+    on = true,
+    cost = lease as object,
+    item = grinder as object,
+  } = {},
 ) {
   vi.mocked(token).mockResolvedValue("t1");
   const get = stubGet({
@@ -80,7 +85,7 @@ function show(
     },
     "/v1/orgs/{org_id}/equipment": [grinder],
     "/v1/orgs/{org_id}/equipment/{equipment_id}": {
-      item: grinder,
+      item,
       written_off: "1000.00",
       until: "2028-01-31",
       costs: [],
@@ -143,7 +148,7 @@ test("Add cost has VAT only for a date when it is paid, with the rate offered an
   });
 });
 
-test("the rate offered is sent while it is not typed over, and none for a date without VAT", async () => {
+test("the rate offered is sent while it is not typed over", async () => {
   show("/orgs/o1/costs?month=2027-02");
   const post = answer("POST", () => lease);
   const dialog = await addCost();
@@ -158,6 +163,23 @@ test("the rate offered is sent while it is not typed over, and none for a date w
   expect(post.mock.calls[0]?.[1]).toMatchObject({
     body: { vat_rate: "21.00" },
   });
+});
+
+test("the field goes when the date is changed to one without VAT, and no rate is sent", async () => {
+  show("/orgs/o1/costs?month=2027-02");
+  const post = answer("POST", () => lease);
+  const dialog = await addCost();
+  type(dialog, "Name", "Contract");
+  await chooseWithSearch(within(dialog).getByLabelText("Category"), "Rent");
+  type(dialog, "Amount", "960");
+  type(dialog, "Starts", "2027-01-01");
+  type(dialog, "VAT", "9");
+  type(dialog, "Starts", "2026-12-01");
+  expect(within(dialog).queryByLabelText("VAT")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add cost" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  const sent = post.mock.calls[0]?.[1] as unknown as { body: object };
+  expect(sent.body).not.toHaveProperty("vat_rate");
 });
 
 test("nothing of VAT is seen with the flag off", async () => {
@@ -234,10 +256,51 @@ test("Correct keeps the rate of a cost until it is typed over", async () => {
 });
 
 test("Correct of a cost without a rate has no field VAT", async () => {
-  show("/orgs/o1/costs?month=2027-02");
+  show("/orgs/o1/costs?month=2027-02", {
+    cost: { ...lease, starts_on: "2026-06-01" },
+  });
   answer("POST", () => ({ months: [] }));
   const dialog = await openCost("Correct", "Correct Lease");
   expect(within(dialog).queryByLabelText("VAT")).toBeNull();
+  // Nor when a recurring one is moved into VAT.
+  type(dialog, "Starts", "2027-01-01");
+  expect(within(dialog).queryByLabelText("VAT")).toBeNull();
+});
+
+test("Edit of an item sold corrects the rate of its sale price", async () => {
+  show("/orgs/o1/equipment/i1", {
+    item: {
+      ...grinder,
+      out_of_use_on: "2027-02-10",
+      sale_price: "500.00",
+      sale_vat_rate: "21.00",
+    },
+  });
+  answer("POST", () => ({ months: [] }));
+  const put = answer("PUT", () => grinder);
+  await screen.findAllByText("Write-off, with VAT");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Edit Grinder" });
+  expect(value(dialog, "VAT")).toBe("21%");
+  type(dialog, "VAT", "9");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(put).toHaveBeenCalled());
+  expect(put.mock.calls[0]?.[1]).toMatchObject({
+    body: { sale_price: "500.00", sale_vat_rate: "9" },
+  });
+});
+
+test("with the flag off the dialogs of Equipment have no VAT", async () => {
+  show("/orgs/o1/equipment", { on: false });
+  await screen.findAllByText("Total");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add equipment" })[0] as HTMLElement,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Add equipment" });
+  type(dialog, "Date bought", "2027-01-15");
+  expect(screen.queryByText(/VAT/)).toBeNull();
 });
 
 test("Add equipment has VAT by the date bought", async () => {
@@ -271,7 +334,7 @@ test("Take out of use has VAT beside the sale price and names what goes into the
       ? { month: "2027-02", write_off: "900.00" }
       : grinder,
   );
-  await screen.findAllByText("Price, with VAT");
+  await screen.findAllByText("Write-off, with VAT");
   fireEvent.click(
     await screen.findByRole("button", { name: "Take out of use…" }),
   );
@@ -301,7 +364,7 @@ test("Edit gives an item bought before VAT a rate only when its date is moved in
   show("/orgs/o1/equipment/i1");
   answer("POST", () => ({ months: [] }));
   const put = answer("PUT", () => grinder);
-  await screen.findAllByText("Price, with VAT");
+  await screen.findAllByText("Write-off, with VAT");
   fireEvent.click(
     screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement,
   );

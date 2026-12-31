@@ -717,11 +717,16 @@ function CorrectCost({
       pending={correct.isPending}
       error={correct.error}
       keep={cost.point_id}
-      offered={offeredForCorrection(
-        vat,
-        { rate: cost.vat_rate, on: cost.starts_on },
-        draft.startsOn,
-      )}
+      offered={
+        // A recurring cost with no VAT rate gets none until it is ended and entered anew.
+        cost.kind === "recurring" && cost.vat_rate === undefined
+          ? undefined
+          : offeredForCorrection(
+              vat,
+              { rate: cost.vat_rate, on: cost.starts_on },
+              draft.startsOn,
+            )
+      }
       items={items}
       {...(cost.equipment_name !== undefined && {
         itemName: cost.equipment_name,
@@ -1059,6 +1064,7 @@ export function CostWindow({
   row,
   when,
   inMonth,
+  withVat = false,
   edits,
   places,
   sharedOffered,
@@ -1072,6 +1078,8 @@ export function CostWindow({
   when: string;
   // The heading of the month's part: `In November`.
   inMonth: string;
+  // The organisation pays VAT in the month: the sums say that they are with it.
+  withVat?: boolean;
   // Whether the reader holds costs.edit in the cost's reach.
   edits: boolean;
   places: readonly Place[];
@@ -1089,12 +1097,14 @@ export function CostWindow({
     cost.point_id === undefined ? t.costs.shared : (cost.point_name ?? "");
   const recurring = cost.kind === "recurring";
   const back = () => setAction(null);
+  const sumLabel = (label: string) =>
+    withVat ? fill(t.vat.labelWith, { label }) : label;
   const fields: [string, string][] = [
     [t.costs.category, cost.category_name],
     [t.costs.for, place],
     [t.costs.when, when],
-    [t.costs.amount, money(cost.amount)],
-    [inMonth, money(row.in_month)],
+    [sumLabel(t.costs.amount), money(cost.amount)],
+    [sumLabel(inMonth), money(row.in_month)],
   ];
   return (
     <>

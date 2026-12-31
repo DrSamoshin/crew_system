@@ -150,7 +150,8 @@ func numeric(a decimal.Decimal) (pgtype.Numeric, error) {
 
 // ChangeCost changes a recurring cost from a date: the row is closed the day before and a new row
 // takes the new amount from the date to the old row's end, so the months before the date are left
-// alone. The new row has a rate of VAT when the old one has and the organisation pays VAT on the date. For a closed point's cost the new row ends by the point's last day. It needs costs.edit in
+// alone. The new row has a rate of VAT when the old one has and the organisation pays VAT on the
+// date. For a closed point's cost the new row ends by the point's last day. It needs costs.edit in
 // the cost's reach and is recorded. Returns the new row. See
 // docs/operations/economics/costs.md#one-concept-two-kinds.
 func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, from time.Time,
@@ -181,7 +182,7 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 			if err != nil {
 				return err
 			}
-			rate, err := economics.RateOfChange(ctx, q, s.OrgID, from, vat, old.VATRate)
+			rate, err := economics.RateOfRecurring(ctx, q, s.OrgID, from, vat, old.VATRate)
 			if err != nil {
 				return err
 			}
@@ -323,8 +324,13 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 			if !category.IsActive && d.CategoryID != old.CategoryID {
 				return ErrCategoryHidden
 			}
-			rate, err := economics.RateFor(ctx, q, s.OrgID, d.StartsOn, d.VAT,
-				&economics.Entered{Rate: old.VATRate, On: old.StartsOn})
+			var rate *decimal.Decimal
+			if old.Kind == Recurring {
+				rate, err = economics.RateOfRecurring(ctx, q, s.OrgID, d.StartsOn, d.VAT, old.VATRate)
+			} else {
+				rate, err = economics.RateFor(ctx, q, s.OrgID, d.StartsOn, d.VAT,
+					&economics.Entered{Rate: old.VATRate, On: old.StartsOn})
+			}
 			if err != nil {
 				return err
 			}

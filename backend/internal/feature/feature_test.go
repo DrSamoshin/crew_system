@@ -266,8 +266,8 @@ func TestDiscountsAndTagsIsOnInProduction(t *testing.T) {
 	}
 }
 
-func TestSalesIsOffInProduction(t *testing.T) {
-	if Production().Sales {
-		t.Fatal("Production().Sales = true, want false until the sales release task")
+func TestSalesIsOnInProduction(t *testing.T) {
+	if !Production().Sales {
+		t.Fatal("Production().Sales = false, want true since the sales release task #1140")
 	}
 }

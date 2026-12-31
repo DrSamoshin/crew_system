@@ -13,7 +13,9 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { formatDate } from "../lib/format";
 import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
+import { offeredForCorrection, offeredOn, rateOf, useVat } from "../lib/vat";
 import { message, refused } from "./Staff";
+import { rateText, SumWithVat } from "./SumWithVat";
 
 // Adding a cost and a cost's actions (the costs feature), from the mock-ups: the Add cost dialog —
 // one-off or recurring, name, category, point or Shared, amount, the date, and for a recurring one how
@@ -60,6 +62,8 @@ type Draft = {
   item: string;
   period: Period;
   amount: string;
+  // The VAT rate as typed; null while it is the one offered (the vat feature).
+  vat: string | null;
   startsOn: string;
   endsOn: string;
 };
@@ -170,14 +174,17 @@ export function monthsText(
     .join(", ");
 }
 
-function bodyOf(d: Draft): NewCost | undefined {
+/** The cost as the API takes it, with its VAT rate while one is offered; undefined while something is missing. */
+function bodyOf(d: Draft, offered?: string): NewCost | undefined {
   const amount = amountOf(d.amount);
+  const rate = offered === undefined ? undefined : rateOf(d.vat ?? offered);
   if (
     d.name.trim() === "" ||
     d.categoryId === "" ||
     d.place === "" ||
     amount === undefined ||
-    d.startsOn === ""
+    d.startsOn === "" ||
+    (offered !== undefined && rate === undefined)
   ) {
     return undefined;
   }
@@ -190,6 +197,7 @@ function bodyOf(d: Draft): NewCost | undefined {
       : d.place !== SHARED && { point_id: d.place }),
     kind: d.kind,
     amount,
+    ...(rate !== undefined && { vat_rate: rate }),
     starts_on: d.startsOn,
     ...(d.kind === "recurring" && {
       period_months: Number(d.period) as 1 | 3 | 6 | 12,
@@ -198,7 +206,7 @@ function bodyOf(d: Draft): NewCost | undefined {
   };
 }
 
-function draftOf(c: Cost): Draft {
+function draftOf(c: Cost, locale: string): Draft {
   const period = String(c.period_months ?? 1);
   return {
     kind: c.kind,
@@ -210,6 +218,7 @@ function draftOf(c: Cost): Draft {
       ? (period as Period)
       : "1",
     amount: c.amount,
+    vat: c.vat_rate === undefined ? null : rateText(c.vat_rate, locale),
     startsOn: c.starts_on,
     endsOn: c.ends_on ?? "",
   };
@@ -276,6 +285,7 @@ function CostForm({
   error,
   note,
   keep,
+  offered,
   items = [],
   itemName,
   onSubmit,
@@ -295,6 +305,8 @@ function CostForm({
   note?: ReactNode;
   // A correction keeps the cost's own point offered, whatever its date.
   keep?: string;
+  // The VAT rate offered on the cost's date; undefined when it takes none.
+  offered: string | undefined;
   // The items a cost may name (the equipment feature); choosing one sets the point and locks it.
   items?: readonly Item[];
   // The name of a correction's own item, shown when it is not among those offered.
@@ -355,7 +367,7 @@ function CostForm({
   const body =
     last !== undefined && (draft.endsOn === "" || endTooLate)
       ? undefined
-      : bodyOf(draft);
+      : bodyOf(draft, offered);
   const endsBy =
     last !== undefined && chosen !== undefined
       ? endsByText(chosen, last, t, locale)
@@ -466,9 +478,8 @@ function CostForm({
             ]}
           />
         )}
-        <Input
+        <SumWithVat
           label={t.costs.amount}
-          inputMode="decimal"
           required
           value={draft.amount}
           hint={recurring ? t.costs.amountHint : undefined}
@@ -477,7 +488,11 @@ function CostForm({
               ? t.costs.amountFormat
               : undefined
           }
-          onChange={(e) => set({ amount: e.target.value })}
+          onChange={(amount) => set({ amount })}
+          offered={offered}
+          rate={draft.vat}
+          onRate={(vat) => set({ vat })}
+          none={t.vat.sellerNone}
         />
         {recurring && (
           <div className="flex flex-col gap-1">
@@ -561,6 +576,7 @@ export function AddCost({
 }) {
   const t = useT();
   const changed = useChanged(orgId);
+  const vat = useVat(orgId);
   const offered = categories.filter((c) => !c.hidden);
   const start =
     (filtered === SHARED && sharedOffered) ||
@@ -575,6 +591,7 @@ export function AddCost({
     item,
     period: "1",
     amount: "",
+    vat: null,
     startsOn: "",
     endsOn: "",
   });
@@ -603,6 +620,7 @@ export function AddCost({
       places={places}
       sharedOffered={sharedOffered}
       categories={offered}
+      offered={offeredOn(vat, draft.startsOn)}
       items={items}
       pending={add.isPending}
       error={add.error}
@@ -635,7 +653,8 @@ function CorrectCost({
   const t = useT();
   const locale = useLocale();
   const changed = useChanged(orgId);
-  const [draft, setDraft] = useState<Draft>(() => draftOf(cost));
+  const vat = useVat(orgId);
+  const [draft, setDraft] = useState<Draft>(() => draftOf(cost, locale));
   // A hidden category stays on its cost and is kept on a correction; it is offered to no other.
   const listed = categories.filter(
     (c) => !c.hidden || c.id === cost.category_id,
@@ -656,6 +675,7 @@ function CorrectCost({
     cost.point_id === undefined || places.some((p) => p.id === cost.point_id)
       ? places
       : [...places, { id: cost.point_id, name: cost.point_name ?? "" }];
+  // The months do not depend on the VAT rate.
   const body = bodyOf(draft);
   const path = { org_id: orgId, cost_id: cost.id };
   const months = useQuery({
@@ -697,6 +717,11 @@ function CorrectCost({
       pending={correct.isPending}
       error={correct.error}
       keep={cost.point_id}
+      offered={offeredForCorrection(
+        vat,
+        { rate: cost.vat_rate, on: cost.starts_on },
+        draft.startsOn,
+      )}
       items={items}
       {...(cost.equipment_name !== undefined && {
         itemName: cost.equipment_name,
@@ -746,6 +771,14 @@ function ChangeCost({
   const [from, setFrom] = useState("");
   const [amount, setAmount] = useState(cost.amount);
   const valid = amountOf(amount);
+  // A recurring cost with no VAT rate gets none until it is ended and entered anew.
+  const vat = useVat(orgId);
+  const offered =
+    cost.vat_rate === undefined ? undefined : offeredOn(vat, from);
+  const [typedRate, setTypedRate] = useState<string | null>(
+    cost.vat_rate === undefined ? null : rateText(cost.vat_rate, locale),
+  );
+  const rate = offered === undefined ? undefined : rateOf(typedRate ?? offered);
   const tooLate = last !== undefined && from !== "" && from > last;
   const change = useMutation({
     mutationFn: async () => {
@@ -753,7 +786,11 @@ function ChangeCost({
         "/v1/orgs/{org_id}/costs/{cost_id}/change",
         {
           params: { path: { org_id: orgId, cost_id: cost.id } },
-          body: { from, amount: valid ?? amount },
+          body: {
+            from,
+            amount: valid ?? amount,
+            ...(rate !== undefined && { vat_rate: rate }),
+          },
         },
       );
       return data ?? refused(response, error);
@@ -776,7 +813,11 @@ function ChangeCost({
             type="submit"
             form={formId}
             disabled={
-              change.isPending || from === "" || valid === undefined || tooLate
+              change.isPending ||
+              from === "" ||
+              valid === undefined ||
+              (offered !== undefined && rate === undefined) ||
+              tooLate
             }
           >
             {t.costs.change}
@@ -792,7 +833,13 @@ function ChangeCost({
           change.mutate();
         }}
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div
+          className={
+            offered === undefined
+              ? "grid grid-cols-2 gap-4"
+              : "flex flex-col gap-4"
+          }
+        >
           <Input
             label={t.costs.from}
             type="date"
@@ -806,16 +853,22 @@ function ChangeCost({
               change.reset();
             }}
           />
-          <Input
+          <SumWithVat
             label={t.costs.newAmount}
-            inputMode="decimal"
             required
             value={amount}
             hint={t.costs.amountHint}
-            onChange={(e) => {
-              setAmount(e.target.value);
+            onChange={(v) => {
+              setAmount(v);
               change.reset();
             }}
+            offered={offered}
+            rate={typedRate}
+            onRate={(v) => {
+              setTypedRate(v);
+              change.reset();
+            }}
+            none={t.vat.sellerNone}
           />
         </div>
         <p className="text-small text-text-secondary">{t.costs.changeNote}</p>

@@ -23,6 +23,7 @@ import {
 import { useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { offeredOn, useVat } from "../lib/vat";
 import { MonthSwitcher } from "./DesignCalendar";
 import { useMonth } from "./Pay";
 import { CategoriesWindow } from "./CostCategories";
@@ -120,6 +121,8 @@ export function DesignCosts({
   const { language } = useLanguage();
   const money = useMoney();
   const access = useAccess(orgId);
+  // In a month when the organisation pays VAT the total says that it is with it.
+  const withVat = offeredOn(useVat(orgId), month) !== undefined;
 
   const costs = useQuery({
     queryKey: ["orgs", orgId, "costs", month, point, category],
@@ -366,6 +369,10 @@ export function DesignCosts({
     // A phone card names the point or Shared when more than one of them is shown.
     const places = new Set(data.costs.map((m) => m.cost.point_id ?? SHARED));
     const named = point === "" && places.size > 1;
+    const count = fill(
+      pluralText(language, data.costs.length, t.costs.costCount),
+      { month: monthName(month, locale) },
+    );
     body = (
       <>
         <div className="max-md:hidden">
@@ -387,7 +394,9 @@ export function DesignCosts({
                   colSpan={4}
                   className="px-4 text-left text-body-strong"
                 >
-                  {t.costs.total}
+                  {withVat
+                    ? fill(t.vat.labelWith, { label: t.costs.total })
+                    : t.costs.total}
                 </th>
                 <td className="px-4 text-right font-semibold tabular-nums">
                   {money(data.total)}
@@ -417,10 +426,7 @@ export function DesignCosts({
         <div className="flex flex-col gap-3 md:hidden">
           <p className="flex items-baseline justify-between gap-3 text-small text-text-secondary">
             <span>
-              {fill(
-                pluralText(language, data.costs.length, t.costs.costCount),
-                { month: monthName(month, locale) },
-              )}
+              {withVat ? fill(t.vat.labelWith, { label: count }) : count}
             </span>
             <span className="text-body-strong text-text-primary tabular-nums">
               {money(data.total)}

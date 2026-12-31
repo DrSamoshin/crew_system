@@ -27,6 +27,7 @@ import {
   ME,
   ME_EMAIL,
   MONTH_ECONOMICS,
+  VAT,
   MONTH_REPORT,
   MY_VACATION_BALANCE,
   ORDERS_TO_STOCK,
@@ -114,6 +115,7 @@ const router = createBrowserRouter(
     selectOwnList: SELECT_OWN_LIST,
     catalogueListScrolls: CATALOGUE_LIST_SCROLLS,
     monthEconomics: MONTH_ECONOMICS,
+    vat: VAT,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

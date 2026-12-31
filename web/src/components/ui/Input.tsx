@@ -43,7 +43,7 @@ export function Input({
           id={inputId}
           readOnly={locked || props.readOnly}
           aria-invalid={error ? true : undefined}
-          aria-describedby={note ? noteId : undefined}
+          aria-describedby={note ? noteId : props["aria-describedby"]}
           className={`h-10 w-full rounded-control border px-3 text-body text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-accent-border ${
             locked
               ? "cursor-not-allowed border-border-control bg-bg-subtle pr-9 text-text-muted"

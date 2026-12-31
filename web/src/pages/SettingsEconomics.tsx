@@ -21,6 +21,7 @@ import {
   recalculated,
   thisMonth,
 } from "./SettingsTaxes";
+import { SettingsVat } from "./SettingsVat";
 
 // Tax and Card fee in Settings (the month_economics feature, #1315): what is in force and since when, the history,
 // Change from a month and Delete. The two work the same way; a tax also has what it is taken of. See
@@ -55,6 +56,26 @@ function rateText(r: Rate, t: Dictionary, locale: string): string {
   return r.base === undefined
     ? percentText(Number(r.rate), locale)
     : taxText({ base: r.base, rate: r.rate }, t, locale);
+}
+
+/** When an entry of a history was in force, `later` the one after it: `March 2025 – December 2025`, `from January 2027`. */
+export function whenText(
+  entry: { id: string; month: string },
+  later: { month: string } | undefined,
+  current: { id: string } | undefined,
+  t: Dictionary,
+  locale: string,
+): string {
+  const start = monthLabel(entry.month, locale);
+  if (entry.id === current?.id) {
+    // The one in force runs until now, even with a later one planned.
+    return `${start} – ${t.economics.now}`;
+  }
+  if (later === undefined) {
+    return fill(t.economics.from, { month: start });
+  }
+  const end = nextMonth(later.month, -1);
+  return end === entry.month ? start : `${start} – ${monthLabel(end, locale)}`;
 }
 
 /** The latest of the rates before a month: what the months before it keep. */
@@ -356,21 +377,7 @@ function RateSection({
           </h4>
           <ListBlock className="flex flex-col gap-1 text-small text-text-secondary">
             {byMonth.map((r, i) => {
-              const later = byMonth[i - 1];
-              const start = monthLabel(r.month, locale);
-              let when: string;
-              if (r.id === current?.id) {
-                // The one in force runs until now, even with a later one planned.
-                when = `${start} – ${t.economics.now}`;
-              } else if (later !== undefined) {
-                const end = nextMonth(later.month, -1);
-                when =
-                  end === r.month
-                    ? start
-                    : `${start} – ${monthLabel(end, locale)}`;
-              } else {
-                when = fill(t.economics.from, { month: start });
-              }
+              const when = whenText(r, byMonth[i - 1], current, t, locale);
               return (
                 <li
                   key={r.id}
@@ -416,32 +423,48 @@ function RateSection({
   );
 }
 
-/** The sections Tax and Card fee. */
+/** The sections Tax and Card fee, of month_economics, and VAT between them, of vat. */
 export function SettingsEconomics({
   orgId,
   settings,
+  monthEconomics,
+  vat,
   edit,
 }: {
   orgId: string;
   settings: OrganisationSettings;
+  monthEconomics: boolean;
+  vat: boolean;
   edit: boolean;
 }) {
   return (
     <>
-      <RateSection
-        kind="tax"
-        orgId={orgId}
-        rates={settings.taxes ?? []}
-        current={settings.tax}
-        edit={edit}
-      />
-      <RateSection
-        kind="card_fee"
-        orgId={orgId}
-        rates={settings.card_fees ?? []}
-        current={settings.card_fee}
-        edit={edit}
-      />
+      {monthEconomics && (
+        <RateSection
+          kind="tax"
+          orgId={orgId}
+          rates={settings.taxes ?? []}
+          current={settings.tax}
+          edit={edit}
+        />
+      )}
+      {vat && (
+        <SettingsVat
+          orgId={orgId}
+          changes={settings.vat_changes ?? []}
+          current={settings.vat}
+          edit={edit}
+        />
+      )}
+      {monthEconomics && (
+        <RateSection
+          kind="card_fee"
+          orgId={orgId}
+          rates={settings.card_fees ?? []}
+          current={settings.card_fee}
+          edit={edit}
+        />
+      )}
     </>
   );
 }

@@ -110,7 +110,7 @@ third party — loading it from Google Fonts would send every visitor's address 
 - **Radii**: 6 controls and buttons, 8 small cards and segmented controls, 10 cards, 12 large cards
   and sheets, full for badges, chips and toggles
 - **Desktop**: top bar 56, side menu 220, content from 32 px after the menu to 32 px from the right
-  edge. **Phone**: side margins 20, top bar 56, the main action pinned to the bottom
+  edge. **Phone**: side margins 20, top bar 56, the main action pinned to the bottom, on every list too
 - **Controls**: inputs and buttons 36–44 high; table rows 52–64; dialogs 480–560 wide; drawers
   520–560 wide
 
@@ -236,7 +236,8 @@ used nowhere. Decided 2026-12-31. It looks and works the same everywhere; one se
 - **With search it is still a list first**: a press opens all of it, with the current choice ticked and in view. Typing keeps what
   contains the text anywhere in the name, in any case; the text found is not marked. Nothing fits: "Nothing found"
 - **Typed text is not a value.** Leaving the field without a choice brings back what was chosen. Where a new thing may be added, that is an action of
-  its own beside the field, not typed text
+  its own beside the field, not typed text. **The [fields of a product](catalogue.md#a-similar-card) are the one exception**: when no value has the typed name, in any letter
+  case, the last row is "Add “Rwanda”", and pressing it chooses the new value. Decided 2026-12-31
 - **On a desktop** the list stands under the field, as wide as it, up to eight rows, and scrolls inside; above the field when there is no
   room below. **On a phone** it is a bottom sheet with the name of the field, the search at its top, and the list under it; without search the sheet
   has the list alone

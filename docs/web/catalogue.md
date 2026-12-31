@@ -96,7 +96,7 @@ One look here and in [Balances](stock.md#balances); the rules are in [product-fi
 - **Categories** is a list with check marks: "Coffee beans, Drip bags", "3 categories" when they do not fit
 - **Filters**, with how many are chosen, opens a drawer on a desktop and a full page on a phone: a block for each field, the first five values and Show all under them; at
   the bottom Clear and "Show 4 products", the number changes as values are chosen
-- **The first three fields stand under the name** in both lists, in place of the category, for a product that has them
+- **The first three fields that are filled in stand under the name** in both lists; the category when none is
 - **What is chosen stands over the list**, each with a cross, and Clear all at the end. On a phone the line scrolls sideways
 - Kept, as every filter, when a card is opened and one [comes back](design.md#patterns)
 
@@ -110,9 +110,10 @@ One look here and in [Balances](stock.md#balances); the rules are in [product-fi
   another order. **Add a field** opens a window: above, the fields of the organisation that this category has not, each with
   its kind, the categories that have it and Add; below, a new one: name, kind, and the unit for a number
 - **A field opens** a window: its name with Rename, its kind and its categories, then its values, each with how many products of the organisation have it, Rename, and Delete for one
-  that nobody has; Add a value enters one beforehand. A number shows the least and the greatest instead of values. **Take off this category** says that the values are kept. Every
+  that nobody has; Add a value enters one beforehand. A number shows the least and the greatest instead of values. **Take off this category** says that the values are kept. While no product has a value there
+  is **Delete** beside it, confirmed; so is a field in no category, beside Add in the window Add a field. Every
   change is saved at once, and Done closes the window
-- **Products**: the category's cards with their first three fields under the name; what is inside one piece and how much is in stock; a row opens the card. Hidden ones are not there
+- **Products**: the category's cards with their first three filled-in fields under the name; what is inside one piece and how much is in stock; a row opens the card. Hidden ones are not there
 
 On **a card** the category opens its own card, and the fields stand in a block of their own, titled by the category, under the details; only those filled in. Edit has all of them, under
 the category. A card with none filled in shows Add beside the title of the block.
@@ -123,7 +124,7 @@ the category. A card with none filled in shows Add beside the title of the block
 [filled in from this one](../operations/catalog/product-fields.md#another-pack-of-the-same-coffee), the name selected so that typing replaces it; Add waits until the name differs. A line under
 the title says what is not copied. When it is added, the new card opens.
 
-**The form of a card with fields**, new or changed, has them under the marks, titled by the category, two in a row on a desktop. One value and several values are the list with typing; several
+**The form of a card with fields**, new or changed, has them under the marks, titled by the category, two in a row on a desktop. One value and several values are the list with typing, where a new value is added; several
 stand in the field as chips. Another category chosen in the form brings its own fields.
 
 ## Mock-ups

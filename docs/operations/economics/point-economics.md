@@ -60,7 +60,9 @@ The section shows the organisation and each point apart, with the same lines:
 - **The organisation counts goods from own points at what they really cost the point that made them**, on the day they leave the stock of the one that
   received them: a croissant made for 0.53 and sent at 1.15 is an expense of 1.15 at the coffee shop and of 0.53 at the organisation. So goods received
   from an own point keep both prices. It replaces taking the month's profit on shipments off the goods used. Goods received before this is built have
-  one price and are counted the former way. The sender has the same 0.53 among its own Ingredients on the day its order is completed, against its internal
+  one price and are counted the former way. **What is made or converted of such goods keeps what they really cost too**: dough made for 1.20 and
+  sent at 2.00 is 1.20 at the organisation also when it is sold as a bun. **Goods lost on the way** between two points, sent and not accepted, are an expense of the organisation at
+  their real cost, among Ingredients, on the day of the refund. The sender has the same 0.53 among its own Ingredients on the day its order is completed, against its internal
   income. Decided 2026-12-31
 
 ## Common costs go by working hours

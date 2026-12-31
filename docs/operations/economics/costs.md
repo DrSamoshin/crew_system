@@ -182,7 +182,7 @@ Internal income of one point has a pair, the expense of another. Decided 2026-12
   the profit on shipments. What lies on a shelf at the end of a month makes the two differ a little, and evens out
 - A [batch](../stock/stock-balances.md) and a movement remember that goods came from an own point. What a point makes or converts
   of them is its own: it is no expense on that day, and counts whole in Ingredients when it is sold or found missing. So nothing
-  is counted twice
+  is counted twice. The organisation counts them at what they [really cost](point-economics.md#two-blocks-with-the-same-lines)
 
 **Rights**: what the points earned is seen with `costs.view`, as the ingredients are. **The profit also needs
 `payroll.view`** and is absent without it: a profit without labour looks better than it is. Decided 2026-12-27.

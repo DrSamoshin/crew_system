@@ -3,7 +3,7 @@ title: Rights and Roles
 type: page
 tags: [crew_system, operations, access, rights, roles, permissions]
 sources: []
-related: [../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md, ../stock/conversion.md, ../supply/restocking.md, ../selling/order.md, ../../web/sales.md, ../../web/economics.md]
+related: [../catalog/product-fields.md, ../staff/pay-taxes.md, _index.md, claude.md, memberships.md, employees.md, users.md, ../staff/pay.md, ../../first-feature.md, visibility.md, authentication.md, sessions.md, ../organisation/tenancy.md, ../discounts/directory.md, ../staff/absence.md, ../staff/events.md, ../_todo.md, ../../architecture.md, ../../deployment.md, ../../_todo.md, ../selling/refunds.md, ../discounts/bearers.md, ../transfers/shipment-and-receipt.md, ../supply/supply.md, ../economics/costs.md, ../stock/inventory.md, ../stock/balances.md, ../overview/concept.md, audit.md, ../points/points.md, ../organisation/organisations.md, ../../web/platform.md, ../../web/_index.md, ../../web/organisation.md, ../stock/_index.md, ../transfers/_index.md, ../catalog/_index.md, ../transfers/requests.md, ../../web/catalogue.md, ../../web/stock.md, ../stock/conversion.md, ../supply/restocking.md, ../selling/order.md, ../../web/sales.md, ../../web/economics.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -92,7 +92,7 @@ Come with the first release of stock. Decided 2026-12-27:
   with the right counts and applies. Confirmed 2026-12-29
 - **A conversion is `stock`, not `catalog`**: it moves balances of one point, and a barista who opens a pack must not get the
   right to change the recipes of the organisation. Decided 2026-12-29
-- **Whoever works with a point's stock reads the names, units and categories** they need, and the names of the other points,
+- **Whoever works with a point's stock reads the names, units, categories and [fields](../catalog/product-fields.md)** they need, and the names of the other points,
   without `catalog.view` or `points.view`
 - **The ingredients in the [month report](../economics/costs.md#ingredients-in-the-month-report)** are seen with `costs.view`
 

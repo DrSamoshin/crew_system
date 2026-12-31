@@ -26,7 +26,7 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
   kilogram, litre or piece and the sum at cost, which is by batches. Above the list, the sum of the whole stock at cost
 - **Bought this month** stands beside that sum: the supplies dated in the current month at what was paid, without cancelled ones and without what own points sent. It says where the
   money went and is in nobody's profit. With `prices.view`, as every sum. Decided 2026-12-31
-- **Search by name and a category**, over the loaded list; a phone has the search only
+- **Search by name and by categories**, over the loaded list, on a phone too
 - **Filters by the fields of a category**, as in the [catalogue](catalogue.md#filters-by-fields), on a phone too. Added 2026-12-31
 - **What is below zero stands first**, and a banner names it. After it stands what is [low](../operations/supply/restocking.md#low), with
   the badge Low and nothing more: its limits and what is coming are seen in Low and on the product

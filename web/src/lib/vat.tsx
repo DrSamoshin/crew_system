@@ -63,6 +63,26 @@ export function offeredOn(
 }
 
 /**
+ * The organisation's rate a product follows, as soon as VAT is set: the one of the month given, or, when none is paid then,
+ * the first one to come. Undefined when VAT is not paid and not going to be.
+ */
+export function rateToFollow(
+  changes: readonly Vat[],
+  month: string,
+): string | undefined {
+  const now = offeredOn(changes, month);
+  if (now !== undefined) {
+    return now;
+  }
+  return changes
+    .filter((c) => c.pays && c.month > month.slice(0, 7))
+    .reduce<Vat | undefined>(
+      (a, b) => (a === undefined || b.month < a.month ? b : a),
+      undefined,
+    )?.rate;
+}
+
+/**
  * The rate offered for a sum being corrected to a date. One entered without a rate for a date with VAT was entered before
  * the organisation paid it: it has no rate and gets none.
  */

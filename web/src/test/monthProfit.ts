@@ -131,6 +131,34 @@ export const withTax = {
     categories[1],
   ],
 };
+// The same in a month when the organisation pays VAT: the kitchen's adds to its profit.
+export const withVat = {
+  ...withTax,
+  with_vat: true,
+  organisation: {
+    ...withTax.organisation,
+    vat: "3400.00",
+    vat_of_sales: "4300.00",
+    vat_from_suppliers: "900.00",
+  },
+  points: withTax.points.map((p, i) => ({
+    ...p,
+    lines: {
+      ...p.lines,
+      ...(i === 0
+        ? {
+            vat: "3700.00",
+            vat_of_sales: "4300.00",
+            vat_from_suppliers: "600.00",
+          }
+        : {
+            vat: "-362.00",
+            vat_of_sales: "0.00",
+            vat_from_suppliers: "362.00",
+          }),
+    },
+  })),
+};
 // Without payroll.view: no labour and no figure it is in.
 export const withoutPay = {
   month: "2026-11",

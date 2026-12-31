@@ -1,4 +1,5 @@
-// The texts of VAT (task #1319, the vat feature): the setting, and the field beside a sum. English first, Russian typed
+// The texts of VAT (tasks #1319 and #1321, the vat feature): the setting, the field beside a sum, the rate of a product's
+// sales and the line of the profit. English first, Russian typed
 // as the English, so a key missing in either fails the type check. {name} marks a value filled in by fill(). A month in
 // Russian stands in the nominative, so it follows a colon.
 
@@ -26,6 +27,18 @@ export const vatEn = {
   intoMonth: "{amount} of VAT in the price goes into the VAT of {month}",
   // Sums and totals
   labelWith: "{label}, with VAT",
+  // A product's card
+  productRate: "VAT of its sales",
+  follows: "The rate of the organisation until it is changed",
+  followsShort: "The rate of the organisation",
+  productNone:
+    "0% means no VAT. Left empty, it is the rate of the organisation",
+  // The profit of a month
+  withVat: "With VAT",
+  revenueWith: "Revenue with VAT",
+  ofRevenueWithout: "{rate} of the revenue without VAT",
+  ofSales: "VAT of sales",
+  fromSuppliers: "VAT from suppliers",
 };
 
 export const vatRu: typeof vatEn = {
@@ -50,4 +63,14 @@ export const vatRu: typeof vatEn = {
   saleNone: "0%, если продано без НДС",
   intoMonth: "НДС в цене, {amount}, войдёт в НДС за месяц: {month}",
   labelWith: "{label}, с НДС",
+  productRate: "НДС с продаж",
+  follows: "Ставка организации, пока её не изменили",
+  followsShort: "Ставка организации",
+  productNone:
+    "0% — без НДС. Если оставить пустым, действует ставка организации",
+  withVat: "С НДС",
+  revenueWith: "Выручка с НДС",
+  ofRevenueWithout: "{rate} с выручки без НДС",
+  ofSales: "НДС с продаж",
+  fromSuppliers: "НДС от поставщиков",
 };

@@ -7,9 +7,10 @@ import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { client } from "../lib/client";
-import { useLocale, useT } from "../lib/language";
+import { fill, useLocale, useT } from "../lib/language";
 import { costsAddress } from "./MonthCategories";
 import { taxText } from "./SettingsEconomics";
+import { percentText } from "./SettingsTaxes";
 import { refused } from "./Staff";
 
 // The lines of the profit of a month and what their figures open: shared by the table of Profit, by the page of
@@ -35,6 +36,8 @@ export interface Line {
   off?: boolean;
   /** A result of the lines above it. */
   strong?: boolean;
+  /** An expense that adds to the profit when it is below zero: shown with a plus then. */
+  signed?: boolean;
   to?: (column: Column) => string;
 }
 
@@ -83,16 +86,40 @@ export function useAddressWith(): (key: string, value: string) => string {
   };
 }
 
-/** The lines in the order of the table; `tax` is the one in force in the month, named in its line. */
+/** What the tax of a month is taken of and its rate: of the revenue without VAT when the sums are with it (#1321). */
+export function monthTaxText(
+  {
+    tax,
+    with_vat,
+  }: Pick<components["schemas"]["MonthProfit"], "tax" | "with_vat">,
+  t: Dictionary,
+  locale: string,
+): string | undefined {
+  if (tax === undefined) {
+    return undefined;
+  }
+  return tax.base === "revenue" && with_vat === true
+    ? fill(t.vat.ofRevenueWithout, {
+        rate: percentText(Number(tax.rate), locale),
+      })
+    : taxText(tax, t, locale);
+}
+
+/** The figure of the line VAT: below zero it adds to the profit, as at a workshop, and has a plus. */
+export const vatText = (vat: string, plain: (amount: number) => string) =>
+  Number(vat) < 0 ? `+${plain(-Number(vat))}` : plain(Number(vat));
+
+/** The lines in the order of the table; the tax in force in the month is named in its line. */
 export function useProfitLines(
   orgId: string,
   month: string,
-  tax: components["schemas"]["MonthProfit"]["tax"],
+  data: components["schemas"]["MonthProfit"] | undefined,
 ): Line[] {
   const t = useT();
   const locale = useLocale();
   const addressWith = useAddressWith();
   const base = `/orgs/${orgId}`;
+  const tax = data === undefined ? undefined : monthTaxText(data, t, locale);
   return [
     { key: "full_price", label: t.profit.fullPrice },
     {
@@ -129,11 +156,14 @@ export function useProfitLines(
     { key: "before_common", label: t.profit.beforeCommon, strong: true },
     { key: "common", label: t.profit.common },
     {
+      key: "vat",
+      label: t.vat.vat,
+      signed: true,
+      to: (c) => addressWith("vat", c.point ?? ORG),
+    },
+    {
       key: "tax",
-      label:
-        tax === undefined
-          ? t.profit.tax
-          : `${t.profit.tax}, ${taxText(tax, t, locale)}`,
+      label: tax === undefined ? t.profit.tax : `${t.profit.tax}, ${tax}`,
     },
     { key: "net", label: t.profit.net, strong: true },
   ];
@@ -204,7 +234,8 @@ export function LineFigure({
     return <span className="text-text-muted">—</span>;
   }
   const value = line.off === true ? -Number(amount) : Number(amount);
-  const text = plain(value);
+  const text =
+    line.signed === true ? vatText(amount ?? "0", plain) : plain(value);
   if (line.to !== undefined) {
     return (
       <OpensFigure to={line.to(column)} phone={phone}>

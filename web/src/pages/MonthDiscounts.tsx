@@ -69,10 +69,14 @@ export function MonthDiscounts({
     return null;
   }
   const close = () =>
-    setParams((p) => {
-      p.delete("discounts");
-      return p;
-    });
+    setParams(
+      (p) => {
+        p.delete("discounts");
+        return p;
+      },
+      // The browser's Back does not open them again.
+      { replace: true },
+    );
   return (
     <Drawer
       title={t.profit.discounts}

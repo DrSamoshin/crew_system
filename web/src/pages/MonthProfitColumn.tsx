@@ -10,7 +10,7 @@ import { backToList } from "../lib/listView";
 import { MonthSwitcher } from "./DesignCalendar";
 import { monthName } from "./DesignCosts";
 import { MonthDiscounts } from "./MonthDiscounts";
-import { useMonth } from "./Pay";
+import { thisMonth, useMonth } from "./Pay";
 import {
   columnsOf,
   isNothing,
@@ -47,9 +47,17 @@ export function MonthProfitColumn({ of }: { of: string }) {
   const list = backToList(`/orgs/${orgId}/costs/report`);
   const [path = "", kept] = list.to.split("?");
   const params = new URLSearchParams(kept);
-  params.set("month", month);
+  // The current month may be left out of an address: the same address finds its place in the table again.
+  if (params.get("month") !== month) {
+    if (month === thisMonth()) {
+      params.delete("month");
+    } else {
+      params.set("month", month);
+    }
+  }
   params.delete("discounts");
-  const table = `${path}?${params.toString()}`;
+  const search = params.toString();
+  const table = search === "" ? path : `${path}?${search}`;
 
   let body: ReactNode;
   if (profit.isError) {
@@ -148,7 +156,9 @@ export function MonthProfitColumn({ of }: { of: string }) {
             <Icon icon={ChevronLeft} />
             {t.menu.economics}
           </Link>
-          <h1 className="text-h1 text-text-primary">{name}</h1>
+          <h1 className="text-h1 text-text-primary">
+            {name === "" ? t.profit.profit : name}
+          </h1>
         </div>
         <div className="max-md:w-full">
           <MonthSwitcher month={month} setMonth={setMonth} />

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -95,6 +96,11 @@ test("a dash stands for every share of a revenue below zero, at the top of the t
   showProfit(month);
   await screen.findByRole("table");
   expect(screen.queryByText(/of the revenue/)).toBeNull();
+  // The figure at the top: its name, its amount and the dash.
+  const net = screen
+    .getAllByText("Net profit")
+    .map((label) => label.parentElement?.textContent);
+  expect(net).toContain("Net profit−900.00—");
 });
 
 test("without payroll.view the column ends at Equipment", async () => {
@@ -131,6 +137,19 @@ test("a reader of points opens their point, and in place of the organisation the
 test("a point with nothing in the month says so", async () => {
   showProfit(november, "&of=pX");
   await screen.findByText("Nothing in November");
+  screen.getByRole("heading", { level: 1, name: "Profit" });
+});
+
+test("back to the table of the current month is its bare address", async () => {
+  const { router } = showProfit(november);
+  await screen.findByRole("table");
+  await act(() => router.navigate("/orgs/o1/costs/report"));
+  fireEvent.click(await screen.findByRole("link", { name: "Organisation" }));
+  await screen.findByRole("heading", { level: 1, name: "Organisation" });
+  const page = within(screen.getByRole("main"));
+  fireEvent.click(page.getByRole("link", { name: "Economics" }));
+  await screen.findByRole("columnheader", { name: "Kitchen" });
+  expect(router.state.location.search).toBe("");
 });
 
 test("the column is in Russian too", async () => {

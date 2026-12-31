@@ -105,28 +105,27 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 ## 6. Stories and Tasks
 
-**First decide how big it is.** Each separate change of the documentation is a small change or a feature.
+**First decide what it is**, for each separate change of the documentation: new functionality, or a change of what exists.
 
-### A Small Change Is One Task
+### A Change of What Exists Has No Flag
 
-A change is small when all of this holds:
+It changes a screen, a rule or a calculation that users already have: moves, renames, hides, sorts, filters, adds a field or a
+view of data there is, counts something in another way.
 
-- it changes screens or behaviour that exist: moves, renames, hides, sorts, filters, adds a field or a view of data there is
-- no database migration; no calculation of money, pay or stock; no access rights or personal data
-- the API changes only as the screen needs
-- one pull request holds it whole, so users never see a half of it
+- **One task**, `type:feature`, with no story, **no feature flag, no release task and no separate removal**: backend, web and the
+  removal of what it replaces together. Its criteria are not limited to five; group them by screen
+- **More than one only when one pull request cannot hold it**, and then each task is whole by itself: users see a finished step
+  after every merge, never a half. A migration is a task of its own (`type:migration`), and what uses it is blocked by it. A shared
+  component comes first, the move of the screens to it second
+- **It is in production as soon as it merges.** The owner has approved it with its documentation: it gets `status:ready` or
+  `status:planned` as any other task
+- **Several changes of one documentation change are a task each**, and one that touches the same screens as another, or as a
+  task already open, is blocked by it
 
-Then it is **one task**, `type:feature`, with no story, **no feature flag, no release task and no separate removal**: backend, web
-and the removal of what it replaces together. It is in production as soon as it merges, and the owner has approved it with its
-documentation: it gets `status:ready` or `status:planned` as any other. Its criteria are not limited to five; group them by screen.
-A shared component and the move of every screen to it are two tasks at most, the component first.
+### New Functionality Is a Story Behind a Flag
 
-**Several small changes of one documentation change are a task each**, and one that touches the same screens as another, or as
-a task already open, is blocked by it. When in doubt whether a change is small, it is a feature.
-
-### A Feature Is a Story
-
-Everything else: a new area or process, work that lands in parts, a migration, money, rights.
+Something users could not do before: a new area, a new process, a new kind of record. A new field, filter, column or tab over what
+there is already is a change, not new functionality. When it cannot be told, ask in the clarification issue.
 
 **Story** — `type:story` + `status:draft`; one feature flag. Body:
 
@@ -155,7 +154,7 @@ Task body:
 ## Acceptance criteria
 - [ ] Testable statement — [<page>#<section>](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md#<section>)
 ## Links
-Story: #<story> (a small change has none)
+Story: #<story> (a change of what exists has none)
 Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md)
 ```
 

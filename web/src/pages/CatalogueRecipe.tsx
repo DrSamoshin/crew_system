@@ -193,9 +193,9 @@ export function RecipeDialog({
         }}
       >
         {/* The two fields stand on the columns of the rows below (#1006): the quantity it is for as
-            wide as the ingredient, the minutes over the quantity and the unit (w-23 + gap-2 + w-17, from 768 px w-22, so that the list of units under
-            the field has room for the tick),
-            and the room of the remove button kept on the right. */}
+            wide as the ingredient, the minutes over the quantity and the unit (w-23 + gap-2 + w-17),
+            and the room of the remove button kept on the right. From 768 px the unit is w-22: its list
+            is as wide as the field and needs room for the tick. */}
         <div className="flex items-end gap-2 whitespace-nowrap">
           <div className="relative min-w-0 flex-1">
             <Input

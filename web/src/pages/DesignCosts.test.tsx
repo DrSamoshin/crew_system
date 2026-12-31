@@ -11,7 +11,13 @@ import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { monthly } from "./CostDialogs";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, offered, offers, shown } from "../test/select";
+import {
+  choices,
+  chooseWithSearch,
+  offered,
+  offers,
+  shown,
+} from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -174,13 +180,13 @@ test("filters by point, Shared among them, and by category; the address keeps th
     "Pilies 4",
     "Shared",
   ]);
-  await choose(point, "Shared");
+  await chooseWithSearch(point, "Shared");
   await waitFor(() =>
     expect(router.state.location.search).toBe("?month=2026-11&point=shared"),
   );
   const category = screen.getByRole("combobox", { name: "Category" });
   expect(choices(category)).toEqual(["All categories", "Rent", "Repairs"]);
-  await choose(category, "Repairs");
+  await chooseWithSearch(category, "Repairs");
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/costs", {
       params: {
@@ -506,8 +512,8 @@ test("Add cost: recurring by default, says what a month will cost, and sends the
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Property insurance" },
   });
-  await choose(within(dialog).getByLabelText("Category"), "Repairs");
-  await choose(place, "Pilies 4");
+  await chooseWithSearch(within(dialog).getByLabelText("Category"), "Repairs");
+  await chooseWithSearch(place, "Pilies 4");
   fireEvent.change(within(dialog).getByLabelText("Amount"), {
     target: { value: "960" },
   });
@@ -558,7 +564,7 @@ test("Add cost: a one-off shared cost with its date, and a refusal shown by its 
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Audit" },
   });
-  await choose(within(dialog).getByLabelText("Category"), "Rent");
+  await chooseWithSearch(within(dialog).getByLabelText("Category"), "Rent");
   fireEvent.change(within(dialog).getByLabelText("Amount"), {
     target: { value: "300,5" },
   });
@@ -605,7 +611,7 @@ test("a closed point is not offered for a date on or after it closes", async () 
     target: { value: "2026-11-30" },
   });
   expect(options()).toContain("Pilies 4");
-  await choose(within(dialog).getByLabelText("For"), "Pilies 4");
+  await chooseWithSearch(within(dialog).getByLabelText("For"), "Pilies 4");
   fireEvent.change(within(dialog).getByLabelText("Starts"), {
     target: { value: "2026-12-01" },
   });
@@ -873,14 +879,14 @@ test("Add cost: a recurring cost of a closed point needs an end by its last day"
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Cleaning" },
   });
-  await choose(within(dialog).getByLabelText("Category"), "Rent");
+  await chooseWithSearch(within(dialog).getByLabelText("Category"), "Rent");
   fireEvent.change(within(dialog).getByLabelText("Amount"), {
     target: { value: "100" },
   });
   fireEvent.change(within(dialog).getByLabelText("Starts"), {
     target: { value: "2026-11-01" },
   });
-  await choose(within(dialog).getByLabelText("For"), "Pilies 4");
+  await chooseWithSearch(within(dialog).getByLabelText("For"), "Pilies 4");
   const submit = within(dialog).getByRole("button", { name: "Add cost" });
   const ends = within(dialog).getByLabelText("Ends") as HTMLInputElement;
   const text =
@@ -925,12 +931,12 @@ test("Add cost: a one-off cost or an open point needs no end", async () => {
   const [add] = await screen.findAllByRole("button", { name: "Add cost" });
   fireEvent.click(add as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Add a cost" });
-  await choose(within(dialog).getByLabelText("For"), "Gedimino 12");
+  await chooseWithSearch(within(dialog).getByLabelText("For"), "Gedimino 12");
   expect(
     (within(dialog).getByLabelText("Ends") as HTMLInputElement).required,
   ).toBe(false);
   expect(within(dialog).queryByText(/is closed/)).toBeNull();
-  await choose(within(dialog).getByLabelText("For"), "Pilies 4");
+  await chooseWithSearch(within(dialog).getByLabelText("For"), "Pilies 4");
   fireEvent.click(within(dialog).getByRole("radio", { name: "One-off" }));
   expect(within(dialog).queryByText(/is closed/)).toBeNull();
 });
@@ -1123,7 +1129,7 @@ test("with cost_points_offered Add cost offers every point of the costs read, wi
   fireEvent.change(within(dialog).getByLabelText("Starts"), {
     target: { value: "2026-11-01" },
   });
-  await choose(within(dialog).getByLabelText("For"), "Pilies 4");
+  await chooseWithSearch(within(dialog).getByLabelText("For"), "Pilies 4");
   within(dialog).getByText(
     "Pilies 4 is closed: the cost ends by its last day, 30 Nov 2026.",
   );
@@ -1210,7 +1216,7 @@ test("with equipment a row names its item, and choosing an item in Add cost sets
   fireEvent.click(add as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Add a cost" });
   const item = await within(dialog).findByLabelText("Equipment");
-  await choose(item, "Grinder");
+  await chooseWithSearch(item, "Grinder");
   const place = within(dialog).getByLabelText("For");
   expect((place as HTMLInputElement).disabled).toBe(true);
   expect(shown(place)).toBe("Pilies 4");
@@ -1218,7 +1224,7 @@ test("with equipment a row names its item, and choosing an item in Add cost sets
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Descaling" },
   });
-  await choose(within(dialog).getByLabelText("Category"), "Repairs");
+  await chooseWithSearch(within(dialog).getByLabelText("Category"), "Repairs");
   fireEvent.change(within(dialog).getByLabelText("Amount"), {
     target: { value: "40" },
   });

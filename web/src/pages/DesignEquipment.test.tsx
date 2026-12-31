@@ -10,7 +10,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt } from "../test/render";
-import { choices, choose, offered, offers, shown } from "../test/select";
+import {
+  choices,
+  chooseWithSearch,
+  offered,
+  offers,
+  shown,
+} from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -163,7 +169,7 @@ test("Show only out of use lists that alone with its sums; the filter keeps to a
   await waitFor(() => within(screen.getByRole("table")).getByText("Grinder"));
   expect(screen.queryByRole("listitem", { name: "Old kettle" })).toBeNull();
 
-  await choose(screen.getByLabelText("Point"), "Shared");
+  await chooseWithSearch(screen.getByLabelText("Point"), "Shared");
   const shared = screen.getByRole("table");
   within(shared).getByText("Delivery scooter");
   expect(within(shared).queryByText("Grinder")).toBeNull();
@@ -196,7 +202,7 @@ test("Add equipment says what a month will cost and sends the item; no point wit
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Grinder" },
   });
-  await choose(within(dialog).getByLabelText("Where"), "Gedimino 12");
+  await chooseWithSearch(within(dialog).getByLabelText("Where"), "Gedimino 12");
   fireEvent.change(within(dialog).getByLabelText("Date bought"), {
     target: { value: "2026-02-01" },
   });
@@ -268,7 +274,7 @@ test("Add equipment names the closing date when the server refuses a point with 
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Grinder" },
   });
-  await choose(within(dialog).getByLabelText("Where"), "Gedimino 12");
+  await chooseWithSearch(within(dialog).getByLabelText("Where"), "Gedimino 12");
   fireEvent.change(within(dialog).getByLabelText("Date bought"), {
     target: { value: "2026-12-10" },
   });

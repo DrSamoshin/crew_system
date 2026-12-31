@@ -10,7 +10,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, offered, shown } from "../test/select";
+import {
+  choices,
+  choose,
+  chooseWithSearch,
+  offered,
+  shown,
+} from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -303,6 +309,12 @@ test("To make: from the open orders, for whom, from stock, to make and to buy; i
 
   expect(screen.queryByRole("button", { name: "Start an order" })).toBeNull();
 
+  // The day is one of seven, in a short list without search.
+  const day = screen.getByRole("combobox", { name: "Day" });
+  const [today] = choices(day);
+  expect(choices(day)).toHaveLength(7);
+  await choose(day, today as string);
+
   // The phone names the orders of the day and opens them.
   const more = screen.getByRole("button", { name: "For 2 orders" });
   expect(more.getAttribute("aria-expanded")).toBe("false");
@@ -415,11 +427,14 @@ test("a new request: the asked point, the day, products with what is left here, 
   expect(choices(asked)).not.toContain("Kitchen");
   // Only a point that ships is asked (#972).
   expect(choices(asked)).not.toContain("Zarasai");
-  await choose(within(dialog).getByLabelText("Ask"), "Soho");
+  await chooseWithSearch(within(dialog).getByLabelText("Ask"), "Soho");
   fireEvent.change(within(dialog).getByLabelText("For"), {
     target: { value: "2026-12-30" },
   });
-  await choose(within(dialog).getByLabelText("Product 1"), "Croissant");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("Product 1"),
+    "Croissant",
+  );
   await within(dialog).findByText("4 pcs left here");
   fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
     target: { value: "30" },
@@ -605,7 +620,10 @@ test("a guest's request: name, telephone, address, products at external prices, 
   fireEvent.change(within(dialog).getByLabelText("For"), {
     target: { value: "2026-12-30" },
   });
-  await choose(within(dialog).getByLabelText("Product 1"), "Cheesecake");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("Product 1"),
+    "Cheesecake",
+  );
   fireEvent.change(within(dialog).getByLabelText("Quantity 1, pcs"), {
     target: { value: "1" },
   });

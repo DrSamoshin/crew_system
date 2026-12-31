@@ -10,7 +10,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, offered, shown } from "../test/select";
+import {
+  choices,
+  choose,
+  chooseWithSearch,
+  offered,
+  shown,
+} from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -333,7 +339,7 @@ test("a new order is opened, or completed at once with what was made", async () 
   const product = await screen.findByLabelText("Product");
   await offered(product, "Croissant");
   expect(choices(product)).not.toContain("Flour");
-  await choose(product, "Croissant");
+  await chooseWithSearch(product, "Croissant");
   fireEvent.change(screen.getByLabelText("Planned, pcs"), {
     target: { value: "60" },
   });
@@ -514,7 +520,7 @@ test("an order to ship: a product added, the type changed (#930)", async () => {
   });
   await screen.findByRole("heading", { name: /Order 4 for Gedimino 12/ });
   fireEvent.click(screen.getByRole("button", { name: "+ Add a product" }));
-  await choose(
+  await chooseWithSearch(
     await screen.findByRole("combobox", { name: "+ Add a product" }),
     "Flour",
   );
@@ -635,7 +641,10 @@ test("a new order to ship for a guest: who, the day, products at external prices
     target: { value: "2026-12-30" },
   });
   const table = screen.getAllByRole("table")[0] as HTMLElement;
-  await choose(within(table).getByLabelText("Product 1"), "Croissant");
+  await chooseWithSearch(
+    within(table).getByLabelText("Product 1"),
+    "Croissant",
+  );
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "2" },
   });
@@ -724,9 +733,12 @@ test("a new order to ship for a point: Complete the order asks nothing more (#81
   const point = await screen.findByLabelText("Point");
   await offered(point, "Gedimino 12");
   expect(choices(point)).not.toContain("Kitchen");
-  await choose(screen.getByLabelText("Point"), "Gedimino 12");
+  await chooseWithSearch(screen.getByLabelText("Point"), "Gedimino 12");
   const table = screen.getAllByRole("table")[0] as HTMLElement;
-  await choose(within(table).getByLabelText("Product 1"), "Croissant");
+  await chooseWithSearch(
+    within(table).getByLabelText("Product 1"),
+    "Croissant",
+  );
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "20" },
   });
@@ -857,9 +869,9 @@ test("a new order to ship waits, with the reason, while a product without a reci
     shipments: true,
   });
   await offered(await screen.findByLabelText("Point"), "Gedimino 12");
-  await choose(screen.getByLabelText("Point"), "Gedimino 12");
+  await chooseWithSearch(screen.getByLabelText("Point"), "Gedimino 12");
   const table = screen.getAllByRole("table")[0] as HTMLElement;
-  await choose(within(table).getByLabelText("Product 1"), "Syrup");
+  await chooseWithSearch(within(table).getByLabelText("Product 1"), "Syrup");
   fireEvent.change(within(table).getByLabelText("Quantity 1"), {
     target: { value: "4" },
   });

@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, shown } from "../test/select";
+import { choices, chooseWithSearch, shown } from "../test/select";
 
 // Purchasing — to decide (#1036). See docs/web/stock.md#purchasing.
 
@@ -299,7 +299,7 @@ test("a filter narrows to one point; what was asked stays seen once corrected", 
     name: "Points",
   })[0] as HTMLElement;
   expect(choices(filter)).toEqual(["All points", "Gedimino", "Pilies"]);
-  await choose(filter, "Pilies");
+  await chooseWithSearch(filter, "Pilies");
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/purchasing/to-decide", {
       params: { path: { org_id: "o1" }, query: { point_id: "p4" } },

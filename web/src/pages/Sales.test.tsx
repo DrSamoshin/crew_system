@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose } from "../test/select";
+import { choices, chooseWithSearch } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -83,7 +83,7 @@ test("several points ask which; choosing one opens it", async () => {
   const router = renderAt("/orgs/o1/sales", { sales: true });
   const chooser = await screen.findByLabelText("Point");
   expect(choices(chooser)).toEqual(["Gedimino 12", "Kitchen"]);
-  await choose(chooser, "Kitchen");
+  await chooseWithSearch(chooser, "Kitchen");
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/sales"),
   );

@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choose, offered } from "../test/select";
+import { chooseWithSearch, offered } from "../test/select";
 import { entryOf, entryUnit } from "./StockCounts";
 
 vi.mock("../lib/session", () => ({
@@ -227,7 +227,10 @@ test("New count: a category from the stock directory, without the right to the c
   const dialog = await screen.findByRole("dialog");
   await offered(within(dialog).getByLabelText("What is counted"), "Dairy");
   expect(within(dialog).queryByText(/right to see the catalogue/)).toBeNull();
-  await choose(within(dialog).getByLabelText("What is counted"), "Dairy");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("What is counted"),
+    "Dairy",
+  );
   fireEvent.change(within(dialog).getByLabelText("For the day"), {
     target: { value: "2026-11-30" },
   });

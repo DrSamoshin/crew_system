@@ -169,7 +169,7 @@ function RefundForm({
     !kept(l) ? null : (
       <Select
         aria-label={fill(r.goodsOf, { name: l.name })}
-        className="w-44 md:w-48"
+        className="md:w-48"
         value={stock[i] === true ? "back" : "lost"}
         onChange={(v) =>
           setStock(stock.map((x, j) => (j === i ? v === "back" : x)))

@@ -5,7 +5,7 @@ import { presetPeriod } from "../components/AuditLog";
 import { client } from "../lib/client";
 import { token, userId } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choose, offers } from "../test/select";
+import { chooseWithSearch, offers } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -372,7 +372,7 @@ test("the log is read on choosing, with no Apply button", async () => {
   expect(within(filters).queryByLabelText("Target table")).toBeNull();
   expect(reads(get)).toHaveLength(1);
 
-  await choose(
+  await chooseWithSearch(
     within(filters).getByLabelText("Organisation"),
     "Coffee on Mira",
   );
@@ -405,7 +405,7 @@ test("the action is a list from the API; choosing one reads the log once", async
   });
   const action = screen.getByLabelText("Action");
   await offers(action, ["All actions", "giveRole", "renameEmployee"]);
-  await choose(action, "giveRole");
+  await chooseWithSearch(action, "giveRole");
   await waitFor(() =>
     expect(reads(get).at(-1)).toEqual({ action: "giveRole" }),
   );

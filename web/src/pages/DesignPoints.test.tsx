@@ -169,6 +169,11 @@ test("a new point asks for name, address, timezone, opening date and hours per w
   expect(shown(within(dialog).getByLabelText("Timezone"))).toBe(
     Intl.DateTimeFormat().resolvedOptions().timeZone,
   );
+  // Typing narrows the long list.
+  const timezone = within(dialog).getByLabelText("Timezone");
+  fireEvent.change(timezone, { target: { value: "tokyo" } });
+  fireEvent.click(within(dialog).getByText("Asia/Tokyo"));
+  expect(shown(timezone)).toBe("Asia/Tokyo");
   fireEvent.change(within(dialog).getByLabelText("Name"), {
     target: { value: "Konstitucijos 7" },
   });

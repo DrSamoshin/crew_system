@@ -12,7 +12,7 @@ import { client } from "../lib/client";
 import { en } from "../lib/dictionaries/en";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, offers, shown } from "../test/select";
+import { choices, chooseWithSearch, offers, shown } from "../test/select";
 import { amountOf, saleOf } from "./Catalogue";
 
 vi.mock("../lib/session", () => ({
@@ -169,7 +169,7 @@ test("search, category, kind and Show only hidden filter the list; the address k
     "Drinks",
     "Old",
   ]);
-  await choose(category, "Bakery");
+  await chooseWithSearch(category, "Bakery");
   fireEvent.click(screen.getByRole("radio", { name: "Products" }));
   // Beside Add a card on a desktop, under the filters on a phone.
   const toggles = screen.getAllByRole("switch", { name: "Show only hidden" });

@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choose, shown } from "../test/select";
+import { chooseWithSearch, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -145,7 +145,7 @@ test("Convert on the balances: a pack into coffee, filled in from what is inside
     screen.getAllByRole("button", { name: "Convert" })[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog", { name: "Convert" });
-  await choose(
+  await chooseWithSearch(
     await within(dialog).findByLabelText("What is taken"),
     "Kenya pack",
   );
@@ -153,7 +153,10 @@ test("Convert on the balances: a pack into coffee, filled in from what is inside
   fireEvent.change(within(dialog).getByLabelText("Quantity"), {
     target: { value: "1" },
   });
-  await choose(within(dialog).getByLabelText("What it becomes"), "Coffee main");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("What it becomes"),
+    "Coffee main",
+  );
   within(dialog).getByText("Now 420 g at Kitchen");
   await waitFor(() =>
     expect(
@@ -203,11 +206,14 @@ test("corrected by hand, the price follows; above what is available Convert wait
     screen.getAllByRole("button", { name: "Convert" })[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog", { name: "Convert" });
-  await choose(
+  await chooseWithSearch(
     await within(dialog).findByLabelText("What is taken"),
     "Kenya pack",
   );
-  await choose(within(dialog).getByLabelText("What it becomes"), "Coffee main");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("What it becomes"),
+    "Coffee main",
+  );
   fireEvent.change(within(dialog).getByLabelText("Quantity"), {
     target: { value: "4" },
   });
@@ -261,14 +267,17 @@ test("without prices.view no sum; a refusal is shown by its code", async () => {
     screen.getAllByRole("button", { name: "Convert" })[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog", { name: "Convert" });
-  await choose(
+  await chooseWithSearch(
     await within(dialog).findByLabelText("What is taken"),
     "Kenya pack",
   );
   fireEvent.change(within(dialog).getByLabelText("Quantity"), {
     target: { value: "1" },
   });
-  await choose(within(dialog).getByLabelText("What it becomes"), "Coffee main");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("What it becomes"),
+    "Coffee main",
+  );
   await waitFor(() =>
     expect(
       (within(dialog).getByLabelText("How much comes out") as HTMLInputElement)

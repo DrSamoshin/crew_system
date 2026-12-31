@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { formatTime } from "../lib/format";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, shown } from "../test/select";
+import { choices, choose, chooseWithSearch, shown } from "../test/select";
 
 vi.mock("../lib/session", () => ({
   token: vi.fn(),
@@ -209,7 +209,7 @@ test("today by default; the arrows, the number and the filters ask for what is s
   expect(selects("Payment")).toBeInstanceOf(HTMLButtonElement);
   await choose(selects("Type"), "Takeaway");
   await choose(selects("Payment"), "Cash");
-  await choose(selects("Tags"), "Staff");
+  await chooseWithSearch(selects("Tags"), "Staff");
   await waitFor(() =>
     expect(lastQuery(get)).toEqual({
       date: today,

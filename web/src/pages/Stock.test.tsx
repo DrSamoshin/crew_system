@@ -11,7 +11,7 @@ import { client } from "../lib/client";
 import { en } from "../lib/dictionaries/en";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choose } from "../test/select";
+import { chooseWithSearch } from "../test/select";
 import { decimalOf, holdsAt, quantityOf } from "./Stock";
 import { openRequestOf } from "./StockRestock";
 
@@ -179,7 +179,10 @@ test("one point opens at once: balances with what is below zero first and a bann
   fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
     target: { value: "" },
   });
-  await choose(screen.getByRole("combobox", { name: "Category" }), "Bakery");
+  await chooseWithSearch(
+    screen.getByRole("combobox", { name: "Category" }),
+    "Bakery",
+  );
   expect(within(table).queryByText("Butter 82%")).toBeNull();
   within(table).getByText("Croissant");
 
@@ -211,7 +214,10 @@ test("several points ask which; the feature off shows no Stock", async () => {
   const router = renderAt("/orgs/o1/stock", { stock: true });
 
   await screen.findByText(en.stock.choosePointHelp);
-  await choose(screen.getByRole("combobox", { name: "Point" }), "Soho");
+  await chooseWithSearch(
+    screen.getByRole("combobox", { name: "Point" }),
+    "Soho",
+  );
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/orgs/o1/points/m2/stock"),
   );
@@ -236,7 +242,10 @@ test("Add a supply: what came, how much, the price for all of it, and Add and en
     screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog");
-  await choose(await within(dialog).findByLabelText("What came"), "Butter 82%");
+  await chooseWithSearch(
+    await within(dialog).findByLabelText("What came"),
+    "Butter 82%",
+  );
   within(dialog).getByText("Now 9.6 kg at Kitchen");
   fireEvent.change(within(dialog).getByLabelText("Quantity"), {
     target: { value: "10" },
@@ -264,7 +273,7 @@ test("Add a supply: what came, how much, the price for all of it, and Add and en
   ).toBe("");
 
   // Per piece, on another day, and Add closes it.
-  await choose(within(dialog).getByLabelText("What came"), "Eggs");
+  await chooseWithSearch(within(dialog).getByLabelText("What came"), "Eggs");
   fireEvent.change(within(dialog).getByLabelText("Quantity"), {
     target: { value: "90" },
   });
@@ -308,7 +317,10 @@ test("with stock.edit and no prices.view, Add a supply gives no last price", asy
     screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
   );
   const dialog = await screen.findByRole("dialog");
-  await choose(await within(dialog).findByLabelText("What came"), "Butter 82%");
+  await chooseWithSearch(
+    await within(dialog).findByLabelText("What came"),
+    "Butter 82%",
+  );
   fireEvent.change(within(dialog).getByLabelText("Quantity"), {
     target: { value: "10" },
   });
@@ -425,7 +437,7 @@ test("when nothing is low Low says so; a search that finds nothing says so as in
     target: { value: "" },
   });
   await screen.findByText(en.stock.nothingLow);
-  await choose(
+  await chooseWithSearch(
     screen.getByRole("combobox", { name: en.stock.category }),
     "Dairy",
   );
@@ -586,7 +598,10 @@ test("Ask to restock opens with what is offered; a line is changed, removed and 
   fireEvent.click(
     within(dialog).getByRole("button", { name: "+ Add a product" }),
   );
-  await choose(within(dialog).getByLabelText("Product 2"), "Butter 82%");
+  await chooseWithSearch(
+    within(dialog).getByLabelText("Product 2"),
+    "Butter 82%",
+  );
   within(dialog).getByText("9.6 kg, no limits");
   fireEvent.change(within(dialog).getByLabelText("How much of Butter 82%"), {
     target: { value: "2,5" },
@@ -659,7 +674,7 @@ test("a line is removed, and a refusal is shown as the API names it", async () =
   fireEvent.click(
     within(dialog).getByRole("button", { name: "+ Add a product" }),
   );
-  await choose(within(dialog).getByLabelText("Product 1"), "Eggs");
+  await chooseWithSearch(within(dialog).getByLabelText("Product 1"), "Eggs");
   fireEvent.change(within(dialog).getByLabelText("How much of Eggs"), {
     target: { value: "30" },
   });

@@ -51,10 +51,21 @@ export async function offers(field: HTMLElement, names: string[]) {
   ).toEqual(names);
 }
 
-/** Chooses from the list by name, once the choice is there. */
-export async function choose(field: HTMLElement, name: string) {
+async function press(field: HTMLElement, name: string) {
   await offered(field, name);
   fireEvent.click(field);
   const row = rows(field).find((x) => nameOf(x) === name);
   fireEvent.click(row as HTMLElement);
+}
+
+/** Chooses by name from a short list of the system, once the choice is there: a list without search. */
+export async function choose(field: HTMLElement, name: string) {
+  expect(field, "a list without search").toBeInstanceOf(HTMLButtonElement);
+  await press(field, name);
+}
+
+/** Chooses by name from what the organisation has or a long list, once the choice is there: a list with search. */
+export async function chooseWithSearch(field: HTMLElement, name: string) {
+  expect(field, "a list with search").toBeInstanceOf(HTMLInputElement);
+  await press(field, name);
 }

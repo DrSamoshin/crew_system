@@ -10,7 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose } from "../test/select";
+import { choices, chooseWithSearch } from "../test/select";
 
 // Limits (#1039). See docs/web/stock.md#limits.
 
@@ -130,7 +130,7 @@ const tabNames = () =>
     .map((a) => a.textContent);
 
 const choosePoint = (name: string) =>
-  choose(
+  chooseWithSearch(
     screen.getAllByRole("combobox", { name: "Point" })[0] as HTMLElement,
     name,
   );
@@ -306,10 +306,10 @@ test("in the tab the list is narrowed, and a row saves itself or says that the o
   expect(within(table).queryByText("Milk")).toBeNull();
   fireEvent.change(search, { target: { value: "" } });
   const category = screen.getByRole("combobox", { name: "Category" });
-  await choose(category, "Dairy");
+  await chooseWithSearch(category, "Dairy");
   within(table).getByText("Milk");
   expect(within(table).queryByText("Paper cup")).toBeNull();
-  await choose(category, "All categories");
+  await chooseWithSearch(category, "All categories");
   fireEvent.click(screen.getByRole("checkbox", { name: "Not set only" }));
   expect(within(table).queryByText("Milk")).toBeNull();
   const napkins = field("Minimum for Paper napkins");

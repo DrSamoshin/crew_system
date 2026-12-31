@@ -14,7 +14,13 @@ import {
 } from "../lib/dictionaries/sections/catalogue";
 import { token } from "../lib/session";
 import { renderAt, stubGet } from "../test/render";
-import { choices, choose, offered, offers, shown } from "../test/select";
+import {
+  choices,
+  chooseWithSearch,
+  offered,
+  offers,
+  shown,
+} from "../test/select";
 import { entryUnits, parse } from "./CatalogueRecipe";
 
 vi.mock("../lib/session", () => ({
@@ -465,7 +471,7 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
   expect(others).toHaveLength(0);
   expect(milk?.querySelector(".text-caption")?.textContent).toBe("Dairy");
   fireEvent.keyDown(third, { key: "Escape" });
-  await choose(third, "Milk 3.5%");
+  await chooseWithSearch(third, "Milk 3.5%");
   expect(within(dialog).getByLabelText("Unit of Milk 3.5%")).toBeInstanceOf(
     HTMLButtonElement,
   );
@@ -1648,7 +1654,7 @@ test("Edit opens the dialog: a consumable is chosen and its quantity typed under
   );
   const consumable = within(dialog).getByLabelText("Consumable");
   await offers(consumable, ["Lid, 80 mm"]);
-  await choose(consumable, "Lid, 80 mm");
+  await chooseWithSearch(consumable, "Lid, 80 mm");
   fireEvent.change(within(dialog).getByLabelText("Lid, 80 mm, Delivery"), {
     target: { value: "1" },
   });

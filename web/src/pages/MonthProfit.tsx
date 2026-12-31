@@ -19,6 +19,7 @@ import { monthName } from "./DesignCosts";
 import { Figure } from "./DesignPayroll";
 import { costsAddress, CostsByCategory } from "./MonthCategories";
 import { useMonth } from "./Pay";
+import { taxText } from "./SettingsEconomics";
 import { refused } from "./Staff";
 
 // The Profit tab of Economics, from the mock-ups (the month_economics feature, #1313): what the organisation
@@ -75,6 +76,7 @@ export function MonthProfit() {
   useListPlace(profit.data !== undefined);
 
   const base = `/orgs/${orgId}`;
+  const tax = profit.data?.tax;
   const lines: Line[] = [
     { key: "full_price", label: t.profit.fullPrice },
     { key: "discounts", label: t.profit.discounts, off: true },
@@ -94,6 +96,7 @@ export function MonthProfit() {
       label: t.profit.costs,
       to: (c) => costsAddress(orgId, month, { point: c.point }),
     },
+    { key: "card_fee", label: t.profit.cardFee },
     {
       key: "write_off",
       label: t.profit.equipment,
@@ -104,6 +107,13 @@ export function MonthProfit() {
     },
     { key: "before_common", label: t.profit.beforeCommon, strong: true },
     { key: "common", label: t.profit.common },
+    {
+      key: "tax",
+      label:
+        tax === undefined
+          ? t.profit.tax
+          : `${t.profit.tax}, ${taxText(tax, t, locale)}`,
+    },
     { key: "net", label: t.profit.net, strong: true },
   ];
 
@@ -192,7 +202,7 @@ export function MonthProfit() {
           : "—";
       // The figures of the organisation; without pay only its revenue.
       const figures = organisation !== undefined && (
-        <div className="grid gap-4 max-md:hidden md:grid-cols-3">
+        <div className="grid gap-4 max-md:hidden md:grid-cols-2 lg:grid-cols-4">
           <Figure
             label={t.profit.revenue}
             amount={minus(money(organisation.revenue))}
@@ -214,6 +224,17 @@ export function MonthProfit() {
                   : fill(t.profit.commonAmong, {
                       amount: money(organisation.common),
                     })
+              }
+            />
+          )}
+          {organisation.tax !== undefined && (
+            <Figure
+              label={t.profit.tax}
+              amount={minus(money(organisation.tax))}
+              note={
+                tax === undefined
+                  ? t.profit.withoutTax
+                  : taxText(tax, t, locale)
               }
             />
           )}

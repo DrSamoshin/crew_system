@@ -37,6 +37,14 @@ export function Opens({
   );
 }
 
+/** What tells a row from the others: its category, the card fee or the equipment. */
+function categoryKey(c: Category): string {
+  if (c.card_fee === true) {
+    return "card_fee";
+  }
+  return c.equipment ? "equipment" : (c.category_id ?? "");
+}
+
 /** The Costs tab in a month, filtered by a point or Shared and by a category. */
 export function costsAddress(
   orgId: string,
@@ -54,7 +62,8 @@ export function costsAddress(
 }
 
 /**
- * A row for each category with a cost in the month and one for the write-off of equipment: a table on a
+ * A row for each category with a cost in the month, one for the card fee while one is in force (the month_economics
+ * feature, #1315) and one for the write-off of equipment: a table on a
  * desktop, cards on a phone. `points` are the columns, in the order of the categories' amounts; `shared` says
  * whether the reader sees shared costs.
  */
@@ -76,19 +85,29 @@ export function CostsByCategory({
   const equipmentOf = `/orgs/${orgId}/equipment`;
   // The table by category: a category opens the Costs tab filtered by it and the point, the
   // write-off the Equipment tab. Labour is not in it.
-  const categoryName = (c: Category) =>
-    c.equipment ? t.report.writeOff : (c.category_name ?? "");
-  const cellOf = (c: Category, amount: string, point?: string) => (
-    <Opens
-      to={
-        c.equipment
-          ? equipmentOf
-          : costsAddress(orgId, month, { point, category: c.category_id })
-      }
-      amount={amount}
-      money={money}
-    />
-  );
+  const categoryName = (c: Category) => {
+    if (c.card_fee === true) {
+      return t.profit.cardFee;
+    }
+    return c.equipment ? t.report.writeOff : (c.category_name ?? "");
+  };
+  const cellOf = (c: Category, amount: string, point?: string) => {
+    // The card fee is counted and not entered: it opens nothing.
+    if (c.card_fee === true && Number(amount) !== 0) {
+      return money(amount);
+    }
+    return (
+      <Opens
+        to={
+          c.equipment
+            ? equipmentOf
+            : costsAddress(orgId, month, { point, category: c.category_id })
+        }
+        amount={amount}
+        money={money}
+      />
+    );
+  };
   const byCategoryTable = (
     <div className="overflow-x-auto rounded-card border border-border-default">
       <table className="w-full border-collapse text-small text-text-primary">
@@ -115,7 +134,7 @@ export function CostsByCategory({
         <tbody>
           {categories.map((c) => (
             <tr
-              key={c.equipment ? "equipment" : c.category_id}
+              key={categoryKey(c)}
               className="h-11 border-b border-border-default"
             >
               <th scope="row" className="px-4 text-left font-normal">
@@ -167,7 +186,7 @@ export function CostsByCategory({
     <ul className="flex flex-col gap-3">
       {categories.map((c) => (
         <li
-          key={c.equipment ? "equipment" : c.category_id}
+          key={categoryKey(c)}
           aria-label={categoryName(c)}
           className="flex flex-col gap-2 rounded-card border border-border-default bg-bg-canvas px-4 py-3"
         >

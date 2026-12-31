@@ -4,6 +4,7 @@ import { claudeRu } from "./sections/claude";
 import { costsRu } from "./sections/costs";
 import { catalogueRu } from "./sections/catalogue";
 import { stockRu } from "./sections/stock";
+import { economicsRu } from "./sections/economics";
 import { profitRu } from "./sections/profit";
 import { reportRu } from "./sections/report";
 import { equipmentRu } from "./sections/equipment";
@@ -355,6 +356,7 @@ export const ru: Dictionary = {
   catalogue: catalogueRu,
   stock: stockRu,
   report: reportRu,
+  economics: economicsRu,
   profit: profitRu,
   equipment: equipmentRu,
   claude: claudeRu,

@@ -13754,8 +13754,8 @@ components:
         from_stock:
           type: string
           description: >-
-            What the line took from stock when its order was completed, in the
-            base unit, four decimals; absent when it took nothing. It does not
+            What the line takes from stock, in the base unit, four decimals;
+            absent when it takes nothing. It does not
             shrink with refunds: goods come back into stock only up to it, less
             what refunds already brought back
     SaleDelivery:

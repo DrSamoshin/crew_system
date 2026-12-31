@@ -157,7 +157,7 @@ type SaleLine struct {
 	// Refunded is how much of it was given back, in the base unit; Quantity and Total are then what is left
 	// (#1121).
 	Refunded string
-	// FromStock is what the line took from stock when its order was completed, in the base unit; empty for nothing.
+	// FromStock is what the line takes from stock, in the base unit; empty or zero for nothing.
 	// Only that may come back into stock on a refund (#1135).
 	FromStock string
 }

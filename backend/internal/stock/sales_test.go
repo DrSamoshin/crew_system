@@ -105,13 +105,13 @@ func TestAGuestsOrderIsWrittenWhenTheGuestPays(t *testing.T) {
 	}
 	wantLines := []SaleLine{
 		{ProductID: croissant, Name: "Croissant", CategoryName: "Bakery", BaseUnit: "pcs", Quantity: "3.0000",
-			UnitPrice: "2.60", Total: "7.80"},
+			UnitPrice: "2.60", Total: "7.80", FromStock: "3.0000"},
 		{ProductID: cappuccino, Name: "Cappuccino", CategoryName: "Bakery", BaseUnit: "pcs", Quantity: "2.0000",
-			UnitPrice: "3.35", Total: "6.70"},
+			UnitPrice: "3.35", Total: "6.70", FromStock: "0.0000"},
 		{ProductID: cookies, Name: "Cookies", CategoryName: "Bakery", BaseUnit: "g", Quantity: "333.0000",
-			UnitPrice: "12.35", Total: "4.11"},
+			UnitPrice: "12.35", Total: "4.11", FromStock: "333.0000"},
 		{ProductID: tea, Name: "Tea", CategoryName: "Bakery", BaseUnit: "pcs", Quantity: "1.0000",
-			UnitPrice: "2.00", Total: "2.00"},
+			UnitPrice: "2.00", Total: "2.00", FromStock: "0.0000"},
 	}
 	if len(o.Lines) != len(wantLines) {
 		t.Fatalf("the lines = %+v", o.Lines)

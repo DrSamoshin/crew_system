@@ -202,3 +202,92 @@ func TestPayTaxListsOverHTTP(t *testing.T) {
 		t.Errorf("after delete = %+v, want one future list and none in force", got)
 	}
 }
+
+// The tax and the card fee in the settings (#1315): 404 and absent while month_economics is off.
+func TestTheTaxAndTheCardFeeOverHTTP(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, display_name, created_at, updated_at) VALUES ('` + adminUserID + `', 'Admin', now(), now())`,
+		`INSERT INTO platform_assignments (id, user_id, role_id, created_at)
+			SELECT gen_random_uuid(), '` + adminUserID + `', id, now() FROM roles
+			WHERE level = 'platform' AND name = 'Administrator'`,
+		`INSERT INTO organisations (id, name, created_at, updated_at) VALUES ('` + settingsOrgID + `', 'Coffee', now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	signer, _ := token.NewSigner([]byte("token key of thirty-two bytes!!!"), 0)
+	bearer, _ := signer.Issue(adminUserID, time.Now())
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	orgs := &Orgs{Pool: pool, Tokens: signer, Now: func() time.Time { return now }}
+	off := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithSettings(), web)
+	on := Handler(New(pinger{}, "abc").WithOrgs(orgs).WithSettings().WithMonthEconomics(), web)
+	do := func(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/v1/orgs/"+settingsOrgID+target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+
+	for _, target := range []string{"/taxes/2026-12", "/card-fees/2026-12"} {
+		for _, method := range []string{http.MethodPut, http.MethodDelete} {
+			if rec := do(off, method, target, `{"base":"revenue","rate":"5"}`); rec.Code != http.StatusNotFound {
+				t.Errorf("%s %s while off: %d, want 404", method, target, rec.Code)
+			}
+		}
+	}
+	if rec := do(off, http.MethodGet, "/settings", ""); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), "taxes") || strings.Contains(rec.Body.String(), "card_fee") {
+		t.Errorf("settings while off: %d %s", rec.Code, rec.Body)
+	}
+
+	for _, c := range []struct{ target, body, code string }{
+		{"/taxes/2026-13", `{"base":"revenue","rate":"5"}`, "month_format"},
+		{"/taxes/2026-12", `{"base":"turnover","rate":"5"}`, "tax_base"},
+		{"/taxes/2026-12", `{"base":"profit","rate":"100.5"}`, "tax_rate"},
+		{"/card-fees/2026-12", `{"rate":"1.555"}`, "tax_rate"},
+	} {
+		if rec := do(on, http.MethodPut, c.target, c.body); rec.Code != http.StatusBadRequest ||
+			!strings.Contains(rec.Body.String(), `"`+c.code+`"`) {
+			t.Errorf("%s %s: %d %s, want %s", c.target, c.body, rec.Code, rec.Body, c.code)
+		}
+	}
+	for _, c := range []struct{ target, body string }{
+		{"/taxes/2026-01", `{"base":"revenue","rate":"5"}`},
+		{"/taxes/2027-01", `{"base":"profit","rate":"20"}`},
+		{"/card-fees/2026-11", `{"rate":"1.5"}`},
+	} {
+		if rec := do(on, http.MethodPut, c.target, c.body); rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.target, rec.Code, rec.Body)
+		}
+	}
+	read := func() api.OrganisationSettings {
+		t.Helper()
+		var got api.OrganisationSettings
+		rec := do(on, http.MethodGet, "/settings", "")
+		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("settings: %d %v", rec.Code, err)
+		}
+		return got
+	}
+	got := read()
+	if got.Taxes == nil || len(*got.Taxes) != 2 || (*got.Taxes)[0].Month != "2027-01" || got.Tax == nil ||
+		got.Tax.Month != "2026-01" || got.Tax.Base != "revenue" || got.Tax.Rate != "5.00" || got.CardFees == nil ||
+		len(*got.CardFees) != 1 || got.CardFee == nil || got.CardFee.Rate != "1.50" {
+		t.Errorf("settings = %+v", got)
+	}
+	for _, target := range []string{"/taxes/2026-01", "/card-fees/2026-11"} {
+		if rec := do(on, http.MethodDelete, target, ""); rec.Code != http.StatusNoContent {
+			t.Errorf("delete %s: %d %s", target, rec.Code, rec.Body)
+		}
+		if rec := do(on, http.MethodDelete, target, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("delete %s again: %d, want 404", target, rec.Code)
+		}
+	}
+	if got := read(); got.Tax != nil || len(*got.Taxes) != 1 || got.CardFee != nil || len(*got.CardFees) != 0 {
+		t.Errorf("after delete = %+v", got)
+	}
+}

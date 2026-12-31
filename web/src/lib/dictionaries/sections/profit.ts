@@ -1,4 +1,4 @@
-// The Profit tab's texts (task #1313, the month_economics feature): English first, Russian typed as the English, so
+// The Profit tab's texts (tasks #1313 and #1314, the month_economics feature): English first, Russian typed as the English, so
 // a key missing in either fails the type check. Terms follow docs/web/languages.md#glossary. {name} marks a value
 // filled in by fill().
 
@@ -23,12 +23,39 @@ export const profitEn = {
   consumables: "Consumables",
   labour: "Labour with taxes",
   costs: "Costs",
+  cardFee: "Card fee",
   equipment: "Equipment",
   beforeCommon: "Profit before common costs",
   common: "Common costs",
+  tax: "Tax",
+  withoutTax: "Counted without a tax",
   net: "Net profit",
   nothing: "Nothing in {month}",
   nothingHelp: "What the month brought and what it cost show here.",
+  sum: "Sum",
+  ofRevenueHead: "Of the revenue",
+  ofInternalHead: "Of the internal income",
+  discountsLoadFailed: "The discounts could not be loaded",
+  noDiscounts: "No discounts",
+  discount: "Discount",
+  orders: "Orders",
+  pieces: "Pieces",
+  ofSalesHead: "Of the sales",
+  ofSales: "{share} of the sales",
+  total: "Total",
+  byPoint: "By point",
+  inOrders: {
+    one: "{count} order",
+    few: "{count} orders",
+    many: "{count} orders",
+    other: "{count} orders",
+  },
+  onPieces: {
+    one: "{count} piece",
+    few: "{count} pieces",
+    many: "{count} pieces",
+    other: "{count} pieces",
+  },
 };
 
 export const profitRu: typeof profitEn = {
@@ -52,10 +79,37 @@ export const profitRu: typeof profitEn = {
   consumables: "Расходники",
   labour: "Оплата труда с налогами",
   costs: "Расходы",
+  cardFee: "Комиссия за карты",
   equipment: "Оборудование",
   beforeCommon: "Прибыль до общих расходов",
   common: "Общие расходы",
+  tax: "Налог",
+  withoutTax: "Считается без налога",
   net: "Чистая прибыль",
   nothing: "За {month} ничего нет",
   nothingHelp: "Здесь появится, что месяц принёс и во что обошёлся.",
+  sum: "Сумма",
+  ofRevenueHead: "От выручки",
+  ofInternalHead: "От внутреннего дохода",
+  discountsLoadFailed: "Не удалось загрузить скидки",
+  noDiscounts: "Скидок нет",
+  discount: "Скидка",
+  orders: "Заказы",
+  pieces: "Штуки",
+  ofSalesHead: "От продаж",
+  ofSales: "{share} от продаж",
+  total: "Итого",
+  byPoint: "По точкам",
+  inOrders: {
+    one: "{count} заказ",
+    few: "{count} заказа",
+    many: "{count} заказов",
+    other: "{count} заказа",
+  },
+  onPieces: {
+    one: "{count} штука",
+    few: "{count} штуки",
+    many: "{count} штук",
+    other: "{count} штуки",
+  },
 };

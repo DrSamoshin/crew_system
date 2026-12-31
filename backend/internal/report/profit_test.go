@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
@@ -157,11 +158,13 @@ func TestTheProfitOfAMonth(t *testing.T) {
 	}
 }
 
-// A reader of points sees each of them down to the profit before common costs, and no organisation.
-func TestTheProfitOfAReaderOfPoints(t *testing.T) {
-	pool := fixture(t)
+// reader holds a role at the point B.
+const reader = "00000000-0000-0000-0000-0000000000a4"
+
+// readerOfB adds the reader with a role at B that has no rights yet, and returns the role's id.
+func readerOfB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
 	ctx := context.Background()
-	const reader = "00000000-0000-0000-0000-0000000000a4"
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id, display_name, created_at, updated_at)
 		VALUES ($1, 'M', now(), now())`, reader); err != nil {
 		t.Fatal(err)
@@ -178,6 +181,14 @@ func TestTheProfitOfAReaderOfPoints(t *testing.T) {
 		SELECT id::text FROM r`, orgID, reader, pointB).Scan(&role); err != nil {
 		t.Fatal(err)
 	}
+	return role
+}
+
+// A reader of points sees each of them down to the profit before common costs, and no organisation.
+func TestTheProfitOfAReaderOfPoints(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	role := readerOfB(t, pool)
 	for _, c := range []struct {
 		right  access.Right
 		labour bool

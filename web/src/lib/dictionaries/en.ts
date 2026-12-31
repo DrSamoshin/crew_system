@@ -3,6 +3,7 @@ import { claudeEn } from "./sections/claude";
 import { costsEn } from "./sections/costs";
 import { catalogueEn } from "./sections/catalogue";
 import { stockEn } from "./sections/stock";
+import { economicsEn } from "./sections/economics";
 import { profitEn } from "./sections/profit";
 import { reportEn } from "./sections/report";
 import { equipmentEn } from "./sections/equipment";
@@ -35,6 +36,7 @@ export const en = {
     signOut: "Sign out",
     yourMenu: "Your menu",
     close: "Close",
+    back: "Back",
     locked: "Locked",
     open: "Open",
     // No choice of a list has the text typed in its search.
@@ -366,6 +368,7 @@ export const en = {
   catalogue: catalogueEn,
   stock: stockEn,
   report: reportEn,
+  economics: economicsEn,
   profit: profitEn,
   equipment: equipmentEn,
   claude: claudeEn,

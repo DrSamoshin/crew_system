@@ -3,14 +3,18 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/dbtest"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 	"github.com/DrSamoshin/crew_system/backend/internal/token"
@@ -374,10 +378,78 @@ func TestMonthProfitOverHTTP(t *testing.T) {
 		p.Organisation.InternalIncome != nil || len(p.Points) != 0 {
 		t.Errorf("on: %d %+v %v", rec.Code, p, err)
 	}
+	// With a tax in force the profit names it (#1315).
+	if p.Tax != nil || p.Organisation == nil || p.Organisation.Tax == nil || *p.Organisation.Tax != "0.00" {
+		t.Errorf("without a tax: %+v", p)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO org_taxes (id, org_id, starts_on, base, rate, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, '2026-01-01', 'revenue', 5, now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO org_card_fees (id, org_id, starts_on, rate, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, '2026-01-01', 1.5, now(), now())`, costsOrgID); err != nil {
+		t.Fatal(err)
+	}
+	p = api.MonthProfit{}
+	if err := json.NewDecoder(get(on, "2026-11").Body).Decode(&p); err != nil || p.Tax == nil ||
+		p.Tax.Base != "revenue" || p.Tax.Rate != "5.00" {
+		t.Errorf("with a tax: %+v %v", p, err)
+	}
+	// The card fee is a line, and a row by category without a category, before the equipment.
+	if n := len(p.Categories); p.Organisation == nil || p.Organisation.CardFee != "0.00" || n != 2 ||
+		p.Categories[0].CardFee == nil || !*p.Categories[0].CardFee || p.Categories[0].CategoryId != nil ||
+		p.Categories[1].CardFee != nil || !p.Categories[1].Equipment {
+		t.Errorf("with a card fee: %+v", p)
+	}
+	// Claude answers the same figures.
+	var user, org pgtype.UUID
+	if err := errors.Join(user.Scan(adminUserID), org.Scan(costsOrgID)); err != nil {
+		t.Fatal(err)
+	}
+	sub, err := access.Load(context.Background(), pool, user, org, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said, _, err := on.claudeMoney().MonthReport(context.Background(), sub, "2026-11"); err != nil ||
+		!reflect.DeepEqual(said, p) {
+		t.Errorf("Claude's month report = %+v %v, want %+v", said, err, p)
+	}
 	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
 		t.Errorf("a bad month: %d, want 400", rec.Code)
 	}
 	if !on.claudeMoney().Profit || server().claudeMoney().Profit {
 		t.Error("Claude's month report does not follow month_economics")
+	}
+}
+
+// The discounts of a month (#1314): 404 without month_economics, and of a point that is not the organisation's.
+func TestMonthDiscountsOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	get := func(s *Server, query string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/month-discounts?month="+query, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(s, web).ServeHTTP(rec, r)
+		return rec
+	}
+	server := func() *Server {
+		return New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport()
+	}
+	if rec := get(server(), "2026-11"); rec.Code != http.StatusNotFound {
+		t.Errorf("while month_economics is off: %d, want 404", rec.Code)
+	}
+	on := server().WithMonthEconomics()
+	rec := get(on, "2026-11")
+	var d api.MonthDiscounts
+	if err := json.NewDecoder(rec.Body).Decode(&d); err != nil || rec.Code != http.StatusOK || d.Month != "2026-11" ||
+		d.FullPrice != "0.00" || d.Discounts == nil || len(d.Discounts) != 0 || d.Total.Orders != 0 ||
+		d.Total.Pieces != "0" || d.Total.Amount != "0.00" || d.Points == nil || len(*d.Points) != 0 {
+		t.Errorf("on: %d %+v %v", rec.Code, d, err)
+	}
+	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
+		t.Errorf("a bad month: %d, want 400", rec.Code)
+	}
+	if rec := get(on, "2026-11&point=00000000-0000-0000-0000-00000000dead"); rec.Code != http.StatusNotFound {
+		t.Errorf("no such point: %d, want 404", rec.Code)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/DrSamoshin/crew_system/backend/internal/catalogue"
 	"github.com/DrSamoshin/crew_system/backend/internal/costs"
 	"github.com/DrSamoshin/crew_system/backend/internal/discounts"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/equipment"
 	"github.com/DrSamoshin/crew_system/backend/internal/events"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
@@ -205,6 +206,10 @@ var refusals = []refusal{
 	{settings.ErrDays, http.StatusBadRequest, api.ErrorCodeNormDays},
 	{settings.ErrPast, http.StatusBadRequest, api.ErrorCodeNormInPast},
 	{settings.ErrNormExists, http.StatusConflict, api.ErrorCodeNormExists},
+
+	{economics.ErrMonth, http.StatusBadRequest, api.ErrorCodeMonthFormat},
+	{economics.ErrBase, http.StatusBadRequest, api.ErrorCodeTaxBase},
+	{economics.ErrRate, http.StatusBadRequest, api.ErrorCodeTaxRate},
 
 	{paytaxes.ErrMonth, http.StatusBadRequest, api.ErrorCodeMonthFormat},
 	{paytaxes.ErrEmpty, http.StatusBadRequest, api.ErrorCodePayTaxListEmpty},

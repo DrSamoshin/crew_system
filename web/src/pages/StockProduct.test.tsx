@@ -542,3 +542,41 @@ test("the limits of a product in pieces are in pieces", async () => {
     ),
   );
 });
+
+test("a batch's price is changed with the VAT rate it has", async () => {
+  stub({
+    "/v1/orgs/{org_id}/vat": [],
+    "/v1/orgs/{org_id}/stock/points/{point_id}/products/{product_id}": {
+      ...butter,
+      batches: [{ ...butter.batches[0], vat_rate: "21.00" }],
+    },
+  });
+  const put = vi.spyOn(client, "PUT").mockResolvedValue({
+    data: { id: "b1", quantity: "9600.0000", since: "2026-11-28T09:00:00Z" },
+    error: undefined,
+    response: new Response(),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock/p3", { stock: true, vat: true });
+
+  await screen.findByRole("heading", { name: "Butter 82%" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Change price" })[0] as HTMLElement,
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  const vat = dialog.getByLabelText("VAT") as HTMLInputElement;
+  expect(vat.value).toBe("21%");
+  dialog.getByText(
+    "For a price entered wrongly. What was already taken keeps the old price. VAT in it 1.46. 0% when the seller charged none",
+  );
+  fireEvent.change(vat, { target: { value: "0" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/batches/{batch_id}/price",
+      {
+        params: { path: { org_id: "o1", point_id: "m1", batch_id: "b1" } },
+        body: { price: "8.40", vat_rate: "0" },
+      },
+    ),
+  );
+});

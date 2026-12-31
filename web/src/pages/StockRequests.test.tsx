@@ -952,6 +952,58 @@ test("Receive opens the supply with the product and the quantity filled in; less
   );
 });
 
+test("Receive takes the VAT rate while the organisation pays it", async () => {
+  const get = stub();
+  const before = get.getMockImplementation() as (
+    path: string,
+    init: unknown,
+  ) => Promise<unknown>;
+  const answers: Record<string, unknown> = {
+    "/v1/orgs/{org_id}/stock/points/{point_id}/restock-lines": [
+      restockLine({
+        id: "l7",
+        product_id: "p1",
+        product_name: "Croissant",
+        quantity: "30.0000",
+        status: "ordered",
+        decided_quantity: "30.0000",
+        decided_at: "2026-12-01T09:00:00Z",
+      }),
+    ],
+    "/v1/orgs/{org_id}/vat": [
+      { id: "v1", month: "2026-01", pays: true, rate: "21.00" },
+    ],
+  };
+  get.mockImplementation((async (path: string, init: unknown) =>
+    path in answers
+      ? { data: answers[path], error: undefined, response: new Response() }
+      : before(path, init)) as never);
+  const post = vi.spyOn(client, "POST").mockResolvedValue(ok({}));
+  renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    shipments: true,
+    restocking: true,
+    vat: true,
+  });
+  await screen.findByRole("heading", { name: "Restocking" });
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Receive" })[0] as HTMLElement,
+  );
+  const dialog = within(await screen.findByRole("dialog", { name: "Receive" }));
+  await dialog.findByLabelText("VAT");
+  await waitFor(() =>
+    expect((dialog.getByLabelText("Quantity") as HTMLInputElement).value).toBe(
+      "30",
+    ),
+  );
+  fireEvent.change(dialog.getByLabelText("Price"), { target: { value: "35" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Receive" }));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(post.mock.calls[0]?.[1]).toMatchObject({
+    body: { total: "35", vat_rate: "21.00", restock_line_id: "l7" },
+  });
+});
+
 test("a second Receive fills in what is left; more asks nothing; the lines are read again", async () => {
   const get = stub();
   const before = get.getMockImplementation() as (

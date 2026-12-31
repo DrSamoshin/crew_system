@@ -9,9 +9,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -29,10 +31,12 @@ var ErrBatchPrice = errors.New("stock: a batch's price is zero or more with up t
 // ChangeBatchPrice corrects a batch's price per kilogram, litre or piece. The same price leaves it
 // untouched; a batch of the product already at the new price, with the same internal price, absorbs
 // this one, which is removed, keeping the later arrival; otherwise the price is corrected in place.
-// It answers the batch that now holds the goods. It needs point.prices.edit at the point and is
+// When the organisation pays VAT on the day of the batch's goods its price is given with the rate, and the batch absorbs
+// or is absorbed only at the same VAT; goods from an own point have none (#1320). What is not given a rate keeps the part
+// of its price that is VAT. It answers the batch that now holds the goods. It needs point.prices.edit at the point and is
 // recorded with the old and the new price.
 func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subject, pointID, batchID pgtype.UUID,
-	price string, now time.Time) (BatchRow, error) {
+	price string, vat economics.Entry, now time.Time) (BatchRow, error) {
 	g, err := s.Can(access.PointPricesEdit, access.PointResource{ID: pointID, OrgID: s.OrgID})
 	if err != nil {
 		return BatchRow{}, err
@@ -41,9 +45,12 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 	if !ok {
 		return BatchRow{}, ErrBatchPrice
 	}
+	request := map[string]any{"point_id": pointID, "batch_id": batchID, "price": strings.TrimSpace(price)}
+	if vat.On && vat.Rate != nil {
+		request["vat_rate"] = *vat.Rate
+	}
 	op := audit.Operation{Action: ActionChangeBatchPrice, OrgID: s.OrgID, UserID: s.UserID, Actor: s.Actor(g),
-		PointID: pointID, Request: map[string]any{"point_id": pointID, "batch_id": batchID,
-			"price": strings.TrimSpace(price)}}
+		PointID: pointID, Request: request}
 	var out BatchRow
 	err = audit.Write(ctx, conn, op, func(ctx context.Context, tx pgx.Tx, change *audit.Change) error {
 		q := db.New(tx)
@@ -75,10 +82,14 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		if this == nil {
 			return access.ErrNotFound
 		}
+		to := this.prices
+		to.price = unit
+		if to.vat, err = correctedVAT(ctx, q, tx, s, this, unit, vat); err != nil {
+			return err
+		}
 		for i := range batches {
 			b := &batches[i]
-			if b.id != batchID && b.price.Equal(unit) && samePrice(b.internal, this.internal) &&
-				b.fromPoint == this.fromPoint && samePrice(b.made, this.made) {
+			if b.id != batchID && b.same(to) && samePrice(b.internal, this.internal) && b.fromPoint == this.fromPoint {
 				other = b
 			}
 		}
@@ -88,8 +99,8 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		}
 		held := this
 		switch {
-		case this.price.Equal(unit):
-			// The same price: untouched.
+		case this.same(to):
+			// The same price, with the same VAT in it: untouched.
 		case other != nil:
 			qn, err := numeric(this.quantity, 4)
 			if err != nil {
@@ -104,11 +115,11 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 			}
 			held = other
 		default:
-			pn, err := numeric(unit, 6)
+			pn, vn, _, _, err := to.stored()
 			if err != nil {
 				return err
 			}
-			if err := q.SetBatchPrice(ctx, db.SetBatchPriceParams{ID: this.id, UnitPrice: pn, Now: ts(now)}); err != nil {
+			if err := q.SetBatchPrice(ctx, db.SetBatchPriceParams{ID: this.id, UnitPrice: pn, UnitVat: vn, Now: ts(now)}); err != nil {
 				return fmt.Errorf("stock: correct the price: %w", err)
 			}
 		}
@@ -119,6 +130,10 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		rows, err := q.ProductBatches(ctx, db.ProductBatchesParams{PointID: pointID, ProductID: found.ProductID})
 		if err != nil {
 			return fmt.Errorf("stock: read the batches: %w", err)
+		}
+		rateOf, err := batchRates(ctx, tx, s)
+		if err != nil {
+			return err
 		}
 		found = db.BatchAtPointRow{}
 		for _, r := range rows {
@@ -144,6 +159,9 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 				}
 				out.InternalPrice = ip.Mul(per).Round(4).StringFixed(4)
 			}
+			if out.VATRate, err = rateOf(r); err != nil {
+				return err
+			}
 		}
 		if !found.ID.Valid {
 			return fmt.Errorf("stock: the batch %v is not read back", held.id)
@@ -154,4 +172,75 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		return BatchRow{}, err
 	}
 	return out, nil
+}
+
+// rateDay is the day a batch's rate goes by (#1320): that of the goods it was created with, so goods from before VAT was
+// paid get none, whenever they were entered. One that has VAT all the same took the price of a later supply, which paid its
+// debt: it goes by its last arrival.
+func rateDay(offered func(time.Time) *decimal.Decimal, cameOn, lastIn time.Time, vat decimal.Decimal) time.Time {
+	if vat.IsPositive() && offered(cameOn) == nil {
+		return lastIn
+	}
+	return cameOn
+}
+
+// correctedVAT is the VAT in a batch's corrected price per base unit, by the rate given with it (#1320). A rate is given
+// when the organisation pays VAT on the batch's day (rateDay) and only then, never for goods from an own point. Without one
+// the batch keeps the part of its price that is VAT, which what was made of goods with VAT has on any day.
+func correctedVAT(ctx context.Context, q *db.Queries, conn db.DBTX, s *access.Subject, b *batch, unit decimal.Decimal,
+	e economics.Entry) (decimal.Decimal, error) {
+	offered, err := offers(ctx, conn, s.OrgID)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	if b.fromPoint {
+		if e.On && e.Rate != nil {
+			return decimal.Zero, economics.ErrVATNotTaken
+		}
+		return decimal.Zero, nil
+	}
+	day := rateDay(offered, b.cameOn, b.lastIn, b.vat)
+	rate, err := economics.RateFor(ctx, q, s.OrgID, day, e, nil)
+	if err != nil {
+		return decimal.Zero, err
+	}
+	switch {
+	case rate != nil:
+		// The rate it has given again with the same price changes nothing: of what was made that rate is only near its VAT.
+		if o := offered(day); o != nil && b.price.IsPositive() && b.price.Equal(unit) &&
+			batchRate(b.price, b.vat, *o).Equal(*rate) {
+			return b.vat, nil
+		}
+		return vatIn(unit, rate).Round(6), nil
+	case !b.price.IsPositive():
+		return decimal.Zero, nil
+	}
+	return b.vat.Mul(unit).DivRound(b.price, 6), nil
+}
+
+// batchRates answers the rate a correction of a batch's price starts from (#1320): the one that makes the VAT in it, empty
+// for a batch that takes none — on a day without VAT (rateDay) or of goods from an own point — and while the feature is off.
+func batchRates(ctx context.Context, conn db.DBTX, s *access.Subject) (func(db.ProductBatchesRow) (string, error), error) {
+	if !vatOn(ctx) {
+		return func(db.ProductBatchesRow) (string, error) { return "", nil }, nil
+	}
+	offered, err := offers(ctx, conn, s.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	return func(r db.ProductBatchesRow) (string, error) {
+		price, err := parseDec(r.UnitPrice)
+		if err != nil {
+			return "", err
+		}
+		vat, err := parseDec(r.UnitVat)
+		if err != nil {
+			return "", err
+		}
+		o := offered(rateDay(offered, r.CameOn.Time, r.LastInAt.Time, vat))
+		if r.IsInternal || o == nil {
+			return "", nil
+		}
+		return batchRate(price, vat, *o).StringFixed(2), nil
+	}, nil
 }

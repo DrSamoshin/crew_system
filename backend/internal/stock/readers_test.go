@@ -123,7 +123,7 @@ func TestThePointsAUserMayOpenInStock(t *testing.T) {
 		counter: "Soho+inventory",
 		buyer:   "Mira+stock,Old Town+stock@2026-12-27,Soho+stock",
 	} {
-		list, err := Points(ctx, pool, subject(t, pool, user))
+		list, err := Points(ctx, pool, subject(t, pool, user), false)
 		if err != nil {
 			t.Fatalf("%s: %v", user, err)
 		}
@@ -131,19 +131,86 @@ func TestThePointsAUserMayOpenInStock(t *testing.T) {
 			t.Errorf("%s opens %s, want %s", user, got, want)
 		}
 	}
-	if _, err := Points(ctx, pool, subject(t, pool, nobody)); !errors.Is(err, access.ErrNotFound) {
+	if _, err := Points(ctx, pool, subject(t, pool, nobody), false); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without stock or inventory: error %v, want %v", err, access.ErrNotFound)
 	}
 	// Whether a point works with "to stock" is answered without points.view (#795).
 	if _, err := pool.Exec(ctx, `UPDATE points SET orders_to_stock = true WHERE id = $1`, mira); err != nil {
 		t.Fatal(err)
 	}
-	list, err := Points(ctx, pool, subject(t, pool, keeper))
+	list, err := Points(ctx, pool, subject(t, pool, keeper), false)
 	if err != nil || len(list) != 1 || !list[0].ToStock {
 		t.Errorf("Mira to stock for its keeper = %+v %v", list, err)
 	}
-	if list, _ := Points(ctx, pool, subject(t, pool, counter)); len(list) != 1 || list[0].ToStock {
+	if list, _ := Points(ctx, pool, subject(t, pool, counter), false); len(list) != 1 || list[0].ToStock {
 		t.Errorf("Soho to stock = %+v", list)
+	}
+}
+
+// With limits_tab_and_card each point says whether purchasing is held there, and one where only it is held
+// is answered too; without it the answer is as before, and the directory's readers never change (#1231).
+func TestThePointsWherePurchasingIsHeld(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	// The keeper of Mira also reads purchasing at Soho; the counter of Soho also decides it there; nobody
+	// decides it at Mira and holds nothing else.
+	for _, g := range []struct {
+		user, point string
+		right       access.Right
+	}{
+		{keeper, soho, access.PointPurchasingView},
+		{counter, soho, access.PointPurchasingEdit},
+		{nobody, mira, access.PointPurchasingEdit},
+	} {
+		if _, err := pool.Exec(ctx, `WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+				VALUES (gen_random_uuid(), 'point', $1, 'Buyer ' || $2::text, now(), now()) RETURNING id),
+			rr AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), id, $4 FROM r),
+			er AS (INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+				SELECT gen_random_uuid(), e.id, r.id, '2026-01-01', now(), now() FROM r, employees e
+				WHERE e.org_id = $1 AND e.user_id = $2::text::uuid RETURNING id)
+			INSERT INTO employee_role_points (id, employee_role_id, point_id, created_at)
+			SELECT gen_random_uuid(), id, $3, now() FROM er`, orgID, g.user, g.point, string(g.right)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	describe := func(list []Point) string {
+		var out []string
+		for _, p := range list {
+			s := p.Name
+			if p.Stock {
+				s += "+stock"
+			}
+			if p.Inventory {
+				s += "+inventory"
+			}
+			if p.Purchasing {
+				s += "+purchasing"
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, ",")
+	}
+	for _, c := range []struct{ user, on, off string }{
+		{keeper, "Mira+stock,Soho+purchasing", "Mira+stock"},
+		{counter, "Soho+inventory+purchasing", "Soho+inventory"},
+		{buyer, "Mira+stock,Old Town+stock,Soho+stock", "Mira+stock,Old Town+stock,Soho+stock"},
+		{nobody, "Mira+purchasing", ""},
+	} {
+		list, err := Points(ctx, pool, subject(t, pool, c.user), true)
+		if got := describe(list); err != nil || got != c.on {
+			t.Errorf("%s with the feature opens %s %v, want %s", c.user, got, err, c.on)
+		}
+		list, err = Points(ctx, pool, subject(t, pool, c.user), false)
+		if c.off == "" {
+			if !errors.Is(err, access.ErrNotFound) {
+				t.Errorf("%s without the feature: error %v, want %v", c.user, err, access.ErrNotFound)
+			}
+		} else if got := describe(list); err != nil || got != c.off {
+			t.Errorf("%s without the feature opens %s %v, want %s", c.user, got, err, c.off)
+		}
+	}
+	if _, err := ReadDirectory(ctx, pool, subject(t, pool, nobody), now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("the directory with purchasing alone: error %v, want %v", err, access.ErrNotFound)
 	}
 }
 

@@ -289,3 +289,9 @@ func TestSelectOwnListIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().SelectOwnList = true, want false until the select_own_list release task")
 	}
 }
+
+func TestCatalogueListScrollsIsOnInProduction(t *testing.T) {
+	if !Production().CatalogueListScrolls {
+		t.Fatal("Production().CatalogueListScrolls = false, want true since its only task #1266")
+	}
+}

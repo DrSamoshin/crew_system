@@ -260,21 +260,25 @@ FROM stock_balances
 WHERE product_id = @product_id;
 
 -- name: ProductGoesInto :many
--- The cards whose recipe takes the card, by name in any letter case.
-SELECT p.id, p.name
+-- The cards whose recipe takes the card, hidden ones among them, each with its category's name (#1246),
+-- by name in any letter case.
+SELECT p.id, p.name, c.name AS category_name, p.is_active
 FROM recipe_lines l
 JOIN products p ON p.id = l.product_id
+JOIN product_categories c ON c.id = p.category_id
 WHERE l.input_product_id = $1
 ORDER BY LOWER(p.name), p.id;
 
 -- name: ProductGoesWith :many
--- The products a consumable goes with, for any type of order, by name in any letter case (#1104). See
+-- The products a consumable goes with, for any type of order, hidden ones among them, each with its
+-- category's name (#1246), by name in any letter case (#1104). See
 -- docs/operations/catalog/consumables.md#what-goes-with-a-product-is-said-on-its-card.
-SELECT p.id, p.name
+SELECT p.id, p.name, c.name AS category_name, p.is_active
 FROM product_consumables pc
 JOIN products p ON p.id = pc.product_id
+JOIN product_categories c ON c.id = p.category_id
 WHERE pc.consumable_id = $1
-GROUP BY p.id, p.name
+GROUP BY p.id, p.name, c.name, p.is_active
 ORDER BY LOWER(p.name), p.id;
 
 -- name: RecipeTree :many

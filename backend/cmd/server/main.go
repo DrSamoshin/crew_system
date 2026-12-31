@@ -107,6 +107,9 @@ func run() error {
 				if flags.Consumables {
 					api.WithConsumables()
 				}
+				if flags.CatalogueCardClear {
+					api.WithCatalogueCardClear()
+				}
 			}
 			if flags.DiscountsAndTags {
 				api.WithDiscountsAndTags()

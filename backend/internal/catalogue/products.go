@@ -172,12 +172,13 @@ const (
 	KindConsumables Kind = "consumables"
 )
 
-// Filter narrows the list: a part of the name, a category, a mark, and hidden cards too.
+// Filter narrows the list: a part of the name, a category, a mark. It lists the shown cards, or with
+// OnlyHidden the hidden ones alone.
 type Filter struct {
 	Search     string
 	CategoryID pgtype.UUID
 	Kind       Kind
-	WithHidden bool
+	OnlyHidden bool
 }
 
 // Draft is a card as it is created or changed. Hidden is read only on a change.
@@ -208,7 +209,7 @@ func Products(ctx context.Context, conn db.DBTX, s *access.Subject, f Filter, no
 	if err := canRead(s); err != nil {
 		return nil, err
 	}
-	p := db.ProductsParams{Now: ts(now), OrgID: s.OrgID, CategoryID: f.CategoryID, WithHidden: f.WithHidden,
+	p := db.ProductsParams{Now: ts(now), OrgID: s.OrgID, CategoryID: f.CategoryID, OnlyHidden: f.OnlyHidden,
 		OnlyStored: f.Kind == KindIngredients, OnlySold: f.Kind == KindProducts,
 		OnlyConsumable: f.Kind == KindConsumables}
 	if search := strings.TrimSpace(f.Search); search != "" {

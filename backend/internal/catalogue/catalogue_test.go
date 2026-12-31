@@ -439,9 +439,13 @@ func TestTheListFiltersAndCountsThePointsSelling(t *testing.T) {
 	if list, _ := Products(ctx, pool, s, Filter{Kind: KindAll}, now); productNames(list) != "Cake 100%_off,Croissant,Flour" {
 		t.Errorf("a hidden card is listed: %s", productNames(list))
 	}
-	list, err = Products(ctx, pool, subject(t, pool, viewer), Filter{Kind: KindIngredients, WithHidden: true}, now)
-	if err != nil || productNames(list) != "Croissant,Flour,milk" || !list[2].Hidden {
-		t.Errorf("hidden on request: %+v %v", list, err)
+	list, err = Products(ctx, pool, subject(t, pool, viewer), Filter{Kind: KindIngredients, OnlyHidden: true}, now)
+	if err != nil || productNames(list) != "milk" || !list[0].Hidden {
+		t.Errorf("only hidden on request: %+v %v", list, err)
+	}
+	// The other filters go on working on the hidden cards.
+	if list, err := Products(ctx, pool, s, Filter{Kind: KindProducts, OnlyHidden: true}, now); err != nil || len(list) != 0 {
+		t.Errorf("hidden products: %+v %v, want none", list, err)
 	}
 }
 

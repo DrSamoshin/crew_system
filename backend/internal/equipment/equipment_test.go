@@ -317,10 +317,11 @@ func TestTheListAndTheCard(t *testing.T) {
 		want     string
 	}{
 		{owner, false, "[Grinder Laptop]"},
-		{owner, true, "[Grinder Laptop Oven]"},
+		{owner, true, "[Oven]"},
 		{viewer, false, "[Grinder Laptop]"},
 		// point.costs reaches the items standing at the role's points, and no shared item.
-		{barista, true, "[Grinder]"},
+		{barista, false, "[Grinder]"},
+		{barista, true, "[]"},
 	} {
 		list, err := List(ctx, pool, subject(t, pool, c.user), c.outOfUse, now)
 		if err != nil || fmtList(names(list)) != c.want {

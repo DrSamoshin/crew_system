@@ -10,7 +10,8 @@ stable: false
 
 # Economics of a Month
 
-**Drawn, not in the scope yet.** What the organisation earned in a month and what each point did. It takes the place of the tables "By point"
+**In the scope since 2026-12-31, all but VAT**: whatever this page says of VAT, and the mock-ups with it, waits — see
+[point-economics](../operations/economics/point-economics.md#vat). What the organisation earned in a month and what each point did. It takes the place of the tables "By point"
 and "What the points earned" of the [month report](costs.md#month-report), which holds until this is built. What each line means and
 how it is counted is in [point-economics](../operations/economics/point-economics.md).
 
@@ -55,7 +56,7 @@ Three parts of the [settings](organisation.md#settings), `settings.view` to see 
 and moves no past month unless that month is chosen; then the dialog names the months it recalculates.
 
 - **Tax**: Of revenue or Of profit, and the rate. With none the section says that profit is counted without a tax
-- **VAT**: the organisation pays it or not, and the rate offered for new sums
+- **VAT**, not in the scope yet and absent from the page: the organisation pays it or not, and the rate offered for new sums
 - **Card fee**: a percentage of what guests paid by card. From its month the fee is not entered among the costs by hand, and the dialog says so
 
 ## Mock-ups

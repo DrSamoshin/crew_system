@@ -46,6 +46,9 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 - **Details**, as many columns on a desktop as there are fields, over the whole width: category, unit, how much is in stock and at how many points, how many recipes it goes into, and the **time to make**: the
   [minutes of its recipe](../operations/catalog/recipes.md), "2 min", with the quantity when it is not one, "60 min for 40 pcs"; a dash without them. It is
   changed in the recipe. What happens when it is sold is not said there: the marks and the recipe say it. Decided 2026-12-31
+- **A card with the mark Product alone, as a drink made for the guest, shows neither how much is in stock nor what it goes into**: it
+  [has no balance](../operations/catalog/product.md#what-the-marks-decide). Both are shown all the same while it has something in stock or stands in a recipe. A consumable
+  shows its stock always. Decided 2026-12-31
 - **Goes into** is pressed when there is something: "2 recipes" opens a list of the products whose recipe takes this card, by name, each
   with its category, and a press on one opens its card. It is a list under the field on a desktop and a bottom sheet on a phone. A hidden card
   stands there with the badge Hidden. "No recipe" is plain text. A consumable's card opens the products it goes with in the same

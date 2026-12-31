@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, scope, staff, payroll, release]
 sources: []
 related: [operations/staff/pay-taxes.md, _index.md, _todo.md, operations/access/rights-and-roles.md, operations/access/employees.md, operations/access/memberships.md, operations/staff/pay.md, operations/staff/absence.md, operations/staff/calendar.md, operations/staff/timesheet.md, operations/economics/profit.md, operations/economics/month-close.md, architecture.md, deployment.md, operations/_todo.md, operations/access/audit.md, web/_index.md, operations/economics/costs.md, operations/economics/equipment.md, web/costs.md, operations/access/claude.md, web/claude.md, operations/catalog/_index.md, operations/stock/_index.md, operations/transfers/_index.md, web/catalogue.md, web/stock.md, operations/stock/conversion.md, operations/supply/restocking.md, operations/selling/tags.md, operations/catalog/consumables.md, operations/economics/point-economics.md, web/sales.md, operations/discounts/directory.md, web/economics.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -36,6 +36,7 @@ of it; the first release as a whole is still everything crew does today plus the
 | **Catalogue** — added 2026-12-27 | One card for ingredients and products, a recipe with its quantity and time, the material cost and the production price, internal and external prices with their history | [catalogue](operations/catalog/_index.md), [screens](web/catalogue.md) |
 | **Stock** — added 2026-12-27 | Balances of each point, [limits and restocking](operations/supply/restocking.md) (added 2026-12-29), supplies, [conversions](operations/stock/conversion.md) (added 2026-12-29), counts, requests, orders to stock and to ship, shipments between points, deliveries to a guest and their refunds; ingredients and a workshop's profit in the month report | [stock](operations/stock/_index.md), [supply](operations/supply/supply.md), [order](operations/selling/order.md), [refunds](operations/selling/refunds.md#any-completed-order-whole-or-in-part), [transfers](operations/transfers/_index.md), [month report](operations/economics/costs.md#ingredients-in-the-month-report), [screens](web/stock.md) |
 | **Sales** — added 2026-12-30 | Guests' orders on site, to go and by delivery, paid when written; discounts and tags from the organisation's lists; refunds with a reason; consumables taken by the type of the order; sales and consumables in the month report | [a guest's order](operations/selling/order.md#a-guests-order), [tags](operations/selling/tags.md), [discounts](operations/discounts/directory.md), [consumables](operations/catalog/consumables.md), [refunds](operations/selling/refunds.md), [screens](web/sales.md) |
+| **Economics of a month** — added 2026-12-31 | The profit of the organisation and of each point in one table, discounts by name, common costs by opening hours, the tax on revenue or on profit, the card fee; without VAT | [point-economics](operations/economics/point-economics.md), [where a discount is counted](operations/discounts/bearers.md), [screens](web/economics.md) |
 
 Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `shifts`, `absences`, `events`, `payroll`, `costs`, `claude`,
 `catalog`, `stock`, `sales`, `purchasing`, `inventory`, `prices` — see
@@ -45,9 +46,8 @@ Features: `orgs`, `admins`, `audit`, `points`, `settings`, `roles`, `staff`, `sh
 
 - **The month close.** No period is closed and nothing is frozen — see below
 - **Customers with an account, loyalty programmes, businesses, an application for taking orders**
-- **Profit of a point that sells to guests, and of the organisation, with taxes, VAT and the card fee.** Decided 2026-12-30 as the
-  stage after sales, see [point-economics](operations/economics/point-economics.md). Until then the month report shows sales, and
-  profit only for a point that sells nothing at a counter
+- **[VAT](operations/economics/point-economics.md#vat)**: its setting, the rates on supplies, costs, equipment and products, and the three figures in the
+  economics. The forms where a rate is entered are not drawn yet. Until then every sum is counted as entered. Decided 2026-12-31
 - **Bonuses.** They depend on profit, so they come after orders. Decided 2026-12-26
 - **Devices.** Orders are taken by a signed-in employee; a tablet that sells as the point comes later
 
@@ -86,3 +86,6 @@ delivers to guests; and the month report shows what each point used and what the
 
 With sales: a barista takes an order on site or to go, with a discount and tags, is paid, completes it and refunds one when
 needed; its ingredients and consumables leave stock; and the month report shows what each point sold.
+
+With the economics of a month: the owner sets the tax and the card fee, and reads for any month the net profit of the organisation
+and of each point, line by line, with what discounts took off by name.

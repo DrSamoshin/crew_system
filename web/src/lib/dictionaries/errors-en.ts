@@ -452,7 +452,7 @@ const sentences: Sentences = {
   product_field_value:
     "What is entered does not fit the field: one value, or a number from 0 with up to 4 decimals.",
   product_fields_changed:
-    "The fields of the category or their values have changed. Open the card again.",
+    "The fields of the category or their values have changed. Close the form and open it again.",
   discount_name: "A discount needs a name of 1 to 100 characters.",
   discount_name_taken:
     "The organisation already has a discount with this name.",

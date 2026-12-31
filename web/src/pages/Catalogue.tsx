@@ -42,6 +42,7 @@ import {
   useCategoryFields,
   useFieldValues,
 } from "./CatalogueFieldInputs";
+import { codeOf } from "../lib/errors";
 import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
@@ -684,8 +685,17 @@ export function CardDialog({
       onClose();
       onAdded?.(saved);
     },
-    // A refusal is read in the form.
-    onError: () => setEndings(null),
+    // A refusal is read in the form. A field or a value that is gone is read anew for the next opening.
+    onError: (error) => {
+      setEndings(null);
+      if (codeOf(error)?.code === "product_fields_changed") {
+        for (const what of ["products", "product-categories"]) {
+          void queryClient.invalidateQueries({
+            queryKey: ["orgs", orgId, what],
+          });
+        }
+      }
+    },
   });
   // Asked before a mark is taken off: the prices that need it end today.
   const ask = useMutation({
@@ -716,6 +726,8 @@ export function CardDialog({
     (similar === undefined || chosenCategory !== undefined) &&
     sale !== "none" &&
     contentsValid &&
+    // The fields of the category are seen before the card is saved.
+    !(categoryFields && chosenCategory !== undefined && asked.isPending) &&
     fieldsFit(asked.data ?? [], held);
   if (endings !== null) {
     return (

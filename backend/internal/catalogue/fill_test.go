@@ -86,6 +86,11 @@ func TestACardIsFilledIn(t *testing.T) {
 	if got := w.filled(p.ID); got != "Country=Brazil,Rwanda; Roast=Espresso; Grown at=" {
 		t.Errorf("changed = %s", got)
 	}
+	// What was replaced and emptied is in the record too.
+	if n := count(t, w.pool, `SELECT count(*) FROM audit_records, jsonb_object_keys(payload->'before') k
+		WHERE action = $1 AND k LIKE 'product_field_values%'`, ActionUpdateProduct); n != 2 {
+		t.Errorf("%d removed values in the record of the change, want 2", n)
+	}
 	if got := optionLine(w.detail(roast)); got != "Espresso:1,Filter:0" {
 		t.Errorf("the values = %s, want no second Espresso", got)
 	}

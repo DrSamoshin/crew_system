@@ -198,7 +198,7 @@ export function CategoryFieldInputs({
   onChange: () => void;
 }) {
   const t = useT();
-  if (fields.isError) {
+  if (fields.isError && fields.data === undefined) {
     return (
       <Banner tone="error" title={t.catalogue.fieldsFailed}>
         <Button onClick={() => void fields.refetch()}>

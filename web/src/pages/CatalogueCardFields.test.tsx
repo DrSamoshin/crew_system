@@ -317,3 +317,51 @@ test("a similar card is filled in, waits for another name and opens when added",
     ],
   });
 });
+
+test("a card without fields has a similar one too, under the prices and over the pinned Edit on a phone", async () => {
+  stub([]);
+  const post = writes("POST");
+  renderAt("/orgs/o1/catalogue/p1", flags);
+  await screen.findByRole("heading", { name: "Huila 250 g" });
+  const [desktop, phone] = screen.getAllByRole("button", {
+    name: "Create a similar one",
+  }) as [HTMLElement, HTMLElement];
+  expect(desktop.className).toContain("max-md:hidden");
+  expect(phone.className).toContain("md:hidden");
+  const recipe = screen.getByRole("region", { name: "Recipe" });
+  expect(
+    recipe.compareDocumentPosition(phone) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(phone);
+  const dialog = await screen.findByRole("dialog", { name: "New card" });
+  type(within(dialog).getByLabelText("Name"), "Huila 1 kg");
+  await waitFor(() => expect(save(dialog, "Add").disabled).toBe(false));
+  fireEvent.click(save(dialog, "Add"));
+  await waitFor(() => expect(post).toHaveBeenCalled());
+  expect(bodyOf(post)).not.toHaveProperty("fields");
+});
+
+test("a value gone meanwhile is refused, and the card is read anew", async () => {
+  stub();
+  vi.spyOn(client, "POST").mockImplementation((async () => ({
+    error: { code: "product_fields_changed" },
+    response: new Response(null, { status: 409 }),
+  })) as never);
+  renderAt("/orgs/o1/catalogue/p1", flags);
+  await screen.findByRole("heading", { name: "Huila 250 g" });
+  press("Create a similar one");
+  const dialog = await screen.findByRole("dialog", { name: "New card" });
+  type(within(dialog).getByLabelText("Name"), "Huila 1 kg");
+  await waitFor(() => expect(save(dialog, "Add").disabled).toBe(false));
+  const reads = () =>
+    vi
+      .mocked(client.GET)
+      .mock.calls.filter(
+        (call) =>
+          (call as unknown[])[0] === "/v1/orgs/{org_id}/products/{product_id}",
+      ).length;
+  const before = reads();
+  fireEvent.click(save(dialog, "Add"));
+  await within(dialog).findByText(/Close the form and open it again/);
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+});

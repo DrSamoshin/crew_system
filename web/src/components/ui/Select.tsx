@@ -190,9 +190,8 @@ export function Select({
   const chosen = several === undefined ? all.find(isChosen) : undefined;
   const chosenIndex = Math.max(all.findIndex(isChosen), 0);
   const canOpen = !locked && !disabled;
-  // A list without a single choice opens only to say that the text typed finds nothing, or in the sheet,
-  // where its search is, to add the first one.
-  const openable = all.length > 0 || (phone && onAdd !== undefined);
+  // A list without a single choice opens only to say that the text typed finds nothing, or to add the first.
+  const openable = all.length > 0 || onAdd !== undefined;
   const open = opened === place && canOpen && (openable || text !== "");
   if (opened !== null && !open) {
     // Locked, disabled or emptied while open: it does not come back by itself afterwards.
@@ -488,7 +487,7 @@ export function Select({
               "fixed inset-auto z-60 m-0 overflow-y-auto overscroll-contain rounded-control border-border-default bg-bg-canvas shadow-lg",
           })}
     >
-      {count === 0 && text !== "" && (
+      {count === 0 && (
         <div
           role="status"
           style={{ height: rowHeight }}
@@ -623,7 +622,11 @@ export function Select({
                     aria-label={fill(t.common.takeOff, { name: one.label })}
                     // The focus stays on the field, and an open list stays open.
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => onChange(one.value)}
+                    onClick={() => {
+                      // From the keyboard the cross had the focus, and it goes away.
+                      field.current?.focus();
+                      onChange(one.value);
+                    }}
                     className="rounded-full p-0.5 text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-accent-default"
                   >
                     <Icon icon={X} />

@@ -373,7 +373,7 @@ test("the last row adds the typed name when no choice has it, in any case", () =
 
 test("several choices are chips, and the list stays open for the next one", () => {
   const onChange = vi.fn();
-  render(<Field several={[OPTIONS[1]!]} onChange={onChange} />);
+  render(<Field several={OPTIONS.slice(1, 2)} onChange={onChange} />);
   expect(field().value).toBe("");
   fireEvent.click(field());
   expect(rows().map((row) => row.getAttribute("aria-selected"))).toEqual([
@@ -388,6 +388,8 @@ test("several choices are chips, and the list stays open for the next one", () =
   expect(field().value).toBe("");
   fireEvent.click(screen.getByRole("button", { name: "Remove Beta" }));
   expect(onChange.mock.calls).toEqual([["g"], ["b"]]);
+  // The focus does not go away with the cross.
+  expect(document.activeElement).toBe(field());
 });
 
 test("on a phone the sheet opens without a single choice, to add the first one", () => {

@@ -192,7 +192,6 @@ const flags = {
   catalogue: true,
   stock: true,
   stockLimits: true,
-  categoryFields: true,
 };
 const catalogue = "/orgs/o1/catalogue";
 const stock = "/orgs/o1/points/m1/stock";
@@ -389,14 +388,6 @@ for (const [what, path] of [
     renderAt(`${path}?category=k1,k2,k3`, flags);
     await screen.findByRole("table");
     expect(shown(await categories())).toBe("3 categories");
-  });
-
-  test(`${what}: with the flag off the list is as before`, async () => {
-    stub();
-    renderAt(path, { ...flags, categoryFields: false });
-    await screen.findByRole("table");
-    screen.getByLabelText("Search by name");
-    expect(screen.queryByRole("button", { name: /^Filters/ })).toBeNull();
   });
 }
 

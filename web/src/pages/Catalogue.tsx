@@ -54,7 +54,7 @@ import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
 // with its category, the marks, the unit and at how many points it is sold (what its recipe is for
-// is said on the card only) — filtered by a search, a category, All / Ingredients / Products (and
+// is said on the card only) — found by a search, categories and their fields (#1334), All / Ingredients / Products (and
 // Consumables with the consumables feature, #1108); Show only hidden lists the hidden
 // cards alone; a row opens the card. With
 // org.catalog.edit, the categories window (CatalogueCategories) and Add a card. With the
@@ -135,12 +135,13 @@ export function Catalogue({
   sales?: boolean;
   // The catalogue_list_scrolls feature: the list scrolls under the filters and its head (#1266).
   scrolls?: boolean;
-  // The category_fields feature: a category in the window opens its card (#1332), and the list is searched
-  // and filtered by the fields (#1334): then category holds the ids of several, and what is found is found here.
+  // The category_fields feature: a category in the window opens its card (#1332), and the form of a card has
+  // the fields of its category (#1333).
   categoryCards?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
+  // The category holds the ids of several.
   const [{ search, category, fields, kind, hidden }, set] = useListView({
     search: "",
     category: "",
@@ -159,13 +160,9 @@ export function Catalogue({
   const [managing, setManaging] = useState(false);
   const [adding, setAdding] = useState(false);
 
-  const term = search.trim();
-  const list = (query: {
-    search?: string;
-    category?: string;
-    kind?: Kind;
-    hidden?: boolean;
-  }) => ({
+  // Every card the toggle shows; what is found among them is found here.
+  const query = hidden ? { hidden: true } : {};
+  const products = useQuery({
     queryKey: ["orgs", orgId, "products", query],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
@@ -175,16 +172,6 @@ export function Catalogue({
       return data ?? refused(response, error);
     },
   });
-  const products = useQuery(
-    list({
-      ...(!categoryCards && {
-        ...(term !== "" && { search: term }),
-        ...(category !== "" && { category }),
-        ...(kind !== "all" && { kind }),
-      }),
-      ...(hidden && { hidden: true }),
-    }),
-  );
   const categories = useQuery({
     queryKey: ["orgs", orgId, "product-categories"],
     queryFn: async () => {
@@ -209,18 +196,10 @@ export function Catalogue({
           ? p.product
           : p.ingredient),
   });
-  const filtered =
-    kind !== "all" ||
-    (categoryCards ? filters.narrowed : term !== "" || category !== "");
-  // Every card the toggle shows, for "12 of 46 cards" while a filter is on.
-  const all = useQuery({
-    ...list(hidden ? { hidden: true } : {}),
-    enabled: filtered,
-  });
-  // With the fields the list waits for the categories, which say what of the address is known.
-  const data = !categoryCards
-    ? products.data
-    : products.data === undefined || categories.data === undefined
+  const filtered = kind !== "all" || filters.narrowed;
+  // The list waits for the categories, which say what of the address is known.
+  const data =
+    products.data === undefined || categories.data === undefined
       ? undefined
       : filters.shown;
   // The table's block, which scrolls on a desktop with catalogue_list_scrolls.
@@ -248,36 +227,20 @@ export function Catalogue({
       label={t.catalogue.showOnlyHidden}
     />
   );
-  const searchLabel = categoryCards
-    ? t.catalogue.find.search
-    : t.catalogue.search;
   const bar = (
     <div className={`flex flex-col gap-3 ${scrolls ? pinnedFilters : ""}`}>
       <div className="grid grid-cols-2 gap-3 md:flex md:items-center">
         <Input
-          aria-label={searchLabel}
-          placeholder={searchLabel}
-          className={categoryCards ? "max-md:col-span-2 md:w-55" : "md:w-80"}
+          aria-label={t.catalogue.find.search}
+          placeholder={t.catalogue.find.search}
+          className="max-md:col-span-2 md:w-55"
           value={search}
           maxLength={100}
           onChange={(e) => set({ search: e.target.value })}
         />
-        {categoryCards ? (
-          <div className="max-md:col-span-2">
-            <CategoriesAndFilters filters={filters} />
-          </div>
-        ) : (
-          <Select
-            compact
-            aria-label={t.catalogue.category}
-            className="md:w-48"
-            value={category}
-            onChange={(v) => set({ category: v })}
-            empty={t.catalogue.allCategories}
-            search
-            options={named(categories.data ?? [])}
-          />
-        )}
+        <div className="max-md:col-span-2">
+          <CategoriesAndFilters filters={filters} />
+        </div>
         <div className="col-span-2 *:w-full *:*:flex-1 md:*:w-auto">
           <Segmented
             label={t.catalogue.kind}
@@ -299,7 +262,7 @@ export function Catalogue({
           </Button>
         )}
       </div>
-      {categoryCards && <ChosenFilters filters={filters} />}
+      <ChosenFilters filters={filters} />
     </div>
   );
 
@@ -307,7 +270,7 @@ export function Catalogue({
   if (
     products.isError ||
     // Without the categories the filters of the address would be dropped unseen.
-    (categoryCards && data === undefined && categories.isError)
+    (data === undefined && categories.isError)
   ) {
     body = (
       <ErrorPanel
@@ -322,15 +285,8 @@ export function Catalogue({
     );
   } else if (data === undefined) {
     body = <SkeletonRows rows={8} />;
-  } else if (
-    hidden &&
-    data.length === 0 &&
-    (!filtered || all.data?.length === 0)
-  ) {
+  } else if (hidden && products.data?.length === 0) {
     body = <EmptyState title={t.catalogue.nothingHidden} />;
-  } else if (hidden && data.length === 0 && all.isPending) {
-    // Whether nothing is hidden at all or the filters fit nothing is not known yet.
-    body = <SkeletonRows rows={8} />;
   } else if (categories.data?.length === 0) {
     // While there is no category a card cannot be added: create one first, or ask for one.
     body = edits ? (
@@ -371,16 +327,15 @@ export function Catalogue({
   } else {
     const cards = pluralText(
       language,
-      all.data?.length ?? 0,
+      products.data?.length ?? 0,
       t.catalogue.cards,
     );
-    const count =
-      filtered && all.data !== undefined
-        ? fill(t.catalogue.shownOf, {
-            shown: new Intl.NumberFormat(locale).format(data.length),
-            count: cards,
-          })
-        : pluralText(language, data.length, t.catalogue.cards);
+    const count = filtered
+      ? fill(t.catalogue.shownOf, {
+          shown: new Intl.NumberFormat(locale).format(data.length),
+          count: cards,
+        })
+      : cards;
     body = (
       <>
         <div className="max-md:hidden">
@@ -482,16 +437,14 @@ export function Catalogue({
           </Button>
         </div>
       )}
-      {categoryCards && <FiltersDrawer filters={filters} />}
+      <FiltersDrawer filters={filters} />
       {adding && (
         <CardDialog
           orgId={orgId}
           categories={shownCategories}
           filtered={
             // Of several categories none is the one to offer.
-            categoryCards && filters.chosen.length !== 1
-              ? ""
-              : (filters.chosen[0]?.id ?? category)
+            filters.chosen.length === 1 ? (filters.chosen[0]?.id ?? "") : ""
           }
           packContents={packContents}
           consumables={consumables}

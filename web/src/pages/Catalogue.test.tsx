@@ -156,7 +156,7 @@ test("a row opens the card", async () => {
   );
 });
 
-test("search, category, kind and Show only hidden filter the list; the address keeps them all", async () => {
+test("search, categories, kind and Show only hidden filter the list; the address keeps them all", async () => {
   const get = stub();
   const router = renderAt("/orgs/o1/catalogue", { catalogue: true });
 
@@ -170,62 +170,38 @@ test("search, category, kind and Show only hidden filter the list; the address k
     "Old",
   ]);
   await chooseWithSearch(category, "Bakery");
+  fireEvent.click(screen.getByRole("option", { name: "Drinks" }));
   fireEvent.click(screen.getByRole("radio", { name: "Products" }));
   // Beside Add a card on a desktop, under the filters on a phone.
   const toggles = screen.getAllByRole("switch", { name: "Show only hidden" });
   expect(toggles).toHaveLength(2);
   fireEvent.click(toggles[0] as HTMLElement);
-  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
-    target: { value: " cro " },
-  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Search by name or value" }),
+    {
+      target: { value: " cro " },
+    },
+  );
   await waitFor(() =>
     expect(router.state.location.search).toBe(
-      "?search=+cro+&category=k3&kind=products&hidden=true",
+      "?search=+cro+&category=k3%2Ck4&kind=products&hidden=true",
     ),
   );
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
       params: {
         path: { org_id: "o1" },
-        query: {
-          search: "cro",
-          category: "k3",
-          kind: "products",
-          hidden: true,
-        },
+        query: { hidden: true },
       },
     }),
   );
   // While filtered, the count is of every card the toggle shows.
-  await screen.findByText("4 of 4 cards");
+  await screen.findByText("1 of 4 cards");
 });
 
 test("nothing found says to change the filters", async () => {
-  const get = stub();
-  get.mockImplementation((async (
-    path: string,
-    init: { params: { query?: object } },
-  ) => ({
-    data:
-      path === "/v1/orgs/{org_id}/products"
-        ? Object.keys(init.params.query ?? {}).length === 0
-          ? cards
-          : []
-        : path === "/v1/orgs/{org_id}/product-categories"
-          ? categories
-          : path === "/v1/orgs/{org_id}/me/access"
-            ? {
-                employee_id: "e1",
-                rights: [
-                  { right: "org.catalog.view", via_platform_role: false },
-                ],
-                points: [],
-              }
-            : { platform: false, organisations: [coffee] },
-    error: undefined,
-    response: new Response(),
-  })) as never);
-  renderAt("/orgs/o1/catalogue?kind=ingredients", { catalogue: true });
+  stub();
+  renderAt("/orgs/o1/catalogue?search=bread", { catalogue: true });
   await screen.findByText("No cards match");
 });
 
@@ -336,7 +312,7 @@ test("the categories window: New, Rename, Hide, Delete an empty one after asking
   );
 });
 
-/** Answers the cards as the server does: the hidden ones alone or the shown ones, by the search. */
+/** Answers the cards as the server does: the hidden ones alone or the shown ones. */
 function stubCards(hidden: (typeof cards)[number][]) {
   const get = stub();
   const others = get.getMockImplementation() as unknown as (
@@ -344,17 +320,13 @@ function stubCards(hidden: (typeof cards)[number][]) {
   ) => Promise<unknown>;
   get.mockImplementation((async (
     path: string,
-    init?: { params?: { query?: { search?: string; hidden?: boolean } } },
+    init?: { params?: { query?: { hidden?: boolean } } },
   ) => {
     if (path !== "/v1/orgs/{org_id}/products") {
       return others(path);
     }
-    const query = init?.params?.query;
-    const term = (query?.search ?? "").toLowerCase();
     return {
-      data: (query?.hidden === true ? hidden : cards).filter((c) =>
-        c.name.toLowerCase().includes(term),
-      ),
+      data: init?.params?.query?.hidden === true ? hidden : cards,
       error: undefined,
       response: new Response(),
     };
@@ -377,7 +349,9 @@ test("Show only hidden lists the hidden cards alone, and the count counts them",
   expect(within(table).queryByText("Croissant")).toBeNull();
   screen.getByText("2 cards");
 
-  const search = screen.getByRole("textbox", { name: "Search by name" });
+  const search = screen.getByRole("textbox", {
+    name: "Search by name or value",
+  });
   fireEvent.change(search, { target: { value: "tea" } });
   await screen.findByText("1 of 2 cards");
   // A search that fits nothing has the usual words.
@@ -396,9 +370,12 @@ test("with no hidden cards the list says so, a title alone, whatever is searched
   renderAt("/orgs/o1/catalogue?hidden=true", { catalogue: true });
   const title = await screen.findByText("Nothing hidden");
   expect(title.parentElement?.textContent).toBe("Nothing hidden");
-  fireEvent.change(screen.getByRole("textbox", { name: "Search by name" }), {
-    target: { value: "tea" },
-  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Search by name or value" }),
+    {
+      target: { value: "tea" },
+    },
+  );
   await screen.findByText("Nothing hidden");
 });
 
@@ -626,7 +603,7 @@ const cup = {
 };
 
 test("with consumables the list filters by Consumables and a row carries the mark", async () => {
-  const get = stub({ "/v1/orgs/{org_id}/products": [...cards, cup] });
+  stub({ "/v1/orgs/{org_id}/products": [...cards, cup] });
   const router = renderAt("/orgs/o1/catalogue", {
     catalogue: true,
     consumables: true,
@@ -640,11 +617,8 @@ test("with consumables the list filters by Consumables and a row carries the mar
   await waitFor(() =>
     expect(router.state.location.search).toBe("?kind=consumables"),
   );
-  await waitFor(() =>
-    expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products", {
-      params: { path: { org_id: "o1" }, query: { kind: "consumables" } },
-    }),
-  );
+  screen.getByText("1 of 5 cards");
+  expect(within(table).queryByText("Croissant")).toBeNull();
 });
 
 test("without consumables there is no Consumables filter", async () => {
@@ -751,7 +725,9 @@ test("a card opened from a filtered list leads back to the same list", async () 
     expect(router.state.location.pathname).toBe("/orgs/o1/catalogue"),
   );
   expect(router.state.location.search).toBe(address);
-  const search = await screen.findByRole("textbox", { name: "Search by name" });
+  const search = await screen.findByRole("textbox", {
+    name: "Search by name or value",
+  });
   expect((search as HTMLInputElement).value).toBe("cro");
 });
 
@@ -777,7 +753,9 @@ test("the rows scroll inside the block under the head of the table, and a phone'
     expect(head.className.split(" ")).toContain("sticky");
     expect(head.className.split(" ")).toContain("top-0");
   }
-  const search = screen.getByRole("textbox", { name: "Search by name" });
+  const search = screen.getByRole("textbox", {
+    name: "Search by name or value",
+  });
   const filters = search.closest('[class*="sticky"]') as HTMLElement;
   expect(filters.className.split(" ")).toContain("max-md:sticky");
   expect(filters.className.split(" ")).toContain("max-md:top-0");
@@ -817,7 +795,7 @@ test("without catalogue_list_scrolls the list scrolls with the page, as before",
   }
   expect(
     screen
-      .getByRole("textbox", { name: "Search by name" })
+      .getByRole("textbox", { name: "Search by name or value" })
       .closest('[class*="sticky"]'),
   ).toBeNull();
 });

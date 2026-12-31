@@ -3,7 +3,7 @@ title: Schema
 type: reference
 tags: [crew_system, operations, schema, entities, postgresql]
 sources: []
-related: [staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md, supply/restocks.md, selling/tags.md, catalog/consumables.md]
+related: [catalog/product-fields.md, staff/pay-taxes.md, _index.md, _todo.md, organisation/organisations.md, organisation/organisation-incomes.md, points/points.md, staff/absences.md, staff/events.md, access/users.md, access/employees.md, access/memberships.md, staff/shifts.md, ../architecture.md, customers/loyalty-programmes.md, customers/_index.md, access/sessions.md, access/_index.md, selling/orders.md, selling/_index.md, catalog/product-point-prices.md, catalog/product-categories.md, catalog/recipe-lines.md, catalog/products.md, catalog/_index.md, discounts/discounts.md, discounts/_index.md, transfers/_index.md, organisation/_index.md, points/_index.md, economics/periods.md, economics/costs-tables.md, economics/_index.md, staff/_index.md, stock/stock-balances.md, stock/stock-movements.md, stock/_index.md, access/audit.md, access/claude.md, stock/inventories.md, transfers/shipments.md, supply/restocks.md, selling/tags.md, catalog/consumables.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -50,6 +50,7 @@ logic that justifies it.
 | [event_participants](staff/events.md) | staff | The employees taking part in an event |
 | [products](catalog/products.md) | catalog | Everything a business handles |
 | [product_categories](catalog/product-categories.md) | catalog | A flat list, used as a filter |
+| [product_fields, category_fields, product_field_options, product_field_values](catalog/product-fields.md#tables) | catalog | Optional fields a category gives its products, and their values |
 | [recipe_lines](catalog/recipe-lines.md) | catalog | What a product is made of |
 | [product_consumables](catalog/consumables.md#product_consumables) | catalog | What goes with a product, by the type of the order |
 | [product_point_prices](catalog/product-point-prices.md) | catalog | Its external and internal price at a point |

@@ -27,6 +27,7 @@ See [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-ca
 - **Bought this month** stands beside that sum: the supplies dated in the current month at what was paid, without cancelled ones and without what own points sent. It says where the
   money went and is in nobody's profit. With `prices.view`, as every sum. Decided 2026-12-31
 - **Search by name and a category**, over the loaded list; a phone has the search only
+- **Filters by the fields of a category**, as in the [catalogue](catalogue.md#filters-by-fields), on a phone too. Added 2026-12-31
 - **What is below zero stands first**, and a banner names it. After it stands what is [low](../operations/supply/restocking.md#low), with
   the badge Low and nothing more: its limits and what is coming are seen in Low and on the product
 - **All / Low** narrows the list to what is low, with how many there are. The price and cost columns then give way to the limits and
@@ -188,6 +189,8 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [stock ask to restock phone](design/screens/stock/stock-ask-to-restock-phone.png)
 - [stock balances desktop](design/screens/stock/stock-balances-desktop.png)
 - [stock balances phone](design/screens/stock/stock-balances-phone.png)
+- [stock balances with filters desktop](design/screens/stock/stock-balances-with-filters-desktop.png)
+- [stock balances with filters phone](design/screens/stock/stock-balances-with-filters-phone.png)
 - [stock convert desktop](design/screens/stock/stock-convert-desktop.png)
 - [stock convert phone](design/screens/stock/stock-convert-phone.png)
 - [stock count desktop](design/screens/stock/stock-count-desktop.png)

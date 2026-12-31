@@ -3,7 +3,7 @@ title: products
 type: reference
 tags: [crew_system, operations, entity, catalog, products, units]
 sources: []
-related: [_index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md, ../stock/conversion.md, consumables.md]
+related: [product-fields.md, _index.md, product.md, units.md, product-categories.md, recipe-lines.md, product-point-prices.md, ../stock/balances.md, ../schema.md, ../_todo.md, ../stock/stock-balances.md, ../transfers/shipments.md, ../stock/conversion.md, consumables.md]
 updated: 2026-12-30
 stable: false
 ---

@@ -3,7 +3,7 @@ title: The Product
 type: page
 tags: [crew_system, operations, catalog, product, flags, categories]
 sources: []
-related: [_index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md, ../stock/conversion.md, consumables.md]
+related: [product-fields.md, _index.md, recipes.md, units.md, pricing.md, ../organisation/tenancy.md, ../points/capabilities.md, ../_todo.md, ../selling/order.md, product-categories.md, products.md, ../transfers/shipment-and-receipt.md, ../stock/balances.md, ../stock/_index.md, ../../web/catalogue.md, ../stock/conversion.md, consumables.md]
 updated: 2026-12-30
 stable: false
 ---
@@ -63,7 +63,8 @@ As one, nothing converts: it moves from one point's stock to another's and keeps
 ## Categories
 
 **Flat, and a filter rather than a structure.** Milk, coffee, cups. A card belongs to one. One list
-serves the stock and what is sold — see [product_categories](product-categories.md).
+serves the stock and what is sold — see [product_categories](product-categories.md). A category may give its products
+[fields of their own](product-fields.md). Added 2026-12-31.
 
 ## Changing a card
 

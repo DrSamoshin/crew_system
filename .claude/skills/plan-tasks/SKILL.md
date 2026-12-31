@@ -105,6 +105,28 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 ## 6. Stories and Tasks
 
+**First decide what it is**, for each separate change of the documentation: new functionality, or a change of what exists.
+
+### A Change of What Exists Has No Flag
+
+It changes a screen, a rule or a calculation that users already have: moves, renames, hides, sorts, filters, adds a field or a
+view of data there is, counts something in another way.
+
+- **One task**, `type:feature`, with no story, **no feature flag, no release task and no separate removal**: backend, web and the
+  removal of what it replaces together. Its criteria are not limited to five; group them by screen
+- **More than one only when one pull request cannot hold it**, and then each task is whole by itself: users see a finished step
+  after every merge, never a half. A migration is a task of its own (`type:migration`), and what uses it is blocked by it. A shared
+  component comes first, the move of the screens to it second
+- **It is in production as soon as it merges.** The owner has approved it with its documentation: it gets `status:ready` or
+  `status:planned` as any other task
+- **Several changes of one documentation change are a task each**, and one that touches the same screens as another, or as a
+  task already open, is blocked by it
+
+### New Functionality Is a Story Behind a Flag
+
+Something users could not do before: a new area, a new process, a new kind of record. A new field, filter, column or tab over what
+there is already is a change, not new functionality. When it cannot be told, ask in the clarification issue.
+
 **Story** — `type:story` + `status:draft`; one feature flag. Body:
 
 ```markdown
@@ -119,11 +141,11 @@ Documentation questions that block planning of #<docs-change>. When all are reso
 
 **Tasks** — sub-issues of the story (`gh api -X POST $R/issues/<story>/sub_issues -F sub_issue_id=<task .id>`), each `status:draft`:
 
-- **One layer per task.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
+- **One layer per task of a story.** Backend (`type:feature`, title `Backend: ...`) — service, API, tests. Web (`type:feature`, title `Web: ...`) — screen, client, e2e; blocked by its backend task. A task with no user interface is backend only.
 - **Migration is its own task** — `type:migration`, body is the expand–contract plan with rollback; the backend tasks that use it are blocked by it.
 - **Chore** — `type:chore` for work without behaviour (skeleton, CI).
 - **Feature flag** (see `CLAUDE.md`). A story of several tasks starts with a chore `Flag: declare <flag_name> off` that blocks every other task of the story, and ends with a chore `Release: turn <flag_name> on` blocked by all of them. A single-task story declares its flag on in that task; it has no flag or release chore.
-- **At most 5 acceptance criteria**, each linked to the documentation. More → split the task.
+- **At most 5 acceptance criteria** in a task of a story, each linked to the documentation. More → split the task.
 
 Task body:
 
@@ -132,7 +154,7 @@ Task body:
 ## Acceptance criteria
 - [ ] Testable statement — [<page>#<section>](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md#<section>)
 ## Links
-Story: #<story>
+Story: #<story> (a change of what exists has none)
 Docs: [<page>.md](https://github.com/DrSamoshin/crew_system/blob/main/docs/<path>.md)
 ```
 

@@ -87,7 +87,8 @@ Then the branch: `git switch -c task/<n>-<short-name> origin/main`, or for an ex
    migration plan issue if any.
 2. **Generate** (`make generate`) and read the generated code you will call or implement.
 3. **Write tests** from the acceptance criteria, then the code.
-4. **The feature's logic sits behind its flag** (`CLAUDE.md`, Feature Flags).
+4. **The feature's logic sits behind its flag** (`CLAUDE.md`, Feature Flags). Only new functionality has one. A change of what
+   exists replaces the old way: no flag, and nothing old is left beside.
 5. **A dependency you add** — named by the documentation or the task — comes with its lockfile in
    the same commit: `go mod tidy` or `npm install --ignore-scripts`.
 6. **Stay inside the task**: no unrelated files, no dependency the documentation does not name, no

@@ -491,3 +491,118 @@ test("consumables in Russian (#1146)", async () => {
   await screen.findAllByText("Расходы месяца");
   screen.getByRole("columnheader", { name: "Расходники" });
 });
+
+// With sales (#1152): the mock-up "month report with sales" — Gedimino 12 sold 14,820.40, 312.00 of it without a
+// recipe; the kitchen sold nothing and sent goods to others.
+const withSales = {
+  ...withIngredients,
+  points: [
+    {
+      ...withIngredients.points[0],
+      deliveries: undefined,
+      earned: "14820.40",
+      sales: "14820.40",
+      without_recipe: "312.00",
+    },
+    {
+      ...withIngredients.points[1],
+      deliveries: undefined,
+      sales: "0.00",
+      without_recipe: "0.00",
+    },
+  ],
+  totals: {
+    ...withIngredients.totals,
+    sales: "14820.40",
+    without_recipe: "312.00",
+  },
+};
+
+test("with sales: the first card, and the points' sales and without a recipe in what they earned (#1152)", async () => {
+  stub(withSales);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    sales: true,
+  });
+
+  await screen.findAllByText("The month cost");
+  // The card stands first among the totals, with Without a recipe under it.
+  const labels = screen
+    .getAllByText(/^(Sales to guests|The month cost)$/)
+    .map((e) => e.textContent);
+  expect(labels[0]).toBe("Sales to guests");
+  screen.getByText("Without a recipe 312.00");
+  const [, earned] = screen.getAllByRole("table") as [HTMLElement, HTMLElement];
+  screen.getByRole("heading", { name: "What the points earned" });
+  const heads = within(earned)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+  expect(heads.slice(1, 3)).toEqual(["Sales to guests", "Without a recipe"]);
+  expect(heads).not.toContain("Deliveries to guests");
+  expect(heads).not.toContain("Earned");
+  const gedimino = within(earned)
+    .getByRole("rowheader", { name: "Gedimino 12" })
+    .closest("tr") as HTMLElement;
+  within(gedimino).getByText("14820.40");
+  within(gedimino).getByText("312.00");
+  const total = within(earned)
+    .getByRole("rowheader", { name: "Total" })
+    .closest("tr") as HTMLElement;
+  within(total).getByText("14820.40");
+  within(total).getByText("312.00");
+
+  // On a phone: the lines on a point that sold, none on the kitchen.
+  const card = within(screen.getByRole("listitem", { name: "Gedimino 12" }));
+  card.getByText("Sales to guests");
+  card.getByText("Without a recipe");
+  const kitchen = within(screen.getByRole("listitem", { name: "Kitchen" }));
+  expect(kitchen.queryByText("Sales to guests")).toBeNull();
+  expect(kitchen.queryByText("Without a recipe")).toBeNull();
+});
+
+test("with sales: no Without a recipe when there is none (#1152)", async () => {
+  stub({
+    ...withSales,
+    points: withSales.points.map((p) => ({ ...p, without_recipe: "0.00" })),
+    totals: { ...withSales.totals, without_recipe: "0.00" },
+  });
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    sales: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(screen.queryByText(/^Without a recipe/)).toBeNull();
+  expect(
+    screen.queryByRole("columnheader", { name: "Without a recipe" }),
+  ).toBeNull();
+  screen.getByRole("columnheader", { name: "Sales to guests" });
+});
+
+test("sales: not shown without the flag (#1152)", async () => {
+  stub(withSales);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(screen.queryByText("Sales to guests")).toBeNull();
+});
+
+test("sales in Russian (#1152)", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(withSales);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    sales: true,
+  });
+  await screen.findAllByText("Расходы месяца");
+  screen.getAllByText("Продажи гостям");
+  screen.getAllByText(/^Без рецепта/);
+});

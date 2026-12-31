@@ -334,6 +334,7 @@ export function routes(flags: Flags): RouteObject[] {
                             taxes={flags.payTaxes}
                             ingredients={flags.ingredientsReport}
                             consumables={flags.consumables}
+                            sales={flags.sales}
                           />
                         ),
                       },

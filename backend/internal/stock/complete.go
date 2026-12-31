@@ -200,7 +200,7 @@ func makeLine(ctx context.Context, q *db.Queries, s *access.Subject, change *aud
 	paid := cost.Round(4)
 	m := Move{PointID: pointID, ProductID: product, Type: MoveMade, Day: day, UserID: s.UserID, OrderID: orderID,
 		Made: madeInto(used, quantity, paid)}
-	id, err := put(ctx, q, m, quantity, cost.Div(quantity), in, &paid, now)
+	id, err := put(ctx, q, m.withVATOf(used, quantity), quantity, cost.Div(quantity), in, &paid, now)
 	if err != nil {
 		return err
 	}

@@ -808,3 +808,68 @@ test("coming back from a card brings the same place in the list", async () => {
     },
   );
 });
+
+test("a supply is entered with the VAT rate while the organisation pays it on its date", async () => {
+  stub({
+    "/v1/orgs/{org_id}/vat": [
+      { id: "v1", month: "2026-12", pays: true, rate: "21.00" },
+    ],
+  });
+  const post = vi.spyOn(client, "POST").mockResolvedValue({
+    data: { id: "s1" },
+    error: undefined,
+    response: new Response(null, { status: 201 }),
+  } as never);
+  renderAt("/orgs/o1/points/m1/stock", { stock: true, vat: true });
+
+  await screen.findByRole("table");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add a supply" })[0] as HTMLElement,
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  await chooseWithSearch(
+    await dialog.findByLabelText("What came"),
+    "Butter 82%",
+  );
+  fireEvent.change(dialog.getByLabelText("Quantity"), {
+    target: { value: "10" },
+  });
+  fireEvent.change(dialog.getByRole("textbox", { name: "Price" }), {
+    target: { value: "85" },
+  });
+  const date = (value: string) =>
+    fireEvent.change(dialog.getByLabelText("Date"), { target: { value } });
+  // Before VAT was paid there is no field.
+  date("2026-11-30");
+  expect(dialog.queryByRole("textbox", { name: "VAT" })).toBeNull();
+  dialog.getByText("8.50 per kg. The last price was 8.40");
+  date("2026-12-01");
+  const vat = (await dialog.findByRole("textbox", {
+    name: "VAT",
+  })) as HTMLInputElement;
+  expect(vat.value).toBe("21%");
+  dialog.getByText("8.50 per kg. The last price was 8.40");
+  dialog.getByText("VAT in it 14.75. 0% when the seller charged none");
+  const add = dialog.getByRole("button", { name: "Add" }) as HTMLButtonElement;
+  fireEvent.change(vat, { target: { value: "101" } });
+  dialog.getByText("0 to 100, up to 2 decimals");
+  expect(add.disabled).toBe(true);
+  fireEvent.change(vat, { target: { value: "9,5" } });
+  fireEvent.click(add);
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/v1/orgs/{org_id}/stock/points/{point_id}/supplies",
+      {
+        params: { path: { org_id: "o1", point_id: "m1" } },
+        body: {
+          product_id: "p3",
+          quantity: "10",
+          unit: "kg",
+          total: "85",
+          vat_rate: "9.5",
+          date: "2026-12-01",
+        },
+      },
+    ),
+  );
+});

@@ -14,7 +14,8 @@ export function rateText(rate: string, locale: string): string {
 
 /**
  * A sum with the field VAT beside it (the vat feature, #1319): the field stands only while a rate is offered, holds that
- * rate until another is typed over it, and under the two stands the VAT within the sum. See
+ * rate until another is typed over it, and under the two stands the VAT within the sum. With `bare` neither field has a
+ * label over it, as the price of a supply (#1320), and the hint keeps a line of its own. See
  * docs/operations/economics/point-economics.md#vat.
  */
 export function SumWithVat({
@@ -28,6 +29,7 @@ export function SumWithVat({
   rate,
   onRate,
   none,
+  bare = false,
 }: {
   label: string;
   value: string;
@@ -42,6 +44,7 @@ export function SumWithVat({
   onRate: (value: string) => void;
   // What 0% means.
   none: string;
+  bare?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -52,7 +55,7 @@ export function SumWithVat({
   const valid = rateOf(typed);
   const taken = offered !== undefined;
   const note = [
-    ...(hint === undefined ? [] : [hint]),
+    ...(hint === undefined || bare ? [] : [hint.replace(/\.$/, "")]),
     ...(amount === undefined || valid === undefined
       ? []
       : [fill(t.vat.inIt, { amount: money(vatIn(amount, valid)) })]),
@@ -67,8 +70,9 @@ export function SumWithVat({
         }
       >
         <Input
-          label={label}
+          {...(bare ? { "aria-label": label } : { label })}
           inputMode="decimal"
+          maxLength={20}
           required={required}
           value={value}
           hint={taken ? undefined : hint}
@@ -78,7 +82,9 @@ export function SumWithVat({
         />
         {taken && (
           <Input
-            label={t.vat.vat}
+            {...(bare
+              ? { "aria-label": t.vat.vat, lead: t.vat.vat }
+              : { label: t.vat.vat })}
             inputMode="decimal"
             required
             value={typed}
@@ -90,6 +96,7 @@ export function SumWithVat({
       </div>
       {taken && (
         <p id={noteId} className="text-caption text-text-muted">
+          {bare && hint !== undefined && <span className="block">{hint}</span>}
           {note}
         </p>
       )}

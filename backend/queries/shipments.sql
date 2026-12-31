@@ -120,11 +120,13 @@ GROUP BY product_id;
 
 -- name: OrderSentCosts :many
 -- What the goods an order sent to another point cost, per product, as they left (#1313): the quantity, what it really
--- cost the points that made it, empty when a part of it came from an own point at one price.
+-- cost the points that made it, empty when a part of it came from an own point at one price, and the VAT in that
+-- (#1320).
 SELECT product_id, (-quantity)::text AS quantity,
        (CASE WHEN made_amount IS NOT NULL THEN (-made_amount)::text
              WHEN internal_amount = 0 THEN (-amount)::text
-             ELSE '' END)::text AS made_amount
+             ELSE '' END)::text AS made_amount,
+       (CASE WHEN made_amount IS NOT NULL THEN -made_vat_amount ELSE -vat_amount END)::text AS made_vat_amount
 FROM stock_movements
 WHERE order_id = @order_id AND type = 'transfer_out';
 

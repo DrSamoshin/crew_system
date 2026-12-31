@@ -128,7 +128,7 @@ func conversionQuantity(entered decimal.Decimal, unit, base string) (decimal.Dec
 // what is available of it, leaves by the batches walked, oldest first, with a converted_out; what it
 // becomes comes in at that sum, never an internal price, with a converted_in joined to it by
 // converts_id, so the two amounts are equal with opposite signs, and it keeps what goods from own points
-// really cost (#1336). Both cards are shown ingredients of the
+// really cost (#1336), and the VAT of what was taken (#1320). Both cards are shown ingredients of the
 // organisation and differ; the day is the point's today by default, not later, and not before the last
 // count of either product. It needs point.stock.edit at the point and is recorded.
 // See docs/operations/stock/conversion.md#how-it-works.
@@ -223,7 +223,7 @@ func Convert(ctx context.Context, conn audit.Beginner, s *access.Subject, pointI
 		amount = amount.Round(4)
 		in := Move{PointID: pointID, ProductID: d.ToProductID, Type: MoveConvertedIn, Day: day, UserID: s.UserID,
 			ConvertsID: outID, Made: madeInto(walked, comes.Round(4), amount)}
-		inID, err := PutPaid(ctx, q, in, comes, unitPrice(comes.Round(4), amount), amount, now)
+		inID, err := PutPaid(ctx, q, in.withVATOf(walked, comes.Round(4)), comes, unitPrice(comes.Round(4), amount), amount, now)
 		if err != nil {
 			return err
 		}

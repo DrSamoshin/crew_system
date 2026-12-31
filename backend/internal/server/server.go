@@ -36,8 +36,8 @@ type Server struct {
 	// monthEconomics turns on the month_economics feature: the profit and the discounts of a month, the tax
 	// and the card fee in the settings, and what goods from own points really cost (WithMonthEconomics).
 	monthEconomics bool
-	// vat turns on the vat feature: the VAT of the organisation in the settings, and the rate of a cost and of
-	// equipment.
+	// vat turns on the vat feature: the VAT of the organisation in the settings, and the rate of a cost, of
+	// equipment and of a supply.
 	vat bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
@@ -210,6 +210,9 @@ func Handler(s *Server, web http.Handler) http.Handler {
 	if s.monthEconomics {
 		h = bothPrices(h)
 	}
+	if s.vat {
+		h = vatInStock(h)
+	}
 	return noFraming(h)
 }
 
@@ -226,6 +229,14 @@ func goodsFromPoints(next http.Handler) http.Handler {
 func bothPrices(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r.WithContext(stock.WithEconomics(r.Context())))
+	})
+}
+
+// vatInStock marks every request while the vat feature is on: a batch answers the rate its price is corrected with
+// (#1320). See stock.WithVAT.
+func vatInStock(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(stock.WithVAT(r.Context())))
 	})
 }
 

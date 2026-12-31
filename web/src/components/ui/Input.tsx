@@ -11,6 +11,7 @@ export function Input({
   hint,
   error,
   locked = false,
+  lead,
   className = "",
   id,
   ...props
@@ -21,6 +22,8 @@ export function Input({
   // What is wrong with the value; the field turns red.
   error?: string;
   locked?: boolean;
+  // A word inside the field before its value, for one with no label over it: `VAT`.
+  lead?: string;
 }) {
   const t = useT();
   const ownId = useId();
@@ -38,6 +41,14 @@ export function Input({
         </label>
       )}
       <div className="relative">
+        {lead !== undefined && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-body text-text-primary"
+          >
+            {lead}
+          </span>
+        )}
         <input
           {...props}
           id={inputId}
@@ -48,7 +59,7 @@ export function Input({
             locked
               ? "cursor-not-allowed border-border-control bg-bg-subtle pr-9 text-text-muted"
               : `bg-bg-canvas ${border}`
-          }`}
+          } ${lead === undefined ? "" : "pl-12"}`}
         />
         {locked && (
           <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted">

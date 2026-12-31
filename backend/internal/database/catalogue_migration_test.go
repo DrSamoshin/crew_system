@@ -82,10 +82,13 @@ func TestCatalogueTablesAsDocumented(t *testing.T) {
 			"last_in_at timestamp with time zone NOT NULL",
 			// Added by #1313 with month_economics.
 			"made_price numeric(14,6) NULL",
+			// Added by #1320 with vat.
+			"made_vat numeric(14,6) NOT NULL",
 			"point_id uuid NOT NULL",
 			"product_id uuid NOT NULL",
 			"quantity numeric(14,4) NOT NULL",
 			"unit_price numeric(14,6) NOT NULL",
+			"unit_vat numeric(14,6) NOT NULL",
 			"updated_at timestamp with time zone NOT NULL",
 		},
 	}

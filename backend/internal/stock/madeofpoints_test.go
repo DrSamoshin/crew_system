@@ -238,7 +238,7 @@ func TestSplittingWhatAMovementReallyCost(t *testing.T) {
 		return &d
 	}
 	at := func(fromPoint bool, made string) batch {
-		return batch{price: dec("2"), fromPoint: fromPoint, made: known(made)}
+		return batch{prices: prices{price: dec("2"), made: known(made)}, fromPoint: fromPoint}
 	}
 	text := func(d *decimal.Decimal) string {
 		if d == nil {

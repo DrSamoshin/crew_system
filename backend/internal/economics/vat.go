@@ -91,16 +91,44 @@ func VATSettings(ctx context.Context, conn db.DBTX, s *access.Subject, now time.
 }
 
 // VATForEntry reads every change of VAT, the latest first, for whoever sees or enters sums: it needs costs.view, at the
-// organisation or at any point, and no right to the settings.
+// organisation or at any point, or at any point stock.edit, to enter supplies, or prices.edit, to correct a batch's price
+// (#1320), and no right to the settings.
 func VATForEntry(ctx context.Context, conn db.DBTX, s *access.Subject) ([]VAT, error) {
 	if _, err := s.Can(access.OrgCostsView, access.OrgResource{ID: s.OrgID}); errors.Is(err, access.ErrNotFound) {
-		if all, points, _ := s.PointsWith(access.PointCostsView); !all && len(points) == 0 {
+		enters := false
+		for _, right := range []access.Right{access.PointCostsView, access.PointStockEdit, access.PointPricesEdit} {
+			all, points, _ := s.PointsWith(right)
+			enters = enters || all || len(points) > 0
+		}
+		if !enters {
 			return nil, access.ErrNotFound
 		}
 	} else if err != nil {
 		return nil, err
 	}
 	return readVAT(ctx, conn, s.OrgID)
+}
+
+// VATChanges reads every change of VAT, the latest first, for a figure the system works out: the caller checks the right
+// to that figure.
+func VATChanges(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) ([]VAT, error) {
+	return readVAT(ctx, conn, orgID)
+}
+
+// OfferedOn is the rate offered for a sum dated on a day by the changes, the latest first; nil when VAT is not paid then.
+func OfferedOn(changes []VAT, day time.Time) *decimal.Decimal {
+	first := firstDay(day).Time
+	for _, c := range changes {
+		if c.Month.After(first) {
+			continue
+		}
+		if !c.Pays {
+			return nil
+		}
+		rate := c.Rate
+		return &rate
+	}
+	return nil
 }
 
 func readVAT(ctx context.Context, conn db.DBTX, orgID pgtype.UUID) ([]VAT, error) {

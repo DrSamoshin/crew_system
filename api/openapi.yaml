@@ -636,7 +636,8 @@ paths:
       operationId: listVat
       summary: Lists the changes of the organisation's VAT
       description: >-
-        Needs costs.view, at the organisation or at any point: what a sum is entered by.
+        Needs costs.view, at the organisation or at any point, or point.stock.edit or
+        point.prices.edit at any point: what a sum is entered by.
         Every change, the latest first; the organisation pays VAT on a date by the
         change with the latest month not after it, and does not before the first one.
         Answers 404 until vat is on (#1319). See
@@ -4648,7 +4649,9 @@ paths:
         this one, which is removed, keeping the later arrival; otherwise the
         price is corrected in place. No movement is written: what was already
         taken keeps the old price. It answers the batch that holds the goods
-        and is recorded in the audit log with the old and the new price. See
+        and is recorded in the audit log with the old and the new price. With
+        vat on the price is given with its VAT rate when the batch has a
+        vat_rate; two batches at one price with different VAT stay two. See
         docs/operations/stock/balances.md#changing-a-batchs-price.
       security:
         - bearer: []
@@ -4672,6 +4675,8 @@ paths:
                 price:
                   type: string
                   description: Per kilogram, litre or piece, zero or more, up to two decimals
+                vat_rate:
+                  $ref: "#/components/schemas/VatRate"
       responses:
         "200":
           description: The batch that holds the goods
@@ -4680,7 +4685,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/StockBatch"
         "400":
-          description: The price is below zero or has more than two decimals. Code `batch_price`
+          description: >-
+            The price is below zero or has more than two decimals, or the VAT rate is
+            missing or wrong. Codes: `batch_price`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -4691,6 +4698,14 @@ paths:
           description: >-
             Not found — no such batch at the point, no prices.edit at the point,
             or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A VAT rate is given for a batch that takes none: from a day without VAT, or
+            of goods from an own point. Codes: `vat_not_taken`
           content:
             application/json:
               schema:
@@ -7283,8 +7298,9 @@ paths:
             The quantity is not above zero with up to four decimals, its unit is
             neither the card's nor kg / l, there is not exactly one of a price
             and a total, the figure is below zero or has more than two decimals,
-            or the day is after the point's today. Codes: `supply_quantity`,
-            `supply_unit`, `supply_price_one`, `supply_price`, `supply_future`
+            the day is after the point's today, or the VAT rate is missing or
+            wrong. Codes: `supply_quantity`, `supply_unit`, `supply_price_one`,
+            `supply_price`, `supply_future`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -7302,10 +7318,11 @@ paths:
         "409":
           description: >-
             The card is not an ingredient, the day is before the product's
-            last count at the point, named with that count's day (`date`), or
+            last count at the point, named with that count's day (`date`),
             the restock line given is not an ordered one of the point and
-            product. Codes: `supply_not_ingredient`, `stock_before_count`,
-            `supply_restock_line`
+            product, or a VAT rate is given for a day without VAT. Codes:
+            `supply_not_ingredient`, `stock_before_count`,
+            `supply_restock_line`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -14042,6 +14059,13 @@ components:
         unit_price:
           type: string
           description: Per kilogram, litre or piece, four decimals; absent without point.prices.view
+        vat_rate:
+          type: string
+          description: >-
+            The VAT within unit_price, a percentage, two decimals, that a correction of the
+            price starts from; the one offered by the organisation when the price is zero.
+            Absent when the batch takes none: from a day without VAT, for
+            goods from an own point, without point.prices.view, or until vat is on (#1320)
         internal_price:
           type: string
           description: Per kilogram, litre or piece, four decimals; absent without one or without point.prices.view
@@ -16098,6 +16122,8 @@ components:
         total:
           type: string
           description: For the whole quantity, zero or more, up to two decimals; or price
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         date:
           type: string
           format: date
@@ -16152,6 +16178,8 @@ components:
         amount:
           type: string
           description: What it cost, four decimals
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         occurred_on:
           type: string
           format: date

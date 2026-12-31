@@ -536,3 +536,27 @@ test("on a phone a delivery's order page has Take payment and no Paid and comple
     within(page).queryByRole("button", { name: "Paid and completed" }),
   ).toBeNull();
 });
+
+test("a delivery's day is the point's tomorrow (#1210)", async () => {
+  // 12:00 on 31 Dec at UTC is 02:00 on 1 Jan at UTC+14: the point's tomorrow is 2 Jan.
+  const deviceZone = process.env.TZ;
+  process.env.TZ = "UTC";
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
+  try {
+    stub({ ...gedimino, shipment: true, timezone: "Pacific/Kiritimati" });
+    renderAt("/orgs/o1/points/m1/sales/new", { sales: true });
+    await screen.findByText("Cappuccino");
+    fireEvent.click(
+      within(
+        within(order()).getByRole("radiogroup", { name: "Type" }),
+      ).getByRole("radio", { name: "Delivery" }),
+    );
+    expect(
+      (within(order()).getByLabelText("Day") as HTMLInputElement).value,
+    ).toBe("2027-01-02");
+  } finally {
+    vi.useRealTimers();
+    process.env.TZ = deviceZone;
+  }
+});

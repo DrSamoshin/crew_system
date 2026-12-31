@@ -17,18 +17,12 @@ import (
 
 // The VAT in what is in stock (#1320, the vat feature). See docs/operations/economics/point-economics.md#vat.
 
-// paysVAT makes the organisation pay VAT from December 2026, 21% offered, on a database as after the contract step
-// (#1322): the key without the VAT is gone, so two batches may differ only by it.
+// paysVAT makes the organisation pay VAT from December 2026, 21% offered.
 func paysVAT(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	for _, sql := range []string{
-		`DROP INDEX IF EXISTS stock_balances_made_identity_key`,
-		`INSERT INTO org_vat (id, org_id, starts_on, pays, rate, created_at, updated_at)
-			SELECT gen_random_uuid(), id, '2026-12-01', true, 21, now(), now() FROM organisations`,
-	} {
-		if _, err := pool.Exec(context.Background(), sql); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO org_vat (id, org_id, starts_on, pays, rate, created_at,
+		updated_at) SELECT gen_random_uuid(), id, '2026-12-01', true, 21, now(), now() FROM organisations`); err != nil {
+		t.Fatal(err)
 	}
 }
 

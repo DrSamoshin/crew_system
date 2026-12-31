@@ -292,3 +292,9 @@ export const CATALOGUE_CARD_CLEAR = false;
 // browser's, with search for what the organisation has and for the long lists of the system. Story
 // #1252. Declared false 2026-12-31 (#1253).
 export const SELECT_OWN_LIST = false;
+
+// catalogue_list_scrolls: the catalogue's list scrolls inside its block on a desktop, under the
+// title, the search with the filters and the head of the table; on a phone the search and the
+// filters stay at the top and the cards scroll under them. Web only. Story #1265, of a single task:
+// declared true and released 2026-12-31 (#1266).
+export const CATALOGUE_LIST_SCROLLS = true;

@@ -295,6 +295,12 @@ const CatalogueCardClear = false
 // 2026-12-31 (#1253).
 const SelectOwnList = false
 
+// CatalogueListScrolls is the catalogue_list_scrolls flag: the catalogue's list scrolls inside its
+// block on a desktop, under the title, the search with the filters and the head of the table; on a
+// phone the search and the filters stay at the top and the cards scroll under them. Web only. Story
+// #1265, of a single task: declared true and released 2026-12-31 (#1266).
+const CatalogueListScrolls = true
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -345,6 +351,7 @@ type Flags struct {
 	LimitsTabAndCard        bool
 	CatalogueCardClear      bool
 	SelectOwnList           bool
+	CatalogueListScrolls    bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -398,5 +405,6 @@ func Production() Flags {
 		LimitsTabAndCard:        LimitsTabAndCard,
 		CatalogueCardClear:      CatalogueCardClear,
 		SelectOwnList:           SelectOwnList,
+		CatalogueListScrolls:    CatalogueListScrolls,
 	}
 }

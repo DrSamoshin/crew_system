@@ -104,6 +104,7 @@ export function CatalogueCard({
   consumables = false,
   sales = false,
   limits = false,
+  clear = false,
 }: {
   // The pack_contents feature: what is inside one piece among the details and in Edit (#990).
   packContents?: boolean;
@@ -115,6 +116,8 @@ export function CatalogueCard({
   sales?: boolean;
   // The limits_tab_and_card feature: the limits of a card kept in stock at every point (#1234).
   limits?: boolean;
+  // The catalogue_card_clear feature: the internal price only where there can be one (#1249).
+  clear?: boolean;
 }) {
   const { orgId = "", productId = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -713,7 +716,7 @@ export function CatalogueCard({
         />
       )}
       {!consumable && data.points.length > 0 && (
-        <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
+        <CardPrices orgId={orgId} card={data} editsAt={editsAt} clear={clear} />
       )}
       {limits && (p.ingredient || consumable) && (
         <CardLimits orgId={orgId} productId={p.id} unit={p.base_unit} />

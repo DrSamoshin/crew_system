@@ -127,6 +127,9 @@ func run() error {
 							api.WithLimitsTabAndCard()
 						}
 					}
+					if flags.LimitsTabAndCard {
+						api.WithLimitsTabAndCard()
+					}
 				}
 			}
 			if flags.OrdersToStock {

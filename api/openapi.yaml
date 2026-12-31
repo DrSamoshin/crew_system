@@ -6734,7 +6734,10 @@ paths:
         the user holds either, by name, with which of the two they hold there —
         stock opens Balances, Requests, Orders and Shipments, inventory opens
         Counts — and their closing date; for the side menu and the point
-        chooser.
+        chooser. Once the limits_tab_and_card feature is on, purchasing, view or
+        edit, counts too: each point says whether the user holds it there — it
+        opens Limits — and a point where they hold only purchasing is answered,
+        with neither stock nor inventory.
       security:
         - bearer: []
       parameters:
@@ -6753,7 +6756,8 @@ paths:
         "404":
           description: >-
             Not found — no such organisation, no stock or inventory right at any
-            point, or the feature is not released
+            point — nor purchasing, once the limits_tab_and_card feature is on —
+            or the feature is not released
           content:
             application/json:
               schema:
@@ -14840,6 +14844,11 @@ components:
         inventory:
           type: boolean
           description: Holds inventory there — Counts
+        purchasing:
+          type: boolean
+          description: >-
+            Holds purchasing there, view or edit — Limits; answered once the
+            limits_tab_and_card feature is on
         to_stock:
           type: boolean
           description: >-

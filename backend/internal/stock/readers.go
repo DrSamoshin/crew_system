@@ -16,13 +16,15 @@ import (
 )
 
 // Point is a point the subject may open in Stock: whether they hold stock there — the Balances,
-// Requests, Orders and Shipments tabs — and inventory — Counts — and its closing date, nil while it
-// is not closed.
+// Requests, Orders and Shipments tabs — inventory — Counts — and purchasing — Limits — and its closing
+// date, nil while it is not closed.
 type Point struct {
 	ID        pgtype.UUID
 	Name      string
 	Stock     bool
 	Inventory bool
+	// Purchasing is answered only with the limits_tab_and_card feature (#1231).
+	Purchasing bool
 	// ToStock says whether the point works with "to stock", so Orders is shown there (#795).
 	ToStock  bool
 	ClosesOn *time.Time
@@ -73,9 +75,11 @@ func holds(s *access.Subject, r access.Right, point pgtype.UUID) (bool, error) {
 }
 
 // Points answers the points the subject may open in Stock, by name: those where they hold stock or
-// inventory, view or edit, closed ones included with their closing date. Whoever holds neither at
-// any point is not found. See docs/web/stock.md.
-func Points(ctx context.Context, conn db.DBTX, s *access.Subject) ([]Point, error) {
+// inventory, view or edit, closed ones included with their closing date. With purchasing, the
+// limits_tab_and_card feature (#1231), each also says whether they hold purchasing there, and a point
+// where they hold only that is answered too. Whoever holds none of them at any point is not found.
+// See docs/web/stock.md.
+func Points(ctx context.Context, conn db.DBTX, s *access.Subject, purchasing bool) ([]Point, error) {
 	rows, err := db.New(conn).StockPoints(ctx, s.OrgID)
 	if err != nil {
 		return nil, fmt.Errorf("stock: read the points: %w", err)
@@ -90,10 +94,17 @@ func Points(ctx context.Context, conn db.DBTX, s *access.Subject) ([]Point, erro
 		if err != nil {
 			return nil, err
 		}
-		if !st && !inv {
+		buys := false
+		if purchasing {
+			if buys, err = holds(s, access.PointPurchasingView, r.ID); err != nil {
+				return nil, err
+			}
+		}
+		if !st && !inv && !buys {
 			continue
 		}
-		p := Point{ID: r.ID, Name: r.Name, Stock: st, Inventory: inv, ToStock: r.OrdersToStock}
+		p := Point{ID: r.ID, Name: r.Name, Stock: st, Inventory: inv, Purchasing: buys,
+			ToStock: r.OrdersToStock}
 		if r.ClosesOn.Valid {
 			d := r.ClosesOn.Time
 			p.ClosesOn = &d
@@ -119,10 +130,10 @@ func today(timezone string, now time.Time) (time.Time, error) {
 // ReadDirectory answers the organisation's shown ingredients — names, categories and units — the shown
 // categories that hold one (#880: a count of one category is chosen from them), and the names of its
 // points not closed today, each by its own timezone, to whoever holds stock or inventory
-// at any point, without catalog.view or points.view.
+// at any point, without catalog.view or points.view. Purchasing alone does not open it (#1231).
 // See docs/operations/access/rights-and-roles.md#stock-and-the-catalogue.
 func ReadDirectory(ctx context.Context, conn db.DBTX, s *access.Subject, now time.Time) (Directory, error) {
-	if _, err := Points(ctx, conn, s); err != nil {
+	if _, err := Points(ctx, conn, s, false); err != nil {
 		return Directory{}, err
 	}
 	q := db.New(conn)

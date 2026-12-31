@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, operations, catalog, pricing, channels, snapshot]
 sources: []
 related: [_index.md, product.md, units.md, ../discounts/directory.md, ../transfers/shipment-and-receipt.md, ../economics/variance.md, ../economics/profit.md, ../access/visibility.md, ../_todo.md, ../selling/order.md, ../selling/_index.md, product-point-prices.md, ../discounts/_index.md, ../transfers/_index.md, ../points/capabilities.md, ../economics/month-close.md, ../economics/_index.md, ../stock/stock-movements.md, ../stock/movements.md, ../../web/catalogue.md, ../stock/conversion.md]
-updated: 2026-12-29
+updated: 2026-12-31
 stable: false
 ---
 
@@ -54,7 +54,7 @@ materials of 0.53 its production price is 1.53.
 - **Things made side by side each carry their full time**, so together they may show more than the point
   cost. The figure informs and is not summed
 - **Without minutes in the recipe, or a month of the point to take the hour from, there is no production
-  price**, and the screen says which is missing. A thing without a recipe has none either: a can of cola is what it
+  price**, and Prices on the card says which is missing. A thing without a recipe has none either: a can of cola is what it
   was bought at
 
 ## What an ingredient costs in a calculation
@@ -69,11 +69,11 @@ makes dough. Decided 2026-12-27:
   holds the work on it; the last price when the batch carries none
 - **Its minutes are never added** to those of the product: they are inside the internal price
 - **Never had by the point**: its internal price in force there, else its own material cost by its recipe. A bought
-  one has no price: the material cost and the production price are absent, and the screen names the ingredients that
+  one has no price: the material cost and the production price are absent, and Prices on the card names the ingredients that
   have none
 
-**This is the price of an ingredient wherever a reader sees one**: on the card, and in an order to stock among what
-leaves the stock. What was bought has the price of its supply; what the workshop prepared has the internal price given
+**This is the price of an ingredient wherever a reader sees one**: in an order to stock among what leaves the stock. The card
+shows no prices of ingredients, only what the thing costs each point — see [catalogue](../../web/catalogue.md#a-card). What was bought has the price of its supply; what the workshop prepared has the internal price given
 to it, since other ingredients, labour, rent and time are in it.
 
 **The month report keeps to what was spent.** A batch holds both figures, and a movement takes the cost of the

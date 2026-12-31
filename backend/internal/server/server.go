@@ -67,6 +67,9 @@ type Server struct {
 	// stockLimits turns on the stock_limits feature: in the roles endpoints the purchasing rights are
 	// offered and given (#1015); the limits of a product at a point are set and removed (#1016).
 	stockLimits bool
+	// limitsTabAndCard turns on the limits_tab_and_card feature: the points of Stock say where the user
+	// holds purchasing (#1231).
+	limitsTabAndCard bool
 	// restocking turns on the restocking feature: the limits of a point for the Limits screen (#1031).
 	restocking bool
 	// limitsTabAndCard turns on the limits_tab_and_card feature: the limits of a product at every point for

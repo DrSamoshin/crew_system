@@ -18,7 +18,7 @@ differ, this page says what replaces them.
 
 ## The order of counting
 
-1. **VAT is taken out**, when the organisation pays it: every income and every expense is read without it
+1. **Every income and every expense is read with VAT**, and [VAT](#vat) is an expense of its own, when the organisation pays it
 2. **The organisation first**: all income less all expenses, from everything its points did and what is common, then the tax. It is not put
    together from the points
 3. **Then each point**: its own income and expenses, then its share of what is common
@@ -47,6 +47,7 @@ The section shows the organisation and each point apart, with the same lines:
 | Write-off of equipment | |
 | **Profit of the point** | How the point itself works |
 | Share of common costs | Its part of common pay and of the other costs of the organisation, by working hours. At the organisation only the other costs, since its pay stands in Labour |
+| VAT | When the organisation pays it: that in the revenue less that in the expenses — see [VAT](#vat) |
 | Tax | |
 | **Net profit of the point** | |
 
@@ -84,7 +85,7 @@ A setting of the organisation, in force from a date, with its history; a change 
 | Simplified, without VAT | A rate of revenue less refunds |
 | Simplified, with VAT | The same, of revenue without VAT |
 | General, without VAT | A rate of the organisation's profit in the month, when it is above zero |
-| General, with VAT | The same, all figures without VAT |
+| General, with VAT | The same, after the line VAT |
 
 - **The tax on revenue is each point's own**, since revenue is
 - **The tax on profit is counted for the organisation** and divided by working hours, as every common cost. A losing point may
@@ -97,18 +98,35 @@ A setting of the organisation, in force from a date, with its history; a change 
 
 ## VAT
 
-**In the scope since 2026-12-31.** An organisation that does not pay VAT sees nothing of it but the setting, and every sum is counted as entered.
+**In the scope since 2026-12-31.** An organisation that does not pay VAT sees nothing of it but the setting, and every sum is counted as entered. Pay has no VAT.
 
-Shown only when the organisation pays it. **Every line of income and expense then holds three figures: the sum with VAT, the
-rate and the sum without it.** The sum is entered as on the receipt, the rate of the organisation is offered and may be changed on
-the line; no rate means the seller charged no VAT. A product may have a rate of its own for its sales. Pay has no VAT.
+**Every sum is with VAT, everywhere, and says so**: prices, the stock at cost, Bought this month, the material cost, the production price, markups, the lines of the
+economics, Costs and Equipment. No screen has columns with and without it. Decided 2026-12-31, replacing three figures on every line.
+
+**In the economics VAT is a line of its own among the expenses, beside the tax**:
+
+```
+VAT = VAT in the revenue − VAT in the expenses of the same month
+```
+
+- The expenses are those that stand in the lines above, so the VAT of goods counts in the month they are used, and that of equipment by the month's write-off. A coffee
+  machine bought in January does not make January better
+- Sold for 12,000 with 2,000 of VAT in it, used goods for 3,600 with 600: the line is 1,400 and the profit 7,000, the same as 10,000 less 3,000 without VAT
+- **At a point** it is counted of its own revenue and expenses, and of its share of common costs. A workshop has expenses with VAT and no revenue, so its line is a plus. **Between own points
+  there is no VAT**: the internal price has none
+- **The line opens what it is made of**: VAT of sales and VAT from suppliers
+- Costs by category, the discounts and the totals of Costs and Equipment are with VAT too, so each meets the figure it is opened from
+- It is an estimate for the profit, not a declaration: what is to be paid is for the accountant
+- A batch and a movement keep the VAT in their price; two supplies at one price with different rates are two batches
 
 **Where a rate is entered.** Decided 2026-12-31. The field VAT stands beside the sum and only when the organisation pays VAT on the date of the
-entry; the organisation's rate is in it from the start, another is chosen or typed, and **No VAT** is one of the choices. Under the sum stands what it is
-without VAT and the VAT in it.
+entry; the organisation's rate is in it from the start and is typed over when the seller has another. It is a number from 0 to 100 with two decimals, not a list;
+**0 means no VAT**, and the hint says so. The sum is entered with VAT, as on
+the receipt, and under it stands the VAT in it.
 
-- **A supply** and the price of a batch; **a cost**, one-off or recurring; **equipment**
-- **A product**: the rate of its sales, on its card, the same at every point. Empty means the organisation's. The field is there as soon as VAT is set, even
+- **A supply** and the price of a batch; **a cost**, one-off or recurring; **equipment**, when bought and when sold: the VAT in the price of a sale is added to
+  VAT of sales, and the whole price is taken off the rest of the write-off
+- **A product**: the rate of its sales, on its card, the same at every point. The same field; while it is not changed it is the organisation's rate and follows it. The field is there as soon as VAT is set, even
   from a month to come, so the rates are filled in before the first sale with VAT. An order keeps the rate of each of its lines, so
   a later change moves no past sale; a discount and a refund go by the rate of their line, a delivery by the organisation's
 - **A recurring cost** entered before the organisation paid VAT has no rate: it is counted whole until it is ended and entered anew with one
@@ -119,10 +137,8 @@ without VAT and the VAT in it.
 - **The months before are read by the setting they had**: no VAT is taken out of them, and no figure of theirs moves
 - **What was entered before has no rate and gets none**: supplies, costs and equipment keep their sums. Goods bought before and used after are an
   expense at the whole sum paid for them, and so is the write-off of equipment bought before
-- Going back to no VAT works the same way, from a month
-
-**VAT to pay, approximately**: VAT of sales less VAT of supplies, costs and equipment. It is shown apart and is in nobody's
-profit. The system fills in no declaration.
+- **It starts, stops and changes its offered rate only from a month to come**, never from the current one or a past one, so no month is ever mixed. Deleting is offered
+  only while the month has not begun; after that VAT is stopped from a month to come
 
 ## The card fee
 

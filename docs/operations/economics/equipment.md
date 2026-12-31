@@ -48,7 +48,8 @@ An item that breaks, is sold or is thrown away is taken out of use on a date.
   stands. The grinder above, broken after ten months, has cost 1000 and costs 1400 more in the month
   it broke. The loss is seen when it happens, and an item that is gone burdens no later month
 - **A sale takes its price off the rest.** Sold for 500, the grinder costs 900 in that month. Sold
-  for more than the rest, the difference lowers the costs of the month
+  for more than the rest, the difference lowers the costs of the month. When the organisation pays VAT the
+  price has [a rate](point-economics.md#vat). Decided 2026-12-31
 - **Its recurring costs are offered to end on the same date**; whoever takes it out of use may keep
   one running, such as a contract that cannot be left early
 

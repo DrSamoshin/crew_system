@@ -23,11 +23,11 @@ how it is counted is in [point-economics](../operations/economics/point-economic
 - **One table with the same lines for everybody**: the organisation in the first column, then a column for each point. The organisation stands
   first because it is counted first. [The columns need not add up](../operations/economics/point-economics.md#the-order-of-counting), and the screen says nothing of it. A thing that a line has nothing of is a dash
 - **The lines, in groups**: sales at full price, discounts, refunds, **revenue**; internal income; ingredients, goods from own points,
-  consumables, labour with taxes, costs, the card fee, equipment; **profit before common costs**; common costs, tax; **net profit**. A line with nothing in it in
+  consumables, labour with taxes, costs, the card fee, equipment; **profit before common costs**; common costs, [VAT](../operations/economics/point-economics.md#vat) when the organisation pays it, tax; **net profit**. A line with nothing in it in
   any column is not shown
 - **The column of the lines and the organisation stay in view** when there are more points than fit; the points scroll sideways
 - **A loss is red**, with a minus
-- **A figure opens what it is made of**: discounts [their list](#discounts), labour the month's payroll, costs and equipment their tabs filtered by the
+- **A figure opens what it is made of**: discounts [their list](#discounts), VAT that of sales and that from suppliers, labour the month's payroll, costs and equipment their tabs filtered by the
   point. The others open nothing
 - **The name of a column opens it alone** — see [one of them](#the-organisation-or-a-point-alone)
 - **Nothing stands under the table**: no notes, no date of the last count, no products taken at no price, no sum sold without a recipe. Decided 2026-12-31
@@ -45,9 +45,8 @@ how it is counted is in [point-economics](../operations/economics/point-economic
 `…/report?month=2026-11&of={point_id}`, the organisation with `of=org`
 
 The same lines in one column with **the share of the revenue** of each in percent. A point with no revenue and with internal income, as a workshop, has the shares
-of its internal income, and the column says so. A dash stands wherever that is zero or below, under Net profit at the top as well. Decided 2026-12-31. **When the organisation pays VAT** each line has three figures:
-with VAT, VAT, without VAT; the shares and everything after go by the sums without it. Under the table stands **VAT to pay, approximately**: of
-sales less of supplies, costs and equipment. It is in nobody's profit. Without VAT the two columns are absent, here and everywhere.
+of its internal income, and the column says so. A dash stands wherever that is zero or below, under Net profit at the top as well. Decided 2026-12-31. **When the organisation pays
+VAT** the sums are with it and the page says "with VAT"; there are no more columns for it.
 
 ## Discounts
 
@@ -62,8 +61,8 @@ and moves no past month unless that month is chosen; then the dialog names the m
 
 - **Tax**: Of revenue or Of profit, and the rate. With none or 0% the section says that profit is counted without a tax; 0% is how it is
   stopped from a month
-- **VAT**: the organisation pays it or not, and the rate offered for new sums. The dialog says from which month
-  sums are entered with a rate and that the months before do not change
+- **VAT**: the organisation pays it or not, and the rate offered for new sums. **Only from a month to come**: the current and the past ones are not offered, and Delete stands
+  only by one that has not begun. The dialog says from which month sums are entered with a rate and that the months before do not change. Decided 2026-12-31
 - **Card fee**: a percentage of what guests paid by card. From its month the fee is not entered among the costs by hand, and the dialog says so
 
 ## Mock-ups

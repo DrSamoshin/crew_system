@@ -28,7 +28,7 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 - **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards are seen with [Show only hidden](design.md#patterns), alone and
   without the others. All of it is kept when a card is opened and one [comes back](design.md#patterns)
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
-- **VAT of its sales**, on a card with the mark Product, in Add a card and Edit, when the organisation pays it; the organisation's rate when empty — see
+- **VAT of its sales**, on a card with the mark Product, in Add a card and Edit, as soon as the organisation has set it; the organisation's rate while it is not changed — see
   [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
   excludes the other two**: choosing it takes them off, and choosing one of them takes it off. Decided 2026-12-30. The recipe and the prices are added on the card. With Pieces

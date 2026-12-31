@@ -60,7 +60,7 @@ otherwise. A month is chosen at the top of Month report and Costs, as [any perio
 - **A point's name comes with the cost**, so whoever sees a cost sees where it is, with or without
   `points.view`. Decided 2026-12-25
 - **Filters** by point, Shared among them, and by category
-- **VAT beside the amount**, here and in Add equipment, when the organisation pays it — see
+- **VAT beside the amount**, here, in Add equipment and beside the sale price in Take out of use, when the organisation pays it — see
   [where a rate is entered](../operations/economics/point-economics.md#vat)
 - **Add cost**: one-off or recurring; name, category, point or Shared, equipment when there is one,
   amount, the date, and for a recurring one how often it repeats and an optional end. Choosing an
@@ -120,6 +120,7 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [economics equipment desktop](design/screens/economics/economics-equipment-desktop.png)
 - [economics equipment phone](design/screens/economics/economics-equipment-phone.png)
 - [economics equipment take out of use desktop](design/screens/economics/economics-equipment-take-out-of-use-desktop.png)
+- [economics equipment take out of use with vat desktop](design/screens/economics/economics-equipment-take-out-of-use-with-vat-desktop.png)
 - [economics month report choose a month desktop](design/screens/economics/economics-month-report-choose-a-month-desktop.png)
 - [economics month report choose a month phone](design/screens/economics/economics-month-report-choose-a-month-phone.png)
 - [economics month report desktop](design/screens/economics/economics-month-report-desktop.png)

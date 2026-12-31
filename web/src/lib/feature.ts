@@ -280,3 +280,8 @@ export const SALES = true;
 // replaces the page opened from Purchasing, and those of one product at every point on its
 // catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
 export const LIMITS_TAB_AND_CARD = false;
+
+// select_own_list: every drop-down list of the application opens a list of its own in place of the
+// browser's, with search for what the organisation has and for the long lists of the system. Story
+// #1252. Declared false 2026-12-31 (#1253).
+export const SELECT_OWN_LIST = false;

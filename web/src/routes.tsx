@@ -91,6 +91,7 @@ export interface Flags {
   discountsAndTags: boolean;
   sales: boolean;
   limitsTabAndCard: boolean;
+  selectOwnList: boolean;
   deleteEmployee: boolean;
 }
 

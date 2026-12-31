@@ -42,6 +42,7 @@ import {
   SCHEDULE_DETAILS,
   SCHEDULE_ONE_ROLE,
   SCHEDULE_PINNED_DAYS,
+  SELECT_OWN_LIST,
   SETTINGS,
   SHIFTS,
   SHIPMENTS,
@@ -108,6 +109,7 @@ const router = createBrowserRouter(
     discountsAndTags: DISCOUNTS_AND_TAGS,
     sales: SALES,
     limitsTabAndCard: LIMITS_TAB_AND_CARD,
+    selectOwnList: SELECT_OWN_LIST,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

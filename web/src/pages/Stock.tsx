@@ -24,6 +24,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -473,7 +474,9 @@ export function StockBalances({
       return data ?? refused(response, error);
     },
   });
-  useListPlace(balances.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(balances.data !== undefined, block);
   const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
   const tabs = stockTabs(
@@ -675,11 +678,11 @@ export function StockBalances({
           </Banner>
         )}
         <div
-          className={
+          className={`${
             limits
               ? "flex flex-wrap items-center gap-3"
               : "flex flex-col gap-3 md:flex-row md:items-center"
-          }
+          } ${pinnedFilters}`}
         >
           <Input
             aria-label={t.stock.search}
@@ -726,30 +729,31 @@ export function StockBalances({
             </Button>
           )}
           {prices && !low && (
-            <>
-              <div className="flex flex-col items-end max-md:hidden md:ml-auto">
-                <p className="text-body-strong text-text-primary">
-                  {fill(t.stock.total, { sum: money(data.sum) })}
+            <div className="flex flex-col items-end max-md:hidden md:ml-auto">
+              <p className="text-body-strong text-text-primary">
+                {fill(t.stock.total, { sum: money(data.sum) })}
+              </p>
+              {bought !== undefined && (
+                <p className="text-caption text-text-secondary">
+                  {fill(t.stock.bought, bought)}
                 </p>
-                {bought !== undefined && (
-                  <p className="text-caption text-text-secondary">
-                    {fill(t.stock.bought, bought)}
-                  </p>
-                )}
-              </div>
-              <div className="flex w-full flex-wrap justify-between gap-x-3 text-caption md:hidden">
-                <p className="font-semibold text-text-primary">
-                  {fill(t.stock.totalPhone, { sum: money(data.sum) })}
-                </p>
-                {bought !== undefined && (
-                  <p className="text-text-secondary">
-                    {fill(t.stock.boughtPhone, bought)}
-                  </p>
-                )}
-              </div>
-            </>
+              )}
+            </div>
           )}
         </div>
+        {prices && !low && (
+          // Not among the filters, which stay at the top: the sums scroll away with the cards.
+          <div className="flex w-full flex-wrap justify-between gap-x-3 text-caption md:hidden">
+            <p className="font-semibold text-text-primary">
+              {fill(t.stock.totalPhone, { sum: money(data.sum) })}
+            </p>
+            {bought !== undefined && (
+              <p className="text-text-secondary">
+                {fill(t.stock.boughtPhone, bought)}
+              </p>
+            )}
+          </div>
+        )}
         {shown.length === 0 && low && term === "" && category === "" ? (
           // Nothing is low and nothing narrows the list: a state of its own (#1084).
           <EmptyState
@@ -764,7 +768,7 @@ export function StockBalances({
         ) : low ? (
           <>
             <div className="max-md:hidden">
-              <Table opensRows columns={columns}>
+              <Table opensRows scrolls onBlock={setBlock} columns={columns}>
                 {shown.map((b) => (
                   <TableRow key={b.product_id} onOpen={() => open(b)}>
                     <TableCell>
@@ -836,7 +840,7 @@ export function StockBalances({
         ) : (
           <>
             <div className="max-md:hidden">
-              <Table opensRows columns={columns}>
+              <Table opensRows scrolls onBlock={setBlock} columns={columns}>
                 {shown.map((b) => (
                   <TableRow key={b.product_id} onOpen={() => open(b)}>
                     <TableCell>

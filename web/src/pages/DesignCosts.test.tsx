@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { client } from "../lib/client";
 import { token } from "../lib/session";
 import { monthly } from "./CostDialogs";
+import { pinnedOnPhone, pinsTotal, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import {
   choices,
@@ -137,6 +138,8 @@ test("the costs of a month: name with category, point or Shared, when, amount, t
   renderAt("/orgs/o1/costs?month=2026-11", { costs: true });
 
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("combobox", { name: "Category" }));
   within(table).getByText("In November");
   const row = (name: string) =>
     within(table).getAllByText(name)[0]?.closest("tr") as HTMLElement;
@@ -158,6 +161,7 @@ test("the costs of a month: name with category, point or Shared, when, amount, t
   const total = within(table)
     .getByRole("rowheader", { name: "Total" })
     .closest("tr") as HTMLElement;
+  pinsTotal(total);
   within(total).getByText("2000.00");
 
   // A phone shows cards: the month's part, the category and how often a cost repeats; with more

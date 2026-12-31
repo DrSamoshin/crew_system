@@ -768,9 +768,9 @@ test("the rows scroll inside the block under the head of the table, and a phone'
   // The block scrolls on its own, so the title and the filters stay above it.
   const block = table.parentElement as HTMLElement;
   expect(block.className.split(" ")).toContain("overflow-y-auto");
-  // Down to the bottom of the window from where the block starts, 0 here, less the count of cards
-  // and the page's padding: the last row is never below the edge.
-  await waitFor(() => expect(block.style.maxHeight).toBe("836px"));
+  // Down to the bottom of the window from where the block starts. Nothing is laid out here, so what
+  // stands under it takes no room; that it is left in view is in window-height.test.tsx.
+  await waitFor(() => expect(block.style.maxHeight).toBe("900px"));
   const heads = within(table).getAllByRole("columnheader");
   expect(heads).toHaveLength(5);
   for (const head of heads) {

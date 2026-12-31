@@ -9,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import { choices, chooseWithSearch } from "../test/select";
 
@@ -212,6 +213,8 @@ test("the ingredients of the point with what is available and the two fields", a
   const get = stubTab();
   renderAt("/orgs/o1/points/g1/limits", tabFlags);
   const table = await screen.findByRole("table");
+  await scrollsInBlock(table);
+  pinnedOnPhone(screen.getByRole("textbox", { name: "Search by name" }));
   expect(get).toHaveBeenCalledWith(
     "/v1/orgs/{org_id}/purchasing/points/{point_id}/limits",
     { params: { path: { org_id: "o1", point_id: "g1" } } },

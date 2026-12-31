@@ -6,6 +6,7 @@ import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
@@ -123,7 +124,9 @@ function LimitsList({ orgId, pointId }: { orgId: string; pointId: string }) {
       return data ?? refused(response, error);
     },
   });
-  useListPlace(limits.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(limits.data !== undefined, block);
   const edits = holdsAt(access.data, pointId, EDIT);
   const all = limits.data ?? [];
   const categories = [...new Set(all.map((x) => x.category_name))].sort(
@@ -161,6 +164,8 @@ function LimitsList({ orgId, pointId }: { orgId: string; pointId: string }) {
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: p.product },
               { label: p.available, align: "right" },
@@ -203,7 +208,9 @@ function LimitsList({ orgId, pointId }: { orgId: string; pointId: string }) {
 
   return (
     <>
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+      <div
+        className={`flex flex-col gap-3 md:flex-row md:items-center ${pinnedFilters}`}
+      >
         <Input
           aria-label={t.stock.search}
           placeholder={t.stock.search}

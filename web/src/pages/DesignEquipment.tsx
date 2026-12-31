@@ -9,6 +9,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
@@ -83,7 +84,9 @@ export function DesignEquipment() {
   });
   const items = useQuery(list(outOfUse));
 
-  useListPlace(items.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(items.data !== undefined, block);
 
   // Where the reader reads and edits: org.costs.view and .edit everything, shared items included;
   // the point rights the points they reach (docs/operations/economics/costs.md#rights).
@@ -157,7 +160,9 @@ export function DesignEquipment() {
   });
 
   const filters = (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 ${pinnedFilters}`}
+    >
       <Select
         compact
         aria-label={t.equipment.point}
@@ -212,6 +217,8 @@ export function DesignEquipment() {
         <div className="flex flex-col gap-3 max-md:hidden">
           <Table
             opensRows
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.equipment.equipment },
               { label: t.equipment.where },
@@ -220,6 +227,28 @@ export function DesignEquipment() {
               { label: t.equipment.aMonth, align: "right" },
               { label: t.equipment.left, align: "right" },
             ]}
+            total={
+              <>
+                <th
+                  scope="row"
+                  colSpan={2}
+                  className="px-4 text-left text-body-strong"
+                >
+                  {t.equipment.total}
+                </th>
+                <td className="px-4 text-right font-semibold tabular-nums">
+                  {money(sum(shown.map((i) => i.price)))}
+                </td>
+                <td />
+                <td className="px-4 text-right font-semibold tabular-nums">
+                  {money(monthTotal)}
+                </td>
+                <td className="px-4 text-right font-semibold tabular-nums">
+                  {money(sum(shown.map((i) => i.left)))}
+                </td>
+                <td />
+              </>
+            }
           >
             {shown.map((i) => (
               <TableRow
@@ -243,26 +272,6 @@ export function DesignEquipment() {
                 </TableCell>
               </TableRow>
             ))}
-            <tr className="h-13 bg-bg-subtle">
-              <th
-                scope="row"
-                colSpan={2}
-                className="px-4 text-left text-body-strong"
-              >
-                {t.equipment.total}
-              </th>
-              <td className="px-4 text-right font-semibold tabular-nums">
-                {money(sum(shown.map((i) => i.price)))}
-              </td>
-              <td />
-              <td className="px-4 text-right font-semibold tabular-nums">
-                {money(monthTotal)}
-              </td>
-              <td className="px-4 text-right font-semibold tabular-nums">
-                {money(sum(shown.map((i) => i.left)))}
-              </td>
-              <td />
-            </tr>
           </Table>
           <p className="text-caption text-text-muted">{note}</p>
         </div>

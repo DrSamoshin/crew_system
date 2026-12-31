@@ -108,7 +108,9 @@ export function StockCounts() {
   const access = useAccess(orgId);
   const points = useStockPoints(orgId);
   const counts = useCounts(orgId, pointId);
-  useListPlace(counts.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(counts.data !== undefined, block);
   const [starting, setStarting] = useState(false);
   const edits = holdsAt(access.data, pointId, "point.inventory.edit");
   const list = points.data ?? [];
@@ -214,6 +216,8 @@ export function StockCounts() {
         <div className="max-md:hidden">
           <Table
             opensRows
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.stock.counts.day },
               { label: t.stock.counts.what },
@@ -619,6 +623,7 @@ export function StockCount() {
 
       <div className="max-md:hidden">
         <Table
+          scrolls
           columns={[
             { label: t.stock.counts.count.product },
             { label: t.stock.counts.count.shouldBe, align: "right" },
@@ -633,6 +638,19 @@ export function StockCount() {
                 ]
               : []),
           ]}
+          {...(prices && {
+            total: (
+              <>
+                <td className="px-4 text-body-strong">
+                  {t.stock.counts.count.total}
+                </td>
+                <td colSpan={3} />
+                <td className="px-4 text-right text-body-strong tabular-nums">
+                  {decimalText(data.difference ?? "0", locale)}
+                </td>
+              </>
+            ),
+          })}
         >
           {data.lines.map((line) => (
             <LineRow
@@ -646,17 +664,6 @@ export function StockCount() {
               countId={countId}
             />
           ))}
-          {prices && (
-            <tr className="h-13 bg-bg-subtle">
-              <td className="px-4 text-body-strong">
-                {t.stock.counts.count.total}
-              </td>
-              <td colSpan={3} />
-              <td className="px-4 text-right text-body-strong tabular-nums">
-                {decimalText(data.difference ?? "0", locale)}
-              </td>
-            </tr>
-          )}
         </Table>
       </div>
       <ul className="flex flex-col gap-3 md:hidden">

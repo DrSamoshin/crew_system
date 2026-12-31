@@ -6,6 +6,7 @@ import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
+import { pinnedFilters } from "../components/ui/pinned";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
@@ -139,7 +140,9 @@ export function DesignCosts({
       return data ?? refused(response, error);
     },
   });
-  useListPlace(costs.data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(costs.data !== undefined, block);
   const categories = useQuery({
     queryKey: ["orgs", orgId, "cost-categories"],
     queryFn: async () => {
@@ -293,7 +296,7 @@ export function DesignCosts({
     </>
   );
   const filters = (
-    <div className="grid grid-cols-2 gap-3 md:flex">
+    <div className={`grid grid-cols-2 gap-3 md:flex ${pinnedFilters}`}>
       <Select
         compact
         aria-label={t.costs.point}
@@ -368,6 +371,8 @@ export function DesignCosts({
         <div className="max-md:hidden">
           <Table
             opensRows
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.costs.cost },
               { label: t.costs.for },
@@ -375,6 +380,21 @@ export function DesignCosts({
               { label: t.costs.amount, align: "right" },
               { label: inMonthLabel, align: "right" },
             ]}
+            total={
+              <>
+                <th
+                  scope="row"
+                  colSpan={4}
+                  className="px-4 text-left text-body-strong"
+                >
+                  {t.costs.total}
+                </th>
+                <td className="px-4 text-right font-semibold tabular-nums">
+                  {money(data.total)}
+                </td>
+                <td />
+              </>
+            }
           >
             {data.costs.map((m) => (
               <TableRow key={m.cost.id} onOpen={() => setOpened(m)}>
@@ -392,19 +412,6 @@ export function DesignCosts({
                 </TableCell>
               </TableRow>
             ))}
-            <tr className="h-13 bg-bg-subtle">
-              <th
-                scope="row"
-                colSpan={4}
-                className="px-4 text-left text-body-strong"
-              >
-                {t.costs.total}
-              </th>
-              <td className="px-4 text-right font-semibold tabular-nums">
-                {money(data.total)}
-              </td>
-              <td />
-            </tr>
           </Table>
         </div>
         <div className="flex flex-col gap-3 md:hidden">

@@ -10,6 +10,7 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -107,7 +108,12 @@ export function StockPurchasing() {
   const coming = usePurchasingLines(orgId, "coming", only, true);
   const done = usePurchasingLines(orgId, "done", only, view === "done");
 
-  useListPlace({ decide: toDecide, coming, done }[view].data !== undefined);
+  // The block of the list, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(
+    { decide: toDecide, coming, done }[view].data !== undefined,
+    block,
+  );
 
   const lines = products.flatMap((d) => d.lines);
   const edits = (l: Line) =>
@@ -320,6 +326,8 @@ export function StockPurchasing() {
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: p.point },
               { label: p.available, align: "right" },
@@ -440,51 +448,56 @@ export function StockPurchasing() {
         action={<div className="max-md:hidden">{filter("w-62")}</div>}
       />
       <div className="flex flex-col gap-4">
-        <div className="md:hidden">{filter("w-full")}</div>
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <Segmented
-            label={p.view}
-            options={[
-              {
-                value: "decide" as const,
-                label: fill(p.toDecide, { count: String(lines.length) }),
-              },
-              {
-                value: "coming" as const,
-                label: fill(p.comingView, {
-                  count: String(coming.data?.length ?? 0),
-                }),
-              },
-              { value: "done" as const, label: p.doneView },
-            ]}
-            value={view}
-            onChange={(v) => set({ view: v })}
-          />
-          {anyEdits && view === "decide" && (
-            <div className="flex items-center gap-3 max-md:hidden md:ml-auto">
-              {chosen.length > 0 && (
-                <span className="text-small text-text-secondary">
-                  {fill(p.chosen, { count: String(chosen.length) })}
-                </span>
-              )}
-              <Button
-                variant="primary"
-                disabled={!chosenValid || order.isPending}
-                onClick={() => order.mutate(chosen)}
-              >
-                {p.ordered}
-              </Button>
-              <Button disabled={!chosenValid} onClick={() => setTaking(chosen)}>
-                {p.fromPoint}
-              </Button>
-              <Button
-                disabled={chosen.length === 0}
-                onClick={() => setDeclining(chosen)}
-              >
-                {p.decline}
-              </Button>
-            </div>
-          )}
+        <div className={`flex flex-col gap-4 ${pinnedFilters}`}>
+          <div className="md:hidden">{filter("w-full")}</div>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <Segmented
+              label={p.view}
+              options={[
+                {
+                  value: "decide" as const,
+                  label: fill(p.toDecide, { count: String(lines.length) }),
+                },
+                {
+                  value: "coming" as const,
+                  label: fill(p.comingView, {
+                    count: String(coming.data?.length ?? 0),
+                  }),
+                },
+                { value: "done" as const, label: p.doneView },
+              ]}
+              value={view}
+              onChange={(v) => set({ view: v })}
+            />
+            {anyEdits && view === "decide" && (
+              <div className="flex items-center gap-3 max-md:hidden md:ml-auto">
+                {chosen.length > 0 && (
+                  <span className="text-small text-text-secondary">
+                    {fill(p.chosen, { count: String(chosen.length) })}
+                  </span>
+                )}
+                <Button
+                  variant="primary"
+                  disabled={!chosenValid || order.isPending}
+                  onClick={() => order.mutate(chosen)}
+                >
+                  {p.ordered}
+                </Button>
+                <Button
+                  disabled={!chosenValid}
+                  onClick={() => setTaking(chosen)}
+                >
+                  {p.fromPoint}
+                </Button>
+                <Button
+                  disabled={chosen.length === 0}
+                  onClick={() => setDeclining(chosen)}
+                >
+                  {p.decline}
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
         {view === "decide" && order.error !== null && (
           <Banner tone="error">{message(order.error)}</Banner>
@@ -492,9 +505,14 @@ export function StockPurchasing() {
         {view === "decide" ? (
           body
         ) : view === "coming" ? (
-          <ComingLines orgId={orgId} lines={coming} edits={edits} />
+          <ComingLines
+            orgId={orgId}
+            lines={coming}
+            edits={edits}
+            onBlock={setBlock}
+          />
         ) : (
-          <DoneLines lines={done} />
+          <DoneLines lines={done} onBlock={setBlock} />
         )}
       </div>
       {anyEdits && view === "decide" && (
@@ -876,10 +894,12 @@ function ComingLines({
   orgId,
   lines,
   edits,
+  onBlock,
 }: {
   orgId: string;
   lines: LinesQuery;
   edits: (l: Line) => boolean;
+  onBlock: (block: HTMLElement | null) => void;
 }) {
   const { t, quantity, shortDay, status } = useLineText();
   const locale = useLocale();
@@ -952,6 +972,8 @@ function ComingLines({
       )}
       <div className="max-md:hidden">
         <Table
+          scrolls
+          onBlock={onBlock}
           columns={[
             { label: p.product },
             { label: p.quantity, align: "right" },
@@ -1023,7 +1045,13 @@ function ComingLines({
  * Done: the received and declined lines, the latest closed first, in the order the server gives them. No day
  * is shown: the line carries when it was decided, not when it was closed.
  */
-function DoneLines({ lines }: { lines: LinesQuery }) {
+function DoneLines({
+  lines,
+  onBlock,
+}: {
+  lines: LinesQuery;
+  onBlock: (block: HTMLElement | null) => void;
+}) {
   const { t, quantity, status } = useLineText();
   const p = t.stock.purchasing;
   if (lines.isError) {
@@ -1047,6 +1075,8 @@ function DoneLines({ lines }: { lines: LinesQuery }) {
     <>
       <div className="max-md:hidden">
         <Table
+          scrolls
+          onBlock={onBlock}
           columns={[
             { label: p.product },
             { label: p.point },

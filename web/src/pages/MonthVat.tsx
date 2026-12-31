@@ -53,7 +53,8 @@ export function MonthVat({
         </div>
         <div className={row}>
           <dt className="text-text-secondary">{t.vat.fromSuppliers}</dt>
-          <dd>{plain(-Number(lines.vat_from_suppliers ?? 0))}</dd>
+          {/* Taken from zero, so that nothing has no minus. */}
+          <dd>{plain(0 - Number(lines.vat_from_suppliers ?? 0))}</dd>
         </div>
         <div className={`${row} font-semibold`}>
           <dt>{t.vat.vat}</dt>

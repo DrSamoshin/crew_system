@@ -246,3 +246,63 @@ func TestWhatTheVATOfAMonthIsMadeOf(t *testing.T) {
 		t.Errorf("the tax = %s of A, %s of B, %s of the organisation", a, b, p.Organisation.Tax)
 	}
 }
+
+// The rest of it: a discounted line, a consumable, goods received with one price, a recurring cost by its part in the
+// month, and common equipment sold, whose VAT of sales is shared by opening hours as well.
+func TestTheVATOfConsumablesPartsAndCommonSales(t *testing.T) {
+	w := vatFixture(t)
+	for _, table := range []string{"costs", "equipment_points", "equipment"} {
+		w.exec(`DELETE FROM ` + table)
+	}
+	const day = "2026-11-12"
+	// 120.00 less 12.00 of a discount: 18.00 in the 108.00 paid.
+	discounted := w.line(w.sale("108", day), "108", "20")
+	w.exec(`UPDATE order_lines SET discount_amount = 12 WHERE id = $1`, discounted)
+	// Received by B with one price, 100.00, of what cost A 60.00 with 10.00 of VAT, and sold.
+	w.orders++
+	order := w.id(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, customer_point_id,
+		needed_on, total, completed_on, completed_at, created_by, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, $3::date, 'shipment', 'point', 'completed', $4, $3::date, 100, $3::date, now(),
+		$5, now(), now()) RETURNING id::text`, pointA, w.orders, day, pointB, owner)
+	shipment := w.id(`INSERT INTO shipments (id, point_id, order_id, status, received_on, created_by, created_at,
+		updated_at) VALUES (gen_random_uuid(), $1, $2, 'received', $3::date, $4, now(), now()) RETURNING id::text`, pointA,
+		order, day, owner)
+	w.move(pointA, "transfer_out", "-10", "-60", "-10", "0", nil, "0", day, order)
+	w.move(pointB, "transfer_in", "10", "100", "0", "100", nil, "0", day, nil)
+	w.exec(`UPDATE stock_movements SET shipment_id = $1 WHERE type = 'transfer_in'`, shipment)
+	w.move(pointB, "sale", "-10", "-100", "0", "-100", nil, "0", day, nil)
+	// A quarter of 360.00 at 20%: 120.00 in the month.
+	w.exec(`INSERT INTO costs (id, org_id, point_id, category_id, name, kind, period_months, amount, vat_rate, starts_on,
+		created_at, updated_at)
+		SELECT gen_random_uuid(), org_id, $1, id, 'Cleaning', 'recurring', 3, 360, 20, '2026-11-01', now(), now()
+		FROM cost_categories`, pointB)
+	// Shared, bought before VAT and sold with it for 90.00.
+	w.exec(`WITH e AS (INSERT INTO equipment (id, org_id, name, bought_on, price, useful_life_months, out_of_use_on,
+			sale_price, sale_vat_rate, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Van', '2026-10-01', 1200, 12, '2026-11-10', 90, 20, now(), now()) RETURNING id)
+		INSERT INTO equipment_points (id, equipment_id, starts_on, created_at)
+		SELECT gen_random_uuid(), id, '2026-10-01', now() FROM e`, orgID)
+	// B's cups for 12.00 with 2.00.
+	w.croissant = w.id(`INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable, created_at, updated_at)
+		SELECT gen_random_uuid(), org_id, category_id, 'Cup', 'pcs', true, now(), now() FROM products WHERE id = $1
+		RETURNING id::text`, w.croissant)
+	w.move(pointB, "consumable", "-10", "-12", "-2", "0", nil, "0", day, nil)
+
+	p := w.read(owner, time.November, true)
+	if len(p.Points) != 2 {
+		t.Fatalf("profit = %+v", p)
+	}
+	for _, c := range []struct {
+		name string
+		got  *VATLine
+		want string
+	}{
+		{"the organisation", p.Organisation.VAT, "33.00 32.00"},
+		{"A", p.Points[0].VAT, "10.00 10.00"},
+		{"B", p.Points[1].VAT, "23.00 22.00"},
+	} {
+		if got := c.got.Sales.StringFixed(2) + " " + c.got.Suppliers.StringFixed(2); got != c.want {
+			t.Errorf("%s: VAT = %s, want %s", c.name, got, c.want)
+		}
+	}
+}

@@ -96,3 +96,19 @@ test("a month without VAT says nothing of it", async () => {
   await screen.findByRole("table");
   expect(screen.queryByText(/VAT/)).toBeNull();
 });
+
+test("with no VAT from suppliers the drawer says 0.00, with no minus", async () => {
+  showProfit(
+    {
+      ...withVat,
+      organisation: {
+        ...withVat.organisation,
+        vat: "4300.00",
+        vat_from_suppliers: "0.00",
+      },
+    },
+    "&vat=org",
+  );
+  const drawer = await screen.findByRole("dialog", { name: "VAT" });
+  within(drawer).getByText("0.00");
+});

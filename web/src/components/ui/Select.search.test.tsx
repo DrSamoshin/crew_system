@@ -346,3 +346,57 @@ test("the sheet opens scrolled to the choice", () => {
   // Rows of 44 px, 8 px apart.
   expect(list()?.scrollTop).toBe(15 * 52 + 44 + 8 - 310);
 });
+
+// The fields of a product (#1333): the one list where typed text may become a value, and several choices.
+
+test("the last row adds the typed name when no choice has it, in any case", () => {
+  const onAdd = vi.fn();
+  const onChange = vi.fn();
+  render(<Field value="b" onChange={onChange} onAdd={onAdd} />);
+  type(field(), "bet");
+  expect(names()).toEqual(["Beta", "Add “bet”"]);
+  type(field(), " BETA ");
+  expect(names()).toEqual(["Beta"]);
+  type(field(), " Gamma ");
+  expect(names()).toEqual(["Add “Gamma”"]);
+  // Leaving without a choice brings back what was chosen.
+  fireEvent.blur(field());
+  expect(field().value).toBe("Beta");
+  expect(onAdd).not.toHaveBeenCalled();
+  type(field(), " Gamma ");
+  fireEvent.keyDown(field(), { key: "Enter" });
+  expect(onAdd.mock.calls).toEqual([["Gamma"]]);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(list()).toBeNull();
+  expect(ru.common.addTyped).toBe("Добавить «{name}»");
+});
+
+test("several choices are chips, and the list stays open for the next one", () => {
+  const onChange = vi.fn();
+  render(<Field several={[OPTIONS[1]!]} onChange={onChange} />);
+  expect(field().value).toBe("");
+  fireEvent.click(field());
+  expect(rows().map((row) => row.getAttribute("aria-selected"))).toEqual([
+    "false",
+    "true",
+    "false",
+  ]);
+  type(field(), "big");
+  fireEvent.click(rows()[0] as HTMLElement);
+  expect(onChange.mock.calls).toEqual([["g"]]);
+  expect(names()).toEqual(["Alpha one", "Beta", "Big alpha"]);
+  expect(field().value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Remove Beta" }));
+  expect(onChange.mock.calls).toEqual([["g"], ["b"]]);
+});
+
+test("on a phone the sheet opens without a single choice, to add the first one", () => {
+  onPhone();
+  const onAdd = vi.fn();
+  render(<Field options={[]} several={[]} onAdd={onAdd} />);
+  fireEvent.click(screen.getByRole("combobox", { name: "Letter" }));
+  const sheet = screen.getByRole("dialog", { name: "Letter" });
+  type(within(sheet).getByRole("combobox"), "Alpha");
+  fireEvent.click(within(sheet).getByRole("option", { name: "Add “Alpha”" }));
+  expect(onAdd.mock.calls).toEqual([["Alpha"]]);
+});

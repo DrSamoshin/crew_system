@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -11,6 +11,7 @@ import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
 import { Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
@@ -25,6 +26,7 @@ import {
 import { useAccess } from "../lib/queries";
 import { amountOf, CardDialog } from "./Catalogue";
 import { CardConsumables } from "./CatalogueConsumables";
+import { CardFields } from "./CatalogueCardFields";
 import { CardLimits } from "./CatalogueLimits";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
@@ -36,7 +38,8 @@ import { backToList } from "../lib/listView";
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
 // in quantities only, the recipe dialog (CatalogueRecipe), and Hide, or Delete while it was used
 // nowhere, with org.catalog.edit. The figures are the server's (GET /products/{id}); the screen lays
-// them out. The Prices part is CataloguePrices, the Limits part CatalogueLimits.
+// them out. The Prices part is CataloguePrices, the Limits part CatalogueLimits, and with the category_fields
+// feature the fields of its category CatalogueCardFields; Create a similar one opens New card filled in from it.
 // See docs/web/catalogue.md#a-card.
 
 export type ProductCard = components["schemas"]["ProductCard"];
@@ -95,7 +98,7 @@ function looksUnused(card: ProductCard): boolean {
 const detailColumns =
   "grid auto-cols-fr grid-flow-col gap-4 rounded-card border border-border-default p-5 max-md:hidden";
 
-function Detail({ label, value }: { label: string; value: ReactNode }) {
+export function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <dt className="text-caption text-text-muted">{label}</dt>
@@ -105,7 +108,13 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 }
 
 /** A line of the details on a phone: the name on the left, the value on the right. */
-function DetailRow({ label, value }: { label: string; value: ReactNode }) {
+export function DetailRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: ReactNode;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-border-default py-3 last:border-b-0">
       <dt className="text-body text-text-primary">{label}</dt>
@@ -119,6 +128,7 @@ export function CatalogueCard({
   consumables = false,
   sales = false,
   limits = false,
+  categoryFields = false,
 }: {
   // The pack_contents feature: what is inside one piece among the details and in Edit (#990).
   packContents?: boolean;
@@ -129,6 +139,8 @@ export function CatalogueCard({
   sales?: boolean;
   // The limits_tab_and_card feature: the limits of a card kept in stock at every point (#1234).
   limits?: boolean;
+  // The category_fields feature: the category opens its card, its fields, and a similar card (#1333).
+  categoryFields?: boolean;
 }) {
   const { orgId = "", productId = "" } = useParams();
   const t = useT();
@@ -149,9 +161,10 @@ export function CatalogueCard({
     );
   const [editing, setEditing] = useState(false);
   const [changing, setChanging] = useState(false);
+  const [copying, setCopying] = useState(false);
   const categories = useQuery({
     queryKey: ["orgs", orgId, "product-categories"],
-    enabled: edits && changing,
+    enabled: edits && (changing || copying),
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/product-categories",
@@ -270,11 +283,11 @@ export function CatalogueCard({
   const recipe = data.recipe;
   const error = hide.error ?? remove.error;
 
-  const hideButton = (wide: boolean) =>
+  const hideButton = (wide: boolean, width = "w-full") =>
     !edits ? null : p.hidden ? (
       <Button
         large={wide}
-        className={wide ? "w-full" : undefined}
+        className={wide ? width : undefined}
         disabled={hide.isPending}
         onClick={() => hide.mutate(false)}
       >
@@ -284,7 +297,7 @@ export function CatalogueCard({
       <Button
         variant="danger"
         large={wide}
-        className={wide ? "w-full" : undefined}
+        className={wide ? width : undefined}
         onClick={() => setDeleting(true)}
       >
         {t.catalogue.card.delete}
@@ -292,7 +305,7 @@ export function CatalogueCard({
     ) : (
       <Button
         large={wide}
-        className={wide ? "w-full" : undefined}
+        className={wide ? width : undefined}
         disabled={hide.isPending}
         onClick={() => hide.mutate(true)}
       >
@@ -310,6 +323,20 @@ export function CatalogueCard({
       {p.hidden && <Badge tone="warning">{t.catalogue.hidden}</Badge>}
     </span>
   );
+
+  // With the category_fields feature the category opens its own card.
+  const category = (phone: boolean): ReactNode =>
+    categoryFields ? (
+      <Link
+        to={`/orgs/${orgId}/catalogue/categories/${p.category_id}`}
+        className="inline-flex items-center gap-1 text-accent-text hover:underline"
+      >
+        {p.category_name}
+        {phone && <Icon icon={ChevronRight} />}
+      </Link>
+    ) : (
+      p.category_name
+    );
 
   // A consumable: no recipe and no prices; its details say with which products it goes.
   const consumable = consumables && p.consumable === true;
@@ -440,7 +467,9 @@ export function CatalogueCard({
   }
 
   return (
-    <BlocksPage className="flex flex-col gap-6 max-md:pb-6">
+    <BlocksPage
+      className={`flex flex-col gap-6 ${categoryFields && edits ? "max-md:pb-24" : "max-md:pb-6"}`}
+    >
       <div className="flex flex-col gap-2">
         {back}
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -449,6 +478,14 @@ export function CatalogueCard({
             <span className="max-md:hidden">{marks}</span>
           </div>
           <div className="flex items-center gap-3">
+            {categoryFields && edits && (
+              <Button
+                className="max-md:hidden"
+                onClick={() => setCopying(true)}
+              >
+                {t.catalogue.card.similar}
+              </Button>
+            )}
             <span className="max-md:hidden">{hideButton(false)}</span>
             {edits && (
               <Button
@@ -459,7 +496,7 @@ export function CatalogueCard({
                 {t.catalogue.edit}
               </Button>
             )}
-            {edits && (
+            {edits && !categoryFields && (
               <button
                 type="button"
                 className="text-body text-accent-text md:hidden"
@@ -472,9 +509,11 @@ export function CatalogueCard({
         </div>
         <div className="flex items-center justify-between gap-3 md:hidden">
           {marks}
-          <span className="text-small text-text-secondary">
-            {`${p.category_name} · ${t.catalogue.card.unitLower[p.base_unit]}`}
-          </span>
+          {!categoryFields && (
+            <span className="text-small text-text-secondary">
+              {`${p.category_name} · ${t.catalogue.card.unitLower[p.base_unit]}`}
+            </span>
+          )}
         </div>
         {p.hidden && (
           <p className="text-caption text-text-muted">
@@ -485,7 +524,7 @@ export function CatalogueCard({
       {error !== null && <Banner tone="error">{message(error)}</Banner>}
       {consumable && (
         <dl className={detailColumns}>
-          <Detail label={t.catalogue.card.category} value={p.category_name} />
+          <Detail label={t.catalogue.card.category} value={category(false)} />
           <Detail
             label={t.catalogue.card.unit}
             value={t.catalogue.card.unitName[p.base_unit]}
@@ -499,7 +538,7 @@ export function CatalogueCard({
       )}
       {!consumable && (
         <dl className={detailColumns}>
-          <Detail label={t.catalogue.card.category} value={p.category_name} />
+          <Detail label={t.catalogue.card.category} value={category(false)} />
           <Detail
             label={t.catalogue.card.unit}
             value={t.catalogue.card.unitName[p.base_unit]}
@@ -523,6 +562,18 @@ export function CatalogueCard({
         </dl>
       )}
       <dl className="flex flex-col rounded-card border border-border-default px-4 md:hidden">
+        {categoryFields && (
+          <>
+            <DetailRow
+              label={t.catalogue.card.category}
+              value={category(true)}
+            />
+            <DetailRow
+              label={t.catalogue.card.unit}
+              value={t.catalogue.card.unitName[p.base_unit]}
+            />
+          </>
+        )}
         {(consumable || kept) && (
           <DetailRow
             label={t.catalogue.card.inStock}
@@ -546,6 +597,13 @@ export function CatalogueCard({
           </>
         )}
       </dl>
+      {categoryFields && (
+        <CardFields
+          title={p.category_name}
+          fields={data.fields ?? []}
+          onAdd={edits ? () => setChanging(true) : undefined}
+        />
+      )}
       {!consumable && (
         <section
           aria-label={t.catalogue.card.recipe}
@@ -617,7 +675,31 @@ export function CatalogueCard({
           }
         />
       )}
-      <div className="md:hidden">{hideButton(true)}</div>
+      {!categoryFields && <div className="md:hidden">{hideButton(true)}</div>}
+      {categoryFields && edits && (
+        <>
+          <Button
+            large
+            className="w-full md:hidden"
+            onClick={() => setCopying(true)}
+          >
+            {t.catalogue.card.similar}
+          </Button>
+          <PinnedAction>
+            <div className="flex gap-3">
+              {hideButton(true, "flex-1")}
+              <Button
+                variant="primary"
+                large
+                className="flex-2"
+                onClick={() => setChanging(true)}
+              >
+                {t.catalogue.edit}
+              </Button>
+            </div>
+          </PinnedAction>
+        </>
+      )}
       {editing && (
         <RecipeDialog
           orgId={orgId}
@@ -633,11 +715,27 @@ export function CatalogueCard({
             (c) => !c.hidden || c.id === p.category_id,
           )}
           editing={p}
+          fields={data.fields}
+          categoryFields={categoryFields}
           unitLocked={!unused}
           packContents={packContents}
           sales={sales}
           consumables={consumables}
           onClose={() => setChanging(false)}
+        />
+      )}
+      {copying && (
+        <CardDialog
+          orgId={orgId}
+          categories={(categories.data ?? []).filter((c) => !c.hidden)}
+          similar={p}
+          fields={data.fields}
+          categoryFields={categoryFields}
+          packContents={packContents}
+          sales={sales}
+          consumables={consumables}
+          onClose={() => setCopying(false)}
+          onAdded={(added) => navigate(`/orgs/${orgId}/catalogue/${added.id}`)}
         />
       )}
       {deleting && (

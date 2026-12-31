@@ -32,7 +32,8 @@ import { message, refused } from "./Staff";
 // with its category, the marks, the unit and at how many points it is sold (what its recipe is for
 // is said on the card only) — filtered by a search, a category, All / Ingredients / Products (and
 // Consumables with the consumables feature, #1108) and Show hidden; a row opens the card. With
-// org.catalog.edit, the categories window (CatalogueCategories) and Add a card. See docs/web/catalogue.md#the-list and docs/web/design.md.
+// org.catalog.edit, the categories window (CatalogueCategories) and Add a card. With the
+// catalogue_list_scrolls feature the list scrolls under what stands above it (#1266). See docs/web/catalogue.md#the-list and docs/web/design.md.
 
 type Product = components["schemas"]["Product"];
 type ProductCategory = components["schemas"]["ProductCategory"];
@@ -118,10 +119,16 @@ function PhoneMark({ product }: { product: Product }) {
   );
 }
 
+// On a phone the search and the filters stick to the top of the window and the cards scroll under
+// them; the padding covers the cards around them and the margin takes its room back.
+const pinnedFilters =
+  "max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-5 max-md:-my-2 max-md:bg-bg-canvas max-md:px-5 max-md:py-2";
+
 export function Catalogue({
   packContents = false,
   consumables = false,
   sales = false,
+  scrolls = false,
 }: {
   // The pack_contents feature: Add a card asks what is inside one piece (#990).
   packContents?: boolean;
@@ -129,6 +136,8 @@ export function Catalogue({
   consumables?: boolean;
   // The sales feature: a product without a recipe is sold and takes no ingredients (#1137).
   sales?: boolean;
+  // The catalogue_list_scrolls feature: the list scrolls under the filters and its head (#1266).
+  scrolls?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
@@ -199,7 +208,7 @@ export function Catalogue({
       : pluralText(language, p.points_sold, t.catalogue.points);
 
   const filters = (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${scrolls ? pinnedFilters : ""}`}>
       <div className="grid grid-cols-2 gap-3 md:flex md:items-center">
         <Input
           aria-label={t.catalogue.search}
@@ -321,6 +330,7 @@ export function Catalogue({
         <div className="max-md:hidden">
           <Table
             opensRows
+            scrolls={scrolls}
             columns={[
               { label: t.catalogue.name },
               { label: t.catalogue.marks },

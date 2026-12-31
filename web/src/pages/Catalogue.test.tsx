@@ -23,6 +23,7 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const coffee = {
@@ -665,4 +666,71 @@ test("Consumable is Расходник in Russian", async () => {
   const table = await screen.findByRole("table");
   within(table).getByText("Расходник");
   screen.getByRole("radio", { name: "Расходники" });
+});
+
+// The list scrolls inside its block (catalogue_list_scrolls). See docs/web/catalogue.md#the-list.
+
+test("the rows scroll inside the block under the head of the table, and a phone's cards under the filters", async () => {
+  vi.stubGlobal("innerHeight", 900);
+  stub();
+  renderAt("/orgs/o1/catalogue", {
+    catalogue: true,
+    catalogueListScrolls: true,
+  });
+  const table = await screen.findByRole("table");
+  // The block scrolls on its own, so the title and the filters stay above it.
+  const block = table.parentElement as HTMLElement;
+  expect(block.className.split(" ")).toContain("overflow-y-auto");
+  // Down to the bottom of the window from where the block starts, 0 here, less the count of cards
+  // and the page's padding: the last row is never below the edge.
+  await waitFor(() => expect(block.style.maxHeight).toBe("836px"));
+  const heads = within(table).getAllByRole("columnheader");
+  expect(heads).toHaveLength(5);
+  for (const head of heads) {
+    expect(head.className.split(" ")).toContain("sticky");
+    expect(head.className.split(" ")).toContain("top-0");
+  }
+  const search = screen.getByRole("textbox", { name: "Search by name" });
+  const filters = search.closest('[class*="sticky"]') as HTMLElement;
+  expect(filters.className.split(" ")).toContain("max-md:sticky");
+  expect(filters.className.split(" ")).toContain("max-md:top-0");
+  // The search, the category and the kind stay together, and the cards are not among them.
+  within(filters).getByRole("combobox", { name: "Category" });
+  within(filters).getByRole("radio", { name: "All" });
+  const card = screen.getByText("Bakery · pieces");
+  expect(filters.contains(card)).toBe(false);
+  // Room under the last card for the pinned Add a card.
+  await waitFor(() =>
+    expect(card.closest("section")?.className).toContain("max-md:pb-20"),
+  );
+});
+
+test("in a low window the block keeps a few rows", async () => {
+  vi.stubGlobal("innerHeight", 200);
+  stub();
+  renderAt("/orgs/o1/catalogue", {
+    catalogue: true,
+    catalogueListScrolls: true,
+  });
+  const table = await screen.findByRole("table");
+  await waitFor(() =>
+    expect(table.parentElement?.style.maxHeight).toBe("320px"),
+  );
+});
+
+test("without catalogue_list_scrolls the list scrolls with the page, as before", async () => {
+  stub();
+  renderAt("/orgs/o1/catalogue", { catalogue: true });
+  const table = await screen.findByRole("table");
+  const block = table.parentElement as HTMLElement;
+  expect(block.className).not.toContain("overflow-y-auto");
+  expect(block.style.maxHeight).toBe("");
+  for (const head of within(table).getAllByRole("columnheader")) {
+    expect(head.className.split(" ")).not.toContain("sticky");
+  }
+  expect(
+    screen
+      .getByRole("textbox", { name: "Search by name" })
+      .closest('[class*="sticky"]'),
+  ).toBeNull();
 });

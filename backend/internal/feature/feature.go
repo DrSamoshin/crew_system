@@ -282,6 +282,12 @@ const Sales = true
 // every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
 const LimitsTabAndCard = false
 
+// CatalogueListScrolls is the catalogue_list_scrolls flag: the catalogue's list scrolls inside its
+// block on a desktop, under the title, the search with the filters and the head of the table; on a
+// phone the search and the filters stay at the top and the cards scroll under them. Web only. Story
+// #1265, of a single task: declared true and released 2026-12-31 (#1266).
+const CatalogueListScrolls = true
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -330,6 +336,7 @@ type Flags struct {
 	DiscountsAndTags        bool
 	Sales                   bool
 	LimitsTabAndCard        bool
+	CatalogueListScrolls    bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -381,5 +388,6 @@ func Production() Flags {
 		DiscountsAndTags:        DiscountsAndTags,
 		Sales:                   Sales,
 		LimitsTabAndCard:        LimitsTabAndCard,
+		CatalogueListScrolls:    CatalogueListScrolls,
 	}
 }

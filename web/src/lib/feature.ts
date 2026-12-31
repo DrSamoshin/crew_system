@@ -280,3 +280,9 @@ export const SALES = true;
 // replaces the page opened from Purchasing, and those of one product at every point on its
 // catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
 export const LIMITS_TAB_AND_CARD = false;
+
+// catalogue_list_scrolls: the catalogue's list scrolls inside its block on a desktop, under the
+// title, the search with the filters and the head of the table; on a phone the search and the
+// filters stay at the top and the cards scroll under them. Web only. Story #1265, of a single task:
+// declared true and released 2026-12-31 (#1266).
+export const CATALOGUE_LIST_SCROLLS = true;

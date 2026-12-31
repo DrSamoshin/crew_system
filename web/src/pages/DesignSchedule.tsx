@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   Navigate,
   useNavigate,
@@ -24,6 +24,7 @@ import { browserTimezone, todayIn, type Weekday, weekdays } from "../lib/hours";
 import { fill, useLocale, useT } from "../lib/language";
 import { type Money, useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { useWindowHeight } from "../lib/window-height";
 import { client } from "../lib/client";
 import { explain } from "../lib/errors";
 import {
@@ -1884,40 +1885,6 @@ const nameColumn =
   "sticky left-0 z-10 bg-bg-subtle shadow-[inset_-2px_0_0_var(--color-border-control)]";
 // On a phone the strip of days sticks to the top of the window and the day scrolls under it.
 const pinnedStrip = "sticky top-0 z-10 -mx-5 bg-bg-canvas px-5 py-2";
-// The room kept under the grid for its note and the page's bottom padding.
-const belowGrid = 64;
-
-/**
- * The height that brings a pinned grid to the bottom of the window from where it starts, kept as
- * the window or the content above the grid changes; none while it is not pinned.
- */
-function useWindowHeight(on: boolean) {
-  // A callback ref: the grid's element is state, so nothing reads a ref while rendering.
-  const [element, setElement] = useState<HTMLDivElement | null>(null);
-  const [height, setHeight] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (!on || element === null) {
-      return;
-    }
-    const measure = () => {
-      const top = element.getBoundingClientRect().top + window.scrollY;
-      setHeight(Math.max(0, Math.floor(window.innerHeight - top - belowGrid)));
-    };
-    const first = window.requestAnimationFrame(measure);
-    window.addEventListener("resize", measure);
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? undefined
-        : new ResizeObserver(measure);
-    observer?.observe(document.body);
-    return () => {
-      window.cancelAnimationFrame(first);
-      window.removeEventListener("resize", measure);
-      observer?.disconnect();
-    };
-  }, [on, element]);
-  return { setElement, height: on ? height : undefined };
-}
 
 function WeekGrid({
   data,

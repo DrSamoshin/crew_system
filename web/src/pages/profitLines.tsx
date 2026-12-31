@@ -9,6 +9,7 @@ import type { Dictionary } from "../lib/dictionaries/en";
 import { client } from "../lib/client";
 import { useLocale, useT } from "../lib/language";
 import { costsAddress } from "./MonthCategories";
+import { taxText } from "./SettingsEconomics";
 import { refused } from "./Staff";
 
 // The lines of the profit of a month and what their figures open: shared by the table of Profit, by the page of
@@ -82,9 +83,14 @@ export function useAddressWith(): (key: string, value: string) => string {
   };
 }
 
-/** The lines in the order of the table. */
-export function useProfitLines(orgId: string, month: string): Line[] {
+/** The lines in the order of the table; `tax` is the one in force in the month, named in its line. */
+export function useProfitLines(
+  orgId: string,
+  month: string,
+  tax: components["schemas"]["MonthProfit"]["tax"],
+): Line[] {
   const t = useT();
+  const locale = useLocale();
   const addressWith = useAddressWith();
   const base = `/orgs/${orgId}`;
   return [
@@ -111,6 +117,7 @@ export function useProfitLines(orgId: string, month: string): Line[] {
       label: t.profit.costs,
       to: (c) => costsAddress(orgId, month, { point: c.point }),
     },
+    { key: "card_fee", label: t.profit.cardFee },
     {
       key: "write_off",
       label: t.profit.equipment,
@@ -121,6 +128,13 @@ export function useProfitLines(orgId: string, month: string): Line[] {
     },
     { key: "before_common", label: t.profit.beforeCommon, strong: true },
     { key: "common", label: t.profit.common },
+    {
+      key: "tax",
+      label:
+        tax === undefined
+          ? t.profit.tax
+          : `${t.profit.tax}, ${taxText(tax, t, locale)}`,
+    },
     { key: "net", label: t.profit.net, strong: true },
   ];
 }

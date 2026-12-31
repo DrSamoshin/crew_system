@@ -101,6 +101,36 @@ export const november = {
   ],
   categories,
 };
+// The mock-up's tax and card fee over the same month.
+export const withTax = {
+  ...november,
+  tax: { base: "revenue", rate: "5.00" },
+  organisation: {
+    ...november.organisation,
+    card_fee: "248.20",
+    tax: "1241.02",
+    net: "-852.42",
+  },
+  points: november.points.map((p, i) => ({
+    ...p,
+    lines: {
+      ...p.lines,
+      card_fee: i === 0 ? "248.20" : "0.00",
+      tax: i === 0 ? "1241.02" : "0.00",
+    },
+  })),
+  categories: [
+    categories[0],
+    {
+      card_fee: true,
+      equipment: false,
+      points: ["248.20", "0.00"],
+      shared: "0.00",
+      total: "248.20",
+    },
+    categories[1],
+  ],
+};
 // Without payroll.view: no labour and no figure it is in.
 export const withoutPay = {
   month: "2026-11",

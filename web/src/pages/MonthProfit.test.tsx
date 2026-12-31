@@ -9,6 +9,7 @@ import {
   shop,
   showProfit,
   withoutPay,
+  withTax,
 } from "../test/monthProfit";
 import { renderAt, stubGet } from "../test/render";
 
@@ -123,6 +124,65 @@ test("labour opens the payroll, costs and equipment their tabs by the point, dis
   ]);
   // The others open nothing.
   expect(within(table).getAllByRole("link")).toHaveLength(14);
+});
+
+test("the card fee and the tax with its rate are lines, and the tax is a figure at the top", async () => {
+  showProfit(withTax);
+  const table = await screen.findByRole("table");
+  const names = labels(table);
+  expect(names.slice(names.indexOf("Costs"))).toEqual([
+    "Costs",
+    "Card fee",
+    "Equipment",
+    "Profit before common costs",
+    "Common costs",
+    "Tax, 5% of the revenue",
+    "Net profit",
+  ]);
+  const texts = (name: string) => cells(table, name).map((c) => c.textContent);
+  expect(texts("Card fee")).toEqual(["248.20", "248.20", "—"]);
+  expect(texts("Tax, 5% of the revenue")).toEqual([
+    "1,241.02",
+    "1,241.02",
+    "—",
+  ]);
+  // Neither opens anything.
+  expect(within(table).getAllByRole("link")).toHaveLength(14);
+  screen.getByText("1241.02");
+  screen.getByText("5% of the revenue");
+  // On a phone they are lines of the column too.
+  const list = screen.getByLabelText("Organisation", { selector: "dl" });
+  within(list).getByText("Card fee");
+  within(list).getByText("Tax, 5% of the revenue");
+});
+
+test("a tax of the profit says so, and with none the figure says it is counted without one", async () => {
+  showProfit({ ...withTax, tax: { base: "profit", rate: "20.00" } });
+  const table = await screen.findByRole("table");
+  expect(labels(table)).toContain("Tax, 20% of the profit");
+  cleanup();
+
+  showProfit({
+    ...november,
+    organisation: { ...november.organisation, tax: "0.00" },
+  });
+  const without = await screen.findByRole("table");
+  expect(labels(without).some((l) => l?.startsWith("Tax"))).toBe(false);
+  screen.getByText("Counted without a tax");
+});
+
+test("costs by category has a row for the card fee beside the equipment, which opens nothing", async () => {
+  showProfit(withTax, "&view=categories");
+  const table = await screen.findByRole("table");
+  expect(labels(table)).toEqual([
+    "Rent",
+    "Card fee",
+    "Equipment write-off",
+    "Total",
+  ]);
+  const row = cells(table, "Card fee");
+  expect(row.map((c) => c.textContent)).toEqual(["248.20", "—", "—", "248.20"]);
+  expect(row.every((c) => within(c).queryByRole("link") === null)).toBe(true);
 });
 
 test("costs by category is the second view", async () => {

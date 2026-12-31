@@ -43,6 +43,13 @@ import {
   useFieldValues,
 } from "./CatalogueFieldInputs";
 import { codeOf } from "../lib/errors";
+import {
+  CategoriesAndFilters,
+  ChosenFilters,
+  FiltersDrawer,
+  useFieldFilters,
+} from "./FieldFilters";
+import { lineUnder } from "./findByFields";
 import { message, refused } from "./Staff";
 
 // The Catalogue section (the catalogue feature), built from the mock-ups: the list of cards — name
@@ -128,14 +135,16 @@ export function Catalogue({
   sales?: boolean;
   // The catalogue_list_scrolls feature: the list scrolls under the filters and its head (#1266).
   scrolls?: boolean;
-  // The category_fields feature: a category in the window opens its card (#1332).
+  // The category_fields feature: a category in the window opens its card (#1332), and the list is searched
+  // and filtered by the fields (#1334): then category holds the ids of several, and what is found is found here.
   categoryCards?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
-  const [{ search, category, kind, hidden }, set] = useListView({
+  const [{ search, category, fields, kind, hidden }, set] = useListView({
     search: "",
     category: "",
+    fields: "",
     kind: kinds,
     hidden: false,
   });
@@ -151,7 +160,6 @@ export function Catalogue({
   const [adding, setAdding] = useState(false);
 
   const term = search.trim();
-  const filtered = term !== "" || category !== "" || kind !== "all";
   const list = (query: {
     search?: string;
     category?: string;
@@ -169,20 +177,14 @@ export function Catalogue({
   });
   const products = useQuery(
     list({
-      ...(term !== "" && { search: term }),
-      ...(category !== "" && { category }),
-      ...(kind !== "all" && { kind }),
+      ...(!categoryCards && {
+        ...(term !== "" && { search: term }),
+        ...(category !== "" && { category }),
+        ...(kind !== "all" && { kind }),
+      }),
       ...(hidden && { hidden: true }),
     }),
   );
-  // The table's block, which scrolls on a desktop with catalogue_list_scrolls.
-  const [block, setBlock] = useState<HTMLElement | null>(null);
-  useListPlace(products.data !== undefined, block);
-  // Every card the toggle shows, for "12 of 46 cards" while a filter is on.
-  const all = useQuery({
-    ...list(hidden ? { hidden: true } : {}),
-    enabled: filtered,
-  });
   const categories = useQuery({
     queryKey: ["orgs", orgId, "product-categories"],
     queryFn: async () => {
@@ -193,14 +195,47 @@ export function Catalogue({
       return data ?? refused(response, error);
     },
   });
+  const filters = useFieldFilters({
+    products: products.data ?? [],
+    categories: categories.data ?? [],
+    search,
+    kept: { category, fields },
+    set,
+    rest: (p) =>
+      kind === "all" ||
+      (kind === "consumables"
+        ? p.consumable === true
+        : kind === "products"
+          ? p.product
+          : p.ingredient),
+  });
+  const filtered =
+    kind !== "all" ||
+    (categoryCards ? filters.narrowed : term !== "" || category !== "");
+  // Every card the toggle shows, for "12 of 46 cards" while a filter is on.
+  const all = useQuery({
+    ...list(hidden ? { hidden: true } : {}),
+    enabled: filtered,
+  });
+  // With the fields the list waits for the categories, which say what of the address is known.
+  const data = !categoryCards
+    ? products.data
+    : products.data === undefined || categories.data === undefined
+      ? undefined
+      : filters.shown;
+  // The table's block, which scrolls on a desktop with catalogue_list_scrolls.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(data !== undefined, block);
   const shownCategories = (categories.data ?? []).filter((c) => !c.hidden);
   // A card is added while there is a category to give it.
   const canAdd = edits && shownCategories.length > 0;
   const open = (p: Product) => navigate(`/orgs/${orgId}/catalogue/${p.id}`);
 
-  // The second line of a row on a phone: the category and the unit.
+  // What stands under a name: the category, or the first fields that are filled in.
+  const under = (p: Product) => lineUnder(p.fields, p.category_name, locale);
+  // The second line of a row on a phone: the same and the unit.
   const phoneLine = (p: Product) =>
-    `${p.category_name} · ${t.catalogue.unitsShort[p.base_unit]}`;
+    `${under(p)} · ${t.catalogue.unitsShort[p.base_unit]}`;
   const soldAt = (p: Product) =>
     p.points_sold === 0
       ? "—"
@@ -213,27 +248,36 @@ export function Catalogue({
       label={t.catalogue.showOnlyHidden}
     />
   );
-  const filters = (
+  const searchLabel = categoryCards
+    ? t.catalogue.find.search
+    : t.catalogue.search;
+  const bar = (
     <div className={`flex flex-col gap-3 ${scrolls ? pinnedFilters : ""}`}>
       <div className="grid grid-cols-2 gap-3 md:flex md:items-center">
         <Input
-          aria-label={t.catalogue.search}
-          placeholder={t.catalogue.search}
-          className="md:w-80"
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+          className={categoryCards ? "max-md:col-span-2 md:w-55" : "md:w-80"}
           value={search}
           maxLength={100}
           onChange={(e) => set({ search: e.target.value })}
         />
-        <Select
-          compact
-          aria-label={t.catalogue.category}
-          className="md:w-48"
-          value={category}
-          onChange={(v) => set({ category: v })}
-          empty={t.catalogue.allCategories}
-          search
-          options={named(categories.data ?? [])}
-        />
+        {categoryCards ? (
+          <div className="max-md:col-span-2">
+            <CategoriesAndFilters filters={filters} />
+          </div>
+        ) : (
+          <Select
+            compact
+            aria-label={t.catalogue.category}
+            className="md:w-48"
+            value={category}
+            onChange={(v) => set({ category: v })}
+            empty={t.catalogue.allCategories}
+            search
+            options={named(categories.data ?? [])}
+          />
+        )}
         <div className="col-span-2 *:w-full *:*:flex-1 md:*:w-auto">
           <Segmented
             label={t.catalogue.kind}
@@ -255,16 +299,25 @@ export function Catalogue({
           </Button>
         )}
       </div>
+      {categoryCards && <ChosenFilters filters={filters} />}
     </div>
   );
 
-  const data = products.data;
   let body: ReactNode;
-  if (products.isError) {
+  if (
+    products.isError ||
+    // Without the categories the filters of the address would be dropped unseen.
+    (categoryCards && data === undefined && categories.isError)
+  ) {
     body = (
       <ErrorPanel
         title={t.catalogue.loadFailed}
-        onRetry={() => void products.refetch()}
+        onRetry={() => {
+          void products.refetch();
+          if (categories.isError) {
+            void categories.refetch();
+          }
+        }}
       />
     );
   } else if (data === undefined) {
@@ -345,7 +398,7 @@ export function Catalogue({
             {data.map((p) => (
               <TableRow key={p.id} onOpen={() => open(p)}>
                 <TableCell>
-                  <RowTitle title={p.name} secondary={p.category_name} />
+                  <RowTitle title={p.name} secondary={under(p)} />
                 </TableCell>
                 <TableCell>
                   <Marks product={p} />
@@ -414,7 +467,7 @@ export function Catalogue({
         }
       />
       <div className="flex flex-col gap-4">
-        {filters}
+        {bar}
         {body}
       </div>
       {canAdd && (
@@ -429,11 +482,17 @@ export function Catalogue({
           </Button>
         </div>
       )}
+      {categoryCards && <FiltersDrawer filters={filters} />}
       {adding && (
         <CardDialog
           orgId={orgId}
           categories={shownCategories}
-          filtered={category}
+          filtered={
+            // Of several categories none is the one to offer.
+            categoryCards && filters.chosen.length !== 1
+              ? ""
+              : (filters.chosen[0]?.id ?? category)
+          }
           packContents={packContents}
           consumables={consumables}
           sales={sales}

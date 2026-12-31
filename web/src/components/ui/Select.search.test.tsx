@@ -402,3 +402,46 @@ test("on a phone the sheet opens without a single choice, to add the first one",
   fireEvent.click(within(sheet).getByRole("option", { name: "Add “Alpha”" }));
   expect(onAdd.mock.calls).toEqual([["Alpha"]]);
 });
+
+// The categories over a list (#1334, docs/web/catalogue.md#filters-by-fields).
+test("several choices stand as text, and as their number when they do not fit", () => {
+  const onChange = vi.fn();
+  const props = {
+    empty: "All letters",
+    summary: "2 letters",
+    onChange,
+  };
+  const { unmount } = render(
+    <Field {...props} several={OPTIONS.slice(0, 2)} />,
+  );
+  expect(field().value).toBe("Alpha one, Beta");
+  expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
+  fireEvent.click(field());
+  expect(rows().map((row) => row.getAttribute("aria-selected"))).toEqual([
+    "false",
+    "true",
+    "true",
+    "false",
+  ]);
+  fireEvent.click(rows()[0] as HTMLElement);
+  expect(onChange.mock.calls).toEqual([[""]]);
+  expect(list()).not.toBeNull();
+  unmount();
+
+  const wide = vi
+    .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+    .mockReturnValue(400);
+  const second = render(<Field {...props} several={OPTIONS.slice(0, 2)} />);
+  expect(field().value).toBe("2 letters");
+  second.unmount();
+  // One name is cut and not counted.
+  const third = render(<Field {...props} several={OPTIONS.slice(0, 1)} />);
+  expect(field().value).toBe("Alpha one");
+  third.unmount();
+  wide.mockRestore();
+
+  render(<Field {...props} several={[]} />);
+  expect(field().value).toBe("All letters");
+  fireEvent.click(field());
+  expect(rows()[0]?.getAttribute("aria-selected")).toBe("true");
+});

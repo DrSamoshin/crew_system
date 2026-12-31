@@ -25,6 +25,7 @@ import (
 type StockCard struct {
 	ID           pgtype.UUID
 	Name         string
+	CategoryID   pgtype.UUID
 	CategoryName string
 	BaseUnit     string
 	Hidden       bool
@@ -323,8 +324,8 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		if err != nil {
 			return Balances{}, err
 		}
-		card := StockCard{ID: r.ID, Name: r.Name, CategoryName: r.CategoryName, BaseUnit: r.BaseUnit,
-			Hidden: r.Hidden.Bool}
+		card := StockCard{ID: r.ID, Name: r.Name, CategoryID: r.CategoryID, CategoryName: r.CategoryName,
+			BaseUnit: r.BaseUnit, Hidden: r.Hidden.Bool}
 		out.Products = append(out.Products, balanceOf(card, onHand, reserved[r.ID], cost, last, r.LastPrice != "",
 			prices))
 		total = total.Add(cost)
@@ -344,8 +345,8 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 		if err != nil {
 			return Balances{}, fmt.Errorf("stock: find the card: %w", err)
 		}
-		card := StockCard{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit,
-			Hidden: c.Hidden.Bool}
+		card := StockCard{ID: c.ID, Name: c.Name, CategoryID: c.CategoryID, CategoryName: c.CategoryName,
+			BaseUnit: c.BaseUnit, Hidden: c.Hidden.Bool}
 		out.Products = append(out.Products, balanceOf(card, decimal.Zero, r, decimal.Zero, decimal.Zero, false, prices))
 		listed[id] = true
 		added = true
@@ -365,8 +366,8 @@ func PointStock(ctx context.Context, conn db.DBTX, s *access.Subject, pointID pg
 			if err != nil {
 				return Balances{}, fmt.Errorf("stock: find the card: %w", err)
 			}
-			card := StockCard{ID: c.ID, Name: c.Name, CategoryName: c.CategoryName, BaseUnit: c.BaseUnit,
-				Hidden: c.Hidden.Bool}
+			card := StockCard{ID: c.ID, Name: c.Name, CategoryID: c.CategoryID, CategoryName: c.CategoryName,
+				BaseUnit: c.BaseUnit, Hidden: c.Hidden.Bool}
 			out.Products = append(out.Products, balanceOf(card, decimal.Zero, decimal.Zero, decimal.Zero, decimal.Zero,
 				false, prices))
 			added = true

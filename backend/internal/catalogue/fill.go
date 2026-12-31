@@ -113,27 +113,11 @@ func FieldsToFill(ctx context.Context, conn db.DBTX, s *access.Subject, category
 		}
 		return nil, fmt.Errorf("catalogue: find the category: %w", err)
 	}
-	rows, err := q.CategoryFields(ctx, categoryID)
+	fields, err := fieldsOfCategories(ctx, q, []pgtype.UUID{categoryID})
 	if err != nil {
-		return nil, fmt.Errorf("catalogue: list the fields of the category: %w", err)
+		return nil, err
 	}
-	ids := make([]pgtype.UUID, 0, len(rows))
-	for _, r := range rows {
-		ids = append(ids, r.ID)
-	}
-	options, err := q.FieldOptions(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("catalogue: list the values of the fields: %w", err)
-	}
-	named := map[pgtype.UUID][]Named{}
-	for _, o := range options {
-		named[o.FieldID] = append(named[o.FieldID], Named{ID: o.ID, Name: o.Name})
-	}
-	out := make([]FieldToFill, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, FieldToFill{ID: r.ID, Name: r.Name, Kind: r.Kind, Unit: r.Unit, Options: named[r.ID]})
-	}
-	return out, nil
+	return fields[categoryID], nil
 }
 
 // fillFields gives a card what is entered in its fields, in the write of the card; what did not change stays

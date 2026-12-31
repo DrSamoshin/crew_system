@@ -21,8 +21,8 @@ import type { ProductCard } from "./CatalogueCard";
 // and the hour of the point, or why there is none, then the internal and the external price with
 // their markups — and, with point.prices.edit there, Change, which opens that point's prices. A
 // change is a new row from the point's today; the earlier rows are listed in the dialog. The
-// figures are the server's. With catalogue_card_clear the internal price is shown only where there
-// can be one, or while one that outlived its recipe is in force, which Change only ends (#1249).
+// figures are the server's. The internal price is shown only where there can be one, or
+// while one that outlived its recipe is in force, which Change only ends (#1249).
 // See docs/web/catalogue.md#a-card and docs/operations/catalog/pricing.md.
 
 type PointFigures = ProductCard["points"][number];
@@ -114,30 +114,27 @@ export function missingOf(f: PointFigures, t: Dictionary): string {
 
 /**
  * The Prices part: shown while the reader sees prices at some point. `editsAt` says where the
- * reader holds point.prices.edit; `clear` is the catalogue_card_clear feature.
+ * reader holds point.prices.edit.
  */
 export function CardPrices({
   orgId,
   card,
   editsAt,
-  clear = false,
 }: {
   orgId: string;
   card: ProductCard;
   editsAt: (pointId: string) => boolean;
-  clear?: boolean;
 }) {
   const t = useT();
   const money = useMoney();
   const [open, setOpen] = useState<PointFigures | null>(null);
   const kinds = kindsOf(card);
   const showsInternal =
-    !clear ||
     kinds.includes("internal") ||
     card.points.some((f) => outlived(card, f.internal_price));
   const changes = (f: PointFigures) =>
     editsAt(f.point_id) &&
-    (kinds.length > 0 || (clear && outlived(card, f.internal_price)));
+    (kinds.length > 0 || outlived(card, f.internal_price));
   const empty = (kind: Kind) =>
     !kinds.includes(kind)
       ? "—"
@@ -261,7 +258,7 @@ export function CardPrices({
                     : `${money(f.production_price)} · ${minutes(f) ?? ""}`}
                 </span>
               </span>
-              {lines.length === 0 && (!clear || kinds.length > 0) && (
+              {lines.length === 0 && kinds.length > 0 && (
                 <span className="text-caption text-text-muted">
                   {kinds.includes("external")
                     ? t.catalogue.prices.notSold
@@ -330,7 +327,6 @@ export function CardPrices({
           orgId={orgId}
           card={card}
           point={open}
-          clear={clear}
           onClose={() => setOpen(null)}
         />
       )}
@@ -342,20 +338,18 @@ export function CardPrices({
  * The prices of a card at one point: what one costs and the production price there, a field for
  * each kind the card may have with its markup as it is typed, from today in the point's timezone,
  * and the earlier rows of each kind. Saving writes each changed kind; an empty one is not sold here,
- * or ships at cost. With `clear`, an internal price that outlived its recipe stands locked with a
+ * or ships at cost. An internal price that outlived its recipe stands locked with a
  * button that ends it.
  */
 export function PriceDialog({
   orgId,
   card,
   point,
-  clear = false,
   onClose,
 }: {
   orgId: string;
   card: ProductCard;
   point: PointFigures;
-  clear?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -378,7 +372,7 @@ export function PriceDialog({
       return data ?? refused(response, error);
     },
   });
-  const onlyEnds = clear && outlived(card, prices.data?.internal?.price);
+  const onlyEnds = outlived(card, prices.data?.internal?.price);
   const kinds: Kind[] = onlyEnds
     ? ["internal", ...kindsOf(card)]
     : kindsOf(card);

@@ -164,99 +164,20 @@ function stub(
   });
 }
 
-test("the card: details and the recipe priced at the chosen point, with the material cost of one", async () => {
+test("the card: its marks, its details and what the recipe is for", async () => {
   stub();
   renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
 
   await screen.findByRole("heading", { name: "Croissant" });
-  for (const v of [
-    "Bakery",
-    "Pieces",
-    "58 pcs at 3 points",
-    "The item itself leaves stock",
-  ]) {
+  for (const v of ["Ingredient", "Product", "Bakery", "Pieces"]) {
     screen.getAllByText(v);
   }
-  screen.getAllByText("No recipe");
+  screen.getAllByText("58 pcs at 3 points");
   screen.getByText("For 40 pcs · 60 min");
-  const table = within(
-    screen.getByRole("region", { name: "Recipe" }),
-  ).getByRole("table");
-  const row = (name: string) =>
-    within(table).getByText(name).closest("tr") as HTMLElement;
-  for (const v of ["2.4 kg", "60 g", "0.90 / kg", "2.16"]) {
-    within(row("Flour, type 550")).getByText(v);
-  }
-  for (const v of ["6 pcs", "0.15 pcs", "0.22 / pc", "1.32"]) {
-    within(row("Eggs")).getByText(v);
-  }
-  within(table).getByText(
-    "1 pc: material cost 0.09 · production price 0.54, with 1.5 min at 18.00 an hour",
-  );
-  within(table).getByText("3.48");
-  // A phone shows the material cost and the production price under the lines.
-  screen.getByText("Material cost of 1 pc");
-  screen.getByText("Production price, 1.5 min");
   screen.getByText("Bakery · pieces");
 });
 
-test("another point is chosen in the address and the card read there; a missing price is a dash, named", async () => {
-  const atGedimino = {
-    ...croissant,
-    recipe: {
-      ...croissant.recipe,
-      point_id: "pB",
-      lines: croissant.recipe.lines.map((l, i) =>
-        i === 0
-          ? { ...l, price: undefined, priced_by: undefined, cost: undefined }
-          : l,
-      ),
-      material_cost: undefined,
-      missing_prices: [{ id: "i1", name: "Flour, type 550" }],
-    },
-  };
-  const get = stub();
-  const router = renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
-  const [choice] = await screen.findAllByRole("combobox", { name: "Costs at" });
-  get.mockImplementation((async (path: string) => ({
-    data:
-      path === "/v1/orgs/{org_id}/products/{product_id}"
-        ? atGedimino
-        : path === "/v1/orgs/{org_id}/me/access"
-          ? {
-              employee_id: "e1",
-              rights: [{ right: "org.catalog.view", via_platform_role: false }],
-              points: [],
-            }
-          : { platform: false, organisations: [coffee] },
-    error: undefined,
-    response: new Response(),
-  })) as never);
-  fireEvent.change(choice as HTMLElement, { target: { value: "pB" } });
-  await waitFor(() => expect(router.state.location.search).toBe("?point=pB"));
-  await waitFor(() =>
-    expect(get).toHaveBeenCalledWith(
-      "/v1/orgs/{org_id}/products/{product_id}",
-      {
-        params: {
-          path: { org_id: "o1", product_id: "p3" },
-          query: { point: "pB" },
-        },
-      },
-    ),
-  );
-  const table = await within(
-    await screen.findByRole("region", { name: "Recipe" }),
-  ).findByRole("table");
-  await within(table).findByText("No price at Gedimino 12: Flour, type 550");
-  expect(
-    within(
-      within(table).getByText("Flour, type 550").closest("tr") as HTMLElement,
-    ).getAllByText("—"),
-  ).toHaveLength(2);
-});
-
-test("without prices there are quantities only, and no Hide without catalog.edit", async () => {
+test("without prices the recipe is the same, and no Hide without catalog.edit", async () => {
   stub(
     {
       ...croissant,
@@ -283,18 +204,14 @@ test("without prices there are quantities only, and no Hide without catalog.edit
     within(table)
       .getAllByRole("columnheader")
       .map((h) => h.textContent),
-  ).toEqual(["Ingredient", "For 40 pcs", "For 1 pc"]);
-  expect(screen.queryByRole("combobox", { name: "Costs at" })).toBeNull();
+  ).toEqual(["Ingredient", "For 40 pcs"]);
   expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
 });
 
-test("with catalogue_card_clear the recipe has one quantity for each ingredient, no prices and no choice of a point", async () => {
+test("the recipe has one quantity for each ingredient, no prices and no choice of a point", async () => {
   const get = stub();
-  renderAt("/orgs/o1/catalogue/p3?point=pB", {
-    catalogue: true,
-    catalogueCardClear: true,
-  });
+  renderAt("/orgs/o1/catalogue/p3?point=pB", { catalogue: true });
   const recipe = await screen.findByRole("region", { name: "Recipe" });
   within(recipe).getByText("For 40 pcs · 60 min");
   within(recipe).getByRole("heading", { name: "Recipe for 40 pcs · 60 min" });
@@ -321,20 +238,17 @@ test("with catalogue_card_clear the recipe has one quantity for each ingredient,
   );
   // A point left in the address is not read.
   expect(get).toHaveBeenCalledWith("/v1/orgs/{org_id}/products/{product_id}", {
-    params: { path: { org_id: "o1", product_id: "p3" }, query: {} },
+    params: { path: { org_id: "o1", product_id: "p3" } },
   });
 });
 
-test("with catalogue_card_clear a recipe for one says For 1 pc", async () => {
+test("a recipe for one says For 1 pc", async () => {
   stub({
     ...croissant,
     product: { ...croissant.product, recipe_yield: "1.0000" },
     recipe_minutes: undefined,
   });
-  renderAt("/orgs/o1/catalogue/p3", {
-    catalogue: true,
-    catalogueCardClear: true,
-  });
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   const recipe = await screen.findByRole("region", { name: "Recipe" });
   expect(
     within(recipe)
@@ -344,7 +258,7 @@ test("with catalogue_card_clear a recipe for one says For 1 pc", async () => {
   within(recipe).getByRole("heading", { name: "Recipe for 1 pc" });
 });
 
-test("with catalogue_card_clear Prices says what is missing: the ingredients by name, the minutes", async () => {
+test("Prices says what is missing: the ingredients by name, the minutes", async () => {
   stub({
     ...croissant,
     recipe_minutes: undefined,
@@ -358,10 +272,7 @@ test("with catalogue_card_clear Prices says what is missing: the ingredients by 
         : f,
     ),
   });
-  renderAt("/orgs/o1/catalogue/p3", {
-    catalogue: true,
-    catalogueCardClear: true,
-  });
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   const prices = await screen.findByRole("region", { name: "Prices" });
   // The table of a desktop and the card of a phone.
   expect(
@@ -369,21 +280,6 @@ test("with catalogue_card_clear Prices says what is missing: the ingredients by 
       "No price: Flour, type 550 · No minutes in the recipe",
     ),
   ).toHaveLength(2);
-});
-
-test("with catalogue_card_clear a card without a recipe keeps the empty state with Add a recipe", async () => {
-  stub({
-    ...croissant,
-    product: { ...croissant.product, recipe_yield: undefined },
-    recipe_minutes: undefined,
-    recipe: undefined,
-  });
-  renderAt("/orgs/o1/catalogue/p3", {
-    catalogue: true,
-    catalogueCardClear: true,
-  });
-  fireEvent.click(await screen.findByRole("button", { name: "Add a recipe" }));
-  screen.getByRole("dialog", { name: "Recipe of Croissant" });
 });
 
 test("Hide sends the card hidden", async () => {
@@ -592,15 +488,17 @@ test("the recipe dialog shows no cost, takes quantities in a unit of entry, and 
       },
     ),
   );
-  // Saved, the dialog closes onto the card, which shows the material cost and the production price.
+  // Saved, the dialog closes onto the card, whose Prices say what one costs to make.
   await waitFor(() =>
     expect(
       screen.queryByRole("dialog", { name: "Recipe of Croissant" }),
     ).toBeNull(),
   );
-  screen.getByText(
-    "1 pc: material cost 0.09 · production price 0.54, with 1.5 min at 18.00 an hour",
+  const prices = within(
+    within(screen.getByRole("region", { name: "Prices" })).getByRole("table"),
   );
+  prices.getByText("0.54");
+  prices.getByText("1.5 min at 18.00 an hour");
 });
 
 test("a recipe needs a quantity to be saved; without ingredients it is removed", async () => {
@@ -817,9 +715,6 @@ test("an emptied price is sent with no price: not sold here, or ships at cost", 
   );
 });
 
-// With catalogue_card_clear the internal price is only where there can be one (#1249).
-const clearFlags = { catalogue: true, catalogueCardClear: true };
-
 /** Croissant with these marks and no recipe; `left` keeps the internal price at the kitchen. */
 function withoutRecipe(product: boolean, left: boolean) {
   return {
@@ -856,9 +751,9 @@ async function priceHeaders() {
     .map((h) => h.textContent);
 }
 
-test("with catalogue_card_clear an ingredient with a recipe has the internal price with its markup", async () => {
+test("an ingredient with a recipe has the internal price with its markup", async () => {
   stubPrices();
-  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   expect(await priceHeaders()).toEqual([
     "Point",
     "Costs the point",
@@ -893,24 +788,14 @@ test("with catalogue_card_clear an ingredient with a recipe has the internal pri
   ).toBe(false);
 });
 
-test("without catalogue_card_clear a card without a recipe keeps the column and has no Change", async () => {
-  stubCard(withoutRecipe(false, true));
-  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
-  expect(await priceHeaders()).toContain("Internal price");
-  const section = screen.getByRole("region", { name: "Prices" });
-  expect(
-    within(section).queryAllByRole("button", { name: /Change the prices/ }),
-  ).toHaveLength(0);
-});
-
-test("with catalogue_card_clear any other card has no internal price, on a phone either", async () => {
+test("any other card has no internal price, on a phone either", async () => {
   // A drink made for the guest: a recipe without the Ingredient mark.
   stubCard({
     ...withoutRecipe(true, false),
     product: { ...croissant.product, ingredient: false },
     recipe: croissant.recipe,
   });
-  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   const headers = [
     "Point",
     "Costs the point",
@@ -929,7 +814,7 @@ test("with catalogue_card_clear any other card has no internal price, on a phone
 
   // A bought ingredient can have no price: nothing to change, nothing said of shipping.
   stubCard(withoutRecipe(false, false));
-  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   expect(await priceHeaders()).toEqual(headers);
   const bought = screen.getByRole("region", { name: "Prices" });
   expect(within(bought).queryByText(/Internal/)).toBeNull();
@@ -944,7 +829,7 @@ test("an internal price that outlived its recipe is shown and Change only ends i
     error: undefined,
     response: new Response(),
   })) as never);
-  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   expect(await priceHeaders()).toContain("Internal price");
   const section = screen.getByRole("region", { name: "Prices" });
   within(section).getAllByText("1.10");
@@ -996,7 +881,7 @@ test("an internal price that outlived its recipe is shown and Change only ends i
 
 test("on a product a left internal price is locked beside the external one, which is set as before", async () => {
   stubCard(withoutRecipe(true, true));
-  renderAt("/orgs/o1/catalogue/p3", clearFlags);
+  renderAt("/orgs/o1/catalogue/p3", { catalogue: true });
   const section = await screen.findByRole("region", { name: "Prices" });
   const [change] = within(section).getAllByRole("button", {
     name: "Change the prices at Kitchen Žirmūnai",
@@ -1448,11 +1333,10 @@ test("with consumables a consumable's card shows what is in stock and the produc
   await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
   screen.getAllByText("Consumable");
   screen.getAllByText("800 pcs at 2 points");
-  screen.getAllByText("Cappuccino, Latte");
   screen.getAllByText("Goes with");
+  screen.getAllByRole("button", { name: "2 products" });
   expect(screen.queryByRole("region", { name: "Recipe" })).toBeNull();
   expect(screen.queryByText("Add a recipe")).toBeNull();
-  expect(screen.queryByText("When sold")).toBeNull();
   expect(screen.queryByText("Mira")).toBeNull();
 });
 
@@ -1804,7 +1688,7 @@ test("without catalog.edit there is no Edit, and without consumables no section"
   expect(screen.queryByRole("region", { name: "Consumables" })).toBeNull();
 });
 
-test("with sales a product without a recipe says a sale takes no ingredients (#1137)", async () => {
+test("with sales Edit says that a sale of a product without a recipe takes no ingredients (#1137)", async () => {
   stub({
     ...croissant,
     product: {
@@ -1818,11 +1702,6 @@ test("with sales a product without a recipe says a sale takes no ingredients (#1
   });
   renderAt("/orgs/o1/catalogue/p3", { catalogue: true, sales: true });
   await screen.findByRole("heading", { name: "Croissant" });
-  expect(
-    screen.getAllByText("No ingredients leave stock").length,
-  ).toBeGreaterThan(0);
-  expect(screen.queryByText("It needs a recipe first")).toBeNull();
-  // Edit says the same of the marks it has.
   const [edit] = screen.getAllByRole("button", { name: "Edit" });
   fireEvent.click(edit as HTMLElement);
   const dialog = screen.getByRole("dialog", { name: "Change the card" });
@@ -1831,24 +1710,19 @@ test("with sales a product without a recipe says a sale takes no ingredients (#1
   );
 });
 
-// The catalogue_card_clear feature (#1247).
-const clearCard = {
-  catalogue: true,
-  consumables: true,
-  catalogueCardClear: true,
-};
+// The details of a card (#1247).
+const withConsumables = { catalogue: true, consumables: true };
 
 // The value of a detail in the desktop's list, which comes first.
 const detail = (label: string) =>
   screen.getAllByText(label, { selector: "dt" })[0]
     ?.nextElementSibling as HTMLElement;
 
-test("with catalogue_card_clear the details have the time to make and no When sold", async () => {
+test("the details have the time to make", async () => {
   stub();
-  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
   expect(detail("Time to make").textContent).toBe("60 min for 40 pcs");
-  expect(screen.queryByText("When sold")).toBeNull();
   // In no recipe: plain text, not pressed.
   expect(detail("Goes into").textContent).toBe("No recipe");
   expect(within(detail("Goes into")).queryByRole("button")).toBeNull();
@@ -1857,13 +1731,13 @@ test("with catalogue_card_clear the details have the time to make and no When so
 test("the time to make of one is said without the quantity, and is a dash without minutes", async () => {
   const one = { ...croissant.product, recipe_yield: "1.0000" };
   stub({ ...croissant, product: one, recipe_minutes: "2.00" });
-  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
   expect(detail("Time to make").textContent).toBe("2 min");
   cleanup();
 
   stub({ ...croissant, recipe_minutes: undefined });
-  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
   expect(detail("Time to make").textContent).toBe("—");
 });
@@ -1886,7 +1760,7 @@ test("Goes into lists the products with their categories, a hidden one with its 
       },
     ],
   });
-  const router = renderAt("/orgs/o1/catalogue/p3", clearCard);
+  const router = renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
   expect(screen.queryByText("Breakfast set")).toBeNull();
   const button = within(detail("Goes into")).getByRole("button", {
@@ -1914,14 +1788,14 @@ test("Goes into lists the products with their categories, a hidden one with its 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-test("with catalogue_card_clear a consumable's card opens the products it goes with", async () => {
+test("a consumable's card opens the products it goes with", async () => {
   stub({
     ...paperCup,
     goes_with: [
       { id: "p1", name: "Cappuccino", category_name: "Coffee", hidden: false },
     ],
   });
-  renderAt("/orgs/o1/catalogue/p5", clearCard);
+  renderAt("/orgs/o1/catalogue/p5", withConsumables);
   await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
   fireEvent.click(
     within(detail("Goes with")).getByRole("button", { name: "1 product" }),
@@ -1936,10 +1810,63 @@ test("with catalogue_card_clear a consumable's card opens the products it goes w
   cleanup();
 
   stub({ ...paperCup, goes_with: [] });
-  renderAt("/orgs/o1/catalogue/p5", clearCard);
+  renderAt("/orgs/o1/catalogue/p5", withConsumables);
   await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
   expect(detail("Goes with").textContent).toBe("No product yet");
   expect(within(detail("Goes with")).queryByRole("button")).toBeNull();
+});
+
+test("a drink made for the guest has no stock and no recipes it goes into among its details", async () => {
+  const drink = {
+    ...croissant,
+    product: {
+      ...croissant.product,
+      ingredient: false,
+      recipe_yield: "1.0000",
+    },
+    recipe_minutes: "2.00",
+    on_hand: "0",
+    on_hand_points: 0,
+  };
+  const labels = () =>
+    screen
+      .getAllByRole("term")
+      .map((d) => d.closest("dl"))
+      .filter((l, i, all) => all.indexOf(l) === i)
+      .map((l) =>
+        within(l as HTMLElement)
+          .getAllByRole("term")
+          .map((d) => d.textContent),
+      );
+  stub(drink);
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
+  await screen.findByRole("heading", { name: "Croissant" });
+  // The desktop's list, then the phone's.
+  expect(labels()).toEqual([
+    ["Category", "Unit", "Time to make"],
+    ["Time to make"],
+  ]);
+  expect(detail("Time to make").textContent).toBe("2 min");
+  cleanup();
+
+  // Anything there is to say is said.
+  stub({ ...drink, on_hand: "3.0000", on_hand_points: 1 });
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(labels()).toEqual([
+    ["Category", "Unit", "In stock", "Goes into", "Time to make"],
+    ["In stock", "Goes into", "Time to make"],
+  ]);
+  cleanup();
+
+  // What is inside one piece stands there as on any card in pieces.
+  stub(drink);
+  renderAt("/orgs/o1/catalogue/p3", { ...withConsumables, packContents: true });
+  await screen.findByRole("heading", { name: "Croissant" });
+  expect(labels()).toEqual([
+    ["Category", "Unit", "Inside one piece", "Time to make"],
+    ["Inside one piece", "Time to make"],
+  ]);
 });
 
 test("the count and the time to make are said in Russian", async () => {
@@ -1951,7 +1878,7 @@ test("the count and the time to make are said in Russian", async () => {
       { id: "p8", name: "Croissant sandwich" },
     ],
   });
-  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
   expect(detail("Время приготовления").textContent).toBe("60 мин на 40 шт.");
   within(detail("Входит в")).getByRole("button", { name: "2 рецепта" });
@@ -1964,7 +1891,7 @@ test("a phone has the details as rows of their own, and its button opens the sam
       { id: "p7", name: "Breakfast set", category_name: "Sets", hidden: false },
     ],
   });
-  renderAt("/orgs/o1/catalogue/p3", clearCard);
+  renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
   // The phone's list has no category and no unit: they stand under the name.
   const phone = screen
@@ -1986,7 +1913,7 @@ test("a phone has the details as rows of their own, and its button opens the sam
 test("a consumable's count follows its Russian label", async () => {
   window.localStorage.setItem("crew.language", "ru");
   stub(paperCup);
-  renderAt("/orgs/o1/catalogue/p5", clearCard);
+  renderAt("/orgs/o1/catalogue/p5", withConsumables);
   await screen.findByRole("heading", { name: "Paper cup, 250 ml" });
   within(detail("Идёт с")).getByRole("button", { name: "2 продуктами" });
 });

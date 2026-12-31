@@ -122,6 +122,16 @@ test("a page belongs to its section by its address", () => {
   expect(sectionOf("o1", "/orgs/o1/me/payroll")).toBe("mine");
   expect(sectionOf("o1", "/orgs/o1/points/p1/schedule")).toBe("schedule");
   expect(sectionOf("o1", "/orgs/o1/points/p1")).toBe("points");
+  for (const page of [
+    "stock",
+    "requests",
+    "orders",
+    "shipments",
+    "counts",
+    "limits",
+  ]) {
+    expect(sectionOf("o1", `/orgs/o1/points/p1/${page}`)).toBe("stock");
+  }
   expect(sectionOf("o1", "/orgs/o1/roles")).toBe("employees");
   expect(sectionOf("o1", "/orgs/o1/staff/e1/calendar")).toBe("employees");
   expect(sectionOf("o1", "/orgs/o1/payroll")).toBe("economics");

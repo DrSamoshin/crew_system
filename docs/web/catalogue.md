@@ -59,7 +59,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   earlier prices are listed there with the date they started, without who set them — that is in the audit log. Decided
   2026-12-27. An empty price means that the product is not sold, or ships at cost
   **The internal price is there only on a card with the mark Ingredient and a recipe**: a thing made and kept in stock, which other
-  points can take. A drink made for the guest has the external price alone. **A price that outlived its recipe** is shown while it is in
+  points can take. A drink made for the guest has the external price alone: neither the
+  column Internal price nor its markup is shown on such a card. **A price that outlived its recipe** is shown, with its column, while it is in
   force, and Change offers only to end it; a new one needs the recipe again. Decided 2026-12-31
 - **Limits**, on a card kept in stock — with the mark Ingredient or Consumable: a row for each point where the reader holds
   `stock.view`, with what is available there, in red when it is below the minimum, and the [minimum and up to](../operations/supply/restocking.md#limits);

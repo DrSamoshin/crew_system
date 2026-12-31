@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { type ReactNode, useMemo, useState } from "react";
+import { Link, Navigate, useParams } from "react-router";
 
 import type { components } from "../api/schema";
+import { SectionHeader } from "../components/DesignFrame";
 import { Icon } from "../components/Icon";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
@@ -14,9 +15,20 @@ import { client } from "../lib/client";
 import { message, refused } from "../lib/errors";
 import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { useAccess } from "../lib/queries";
-import { decimalOf, holdsAt, quantityOf } from "./Stock";
+import {
+  decimalOf,
+  holdsAt,
+  pathOf,
+  PointChooser,
+  quantityOf,
+  stockTabs,
+  usePurchasingTab,
+  useShipments,
+  useStockPoints,
+} from "./Stock";
 
-// Limits (#1039, the restocking feature), built from the mock-ups: opened from Purchasing, the ingredients
+// Limits (#1039, the restocking feature), built from the mock-ups: a tab of the chosen point with the
+// limits_tab_and_card feature (#1233), and the page opened from Purchasing before it. The ingredients
 // of one chosen point with what is available and two fields each, minimum and up to, in kilograms, litres
 // or pieces; search, a category and "Not set only". Each row saves itself when a field is left, as a count
 // does: both figures set or change the limits, one alone says that the other is needed, emptying both
@@ -43,10 +55,10 @@ function baseOf(value: number, unit: Unit): string {
   return (unit === "pcs" ? value : value * 1000).toFixed(4);
 }
 
+/** The page opened from Purchasing: the point is chosen on it. */
 export function StockLimits() {
   const { orgId = "" } = useParams();
   const t = useT();
-  const locale = useLocale();
   const p = t.stock.purchasing;
   const access = useAccess(orgId);
   // The points the reader may see; those where purchasing is held are offered.
@@ -70,6 +82,123 @@ export function StockLimits() {
   );
   const [chosen, setChosen] = useState("");
   const pointId = chosen !== "" ? chosen : (offered[0]?.id ?? "");
+
+  const pointSelect = (className: string) => (
+    <Select
+      compact
+      aria-label={p.limitsPoint}
+      className={className}
+      value={pointId}
+      onChange={(e) => setChosen(e.target.value)}
+    >
+      {offered.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+        </option>
+      ))}
+    </Select>
+  );
+
+  let unready: ReactNode;
+  if (points.isError) {
+    unready = (
+      <ErrorPanel
+        title={p.limitsLoadFailed}
+        onRetry={() => void points.refetch()}
+      />
+    );
+  } else if (points.data === undefined || access.data === undefined) {
+    unready = <SkeletonRows rows={8} />;
+  } else if (pointId === "") {
+    unready = (
+      <EmptyState title={p.limitsNoPoints} help={p.limitsNoPointsHelp} />
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-6">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <Link
+            to={`/orgs/${orgId}/purchasing`}
+            className="inline-flex items-center gap-1 self-start text-small text-accent-text"
+          >
+            <Icon icon={ChevronLeft} />
+            {p.limitsBack}
+          </Link>
+          <h1 className="text-h1 text-text-primary">{p.limitsTitle}</h1>
+        </div>
+        {pointSelect("max-md:hidden md:w-50")}
+      </div>
+      <div className="flex flex-col gap-4">
+        {pointSelect("md:hidden w-full")}
+        <LimitsList orgId={orgId} pointId={pointId} unready={unready} />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * `/orgs/{org_id}/points/{point_id}/limits`: Limits as a tab of the point chosen at the top, with the
+ * limits_tab_and_card feature (#1233).
+ */
+export function StockPointLimits() {
+  const { orgId = "", pointId = "" } = useParams();
+  const t = useT();
+  const points = useStockPoints(orgId);
+  const list = points.data ?? [];
+  const point = list.find((x) => x.id === pointId);
+  const tabs = stockTabs(
+    t,
+    orgId,
+    pointId,
+    point,
+    useShipments(),
+    usePurchasingTab(orgId),
+  );
+  // Without purchasing at the point its Limits are not the reader's.
+  if (point !== undefined && point.purchasing !== true) {
+    return <Navigate to={pathOf(orgId, point)} replace />;
+  }
+  const chooser = (className: string) =>
+    list.length > 0 && (
+      <PointChooser
+        orgId={orgId}
+        points={list}
+        pointId={pointId}
+        tab="limits"
+        className={className}
+      />
+    );
+  return (
+    <section>
+      <SectionHeader
+        tabs={tabs}
+        action={<div className="max-md:hidden">{chooser("w-62")}</div>}
+      />
+      <div className="flex flex-col gap-4">
+        <div className="md:hidden">{chooser("w-full")}</div>
+        <LimitsList orgId={orgId} pointId={pointId} />
+      </div>
+    </section>
+  );
+}
+
+/** The products of a point with their limits, under the search, the category and Not set only. */
+function LimitsList({
+  orgId,
+  pointId,
+  unready,
+}: {
+  orgId: string;
+  pointId: string;
+  // What stands in place of the list while the page has no point to show.
+  unready?: ReactNode;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const p = t.stock.purchasing;
+  const access = useAccess(orgId);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [notSet, setNotSet] = useState(false);
@@ -99,37 +228,16 @@ export function StockLimits() {
       (!notSet || x.limits === undefined),
   );
 
-  const pointSelect = (className: string) => (
-    <Select
-      compact
-      aria-label={p.limitsPoint}
-      className={className}
-      value={pointId}
-      onChange={(e) => setChosen(e.target.value)}
-    >
-      {offered.map((x) => (
-        <option key={x.id} value={x.id}>
-          {x.name}
-        </option>
-      ))}
-    </Select>
-  );
-
   let body;
-  if (limits.isError || points.isError) {
+  if (unready !== undefined) {
+    body = unready;
+  } else if (limits.isError) {
     body = (
       <ErrorPanel
         title={p.limitsLoadFailed}
-        onRetry={() => {
-          void points.refetch();
-          void limits.refetch();
-        }}
+        onRetry={() => void limits.refetch()}
       />
     );
-  } else if (points.data === undefined || access.data === undefined) {
-    body = <SkeletonRows rows={8} />;
-  } else if (pointId === "") {
-    body = <EmptyState title={p.limitsNoPoints} help={p.limitsNoPointsHelp} />;
   } else if (limits.data === undefined) {
     body = <SkeletonRows rows={8} />;
   } else if (shown.length === 0) {
@@ -185,58 +293,42 @@ export function StockLimits() {
   }
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <Link
-            to={`/orgs/${orgId}/purchasing`}
-            className="inline-flex items-center gap-1 self-start text-small text-accent-text"
-          >
-            <Icon icon={ChevronLeft} />
-            {p.limitsBack}
-          </Link>
-          <h1 className="text-h1 text-text-primary">{p.limitsTitle}</h1>
-        </div>
-        {pointSelect("max-md:hidden md:w-50")}
-      </div>
-      <div className="flex flex-col gap-4">
-        {pointSelect("md:hidden w-full")}
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <Input
-            aria-label={t.stock.search}
-            placeholder={t.stock.search}
-            className="md:w-75"
-            value={search}
-            maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
+    <>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <Input
+          aria-label={t.stock.search}
+          placeholder={t.stock.search}
+          className="md:w-75"
+          value={search}
+          maxLength={100}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select
+          compact
+          aria-label={t.stock.category}
+          className="max-md:hidden md:w-48"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          <option value="">{t.stock.allCategories}</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </Select>
+        <label className="inline-flex items-center gap-2 text-body text-text-secondary">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-accent-default"
+            checked={notSet}
+            onChange={(e) => setNotSet(e.target.checked)}
           />
-          <Select
-            compact
-            aria-label={t.stock.category}
-            className="max-md:hidden md:w-48"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            <option value="">{t.stock.allCategories}</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
-          <label className="inline-flex items-center gap-2 text-body text-text-secondary">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-accent-default"
-              checked={notSet}
-              onChange={(e) => setNotSet(e.target.checked)}
-            />
-            {p.notSetOnly}
-          </label>
-        </div>
-        {body}
+          {p.notSetOnly}
+        </label>
       </div>
-    </section>
+      {body}
+    </>
   );
 }
 

@@ -198,7 +198,7 @@ used nowhere. Decided 2026-12-31. It looks and works the same everywhere; one se
 
 | | With search | Without search |
 |---|---|---|
-| **For** | What the organisation has: products, ingredients, consumables, categories, employees, roles, points | What the system has: a unit, a type of order, a way of payment, a period |
+| **For** | What the organisation has: products, ingredients, consumables, categories, employees, roles, points. And the long lists of the system: a timezone, an action in the audit log | The short lists of the system: a unit, a type of order, a way of payment, a period |
 | **The field** | Typing in it narrows the list | Shows the choice, nothing is typed |
 
 - **With search it is still a list first**: a press opens all of it, with the current choice ticked and in view. Typing keeps what

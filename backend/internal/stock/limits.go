@@ -235,3 +235,77 @@ func PointLimits(ctx context.Context, conn db.DBTX, s *access.Subject, pointID p
 	}
 	return out, nil
 }
+
+// ProductLimit is a point as the block Limits on a catalogue card reads it: what is available of the product
+// there in the base unit with four decimals (may be negative), its limits, nil when not set, and what is
+// coming, by kind (#1232).
+type ProductLimit struct {
+	PointID   pgtype.UUID
+	PointName string
+	Available string
+	Limits    *Limits
+	Coming    []Coming
+}
+
+// ProductLimits answers the points not closed today where the subject holds point.stock.view, by name, with
+// what is available of the product there, its limits and what is coming; none for a card not kept in stock.
+// It needs org.catalog.view, as the card does. See docs/web/catalogue.md#a-card.
+func ProductLimits(ctx context.Context, conn db.DBTX, s *access.Subject, productID pgtype.UUID,
+	now time.Time) ([]ProductLimit, error) {
+	if _, err := s.Can(access.OrgCatalogView, access.OrgResource{ID: s.OrgID}); err != nil {
+		return nil, err
+	}
+	q := db.New(conn)
+	card, err := q.StockProduct(ctx, db.StockProductParams{OrgID: s.OrgID, ID: productID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, access.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("stock: find the card: %w", err)
+	}
+	out := []ProductLimit{}
+	if !stocked(ctx, card.IsStored, card.IsConsumable) {
+		return out, nil
+	}
+	points, err := q.StockPoints(ctx, s.OrgID)
+	if err != nil {
+		return nil, fmt.Errorf("stock: read the points: %w", err)
+	}
+	for _, p := range points {
+		ok, err := holds(s, access.PointStockView, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		if p.ClosesOn.Valid {
+			day, err := today(p.Timezone, now)
+			if err != nil {
+				return nil, err
+			}
+			if !p.ClosesOn.Time.After(day) {
+				continue
+			}
+		}
+		avail, err := availableAt(ctx, q, p.ID, []pgtype.UUID{productID})
+		if err != nil {
+			return nil, err
+		}
+		limits, err := pointLimits(ctx, q, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		coming, _, err := comingAt(ctx, q, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		row := ProductLimit{PointID: p.ID, PointName: p.Name, Available: avail[productID].StringFixed(4),
+			Coming: coming[productID]}
+		if l, ok := limits[productID]; ok {
+			row.Limits = &l
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}

@@ -90,3 +90,36 @@ func (s *Server) ListPointLimits(w http.ResponseWriter, r *http.Request, orgID a
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// The limits of a product at every point (#1232), behind the limits_tab_and_card feature
+// (WithLimitsTabAndCard). See docs/web/catalogue.md#a-card.
+
+// ListProductLimits answers the points with what is available of a product there, its limits and what is
+// coming.
+func (s *Server) ListProductLimits(w http.ResponseWriter, r *http.Request, orgID api.OrgId,
+	productID api.ProductId) {
+	if !s.limitsTabAndCard || !s.catalogue {
+		notFound(w, r)
+		return
+	}
+	subject := s.restockSubject(w, r, orgID)
+	if subject == nil {
+		return
+	}
+	list, err := stock.ProductLimits(r.Context(), s.orgs.Pool, subject, pgtype.UUID{Bytes: productID, Valid: true},
+		s.orgs.Now())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out := make([]api.ProductLimit, 0, len(list))
+	for _, l := range list {
+		p := api.ProductLimit{PointId: l.PointID.Bytes, PointName: l.PointName, Available: l.Available,
+			Coming: comingToAPI(l.Coming)}
+		if l.Limits != nil {
+			p.Limits = &api.StockLimits{Minimum: l.Limits.Minimum, UpTo: l.Limits.UpTo}
+		}
+		out = append(out, p)
+	}
+	writeJSON(w, http.StatusOK, out)
+}

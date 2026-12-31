@@ -213,12 +213,20 @@ func (s *Server) claudeMoney() mcpserver.Money {
 				if err != nil {
 					return nil, false, err
 				}
+				if s.monthEconomics {
+					p, err := s.readMonthProfit(ctx, sub, year, mon)
+					if err != nil {
+						return nil, false, err
+					}
+					return p, p.WithLabour, nil
+				}
 				rep, err := s.readMonthReport(ctx, sub, year, mon)
 				if err != nil {
 					return nil, false, err
 				}
 				return rep, rep.WithLabour, nil
 			}
+			m.Profit = s.monthEconomics
 			m.Ingredients = s.ingredientsReport
 			m.Consumables = s.ingredientsReport && s.consumables
 			m.Sales = s.ingredientsReport && s.sales

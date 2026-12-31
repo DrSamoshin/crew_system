@@ -77,8 +77,8 @@ func ChangeBatchPrice(ctx context.Context, conn audit.Beginner, s *access.Subjec
 		}
 		for i := range batches {
 			b := &batches[i]
-			if b.id != batchID && b.price.Equal(unit) && sameInternal(b.internal, this.internal) &&
-				b.fromPoint == this.fromPoint {
+			if b.id != batchID && b.price.Equal(unit) && samePrice(b.internal, this.internal) &&
+				b.fromPoint == this.fromPoint && samePrice(b.made, this.made) {
 				other = b
 			}
 		}

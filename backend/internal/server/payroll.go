@@ -91,7 +91,9 @@ func (s *Server) GetOrgPayroll(w http.ResponseWriter, r *http.Request, orgID api
 
 // WithMonthEconomics turns on the month_economics feature: what is common in a month is divided by the
 // hours each point was open in place of its working days, in the payroll (with WithPayroll), the month
-// report and the hour of a point behind the production price.
+// report and the hour of a point behind the production price; the profit of the organisation and of each point
+// is answered (with WithMonthReport), to Claude in place of the month report; and goods from own points keep what
+// they really cost (#1313).
 func (s *Server) WithMonthEconomics() *Server {
 	s.monthEconomics = true
 	return s

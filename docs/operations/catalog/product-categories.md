@@ -3,7 +3,7 @@ title: product_categories
 type: reference
 tags: [crew_system, operations, entity, catalog, categories]
 sources: []
-related: [_index.md, product.md, products.md, ../organisation/organisations.md, ../schema.md, ../economics/costs.md, ../stock/inventories.md]
+related: [_index.md, product-fields.md, product.md, products.md, ../organisation/organisations.md, ../schema.md, ../economics/costs.md, ../stock/inventories.md]
 updated: 2026-12-27
 stable: false
 ---
@@ -22,6 +22,7 @@ A flat list per organisation — milk, coffee, cups. See
 | `created_at` | `TIMESTAMPTZ NOT NULL` | |
 | `updated_at` | `TIMESTAMPTZ NOT NULL` | |
 
+- **It may give its products fields** — see [product-fields](product-fields.md). Added 2026-12-31
 - **Flat.** No parent, no tree. A category is a filter, and a filter with levels is a structure
 - **As categories of [costs](../economics/costs.md#categories) work**: a new organisation has none, a
   name is shown as entered, one with cards is hidden and not deleted, an empty one is deleted

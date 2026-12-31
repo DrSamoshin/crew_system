@@ -349,3 +349,35 @@ func TestMonthReportOverHTTP(t *testing.T) {
 		t.Error("Claude's month report does not follow ingredients_report")
 	}
 }
+
+// The profit of a month (#1313): 404 without month_economics, and with it what Claude's get_month_report answers.
+func TestMonthProfitOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	get := func(s *Server, month string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/month-profit?month="+month, nil)
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		Handler(s, web).ServeHTTP(rec, r)
+		return rec
+	}
+	server := func() *Server {
+		return New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCosts().WithMonthReport()
+	}
+	if rec := get(server(), "2026-11"); rec.Code != http.StatusNotFound {
+		t.Errorf("while month_economics is off: %d, want 404", rec.Code)
+	}
+	on := server().WithMonthEconomics()
+	rec := get(on, "2026-11")
+	var p api.MonthProfit
+	if err := json.NewDecoder(rec.Body).Decode(&p); err != nil || rec.Code != http.StatusOK || p.Month != "2026-11" ||
+		!p.WithLabour || p.Organisation == nil || p.Organisation.Revenue != "0.00" || p.Organisation.Net == nil ||
+		p.Organisation.InternalIncome != nil || len(p.Points) != 0 {
+		t.Errorf("on: %d %+v %v", rec.Code, p, err)
+	}
+	if rec := get(on, "2026-13"); rec.Code != http.StatusBadRequest {
+		t.Errorf("a bad month: %d, want 400", rec.Code)
+	}
+	if !on.claudeMoney().Profit || server().claudeMoney().Profit {
+		t.Error("Claude's month report does not follow month_economics")
+	}
+}

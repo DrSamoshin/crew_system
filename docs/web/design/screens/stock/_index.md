@@ -24,6 +24,8 @@ Balances, a supply, counts, requests, orders, shipments. Exports of the Sketch f
 | [stock ask to restock phone](stock-ask-to-restock-phone.png) | [stock](../../../stock.md#ask-to-restock) |
 | [stock balances desktop](stock-balances-desktop.png) | [stock](../../../stock.md#balances) |
 | [stock balances phone](stock-balances-phone.png) | [stock](../../../stock.md#balances) |
+| [stock balances with filters desktop](stock-balances-with-filters-desktop.png) | [stock](../../../stock.md#balances) |
+| [stock balances with filters phone](stock-balances-with-filters-phone.png) | [stock](../../../stock.md#balances) |
 | [stock convert desktop](stock-convert-desktop.png) | [stock](../../../stock.md#balances) |
 | [stock convert phone](stock-convert-phone.png) | [stock](../../../stock.md#balances) |
 | [stock count desktop](stock-count-desktop.png) | [stock](../../../stock.md#counts) |

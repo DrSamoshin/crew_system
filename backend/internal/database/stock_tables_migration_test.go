@@ -29,6 +29,8 @@ func TestStockTablesAsDocumented(t *testing.T) {
 			// Added by #1147 with sales.
 			"internal_amount numeric(14,4) NOT NULL",
 			"inventory_id uuid NULL",
+			// Added by #1313 with month_economics.
+			"made_amount numeric(14,4) NULL",
 			"occurred_on date NOT NULL",
 			// Added by #794 with orders.
 			"order_id uuid NULL",

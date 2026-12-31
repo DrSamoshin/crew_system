@@ -1625,6 +1625,49 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/month-profit:
+    get:
+      operationId: getMonthProfit
+      summary: The profit of a month, of the organisation and of each point
+      description: >-
+        Of the month_economics feature (#1313). Needs costs.view. With
+        org.costs.view the organisation, counted first and by itself, and each
+        point down to its net profit; with point.costs.view only, the points the
+        role reaches, down to the profit before common costs, and no
+        organisation. Without payroll.view over the same reach there is no
+        labour and no figure it is in. A point with no working day in the month
+        and nothing in it is left out. Each line is rounded to cents. Calculated
+        when read; nothing is stored.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/Month"
+      responses:
+        "200":
+          description: The profit of the month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MonthProfit"
+        "400":
+          description: The month is not YYYY-MM. Code `month_format`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no costs.view anywhere in it, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/cost-points:
     get:
       operationId: listCostPoints
@@ -11552,6 +11595,135 @@ components:
         labour_taxes:
           type: string
           description: The taxes on that labour; given with labour_take_home
+    MonthProfit:
+      type: object
+      description: The profit of a month, the same lines for the organisation and for each point
+      required: [month, with_labour, points, categories]
+      properties:
+        month:
+          type: string
+          example: "2026-11"
+        with_labour:
+          type: boolean
+          description: >-
+            Whether pay is in it; without payroll.view there is no labour nor any
+            figure it is in
+        organisation:
+          $ref: "#/components/schemas/MonthProfitLines"
+        points:
+          type: array
+          description: The points, first created first
+          items:
+            $ref: "#/components/schemas/MonthProfitPoint"
+        categories:
+          type: array
+          description: >-
+            Costs by category, an amount for each of the points in their order,
+            the write-off of equipment last
+          items:
+            $ref: "#/components/schemas/MonthReportCategory"
+    MonthProfitPoint:
+      type: object
+      required: [point_id, point_name, lines]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        point_name:
+          type: string
+        lines:
+          $ref: "#/components/schemas/MonthProfitLines"
+    MonthProfitLines:
+      type: object
+      description: >-
+        The lines of the organisation or of a point. The organisation is counted
+        from everything its points did and what is common, and the points need
+        not add up to it; it is absent in a point reader's report
+      required:
+        [
+          full_price,
+          discounts,
+          refunds,
+          revenue,
+          ingredients,
+          consumables,
+          costs,
+          write_off,
+        ]
+      properties:
+        full_price:
+          type: string
+          description: >-
+            Sales at full price: what was sold to guests on the days it was paid,
+            at the prices before discounts, deliveries with their price
+        discounts:
+          type: string
+          description: >-
+            What discounts took off it, positive
+        refunds:
+          type: string
+          description: >-
+            What was given back to guests, each on its own day, positive
+        revenue:
+          type: string
+          description: >-
+            What guests paid: full_price less discounts and refunds
+        internal_income:
+          type: string
+          description: >-
+            Goods sent to other points at internal prices, on the day the order
+            was completed, less what was refunded of them; absent for the
+            organisation
+        ingredients:
+          type: string
+          description: >-
+            Goods that left the stock for good, at cost. Of a point: what it
+            bought or made and sold, sent to another point or found missing. Of
+            the organisation: all goods sold or found missing, those from own
+            points at what they really cost the point that made them
+        goods_from_own_points:
+          type: string
+          description: >-
+            The same of the goods other points sent it, at internal prices; absent
+            for the organisation
+        consumables:
+          type: string
+          description: >-
+            What orders took of consumables and counts found missing, at cost
+        labour:
+          type: string
+          description: >-
+            Pay with the taxes on it: of a point what is charged to it, of the
+            organisation all pay, the common too; absent without payroll.view
+        costs:
+          type: string
+          description: >-
+            The point's own costs; of the organisation those of its points
+        write_off:
+          type: string
+          description: >-
+            The write-off of equipment at the point; of the organisation that at
+            its points
+        before_common:
+          type: string
+          description: >-
+            Profit before common costs; absent without payroll.view
+        common:
+          type: string
+          description: >-
+            Common costs: of a point its share of common pay, the organisation's
+            costs and the write-off of common equipment, by opening hours; of the
+            organisation only its costs and that write-off, since all pay is in
+            its labour. Absent without payroll.view and in a point reader's report
+        net:
+          type: string
+          description: >-
+            Net profit: before_common less common; absent where common is
+        expenses:
+          type: string
+          description: >-
+            Only of the organisation: everything between revenue and net,
+            positive; absent without payroll.view
     MonthReportCategory:
       type: object
       required: [equipment, points, total]

@@ -151,18 +151,26 @@ func sortedNamed(list []NamedProduct) []NamedProduct {
 // putBack returns what a used movement took into the batch at its price, without making it an
 // arrival; with no batch at that price, one is created that holds no last price. The part it took from goods of
 // own points (#1149) goes back into a batch of such goods, the rest into the point's own. That part is non-zero
-// only for movements written while sales were on, so with the feature off everything goes back as before.
+// only for movements written while sales were on, so with the feature off everything goes back as before. made is
+// what the movement took really cost, nil when not known: the part from own points goes back at both its prices
+// (#1313).
 func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromPoints decimal.Decimal,
-	now time.Time) (pgtype.UUID, error) {
+	made *decimal.Decimal, now time.Time) (pgtype.UUID, error) {
 	batches, err := lockBatches(ctx, q, m.PointID, m.ProductID)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
 	ownQty, ownAmount, pointQty, pointAmount := splitBack(quantity, amount, fromPoints)
+	var pointMade *decimal.Decimal
+	if made != nil {
+		d := made.Sub(ownAmount)
+		pointMade = &d
+	}
 	for _, part := range []struct {
 		quantity, amount decimal.Decimal
 		fromPoint        bool
-	}{{ownQty, ownAmount, false}, {pointQty, pointAmount, true}} {
+		made             *decimal.Decimal
+	}{{ownQty, ownAmount, false, nil}, {pointQty, pointAmount, true, pointMade}} {
 		if part.quantity.IsZero() {
 			continue
 		}
@@ -172,7 +180,8 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 		}
 		var at *batch
 		for i := range batches {
-			if batches[i].fromPoint == part.fromPoint && makes(part.quantity, batches[i].price, part.amount) {
+			if batches[i].fromPoint == part.fromPoint && makes(part.quantity, batches[i].price, part.amount) &&
+				madeAt(part.quantity, batches[i].made, part.made) {
 				at = &batches[i]
 				break
 			}
@@ -187,8 +196,17 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 		if err != nil {
 			return pgtype.UUID{}, err
 		}
+		var madePrice *decimal.Decimal
+		if part.made != nil {
+			d := unitPrice(part.quantity, *part.made)
+			madePrice = &d
+		}
+		mn, err := optional(madePrice)
+		if err != nil {
+			return pgtype.UUID{}, err
+		}
 		id, err := q.InsertBatch(ctx, db.InsertBatchParams{PointID: m.PointID, ProductID: m.ProductID, UnitPrice: pn,
-			IsInternal: part.fromPoint, Quantity: qn, Now: ts(now)})
+			IsInternal: part.fromPoint, MadePrice: mn, Quantity: qn, Now: ts(now)})
 		if err != nil {
 			return pgtype.UUID{}, fmt.Errorf("stock: put the goods back: %w", err)
 		}
@@ -196,7 +214,16 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity, amount, fromP
 			return pgtype.UUID{}, fmt.Errorf("stock: mark the batch as no arrival: %w", err)
 		}
 	}
-	return record(ctx, q, m, quantity, amount, pointAmount, now)
+	return record(ctx, q, m, quantity, amount, pointAmount, made, now)
+}
+
+// madeAt says a batch's made price makes what a part of a movement really cost: both absent, or the price times
+// the quantity within what rounding moves it (#1313).
+func madeAt(quantity decimal.Decimal, price, made *decimal.Decimal) bool {
+	if price == nil || made == nil {
+		return price == nil && made == nil
+	}
+	return makes(quantity, *price, *made)
 }
 
 // cancelCompleted cancels a locked completed order: newest movement first, its products leave at what
@@ -239,6 +266,14 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 		if err != nil {
 			return err
 		}
+		really, err := optionalDec(r.MadeAmount)
+		if err != nil {
+			return err
+		}
+		if really != nil {
+			d := really.Neg()
+			really = &d
+		}
 		before, err := snapshot(ctx, q, pointID, r.ProductID)
 		if err != nil {
 			return err
@@ -249,7 +284,7 @@ func cancelCompleted(ctx context.Context, q *db.Queries, s *access.Subject, chan
 		if r.Type == MoveMade {
 			id, err = takeBackOf(ctx, q, m, qty, amount, true, now)
 		} else {
-			id, err = putBack(ctx, q, m, qty.Neg(), amount.Neg(), fromPoints.Neg(), now)
+			id, err = putBack(ctx, q, m, qty.Neg(), amount.Neg(), fromPoints.Neg(), really, now)
 		}
 		if err != nil {
 			return err

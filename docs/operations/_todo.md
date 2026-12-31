@@ -3,7 +3,7 @@ title: Operations
 type: todo
 tags: [crew_system, operations, todo]
 sources: []
-related: [stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md, supply/restocking.md, economics/point-economics.md, selling/tags.md, catalog/consumables.md, discounts/directory.md, discounts/bearers.md, ../web/sales.md]
+related: [catalog/product-fields.md, stock/_index.md, transfers/_index.md, catalog/_index.md, staff/pay-taxes.md, _index.md, ../_todo.md, access/users.md, access/employees.md, access/memberships.md, points/points.md, ../first-feature.md, staff/absence.md, staff/events.md, staff/calendar.md, staff/timesheet.md, staff/pay.md, economics/profit.md, catalog/pricing.md, economics/variance.md, staff/pay.md, customers/identification.md, access/rights-and-roles.md, schema.md, customers/cabinet.md, customers/loyalty-programmes.md, customers/_index.md, access/authentication.md, access/sessions.md, selling/orders.md, selling/refunds.md, selling/order.md, catalog/product.md, catalog/recipes.md, catalog/units.md, catalog/recipe-lines.md, catalog/products.md, transfers/shipment-and-receipt.md, supply/supply.md, organisation/tenancy.md, organisation/organisations.md, stock/stock-balances.md, stock/movements.md, stock/conversion.md, overview/scope.md, access/audit.md, economics/equipment.md, ../web/costs.md, access/claude.md, ../web/claude.md, transfers/requests.md, ../web/stock.md, ../web/catalogue.md, supply/restocking.md, economics/point-economics.md, selling/tags.md, catalog/consumables.md, discounts/directory.md, discounts/bearers.md, ../web/sales.md]
 updated: 2026-12-31
 stable: false
 ---
@@ -41,6 +41,8 @@ built now; the rest is under discussion.
   [point-economics](economics/point-economics.md): two blocks, common costs by working hours, the tax on revenue or on profit, VAT, the
   card fee. Drawn 2026-12-31, see [economics](../web/economics.md). In the scope since 2026-12-31, VAT
   included
+- **Fields of a card by category** *(2026-12-31)* — a coffee's roaster, country, processing and roast as optional fields that a category gives its products, described in
+  [product-fields](catalog/product-fields.md), drawn and in the scope since the same day
 - **Filling consumables** *(2026-12-30)* — the owner names which cup and lid go with each drink; the first filling is done for them
 - **Ingredients and stock** — discussed 2026-12-26 and described 2026-12-27: see [stock](stock/_index.md),
   [catalogue](catalog/_index.md), [supply](supply/supply.md), [order to stock](selling/order.md#an-order-to-stock),

@@ -23,17 +23,18 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
 - `status:ready` is set by the task planner on every task it plans that has no open blocker, except a release; by CI on a `status:planned` task when its last blocker merges, and on a failed deploy; by the nightly cycle; by the owner's word; and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise. The owner approves a feature in its documentation; the planner plans only what is fully clear there.
+- **A change of what exists waits for nobody**: the owner approved it with its documentation.
 - **A release waits for the owner**: the release task of a story, and the only task of a single-task story, whose flag is on from the start, stay in `status:draft` until the owner's word.
 
 ## Feature Flags
 
 Process: [principles](https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md#feature-flags) in my_docs.
 
-- **Every feature has a flag**, a constant in the code; the feature's logic sits behind it. Flags are not configuration and are never switched in production without a deploy.
+- **Only new functionality has a flag**: something users could not do before. **A change of what exists has none**, whatever its size: the new way replaces the old in the same task, and it is in production as soon as it merges. Its task says that there is no flag. Which is which is in `/plan-tasks`.
+- **The flag is** a constant in the code; the feature's logic sits behind it. Flags are not configuration and are never switched in production without a deploy.
 - **A story of several tasks** starts with a chore that declares its flag `false` — it blocks every other task of the story — and ends with the **release task** that sets it `true`, blocked by all the others. The release task is the release: the owner releases by approving it.
 - **A single-task story** declares its flag `true` in that task.
 - **Flags are never deleted.** A released feature with a bug is fixed, never switched off. Retiring a feature (flag `false`, code removed by a separate task) is the owner's decision.
-- **Rewriting existing behaviour is a new feature** with its own flag; the old code is removed by a separate task.
 - Tests turn flags on themselves.
 
 ## Bugs and Deploy

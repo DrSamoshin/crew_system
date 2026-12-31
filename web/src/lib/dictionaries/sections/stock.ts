@@ -29,6 +29,9 @@ export const stockEn = {
   price: "Price",
   atCost: "At cost",
   total: "In stock at cost: {sum}",
+  totalPhone: "In stock {sum}",
+  bought: "Bought in {month}: {sum}",
+  boughtPhone: "Bought in {month} {sum}",
   below: {
     one: "{names} is below zero",
     few: "{names} are below zero",
@@ -894,6 +897,9 @@ export const stockRu: typeof stockEn = {
   price: "Цена",
   atCost: "По себестоимости",
   total: "На складе по себестоимости: {sum}",
+  totalPhone: "На складе {sum}",
+  bought: "Куплено за {month}: {sum}",
+  boughtPhone: "Куплено за {month} {sum}",
   below: {
     one: "{names} ниже нуля",
     few: "{names} ниже нуля",

@@ -40,6 +40,7 @@ const soho = { id: "m2", name: "Soho", stock: true, inventory: false };
 
 const balances = {
   sum: "226.36",
+  bought: { month: "2026-12", sum: "184.50" },
   products: [
     {
       product_id: "p1",
@@ -162,6 +163,9 @@ test("one point opens at once: balances with what is below zero first and a bann
   screen.getByText("Yeast, fresh is below zero");
   screen.getByText(en.stock.belowWhy);
   screen.getByText("In stock at cost: 226.36");
+  screen.getByText("Bought in December: 184.50");
+  screen.getByText("In stock 226.36");
+  screen.getByText("Bought in December 184.50");
   // The phone's line names what is reserved.
   screen.getByText("40 pcs on hand · 30 pcs reserved");
   // The section stands in the menu, with its tab.
@@ -185,6 +189,8 @@ test("one point opens at once: balances with what is below zero first and a bann
   );
   expect(within(table).queryByText("Butter 82%")).toBeNull();
   within(table).getByText("Croissant");
+  // Neither changes what was bought (#1308).
+  screen.getByText("Bought in December: 184.50");
 
   // A row opens the product at this point.
   fireEvent.click(row("Croissant"));
@@ -205,8 +211,18 @@ test("without prices.view the price and cost columns and the total are absent; w
   const table = await screen.findByRole("table");
   expect(within(table).queryByText("Price")).toBeNull();
   expect(within(table).queryByText("At cost")).toBeNull();
-  expect(screen.queryByText(/In stock at cost/)).toBeNull();
+  expect(screen.queryByText(/In stock/)).toBeNull();
+  expect(screen.queryByText(/Bought in/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Add a supply" })).toBeNull();
+});
+
+test("what was bought this month in Russian", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub();
+  renderAt("/orgs/o1/points/m1/stock", { stock: true });
+
+  await screen.findByText("Куплено за декабрь: 184.50");
+  screen.getByText("Куплено за декабрь 184.50");
 });
 
 test("several points ask which; the feature off shows no Stock", async () => {
@@ -392,6 +408,7 @@ test("what is low has the badge Low, and Low narrows the list to it with its lim
     within(all).queryByRole("columnheader", { name: "Minimum" }),
   ).toBeNull();
   screen.getByText("In stock at cost: 226.36");
+  screen.getByText("Bought in December: 184.50");
 });
 
 test("without the flag Balances are as before", async () => {

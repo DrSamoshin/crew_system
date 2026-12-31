@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/api"
 )
@@ -121,6 +122,11 @@ func TestLowInTheBalancesOverHTTP(t *testing.T) {
 	}
 	if rec := do(on, http.MethodGet, "/balances", ""); !strings.Contains(rec.Body.String(), `"low":1`) {
 		t.Errorf("how many are low: %s", rec.Body)
+	}
+	// What was bought this month (#1308): 8 l at 10.00.
+	month := `"bought":{"month":"` + time.Now().UTC().Format("2006-01") + `","sum":"80.00"}`
+	if rec := do(on, http.MethodGet, "/balances", ""); !strings.Contains(rec.Body.String(), month) {
+		t.Errorf("bought this month, want %s: %s", month, rec.Body)
 	}
 }
 

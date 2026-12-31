@@ -307,3 +307,15 @@ test("no Ship again when the answer says it is not shipped again, or with sales.
   await within(read).findByText("Paid by card");
   expect(within(read).queryByRole("button", { name: "Ship again" })).toBeNull();
 });
+
+test("the day and time and the refunds' times are on the point's clock (#1210)", async () => {
+  // At UTC+14 the order written at 10:24 UTC was written at 00:24 on 2 Dec, its refund at 00:40.
+  stub(order, { ...gedimino, timezone: "Pacific/Kiritimati" });
+  renderAt("/orgs/o1/points/m1/sales?order=s11", { sales: true });
+  const drawer = await screen.findByRole("dialog", { name: "Order 11" });
+  await within(drawer).findByText("Partly refunded");
+  within(drawer).getByText(
+    "On site · 1 Dec 2026, 00:24 · taken by Ieva Kazlauskienė",
+  );
+  within(drawer).getByText("00:40 · Ieva Kazlauskienė · It was cold");
+});

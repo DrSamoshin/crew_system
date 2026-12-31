@@ -268,3 +268,60 @@ test("at a point with one of On site and Takeaway the type stands as text", asyn
   expect(within(card(14)).queryByRole("radiogroup")).toBeNull();
   within(card(14)).getByText("Takeaway");
 });
+
+// The point's clock (#1210): times and which day is earlier are the point's, whatever the device's. It is 12:00 UTC
+// on 31 Dec; the point is at UTC+14, where it is 02:00 on 1 Jan — a day no other device's clock shows then.
+test("times and the earlier day on the point's clock, not the device's", async () => {
+  const zone = "Pacific/Kiritimati";
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
+  try {
+    vi.mocked(token).mockResolvedValue("t1");
+    stubGet({
+      "/v1/me/organisations": { platform: false, organisations: [coffee] },
+      "/v1/orgs/{org_id}/me/access": {
+        employee_id: "e1",
+        rights: [],
+        points: [
+          {
+            point_id: "m1",
+            point_name: "Gedimino 12",
+            rights: ["point.sales.edit"],
+          },
+        ],
+      },
+      "/v1/orgs/{org_id}/sales/points": {
+        points: [{ ...gedimino, timezone: zone }],
+      },
+      "/v1/orgs/{org_id}/sales/points/{point_id}/orders": {
+        orders: [
+          // Of the point's today, written six minutes ago.
+          order({
+            id: "s1",
+            number: 14,
+            type: "takeaway",
+            date: "2027-01-01",
+            created_at: "2026-12-31T11:54:00Z",
+            lines: [line("l1", "Cappuccino", "2.0000")],
+          }),
+          // The device's today, the point's yesterday: an earlier day.
+          order({
+            id: "s2",
+            number: 9,
+            type: "on_site",
+            date: "2026-12-31",
+            created_at: "2026-12-31T09:00:00Z",
+            lines: [line("l2", "Cake", "1")],
+          }),
+        ],
+        count: 2,
+      },
+    });
+    renderAt("/orgs/o1/points/m1/sales", { sales: true });
+    await screen.findByRole("button", { name: "Open order 14" });
+    within(card(14)).getByText("01:54 · 6 min", { exact: false });
+    within(card(9)).getByText(/Thu 31 Dec · 23:00/);
+  } finally {
+    vi.useRealTimers();
+  }
+});

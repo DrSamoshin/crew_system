@@ -606,3 +606,126 @@ test("sales in Russian (#1152)", async () => {
   screen.getAllByText("Продажи гостям");
   screen.getAllByText(/^Без рецепта/);
 });
+
+// With sales (#1153): Gedimino 12 used 640.00 of goods from own points; the kitchen sent goods to others.
+const withOwnPoints = {
+  ...withSales,
+  points: [
+    { ...withSales.points[0], goods_from_own_points: "640.00" },
+    { ...withSales.points[1], goods_from_own_points: "0.00" },
+  ],
+};
+
+test("with sales: From own points after Ingredients, and Internal income in what the points earned (#1153)", async () => {
+  stub(withOwnPoints);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    sales: true,
+  });
+  await screen.findAllByText("The month cost");
+  const [byPoint, earned] = screen.getAllByRole("table") as [
+    HTMLElement,
+    HTMLElement,
+  ];
+  const heads = within(byPoint)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+  expect(heads[heads.indexOf("From own points") - 1]).toBe("Ingredients");
+  const gedimino = within(byPoint)
+    .getByRole("rowheader", { name: "Gedimino 12" })
+    .closest("tr") as HTMLElement;
+  within(gedimino).getByText("640.00");
+  const total = within(byPoint)
+    .getByRole("rowheader", { name: "Total" })
+    .closest("tr") as HTMLElement;
+  within(total).getByText("640.00");
+  const kitchen = within(byPoint)
+    .getByRole("rowheader", { name: "Kitchen" })
+    .closest("tr") as HTMLElement;
+  expect(
+    within(kitchen).getAllByRole("cell")[heads.indexOf("From own points") - 1]
+      ?.textContent,
+  ).toBe("—");
+  const earnedHeads = within(earned)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
+  expect(earnedHeads).toContain("Internal income");
+  expect(earnedHeads).not.toContain("Shipped to points");
+  const kitchenEarned = within(earned)
+    .getByRole("rowheader", { name: "Kitchen" })
+    .closest("tr") as HTMLElement;
+  within(kitchenEarned).getByText("1168.00");
+  within(kitchenEarned).getByText("555.60");
+  within(kitchenEarned).getByText("612.40");
+  const earnedTotal = within(earned)
+    .getByRole("rowheader", { name: "Total" })
+    .closest("tr") as HTMLElement;
+  within(earnedTotal).getByText("1168.00");
+  within(earnedTotal).getByText("555.60");
+  // The organisation shows neither: only the table and the kitchen's card name Internal income, only the table
+  // and Gedimino's card From own points; the profit on shipments taken off is not named.
+  expect(screen.getAllByText("Internal income")).toHaveLength(2);
+  expect(screen.getAllByText("From own points")).toHaveLength(2);
+  expect(screen.queryByText(/is taken off/)).toBeNull();
+
+  // On a phone: From own points on Gedimino 12, Internal income and the profit on shipments on the kitchen.
+  const card = within(screen.getByRole("listitem", { name: "Gedimino 12" }));
+  card.getByText("From own points");
+  expect(card.queryByText("Internal income")).toBeNull();
+  const kitchenCard = within(screen.getByRole("listitem", { name: "Kitchen" }));
+  kitchenCard.getByText("Internal income");
+  kitchenCard.getByText("Profit on shipments");
+  expect(kitchenCard.queryByText("From own points")).toBeNull();
+});
+
+test("own points: not shown when no point has any, nor without the flag (#1153)", async () => {
+  stub({
+    ...withOwnPoints,
+    points: withOwnPoints.points.map((p) => ({
+      ...p,
+      goods_from_own_points: "0.00",
+      shipped: "0.00",
+      shipped_cost: "0.00",
+      shipment_profit: "0.00",
+    })),
+  });
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    sales: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(screen.queryByText("From own points")).toBeNull();
+  expect(screen.queryByText("Internal income")).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Cost of it" })).toBeNull();
+  expect(
+    screen.queryByRole("columnheader", { name: "Profit on shipments" }),
+  ).toBeNull();
+  cleanup();
+  stub(withOwnPoints);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+  });
+  await screen.findAllByText("The month cost");
+  expect(screen.queryByText("From own points")).toBeNull();
+  expect(screen.queryByText("Internal income")).toBeNull();
+});
+
+test("own points in Russian (#1153)", async () => {
+  window.localStorage.setItem("crew.language", "ru");
+  stub(withOwnPoints);
+  renderAt("/orgs/o1/costs/report?month=2026-11", {
+    costs: true,
+    monthReport: true,
+    ingredientsReport: true,
+    sales: true,
+  });
+  await screen.findAllByText("Расходы месяца");
+  screen.getByRole("columnheader", { name: "Товары от своих точек" });
+  screen.getByRole("columnheader", { name: "Внутренний доход" });
+});

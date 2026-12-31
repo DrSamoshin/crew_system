@@ -34,7 +34,9 @@ import { refused } from "./Staff";
 // what the points earned so far — shipped at internal prices, their cost, the profit on shipments,
 // deliveries to guests — with the profit of a point that only makes goods; these figures open nothing.
 // With the sales feature (#1152) Sales to guests is the first of the totals, with Without a recipe under it when
-// there is any, and What the points earned has both for each point and the total in place of deliveries.
+// there is any, and What the points earned has both for each point and the total in place of deliveries. With it
+// too (#1153) By point has From own points after Ingredients, and What the points earned names shipments Internal
+// income; the organisation shows neither, and a line with nothing in it at any point is not shown.
 // With the consumables feature (#1146) By point gains Consumables after Ingredients, among the costs,
 // shown only when a point has any.
 // See docs/web/costs.md#month-report and docs/web/design.md.
@@ -233,8 +235,14 @@ export function DesignMonthReport({
       sales && withIngredients && data.totals.sales !== undefined;
     const withoutRecipe =
       withSales && Number(data.totals.without_recipe ?? "0") !== 0;
+    // Goods from own points, a line among the costs after Ingredients, not shown when no point has any (#1153).
+    const withOwn =
+      withSales &&
+      data.points.some((p) => Number(p.goods_from_own_points ?? "0") !== 0);
     const shipmentProfit = data.totals.shipment_profit;
+    // With sales the organisation shows no internal income: the profit on shipments is taken off unnamed (#1153).
     const takenOff =
+      !withSales &&
       withIngredients &&
       shipmentProfit !== undefined &&
       Number(shipmentProfit) !== 0;
@@ -421,6 +429,7 @@ export function DesignMonthReport({
     const heads = [
       ...(labour ? [labourLabel] : []),
       ...(withIngredients ? [t.report.ingredients] : []),
+      ...(withOwn ? [t.report.fromOwnPoints] : []),
       ...(withConsumables ? [t.report.consumables] : []),
       t.report.costs,
       t.report.equipment,
@@ -457,6 +466,7 @@ export function DesignMonthReport({
           ]
         : []),
       ...(withIngredients ? [money(p.ingredients ?? "0")] : []),
+      ...(withOwn ? [dashed(p.goods_from_own_points)] : []),
       ...(withConsumables ? [dashed(p.consumables)] : []),
       <Opens key="c" to={costsOf(p.point_id)} amount={p.costs} money={money} />,
       <Opens key="e" to={equipmentOf} amount={p.write_off} money={money} />,
@@ -475,6 +485,9 @@ export function DesignMonthReport({
       ...(labour ? [money(sum(data.points.map((p) => p.labour)))] : []),
       ...(withIngredients
         ? [money(sum(data.points.map((p) => p.ingredients)))]
+        : []),
+      ...(withOwn
+        ? [money(sum(data.points.map((p) => p.goods_from_own_points)))]
         : []),
       ...(withConsumables
         ? [money(sum(data.points.map((p) => p.consumables)))]
@@ -571,11 +584,17 @@ export function DesignMonthReport({
               <span className="tabular-nums">{money(p.without_recipe)}</span>
             </span>
           )}
+          {/* Internal income and the profit on shipments of a point that sent goods to others (#1153). */}
+          {withSales && !nothing(p.shipped) && (
+            <span className="flex justify-between text-status-positive-text">
+              {t.report.internalIncome}
+              <span className="tabular-nums">{money(p.shipped)}</span>
+            </span>
+          )}
           {withSales && shipments && (
-            <span className="text-status-positive-text">
-              {fill(t.report.earnedShipments, {
-                amount: money(p.shipment_profit),
-              })}
+            <span className="flex justify-between text-status-positive-text">
+              {t.report.shipmentProfit}
+              <span className="tabular-nums">{money(p.shipment_profit)}</span>
             </span>
           )}
           {!withSales && earns && (
@@ -644,9 +663,23 @@ export function DesignMonthReport({
                 },
               ]
             : []),
-          { head: t.report.shipped, of: (p) => p.shipped },
-          { head: t.report.shippedCost, of: (p) => p.shipped_cost },
-          { head: t.report.shipmentProfit, of: (p) => p.shipment_profit },
+          // Internal income, its cost and the profit on shipments, when a point sent goods to others (#1153).
+          ...(data.points.some((p) => !nothing(p.shipped))
+            ? [
+                {
+                  head: t.report.internalIncome,
+                  of: (p: ReportPoint) => p.shipped,
+                },
+                {
+                  head: t.report.shippedCost,
+                  of: (p: ReportPoint) => p.shipped_cost,
+                },
+                {
+                  head: t.report.shipmentProfit,
+                  of: (p: ReportPoint) => p.shipment_profit,
+                },
+              ]
+            : []),
         ]
       : [
           { head: t.report.shipped, of: (p) => p.shipped },
@@ -809,6 +842,14 @@ export function DesignMonthReport({
                   </dt>
                   <dd className="tabular-nums">
                     {money(p.ingredients ?? "0")}
+                  </dd>
+                </div>
+              )}
+              {withOwn && !nothing(p.goods_from_own_points) && (
+                <div className="flex justify-between">
+                  <dt>{t.report.fromOwnPoints}</dt>
+                  <dd className="tabular-nums">
+                    {money(p.goods_from_own_points)}
                   </dd>
                 </div>
               )}

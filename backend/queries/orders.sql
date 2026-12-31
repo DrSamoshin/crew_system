@@ -432,9 +432,9 @@ WHERE l.order_id = $1 AND l.is_refund
 ORDER BY l.created_at, l.id;
 
 -- name: SalePointsOf :many
--- The organisation's points with their closing date and the order types a guest's order is written with, by
--- name in any letter case (#1128). See docs/web/sales.md#sales.
-SELECT id, name, closes_on, orders_on_site, orders_takeaway, orders_shipment
+-- The organisation's points with their closing date, the order types a guest's order is written with and their time
+-- zone (#1210), by name in any letter case (#1128). See docs/web/sales.md#sales.
+SELECT id, name, closes_on, orders_on_site, orders_takeaway, orders_shipment, timezone
 FROM points
 WHERE org_id = $1
 ORDER BY LOWER(name), id;

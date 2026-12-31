@@ -27,7 +27,7 @@ import { quantityOf } from "./Stock";
 // was completed, what, the type, the tags, how it was paid, the sum, and Refunded or Partly refunded. A row opens
 // the order (the `order` parameter of the address, which the order's view reads, #1134). With sales.view; the
 // tags offered are the till's with sales.edit, else those the day's orders carry. Today is the point's, from
-// the answer; times of day are on this device's clock: no answer gives a point time zone. See
+// the answer; times of day are on the point's clock (#1210). See
 // docs/web/sales.md#completed.
 
 type SaleOrder = components["schemas"]["SaleOrder"];
@@ -138,7 +138,11 @@ export function SalesCompleted({
   const quantity = (q: string, unit: "g" | "ml" | "pcs") =>
     quantityOf(q, unit, t, language, locale);
   const timeOf = (o: SaleOrder) =>
-    formatTime(new Date(o.completed_at ?? o.created_at), locale);
+    formatTime(
+      new Date(o.completed_at ?? o.created_at),
+      locale,
+      point.timezone,
+    );
 
   const selects = (
     <>

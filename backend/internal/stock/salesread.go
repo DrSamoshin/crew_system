@@ -272,6 +272,8 @@ type SalePoint struct {
 	Takeaway bool
 	Shipment bool
 	Edit     bool
+	// Timezone is the point's time zone, by which the screens show its times and days (#1210).
+	Timezone string
 }
 
 // SalePoints answers the points the subject opens in Sales, by name: those where they hold point.sales.view and
@@ -299,7 +301,7 @@ func SalePoints(ctx context.Context, conn db.DBTX, s *access.Subject) ([]SalePoi
 			return nil, err
 		}
 		p := SalePoint{ID: r.ID, Name: r.Name, OnSite: r.OrdersOnSite, Takeaway: r.OrdersTakeaway,
-			Shipment: r.OrdersShipment, Edit: edit}
+			Shipment: r.OrdersShipment, Edit: edit, Timezone: r.Timezone}
 		if r.ClosesOn.Valid {
 			d := r.ClosesOn.Time
 			p.ClosesOn = &d

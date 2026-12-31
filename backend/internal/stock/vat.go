@@ -164,7 +164,7 @@ func costOf(taken []Taken) worth {
 // splitMadeVAT divides the VAT in what a movement took really cost between the point's own goods and goods from own
 // points, after splitMade divided that cost. A part at its price has the VAT of that price, none for goods from own
 // points. When both parts have a cost of their own a batch still there at one of them says its VAT, else they share it by
-// their costs. The parts always make the sum.
+// their costs. The parts make the sum, neither below zero.
 func splitMadeVAT(batches []batch, own, point worth, ownQty, pointQty, madeVAT decimal.Decimal) (ownVAT,
 	pointVAT decimal.Decimal) {
 	switch {

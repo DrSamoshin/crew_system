@@ -441,3 +441,153 @@ func TestSplittingTheVATOfWhatAMovementReallyCost(t *testing.T) {
 		}
 	}
 }
+
+// A debt from before VAT paid by a supply takes the supply's VAT, and its rate can be corrected; goods dated before VAT have
+// none, though they were entered after it began.
+func TestTheRateOfABatchGoesByItsGoods(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	ctx := WithVAT(context.Background())
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
+		"point.prices.view", "point.prices.edit")
+	point, flour, milk := uuid(t, mira), productID(t, pool, "flour"), card(t, pool, "Milk", "g")
+	november := day("2026-11-20")
+	if _, _, err := Take(ctx, db.New(pool), Move{PointID: point, ProductID: flour, Type: MoveSale, Day: november},
+		dec("200"), time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	for product, d := range map[pgtype.UUID]SupplyDraft{
+		flour: {VAT: at("9.5")},
+		milk:  {VAT: economics.Entry{On: true}, Day: &november},
+	} {
+		d.ProductID, d.Quantity, d.Unit, d.Total = product, "1", "kg", "10.95"
+		if _, err := EnterSupply(ctx, pool, s, point, d, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(product pgtype.UUID) ProductStock {
+		t.Helper()
+		got, err := ProductAtPoint(ctx, pool, s, point, product, now)
+		if err != nil || len(got.Batches) != 1 {
+			t.Fatalf("the product = %+v %v", got, err)
+		}
+		return got
+	}
+	if got := vatBatches(t, pool, point, flour); got != "800@0.01095(0.00095)" {
+		t.Errorf("the debt paid = %s", got)
+	}
+	// Prices and sums stay with VAT.
+	paid := read(flour)
+	if paid.Batches[0].VATRate != "9.50" || paid.LastPrice != "10.95" || paid.Sum != "8.76" {
+		t.Errorf("flour = %+v", paid)
+	}
+	all, err := PointStock(ctx, pool, s, point, now)
+	if err != nil || all.Bought != "10.95" {
+		t.Errorf("bought this month = %s %v, want the supply of December with its VAT", all.Bought, err)
+	}
+	if got, err := ChangeBatchPrice(ctx, pool, s, point, paid.Batches[0].ID, "12.10", at("21"), now); err != nil ||
+		got.VATRate != "21.00" {
+		t.Errorf("its rate corrected = %+v %v", got, err)
+	}
+	old := read(milk).Batches[0]
+	if old.VATRate != "" {
+		t.Errorf("goods of November answer a rate of %s", old.VATRate)
+	}
+	if _, err := ChangeBatchPrice(ctx, pool, s, point, old.ID, "12", at("21"), now); !errors.Is(err, economics.ErrVATNotTaken) {
+		t.Errorf("goods of November with a rate: %v", err)
+	}
+}
+
+// A count's surplus and a refund bring goods in with the VAT of the last price.
+func TestACountAndARefundBringTheVATIn(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	toStock(t, pool)
+	ctx := WithOrderReserve(context.Background())
+	s := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Tomas", "point.stock.edit", "point.stock.view",
+		"point.prices.view", "point.inventory.edit")
+	point := uuid(t, mira)
+	flour, box := productID(t, pool, "flour"), card(t, pool, "Box", "pcs")
+	if _, err := pool.Exec(ctx, `UPDATE points SET orders_shipment = true WHERE id = $1`, point); err != nil {
+		t.Fatal(err)
+	}
+	for product, unit := range map[pgtype.UUID]string{flour: "kg", box: "pcs"} {
+		if _, err := EnterSupply(ctx, pool, s, point, SupplyDraft{ProductID: product, Quantity: "1", Unit: unit,
+			Total: "12.10", VAT: at("21")}, now.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := StartCount(ctx, pool, s, point, pgtype.UUID{}, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveCountLine(ctx, pool, s, point, c.ID, flour, LineDraft{Counted: "1200", Unit: "g"}, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyCount(ctx, pool, s, point, c.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "inventory_id = $1", c.ID); got != "2.42(0.42)|-(0)" {
+		t.Errorf("found over = %s", got)
+	}
+
+	one := []ShipLineDraft{{ProductID: box, Quantity: "1", Unit: "pcs"}}
+	o, err := OpenShipmentOrder(ctx, pool, s, point, ShipOrderDraft{CustomerPointID: uuid(t, soho),
+		NeededOn: day("2026-12-28"), Lines: one}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := CompleteOrder(ctx, pool, s, point, o.ID, nil, "", true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CancelShipment(ctx, pool, s, point, done.ShipmentID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RefundOrder(ctx, pool, s, point, o.ID, RefundDraft{Lines: []RefundLineDraft{{ProductID: box,
+		Quantity: "1", Unit: "pcs", BackInStock: true}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := vatMoved(t, pool, "order_id = $1 AND type = 'refund'", o.ID); got != "12.1(2.1)|-(0)" {
+		t.Errorf("refunded = %s", got)
+	}
+	if got := vatBatches(t, pool, point, box); got != "1@12.1(2.1)" {
+		t.Errorf("the box = %s", got)
+	}
+}
+
+// What took both the point's own goods and goods from an own point brings each back with its own VAT.
+func TestACancellationBringsBackTheVATOfBothKindsOfGoods(t *testing.T) {
+	pool := fixture(t)
+	paysVAT(t, pool)
+	coffeeCards(t, pool)
+	ctx := WithEconomics(WithSales(context.Background()))
+	q := db.New(pool)
+	point := uuid(t, mira)
+	pack, coffee := productID(t, pool, "Kenya pack"), productID(t, pool, "Coffee main")
+	s := subject(t, pool, keeper)
+	for i, m := range []Move{
+		{Type: MoveSupply, UnitVAT: dec("4"), VATAmount: dec("4")},
+		{Type: MoveTransferIn, FromPoint: true, Made: &Made{Price: dec("20"), Amount: dec("20"), UnitVAT: dec("3.5"),
+			VATAmount: dec("3.5")}},
+	} {
+		m.PointID, m.ProductID, m.Day = point, pack, day("2026-12-26")
+		if _, err := Put(ctx, q, m, dec("1"), dec("28"), nil, now.Add(time.Duration(i-3)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := Convert(ctx, pool, s, point, ConversionDraft{FromProductID: pack, FromQuantity: "2", FromUnit: "pcs",
+		ToProductID: coffee, ToQuantity: "1000", ToUnit: "g"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vatBatches(t, pool, point, coffee); got != "1000@0.056(0.004)~0.048(0.0075)" {
+		t.Errorf("coffee = %s", got)
+	}
+	if _, err := CancelConversion(ctx, pool, s, point, c.ID, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := vatBatches(t, pool, point, pack); got != "1@28(0)+20(3.5),1@28(4)" {
+		t.Errorf("the packs = %s", got)
+	}
+}

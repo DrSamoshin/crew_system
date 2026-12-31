@@ -472,7 +472,7 @@ func ProductAtPoint(ctx context.Context, conn db.DBTX, s *access.Subject, pointI
 	}
 	out := ProductStock{ContentQuantity: c.ContentQuantity, ContentUnit: c.ContentUnit,
 		Batches: make([]BatchRow, 0, len(rows)), Movements: []MovementRow{}}
-	rateOf, err := batchRates(ctx, q, conn, s, pointID)
+	rateOf, err := batchRates(ctx, conn, s)
 	if err != nil {
 		return ProductStock{}, err
 	}

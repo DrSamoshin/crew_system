@@ -185,10 +185,11 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decima
 			return pgtype.UUID{}, err
 		}
 		var at *batch
+		price := part.per(part.quantity)
 		for i := range batches {
-			if batches[i].fromPoint == part.fromPoint && batches[i].comeTo(part.quantity, part.worth) {
+			if batches[i].fromPoint == part.fromPoint && batches[i].comeTo(part.quantity, part.worth) &&
+				(at == nil || batches[i].away(price).LessThan(at.away(price))) {
 				at = &batches[i]
-				break
 			}
 		}
 		if at != nil {
@@ -197,7 +198,7 @@ func putBack(ctx context.Context, q *db.Queries, m Move, quantity decimal.Decima
 			}
 			continue
 		}
-		pn, vn, mn, mvn, err := part.per(part.quantity).stored()
+		pn, vn, mn, mvn, err := price.stored()
 		if err != nil {
 			return pgtype.UUID{}, err
 		}

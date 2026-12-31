@@ -48,12 +48,15 @@ RETURNING id;
 -- A product's batches at a point, oldest first by when they were created — the FIFO order — locked
 -- until the transaction ends (#779). See docs/operations/stock/stock-balances.md.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, last_in_at, created_at, is_internal,
-       COALESCE(made_price::text, '')::text AS made_price, unit_vat::text AS unit_vat, made_vat::text AS made_vat
-FROM stock_balances
-WHERE point_id = @point_id AND product_id = @product_id
+       quantity::text AS quantity, last_in_at, is_internal,
+       COALESCE(made_price::text, '')::text AS made_price, unit_vat::text AS unit_vat, made_vat::text AS made_vat,
+       -- The day of the goods it was created with, whenever they were entered: the movement of the same moment.
+       COALESCE((SELECT min(m.occurred_on) FROM stock_movements m WHERE m.point_id = b.point_id
+                 AND m.product_id = b.product_id AND m.created_at = b.created_at), b.created_at::date)::date AS came_on
+FROM stock_balances b
+WHERE b.point_id = @point_id AND b.product_id = @product_id
 ORDER BY created_at, id
-FOR UPDATE;
+FOR UPDATE OF b;
 
 -- name: InsertBatch :one
 -- A batch of goods from an own point is is_internal (#1149), apart from the point's own goods at the same price;
@@ -231,9 +234,12 @@ WHERE p.org_id = @org_id AND p.id = @id;
 -- name: ProductBatches :many
 -- A product's batches at a point, oldest first, with since when each is there.
 SELECT id, unit_price::text AS unit_price, COALESCE(internal_price::text, '')::text AS internal_price,
-       quantity::text AS quantity, created_at, last_in_at, is_internal, unit_vat::text AS unit_vat
-FROM stock_balances
-WHERE point_id = @point_id AND product_id = @product_id
+       quantity::text AS quantity, created_at, last_in_at, is_internal, unit_vat::text AS unit_vat,
+       -- The day of the goods it was created with, whenever they were entered: the movement of the same moment.
+       COALESCE((SELECT min(m.occurred_on) FROM stock_movements m WHERE m.point_id = b.point_id
+                 AND m.product_id = b.product_id AND m.created_at = b.created_at), b.created_at::date)::date AS came_on
+FROM stock_balances b
+WHERE b.point_id = @point_id AND b.product_id = @product_id
 ORDER BY created_at, id;
 
 -- name: ProductMovements :many

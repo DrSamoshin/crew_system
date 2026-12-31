@@ -118,8 +118,9 @@ type batch struct {
 	prices
 	internal *decimal.Decimal
 	quantity decimal.Decimal
-	created  time.Time
-	lastIn   time.Time
+	// cameOn is the day of the goods it was created with (#1320).
+	cameOn time.Time
+	lastIn time.Time
 	// fromPoint is is_internal: goods from an own point (#1149).
 	fromPoint bool
 }
@@ -169,7 +170,7 @@ func lockBatches(ctx context.Context, q *db.Queries, point, product pgtype.UUID)
 	}
 	out := make([]batch, 0, len(rows))
 	for _, r := range rows {
-		b := batch{id: r.ID, created: r.CreatedAt.Time, lastIn: r.LastInAt.Time, fromPoint: r.IsInternal}
+		b := batch{id: r.ID, cameOn: r.CameOn.Time, lastIn: r.LastInAt.Time, fromPoint: r.IsInternal}
 		if b.price, err = decimal.NewFromString(r.UnitPrice); err != nil {
 			return nil, fmt.Errorf("stock: a batch's price %q: %w", r.UnitPrice, err)
 		}

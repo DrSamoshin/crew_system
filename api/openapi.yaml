@@ -14139,7 +14139,7 @@ components:
           description: >-
             The VAT within unit_price, a percentage, two decimals, that a correction of the
             price starts from; the one offered by the organisation when the price is zero.
-            Absent when the batch takes none: without VAT on the day it was created, for
+            Absent when the batch takes none: from a day without VAT, for
             goods from an own point, without point.prices.view, or until vat is on (#1320)
         internal_price:
           type: string

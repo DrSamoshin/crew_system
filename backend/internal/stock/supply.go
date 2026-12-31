@@ -425,7 +425,8 @@ func CancelSupply(ctx context.Context, conn audit.Beginner, s *access.Subject, p
 		change.Target("stock_movements", supplyID)
 		change.Created("stock_movements", id, audit.Fields{"point_id": pointID, "product_id": r.ProductID,
 			"type": MoveSupplyCancelled, "quantity": quantity.Neg().StringFixed(4),
-			"amount": amount.Neg().StringFixed(4), "cancels_id": supplyID,
+			"vat_amount": cost.vat.Neg().StringFixed(4),
+			"amount":     amount.Neg().StringFixed(4), "cancels_id": supplyID,
 			"occurred_on": r.OccurredOn.Time.Format(time.DateOnly), "user_id": s.UserID})
 		// A supply that received an ordered line makes it ordered again (#1030).
 		if r.RestockLineID.Valid && restockingOn(ctx) {

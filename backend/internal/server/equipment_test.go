@@ -146,6 +146,13 @@ func TestEquipmentActionsOverHTTP(t *testing.T) {
 	}
 
 	spare := add("Spare")
+	for query, want := range map[string]string{"": "Spare", "?out_of_use=false": "Spare", "?out_of_use=true": "Laptop"} {
+		var list []api.EquipmentItem
+		if rec := do(http.MethodGet, query, ""); json.NewDecoder(rec.Body).Decode(&list) != nil ||
+			len(list) != 1 || list[0].Name != want {
+			t.Errorf("the list%s: %d %+v, want only %s", query, rec.Code, list, want)
+		}
+	}
 	if rec := do(http.MethodDelete, "/"+spare.Id.String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("delete: %d, want 204", rec.Code)
 	}

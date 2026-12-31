@@ -9,8 +9,10 @@ export const equipmentEn = {
   allPoints: "All points",
   shared: "Shared",
   point: "Point",
-  showOutOfUse: "Show out of use",
-  hideOutOfUse: "Hide out of use",
+  showOnlyOutOfUse: "Show only out of use",
+  nothingOutOfUse: "Nothing out of use",
+  nothingFound: "No equipment matches",
+  nothingFoundHelp: "Change the filter.",
   equipment: "Equipment",
   where: "Where",
   price: "Price",
@@ -103,7 +105,7 @@ export const equipmentEn = {
   endCosts: "End on the same date",
   endCostsHelp:
     "Untick a cost that keeps running, such as a contract that cannot be left early",
-  staysInList: "It stays in the list under “Show out of use”",
+  staysInList: "It stays in the list under “Show only out of use”",
   // Edit (task #597)
   edit: "Edit",
   editTitle: "Edit {name}",
@@ -126,8 +128,10 @@ export const equipmentRu: typeof equipmentEn = {
   allPoints: "Все точки",
   shared: "Общее",
   point: "Точка",
-  showOutOfUse: "Показать то, что не используется",
-  hideOutOfUse: "Скрыть то, что не используется",
+  showOnlyOutOfUse: "Показать только неиспользуемое",
+  nothingOutOfUse: "Неиспользуемого нет",
+  nothingFound: "Нет подходящего оборудования",
+  nothingFoundHelp: "Измените фильтр.",
   equipment: "Оборудование",
   where: "Где",
   price: "Цена",
@@ -217,7 +221,7 @@ export const equipmentRu: typeof equipmentEn = {
   endCosts: "Завершить в тот же день",
   endCostsHelp:
     "Снимите отметку с расхода, который продолжается, например договора без досрочного расторжения",
-  staysInList: "Оно останется в списке под «Показать то, что не используется»",
+  staysInList: "Оно останется в списке под «Показать только неиспользуемое»",
   edit: "Изменить",
   editTitle: "Изменить «{name}»",
   editText:

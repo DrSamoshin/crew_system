@@ -154,6 +154,20 @@ func TestCatalogueOverHTTP(t *testing.T) {
 	if rec := do(http.MethodGet, "/products?hidden=true", ""); !strings.Contains(rec.Body.String(), "Whole milk") {
 		t.Errorf("a hidden card is not listed on request: %s", rec.Body)
 	}
+	rec = do(http.MethodPost, "/products", `{"name":"Cream","category_id":"`+dairy.ID+`","base_unit":"ml",
+		"ingredient":true,"product":false}`)
+	var cream struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &cream); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("create a shown card: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(http.MethodGet, "/products?hidden=true", ""); strings.Contains(rec.Body.String(), "Cream") {
+		t.Errorf("a shown card is listed among the hidden: %s", rec.Body)
+	}
+	if rec := do(http.MethodDelete, "/products/"+cream.ID, ""); rec.Code != http.StatusNoContent {
+		t.Errorf("delete the shown card: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(http.MethodDelete, "/product-categories/"+dairy.ID, ""); rec.Code != http.StatusConflict ||
 		code(rec) != "product_category_has_products" {
 		t.Errorf("delete a category with a card: %d %s", rec.Code, rec.Body)

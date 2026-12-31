@@ -35,7 +35,7 @@ func TestAnEmployeeWhoNeverHeldARoleIsDeletedWithEveryInvitation(t *testing.T) {
 	if _, err := InvitationByCode(ctx, pool, "EVE0000001", now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("the open invitation after the delete: error %v, want %v", err, access.ErrNotFound)
 	}
-	if got := names(t, pool, uView, Filter{Former: true}); slices.Contains(got, "Eve") {
+	if got := names(t, pool, uView, Filter{}); slices.Contains(got, "Eve") {
 		t.Errorf("list = %v, want Eve gone", got)
 	}
 

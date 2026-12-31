@@ -19,8 +19,8 @@ RETURNING id;
 
 -- name: Products :many
 -- The organisation's cards with their category, by name in any letter case: filtered by a part of
--- the name (a LIKE pattern, escaped by the caller), a category and a mark; hidden ones only on
--- request; only_consumable is the Consumables filter (#1104). points_sold counts the points working
+-- the name (a LIKE pattern, escaped by the caller), a category and a mark; the shown ones, or
+-- with only_hidden the hidden ones alone; only_consumable is the Consumables filter (#1104). points_sold counts the points working
 -- today — from opens_on up to the day before closes_on — where an external price is in force today and
 -- is not empty, today in each point's own timezone.
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.base_unit, p.is_stored, p.is_sold,
@@ -44,7 +44,7 @@ WHERE p.org_id = @org_id
   AND (NOT @only_stored::boolean OR p.is_stored)
   AND (NOT @only_sold::boolean OR p.is_sold)
   AND (NOT @only_consumable::boolean OR p.is_consumable)
-  AND (@with_hidden::boolean OR p.is_active)
+  AND p.is_active <> @only_hidden::boolean
 ORDER BY LOWER(p.name), p.id;
 
 -- name: LockOrganisationCatalogue :one

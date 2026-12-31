@@ -181,7 +181,7 @@ func (s *Server) ListProducts(w http.ResponseWriter, r *http.Request, orgID api.
 		f.Kind = catalogue.Kind(*params.Kind)
 	}
 	if params.Hidden != nil {
-		f.WithHidden = *params.Hidden
+		f.OnlyHidden = *params.Hidden
 	}
 	list, err := catalogue.Products(r.Context(), s.orgs.Pool, subject, f, s.orgs.Now())
 	if err != nil {

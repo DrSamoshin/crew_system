@@ -228,7 +228,8 @@ func readReach(s *access.Subject) (reach, error) {
 }
 
 // List reads the organisation's equipment within the reader's reach: org.costs.view every item,
-// point.costs.view the items standing at the role's points. Items out of use come only when asked.
+// point.costs.view the items standing at the role's points. It lists the items
+// in use, or with outOfUse those out of use alone.
 // See docs/web/costs.md#equipment and docs/operations/economics/costs.md#rights.
 func List(ctx context.Context, conn db.DBTX, s *access.Subject, outOfUse bool, now time.Time) ([]Listed, error) {
 	r, err := readReach(s)
@@ -241,7 +242,7 @@ func List(ctx context.Context, conn db.DBTX, s *access.Subject, outOfUse bool, n
 	}
 	out := []Listed{}
 	for _, row := range rows {
-		if !r.has(row.PointID) || (!outOfUse && row.OutOfUseOn.Valid) {
+		if !r.has(row.PointID) || row.OutOfUseOn.Valid != outOfUse {
 			continue
 		}
 		l, err := listed(row.ID, row.Name, row.BoughtOn, row.Price, row.UsefulLifeMonths, row.OutOfUseOn,

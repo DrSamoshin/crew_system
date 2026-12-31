@@ -1,5 +1,5 @@
-// Toggle (docs/web/design.md, Components): On, Off — a setting that applies at once, or a "show
-// closed / former" filter.
+// Toggle (docs/web/design.md, Components): On, Off — a setting that applies at once, or the
+// filter of a list that shows only what is put away: hidden, closed, former, archived, out of use.
 export function Toggle({
   checked,
   onChange,

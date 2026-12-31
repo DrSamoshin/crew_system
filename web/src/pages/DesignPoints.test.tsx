@@ -101,7 +101,7 @@ function stubPost(status: number, body: unknown) {
 const view = ["org.points.view"];
 const edit = ["org.points.view", "org.points.edit"];
 
-test("the list shows name, address and status only, closed points hidden behind a toggle", async () => {
+test("the list shows name, address and status only, closed points alone behind a toggle", async () => {
   stub(view);
   renderAt("/orgs/o1/points");
 
@@ -119,9 +119,22 @@ test("the list shows name, address and status only, closed points hidden behind 
   // Creating a point needs points.edit.
   expect(screen.queryByRole("button", { name: "New point" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("switch", { name: "Show closed points" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Show only closed" }));
   within(table).getByText("Old town");
   within(table).getByText("Closed since 1 Jun 2026");
+  // The header and the closed point alone.
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+});
+
+test("with no closed points Show only closed says so, a title alone", async () => {
+  stub(edit, [gedimino, uzupio]);
+  renderAt("/orgs/o1/points?closed=true");
+
+  const title = await screen.findByText("No closed points");
+  expect(title.parentElement?.textContent).toBe("No closed points");
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.click(screen.getByRole("switch", { name: "Show only closed" }));
+  within(screen.getByRole("table")).getByText("Gedimino 12");
 });
 
 test("a row opens the point's card", async () => {

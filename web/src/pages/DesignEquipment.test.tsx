@@ -66,7 +66,7 @@ const gone = {
   left: "0.00",
 };
 
-function stub(rights: string[]) {
+function stub(rights: string[], out: unknown[] = [gone]) {
   vi.mocked(token).mockResolvedValue("t1");
   return vi.spyOn(client, "GET").mockImplementation((async (
     path: string,
@@ -80,7 +80,7 @@ function stub(rights: string[]) {
         points: [],
       },
       "/v1/orgs/{org_id}/equipment":
-        init?.params?.query?.out_of_use === true ? [...items, gone] : items,
+        init?.params?.query?.out_of_use === true ? out : items,
       "/v1/orgs/{org_id}/cost-points": [
         { id: "pA", name: "Gedimino 12" },
         { id: "pB", name: "Pilies 4", closes_on: "2026-12-01" },
@@ -132,16 +132,35 @@ test("the list: name with the date bought, where, price, useful life, a month, l
   expect(screen.queryByRole("button", { name: "Add equipment" })).toBeNull();
 });
 
-test("Show out of use adds the rest, and the filter keeps to a point or Shared", async () => {
+test("Show only out of use lists that alone with its sums; the filter keeps to a point or Shared", async () => {
   stub(["org.costs.view"]);
   renderAt("/orgs/o1/equipment", { costs: true, equipment: true });
 
   const table = await screen.findByRole("table");
   expect(within(table).queryByText("Old kettle")).toBeNull();
-  fireEvent.click(screen.getByRole("switch", { name: "Show out of use" }));
+  const toggle = () =>
+    screen.getByRole("switch", { name: "Show only out of use" });
+  fireEvent.click(toggle());
   await waitFor(() =>
     within(screen.getByRole("table")).getByText("Old kettle"),
   );
+  const out = screen.getByRole("table");
+  expect(within(out).queryByText("Grinder")).toBeNull();
+  const total = within(out)
+    .getByRole("rowheader", { name: "Total" })
+    .closest("tr") as HTMLElement;
+  for (const text of ["60.00", "5.00", "0.00"]) {
+    within(total).getByText(text);
+  }
+  // The cards of a phone and their sum are of the same items.
+  screen.getByRole("listitem", { name: "Old kettle" });
+  expect(screen.queryByRole("listitem", { name: "Grinder" })).toBeNull();
+  const month = screen.getByText("Written off a month").parentElement;
+  within(month as HTMLElement).getByText("5.00");
+
+  fireEvent.click(toggle());
+  await waitFor(() => within(screen.getByRole("table")).getByText("Grinder"));
+  expect(screen.queryByRole("listitem", { name: "Old kettle" })).toBeNull();
 
   fireEvent.change(screen.getByLabelText("Point"), {
     target: { value: "shared" },
@@ -282,15 +301,31 @@ test("Add equipment names the closing date when the server refuses a point with 
   );
 });
 
-test("on a phone Show out of use and Hide out of use switch the rest", async () => {
-  stub(["org.costs.view"]);
-  renderAt("/orgs/o1/equipment", { costs: true, equipment: true });
+test("with nothing out of use the list says so, a title alone", async () => {
+  stub(["org.costs.view"], []);
+  renderAt("/orgs/o1/equipment?out_of_use=true&point=pA", {
+    costs: true,
+    equipment: true,
+  });
 
-  await screen.findByRole("table");
-  fireEvent.click(screen.getByRole("button", { name: "Show out of use" }));
-  await screen.findByRole("listitem", { name: "Old kettle" });
-  fireEvent.click(screen.getByRole("button", { name: "Hide out of use" }));
-  await waitFor(() =>
-    expect(screen.queryByRole("listitem", { name: "Old kettle" })).toBeNull(),
+  const title = await screen.findByText("Nothing out of use");
+  expect(title.parentElement?.textContent).toBe("Nothing out of use");
+});
+
+test("a point where nothing out of use stood has the words for no match and stays chosen", async () => {
+  stub(
+    ["org.costs.view"],
+    [{ ...gone, point_id: "pB", point_name: "Pilies 4" }],
   );
+  renderAt("/orgs/o1/equipment?out_of_use=true&point=pA", {
+    costs: true,
+    equipment: true,
+  });
+
+  await screen.findByText("No equipment matches");
+  const point = screen.getByLabelText("Point");
+  await waitFor(() => within(point).getByText("Gedimino 12"));
+  expect((point as HTMLSelectElement).value).toBe("pA");
+  // The choices are where the items out of use stood.
+  within(point).getByText("Pilies 4");
 });

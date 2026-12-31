@@ -1102,8 +1102,8 @@ paths:
         role reaches. Each item with where it stands now, its date bought,
         price and useful life, a month's write-off (the price divided by the
         useful life, rounded to cents) and what is left of the price at the
-        end of the last full month. Items out of use come only when asked. By
-        name.
+        end of the last full month. Only the items in use, or, when asked, only
+        those out of use. By name.
       security:
         - bearer: []
       parameters:
@@ -1111,7 +1111,7 @@ paths:
         - name: out_of_use
           in: query
           required: false
-          description: Also the items taken out of use
+          description: Only the items taken out of use; by default only those in use
           schema:
             type: boolean
             default: false
@@ -2338,7 +2338,8 @@ paths:
         Needs org.catalog.view. The cards of the catalogue by name, each with
         its category, its marks, its unit, how much its recipe makes and at
         how many points an external price is in force today, each point's
-        today by its timezone. Hidden cards only on request.
+        today by its timezone. Only the shown cards, or, when asked, only the
+        hidden ones.
       security:
         - bearer: []
       parameters:
@@ -2371,7 +2372,7 @@ paths:
         - name: hidden
           in: query
           required: false
-          description: Hidden cards too; by default only shown ones
+          description: Only hidden cards; by default only shown ones
           schema:
             type: boolean
       responses:
@@ -7559,7 +7560,9 @@ paths:
         the employees who have never held a role. By name. Each with the
         roles that have not ended (current and to come) and their points,
         and the account: linked, invited or none. Former employees, who held
-        roles and have no valid role left, are hidden unless asked for.
+        roles and have no valid role left, are listed alone when asked for and
+        left out otherwise; each comes with the roles they held, and the
+        filters by point and by role look at those.
         Amounts are not part of staff.
       security:
         - bearer: []
@@ -7582,7 +7585,7 @@ paths:
         - name: former
           in: query
           required: false
-          description: Include former employees
+          description: Only former employees; by default everybody else
           schema:
             type: boolean
       responses:
@@ -15848,7 +15851,9 @@ components:
           description: A user is linked, an invitation is out, or neither
         roles:
           type: array
-          description: The roles that have not ended, current and to come; no amounts
+          description: >-
+            The roles that have not ended, current and to come; of a former
+            employee, every role they held. No amounts
           items:
             $ref: "#/components/schemas/EmployeeRole"
         former:

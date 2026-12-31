@@ -32,7 +32,8 @@ import { message, refused } from "./Staff";
 
 // The Equipment tab of Economics, built from the mock-ups (the equipment feature): the items the
 // organisation bought — where each stands, its price, useful life, a month's write-off and what is
-// left — filtered by point (Shared among them), with the items out of use when asked. With costs.edit
+// left — filtered by point (Shared among them), the items in use or, with the toggle, those
+// out of use alone. With costs.edit
 // Add equipment opens its dialog, which says what a month will cost. The figures are the server's.
 // See docs/web/costs.md#equipment and docs/web/design.md.
 
@@ -65,21 +66,22 @@ export function DesignEquipment() {
   const access = useAccess(orgId);
   const [adding, setAdding] = useState(false);
 
-  const items = useQuery({
-    queryKey: ["orgs", orgId, "equipment", outOfUse],
+  const list = (out: boolean) => ({
+    queryKey: ["orgs", orgId, "equipment", out],
     queryFn: async () => {
       const { data, error, response } = await client.GET(
         "/v1/orgs/{org_id}/equipment",
         {
           params: {
             path: { org_id: orgId },
-            query: outOfUse ? { out_of_use: true } : {},
+            query: out ? { out_of_use: true } : {},
           },
         },
       );
       return data ?? refused(response, error);
     },
   });
+  const items = useQuery(list(outOfUse));
 
   useListPlace(items.data !== undefined);
 
@@ -123,6 +125,20 @@ export function DesignEquipment() {
       offered.set(i.point_id, i.point_name ?? "");
     }
   }
+  // A point chosen before the toggle goes on filtering: when nothing shown now stands there, its name
+  // comes from the other items.
+  const carried =
+    point !== "" &&
+    point !== SHARED &&
+    items.data !== undefined &&
+    !offered.has(point);
+  const others = useQuery({ ...list(!outOfUse), enabled: carried });
+  const carriedName = carried
+    ? others.data?.find((i) => i.point_id === point)?.point_name
+    : undefined;
+  if (carriedName !== undefined) {
+    offered.set(point, carriedName);
+  }
   const shown = all.filter((i) =>
     point === ""
       ? true
@@ -161,13 +177,11 @@ export function DesignEquipment() {
           ))}
         {everything && <option value={SHARED}>{t.equipment.shared}</option>}
       </Select>
-      <div className="max-md:hidden">
-        <Toggle
-          checked={outOfUse}
-          onChange={(on) => set({ out_of_use: on })}
-          label={t.equipment.showOutOfUse}
-        />
-      </div>
+      <Toggle
+        checked={outOfUse}
+        onChange={(on) => set({ out_of_use: on })}
+        label={t.equipment.showOnlyOutOfUse}
+      />
     </div>
   );
 
@@ -181,8 +195,18 @@ export function DesignEquipment() {
     );
   } else if (items.data === undefined) {
     body = <SkeletonRows rows={6} />;
+  } else if (outOfUse && all.length === 0) {
+    body = <EmptyState title={t.equipment.nothingOutOfUse} />;
   } else if (shown.length === 0) {
-    body = <EmptyState title={t.equipment.none} help={t.equipment.noneHelp} />;
+    body =
+      point === "" ? (
+        <EmptyState title={t.equipment.none} help={t.equipment.noneHelp} />
+      ) : (
+        <EmptyState
+          title={t.equipment.nothingFound}
+          help={t.equipment.nothingFoundHelp}
+        />
+      );
   } else {
     const monthTotal = sum(shown.map((i) => i.month_write_off));
     body = (
@@ -299,13 +323,6 @@ export function DesignEquipment() {
       <div className="flex flex-col gap-4">
         {filters}
         {body}
-        <button
-          type="button"
-          className="self-center text-small text-accent-text md:hidden"
-          onClick={() => set({ out_of_use: !outOfUse })}
-        >
-          {outOfUse ? t.equipment.hideOutOfUse : t.equipment.showOutOfUse}
-        </button>
       </div>
       {canAdd && (
         <div className="fixed inset-x-0 bottom-0 border-t border-border-default bg-bg-canvas p-4 md:hidden">

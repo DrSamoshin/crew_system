@@ -57,7 +57,8 @@ type Role struct {
 	Points   []pgtype.UUID
 }
 
-// Employee is one row of the list: the roles that have not ended, and whether none is left.
+// Employee is one row of the list: the roles that have not ended or, of a former employee, every
+// role they held.
 type Employee struct {
 	ID      pgtype.UUID
 	Name    string
@@ -68,7 +69,8 @@ type Employee struct {
 	Former bool
 }
 
-// Filter narrows the list. Former employees are hidden unless asked for.
+// Filter narrows the list. With Former it has only former employees, and the point and the role are
+// looked for among the roles they held; without it, only the others.
 type Filter struct {
 	PointID pgtype.UUID
 	RoleID  pgtype.UUID
@@ -167,13 +169,16 @@ func load(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, now
 		case e.Invited:
 			emp.Account = AccountInvited
 		}
-		// The roles shown are those not ended: current and to come.
+		// The roles shown are those not ended, current and to come; of a former employee, those held.
 		for _, r := range ever[e.ID] {
 			if r.EndsOn == nil || !r.EndsOn.Before(today) {
 				emp.Roles = append(emp.Roles, r)
 			}
 		}
-		emp.Former = len(ever[e.ID]) > 0 && len(emp.Roles) == 0
+		if len(ever[e.ID]) > 0 && len(emp.Roles) == 0 {
+			emp.Former = true
+			emp.Roles = ever[e.ID]
+		}
 		out = append(out, emp)
 	}
 	return out, ever, nil
@@ -181,7 +186,7 @@ func load(ctx context.Context, q *db.Queries, orgID, employeeID pgtype.UUID, now
 
 // matches says whether an employee passes the filter.
 func (f Filter) matches(e Employee) bool {
-	if e.Former && !f.Former {
+	if e.Former != f.Former {
 		return false
 	}
 	if f.RoleID.Valid && !slices.ContainsFunc(e.Roles, func(r Role) bool { return r.RoleID == f.RoleID }) {
@@ -197,8 +202,8 @@ func (f Filter) matches(e Employee) bool {
 
 // List lists the employees the subject may see, by name: with org.staff.view all of them, with
 // point.staff.view those whose roles reach a point it is held at. Former employees — with no
-// valid role left — are hidden unless the filter asks for them. Amounts are not part of it.
-// See docs/operations/staff/calendar.md#who-sees-it.
+// valid role left — are listed alone when the filter asks for them, and left out otherwise. Amounts
+// are not part of it. See docs/web/staff.md#the-list and docs/operations/staff/calendar.md#who-sees-it.
 func List(ctx context.Context, conn db.DBTX, s *access.Subject, f Filter, now time.Time) ([]Employee, error) {
 	sc, _, err := scopeOf(s, access.OrgStaffView, access.PointStaffView)
 	if err != nil {

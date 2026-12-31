@@ -84,8 +84,10 @@ test("a badge takes the colours of its tone", () => {
 
 test("a toggle is a switch that reports its new state", () => {
   const onChange = vi.fn();
-  render(<Toggle checked={false} onChange={onChange} label="Show closed" />);
-  const toggle = screen.getByRole("switch", { name: "Show closed" });
+  render(
+    <Toggle checked={false} onChange={onChange} label="Show only closed" />,
+  );
+  const toggle = screen.getByRole("switch", { name: "Show only closed" });
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(toggle);
   expect(onChange).toHaveBeenCalledWith(true);

@@ -142,7 +142,7 @@ function rolesShort(
 ): string {
   const first = e.roles[0];
   if (first === undefined) {
-    return e.former ? t.staff.formerEmployee : t.staff.noRoles;
+    return t.staff.noRoles;
   }
   const where = whereText(first.level, first.points, pointName, t);
   const parts = [
@@ -226,8 +226,8 @@ function NewEmployee({
 
 /**
  * `/orgs/{org_id}/staff` from the mock-ups: a table on a desktop and cards on a phone — name,
- * roles with their points, account — filtered by point and by role, former employees behind a
- * toggle; creating asks only for a name. staff.view to see, staff.edit to create. See
+ * roles with their points, account — filtered by point and by role, former employees alone,
+ * with the roles they held, behind a toggle; creating asks only for a name. staff.view to see, staff.edit to create. See
  * docs/web/staff.md#the-list.
  */
 export function DesignStaff() {
@@ -245,13 +245,32 @@ export function DesignStaff() {
   };
   const employees = useEmployees(orgId, filter, rights.view);
   useListPlace(employees.data !== undefined);
-  // The role filter offers every role anyone listed holds now or later, whatever is filtered: the
-  // list carries no ended roles, and listing roles needs org.roles.view, which staff.view lacks.
+  // The role filter offers the roles of those the toggle shows, whatever is filtered: held now or
+  // later, or once held by former employees. Listing roles needs org.roles.view, which staff.view lacks.
   const everyone = useEmployees(
     orgId,
-    { pointId: "", roleId: "", former: true },
+    { pointId: "", roleId: "", former: filter.former },
     rights.view,
   );
+  const rolesOf = (list: Employee[] | undefined) =>
+    new Map(
+      (list ?? []).flatMap((e) => e.roles).map((r) => [r.role_id, r.name]),
+    );
+  const roles = rolesOf(everyone.data);
+  // A role chosen before the toggle goes on filtering: when nobody shown now has it, its name comes
+  // from the others.
+  const carried =
+    filter.roleId !== "" &&
+    everyone.data !== undefined &&
+    !roles.has(filter.roleId);
+  const others = useEmployees(
+    orgId,
+    { pointId: "", roleId: "", former: !filter.former },
+    rights.view && carried,
+  );
+  const carriedName = carried
+    ? rolesOf(others.data).get(filter.roleId)
+    : undefined;
   const points = usePoints(orgId, rights.view);
   const [creating, setCreating] = useState(false);
 
@@ -260,16 +279,10 @@ export function DesignStaff() {
   }
   const names = new Map((points.data ?? []).map((p) => [p.id, p.name]));
   const pointName = (id: string) => names.get(id) ?? t.staff.aPoint;
-  const roles = new Map(
-    (everyone.data ?? [])
-      .flatMap((e) => e.roles)
-      .map((r) => [r.role_id, r.name]),
-  );
   const now = today();
   const open = (e: Employee) => () =>
     void navigate(`/orgs/${orgId}/staff/${e.id}`);
-  const filtered =
-    filter.pointId !== "" || filter.roleId !== "" || filter.former;
+  const filtered = filter.pointId !== "" || filter.roleId !== "";
 
   let body: ReactNode;
   if (employees.isError) {
@@ -280,6 +293,15 @@ export function DesignStaff() {
       />
     );
   } else if (employees.data === undefined) {
+    body = <SkeletonRows rows={6} />;
+  } else if (filter.former && everyone.data?.length === 0) {
+    body = <EmptyState title={t.staff.noFormer} />;
+  } else if (
+    filter.former &&
+    employees.data.length === 0 &&
+    everyone.isPending
+  ) {
+    // Whether there are no former employees at all or the filters fit nobody is not known yet.
     body = <SkeletonRows rows={6} />;
   } else if (employees.data.length === 0) {
     body = filtered ? (
@@ -412,12 +434,15 @@ export function DesignStaff() {
               {name}
             </option>
           ))}
+          {carriedName !== undefined && (
+            <option value={filter.roleId}>{carriedName}</option>
+          )}
         </Select>
         <div className="md:ml-6 max-md:col-span-2">
           <Toggle
             checked={filter.former}
             onChange={(former) => set({ former })}
-            label={t.staff.showFormer}
+            label={t.staff.showOnlyFormer}
           />
         </div>
       </div>

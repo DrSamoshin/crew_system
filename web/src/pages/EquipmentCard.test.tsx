@@ -266,6 +266,7 @@ test("Take out of use says what that month writes off and ends the recurring cos
   });
   await within(dialog).findByText("900.00 more in November at Gedimino 12");
   within(dialog).getByText("1400.00 left of the price − 500.00 from the sale");
+  within(dialog).getByText("It stays in the list under “Show only out of use”");
   const contract = within(dialog).getByRole("checkbox", {
     name: "Service contract",
   });

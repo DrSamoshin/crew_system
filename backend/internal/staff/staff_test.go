@@ -137,8 +137,8 @@ func TestOrgStaffViewSeesEveryEmployee(t *testing.T) {
 	if got, want := names(t, pool, uView, Filter{}), []string{"Admin", "Anna", "Boris", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("list = %v, want %v (former hidden)", got, want)
 	}
-	if got, want := names(t, pool, uView, Filter{Former: true}), []string{"Admin", "Anna", "Boris", "Dan", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
-		t.Errorf("with former = %v, want %v", got, want)
+	if got, want := names(t, pool, uView, Filter{Former: true}), []string{"Dan"}; !slices.Equal(got, want) {
+		t.Errorf("only former = %v, want %v", got, want)
 	}
 }
 
@@ -151,6 +151,20 @@ func TestTheListFiltersByPointAndRole(t *testing.T) {
 	if got, want := names(t, pool, uView, Filter{RoleID: barista}), []string{"Anna", "Boris"}; !slices.Equal(got, want) {
 		t.Errorf("baristas = %v, want %v", got, want)
 	}
+	// Among former employees the filters look at the roles they held: Dan was a barista at P1.
+	for _, c := range []struct {
+		f    Filter
+		want []string
+	}{
+		{Filter{Former: true, PointID: uuid(t, p1)}, []string{"Dan"}},
+		{Filter{Former: true, PointID: uuid(t, p2)}, []string{}},
+		{Filter{Former: true, RoleID: barista}, []string{"Dan"}},
+		{Filter{Former: true, RoleID: uuid(t, p1)}, []string{}},
+	} {
+		if got := names(t, pool, uView, c.f); !slices.Equal(got, c.want) {
+			t.Errorf("former, %+v = %v, want %v", c.f, got, c.want)
+		}
+	}
 }
 
 func TestPointStaffSeesTheEmployeesWhoseRolesReachIt(t *testing.T) {
@@ -158,9 +172,8 @@ func TestPointStaffSeesTheEmployeesWhoseRolesReachIt(t *testing.T) {
 	if got, want := names(t, pool, uPoint, Filter{}), []string{"Admin", "Anna", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("at P1 = %v, want %v", got, want)
 	}
-	// Eve has never held a role: every point scope reaches her.
-	if got, want := names(t, pool, uPoint, Filter{Former: true}), []string{"Admin", "Anna", "Dan", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
-		t.Errorf("at P1 with former = %v, want %v", got, want)
+	if got, want := names(t, pool, uPoint, Filter{Former: true}), []string{"Dan"}; !slices.Equal(got, want) {
+		t.Errorf("only former at P1 = %v, want %v", got, want)
 	}
 	if _, err := List(context.Background(), pool, subject(t, pool, uAnna), Filter{}, now); !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("without staff: error %v, want %v", err, access.ErrNotFound)
@@ -169,13 +182,15 @@ func TestPointStaffSeesTheEmployeesWhoseRolesReachIt(t *testing.T) {
 
 func TestTheListShowsRolesPointsAndAccount(t *testing.T) {
 	pool := fixture(t)
-	list, err := List(context.Background(), pool, subject(t, pool, uView), Filter{Former: true}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
 	by := map[string]Employee{}
-	for _, e := range list {
-		by[e.Name] = e
+	for _, former := range []bool{false, true} {
+		list, err := List(context.Background(), pool, subject(t, pool, uView), Filter{Former: former}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range list {
+			by[e.Name] = e
+		}
 	}
 	if a := by["Anna"]; a.Account != AccountLinked || len(a.Roles) != 1 || a.Roles[0].Name != "Barista" ||
 		!slices.Equal(a.Roles[0].Points, []pgtype.UUID{uuid(t, p1)}) || a.Former {
@@ -187,8 +202,10 @@ func TestTheListShowsRolesPointsAndAccount(t *testing.T) {
 	if b := by["Boris"]; b.Account != AccountNone {
 		t.Errorf("Boris = %+v, want no account", b)
 	}
-	if d := by["Dan"]; !d.Former || len(d.Roles) != 0 {
-		t.Errorf("Dan = %+v, want former with no role left", d)
+	if d := by["Dan"]; !d.Former || len(d.Roles) != 1 || d.Roles[0].Name != "Barista" ||
+		!slices.Equal(d.Roles[0].Points, []pgtype.UUID{uuid(t, p1)}) || d.Roles[0].EndsOn == nil ||
+		d.Roles[0].EndsOn.Format("2006-01-02") != "2026-06-30" {
+		t.Errorf("Dan = %+v, want former with the role he held at P1 until 2026-06-30", d)
 	}
 }
 
@@ -279,7 +296,10 @@ func TestAnOrgRoleHoldingPointStaffReachesEveryPoint(t *testing.T) {
 		}
 	}
 	// Every employee whose roles reach a point, and Eve, who has never held a role.
-	if got, want := names(t, pool, uArea, Filter{Former: true}), []string{"Admin", "Anna", "Area", "Boris", "Dan", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
+	if got, want := names(t, pool, uArea, Filter{}), []string{"Admin", "Anna", "Area", "Boris", "Eve", "HR", "Lead"}; !slices.Equal(got, want) {
 		t.Errorf("list = %v, want %v", got, want)
+	}
+	if got, want := names(t, pool, uArea, Filter{Former: true}), []string{"Dan"}; !slices.Equal(got, want) {
+		t.Errorf("former = %v, want %v", got, want)
 	}
 }

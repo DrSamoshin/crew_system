@@ -9,6 +9,7 @@ import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
 import { Button } from "../components/ui/Button";
 import { Drawer, Modal } from "../components/ui/Dialog";
+import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { Segmented } from "../components/ui/Segmented";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -521,7 +522,7 @@ function RoleEditor({
 
 /**
  * `/orgs/{org_id}/roles` from the mock-ups, a tab of Employees: name, level, holders now and
- * default pay; Owner first, its rights fixed; archived roles behind a toggle. roles.view to see,
+ * default pay; Owner first, its rights fixed; archived roles alone behind a toggle. roles.view to see,
  * roles.edit to change. A default pay is a salary, an hourly rate, a rate per shift or none.
  * See docs/web/organisation.md#roles.
  */
@@ -546,7 +547,7 @@ export function DesignRoles() {
     return <p className="text-body text-text-secondary">{t.roles.mayNotSee}</p>;
   }
   const all = roles.data ?? [];
-  const list = all.filter((r) => archived || !r.archived);
+  const list = all.filter((r) => r.archived === archived);
   const open = (r: Role) =>
     edit && !r.archived ? () => setEditing(r.id) : undefined;
   const editedRole =
@@ -568,6 +569,8 @@ export function DesignRoles() {
     );
   } else if (roles.data === undefined) {
     body = <SkeletonRows rows={4} />;
+  } else if (archived && list.length === 0) {
+    body = <EmptyState title={t.roles.noArchived} />;
   } else {
     body = (
       <>
@@ -653,7 +656,7 @@ export function DesignRoles() {
         <Toggle
           checked={archived}
           onChange={(on) => set({ archived: on })}
-          label={t.roles.showArchived}
+          label={t.roles.showOnlyArchived}
         />
       </div>
       {removed !== null && (

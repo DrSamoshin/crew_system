@@ -126,7 +126,7 @@ Each is a symbol on the Symbols page of the Sketch file — see
 | Select | As Input; with search, without search | One component for every choice from a list, with a list of its own and not the browser's — see [choosing from a list](#choosing-from-a-list). Its `chevron-down` stands 12 px from the right edge, in `text/muted`, and a long name is cut before it. Added 2026-12-25, its own list 2026-12-31 |
 | Period | Week, Month | The period of a page between two arrows; the period itself opens a calendar — see [choosing a period](#choosing-a-period). Drawn on the screens, not on the Symbols page. Added 2026-12-30 |
 | Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row. An order: Refunded is Neutral, as Cancelled; Partly refunded is Warning. Added 2026-12-28. The mark Consumable is Neutral, as Ingredient. Added 2026-12-30 |
-| Toggle | On, Off | Settings that apply at once; "show closed / former" filters |
+| Toggle | On, Off | Settings that apply at once; the filter [Show only hidden](#patterns) and the like |
 | Segmented | Two to four options | Choices of one value: kind of absence, pay, None / View / Edit |
 | Nav item | Default, Active | Side menu and phone menu |
 | Table | Header, Row | A row opens its card; a chevron on the right says so |
@@ -149,6 +149,23 @@ sign-in buttons use the providers' official assets.
 - **A long list scrolls inside its block**: the page header, the search and filters and the head of the table stay, as the days do in the
   [schedule](schedule.md). Used in the [catalogue](catalogue.md#the-list). Added 2026-12-31
 - **Lists**: a table on a desktop, cards on a phone, with the same fields
+- **What is put away has a view of its own.** A list shows what is in use; a Toggle over it shows **only** what is hidden, closed, former, archived
+  or out of use, and never both together: whoever looks for a hidden thing is hindered by the rest. It is off when the page is opened from the menu. Search, filters
+  and sums go on working on what is shown; with nothing there the list says so, "Nothing hidden". One component and one place in every list,
+  beside the filters or the page's action. Decided 2026-12-31, was: the rest was added to the list
+
+  | List | Toggle | По-русски |
+  |---|---|---|
+  | Catalogue | Show only hidden | Показать только скрытые |
+  | Points | Show only closed | Показать только закрытые |
+  | Employees | Show only former | Показать только бывших |
+  | Roles | Show only archived | Показать только архивные |
+  | Equipment | Show only out of use | Показать только неиспользуемое |
+
+- **A list remembers how it was looked at.** The search, the filters, the toggle and the tab of a list stand in the address of the page. Opening a
+  card and coming back — by the browser's Back or by the link over the card — brings the same list, scrolled to where it was. A reload keeps it, and a
+  link sent to somebody opens the same view. Opened from the menu, a list starts with nothing chosen. Holds for every list with a search or
+  filters. Decided 2026-12-31
 - **Dialogs**: a centred modal for a short form or a confirmation; a drawer from the right for a long
   form (a point, a role). On a phone a full-screen page for a form and a bottom sheet for a
   confirmation, with the main action pinned to the bottom

@@ -123,7 +123,7 @@ Each is a symbol on the Symbols page of the Sketch file — see
 |---|---|---|
 | Button | Primary, Secondary, Danger, Danger outline, Disabled | One primary button per view. Destructive actions are red |
 | Input | Default, Focus, Error, Locked, Placeholder | A locked field shows a lock and a hint why |
-| Select | As Input | One component for every choice from a list. Its own `chevron-down` stands 12 px from the right edge, in `text/muted`; the browser's arrow is never shown, and a long name is cut before it. Added 2026-12-25 |
+| Select | As Input; with search, without search | One component for every choice from a list, with a list of its own and not the browser's — see [choosing from a list](#choosing-from-a-list). Its `chevron-down` stands 12 px from the right edge, in `text/muted`, and a long name is cut before it. Added 2026-12-25, its own list 2026-12-31 |
 | Period | Week, Month | The period of a page between two arrows; the period itself opens a calendar — see [choosing a period](#choosing-a-period). Drawn on the screens, not on the Symbols page. Added 2026-12-30 |
 | Badge | Positive, Info, Neutral, Warning, Danger | Statuses: right-aligned in a table row. An order: Refunded is Neutral, as Cancelled; Partly refunded is Warning. Added 2026-12-28. The mark Consumable is Neutral, as Ingredient. Added 2026-12-30 |
 | Toggle | On, Off | Settings that apply at once; "show closed / former" filters |
@@ -146,6 +146,8 @@ sign-in buttons use the providers' official assets.
 
 - **Page header**: title on the left; the page's main action, period or point switcher on the right.
   Tabs under the title when a section has more than one view
+- **A long list scrolls inside its block**: the page header, the search and filters and the head of the table stay, as the days do in the
+  [schedule](schedule.md). Used in the [catalogue](catalogue.md#the-list). Added 2026-12-31
 - **Lists**: a table on a desktop, cards on a phone, with the same fields
 - **Dialogs**: a centred modal for a short form or a confirmation; a drawer from the right for a long
   form (a point, a role). On a phone a full-screen page for a form and a bottom sheet for a
@@ -188,6 +190,28 @@ arrows alone, three months back was thirteen presses.
 - **From the keyboard**: arrow keys move between days or months, Page Up and Page Down turn the page, Enter chooses
 
 A date in a form — an absence, a cost, a supply — keeps the browser's own field.
+
+## Choosing from a list
+
+**One component, Select, for every drop-down list of the application**, in forms, dialogs and filters. The browser's own list is
+used nowhere. Decided 2026-12-31. It looks and works the same everywhere; one setting turns the typing off.
+
+| | With search | Without search |
+|---|---|---|
+| **For** | What the organisation has: products, ingredients, consumables, categories, employees, roles, points | What the system has: a unit, a type of order, a way of payment, a period |
+| **The field** | Typing in it narrows the list | Shows the choice, nothing is typed |
+
+- **With search it is still a list first**: a press opens all of it, with the current choice ticked and in view. Typing keeps what
+  contains the text anywhere in the name, in any case; the text found is not marked. Nothing fits: "Nothing found"
+- **Typed text is not a value.** Leaving the field without a choice brings back what was chosen. Where a new thing may be added, that is an action of
+  its own beside the field, not typed text
+- **On a desktop** the list stands under the field, as wide as it, up to eight rows, and scrolls inside; above the field when there is no
+  room below. **On a phone** it is a bottom sheet with the name of the field, the search at its top, and the list under it; without search the sheet
+  has the list alone
+- **An empty choice** — "All categories", "Not chosen" — stands first and stays there while nothing is typed
+- **A second line** in `text/muted` may say more about a choice, such as the category of a product
+- **From the keyboard**: arrow down or typing opens it, arrows move, Enter chooses, Escape closes it with nothing changed and leaves the dialog open
+- Locked, invalid and disabled are as in Input. Segmented stays for two to four choices that are all in view
 
 ## Changing the design
 

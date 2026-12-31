@@ -3,7 +3,7 @@ title: Catalogue
 type: page
 tags: [crew_system, web, ui, catalogue, recipes, prices]
 sources: []
-related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md]
+related: [_index.md, stock.md, costs.md, design.md, languages.md, ../operations/catalog/product.md, ../operations/catalog/recipes.md, ../operations/catalog/pricing.md, ../operations/catalog/units.md, ../operations/access/rights-and-roles.md, design/screens/catalogue/_index.md, ../first-feature.md, ../operations/stock/conversion.md, sales.md, ../operations/catalog/consumables.md, schedule.md]
 updated: 2026-12-31
 stable: false
 ---
@@ -23,6 +23,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
 
 - **A row**: name with its category, the marks, the unit, at how many points it is sold. It opens the card.
   What its recipe is for is said on the card and not here, on a phone either. Decided 2026-12-30
+- **The list scrolls inside its block** on a desktop: the title, the search with the filters and the head of the table stay in view, as the days do
+  in the [schedule](schedule.md). On a phone the search and the filters stay at the top and the cards scroll under them. Decided 2026-12-31
 - **Search by name, a category, All / Ingredients / Products / Consumables**. Hidden cards stand behind "Show hidden"
 - **Categories** — a window as [costs have](costs.md#costs): New, Rename, Hide, Delete an empty one
 - **Add a card**: one form for all of them — name, category, unit — grams, millilitres or pieces — and the marks. **Consumable
@@ -39,8 +41,13 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   a row for each consumable and a column for each type of order. Edit opens it as a dialog: a consumable is chosen from the
   catalogue and its quantity typed under each type, empty for none. A consumable's own card has no recipe and no prices, and says with
   which products it goes
-- **Details**: category, unit, how much is in stock and at how many points, which recipes it goes into, what
-  happens when it is sold
+- **Details**: category, unit, how much is in stock and at how many points, how many recipes it goes into, and the **time to make**: the
+  [minutes of its recipe](../operations/catalog/recipes.md), "2 min", with the quantity when it is not one, "60 min for 40 pcs"; a dash without them. It is
+  changed in the recipe. What happens when it is sold is not said there: the marks and the recipe say it. Decided 2026-12-31
+- **Goes into** is pressed when there is something: "2 recipes" opens a list of the products whose recipe takes this card, by name, each
+  with its category, and a press on one opens its card. It is a list under the field on a desktop and a bottom sheet on a phone. A hidden card
+  stands there with the badge Hidden. "No recipe" is plain text. A consumable's card opens the products it goes with in the same
+  way. Decided 2026-12-31
 - **Recipe**: for how much it is and the minutes, then each ingredient with one quantity — for as much as the recipe is for: "For 1 pc",
   "For 40 pcs". **No prices, no costs and no choice of a point**: a recipe is one for every point, and what the thing costs each of them
   stands in Prices. Decided 2026-12-31, was: the price of each ingredient at a chosen point. No recipe — an empty state with Add a recipe
@@ -52,7 +59,8 @@ Shown with `catalog.view`, changed with `catalog.edit`. Costs and prices need `p
   earlier prices are listed there with the date they started, without who set them — that is in the audit log. Decided
   2026-12-27. An empty price means that the product is not sold, or ships at cost
   **The internal price is there only on a card with the mark Ingredient and a recipe**: a thing made and kept in stock, which other
-  points can take. A drink made for the guest has the external price alone
+  points can take. A drink made for the guest has the external price alone. **A price that outlived its recipe** is shown while it is in
+  force, and Change offers only to end it; a new one needs the recipe again. Decided 2026-12-31
 - **Limits**, on a card kept in stock — with the mark Ingredient or Consumable: a row for each point where the reader holds
   `stock.view`, with what is available there, in red when it is below the minimum, and the [minimum and up to](../operations/supply/restocking.md#limits);
   without them a dash, on a phone "Not set". Change, with `purchasing.edit` at that point, opens a dialog; on a phone a press on the row opens it as a page.
@@ -89,9 +97,13 @@ How they look — read with [design](design.md). Behaviour stays as described ab
 - [catalogue change the limits phone](design/screens/catalogue/catalogue-change-the-limits-phone.png)
 - [catalogue change the prices desktop](design/screens/catalogue/catalogue-change-the-prices-desktop.png)
 - [catalogue change the prices phone](design/screens/catalogue/catalogue-change-the-prices-phone.png)
+- [catalogue choose an ingredient desktop](design/screens/catalogue/catalogue-choose-an-ingredient-desktop.png)
+- [catalogue choose an ingredient phone](design/screens/catalogue/catalogue-choose-an-ingredient-phone.png)
 - [catalogue edit the consumables desktop](design/screens/catalogue/catalogue-edit-the-consumables-desktop.png)
 - [catalogue edit the consumables phone](design/screens/catalogue/catalogue-edit-the-consumables-phone.png)
 - [catalogue edit the recipe desktop](design/screens/catalogue/catalogue-edit-the-recipe-desktop.png)
 - [catalogue edit the recipe phone](design/screens/catalogue/catalogue-edit-the-recipe-phone.png)
 - [catalogue list desktop](design/screens/catalogue/catalogue-list-desktop.png)
 - [catalogue list phone](design/screens/catalogue/catalogue-list-phone.png)
+- [catalogue what it goes into desktop](design/screens/catalogue/catalogue-what-it-goes-into-desktop.png)
+- [catalogue what it goes into phone](design/screens/catalogue/catalogue-what-it-goes-into-phone.png)

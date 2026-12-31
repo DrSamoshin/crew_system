@@ -32,8 +32,9 @@ func (s *Server) WithStockLimits() *Server {
 }
 
 // WithLimitsTabAndCard turns on the limits_tab_and_card feature: the points of Stock say where the user
-// holds purchasing, and those where they hold only that are answered too (#1231). See
-// docs/web/stock.md#limits.
+// holds purchasing, and those where they hold only that are answered too (#1231); the limits of a product at
+// every point are read by its catalogue card (#1232), which needs the catalogue and restocking too. See
+// docs/web/stock.md#limits and docs/web/catalogue.md#a-card.
 func (s *Server) WithLimitsTabAndCard() *Server {
 	s.limitsTabAndCard = true
 	return s
@@ -215,6 +216,14 @@ func balanceToAPI(b stock.Balance, limits bool) api.StockBalance {
 	return out
 }
 
+func comingToAPI(list []stock.Coming) []api.Coming {
+	out := make([]api.Coming, 0, len(list))
+	for _, c := range list {
+		out = append(out, api.Coming{Kind: api.ComingKind(c.Kind), PointName: opt(c.PointName), Quantity: c.Quantity})
+	}
+	return out
+}
+
 // GetPointStock answers the balances of a point.
 func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api.OrgId, pointID api.PointId) {
 	subject := s.stockSubject(w, r, orgID)
@@ -243,11 +252,7 @@ func (s *Server) GetPointStock(w http.ResponseWriter, r *http.Request, orgID api
 		row := balanceToAPI(b, s.stockLimits)
 		// What is coming, with the restocking feature (#1025).
 		if s.restocking {
-			coming := make([]api.Coming, 0, len(b.Coming))
-			for _, c := range b.Coming {
-				coming = append(coming, api.Coming{Kind: api.ComingKind(c.Kind), PointName: opt(c.PointName),
-					Quantity: c.Quantity})
-			}
+			coming := comingToAPI(b.Coming)
 			row.Coming = &coming
 		}
 		out.Products = append(out.Products, row)

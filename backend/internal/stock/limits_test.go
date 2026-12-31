@@ -192,3 +192,138 @@ func TestTheLimitsOfAPoint(t *testing.T) {
 		t.Errorf("an unknown point: %v", err)
 	}
 }
+
+// The limits of a product at every point, as its catalogue card reads them (#1232). See
+// docs/web/catalogue.md#a-card.
+func TestTheLimitsOfAProductAtEveryPoint(t *testing.T) {
+	pool := fixture(t)
+	cup := paperCup(t, pool)
+	ctx := WithOrderReserve(WithConsumables(context.Background()))
+	q := db.New(pool)
+	const user = "00000000-0000-0000-0000-0000000000fa"
+	s := withRights(t, pool, user, "Ona", "org.catalog.view", "point.stock.edit", "point.purchasing.edit")
+	point, flour := uuid(t, mira), productID(t, pool, "flour")
+	if _, err := Put(ctx, q, Move{PointID: point, ProductID: flour, Type: MoveSupply, Day: day("2026-12-27")},
+		dec("8000"), dec("0.01"), nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetLimits(ctx, pool, s, point, flour, strp("10000"), strp("40000"), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AskToRestock(ctx, pool, s, point, RestockDraft{Lines: []RequestLineDraft{
+		{ProductID: flour, Quantity: "6", Unit: "kg"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	// An open order of 5 croissants reserves 500 g of flour.
+	toStock(t, pool)
+	if _, err := OpenOrder(ctx, pool, s, point, []OrderLineDraft{{ProductID: productID(t, pool, "Croissant"),
+		Quantity: "5", Unit: "pcs"}}, nil, now); err != nil {
+		t.Fatal(err)
+	}
+
+	// Old Town is closed from today; Soho has nothing in stock and no limits, and is listed.
+	list, err := ProductLimits(ctx, pool, s, flour, now)
+	if err != nil || len(list) != 2 || list[0].PointID != point || list[0].PointName != "Mira" ||
+		list[1].PointID != uuid(t, soho) || list[1].PointName != "Soho" {
+		t.Fatalf("points = %+v %v, want Mira, Soho", list, err)
+	}
+	if m := list[0]; m.Available != "7500.0000" || m.Limits == nil ||
+		*m.Limits != (Limits{Minimum: "10000.0000", UpTo: "40000.0000"}) || len(m.Coming) != 1 ||
+		m.Coming[0] != (Coming{Kind: ComingAsked, Quantity: "6000.0000"}) {
+		t.Errorf("Mira = %+v %+v", m, m.Limits)
+	}
+	if o := list[1]; o.Available != "0.0000" || o.Limits != nil || len(o.Coming) != 0 {
+		t.Errorf("Soho = %+v", o)
+	}
+	// The same figures as in the tab Limits of the point, and the same coming as in its balances.
+	tab, err := PointLimits(ctx, pool, s, point, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compared := false
+	for _, l := range tab {
+		if l.ProductID == flour {
+			compared = true
+			if l.Available != list[0].Available || l.Limits == nil || *l.Limits != *list[0].Limits {
+				t.Errorf("the tab = %+v %+v, the card = %+v %+v", l, l.Limits, list[0], list[0].Limits)
+			}
+		}
+	}
+	if !compared {
+		t.Error("the tab does not list flour")
+	}
+	balances, err := PointStock(WithComing(ctx), pool, s, point, now)
+	if err != nil || len(balances.Products) != 1 || len(balances.Products[0].Coming) != 1 ||
+		balances.Products[0].Coming[0] != list[0].Coming[0] {
+		t.Errorf("the balances = %+v %v, want the same coming", balances.Products, err)
+	}
+
+	// Ordered, and asked again: both kinds are coming.
+	if _, err := pool.Exec(ctx, `UPDATE restock_lines SET status = 'ordered', decided_quantity = 6000`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AskToRestock(ctx, pool, s, point, RestockDraft{Lines: []RequestLineDraft{
+		{ProductID: flour, Quantity: "3", Unit: "kg"}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := ProductLimits(ctx, pool, s, flour, now); err != nil || len(list) != 2 || len(list[0].Coming) != 2 ||
+		list[0].Coming[0] != (Coming{Kind: ComingAsked, Quantity: "3000.0000"}) ||
+		list[0].Coming[1] != (Coming{Kind: ComingOrdered, Quantity: "6000.0000"}) {
+		t.Errorf("asked and ordered = %+v %v", list, err)
+	}
+
+	// A point that closes later is listed until that day.
+	if _, err := pool.Exec(ctx, `UPDATE points SET closes_on = '2026-12-28' WHERE id = $1`, soho); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := ProductLimits(ctx, pool, s, flour, now); err != nil || len(list) != 2 {
+		t.Errorf("a point closing tomorrow: %+v %v", list, err)
+	}
+	// A consumable is kept in stock; a card with neither mark is not.
+	if list, err := ProductLimits(ctx, pool, s, cup, now); err != nil || len(list) != 2 {
+		t.Errorf("a consumable = %+v %v, want two points", list, err)
+	}
+	if list, err := ProductLimits(ctx, pool, s, productID(t, pool, "Cappuccino"), now); err != nil || len(list) != 0 {
+		t.Errorf("neither mark = %+v %v, want nothing", list, err)
+	}
+}
+
+func TestTheLimitsOfAProductNeedStockAtThePoint(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	flour := productID(t, pool, "flour")
+	// Purchasing alone, without stock.view at any point: nothing is listed.
+	reader := withRights(t, pool, "00000000-0000-0000-0000-0000000000fa", "Ona", "org.catalog.view",
+		"point.purchasing.edit")
+	if list, err := ProductLimits(ctx, pool, reader, flour, now); err != nil || len(list) != 0 {
+		t.Errorf("without stock.view = %+v %v, want nothing", list, err)
+	}
+	// Stock at Mira only: Soho is not listed.
+	if _, err := pool.Exec(ctx, `INSERT INTO role_rights (id, role_id, "right")
+		SELECT gen_random_uuid(), r.id, 'org.catalog.view' FROM roles r WHERE r.name = $1`, buyer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH r AS (INSERT INTO roles (id, level, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), 'org', $1, 'Catalogue', now(), now()) RETURNING id),
+		g AS (INSERT INTO role_rights (id, role_id, "right") SELECT gen_random_uuid(), id, 'org.catalog.view' FROM r)
+		INSERT INTO employee_roles (id, employee_id, role_id, starts_on, created_at, updated_at)
+		SELECT gen_random_uuid(), e.id, r.id, '2026-01-01', now(), now() FROM r, employees e WHERE e.user_id = $2`,
+		orgID, keeper); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := ProductLimits(ctx, pool, subject(t, pool, keeper), flour, now); err != nil || len(list) != 1 ||
+		list[0].PointName != "Mira" {
+		t.Errorf("stock at Mira = %+v %v, want Mira", list, err)
+	}
+	if list, err := ProductLimits(ctx, pool, subject(t, pool, buyer), flour, now); err != nil || len(list) != 2 {
+		t.Errorf("stock at every point = %+v %v, want Mira, Soho", list, err)
+	}
+	// The card itself needs catalog.view, and is found in the organisation.
+	if _, err := ProductLimits(ctx, pool, subject(t, pool, counter), flour, now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("without catalog.view: %v", err)
+	}
+	if _, err := ProductLimits(ctx, pool, reader, uuid(t, orgID), now); !errors.Is(err, access.ErrNotFound) {
+		t.Errorf("an unknown card: %v", err)
+	}
+}

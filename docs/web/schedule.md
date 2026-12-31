@@ -3,7 +3,7 @@ title: Schedule
 type: page
 tags: [crew_system, web, ui, schedule, shifts]
 sources: []
-related: [_index.md, staff.md, calendar.md, payroll.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/schedule/_index.md]
+related: [_index.md, staff.md, calendar.md, payroll.md, ../operations/staff/timesheet.md, ../operations/staff/shifts.md, ../operations/points/points.md, ../operations/staff/absence.md, design.md, design/screens/organisation/_index.md, design/screens/states/_index.md, design/screens/schedule/_index.md, catalogue.md]
 updated: 2026-12-30
 stable: false
 ---

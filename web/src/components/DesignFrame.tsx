@@ -433,7 +433,6 @@ export function DesignOrgFrame({
   stock = false,
   purchasing = false,
   sales = false,
-  profit = false,
   claude = false,
   orgId: given,
 }: {
@@ -442,7 +441,7 @@ export function DesignOrgFrame({
   me?: boolean;
   // The costs feature: Economics shows with costs too, with its Costs tab.
   costs?: boolean;
-  // The month_report feature: the Month report tab, where Economics opens with costs.
+  // The month_economics feature: the Profit tab, where Economics opens with costs.
   report?: boolean;
   // The equipment feature: the Equipment tab.
   equipment?: boolean;
@@ -454,8 +453,6 @@ export function DesignOrgFrame({
   purchasing?: boolean;
   // The sales feature: Sales in the menu (#1128).
   sales?: boolean;
-  // The month_economics feature: the tab Profit in place of Month report (#1313).
-  profit?: boolean;
   // The claude feature: Claude in the user's menu while it is theirs.
   claude?: boolean;
 }) {
@@ -495,7 +492,6 @@ export function DesignOrgFrame({
             stock,
             purchasing,
             sales,
-            profit,
           ),
           t,
         );

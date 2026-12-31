@@ -376,118 +376,23 @@ FROM stock_movements
 WHERE inventory_id = $1
 GROUP BY product_id, type;
 
--- name: MonthIngredients :many
--- What left the stock of each point of an organisation for good between two days (#821): count shortages less
--- surpluses, the goods of completed orders delivered to guests on the day they were completed, less what refunds
--- returned on their own day. Not openings, what orders made, or what shipments moved to other points. By movement
--- amounts, which carry the sign of the quantity: what left is the negated sum. With the consumables feature a
--- consumable card is left out — its count differences, the only movements of these types it has, stand in
--- MonthConsumables (#1145). from_points is the part of it taken from batches of goods from own points (#1151).
-SELECT m.point_id, (-sum(m.amount))::text AS ingredients, (-sum(m.internal_amount))::text AS from_points
-FROM stock_movements m
-JOIN points p ON p.id = m.point_id
-JOIN products pr ON pr.id = m.product_id
-WHERE p.org_id = @org_id AND m.type IN ('inventory', 'sale', 'refund')
-  AND NOT (@consumables::boolean AND pr.is_consumable)
-  AND m.occurred_on BETWEEN @from_day AND @to_day
-  -- What a refund of an order to another point brings back never left as ingredients (#822).
-  AND (m.type <> 'refund'
-       OR NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = m.order_id AND o.customer = 'point'))
-GROUP BY m.point_id;
-
--- name: LastCountsOn :many
--- The day of each point's last applied count on or before a day (#821).
-SELECT i.point_id, max(i.counted_on)::date AS counted_on
-FROM inventories i
-JOIN points p ON p.id = i.point_id
-WHERE p.org_id = @org_id AND i.applied_at IS NOT NULL AND i.counted_on <= @to_day
-GROUP BY i.point_id;
-
--- name: TakenAtNoPrice :many
--- The products taken out of a point's stock at no price between two days (#821): a deduction at no cost before the
--- product's first priced arrival at the point, from the batch created at zero, which makes the month look cheaper
--- than it was. By point, then name.
-SELECT DISTINCT m.point_id, m.product_id, pr.name
-FROM stock_movements m
-JOIN points p ON p.id = m.point_id
-JOIN products pr ON pr.id = m.product_id
-WHERE p.org_id = @org_id AND m.quantity < 0 AND m.amount = 0
-  AND m.occurred_on BETWEEN @from_day AND @to_day
-  AND NOT EXISTS (SELECT 1 FROM stock_movements e
-                  WHERE e.point_id = m.point_id AND e.product_id = m.product_id AND e.quantity > 0 AND e.amount > 0
-                    AND e.created_at < m.created_at)
-ORDER BY m.point_id, pr.name, m.product_id;
-
--- name: MonthEarned :many
--- What each point of an organisation earned between two days by its orders to ship (#822), by customer: the totals
--- of those completed on those days — a point's at internal prices, a guest's with the delivery price — less the
--- refund rows dated on those days and the delivery prices given back on them; and, of the orders to other points,
--- what their goods cost: their transfer_out less what refunds brought back into stock, on those days.
+-- name: MonthInternalIncome :many
+-- The internal income of each point of an organisation between two days (#822): the totals of its orders to other
+-- points completed on those days, at internal prices, less the refund rows dated on them. See
+-- docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
 WITH d AS (
-    SELECT o.point_id, o.customer, o.total AS amount, 0::numeric AS cost
+    SELECT o.point_id, o.total AS amount
     FROM orders o
-    WHERE o.type = 'shipment' AND o.status = 'completed' AND o.completed_on BETWEEN @from_day AND @to_day
+    WHERE o.type = 'shipment' AND o.customer = 'point' AND o.status = 'completed'
+      AND o.completed_on BETWEEN @from_day AND @to_day
     UNION ALL
-    SELECT o.point_id, o.customer, -l.total, 0
+    SELECT o.point_id, -l.total
     FROM order_lines l
     JOIN orders o ON o.id = l.order_id
-    WHERE o.type = 'shipment' AND l.is_refund AND l.total IS NOT NULL
+    WHERE o.type = 'shipment' AND o.customer = 'point' AND l.is_refund AND l.total IS NOT NULL
       AND l.refunded_on BETWEEN @from_day AND @to_day
-    UNION ALL
-    SELECT o.point_id, o.customer, -o.delivery_price, 0
-    FROM orders o
-    WHERE o.type = 'shipment' AND o.delivery_refunded_on BETWEEN @from_day AND @to_day
-      AND o.delivery_price IS NOT NULL
-    UNION ALL
-    SELECT o.point_id, o.customer, 0, -m.amount
-    FROM stock_movements m
-    JOIN orders o ON o.id = m.order_id
-    WHERE o.type = 'shipment' AND o.customer = 'point' AND m.type IN ('transfer_out', 'refund')
-      AND m.occurred_on BETWEEN @from_day AND @to_day
 )
-SELECT d.point_id, d.customer, COALESCE(sum(d.amount), 0)::text AS amount, COALESCE(sum(d.cost), 0)::text AS cost
-FROM d
-JOIN points p ON p.id = d.point_id
-WHERE p.org_id = @org_id
-GROUP BY d.point_id, d.customer;
-
--- name: MonthSales :many
--- What each point of an organisation sold to guests between two days, with the sales feature (#1150): its guests'
--- orders — on site, to go and delivered, with the delivery price — on the day they were paid, less the refund rows
--- dated on those days and the delivery prices given back on them. Of them, sold without a recipe: the lines of
--- completed orders paid on those days that took neither goods nor ingredients — nothing from stock, and a product
--- with no recipe — at what was paid, less the refund rows of such lines dated on those days. See
--- docs/operations/economics/costs.md#ingredients-in-the-month-report.
-WITH bare AS (
-    SELECT l.id
-    FROM order_lines l
-    JOIN orders o ON o.id = l.order_id
-    WHERE o.customer = 'guest' AND NOT l.is_refund AND COALESCE(l.from_stock, 0) = 0
-      AND NOT EXISTS (SELECT 1 FROM recipe_lines r WHERE r.product_id = l.product_id)
-), d AS (
-    SELECT o.point_id, o.total AS sales, 0::numeric AS bare
-    FROM orders o
-    WHERE o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
-      AND o.paid_on BETWEEN @from_day AND @to_day
-    UNION ALL
-    SELECT o.point_id, 0, l.total
-    FROM order_lines l
-    JOIN orders o ON o.id = l.order_id
-    WHERE o.customer = 'guest' AND o.status = 'completed' AND o.paid_on BETWEEN @from_day AND @to_day
-      AND l.total IS NOT NULL AND l.id IN (SELECT id FROM bare)
-    UNION ALL
-    SELECT o.point_id, -l.total, CASE WHEN l.original_line_id IN (SELECT id FROM bare) THEN -l.total ELSE 0 END
-    FROM order_lines l
-    JOIN orders o ON o.id = l.order_id
-    WHERE o.customer = 'guest' AND l.is_refund AND l.total IS NOT NULL
-      AND l.refunded_on BETWEEN @from_day AND @to_day
-    UNION ALL
-    SELECT o.point_id, -o.delivery_price, 0
-    FROM orders o
-    WHERE o.customer = 'guest' AND o.delivery_price IS NOT NULL
-      AND o.delivery_refunded_on BETWEEN @from_day AND @to_day
-)
-SELECT d.point_id, COALESCE(sum(d.sales), 0)::text AS sales, COALESCE(sum(d.bare), 0)::text AS bare
+SELECT d.point_id, COALESCE(sum(d.amount), 0)::text AS amount
 FROM d
 JOIN points p ON p.id = d.point_id
 WHERE p.org_id = @org_id
@@ -619,7 +524,7 @@ WHERE pc.product_id = ANY(@ids::uuid[]) AND pc.order_type = @order_type;
 -- name: MonthConsumables :many
 -- The consumables each point of an organisation used between two days (#1145): what orders took, less what
 -- cancelling them brought back, and count shortages less surpluses of consumable cards, at cost, on their days.
--- See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+-- See docs/operations/economics/point-economics.md#two-blocks-with-the-same-lines.
 SELECT m.point_id, (-sum(m.amount))::text AS consumables
 FROM stock_movements m
 JOIN points p ON p.id = m.point_id

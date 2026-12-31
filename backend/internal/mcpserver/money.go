@@ -24,21 +24,8 @@ type Money struct {
 	Costs           func(ctx context.Context, s *access.Subject, month, point, category string) (Listing, error)
 	Equipment       func(ctx context.Context, s *access.Subject, outOfUse bool) (Listing, error)
 	EquipmentCard   func(ctx context.Context, s *access.Subject, equipmentID pgtype.UUID) (any, error)
-	// MonthReport answers the report and whether it carries labour, which needs payroll.view.
+	// MonthReport answers the profit of the month, as the Profit screen shows it, and whether it carries labour, which needs payroll.view.
 	MonthReport func(ctx context.Context, s *access.Subject, month string) (report any, withLabour bool, err error)
-	// Ingredients says the report carries the ingredients and what the points earned (the ingredients_report
-	// feature, #823), which its description then names.
-	Ingredients bool
-	// Consumables says the report also carries the points' consumables (the consumables feature, #1145), which its
-	// description then names.
-	Consumables bool
-	// Sales says the report also carries the points' sales to guests and what of them was sold without a recipe
-	// (the sales feature, #1150), deliveries counted there on the day they were paid, and each point's goods from own
-	// points apart from its ingredients (#1151).
-	Sales bool
-	// Profit says the report is the profit of the month, as the Profit screen shows it (the month_economics
-	// feature, #1313), which its description then says in place of all the above.
-	Profit bool
 }
 
 // Listing is a list that may come in pages, and what is answered around one page of it.
@@ -49,16 +36,12 @@ type Listing struct {
 	Around func(rows []any) any
 }
 
-// withoutLabour is the note of a month report read without payroll.view.
+// withoutLabour is the note of the profit of a month read without payroll.view.
 const withoutLabour = "Labour is not included: it needs the payroll view right, which you do not hold here. " +
-	"The figures are the costs and write-offs alone."
-
-// profitWithoutLabour is the note of the profit of a month read without payroll.view.
-const profitWithoutLabour = "Labour is not included: it needs the payroll view right, which you do not hold here. " +
 	"So there is no profit either, nor common costs."
 
-// aboutProfit is what get_month_report answers with the month_economics feature.
-const aboutProfit = "The profit of a month, the same lines for the organisation and for each point, and costs by " +
+// aboutMonthReport is what get_month_report answers.
+const aboutMonthReport = "The profit of a month, the same lines for the organisation and for each point, and costs by " +
 	"category. Full price less discounts and refunds is revenue, what guests paid; internal income is the goods a " +
 	"point sent to other points at internal prices, and is never revenue; then the expenses: ingredients, goods from " +
 	"own points, consumables, labour with taxes, costs, the card fee — a percentage of what guests paid by card — and " +
@@ -211,44 +194,14 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 			})
 	}
 	if m.MonthReport != nil {
-		about := "What a month cost: by point and by category, before and after the shared costs. Without the payroll " +
-			"right it comes without labour, and says so."
-		if m.Ingredients {
-			about += " Each point also has its ingredients, the date of its last count on or before the month's last " +
-				"day and the products taken at no price; what it earned — shipped at the internal price, its cost, " +
-				"the profit on shipments and deliveries to guests — counted on the day each order was completed, " +
-				"refunds lowering it on their own day. A point that works to stock and sells nothing to guests on " +
-				"site or takeaway has its profit before and after distribution, with the payroll right; any other " +
-				"point and the organisation show none. The organisation's total takes the profit on shipments off " +
-				"the ingredients."
-			if m.Sales {
-				about += " Each point also has its sales to guests — on site, to go and delivered, with the delivery " +
-					"price — on the day each was paid, refunds lowering them on their own day, and under them what was " +
-					"sold without a recipe, the lines that took neither goods nor ingredients. Deliveries are counted " +
-					"there and not as deliveries; a point that works to stock and sells nothing on site or takeaway " +
-					"counts its sales with the profit on shipments. The organisation has its points' sales. " +
-					"Each point also has its goods from own points apart from its ingredients — what it sold, delivered " +
-					"or found missing of the goods other points sent it, at the internal price, in what it costs; what " +
-					"it made or converted of them counts whole in its ingredients. The organisation has no such line: " +
-					"its ingredients are its points' ingredients and goods from own points."
-			}
-			if m.Consumables {
-				about += " Each point also has its consumables — cups, lids, napkins that orders took and that counts " +
-					"found missing, at cost — a line of its own in what it costs and in every total."
-			}
-		}
-		note := withoutLabour
-		if m.Profit {
-			about, note = aboutProfit, profitWithoutLabour
-		}
 		tool(s, cfg, id, "get_month_report", "Month report",
-			about,
+			aboutMonthReport,
 			func(in MonthIn) string { return in.Organisation },
 			func(ctx context.Context, sub *access.Subject, org string, in MonthIn) (*mcp.CallToolResult, Answer, error) {
 				r, withLabour, err := m.MonthReport(ctx, sub, strings.TrimSpace(in.Month))
 				res, a, err := out(answerOf(ctx, org, r, err))
 				if res == nil && err == nil && !withLabour {
-					a.Note = note
+					a.Note = withoutLabour
 				}
 				return res, a, err
 			})

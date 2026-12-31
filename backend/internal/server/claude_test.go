@@ -159,14 +159,14 @@ func TestClaudeReadsMoneyOnlyWhileReleased(t *testing.T) {
 		t.Error("a tool of money is offered while its feature is off")
 	}
 	m = New(pinger{}, "abc").WithOrgs(&Orgs{}).WithPayroll().WithCosts().WithEquipment().WithMonthReport().
-		WithCurrency("EUR").claudeReader().Money
+		WithMonthEconomics().WithCurrency("EUR").claudeReader().Money
 	if m.Payroll == nil || m.EmployeePayroll == nil || m.MyPayroll == nil || m.Costs == nil || m.Equipment == nil ||
 		m.EquipmentCard == nil || m.MonthReport == nil || m.Currency != "EUR" {
 		t.Errorf("money = %+v, want every tool while its feature is on", m)
 	}
-	// The month report needs the costs endpoints, as its endpoint does.
-	if New(pinger{}, "abc").WithOrgs(&Orgs{}).WithMonthReport().claudeReader().MonthReport != nil {
-		t.Error("the month report is offered without costs")
+	// The profit of the month needs the costs endpoints, as its endpoint does.
+	if New(pinger{}, "abc").WithOrgs(&Orgs{}).WithMonthReport().WithMonthEconomics().claudeReader().MonthReport != nil {
+		t.Error("the profit of the month is offered without costs")
 	}
 }
 

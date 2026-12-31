@@ -246,15 +246,12 @@ function PointsTable({
   data,
   org,
   taxed,
-  byHours,
   money,
 }: {
   data: OrgPayroll;
   org: boolean;
   // With taxes: Taxes stand between Absences and Labour of the point, which includes them.
   taxed: boolean;
-  // Opening hours in place of Working days (the month_economics feature).
-  byHours: boolean;
   money: Money;
 }) {
   const t = useT();
@@ -266,7 +263,6 @@ function PointsTable({
     absences: string;
     taxes?: string | undefined;
     labour: string;
-    working_days?: number | undefined;
     opening_hours?: string | undefined;
     share?: string | undefined;
     after_distribution?: string | undefined;
@@ -278,9 +274,7 @@ function PointsTable({
     money(p.labour),
     ...(org
       ? [
-          byHours
-            ? openingHours(p.opening_hours, locale)
-            : String(p.working_days ?? 0),
+          openingHours(p.opening_hours, locale),
           money(p.share),
           money(p.after_distribution),
         ]
@@ -294,7 +288,7 @@ function PointsTable({
     t.payroll.labourOfThePoint,
     ...(org
       ? [
-          byHours ? t.payroll.openingHours : t.payroll.workingDays,
+          t.payroll.openingHours,
           t.payroll.sharedCosts,
           t.payroll.afterDistribution,
         ]
@@ -308,10 +302,6 @@ function PointsTable({
           absences: sum(data.points.map((p) => p.absences)),
           taxes: sum(data.points.map((p) => p.taxes)),
           labour: data.totals.labour,
-          working_days: data.points.reduce(
-            (n, p) => n + (p.working_days ?? 0),
-            0,
-          ),
           opening_hours: sum(data.points.map((p) => p.opening_hours)),
           share: sum(data.points.map((p) => p.share)),
           after_distribution: sum(data.points.map((p) => p.after_distribution)),
@@ -378,13 +368,11 @@ function PointCards({
   points,
   org,
   taxed,
-  byHours,
   money,
 }: {
   points: PayrollPoint[];
   org: boolean;
   taxed: boolean;
-  byHours: boolean;
   money: Money;
 }) {
   const t = useT();
@@ -418,17 +406,11 @@ function PointCards({
               </div>
               <div className="flex justify-between">
                 <dt>
-                  {byHours
-                    ? pluralText(
-                        language,
-                        Number(p.opening_hours ?? "0"),
-                        t.payroll.sharedCostsHours,
-                      )
-                    : pluralText(
-                        language,
-                        p.working_days ?? 0,
-                        t.payroll.sharedCostsDays,
-                      )}
+                  {pluralText(
+                    language,
+                    Number(p.opening_hours ?? "0"),
+                    t.payroll.sharedCostsHours,
+                  )}
                 </dt>
                 <dd className="tabular-nums">+ {money(p.share)}</dd>
               </div>
@@ -458,18 +440,15 @@ function PointCards({
  * parts (the payroll_parts feature) shared costs kept on the organisation show as their own line.
  * With taxes (the pay_taxes feature), while the month has a list, the With taxes layout: take-home,
  * taxes and the total with taxes, a point's taxes, each employee's taxes by name.
- * With byHours (the month_economics feature) shared costs are distributed by opening hours, which
- * stand in place of working days.
+ * Shared costs are distributed by opening hours.
  * See docs/web/payroll.md#the-months-payroll and #with-taxes.
  */
 export function DesignPayroll({
   parts,
   taxes = false,
-  byHours = false,
 }: {
   parts: boolean;
   taxes?: boolean;
-  byHours?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const navigate = useNavigate();
@@ -699,13 +678,11 @@ export function DesignPayroll({
       );
     const rule = !org ? (
       t.payroll.ruleOwn
-    ) : byHours ? (
+    ) : (
       <>
         <span className="max-md:hidden">{t.payroll.ruleOrgHours}</span>
         <span className="md:hidden">{t.payroll.ruleOrgHoursShort}</span>
       </>
-    ) : (
-      t.payroll.ruleOrg
     );
     body = (
       <div className="flex flex-col gap-6">
@@ -830,20 +807,13 @@ export function DesignPayroll({
             {t.payroll.byPoint}
           </h2>
           <div className="max-md:hidden">
-            <PointsTable
-              data={data}
-              org={org}
-              taxed={taxed}
-              byHours={byHours}
-              money={money}
-            />
+            <PointsTable data={data} org={org} taxed={taxed} money={money} />
           </div>
           <div className="md:hidden">
             <PointCards
               points={data.points}
               org={org}
               taxed={taxed}
-              byHours={byHours}
               money={money}
             />
           </div>
@@ -920,8 +890,8 @@ interface Line {
 
 /**
  * How a salary line was divided: by the role's shifts at each
- * point ("by shifts 12 : 6"), or when it had none by the opening hours of its points with byHours
- * ("by opening hours 390 : 312"), and equally without it or when no point had any; nothing for a
+ * point ("by shifts 12 : 6"), or when it had none by the opening hours of its points
+ * ("by opening hours 390 : 312"), and equally when no point had any; nothing for a
  * single charge with no shifts. See docs/operations/staff/pay.md#where-a-salary-is-charged and
  * docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
  */
@@ -929,7 +899,6 @@ function divisionOf(
   charges: PayCharge[],
   t: Dictionary,
   locale: string,
-  byHours: boolean,
 ): string | undefined {
   if (charges.some((c) => c.shifts !== undefined)) {
     return fill(t.payroll.byShifts, {
@@ -939,7 +908,7 @@ function divisionOf(
   if (charges.length < 2) {
     return undefined;
   }
-  return byHours && charges.some((c) => c.opening_hours !== undefined)
+  return charges.some((c) => c.opening_hours !== undefined)
     ? fill(t.payroll.byOpeningHours, {
         counts: charges
           .map((c) => openingHours(c.opening_hours, locale))
@@ -957,7 +926,6 @@ function linesOf(
   money: Money,
   t: Dictionary,
   locale: string,
-  byHours: boolean,
 ): Line[] {
   return [
     ...data.salaries.map((l, i): Line => ({
@@ -977,7 +945,7 @@ function linesOf(
       charges: l.charges,
       amount: l.amount,
       ...(l.divided !== true && {
-        division: divisionOf(l.charges, t, locale, byHours),
+        division: divisionOf(l.charges, t, locale),
       }),
     })),
     // The shifts at a rate per shift at a point are lines of their own, "Runner, shifts 2 × 20.00",
@@ -1088,7 +1056,6 @@ function Calculation({
   part,
   title,
   taxes = false,
-  byHours,
 }: {
   data: EmployeePayroll;
   month: string;
@@ -1096,14 +1063,12 @@ function Calculation({
   title: string;
   // With taxes (the pay_taxes feature) the taxes stand under the total while the month has a list.
   taxes?: boolean;
-  // A salary with no shifts says it was divided by opening hours (the month_economics feature).
-  byHours: boolean;
 }) {
   const money = useMoney();
   const t = useT();
   const locale = useLocale();
   const { language } = useLanguage();
-  const lines = linesOf(data, money, t, locale, byHours);
+  const lines = linesOf(data, money, t, locale);
   const tax = taxes ? data.taxes : undefined;
   const places = part || tax !== undefined ? [] : byPlace(lines, t);
   const total = part
@@ -1319,11 +1284,9 @@ function backToPayroll(orgId: string, month: string) {
 export function DesignEmployeePay({
   parts,
   taxes = false,
-  byHours = false,
 }: {
   parts: boolean;
   taxes?: boolean;
-  byHours?: boolean;
 }) {
   const { orgId = "", employeeId = "" } = useParams();
   const [month, setMonth] = useMonth();
@@ -1383,7 +1346,6 @@ export function DesignEmployeePay({
           month={month}
           part={part}
           taxes={taxes}
-          byHours={byHours}
           title={
             part
               ? t.payroll.payChargedToYourPoints
@@ -1400,13 +1362,7 @@ export function DesignEmployeePay({
  * every employee with no right. Built for a phone first. With taxes (the pay_taxes feature) the
  * taxes stand under the total.
  */
-export function DesignMyPay({
-  taxes = false,
-  byHours = false,
-}: {
-  taxes?: boolean;
-  byHours?: boolean;
-}) {
+export function DesignMyPay({ taxes = false }: { taxes?: boolean }) {
   const { orgId = "" } = useParams();
   const [month, setMonth] = useMonth();
   const t = useT();
@@ -1437,7 +1393,6 @@ export function DesignMyPay({
           month={month}
           part={false}
           taxes={taxes}
-          byHours={byHours}
           title={fill(
             taxes && pay.data.taxes !== undefined
               ? t.taxes.takeHomeFor

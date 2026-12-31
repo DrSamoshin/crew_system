@@ -527,7 +527,7 @@ function useChanged(orgId: string) {
     });
     await queryClient.invalidateQueries({ queryKey: ["orgs", orgId, "costs"] });
     await queryClient.invalidateQueries({
-      queryKey: ["orgs", orgId, "month-report"],
+      queryKey: ["orgs", orgId, "month-profit"],
     });
   };
 }

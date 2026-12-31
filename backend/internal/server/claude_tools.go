@@ -207,29 +207,18 @@ func (s *Server) claudeMoney() mcpserver.Money {
 				return c
 			}}, nil
 		}
-		if s.monthReport {
+		if s.monthReport && s.monthEconomics {
 			m.MonthReport = func(ctx context.Context, sub *access.Subject, month string) (any, bool, error) {
 				year, mon, err := monthOf(month)
 				if err != nil {
 					return nil, false, err
 				}
-				if s.monthEconomics {
-					p, err := s.readMonthProfit(ctx, sub, year, mon)
-					if err != nil {
-						return nil, false, err
-					}
-					return p, p.WithLabour, nil
-				}
-				rep, err := s.readMonthReport(ctx, sub, year, mon)
+				p, err := s.readMonthProfit(ctx, sub, year, mon)
 				if err != nil {
 					return nil, false, err
 				}
-				return rep, rep.WithLabour, nil
+				return p, p.WithLabour, nil
 			}
-			m.Profit = s.monthEconomics
-			m.Ingredients = s.ingredientsReport
-			m.Consumables = s.ingredientsReport && s.consumables
-			m.Sales = s.ingredientsReport && s.sales
 		}
 	}
 	if s.equipment {

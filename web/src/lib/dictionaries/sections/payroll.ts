@@ -25,7 +25,7 @@ export const payrollEn = {
   payChargedToYourPoints: "Pay charged to your points",
   kept: "Kept on the organisation, undistributed: {amount}",
   keptText:
-    "No point had a working day this month, so the shared costs stay on the organisation as a line of their own and no point carries them.",
+    "No point had opening hours this month, so the shared costs stay on the organisation as a line of their own and no point carries them.",
   // Warnings
   attention: {
     one: "{count} thing needs attention",
@@ -47,8 +47,6 @@ export const payrollEn = {
   byEmployee: "By employee",
   rowOpens: "A row opens the employee’s calculation",
   yourPart: "The part of each employee’s pay charged to your points.",
-  ruleOrg:
-    "Shared costs are distributed by working days: each point’s share = shared costs × its working days ÷ all working days.",
   ruleOrgHours:
     "Shared costs are distributed by opening hours: each point’s share = shared costs × its hours ÷ all hours.",
   ruleOrgHoursShort: "Shared costs are distributed by opening hours",
@@ -62,16 +60,9 @@ export const payrollEn = {
   absences: "Absences",
   total: "Total",
   labourOfThePoint: "Labour of the point",
-  workingDays: "Working days",
   openingHours: "Opening hours",
   afterDistribution: "After distribution",
   afterDistributionNote: "after distribution",
-  sharedCostsDays: {
-    one: "Shared costs · {count} working day",
-    few: "Shared costs · {count} working days",
-    many: "Shared costs · {count} working days",
-    other: "Shared costs · {count} working days",
-  },
   sharedCostsHours: {
     one: "Shared costs · {count} opening hour",
     few: "Shared costs · {count} opening hours",
@@ -143,7 +134,7 @@ export const payrollRu: typeof payrollEn = {
   payChargedToYourPoints: "Оплата, отнесённая на ваши точки",
   kept: "Остаётся на организации, не распределено: {amount}",
   keptText:
-    "В этом месяце ни у одной точки не было рабочего дня, поэтому общие расходы остаются на организации отдельной строкой и не ложатся ни на одну точку.",
+    "В этом месяце ни у одной точки не было часов работы, поэтому общие расходы остаются на организации отдельной строкой и не ложатся ни на одну точку.",
   attention: {
     one: "{count} пункт требует внимания",
     few: "{count} пункта требуют внимания",
@@ -163,8 +154,6 @@ export const payrollRu: typeof payrollEn = {
   byEmployee: "По сотрудникам",
   rowOpens: "Строка открывает расчёт сотрудника",
   yourPart: "Часть оплаты каждого сотрудника, отнесённая на ваши точки.",
-  ruleOrg:
-    "Общие расходы распределяются по рабочим дням: доля точки = общие расходы × её рабочие дни ÷ все рабочие дни.",
   ruleOrgHours:
     "Общие расходы распределяются по часам работы: доля точки = общие расходы × её часы ÷ все часы.",
   ruleOrgHoursShort: "Общие расходы распределяются по часам работы",
@@ -178,16 +167,9 @@ export const payrollRu: typeof payrollEn = {
   absences: "Отсутствия",
   total: "Итого",
   labourOfThePoint: "Оплата труда точки",
-  workingDays: "Рабочие дни",
   openingHours: "Часы работы",
   afterDistribution: "После распределения",
   afterDistributionNote: "после распределения",
-  sharedCostsDays: {
-    one: "Общие расходы · {count} рабочий день",
-    few: "Общие расходы · {count} рабочих дня",
-    many: "Общие расходы · {count} рабочих дней",
-    other: "Общие расходы · {count} рабочего дня",
-  },
   sharedCostsHours: {
     one: "Общие расходы · {count} час работы",
     few: "Общие расходы · {count} часа работы",

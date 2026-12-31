@@ -31,7 +31,6 @@ import { DesignAllPoints, DesignSchedule } from "./pages/DesignSchedule";
 import { DesignCosts } from "./pages/DesignCosts";
 import { DesignEquipment } from "./pages/DesignEquipment";
 import { EquipmentCard } from "./pages/EquipmentCard";
-import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
 import { SalesLanding, SalesPage } from "./pages/Sales";
 import { CatalogueCard } from "./pages/CatalogueCard";
@@ -85,7 +84,6 @@ export interface Flags {
   stock: boolean;
   ordersToStock: boolean;
   shipments: boolean;
-  ingredientsReport: boolean;
   packContents: boolean;
   conversion: boolean;
   stockLimits: boolean;
@@ -110,6 +108,8 @@ export function routes(flags: Flags): RouteObject[] {
   if (!flags.signIn) {
     return [{ path: "/", element: <App /> }];
   }
+  // The tab Profit, where Economics opens with costs (month_report, month_economics).
+  const profit = flags.monthReport && flags.monthEconomics;
   const pages: RouteObject[] = [
     {
       path: "/",
@@ -152,7 +152,7 @@ export function routes(flags: Flags): RouteObject[] {
                 <MyClaudeFrame
                   me={flags.me}
                   costs={flags.costs}
-                  report={flags.monthReport}
+                  report={profit}
                   equipment={flags.equipment}
                 />
               ),
@@ -188,13 +188,12 @@ export function routes(flags: Flags): RouteObject[] {
           <DesignOrgFrame
             me={flags.me}
             costs={flags.costs}
-            report={flags.monthReport}
+            report={profit}
             equipment={flags.equipment}
             catalogue={flags.catalogue}
             stock={flags.stock}
             purchasing={flags.restocking}
             sales={flags.sales}
-            profit={flags.monthEconomics}
             claude={flags.claude}
           />
         ),
@@ -205,7 +204,7 @@ export function routes(flags: Flags): RouteObject[] {
               <OrgLanding
                 landing={flags.landing}
                 costs={flags.costs}
-                report={flags.monthReport}
+                report={profit}
               />
             ),
           },
@@ -308,18 +307,12 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignPayroll
                       parts={flags.payrollParts}
                       taxes={flags.payTaxes}
-                      byHours={flags.monthEconomics}
                     />
                   ),
                 },
                 {
                   path: "me/payroll",
-                  element: (
-                    <DesignMyPay
-                      taxes={flags.payTaxes}
-                      byHours={flags.monthEconomics}
-                    />
-                  ),
+                  element: <DesignMyPay taxes={flags.payTaxes} />,
                 },
                 {
                   path: "staff/:employeeId/payroll",
@@ -327,7 +320,6 @@ export function routes(flags: Flags): RouteObject[] {
                     <DesignEmployeePay
                       parts={flags.payrollParts}
                       taxes={flags.payTaxes}
-                      byHours={flags.monthEconomics}
                     />
                   ),
                 },
@@ -344,20 +336,11 @@ export function routes(flags: Flags): RouteObject[] {
                     />
                   ),
                 },
-                ...(flags.monthReport
+                ...(profit
                   ? [
                       {
                         path: "costs/report",
-                        element: flags.monthEconomics ? (
-                          <MonthProfit />
-                        ) : (
-                          <DesignMonthReport
-                            taxes={flags.payTaxes}
-                            ingredients={flags.ingredientsReport}
-                            consumables={flags.consumables}
-                            sales={flags.sales}
-                          />
-                        ),
+                        element: <MonthProfit />,
                       },
                     ]
                   : []),

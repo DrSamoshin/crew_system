@@ -8,8 +8,8 @@ import (
 )
 
 // Shared is where an amount that reaches no point goes: a shared cost of the organisation,
-// distributed onto points by working days, with the month_economics feature by opening hours. See
-// docs/operations/staff/pay.md.
+// distributed onto points by opening hours. See
+// docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
 const Shared = ""
 
 // Charge is an amount carried by a point, or by Shared.
@@ -24,8 +24,8 @@ type Charge struct {
 	OpeningMinutes int64
 }
 
-// Opening is how many minutes each point was open in a month, by the point's id (OpeningOf). A nil one,
-// without the month_economics feature, divides equally.
+// Opening is how many minutes each point was open in a month, by the point's id (OpeningOf). One
+// without any of the points it divides between divides equally.
 type Opening map[string]int64
 
 // order puts point ids in the order of the points' creation, first created first, which is how a
@@ -68,7 +68,7 @@ func cents(x decimal.Decimal) int64 { return HalfUp(x).Shift(2).IntPart() }
 
 // chargeHeld divides an amount that follows no work between the points a role is held at, keeping every
 // cent: in proportion to their opening hours in the month, a point with none carrying nothing; equally
-// when none of them has any, or with a nil opening. With no points it is a shared cost.
+// when none of them has any. With no points it is a shared cost.
 // See docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
 func chargeHeld(amount decimal.Decimal, held []string, byCreation []string, opening Opening) []Charge {
 	points := order(unique(held), byCreation)
@@ -102,7 +102,7 @@ func chargeHeld(amount decimal.Decimal, held []string, byCreation []string, open
 
 // ChargeSalary charges a row's salary line to the points of its shifts (ByShifts) in proportion to
 // their number, keeping every cent. With no shift it is divided between the points the role is held at
-// by their opening hours in the month, equally with a nil opening; an organisation role, which has no
+// by their opening hours in the month, equally when none has any; an organisation role, which has no
 // points, makes it a shared cost. See docs/operations/staff/pay.md#where-a-salary-is-charged and
 // docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
 func ChargeSalary(line SalaryLine, row Row, byCreation []string, opening Opening) []Charge {
@@ -134,7 +134,7 @@ func ChargeShifts(line ShiftsLine) Charge {
 // Earned is what the employee earned at each point over the given months — shifts at a point plus
 // the salary shares charged to it — with salaries of organisation roles under Shared. Absence
 // amounts are not earnings. rows are the employee's rows covering those months; openings, parallel to
-// months, are the points' opening hours in each, nil to divide a salary with no shift equally.
+// months, are the points' opening hours in each.
 // See docs/operations/staff/absence.md#which-point-carries-it.
 func Earned(months []Month, rows []Row, byCreation []string, openings []Opening) map[string]decimal.Decimal {
 	byID := make(map[string]Row, len(rows))
@@ -179,7 +179,7 @@ func PointsOn(rows []Row, day time.Time) []string {
 // employee earned at each over the averaging period (earned, from Earned); what was earned under
 // Shared makes the same part a shared cost. With no earnings, the amount goes to firstDayPoints — the
 // points of their roles valid on the absence's first day (PointsOn) — by their opening hours in the
-// month, equally with a nil opening, or to Shared when there are none. See
+// month, equally when none has any, or to Shared when there are none. See
 // docs/operations/staff/absence.md#which-point-carries-it and
 // docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
 func ChargeAbsence(line AbsenceLine, earned map[string]decimal.Decimal, firstDayPoints []string,
@@ -214,8 +214,8 @@ func ChargeAbsence(line AbsenceLine, earned map[string]decimal.Decimal, firstDay
 
 // ChargeMonth charges every line of an employee's month: salaries to the role's points or Shared,
 // shifts to their point, each absence by ChargeAbsence with its own earnings and first-day points.
-// The charges add up to the month's total. opening is the points' opening hours in the month, nil to
-// divide equally what follows no work.
+// The charges add up to the month's total. opening is the points' opening hours in the month, which
+// divide what follows no work.
 func ChargeMonth(m Month, rows []Row, absences map[string]AbsenceWeights,
 	byCreation []string, opening Opening) []Charge {
 	byID := make(map[string]Row, len(rows))
@@ -261,7 +261,7 @@ type Hours struct {
 	Minutes  [7]int64
 }
 
-// WorkingPoint is what a point's working days and opening hours come from: its working period — ClosesOn is the
+// WorkingPoint is what a point's opening hours come from: its working period — ClosesOn is the
 // first day it no longer works, nil while it works — and its hours with their history.
 type WorkingPoint struct {
 	ID       string
@@ -280,11 +280,13 @@ func open(d time.Time, weekdays []time.Weekday) bool {
 	return false
 }
 
-// eachWorkingDay calls visit with every day of the month inside the point's working period that its
-// hours in force cover, and with those hours.
-func eachWorkingDay(p WorkingPoint, year int, month time.Month, visit func(d time.Time, in Hours)) {
+// OpeningMinutes are the minutes the point was open in the month: on each day inside its working period that
+// its hours in force cover, by those hours.
+// See docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
+func OpeningMinutes(p WorkingPoint, year int, month time.Month) int64 {
 	hours := append([]Hours(nil), p.Hours...)
 	sort.Slice(hours, func(a, b int) bool { return hours[a].StartsOn.Before(hours[b].StartsOn) })
+	var n int64
 	for _, d := range days(year, month) {
 		if d.Before(date(p.OpensOn)) || (p.ClosesOn != nil && !d.Before(date(*p.ClosesOn))) {
 			continue
@@ -297,25 +299,9 @@ func eachWorkingDay(p WorkingPoint, year int, month time.Month, visit func(d tim
 			in = h
 		}
 		if open(d, in.Open) {
-			visit(d, in)
+			n += in.Minutes[d.Weekday()]
 		}
 	}
-}
-
-// WorkingDays are the days of the month inside the point's working period that its hours in force
-// cover. See docs/operations/economics/profit.md#shared-costs-are-distributed-by-working-days.
-func WorkingDays(p WorkingPoint, year int, month time.Month) int {
-	n := 0
-	eachWorkingDay(p, year, month, func(time.Time, Hours) { n++ })
-	return n
-}
-
-// OpeningMinutes are the minutes the point was open in the month: on each of its working days by the
-// hours in force that day.
-// See docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
-func OpeningMinutes(p WorkingPoint, year int, month time.Month) int64 {
-	var n int64
-	eachWorkingDay(p, year, month, func(d time.Time, in Hours) { n += in.Minutes[d.Weekday()] })
 	return n
 }
 
@@ -351,20 +337,15 @@ func openMinutes(from, to string) (int64, error) {
 	return n, nil
 }
 
-// Distribute divides a shared cost of the month onto points in proportion to their working days, or
-// with byHours (the month_economics feature) to their opening hours, keeping every cent, a tie to the
-// point created first. points are listed first created first. With no point open in the month nothing
+// Distribute divides a shared cost of the month onto points in proportion to their opening hours, keeping
+// every cent, a tie to the point created first. points are listed first created first. With no point open in the month nothing
 // can carry it, and it stays a single Shared charge.
-func Distribute(amount decimal.Decimal, points []WorkingPoint, year int, month time.Month,
-	byHours bool) []Charge {
+// See docs/operations/economics/point-economics.md#common-costs-go-by-working-hours.
+func Distribute(amount decimal.Decimal, points []WorkingPoint, year int, month time.Month) []Charge {
 	weights := make([]int64, len(points))
 	var sum int64
 	for i, p := range points {
-		if byHours {
-			weights[i] = OpeningMinutes(p, year, month)
-		} else {
-			weights[i] = int64(WorkingDays(p, year, month))
-		}
+		weights[i] = OpeningMinutes(p, year, month)
 		sum += weights[i]
 	}
 	if sum == 0 {

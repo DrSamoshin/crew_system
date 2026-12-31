@@ -140,7 +140,7 @@ func TestMoneyToolsAnswerWithTheirCurrencyAndInPages(t *testing.T) {
 		t.Errorf("not found: %q", text)
 	}
 
-	// Without labour, the month report says so; with it, it carries no note.
+	// Without labour, the profit of the month says so; with it, it carries no note.
 	if _, a, _ := call(t, cs, "get_month_report", map[string]any{"organisation": "Alpha", "month": "2026-11"}); !strings.Contains(a.Note, "Labour is not included") ||
 		a.Currency != "EUR" {
 		t.Errorf("without labour: %+v", a)
@@ -150,105 +150,30 @@ func TestMoneyToolsAnswerWithTheirCurrencyAndInPages(t *testing.T) {
 	}
 }
 
-// get_month_report names the ingredients and what the points earned only with the ingredients_report feature (#823).
-func TestTheMonthReportToolNamesIngredientsWithItsFeature(t *testing.T) {
+// get_month_report tells of the profit of a month (#1313), and its note without payroll.view says that there is no
+// profit either.
+func TestTheMonthReportToolIsTheProfit(t *testing.T) {
 	pool := fixture(t)
-	for _, on := range []bool{false, true} {
-		money := fakeMoney()
-		money.Ingredients = on
-		srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
-			ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
-			Now:              func() time.Time { return now }, Version: "test", Reader: Reader{Money: money}}))
-		cs, err := session(t, srv, connectionToken(t, ann, live))
-		if err != nil {
-			t.Fatal(err)
-		}
-		tools, err := cs.ListTools(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := false
-		for _, tool := range tools.Tools {
-			if tool.Name != "get_month_report" {
-				continue
-			}
-			found = true
-			names := strings.Contains(tool.Description, "ingredients") &&
-				strings.Contains(tool.Description, "profit on shipments")
-			if names != on {
-				t.Errorf("with the feature %v the description is %q", on, tool.Description)
-			}
-		}
-		if !found {
-			t.Error("no get_month_report")
-		}
-		_ = cs.Close()
-		srv.Close()
+	srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
+		ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
+		Now:              func() time.Time { return now }, Version: "test", Reader: Reader{Money: fakeMoney()}}))
+	t.Cleanup(srv.Close)
+	cs, err := session(t, srv, connectionToken(t, ann, live))
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// get_month_report names the sales to guests, what was sold without a recipe and the goods from own points only with
-// the sales feature (#1150, #1151).
-func TestTheMonthReportToolNamesSalesWithItsFeature(t *testing.T) {
-	pool := fixture(t)
-	for _, on := range []bool{false, true} {
-		money := fakeMoney()
-		money.Ingredients, money.Sales = true, on
-		srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
-			ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
-			Now:              func() time.Time { return now }, Version: "test", Reader: Reader{Money: money}}))
-		cs, err := session(t, srv, connectionToken(t, ann, live))
-		if err != nil {
-			t.Fatal(err)
-		}
-		tools, err := cs.ListTools(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, tool := range tools.Tools {
-			if tool.Name != "get_month_report" {
-				continue
-			}
-			names := strings.Contains(tool.Description, "sales to guests") &&
-				strings.Contains(tool.Description, "without a recipe") &&
-				strings.Contains(tool.Description, "goods from own points")
-			if names != on {
-				t.Errorf("with the feature %v the description is %q", on, tool.Description)
-			}
-		}
-		_ = cs.Close()
-		srv.Close()
+	defer func() { _ = cs.Close() }()
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// get_month_report tells of the profit of a month only with the month_economics feature (#1313), and its note without
-// payroll.view says that there is no profit either.
-func TestTheMonthReportToolIsTheProfitWithItsFeature(t *testing.T) {
-	pool := fixture(t)
-	for _, on := range []bool{false, true} {
-		money := fakeMoney()
-		money.Ingredients, money.Sales, money.Profit = true, true, on
-		srv := httptest.NewServer(Handler(Config{Pool: pool, Tokens: signer(t), Audience: audience,
-			ResourceMetadata: "https://app.crewservices.org/.well-known/oauth-protected-resource",
-			Now:              func() time.Time { return now }, Version: "test", Reader: Reader{Money: money}}))
-		cs, err := session(t, srv, connectionToken(t, ann, live))
-		if err != nil {
-			t.Fatal(err)
+	for _, tool := range tools.Tools {
+		if tool.Name == "get_month_report" && !strings.Contains(tool.Description, "net profit") {
+			t.Errorf("the description is %q", tool.Description)
 		}
-		tools, err := cs.ListTools(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, tool := range tools.Tools {
-			if tool.Name == "get_month_report" && strings.Contains(tool.Description, "net profit") != on {
-				t.Errorf("with the feature %v the description is %q", on, tool.Description)
-			}
-		}
-		_, a, _ := call(t, cs, "get_month_report", map[string]any{"organisation": "Alpha", "month": "2026-11"})
-		if strings.Contains(a.Note, "no profit") != on || !strings.Contains(a.Note, "Labour is not included") {
-			t.Errorf("with the feature %v the note is %q", on, a.Note)
-		}
-		_ = cs.Close()
-		srv.Close()
+	}
+	_, a, _ := call(t, cs, "get_month_report", map[string]any{"organisation": "Alpha", "month": "2026-11"})
+	if !strings.Contains(a.Note, "no profit") || !strings.Contains(a.Note, "Labour is not included") {
+		t.Errorf("the note is %q", a.Note)
 	}
 }

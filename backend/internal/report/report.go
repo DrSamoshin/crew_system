@@ -63,6 +63,11 @@ type Point struct {
 	// and WithoutRecipe what of it was sold without a recipe, the lines that took neither goods nor ingredients.
 	// With it Deliveries is nil: deliveries are in Sales, and Earned is the profit on shipments and Sales.
 	Sales, WithoutRecipe *decimal.Decimal
+	// GoodsFromOwnPoints, of the sales feature with ingredients (#1151), nil without it: the part of the goods the
+	// point sold, delivered or found missing by a count that came from other points, at the internal price it
+	// received them at, in Before; Ingredients keeps the rest. What it made or converted of them is its own, and
+	// counts whole in Ingredients.
+	GoodsFromOwnPoints *decimal.Decimal
 }
 
 // Named is a product named in the report.
@@ -82,7 +87,8 @@ type Totals struct {
 	// pay; nil otherwise and without labour.
 	LabourTakeHome, LabourTaxes *decimal.Decimal
 	// Of the ingredients_report feature, in the organisation's view (#822): the points' ingredients, and the
-	// profit on shipments, which the total takes off them — it stayed inside the organisation.
+	// profit on shipments, which the total takes off them — it stayed inside the organisation. With the sales
+	// feature the ingredients include the points' goods from own points: the organisation shows no such line (#1151).
 	Ingredients, ShipmentProfit *decimal.Decimal
 	// Consumables are the points' consumables, of the consumables feature, in the organisation's view (#1145).
 	Consumables *decimal.Decimal
@@ -109,7 +115,8 @@ func WithConsumables() Option {
 // WithSales is the sales feature (#1150): with ingredients, each point has Sales — its sales to guests on the day
 // each was paid, deliveries included, less refunds on their own day — and WithoutRecipe, what of them took neither
 // goods nor ingredients; deliveries leave Deliveries for Sales, and a workshop's profit counts its sales with the
-// profit on shipments. See docs/operations/economics/costs.md#ingredients-in-the-month-report.
+// profit on shipments. Each point also has GoodsFromOwnPoints apart from Ingredients (#1151). See
+// docs/operations/economics/costs.md#ingredients-in-the-month-report and #between-own-points.
 func WithSales() Option {
 	return func(o *options) { o.sales = true }
 }
@@ -212,7 +219,8 @@ func (r readerReach) has(point string) bool { return r.org || r.points == nil ||
 // their own day — are in what it costs before distribution, with the day of its last count and the products
 // taken at no price. With WithConsumables also their consumables, a line of their own in the same totals.
 // With WithSales each point's sales to guests on the day each was paid and what of them was sold without a recipe,
-// deliveries counted there and not as deliveries; the organisation has its points' sales.
+// deliveries counted there and not as deliveries; the organisation has its points' sales. With it too each point's
+// goods from own points stand apart from its ingredients, and the organisation's ingredients hold both (#1151).
 // See docs/operations/economics/costs.md#ingredients-in-the-month-report.
 func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month time.Month,
 	taxes, ingredients bool, opts ...Option) (Month, error) {
@@ -302,6 +310,7 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 	}
 
 	used := map[string]decimal.Decimal{}
+	fromPoints := map[string]decimal.Decimal{}
 	packed := map[string]decimal.Decimal{}
 	counted := map[string]time.Time{}
 	noPrice := map[string][]Named{}
@@ -322,8 +331,18 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 			if err != nil {
 				return Month{}, err
 			}
+			k := payroll.IDOf(r.PointID)
+			if sales {
+				// Goods from own points are a line apart; Ingredients keeps the rest (#1151).
+				f, err := decimal.NewFromString(r.FromPoints)
+				if err != nil {
+					return Month{}, err
+				}
+				fromPoints[k] = payroll.HalfUp(f)
+				d = d.Sub(f)
+			}
 			// Each line is rounded to cents; a total is the sum of its lines.
-			used[payroll.IDOf(r.PointID)] = payroll.HalfUp(d)
+			used[k] = payroll.HalfUp(d)
 		}
 		if consumables {
 			rows, err := q.MonthConsumables(ctx, db.MonthConsumablesParams{OrgID: s.OrgID, FromDay: days.FromDay,
@@ -460,6 +479,11 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 				line.LastCount = &d
 			}
 			line.Before = line.Before.Add(u)
+			if sales {
+				f := fromPoints[p.ID]
+				line.GoodsFromOwnPoints = &f
+				line.Before = line.Before.Add(f)
+			}
 			if consumables {
 				c := packed[p.ID]
 				line.Consumables = &c
@@ -523,6 +547,10 @@ func Read(ctx context.Context, conn db.DBTX, s *access.Subject, year int, month 
 		out.Totals.Own = out.Totals.Own.Add(line.Before)
 		if ingredients {
 			totalUsed = totalUsed.Add(*line.Ingredients)
+			if sales {
+				// The organisation's ingredients are its points' ingredients and goods from own points (#1151).
+				totalUsed = totalUsed.Add(*line.GoodsFromOwnPoints)
+			}
 			totalProfit = totalProfit.Add(*line.ShipmentProfit)
 			if sales {
 				totalSales, totalBare = totalSales.Add(*line.Sales), totalBare.Add(*line.WithoutRecipe)

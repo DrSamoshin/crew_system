@@ -92,7 +92,8 @@ func (s *Server) readMonthReport(ctx context.Context, subject *access.Subject, y
 			Consumables: fixed(p.Consumables),
 			Shipped:     fixed(p.Shipped), ShippedCost: fixed(p.ShippedCost), ShipmentProfit: fixed(p.ShipmentProfit),
 			Deliveries: fixed(p.Deliveries), Earned: fixed(p.Earned), ProfitBefore: fixed(p.ProfitBefore),
-			ProfitAfter: fixed(p.ProfitAfter), Sales: fixed(p.Sales), WithoutRecipe: fixed(p.WithoutRecipe)}
+			ProfitAfter: fixed(p.ProfitAfter), Sales: fixed(p.Sales), WithoutRecipe: fixed(p.WithoutRecipe),
+			GoodsFromOwnPoints: fixed(p.GoodsFromOwnPoints)}
 		// Of the ingredients_report feature (#821): the last count and the products taken at no price.
 		if p.Ingredients != nil {
 			if p.LastCount != nil {

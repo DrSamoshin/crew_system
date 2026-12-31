@@ -33,7 +33,8 @@ type Money struct {
 	// description then names.
 	Consumables bool
 	// Sales says the report also carries the points' sales to guests and what of them was sold without a recipe
-	// (the sales feature, #1150), deliveries counted there on the day they were paid.
+	// (the sales feature, #1150), deliveries counted there on the day they were paid, and each point's goods from own
+	// points apart from its ingredients (#1151).
 	Sales bool
 }
 
@@ -205,7 +206,11 @@ func addMoneyTools(s *mcp.Server, cfg Config, id Identity) {
 					"price — on the day each was paid, refunds lowering them on their own day, and under them what was " +
 					"sold without a recipe, the lines that took neither goods nor ingredients. Deliveries are counted " +
 					"there and not as deliveries; a point that works to stock and sells nothing on site or takeaway " +
-					"counts its sales with the profit on shipments. The organisation has its points' sales."
+					"counts its sales with the profit on shipments. The organisation has its points' sales. " +
+					"Each point also has its goods from own points apart from its ingredients — what it sold, delivered " +
+					"or found missing of the goods other points sent it, at the internal price, in what it costs; what " +
+					"it made or converted of them counts whole in its ingredients. The organisation has no such line: " +
+					"its ingredients are its points' ingredients and goods from own points."
 			}
 			if m.Consumables {
 				about += " Each point also has its consumables — cups, lids, napkins that orders took and that counts " +

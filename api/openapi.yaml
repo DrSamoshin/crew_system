@@ -11355,6 +11355,15 @@ components:
             shortages less surpluses of consumable cards, on their days; in
             before, and their count differences are not in ingredients. Absent
             without the feature (#1145)
+        goods_from_own_points:
+          type: string
+          description: >-
+            With ingredients and the sales feature (#1151), the part of the
+            goods the point sold, delivered or found missing by a count that
+            came from other points, at the internal price it received them at;
+            in before, and not in ingredients, which keep the rest. What the
+            point made or converted of them counts whole in ingredients. Absent
+            without the feature
         last_count:
           type: string
           format: date
@@ -11423,7 +11432,8 @@ components:
           type: string
           description: >-
             With the ingredients_report feature, in the organisation's view: the
-            points' ingredients (#822)
+            points' ingredients (#822), with the sales feature their goods from
+            own points too — the organisation has no such line (#1151)
         consumables:
           type: string
           description: >-

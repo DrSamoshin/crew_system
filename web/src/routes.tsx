@@ -34,6 +34,7 @@ import { DesignMonthReport } from "./pages/DesignMonthReport";
 import { Catalogue } from "./pages/Catalogue";
 import { SalesLanding, SalesPage } from "./pages/Sales";
 import { CatalogueCard } from "./pages/CatalogueCard";
+import { CatalogueCategory } from "./pages/CatalogueCategory";
 import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
@@ -95,6 +96,7 @@ export interface Flags {
   selectOwnList: boolean;
   catalogueListScrolls: boolean;
   monthEconomics: boolean;
+  categoryFields: boolean;
   deleteEmployee: boolean;
 }
 
@@ -482,9 +484,22 @@ export function routes(flags: Flags): RouteObject[] {
                       consumables={flags.consumables}
                       sales={flags.sales}
                       scrolls={flags.catalogueListScrolls}
+                      categoryCards={flags.categoryFields}
                     />
                   ),
                 },
+                ...(flags.categoryFields
+                  ? [
+                      {
+                        path: "catalogue/categories/:categoryId",
+                        element: (
+                          <CatalogueCategory
+                            packContents={flags.packContents}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   path: "catalogue/:productId",
                   element: (

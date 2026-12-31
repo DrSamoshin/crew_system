@@ -104,6 +104,7 @@ export function Catalogue({
   consumables = false,
   sales = false,
   scrolls = false,
+  categoryCards = false,
 }: {
   // The pack_contents feature: Add a card asks what is inside one piece (#990).
   packContents?: boolean;
@@ -113,6 +114,8 @@ export function Catalogue({
   sales?: boolean;
   // The catalogue_list_scrolls feature: the list scrolls under the filters and its head (#1266).
   scrolls?: boolean;
+  // The category_fields feature: a category in the window opens its card (#1332).
+  categoryCards?: boolean;
 }) {
   const { orgId = "" } = useParams();
   const kinds = consumables ? KINDS_WITH_CONSUMABLES : KINDS;
@@ -428,6 +431,7 @@ export function Catalogue({
         <CatalogueCategories
           orgId={orgId}
           categories={categories.data ?? []}
+          cards={categoryCards}
           onClose={() => setManaging(false)}
         />
       )}

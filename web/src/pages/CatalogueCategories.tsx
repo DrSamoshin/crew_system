@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
@@ -100,11 +101,13 @@ function Dots({
 function Row({
   orgId,
   category,
+  card,
   busy,
   onAction,
 }: {
   orgId: string;
   category: ProductCategory;
+  card: boolean;
   busy: boolean;
   onAction: (a: Action, name?: string) => void;
 }) {
@@ -157,7 +160,16 @@ function Row({
         <span
           className={`truncate text-body ${category.hidden ? "text-text-muted" : "text-text-primary"}`}
         >
-          {category.name}
+          {card ? (
+            <Link
+              to={`/orgs/${orgId}/catalogue/categories/${category.id}`}
+              className={`rounded-control hover:underline focus-visible:outline-2 focus-visible:outline-accent-default ${category.hidden ? "" : "text-accent-text"}`}
+            >
+              {category.name}
+            </Link>
+          ) : (
+            category.name
+          )}
         </span>
         <span className="text-caption text-text-muted md:hidden">
           {category.hidden
@@ -222,10 +234,13 @@ function Row({
 export function CatalogueCategories({
   orgId,
   categories,
+  cards = false,
   onClose,
 }: {
   orgId: string;
   categories: ProductCategory[];
+  // The category_fields feature: a name opens the card of the category (#1332).
+  cards?: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -302,6 +317,7 @@ export function CatalogueCategories({
       key={c.id}
       orgId={orgId}
       category={c}
+      card={cards}
       busy={change.isPending}
       onAction={(action, newName) =>
         action === "delete"

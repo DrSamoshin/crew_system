@@ -433,6 +433,22 @@ const sentences: Sentences = {
     "The catalogue already has a category with this name.",
   product_category_has_products:
     "A card has this category, so it cannot be deleted. Hide it instead.",
+  product_field_name: "A field needs a name of 1 to 100 characters.",
+  product_field_name_taken:
+    "The organisation already has a field with this name.",
+  product_field_kind: "A field has one value, several values or a number.",
+  product_field_unit:
+    "A unit is up to 20 characters, and only a number has it.",
+  product_field_has_values:
+    "A product has a value of this field, so it cannot be deleted. It can be taken off the category.",
+  product_field_number: "A number has no list of values.",
+  product_field_option_name: "A value needs 1 to 100 characters.",
+  product_field_option_exists: (p, say) =>
+    `The field already has the value “${say.text(p.name)}”.`,
+  product_field_option_used:
+    "A product has this value, so it cannot be deleted.",
+  category_fields_order:
+    "The fields of the category have changed. Look at them and put them in order again.",
   discount_name: "A discount needs a name of 1 to 100 characters.",
   discount_name_taken:
     "The organisation already has a discount with this name.",

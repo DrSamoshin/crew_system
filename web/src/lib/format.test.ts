@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   formatDate,
   formatDay,
+  formatFieldNumber,
   formatMoney,
   formatTime,
   formatTimeRange,
@@ -37,4 +38,11 @@ test("a day of an address is one that exists", () => {
   for (const text of ["", "2026-12", "2026-02-31", "2026-13-01", "today"]) {
     expect(isDay(text)).toBe(false);
   }
+});
+
+test("the number of a field: its thousands are parted from 10,000 up", () => {
+  expect(formatFieldNumber("2025.0000")).toBe("2025");
+  expect(formatFieldNumber("1900.5000", "ru-RU")).toBe("1900,5");
+  expect(formatFieldNumber("10000.0000")).toBe("10,000");
+  expect(formatFieldNumber("9999.9999")).toBe("9999.9999");
 });

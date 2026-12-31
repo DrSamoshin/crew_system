@@ -278,8 +278,9 @@ export const SALES = true;
 
 // limits_tab_and_card: the limits of a point's stock are set in the Stock tab Limits, which
 // replaces the page opened from Purchasing, and those of one product at every point on its
-// catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
-export const LIMITS_TAB_AND_CARD = false;
+// catalogue card. Story #1229. Declared false 2026-12-31 (#1230); released 2026-12-31
+// (#1236).
+export const LIMITS_TAB_AND_CARD = true;
 
 // catalogue_card_clear: each thing is said once on a catalogue card — the recipe has
 // quantities only and no choice of a point, the details have the time to make and a list of what

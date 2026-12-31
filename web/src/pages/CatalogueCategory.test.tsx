@@ -552,3 +552,26 @@ test("with the flag off the address shows nothing", async () => {
   await waitFor(() => expect(get).toHaveBeenCalled());
   expect(screen.queryByRole("heading", { name: "Beans" })).toBeNull();
 });
+
+test("a refusal goes once the next change is made", async () => {
+  const dialog = await openField();
+  writes("DELETE", [{ status: 404, error: { code: "not_found" } }]);
+  writes("POST", [{ status: 201 }]);
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Take off Beans" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Take off" }));
+  await within(dialog).findByText(
+    "It was not found. It may have been removed.",
+  );
+  const add = within(dialog).getByRole("button", { name: "Add a value" });
+  await waitFor(() => expect(add).toHaveProperty("disabled", false));
+  fireEvent.click(add);
+  fireEvent.change(within(dialog).getByLabelText("New value"), {
+    target: { value: "Peru" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  await waitFor(() =>
+    expect(within(dialog).queryByText(/It was not found/)).toBeNull(),
+  );
+});

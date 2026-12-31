@@ -254,7 +254,6 @@ export const catalogueEn = {
     loadFailed: "The prices could not be loaded",
     save: "Save",
   },
-  // The limits of a card kept in stock, a row for each point (#1234).
   // The card of a category and its fields (docs/web/catalogue.md#a-category).
   fields: {
     loadFailed: "The category could not be loaded",
@@ -336,6 +335,7 @@ export const catalogueEn = {
       "The field is in no category. Its values, which no product has, go with it.",
     deleteValueText: "No product has this value. It is deleted for good.",
   },
+  // The limits of a card kept in stock, a row for each point (#1234).
   limits: {
     title: "Limits",
     point: "Point",

@@ -216,6 +216,13 @@ func TestTheCardOfACategory(t *testing.T) {
 		t.Errorf("the blend = %+v (%s), want its first three fields", two, filledLine(two))
 	}
 
+	// Standing in a recipe, it shows its stock all the same.
+	exec(t, w.pool, `INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at)
+		VALUES (gen_random_uuid(), $1, $2, 1, now(), now())`, blend.ID, drink.ID)
+	if got := w.card(w.beans).Products[1]; got.OnHand != "0" {
+		t.Errorf("a drink in a recipe = %+v, want its stock", got)
+	}
+
 	// The order of the fields is that of the line under a name.
 	order := []pgtype.UUID{height.ID, roast.ID, country.ID, roaster.ID}
 	if err := OrderCategoryFields(ctx, w.pool, w.s, w.beans.ID, order, now); err != nil {
@@ -227,6 +234,9 @@ func TestTheCardOfACategory(t *testing.T) {
 	}
 	if got := filledLine(card.Products[2]); got != "1900.5000m · Filter · Brazil,Ethiopia" {
 		t.Errorf("the line after ordering = %s", got)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM audit_records WHERE action = $1`, ActionOrderCategoryFields); n != 1 {
+		t.Errorf("%d records of the order, want 1", n)
 	}
 	for what, ids := range map[string][]pgtype.UUID{"one missing": order[:3], "one twice": {height.ID, height.ID, country.ID,
 		roaster.ID}, "a stranger": {height.ID, roast.ID, country.ID, w.drip.ID}} {
@@ -266,6 +276,9 @@ func TestAFieldIsCreatedAndRenamed(t *testing.T) {
 	d, err := RenameField(ctx, w.pool, w.s, country.ID, "COUNTRY", now)
 	if err != nil || d.Name != "COUNTRY" || d.Kind != FieldMany {
 		t.Errorf("renamed = %+v, %v", d, err)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM audit_records WHERE action = $1`, ActionUpdateField); n != 1 {
+		t.Errorf("%d records of the rename, want 1", n)
 	}
 	// Switched on twice it stays where it is.
 	if err := AddCategoryField(ctx, w.pool, w.s, w.beans.ID, country.ID, now); err != nil {
@@ -323,6 +336,9 @@ func TestAValueRenamedToOneThatExistsBecomesIt(t *testing.T) {
 	rwanda := w.option(country, "Rwanda")
 	if d, err := DeleteFieldOption(ctx, w.pool, w.s, country.ID, rwanda); err != nil || optionLine(d) != "ethiopia:3" {
 		t.Errorf("deleted = %s, %v", optionLine(d), err)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM audit_records WHERE action = $1`, ActionDeleteFieldOption); n != 1 {
+		t.Errorf("%d records of the deleted value, want 1", n)
 	}
 	height := w.field("Grown at", FieldNumber, "", w.beans)
 	if _, err := CreateFieldOption(ctx, w.pool, w.s, height.ID, "high", now); !errors.Is(err, ErrFieldIsNumber) {

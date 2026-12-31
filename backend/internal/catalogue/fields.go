@@ -143,7 +143,7 @@ type CategoryProduct struct {
 	// ContentQuantity and ContentUnit are what is inside one piece of an ingredient in pieces, else empty.
 	ContentQuantity string
 	ContentUnit     string
-	// OnHand is empty for a card with the mark Product alone that has nothing in stock.
+	// OnHand is empty for a card with the mark Product alone that has nothing in stock and stands in no recipe.
 	OnHand string
 	// Fields are the first three that are filled in.
 	Fields []FilledField
@@ -264,7 +264,7 @@ func categoryProducts(ctx context.Context, q *db.Queries, id pgtype.UUID) ([]Cat
 			p.ContentQuantity, p.ContentUnit = r.ContentQuantity, r.ContentUnit
 		}
 		// A drink made for the guest has no balance: see docs/web/catalogue.md#a-card.
-		if r.IsSold && !r.IsStored && strings.Trim(r.OnHand, "0.") == "" {
+		if r.IsSold && !r.IsStored && !r.InRecipe && strings.Trim(r.OnHand, "0.") == "" {
 			p.OnHand = ""
 		}
 		out = append(out, p)

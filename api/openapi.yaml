@@ -12500,7 +12500,7 @@ components:
           description: >-
             How much is on hand at all points together, in the base unit, four
             decimals; absent for a card with the mark Product alone that has
-            nothing in stock
+            nothing in stock and stands in no recipe
           example: "34.0000"
         fields:
           type: array

@@ -289,7 +289,11 @@ export function AddFieldDialog({
                       aria-label={fill(f.addExisting, { name: field.name })}
                       disabled={busy}
                       className={link}
-                      onClick={() => add.mutate(field.id)}
+                      onClick={() => {
+                        create.reset();
+                        remove.reset();
+                        add.mutate(field.id);
+                      }}
                     >
                       {t.catalogue.add}
                     </button>
@@ -304,6 +308,8 @@ export function AddFieldDialog({
           className="flex flex-col gap-4"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
+            add.reset();
+            remove.reset();
             create.mutate();
           }}
         >
@@ -350,7 +356,11 @@ export function AddFieldDialog({
         <DeleteField
           field={asked}
           busy={remove.isPending}
-          onConfirm={() => remove.mutate(asked.id)}
+          onConfirm={() => {
+            create.reset();
+            add.reset();
+            remove.mutate(asked.id);
+          }}
           onClose={close}
         />
       )}
@@ -452,18 +462,6 @@ export function FieldDialog({
       return data ?? refused(response, error);
     },
   });
-  // Every change is saved at once, one at a time. One that has to be asked about first answers the question.
-  const change = useMutation({
-    mutationFn: (write: () => Promise<Asking | undefined>) => write(),
-    onSuccess: (question) => {
-      setAsking(question ?? null);
-      if (question === undefined) {
-        setTyping(null);
-      }
-    },
-    onError: () => setAsking(null),
-    onSettled: reload,
-  });
   // What takes the field from the category closes the window: there is nothing left to read.
   const leave = useMutation({
     mutationFn: (write: () => Promise<unknown>) => write(),
@@ -475,6 +473,20 @@ export function FieldDialog({
       setAsking(null);
       await reload();
     },
+  });
+  // Every change is saved at once, one at a time. One that has to be asked about first answers the question.
+  const change = useMutation({
+    mutationFn: (write: () => Promise<Asking | undefined>) => write(),
+    // What an earlier try was refused with says nothing of this one.
+    onMutate: () => leave.reset(),
+    onSuccess: (question) => {
+      setAsking(question ?? null);
+      if (question === undefined) {
+        setTyping(null);
+      }
+    },
+    onError: () => setAsking(null),
+    onSettled: reload,
   });
   const renameField = async (name: string) => {
     const { error, response } = await client.PUT(

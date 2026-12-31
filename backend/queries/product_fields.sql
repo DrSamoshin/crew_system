@@ -24,11 +24,12 @@ ORDER BY cf.position, LOWER(f.name), f.id;
 
 -- name: CategoryProducts :many
 -- The cards of a category without the hidden ones, by name in any letter case: what is inside one piece and
--- how much is on hand at all points together.
+-- how much is on hand at all points together, and whether it stands in a recipe.
 SELECT p.id, p.name, p.base_unit, p.is_stored, p.is_sold,
        COALESCE(p.content_quantity::text, '')::text AS content_quantity,
        COALESCE(p.content_unit, '')::text AS content_unit,
-       (SELECT COALESCE(sum(b.quantity), 0) FROM stock_balances b WHERE b.product_id = p.id)::text AS on_hand
+       (SELECT COALESCE(sum(b.quantity), 0) FROM stock_balances b WHERE b.product_id = p.id)::text AS on_hand,
+       EXISTS (SELECT 1 FROM recipe_lines l WHERE l.input_product_id = p.id)::boolean AS in_recipe
 FROM products p
 WHERE p.category_id = $1 AND p.is_active
 ORDER BY LOWER(p.name), p.id;

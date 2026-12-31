@@ -151,16 +151,17 @@ sign-in buttons use the providers' official assets.
 - **Lists**: a table on a desktop, cards on a phone, with the same fields
 - **What is put away has a view of its own.** A list shows what is in use; a Toggle over it shows **only** what is hidden, closed, former, archived
   or out of use, and never both together: whoever looks for a hidden thing is hindered by the rest. It is off when the page is opened from the menu. Search, filters
-  and sums go on working on what is shown; with nothing there the list says so, "Nothing hidden". One component and one place in every list,
-  beside the filters or the page's action. Decided 2026-12-31, was: the rest was added to the list
+  and sums go on working on what is shown; with nothing there the list says so in words of its
+  own, a title alone; a search or filter that fits nothing has the usual words for no match. One component in every list: on a desktop beside the
+  filters or the page's action, on a phone on a line of its own above the list and under the filters. Decided 2026-12-31, was: the rest was added to the list
 
-  | List | Toggle | По-русски |
-  |---|---|---|
-  | Catalogue | Show only hidden | Показать только скрытые |
-  | Points | Show only closed | Показать только закрытые |
-  | Employees | Show only former | Показать только бывших |
-  | Roles | Show only archived | Показать только архивные |
-  | Equipment | Show only out of use | Показать только неиспользуемое |
+  | List | Toggle | По-русски | When there is nothing |
+  |---|---|---|---|
+  | Catalogue | Show only hidden | Показать только скрытые | Nothing hidden / Скрытых нет |
+  | Points | Show only closed | Показать только закрытые | No closed points / Закрытых точек нет |
+  | Employees | Show only former | Показать только бывших | No former employees / Бывших сотрудников нет |
+  | Roles | Show only archived | Показать только архивные | No archived roles / Архивных ролей нет |
+  | Equipment | Show only out of use | Показать только неиспользуемое | Nothing out of use / Неиспользуемого нет |
 
 - **A list remembers how it was looked at.** The search, the filters, the toggle and the tab of a list stand in the address of the page. Opening a
   card and coming back — by the browser's Back or by the link over the card — brings the same list, scrolled to where it was. A reload keeps it, and a

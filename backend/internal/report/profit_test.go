@@ -281,12 +281,14 @@ func TestCountsRefundsAndGoodsSentOnInTheProfit(t *testing.T) {
 	cup := one(`INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable, created_at, updated_at)
 		SELECT gen_random_uuid(), org_id, category_id, 'Cup', 'pcs', true, now(), now() FROM products WHERE id = $1
 		RETURNING id::text`, croissant)
+	number := 0
 	order := func(from, to string) string {
 		t.Helper()
+		number++
 		return one(`INSERT INTO orders (id, point_id, number, occurred_on, type, customer, status, customer_point_id,
 			needed_on, total, completed_on, completed_at, created_by, created_at, updated_at)
-			VALUES (gen_random_uuid(), $1, 1, '2026-11-02', 'shipment', 'point', 'completed', $2, '2026-11-02', 0,
-			'2026-11-02', now(), $3, now(), now()) RETURNING id::text`, from, to, owner)
+			VALUES (gen_random_uuid(), $1, $4, '2026-11-02', 'shipment', 'point', 'completed', $2, '2026-11-02', 0,
+			'2026-11-02', now(), $3, now(), now()) RETURNING id::text`, from, to, owner, number)
 	}
 	move := func(point, product, kind, quantity, amount, internal string, made, order any) {
 		t.Helper()

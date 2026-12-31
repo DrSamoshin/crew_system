@@ -96,8 +96,8 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Skills
 
-- `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The scheduled cloud task runs only this.
-- `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. The rules for stories and tasks live in this skill.
+- `/cycle` — the nightly cycle: releases claims older than 12 hours, runs `/plan-tasks`, then `/develop`. The nightly cloud task runs only this.
+- `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. A cloud task of its own runs it as soon as that issue is opened or gets `docs-updated`; the nightly cycle is the fallback. Only the planner closes a `type:docs-change` issue. The rules for stories and tasks live in this skill.
 - `/review` — the owner's session: approves releases and other drafts (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
 - `/develop` — developer: one task at a time, takes the reviewer's notes, opens a pull request, waits for CI and the merge.
 

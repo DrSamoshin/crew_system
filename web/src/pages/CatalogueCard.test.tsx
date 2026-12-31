@@ -182,7 +182,6 @@ test("the card: its marks, its details and what the recipe is for", async () => 
   }
   screen.getAllByText("58 pcs at 3 points");
   screen.getByText("For 40 pcs · 60 min");
-  screen.getByText("Bakery · pieces");
 });
 
 test("without prices the recipe is the same, and no Hide without catalog.edit", async () => {
@@ -1855,7 +1854,7 @@ test("a drink made for the guest has no stock and no recipes it goes into among 
   // The desktop's list, then the phone's.
   expect(labels()).toEqual([
     ["Category", "Unit", "Time to make"],
-    ["Time to make"],
+    ["Category", "Unit", "Time to make"],
   ]);
   expect(detail("Time to make").textContent).toBe("2 min");
   cleanup();
@@ -1866,7 +1865,7 @@ test("a drink made for the guest has no stock and no recipes it goes into among 
   await screen.findByRole("heading", { name: "Croissant" });
   expect(labels()).toEqual([
     ["Category", "Unit", "In stock", "Goes into", "Time to make"],
-    ["In stock", "Goes into", "Time to make"],
+    ["Category", "Unit", "In stock", "Goes into", "Time to make"],
   ]);
   cleanup();
 
@@ -1883,7 +1882,7 @@ test("a drink made for the guest has no stock and no recipes it goes into among 
   await screen.findByRole("heading", { name: "Croissant" });
   expect(labels()).toEqual([
     ["Category", "Unit", "Time to make"],
-    ["Time to make"],
+    ["Category", "Unit", "Time to make"],
   ]);
 });
 
@@ -1981,7 +1980,6 @@ test("a phone has the details as rows of their own, and its button opens the sam
   });
   renderAt("/orgs/o1/catalogue/p3", withConsumables);
   await screen.findByRole("heading", { name: "Croissant" });
-  // The phone's list has no category and no unit: they stand under the name.
   const phone = screen
     .getAllByText("Goes into", { selector: "dt" })[1]
     ?.closest("dl") as HTMLElement;
@@ -1989,7 +1987,7 @@ test("a phone has the details as rows of their own, and its button opens the sam
     within(phone)
       .getAllByRole("term")
       .map((d) => d.textContent),
-  ).toEqual(["In stock", "Goes into", "Time to make"]);
+  ).toEqual(["Category", "Unit", "In stock", "Goes into", "Time to make"]);
   within(phone).getByText("60 min for 40 pcs");
   fireEvent.click(within(phone).getByRole("button", { name: "1 recipe" }));
   const sheet = within(phone).getByRole("dialog", { name: "Goes into" });

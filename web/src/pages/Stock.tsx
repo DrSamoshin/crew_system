@@ -60,7 +60,7 @@ import { SumWithVat } from "./SumWithVat";
 // The Stock section (the stock feature), built from the mock-ups: the point is chosen at the top, and
 // whoever has one point sees it at once; Balances lists what the point holds — on hand, reserved,
 // available, the last price and the sum at cost, what is below zero first with a banner — with a
-// search and a category over the loaded list; with point.stock.edit, Add a supply. Prices and sums
+// search, categories and their fields over the loaded list (#1334); with point.stock.edit, Add a supply. Prices and sums
 // come only with point.prices.view: the API leaves them out, and so do the columns. See
 // docs/web/stock.md#balances and docs/web/design.md.
 
@@ -441,14 +441,14 @@ export function StockLanding() {
  * `/orgs/{org_id}/points/{point_id}/stock`: the balances of the chosen point. With the stock_limits
  * feature what is low follows what is below zero with the badge Low, and All / Low narrows the list to
  * it, saying how many there are; in Low the price and cost columns give way to Minimum and Up to
- * (#1019). With the category_fields feature the list is searched and filtered by the fields, on a phone too
- * (#1334). See docs/web/stock.md#balances and docs/operations/supply/restocking.md#low.
+ * (#1019). The list is searched and filtered by the categories and their fields, on a phone too (#1334),
+ * which the API sends with the category_fields feature. See docs/web/stock.md#balances and
+ * docs/operations/supply/restocking.md#low.
  */
 export function StockBalances({
   conversion = false,
   limits = false,
   restocking = false,
-  categoryFields = false,
 }: {
   // The conversion feature: Convert beside Add a supply (#999).
   conversion?: boolean;
@@ -456,9 +456,6 @@ export function StockBalances({
   limits?: boolean;
   // The restocking feature: in Low, what is coming beside the limits (#1032).
   restocking?: boolean;
-  // The category_fields feature: the search and the filters by the fields (#1334). The address then holds
-  // the ids of several categories, and the name of one without it.
-  categoryFields?: boolean;
 }) {
   const { orgId = "", pointId = "" } = useParams();
   const t = useT();
@@ -538,12 +535,6 @@ export function StockBalances({
     }).format(new Date(`${data.bought.month}-01T00:00:00Z`)),
     sum: money(data.bought.sum),
   };
-  const categories = [
-    ...new Set((data?.products ?? []).map((b) => b.category_name)),
-  ].sort((a, b) => a.localeCompare(b, locale));
-  // A category this point has nothing of, as after choosing another point, narrows nothing.
-  const category = categories.includes(view.category) ? view.category : "";
-  const term = search.trim().toLocaleLowerCase(locale);
   // The server puts what is low after what is below zero (#1019).
   const low = limits && lowOnly;
   const filters = useFieldFilters({
@@ -554,17 +545,7 @@ export function StockBalances({
     set,
     rest: (b) => !low || b.low === true,
   });
-  const shown = categoryFields
-    ? filters.shown
-    : (data?.products ?? []).filter(
-        (b) =>
-          (term === "" || b.name.toLocaleLowerCase(locale).includes(term)) &&
-          (category === "" || b.category_name === category) &&
-          (!low || b.low === true),
-      );
-  const narrowed = categoryFields
-    ? filters.narrowed
-    : term !== "" || category !== "";
+  const { shown, narrowed } = filters;
   // What stands under a name: the category, or the first fields that are filled in.
   const under = (b: Balance) => lineUnder(b.fields, b.category_name, locale);
   const negative = (data?.products ?? []).filter(below);
@@ -700,9 +681,6 @@ export function StockBalances({
       }
       return text;
     };
-    const searchLabel = categoryFields
-      ? t.catalogue.find.search
-      : t.stock.search;
     body = (
       <>
         {negative.length > 0 && (
@@ -715,49 +693,18 @@ export function StockBalances({
             <span>{t.stock.belowWhy}</span>
           </Banner>
         )}
-        <div
-          className={`${
-            limits || categoryFields
-              ? "flex flex-wrap items-center gap-3"
-              : "flex flex-col gap-3 md:flex-row md:items-center"
-          } ${pinnedFilters}`}
-        >
+        <div className={`flex flex-wrap items-center gap-3 ${pinnedFilters}`}>
           <Input
-            aria-label={searchLabel}
-            placeholder={searchLabel}
-            className={
-              categoryFields
-                ? "max-md:w-full md:w-60"
-                : limits
-                  ? "max-md:min-w-0 max-md:flex-1 md:w-75"
-                  : "md:w-75"
-            }
+            aria-label={t.catalogue.find.search}
+            placeholder={t.catalogue.find.search}
+            className="max-md:w-full md:w-60"
             value={search}
             maxLength={100}
             onChange={(e) => set({ search: e.target.value })}
           />
-          {categoryFields ? (
-            <CategoriesAndFilters filters={filters} />
-          ) : (
-            <Select
-              compact
-              aria-label={t.stock.category}
-              className="max-md:hidden md:w-48"
-              value={category}
-              onChange={(v) => set({ category: v })}
-              empty={t.stock.allCategories}
-              search
-              options={categories.map((c) => ({ value: c, label: c }))}
-            />
-          )}
+          <CategoriesAndFilters filters={filters} />
           {limits && (
-            <div
-              className={
-                categoryFields
-                  ? "max-md:w-full max-md:*:w-full max-md:*:*:flex-1"
-                  : "contents"
-              }
-            >
+            <div className="max-md:w-full max-md:*:w-full max-md:*:*:flex-1">
               <Segmented
                 label={t.stock.lowFilter}
                 value={low ? "low" : "all"}
@@ -794,7 +741,7 @@ export function StockBalances({
               )}
             </div>
           )}
-          {categoryFields && <ChosenFilters filters={filters} />}
+          <ChosenFilters filters={filters} />
         </div>
         {prices && !low && (
           // Not among the filters, which stay at the top: the sums scroll away with the cards.
@@ -867,11 +814,9 @@ export function StockBalances({
                         {lowRed(quantity(b.available, b.base_unit))}
                       </span>
                     </span>
-                    {categoryFields && (
-                      <span className="text-caption text-text-muted">
-                        {under(b)}
-                      </span>
-                    )}
+                    <span className="text-caption text-text-muted">
+                      {under(b)}
+                    </span>
                     {(b.limits !== undefined || phoneComing(b) !== "") && (
                       <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
                         <span>
@@ -942,19 +887,15 @@ export function StockBalances({
                         {red(b, quantity(b.available, b.base_unit))}
                       </span>
                     </span>
-                    {categoryFields && (
-                      <span className="text-caption text-text-muted">
-                        {under(b)}
-                      </span>
-                    )}
+                    <span className="text-caption text-text-muted">
+                      {under(b)}
+                    </span>
                     <span className="flex items-baseline justify-between gap-3 text-caption text-text-muted">
                       <span>
                         {Number(b.reserved) === 0
-                          ? categoryFields
-                            ? fill(t.stock.phoneNoneReserved, {
-                                onHand: quantity(b.on_hand, b.base_unit),
-                              })
-                            : b.category_name
+                          ? fill(t.stock.phoneNoneReserved, {
+                              onHand: quantity(b.on_hand, b.base_unit),
+                            })
                           : fill(t.stock.phoneLine, {
                               onHand: quantity(b.on_hand, b.base_unit),
                               reserved: quantity(b.reserved, b.base_unit),
@@ -973,7 +914,7 @@ export function StockBalances({
             ? restocking
               ? t.stock.lowComingFootnote
               : t.stock.lowFootnote
-            : categoryFields && narrowed
+            : narrowed
               ? fill(t.catalogue.shownOf, {
                   shown: new Intl.NumberFormat(locale).format(shown.length),
                   count: pluralText(
@@ -1051,7 +992,7 @@ export function StockBalances({
           )}
         </div>
       )}
-      {categoryFields && <FiltersDrawer filters={filters} />}
+      <FiltersDrawer filters={filters} />
       {converting && (
         <ConvertDialog
           orgId={orgId}

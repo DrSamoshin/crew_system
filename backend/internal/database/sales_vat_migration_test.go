@@ -24,8 +24,8 @@ func TestSalesVATUpAndDown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	if _, err := provider.UpTo(ctx, 44); err != nil {
-		t.Fatalf("UpTo(44): %v", err)
+	if _, err := provider.UpTo(ctx, 45); err != nil {
+		t.Fatalf("UpTo(45): %v", err)
 	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -65,8 +65,8 @@ func TestSalesVATUpAndDown(t *testing.T) {
 	)
 	write("Bun")
 	for _, step := range []struct{ name, rows string }{{"Up", "2 2"}, {"Up again", "3 3"}} {
-		if _, err := provider.UpTo(ctx, 45); err != nil {
-			t.Fatalf("%s: UpTo(45): %v", step.name, err)
+		if _, err := provider.UpTo(ctx, 46); err != nil {
+			t.Fatalf("%s: UpTo(46): %v", step.name, err)
 		}
 		write(step.name)
 		if got := text(rows); got != step.rows {
@@ -89,8 +89,8 @@ func TestSalesVATUpAndDown(t *testing.T) {
 		if step.name == "Up again" {
 			break
 		}
-		if _, err := provider.DownTo(ctx, 44); err != nil {
-			t.Fatalf("DownTo(44): %v", err)
+		if _, err := provider.DownTo(ctx, 45); err != nil {
+			t.Fatalf("DownTo(45): %v", err)
 		}
 		if got := text(columns); got != "0" {
 			t.Errorf("after Down %s columns are left", got)

@@ -8,10 +8,12 @@ import { SectionHeader } from "../components/DesignFrame";
 import { Icon } from "../components/Icon";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
+import { pinnedFilters } from "../components/ui/pinned";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -170,7 +172,9 @@ export function StockRequests({
       return data ?? refused(response, error);
     },
   });
-  useListPlace(requests.data !== undefined);
+  // The block of the requests, which scrolls on a desktop.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(requests.data !== undefined, block);
   const refresh = () =>
     queryClient.invalidateQueries({
       queryKey: ["orgs", orgId, "stock", "points", pointId],
@@ -419,6 +423,8 @@ export function StockRequests({
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.stock.requests.from },
               { label: t.stock.requests.for },
@@ -479,7 +485,7 @@ export function StockRequests({
   }
 
   return (
-    <section className={asks ? "max-md:pb-20" : undefined}>
+    <BlocksPage className={asks ? "max-md:pb-20" : undefined}>
       <SectionHeader
         tabs={tabs}
         action={
@@ -522,7 +528,9 @@ export function StockRequests({
           <ToMake orgId={orgId} pointId={pointId} />
         )}
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div
+            className={`flex flex-col gap-3 md:flex-row md:items-center md:justify-between ${pinnedFilters}`}
+          >
             <h2
               className={`text-h3 text-text-primary ${restocking ? "" : "max-md:hidden"}`}
             >
@@ -628,7 +636,7 @@ export function StockRequests({
           }}
         />
       )}
-    </section>
+    </BlocksPage>
   );
 }
 
@@ -654,6 +662,9 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       return data ?? refused(response, error);
     },
   });
+  // Its block, which scrolls on a desktop beside the requests' own.
+  const [block, setBlock] = useState<HTMLElement | null>(null);
+  useListPlace(plan.data !== undefined, block, "#to-make");
   const [orders, setOrders] = useState(false);
   const quantity = (q: string, unit: Unit) =>
     quantityOf(q, unit, t, language, locale);
@@ -743,6 +754,8 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
+            onBlock={setBlock}
             columns={[
               { label: t.stock.requests.toMake.product },
               { label: t.stock.requests.toMake.asked, align: "right" },
@@ -815,7 +828,8 @@ function ToMake({ orgId, pointId }: { orgId: string; pointId: string }) {
   }
   return (
     <div className="flex flex-col gap-3 max-md:rounded-card max-md:border max-md:border-accent-border max-md:bg-accent-subtle max-md:p-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      {/* On a phone the day stays at the top while its products scroll, on the card's own colour. */}
+      <div className="flex flex-col gap-3 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-3 max-md:-my-2 max-md:bg-accent-subtle max-md:px-3 max-md:py-2 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
           <h2 className="text-h3 text-text-primary">
             {t.stock.requests.toMake.title}

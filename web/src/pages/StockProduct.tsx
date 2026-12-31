@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router";
 import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { Input } from "../components/ui/Input";
@@ -267,7 +268,7 @@ export function StockProduct({
   );
 
   return (
-    <section
+    <BlocksPage
       className={`flex flex-col gap-6 ${converts ? "max-md:pb-36" : stocks ? "max-md:pb-20" : ""}`}
     >
       <div className="flex items-start justify-between gap-4">
@@ -370,6 +371,7 @@ export function StockProduct({
           </h2>
           <div className="max-md:hidden">
             <Table
+              scrolls
               columns={[
                 { label: t.stock.card.order },
                 { label: t.stock.card.forWhat },
@@ -441,6 +443,7 @@ export function StockProduct({
         <h2 className="text-h3 text-text-primary">{t.stock.card.byPrice}</h2>
         <div className="max-md:hidden">
           <Table
+            scrolls
             columns={[
               { label: t.stock.card.since },
               ...(prices
@@ -540,6 +543,7 @@ export function StockProduct({
           <>
             <div className="max-md:hidden">
               <Table
+                scrolls
                 columns={[
                   { label: t.stock.card.day },
                   { label: t.stock.card.what },
@@ -745,7 +749,7 @@ export function StockProduct({
           onClose={() => setCancelling(null)}
         />
       )}
-    </section>
+    </BlocksPage>
   );
 }
 

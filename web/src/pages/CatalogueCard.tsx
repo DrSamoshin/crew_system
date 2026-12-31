@@ -7,6 +7,7 @@ import type { components } from "../api/schema";
 import { Icon } from "../components/Icon";
 import { Badge } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -398,6 +399,7 @@ export function CatalogueCard({
       <>
         <div className="max-md:hidden">
           <Table
+            scrolls
             columns={[
               { label: t.catalogue.card.ingredient },
               {
@@ -438,7 +440,7 @@ export function CatalogueCard({
   }
 
   return (
-    <section className="flex flex-col gap-6 max-md:pb-6">
+    <BlocksPage className="flex flex-col gap-6 max-md:pb-6">
       <div className="flex flex-col gap-2">
         {back}
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -668,6 +670,6 @@ export function CatalogueCard({
           </div>
         </Modal>
       )}
-    </section>
+    </BlocksPage>
   );
 }

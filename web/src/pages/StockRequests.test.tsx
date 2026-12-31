@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -9,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { client } from "../lib/client";
 import { token } from "../lib/session";
+import { keepsPlace, pinnedOnPhone, scrollsInBlock } from "../test/block";
 import { renderAt, stubGet } from "../test/render";
 import {
   choices,
@@ -817,6 +819,15 @@ test("Restocking stands at the top: the lines with who and when, the status and 
     .find((t) => within(t).queryByText("When and who") !== null) as HTMLElement;
   const row = (name: string) =>
     within(table).getByText(name).closest("tr") as HTMLElement;
+  // Restocking, To make and the requests each scroll in a block of their own.
+  await screen.findAllByRole("link", { name: "Order 1, Gedimino: 30" });
+  expect(screen.getAllByRole("table")).toHaveLength(3);
+  for (const list of screen.getAllByRole("table")) {
+    await scrollsInBlock(list);
+  }
+  // On a phone the filters stay at the top.
+  pinnedOnPhone(screen.getByRole("radio", { name: "Done and declined" }));
+  pinnedOnPhone(screen.getByRole("combobox", { name: "Day" }));
   within(row("Paper cup")).getByText("880 pcs");
   within(row("Paper cup")).getByText("Ordered");
   within(row("Paper cup")).getByRole("button", { name: "Receive" });
@@ -1009,4 +1020,33 @@ test("a second Receive fills in what is left; more asks nothing; the lines are r
   );
   // The Restocking part reads its lines again, to show the line as it now is.
   await waitFor(() => expect(reads).toBeGreaterThan(before_));
+});
+
+test("coming back from an order brings the same place in To make and in the requests", async () => {
+  stub();
+  const router = renderAt("/orgs/o1/points/m1/requests", {
+    stock: true,
+    ordersToStock: true,
+    shipments: true,
+  });
+  const link = { name: "Order 1, Gedimino: 30" };
+  const toMake = async () =>
+    (await screen.findAllByRole("link", link))[0]?.closest(
+      "table",
+    ) as HTMLElement;
+  const leave = async () => {
+    await act(() => router.navigate("/orgs/o1/points/m1/orders/o1"));
+    await waitFor(() =>
+      expect(screen.queryAllByRole("link", link)).toEqual([]),
+    );
+  };
+  await keepsPlace(router, toMake, leave);
+  await keepsPlace(
+    router,
+    async () => {
+      await waitFor(() => expect(requestsTable()).toBeDefined());
+      return requestsTable();
+    },
+    leave,
+  );
 });

@@ -14,11 +14,13 @@ import { SectionHeader } from "../components/DesignFrame";
 import { Icon } from "../components/Icon";
 import { Badge, type BadgeTone } from "../components/ui/Badge";
 import { Banner } from "../components/ui/Banner";
+import { BlocksPage } from "../components/ui/BlocksPage";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Dialog";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Input } from "../components/ui/Input";
 import { pinnedFilters } from "../components/ui/pinned";
+import { PinnedAction } from "../components/ui/PinnedAction";
 import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { ErrorPanel, SkeletonRows } from "../components/ui/States";
@@ -34,6 +36,7 @@ import {
   useT,
 } from "../lib/language";
 import { backToList, useListPlace, useListView } from "../lib/listView";
+import { useIsPhone } from "../lib/phone";
 import { useAccess } from "../lib/queries";
 import {
   decimalOf,
@@ -708,6 +711,7 @@ export function StockOrder() {
   const [made, setMade] = useState<Record<string, string>>({});
   const [cancelling, setCancelling] = useState(false);
   const [changing, setChanging] = useState(false);
+  const phone = useIsPhone();
   // The made quantities typed, in base units, as the order is read for them.
   const [sent, setSent] = useState<Record<string, string>>({});
   const order = useQuery({
@@ -850,8 +854,36 @@ export function StockOrder() {
   const canCancel =
     edits && (isOpen || (o.status === "completed" && o.cancellable));
 
+  // On a phone the actions of an open order stay at the bottom, Complete the order first.
+  const pinned = phone && edits && isOpen;
+  const actions = (
+    <>
+      {canCancel && (
+        <Button
+          variant="danger"
+          large={pinned}
+          onClick={() => setCancelling(true)}
+        >
+          {t.stock.orders.detail.cancel}
+        </Button>
+      )}
+      {edits && isOpen && (
+        <Button
+          variant="primary"
+          large={pinned}
+          disabled={complete.isPending || o.lines.some(invalid)}
+          onClick={() => complete.mutate(o)}
+        >
+          {t.stock.orders.detail.complete}
+        </Button>
+      )}
+    </>
+  );
+
   return (
-    <section className="flex flex-col gap-6">
+    <BlocksPage
+      className={`flex flex-col gap-6 ${pinned ? "max-md:pb-36" : ""}`}
+    >
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           {back}
@@ -877,22 +909,7 @@ export function StockOrder() {
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-3 md:flex-row">
-          {canCancel && (
-            <Button variant="danger" onClick={() => setCancelling(true)}>
-              {t.stock.orders.detail.cancel}
-            </Button>
-          )}
-          {edits && isOpen && (
-            <Button
-              variant="primary"
-              disabled={complete.isPending || o.lines.some(invalid)}
-              onClick={() => complete.mutate(o)}
-            >
-              {t.stock.orders.detail.complete}
-            </Button>
-          )}
-        </div>
+        {!pinned && <div className="flex gap-3">{actions}</div>}
       </div>
       {complete.error !== null && (
         <Banner tone="error">{message(complete.error)}</Banner>
@@ -903,6 +920,7 @@ export function StockOrder() {
           {t.stock.orders.detail.whatIsMade}
         </h2>
         <Table
+          scrolls
           columns={[
             { label: t.stock.orders.detail.product },
             { label: t.stock.orders.planned, align: "right" },
@@ -994,6 +1012,20 @@ export function StockOrder() {
           })()}
         </h2>
         <Table
+          scrolls
+          total={
+            prices && o.cost !== undefined ? (
+              <>
+                <td className="px-4 text-body-strong">
+                  {t.stock.orders.detail.total}
+                </td>
+                <td colSpan={isOpen ? 3 : 1} />
+                <td className="px-4 text-right text-body-strong tabular-nums">
+                  {decimalText(o.cost, locale)}
+                </td>
+              </>
+            ) : undefined
+          }
           columns={[
             { label: t.stock.orders.detail.ingredient },
             { label: t.stock.orders.detail.leaves, align: "right" },
@@ -1045,17 +1077,6 @@ export function StockOrder() {
               </TableRow>
             );
           })}
-          {prices && o.cost !== undefined && (
-            <tr className="h-13 bg-bg-subtle">
-              <td className="px-4 text-body-strong">
-                {t.stock.orders.detail.total}
-              </td>
-              <td colSpan={isOpen ? 3 : 1} />
-              <td className="px-4 text-right text-body-strong tabular-nums">
-                {decimalText(o.cost, locale)}
-              </td>
-            </tr>
-          )}
         </Table>
         {isOpen && short.length > 0 && (
           <Banner tone="warning">
@@ -1076,6 +1097,11 @@ export function StockOrder() {
         )}
       </div>
 
+      {pinned && (
+        <PinnedAction>
+          <div className="flex flex-col-reverse gap-3">{actions}</div>
+        </PinnedAction>
+      )}
       {cancelling && (
         <Modal
           kind="confirm"
@@ -1118,7 +1144,7 @@ export function StockOrder() {
           onClose={() => setChanging(false)}
         />
       )}
-    </section>
+    </BlocksPage>
   );
 }
 

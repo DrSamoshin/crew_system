@@ -5,15 +5,19 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
 import { Icon } from "../Icon";
 import { fill, useLocale, useT } from "../../lib/language";
+import { useIsPhone } from "../../lib/phone";
+import { showOnTop } from "./SelectSheet";
 
 // Choosing a period (task #1087): the calendar the period between a page's arrows opens — under it on a
-// desktop, a bottom sheet on a phone. One element styled by width, so it needs no script to tell a phone.
+// desktop, a bottom sheet on a phone. One element styled by width; only what stands `over` the page asks
+// for a phone.
 // A choice applies at once and closes it; Escape, a press outside and ✕ on the sheet close it with nothing
 // changed; the focus returns to the button that opened it. No period is closed to choosing. The shell and
 // the grid of months are shared by the month and the week calendars. See
@@ -43,6 +47,10 @@ function monthText(
   return `${text.slice(0, 1).toLocaleUpperCase(locale)}${text.slice(1)}`;
 }
 
+// How far a popover over the page stands from its button and from the edges of the window.
+const GAP = 6;
+const EDGE = 8;
+
 /**
  * The popover on a desktop, the bottom sheet "title" on a phone. It closes on Escape, on a press outside
  * it and the button that opened it, and on ✕; whoever opened it gives the focus back to its button.
@@ -53,6 +61,7 @@ export function PeriodPopover({
   onClose,
   footer,
   side = "right",
+  over = false,
   children,
 }: {
   title: string;
@@ -66,10 +75,50 @@ export function PeriodPopover({
    * enough for it.
    */
   side?: "left" | "right";
+  /** On a desktop it stands by its button over the page: what scrolls around the button does not cut it. */
+  over?: boolean;
   children: ReactNode;
 }) {
   const t = useT();
+  const phone = useIsPhone();
+  const lifted = over && !phone;
   const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = panel.current;
+    const button = anchor.current;
+    if (!lifted || element === null || button === null) {
+      return;
+    }
+    showOnTop(element);
+    const place = () => {
+      // Under the button and to its right edge; above it when there is no room below, never off the window.
+      const at = button.getBoundingClientRect();
+      const { width, height } = element.getBoundingClientRect();
+      const under = at.bottom + GAP;
+      const top =
+        under + height <= window.innerHeight - EDGE
+          ? under
+          : Math.max(EDGE, at.top - GAP - height);
+      const left = Math.max(EDGE, at.right - width);
+      Object.assign(element.style, {
+        position: "fixed",
+        inset: `${top}px auto auto ${left}px`,
+        margin: "0",
+        maxHeight: `calc(100vh - ${2 * EDGE}px)`,
+        overflowY: "auto",
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      // Narrowed to a phone while open, it is the bottom sheet again.
+      element.removeAttribute("popover");
+      element.removeAttribute("style");
+    };
+  }, [lifted, anchor]);
   const latest = useRef(onClose);
   useEffect(() => {
     latest.current = onClose;
@@ -111,7 +160,7 @@ export function PeriodPopover({
         ref={panel}
         role="dialog"
         aria-labelledby={titleId}
-        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-large-card bg-bg-canvas pb-5 md:absolute md:inset-x-auto md:top-full md:bottom-auto md:mt-1.5 md:w-77 md:rounded-card md:border md:border-border-default md:pb-0 md:shadow-lg ${side === "left" ? "md:right-0 xl:right-auto xl:left-0" : "md:right-0"}`}
+        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col max-md:max-h-[85vh] rounded-t-large-card bg-bg-canvas pb-5 md:absolute md:inset-x-auto md:top-full md:bottom-auto md:mt-1.5 md:w-77 md:rounded-card md:border md:border-border-default md:pb-0 md:shadow-lg ${side === "left" ? "md:right-0 xl:right-auto xl:left-0" : "md:right-0"}`}
       >
         <div aria-hidden="true" className="flex justify-center pt-2 md:hidden">
           <span className="h-1 w-9 rounded-full bg-border-control" />
@@ -128,7 +177,9 @@ export function PeriodPopover({
             <Icon icon={X} label={t.common.close} />
           </button>
         </header>
-        <div className="px-5 pt-3 md:px-3 md:pt-3">{children}</div>
+        <div className="px-5 pt-3 max-md:min-h-0 max-md:overflow-y-auto md:px-3">
+          {children}
+        </div>
         {footer !== null && (
           <div className="px-5 pt-3 md:border-t md:border-border-default md:px-3 md:py-2.5">
             {footer}

@@ -29,7 +29,7 @@ function UsesList({
     first.current?.focus();
   }, []);
   return (
-    <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto text-left md:max-h-104 md:gap-0 md:pb-3">
+    <ul className="flex flex-col gap-2 text-left md:max-h-104 md:gap-0 md:overflow-y-auto md:pb-3">
       {uses.map((use, i) => (
         <li key={use.id}>
           <Link

@@ -449,6 +449,10 @@ const sentences: Sentences = {
     "A product has this value, so it cannot be deleted.",
   category_fields_order:
     "The fields of the category have changed. Look at them and put them in order again.",
+  product_field_value:
+    "What is entered does not fit the field: one value, or a number from 0 with up to 4 decimals.",
+  product_fields_changed:
+    "The fields of the category or their values have changed. Open the card again.",
   discount_name: "A discount needs a name of 1 to 100 characters.",
   discount_name_taken:
     "The organisation already has a discount with this name.",

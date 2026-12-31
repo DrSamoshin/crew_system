@@ -248,6 +248,8 @@ var refusals = []refusal{
 	{catalogue.ErrOptionExists, http.StatusConflict, api.ErrorCodeProductFieldOptionExists},
 	{catalogue.ErrOptionUsed, http.StatusConflict, api.ErrorCodeProductFieldOptionUsed},
 	{catalogue.ErrFieldsOrder, http.StatusConflict, api.ErrorCodeCategoryFieldsOrder},
+	{catalogue.ErrFieldValue, http.StatusBadRequest, api.ErrorCodeProductFieldValue},
+	{catalogue.ErrFieldsChanged, http.StatusConflict, api.ErrorCodeProductFieldsChanged},
 	{catalogue.ErrName, http.StatusBadRequest, api.ErrorCodeProductName},
 	{catalogue.ErrUnit, http.StatusBadRequest, api.ErrorCodeProductUnit},
 	{catalogue.ErrMarks, http.StatusBadRequest, api.ErrorCodeProductMarks},

@@ -208,10 +208,11 @@ type productBody struct {
 	Hidden          *bool              `json:"hidden"`
 	ContentQuantity string             `json:"content_quantity"`
 	ContentUnit     string             `json:"content_unit"`
+	Fields          []api.FieldEntry   `json:"fields"`
 }
 
 // readProduct reads a card as sent; what is inside one piece only with the pack_contents feature,
-// ignored without it. The Consumable mark is read always and refused without the consumables feature.
+// ignored without it, and so are the fields without category_fields. The Consumable mark is read always and refused without the consumables feature.
 func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden bool) (catalogue.Draft, bool) {
 	var body productBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil ||
@@ -226,6 +227,9 @@ func (s *Server) readProduct(w http.ResponseWriter, r *http.Request, withHidden 
 	}
 	if s.packContents {
 		d.Contents, d.ContentQuantity, d.ContentUnit = true, body.ContentQuantity, body.ContentUnit
+	}
+	if s.categoryFields {
+		d.Fields = fieldEntries(body.Fields)
 	}
 	return d, true
 }
@@ -458,6 +462,10 @@ func (s *Server) productCard(c catalogue.Card) api.ProductCard {
 		with := s.cardUses(c.GoesWith)
 		out.GoesWith = &with
 	}
+	if s.categoryFields {
+		fields := cardFields(c.Fields)
+		out.Fields = &fields
+	}
 	if r := c.Recipe; r != nil {
 		pr := api.PricedRecipe{Lines: make([]api.PricedRecipeLine, 0, len(r.Lines)), MaterialCost: opt(r.MaterialCost),
 			MissingPrices: namedCards(r.MissingPrices), WithoutMinutes: namedCards(r.WithoutMinutes)}
@@ -519,6 +527,9 @@ func (s *Server) GetProductCard(w http.ResponseWriter, r *http.Request, orgID ap
 	}
 	if s.sales {
 		options = append(options, catalogue.WithSales())
+	}
+	if s.categoryFields {
+		options = append(options, catalogue.WithFields())
 	}
 	got, err := catalogue.ReadCard(r.Context(), s.orgs.Pool, subject, catalogueID(productID), point, s.orgs.Now(),
 		hourOf, options...)

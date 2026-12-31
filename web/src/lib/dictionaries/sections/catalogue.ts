@@ -256,6 +256,18 @@ export const catalogueEn = {
     loadFailed: "The prices could not be loaded",
     save: "Save",
   },
+  // The limits of a card kept in stock, a row for each point (#1234).
+  limits: {
+    title: "Limits",
+    point: "Point",
+    available: "Available",
+    minimum: "Minimum",
+    upTo: "Up to",
+    notSet: "Not set",
+    phoneLimits: "{minimum}, up to {upTo}",
+    phoneAvailable: "{quantity} available",
+    loadFailed: "The limits could not be loaded",
+  },
 };
 
 export const catalogueRu: typeof catalogueEn = {
@@ -502,5 +514,16 @@ export const catalogueRu: typeof catalogueEn = {
     none: "Без цены",
     loadFailed: "Не удалось загрузить цены",
     save: "Сохранить",
+  },
+  limits: {
+    title: "Лимиты",
+    point: "Точка",
+    available: "Доступно",
+    minimum: "Минимум",
+    upTo: "До",
+    notSet: "Не заданы",
+    phoneLimits: "{minimum}, до {upTo}",
+    phoneAvailable: "Доступно {quantity}",
+    loadFailed: "Не удалось загрузить лимиты",
   },
 };

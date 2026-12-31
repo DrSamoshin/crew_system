@@ -26,6 +26,7 @@ import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import { amountOf, CardDialog } from "./Catalogue";
 import { CardConsumables } from "./CatalogueConsumables";
+import { CardLimits } from "./CatalogueLimits";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
 import { message, refused } from "../lib/errors";
@@ -33,7 +34,8 @@ import { message, refused } from "../lib/errors";
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
 // priced at a chosen point with the material cost of one, the recipe dialog (CatalogueRecipe), and
 // Hide, or Delete while it was used nowhere, with org.catalog.edit. The figures are the server's
-// (GET /products/{id}); the screen lays them out. The Prices part is CataloguePrices.
+// (GET /products/{id}); the screen lays them out. The Prices part is CataloguePrices, the
+// Limits part CatalogueLimits.
 // See docs/web/catalogue.md#a-card.
 
 export type ProductCard = components["schemas"]["ProductCard"];
@@ -101,6 +103,7 @@ export function CatalogueCard({
   packContents = false,
   consumables = false,
   sales = false,
+  limits = false,
 }: {
   // The pack_contents feature: what is inside one piece among the details and in Edit (#990).
   packContents?: boolean;
@@ -110,6 +113,8 @@ export function CatalogueCard({
   // The sales feature: Edit says a product without a recipe is sold and takes no ingredients (#1137); the
   // card's details say what the server answers.
   sales?: boolean;
+  // The limits_tab_and_card feature: the limits of a card kept in stock at every point (#1234).
+  limits?: boolean;
 }) {
   const { orgId = "", productId = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -709,6 +714,9 @@ export function CatalogueCard({
       )}
       {!consumable && data.points.length > 0 && (
         <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
+      )}
+      {limits && (p.ingredient || consumable) && (
+        <CardLimits orgId={orgId} productId={p.id} unit={p.base_unit} />
       )}
       <div className="md:hidden">{hideButton(true)}</div>
       {editing && (

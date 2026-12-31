@@ -1,6 +1,7 @@
 import { Check, ChevronDown, Lock } from "lucide-react";
 import {
   type KeyboardEvent,
+  type MouseEvent,
   useEffect,
   useId,
   useLayoutEffect,
@@ -10,12 +11,18 @@ import {
 
 import { Icon } from "../Icon";
 import { useT } from "../../lib/language";
+import { useIsPhone } from "../../lib/phone";
+import { Input } from "./Input";
+import { OwnSelectSheet, showOnTop } from "./OwnSelectSheet";
 
 // Select with a list of its own (docs/web/design.md#choosing-from-a-list): one component for every
 // drop-down list, in place of the browser's list of Select.tsx. Screens move to it behind
 // select_own_list (story #1252). The field has the states of Input; the list stands under it, as wide
 // as it, up to eight rows. The focus stays on the field while the list is open, and the row the
 // keyboard or the pointer is on is told by aria-activedescendant.
+//
+// With `search` the field is typed in and narrows the list; what is typed is never a value. On a phone the
+// field is a button in both cases, and the list is in a bottom sheet with the search at its top.
 
 export type SelectOption = {
   value: string;
@@ -28,6 +35,9 @@ export type SelectOption = {
 const MAX_ROWS = 8;
 const ROW = { one: 36, two: 52 } as const;
 const ROW_GAP = 2;
+// On a phone the rows are cards.
+const CARD = { one: 44, two: 56 } as const;
+const CARD_GAP = 8;
 const PADDING = 4;
 const BORDER = 1;
 /** Between the field and the list. */
@@ -62,6 +72,7 @@ export function OwnSelect({
   disabled = false,
   placeholder,
   empty,
+  search = false,
   options,
   value,
   onChange,
@@ -82,6 +93,8 @@ export function OwnSelect({
   placeholder?: string;
   /** The empty choice, "All categories" or "Not chosen": the first row, with the value "". */
   empty?: string;
+  /** Typing narrows the list: for what the organisation has and the long lists of the system. */
+  search?: boolean;
   options: readonly SelectOption[];
   value: string;
   onChange: (value: string) => void;
@@ -101,62 +114,119 @@ export function OwnSelect({
   const noteId = `${fieldId}-note`;
   const rowId = (index: number) => `${listId}-${index}`;
 
-  const field = useRef<HTMLButtonElement>(null);
+  const phone = useIsPhone();
+  const place = phone ? "sheet" : "list";
+  // The field: an input with search on a desktop, a button otherwise.
+  const field = useRef<HTMLInputElement | HTMLButtonElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
   // The pointer moved onto the active row: it is in view already, and the list must not jump under it.
   const byPointer = useRef(false);
-  const [opened, setOpened] = useState(false);
+  // Where it is open: a window that changes its layout closes it.
+  const [opened, setOpened] = useState<"list" | "sheet" | null>(null);
   const [moved, setMoved] = useState(0);
+  // The keyboard moved the active row: only then is it marked on a phone.
+  const [keyed, setKeyed] = useState(false);
+  // What is typed in the search; null while the field shows the choice.
+  const [query, setQuery] = useState<string | null>(null);
 
-  const rows: readonly SelectOption[] =
+  const all: readonly SelectOption[] =
     empty === undefined ? options : [{ value: "", label: empty }, ...options];
+  const text = (query ?? "").trim().toLowerCase();
+  // The empty choice is not among what is searched.
+  const rows =
+    text === ""
+      ? all
+      : options.filter((row) => row.label.toLowerCase().includes(text));
   const count = rows.length;
-  const rowHeight = rows.some((row) => row.detail !== undefined)
-    ? ROW.two
-    : ROW.one;
-  const chosenIndex = rows.findIndex((row) => row.value === value);
-  const chosen = rows[chosenIndex];
-  const open = opened && !locked && !disabled && count > 0;
-  if (opened && !open) {
+  // One height for the whole list, whatever is typed.
+  const size = phone ? CARD : ROW;
+  const rowHeight = all.some((row) => row.detail !== undefined)
+    ? size.two
+    : size.one;
+  const rowGap = phone ? CARD_GAP : ROW_GAP;
+  const chosen = all.find((row) => row.value === value);
+  const chosenIndex = Math.max(
+    all.findIndex((row) => row.value === value),
+    0,
+  );
+  const canOpen = !locked && !disabled && (search || all.length > 0);
+  const open = opened === place && canOpen;
+  if (opened !== null && !open) {
     // Locked, disabled or emptied while open: it does not come back by itself afterwards.
-    setOpened(false);
+    setOpened(null);
+    setQuery(null);
   }
-  // The rows may change while the list is open.
+  // The rows may change while the list is open; -1 when there are none.
   const active = Math.min(moved, count - 1);
 
   const show = () => {
-    if (locked || disabled || count === 0) {
+    if (!canOpen) {
       return;
     }
     byPointer.current = false;
-    setMoved(Math.max(chosenIndex, 0));
-    setOpened(true);
+    setKeyed(false);
+    setMoved(chosenIndex);
+    setOpened(place);
     // Safari does not focus a button on a press.
     field.current?.focus();
   };
-  const close = () => setOpened(false);
-  const choose = (row: SelectOption | undefined) => {
+  // Typed text is not a value: closing brings back what was chosen.
+  const close = () => {
+    setOpened(null);
+    setQuery(null);
+  };
+  /** Closes it and, from the sheet, gives the focus back to the field. */
+  const closeToField = () => {
     close();
-    if (row !== undefined && row.value !== value) {
+    if (phone) {
+      field.current?.focus();
+    }
+  };
+  const choose = (row: SelectOption) => {
+    closeToField();
+    if (row.value !== value) {
       onChange(row.value);
     }
   };
-
-  // The list is a popover, in the top layer of the page: a dialog that scrolls does not cut it, and it
-  // stays inside the dialog for a screen reader.
-  useLayoutEffect(() => {
-    const panel = list.current;
-    if (!open || panel === null) {
+  const type = (typed: string) => {
+    if (!canOpen) {
       return;
     }
-    if (typeof panel.showPopover === "function") {
-      panel.popover = "manual";
-      // Shown already when only the number of rows changed; showing it twice throws.
-      if (!panel.matches(":popover-open")) {
-        panel.showPopover();
-      }
+    byPointer.current = false;
+    setKeyed(false);
+    setQuery(typed);
+    setMoved(typed.trim() === "" ? chosenIndex : 0);
+    setOpened(place);
+  };
+
+  // While the field shows the choice its text is selected, so that typing replaces it.
+  useLayoutEffect(() => {
+    const input = field.current;
+    if (
+      query === null &&
+      input instanceof HTMLInputElement &&
+      document.activeElement === input
+    ) {
+      input.select();
     }
-    const place = () => {
+  }, [open, query, chosen?.label]);
+
+  // The sheet takes the focus to its list and not to the search: it is a list first, and the keyboard of
+  // the phone would cover it.
+  useLayoutEffect(() => {
+    if (open && phone) {
+      list.current?.focus({ preventScroll: true });
+    }
+  }, [open, phone]);
+
+  // On a desktop the list is a popover under the field.
+  useLayoutEffect(() => {
+    const panel = list.current;
+    if (!open || phone || panel === null) {
+      return;
+    }
+    showOnTop(panel);
+    const put = () => {
       const box = field.current?.getBoundingClientRect();
       if (box === undefined) {
         return;
@@ -164,7 +234,8 @@ export function OwnSelect({
       const { top, height } = placeList(
         box,
         window.innerHeight,
-        count,
+        // "Nothing found" takes a row.
+        Math.max(count, 1),
         rowHeight,
       );
       panel.style.top = `${top}px`;
@@ -174,18 +245,18 @@ export function OwnSelect({
     };
     const onScroll = (event: Event) => {
       if (event.target !== panel) {
-        place();
+        put();
       }
     };
-    place();
-    window.addEventListener("resize", place);
+    put();
+    window.addEventListener("resize", put);
     // Captured: the scroll of a dialog or a block does not bubble.
     window.addEventListener("scroll", onScroll, true);
     return () => {
-      window.removeEventListener("resize", place);
+      window.removeEventListener("resize", put);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, count, rowHeight]);
+  }, [open, phone, count, rowHeight]);
 
   // The active row is in view; the page around the list does not scroll for it.
   useLayoutEffect(() => {
@@ -193,37 +264,47 @@ export function OwnSelect({
     if (!open || panel === null || byPointer.current) {
       return;
     }
-    const top = active * (rowHeight + ROW_GAP);
+    const top = active * (rowHeight + rowGap);
     const bottom = top + rowHeight + 2 * PADDING;
     if (top < panel.scrollTop) {
       panel.scrollTop = top;
     } else if (bottom > panel.scrollTop + panel.clientHeight) {
       panel.scrollTop = bottom - panel.clientHeight;
     }
-  }, [open, active, rowHeight]);
+  }, [open, active, rowHeight, rowGap, query]);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || phone) {
       return;
     }
     const onPress = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (!field.current?.contains(target) && !list.current?.contains(target)) {
-        setOpened(false);
+        setOpened(null);
+        setQuery(null);
       }
     };
     document.addEventListener("pointerdown", onPress);
     return () => document.removeEventListener("pointerdown", onPress);
-  }, [open]);
+  }, [open, phone]);
 
   const move = (to: number) => {
     byPointer.current = false;
-    setMoved(Math.min(Math.max(to, 0), count - 1));
+    setKeyed(true);
+    setMoved(Math.max(Math.min(to, count - 1), 0));
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) {
+      // The key belongs to the input method.
+      return;
+    }
     if (!open) {
-      if (event.key === "ArrowDown") {
+      // Enter presses a button by itself; in an input it would send the form.
+      if (
+        event.key === "ArrowDown" ||
+        (event.key === "Enter" && search && !phone && canOpen)
+      ) {
         event.preventDefault();
         show();
       }
@@ -241,13 +322,15 @@ export function OwnSelect({
       case "Enter":
         // Prevented, or the browser presses the field and opens the list again.
         event.preventDefault();
-        choose(rows[active]);
+        if (rows[active] !== undefined) {
+          choose(rows[active]);
+        }
         break;
       case "Escape":
         // Closes the list only: a dialog listens to Escape on the document.
         event.preventDefault();
         event.stopPropagation();
-        close();
+        closeToField();
         break;
     }
   };
@@ -267,6 +350,102 @@ export function OwnSelect({
         ? { "aria-labelledby": labelId }
         : {};
 
+  const activeId = open && active >= 0 ? rowId(active) : undefined;
+  const fieldProps = {
+    id: fieldId,
+    role: "combobox",
+    ...named,
+    "aria-expanded": open,
+    "aria-controls": open ? listId : undefined,
+    "aria-activedescendant": phone ? undefined : activeId,
+    "aria-readonly": locked ? true : undefined,
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby": describedBy,
+    disabled,
+    onKeyDown,
+    // In the sheet the focus is elsewhere while it is open.
+    onBlur: phone ? undefined : close,
+  } as const;
+  const look = (muted: boolean) =>
+    `${compact ? "h-9" : "h-10"} w-full truncate rounded-control border pr-9 pl-3 text-left text-body focus:ring-2 focus:ring-accent-border focus:outline-none ${
+      locked
+        ? "cursor-not-allowed border-border-control bg-bg-subtle text-text-muted"
+        : `bg-bg-canvas ${border} ${muted ? "text-text-muted" : "text-text-primary"}`
+    }`;
+
+  const choices = open && (
+    <div
+      ref={list}
+      id={listId}
+      role={count === 0 ? undefined : "listbox"}
+      {...(count === 0 ? {} : named)}
+      {...(phone
+        ? {
+            tabIndex: -1,
+            "aria-activedescendant": activeId,
+            style: { paddingTop: PADDING },
+            className:
+              "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-9 focus:outline-none",
+          }
+        : {
+            // The focus stays on the field, or its blur would close the list before the choice.
+            onMouseDown: (event: MouseEvent) => event.preventDefault(),
+            style: { padding: PADDING, borderWidth: BORDER },
+            className:
+              "fixed inset-auto z-60 m-0 overflow-y-auto overscroll-contain rounded-control border-border-default bg-bg-canvas shadow-lg",
+          })}
+    >
+      {count === 0 && (
+        <div
+          role="status"
+          style={{ height: rowHeight }}
+          className={`flex items-center text-body text-text-muted ${phone ? "" : "px-3"}`}
+        >
+          {t.common.nothingFound}
+        </div>
+      )}
+      {rows.map((row, index) => (
+        <div
+          key={row.value}
+          id={rowId(index)}
+          role="option"
+          aria-selected={row.value === value}
+          onPointerMove={() => {
+            byPointer.current = true;
+            setKeyed(false);
+            setMoved(index);
+          }}
+          onClick={() => choose(row)}
+          style={{
+            height: rowHeight,
+            marginTop: index === 0 ? 0 : rowGap,
+          }}
+          className={`flex cursor-pointer items-center gap-2 ${
+            phone
+              ? "rounded-small-card border border-border-default px-4 hover:bg-accent-subtle"
+              : "rounded-control px-3"
+          } ${index === active && (keyed || !phone) ? "bg-accent-subtle" : ""}`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-body text-text-primary">
+              {row.label}
+            </div>
+            {row.detail !== undefined && (
+              <div className="truncate text-caption text-text-muted">
+                {row.detail}
+              </div>
+            )}
+          </div>
+          {row.value === value && (
+            <span className="shrink-0 text-accent-default">
+              <Icon icon={Check} />
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
       {label !== undefined && (
@@ -284,31 +463,43 @@ export function OwnSelect({
         </label>
       )}
       <div className="relative">
-        <button
-          ref={field}
-          type="button"
-          id={fieldId}
-          role="combobox"
-          {...named}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open ? rowId(active) : undefined}
-          aria-readonly={locked ? true : undefined}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          disabled={disabled}
-          onClick={() => (open ? close() : show())}
-          onKeyDown={onKeyDown}
-          onBlur={close}
-          className={`${compact ? "h-9" : "h-10"} w-full truncate rounded-control border pr-9 pl-3 text-left text-body focus:ring-2 focus:ring-accent-border focus:outline-none ${
-            locked
-              ? "cursor-not-allowed border-border-control bg-bg-subtle text-text-muted"
-              : `bg-bg-canvas ${border} ${chosen === undefined ? "text-text-muted" : "text-text-primary"}`
-          }`}
-        >
-          {chosen?.label ?? placeholder}
-        </button>
+        {search && !phone ? (
+          <input
+            {...fieldProps}
+            ref={(element) => {
+              field.current = element;
+            }}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            aria-autocomplete="list"
+            readOnly={locked}
+            placeholder={placeholder}
+            value={query ?? chosen?.label ?? ""}
+            onChange={(event) => type(event.target.value)}
+            onFocus={(event) => event.currentTarget.select()}
+            // A press while it is open places the cursor in the text.
+            onClick={() => {
+              if (!open) {
+                show();
+              }
+            }}
+            className={`${look(false)} placeholder:text-text-muted`}
+          />
+        ) : (
+          <button
+            {...fieldProps}
+            ref={(element) => {
+              field.current = element;
+            }}
+            type="button"
+            aria-haspopup={phone ? "dialog" : "listbox"}
+            onClick={() => (open ? close() : show())}
+            className={look(chosen === undefined)}
+          >
+            {chosen?.label ?? placeholder}
+          </button>
+        )}
         <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-text-muted">
           {locked ? (
             <Icon icon={Lock} label={t.common.locked} />
@@ -316,52 +507,32 @@ export function OwnSelect({
             <Icon icon={ChevronDown} />
           )}
         </span>
-        {open && (
-          <div
-            ref={list}
-            id={listId}
-            role="listbox"
-            {...named}
-            // The focus stays on the field, or its blur would close the list before the choice.
-            onMouseDown={(event) => event.preventDefault()}
-            style={{ padding: PADDING, borderWidth: BORDER }}
-            className="fixed inset-auto z-60 m-0 overflow-y-auto overscroll-contain rounded-control border-border-default bg-bg-canvas shadow-lg"
+        {!phone && choices}
+        {phone && open && (
+          <OwnSelectSheet
+            title={label ?? ariaLabel}
+            onClose={closeToField}
+            onLeave={close}
+            onKeyDown={onKeyDown}
+            search={
+              search ? (
+                <Input
+                  role="combobox"
+                  aria-label={label ?? ariaLabel}
+                  aria-autocomplete="list"
+                  aria-expanded
+                  aria-controls={listId}
+                  aria-activedescendant={activeId}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={query ?? ""}
+                  onChange={(event) => type(event.target.value)}
+                />
+              ) : undefined
+            }
           >
-            {rows.map((row, index) => (
-              <div
-                key={row.value}
-                id={rowId(index)}
-                role="option"
-                aria-selected={index === chosenIndex}
-                onPointerMove={() => {
-                  byPointer.current = true;
-                  setMoved(index);
-                }}
-                onClick={() => choose(row)}
-                style={{
-                  height: rowHeight,
-                  marginTop: index === 0 ? 0 : ROW_GAP,
-                }}
-                className={`flex cursor-pointer items-center gap-2 rounded-control px-3 ${index === active ? "bg-accent-subtle" : ""}`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-body text-text-primary">
-                    {row.label}
-                  </div>
-                  {row.detail !== undefined && (
-                    <div className="truncate text-caption text-text-muted">
-                      {row.detail}
-                    </div>
-                  )}
-                </div>
-                {index === chosenIndex && (
-                  <span className="shrink-0 text-accent-default">
-                    <Icon icon={Check} />
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
+            {choices}
+          </OwnSelectSheet>
         )}
       </div>
       {note && (

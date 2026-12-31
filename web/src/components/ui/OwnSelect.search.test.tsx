@@ -1,0 +1,261 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { en } from "../../lib/dictionaries/en";
+import { ru } from "../../lib/dictionaries/ru";
+import { Modal } from "./Dialog";
+import { OwnSelect } from "./OwnSelect";
+
+// Select with search, and Select on a phone (#1255). See docs/web/design.md#choosing-from-a-list.
+
+const OPTIONS = [
+  { value: "a", label: "Alpha one", detail: "First" },
+  { value: "b", label: "Beta", detail: "Second" },
+  { value: "g", label: "Big alpha", detail: "Third" },
+];
+
+type Props = Partial<ComponentProps<typeof OwnSelect>>;
+
+function Field({ value: start = "", onChange, ...props }: Props) {
+  const [value, setValue] = useState(start);
+  return (
+    <OwnSelect
+      label="Letter"
+      options={OPTIONS}
+      search
+      {...props}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
+/** The window of a phone; returns what turns it into a desktop. */
+function onPhone() {
+  let desktop = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", () => ({
+    get matches() {
+      return desktop;
+    },
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+  }));
+  return () => {
+    desktop = true;
+    listeners.forEach((listener) => listener());
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const field = () =>
+  screen.getByRole<HTMLInputElement>("combobox", { name: "Letter" });
+const list = () => screen.queryByRole("listbox", { name: "Letter" });
+const rows = () => screen.getAllByRole("option");
+const names = () =>
+  rows().map((row) => row.querySelector(".text-body")?.textContent);
+const type = (into: HTMLElement, value: string) =>
+  fireEvent.change(into, { target: { value } });
+
+test("with search a press opens the whole list, the choice ticked, active and in the field", () => {
+  render(<Field value="b" empty="All letters" />);
+  expect(field().value).toBe("Beta");
+  fireEvent.click(field());
+  expect(names()).toEqual(["All letters", "Alpha one", "Beta", "Big alpha"]);
+  expect(rows().map((row) => row.getAttribute("aria-selected"))).toEqual([
+    "false",
+    "false",
+    "true",
+    "false",
+  ]);
+  expect(field().getAttribute("aria-activedescendant")).toBe(rows()[2]?.id);
+  // Its text is selected, so that typing replaces it; a second press leaves the list open.
+  expect([field().selectionStart, field().selectionEnd]).toEqual([0, 4]);
+  fireEvent.click(field());
+  expect(list()).not.toBeNull();
+});
+
+test("typing opens the list and keeps what has the text anywhere in the name, in any case", () => {
+  const onChange = vi.fn();
+  render(<Field empty="All letters" onChange={onChange} />);
+  type(field(), "ALPHA");
+  expect(names()).toEqual(["Alpha one", "Big alpha"]);
+  // The text found is not marked, and the second line is not searched.
+  expect(rows()[0]?.querySelector("mark")).toBeNull();
+  type(field(), "second");
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  // With the text removed nothing is typed: the empty choice is back.
+  type(field(), "");
+  expect(names()).toEqual(["All letters", "Alpha one", "Beta", "Big alpha"]);
+  expect(field().value).toBe("");
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test("nothing that fits says so, and Enter then chooses nothing", () => {
+  const onChange = vi.fn();
+  render(<Field value="a" onChange={onChange} />);
+  type(field(), "zzz");
+  expect(screen.getByRole("status").textContent).toBe("Nothing found");
+  expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
+  fireEvent.keyDown(field(), { key: "ArrowDown" });
+  expect(onChange).not.toHaveBeenCalled();
+  screen.getByRole("status");
+  type(field(), "beta");
+  fireEvent.keyDown(field(), { key: "Enter" });
+  expect(onChange.mock.calls).toEqual([["b"]]);
+  expect(en.common.nothingFound).toBe("Nothing found");
+  expect(ru.common.nothingFound).toBe("Ничего не найдено");
+});
+
+test("leaving the field without a choice brings back what was chosen", () => {
+  const onChange = vi.fn();
+  render(<Field value="b" onChange={onChange} />);
+  type(field(), "alp");
+  expect(field().value).toBe("alp");
+  fireEvent.blur(field());
+  expect(field().value).toBe("Beta");
+  expect(list()).toBeNull();
+  type(field(), "alp");
+  fireEvent.pointerDown(document.body);
+  expect(field().value).toBe("Beta");
+  fireEvent.click(field());
+  expect(rows()).toHaveLength(3);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test("with search arrows, Enter and Escape work as without it", () => {
+  const onChange = vi.fn();
+  const onClose = vi.fn();
+  const onSubmit = vi.fn((event: Event) => event.preventDefault());
+  render(
+    <Modal title="Form" onClose={onClose}>
+      <form onSubmit={(event) => onSubmit(event.nativeEvent)}>
+        <Field value="b" onChange={onChange} />
+      </form>
+    </Modal>,
+  );
+  fireEvent.keyDown(field(), { key: "ArrowDown" });
+  expect(field().getAttribute("aria-activedescendant")).toBe(rows()[1]?.id);
+  type(field(), "alpha");
+  fireEvent.keyDown(field(), { key: "ArrowDown" });
+  fireEvent.keyDown(field(), { key: "Escape" });
+  expect(list()).toBeNull();
+  expect(field().value).toBe("Beta");
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  type(field(), "alpha");
+  fireEvent.keyDown(field(), { key: "ArrowDown" });
+  fireEvent.keyDown(field(), { key: "Enter" });
+  expect(onChange.mock.calls).toEqual([["g"]]);
+  expect(field().value).toBe("Big alpha");
+  // Enter on a closed one opens it, as a button does, and does not send the form.
+  expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
+  expect(list()).not.toBeNull();
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+test("a locked field with search is not typed in and does not open", () => {
+  render(<Field value="a" locked hint="The only one" />);
+  expect(field().readOnly).toBe(true);
+  fireEvent.click(field());
+  type(field(), "beta");
+  expect(list()).toBeNull();
+  expect(field().value).toBe("Alpha one");
+});
+
+test("on a phone a press opens a sheet with the name of the field, the search and the list", () => {
+  onPhone();
+  const onChange = vi.fn();
+  render(<Field value="b" empty="All letters" onChange={onChange} />);
+  expect(field().tagName).toBe("BUTTON");
+  expect(field().textContent).toBe("Beta");
+  fireEvent.click(field());
+  const sheet = screen.getByRole("dialog", { name: "Letter" });
+  within(sheet).getByRole("heading", { name: "Letter" });
+  expect(names()).toEqual(["All letters", "Alpha one", "Beta", "Big alpha"]);
+  expect(rows()[2]?.querySelector("svg")).not.toBeNull();
+  expect(screen.getByText("Second").className).toContain("text-text-muted");
+  // It is a list first: the focus, and so the keyboard of the phone, is not in the search.
+  expect(document.activeElement).toBe(list());
+  const search = within(sheet).getByRole<HTMLInputElement>("combobox");
+  expect(search.value).toBe("");
+  type(search, "ALPHA");
+  expect(names()).toEqual(["Alpha one", "Big alpha"]);
+  type(search, "zzz");
+  expect(within(sheet).getByRole("status").textContent).toBe("Nothing found");
+  type(search, "big");
+  fireEvent.click(screen.getByText("Big alpha"));
+  expect(onChange.mock.calls).toEqual([["g"]]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(field().textContent).toBe("Big alpha");
+  expect(document.activeElement).toBe(field());
+});
+
+test("on a phone the sheet without search has the list alone, moved over by the keyboard", () => {
+  onPhone();
+  const onChange = vi.fn();
+  render(<Field value="a" search={false} onChange={onChange} />);
+  fireEvent.click(field());
+  const sheet = screen.getByRole("dialog", { name: "Letter" });
+  expect(within(sheet).queryByRole("combobox")).toBeNull();
+  expect(within(sheet).queryByRole("textbox")).toBeNull();
+  const listbox = within(sheet).getByRole("listbox");
+  fireEvent.keyDown(listbox, { key: "ArrowDown" });
+  expect(listbox.getAttribute("aria-activedescendant")).toBe(rows()[1]?.id);
+  fireEvent.keyDown(listbox, { key: "Enter" });
+  expect(onChange.mock.calls).toEqual([["b"]]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("closing the sheet changes nothing and leaves the dialog under it open", () => {
+  onPhone();
+  const onChange = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <Modal title="Form" onClose={onClose}>
+      <Field value="b" onChange={onChange} />
+    </Modal>,
+  );
+  const open = () => {
+    fireEvent.click(field());
+    const sheet = screen.getByRole("dialog", { name: "Letter" });
+    type(within(sheet).getByRole("combobox"), "alpha");
+    return sheet;
+  };
+  const closed = () => {
+    expect(screen.queryByRole("dialog", { name: "Letter" })).toBeNull();
+    screen.getByRole("dialog", { name: "Form" });
+    expect(field().textContent).toBe("Beta");
+  };
+  fireEvent.click(within(open()).getByRole("button", { name: "Close" }));
+  closed();
+  fireEvent.keyDown(within(open()).getByRole("combobox"), { key: "Escape" });
+  closed();
+  open();
+  fireEvent.click(screen.getByTestId("select-scrim"));
+  closed();
+  // What was typed is gone with the sheet.
+  fireEvent.click(field());
+  expect(rows()).toHaveLength(3);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("a window that becomes a desktop closes the sheet", async () => {
+  const toDesktop = onPhone();
+  render(<Field value="b" />);
+  fireEvent.click(field());
+  toDesktop();
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(field().tagName).toBe("INPUT");
+  expect(list()).toBeNull();
+});

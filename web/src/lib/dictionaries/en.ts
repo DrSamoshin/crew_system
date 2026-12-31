@@ -36,6 +36,8 @@ export const en = {
     close: "Close",
     locked: "Locked",
     open: "Open",
+    // No choice of a list has the text typed in its search.
+    nothingFound: "Nothing found",
   },
   // The screens before entering an organisation (docs/web/sign-in.md). {name} marks a value
   // filled in by fill().

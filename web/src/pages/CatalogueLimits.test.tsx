@@ -197,7 +197,8 @@ test("limits that could not be loaded say so and are asked for again", async () 
   const get = stub();
   renderAt("/orgs/o1/catalogue/p1", flags);
   await screen.findByText("The limits could not be loaded");
-  const asked = () => get.mock.calls.filter(([path]) => path === LIMITS).length;
+  const asked = () =>
+    get.mock.calls.filter((call) => String(call[0]) === LIMITS).length;
   const before = asked();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(asked()).toBe(before + 1));

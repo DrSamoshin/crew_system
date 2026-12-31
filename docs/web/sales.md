@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, sales, orders, refunds, discounts]
 sources: []
 related: [_index.md, stock.md, catalogue.md, organisation.md, costs.md, design.md, languages.md, ../operations/selling/order.md, ../operations/selling/tags.md, ../operations/selling/refunds.md, ../operations/selling/statuses.md, ../operations/discounts/directory.md, ../operations/catalog/consumables.md, ../operations/access/rights-and-roles.md, ../operations/transfers/requests.md, ../operations/points/capabilities.md, ../first-feature.md, design/screens/sales/_index.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -17,6 +17,7 @@ Shown with `sales.view` at any point, changed with `sales.edit` — see
 [rights-and-roles](../operations/access/rights-and-roles.md#stock-and-the-catalogue). Tabs: **New order**, **In progress** with how many
 there are, **Completed**. The point is chosen at the top as in [stock](stock.md), of those with On site, Takeaway or Shipment on.
 **No explanations stand on these screens**: what a rule means is here and not in the interface.
+**Times and days are on the point's clock**, not the device's. Decided 2026-12-31.
 
 ## New order
 
@@ -27,7 +28,8 @@ there are, **Completed**. The point is chosen at the top as in [stock](stock.md)
 - **The order** stands at the right; on a phone a bar at the bottom shows how many and the sum, and opens it as a page
 - **The type** at its top: On site, Takeaway, Delivery, of those the point works with; the first is chosen
 - **A line**: the name, the quantity with minus and plus, the sum. A product sold by weight or volume asks its quantity. Minus at
-  one takes the line away
+  one takes the line away. A line by weight or volume has one typed quantity: minus takes the line away, plus or a press on the
+  quantity asks it again. Decided 2026-12-31
 - **A discount** of a line opens the [list](../operations/discounts/directory.md); **Discount on the order** gives one to every line. A line
   with one shows its name, the old sum struck through and the new one
 - **Tags** — any number from the [list](../operations/selling/tags.md) — and a comment

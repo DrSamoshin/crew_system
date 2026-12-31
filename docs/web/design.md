@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, design-system, mock-ups]
 sources: []
 related: [_index.md, ../_index.md, ../_todo.md, design/_index.md, sign-in.md, organisation.md, staff.md, schedule.md, calendar.md, payroll.md, platform.md, languages.md, costs.md, stock.md, catalogue.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -167,7 +167,7 @@ sign-in buttons use the providers' official assets.
 
 ## Choosing a period
 
-One component wherever a page shows a week or a month: the [schedule](schedule.md), the [calendars](calendar.md), the
+One component wherever a page shows a week, a month or a day: the [schedule](schedule.md), the [calendars](calendar.md), the
 [payroll](payroll.md) with an employee's calculation and My pay, the [month report and costs](costs.md). Decided 2026-12-30: with
 arrows alone, three months back was thirteen presses.
 
@@ -180,6 +180,8 @@ arrows alone, three months back was thirteen presses.
 - **The name of the month opens the twelve months** of its year, where the arrows turn the years; a month chosen there comes back to its
   days
 - **A month is chosen from the twelve months** at once, with no days
+- **A day is chosen from the same days as a week**: the chosen day is filled, and pressing a day opens it. It is titled Choose a day and
+  has Today at the bottom. Used in [Completed](sales.md#completed). Decided 2026-12-31
 - **Today**, or **This month**, at the bottom goes to the current one. Today and the current month are in the accent colour, on the same
   clock as on the page
 - **No period is closed to choosing**, past or future, as with the arrows

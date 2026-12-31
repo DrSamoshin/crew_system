@@ -4,7 +4,7 @@ type: page
 tags: [crew_system, web, ui, languages, i18n]
 sources: []
 related: [_index.md, design.md, sign-in.md, ../architecture.md, ../operations/organisation/organisations.md, design/screens/sign-in/_index.md, design/screens/organisation/_index.md, stock.md, catalogue.md, sales.md]
-updated: 2026-12-30
+updated: 2026-12-31
 stable: false
 ---
 
@@ -122,7 +122,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Working days | Рабочие дни |
 | Vacation balance / Vacation norm | Остаток отпуска / Норма отпуска |
 | Today / This month (choosing a period) | Сегодня / Этот месяц |
-| Choose a week / Choose a month | Выберите неделю / Выберите месяц |
+| Choose a week / Choose a month / Choose a day | Выберите неделю / Выберите месяц / Выберите день |
 | Sales | Продажи |
 | New order / In progress / Completed | Новый заказ / В процессе / Завершённые |
 | On site / Takeaway / Delivery | На месте / С собой / Доставка |
@@ -130,6 +130,7 @@ The terms every screen uses. A translation of anything else keeps to them.
 | Take payment / Paid and completed | Оплатить / Оплатить и завершить |
 | Discount / Tag / Comment | Скидка / Маркер / Комментарий |
 | Refund / Reason | Возврат / Причина |
+| Refunded / Partly refunded | Возвращён / Частично возвращён |
 | Consumable | Расходник |
 | Sales to guests / Without a recipe | Продажи гостям / Без рецепта |
 | Internal income / Goods from own points | Внутренний доход / Товары от своих точек |

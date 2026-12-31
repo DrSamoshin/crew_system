@@ -28,6 +28,7 @@ import {
   ME_EMAIL,
   MONTH_REPORT,
   MY_VACATION_BALANCE,
+  ONLY_PUT_AWAY,
   ORDERS_TO_STOCK,
   ORGS,
   PACK_CONTENTS,
@@ -112,6 +113,7 @@ const router = createBrowserRouter(
     limitsTabAndCard: LIMITS_TAB_AND_CARD,
     catalogueCardClear: CATALOGUE_CARD_CLEAR,
     selectOwnList: SELECT_OWN_LIST,
+    onlyPutAway: ONLY_PUT_AWAY,
     deleteEmployee: DELETE_EMPLOYEE,
   }),
 );

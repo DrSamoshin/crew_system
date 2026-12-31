@@ -289,3 +289,9 @@ func TestSelectOwnListIsOffInProduction(t *testing.T) {
 		t.Fatal("Production().SelectOwnList = true, want false until the select_own_list release task")
 	}
 }
+
+func TestOnlyPutAwayIsOffInProduction(t *testing.T) {
+	if Production().OnlyPutAway {
+		t.Fatal("Production().OnlyPutAway = true, want false until the only_put_away release task")
+	}
+}

@@ -294,6 +294,12 @@ const CatalogueCardClear = false
 // 2026-12-31 (#1253).
 const SelectOwnList = false
 
+// OnlyPutAway is the only_put_away flag: the toggle over the catalogue, points, employees, roles
+// and equipment shows only what is hidden, closed, former, archived or out of use, never together
+// with the rest; former employees come with the roles they held and are found by them. Story #1275.
+// Declared false 2026-12-31 (#1276).
+const OnlyPutAway = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -344,6 +350,7 @@ type Flags struct {
 	LimitsTabAndCard        bool
 	CatalogueCardClear      bool
 	SelectOwnList           bool
+	OnlyPutAway             bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -397,5 +404,6 @@ func Production() Flags {
 		LimitsTabAndCard:        LimitsTabAndCard,
 		CatalogueCardClear:      CatalogueCardClear,
 		SelectOwnList:           SelectOwnList,
+		OnlyPutAway:             OnlyPutAway,
 	}
 }

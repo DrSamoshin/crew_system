@@ -291,3 +291,9 @@ export const CATALOGUE_CARD_CLEAR = false;
 // browser's, with search for what the organisation has and for the long lists of the system. Story
 // #1252. Declared false 2026-12-31 (#1253).
 export const SELECT_OWN_LIST = false;
+
+// only_put_away: the toggle over the catalogue, points, employees, roles and equipment shows only
+// what is hidden, closed, former, archived or out of use, never together with the rest; former
+// employees come with the roles they held and are found by them. Story #1275. Declared false
+// 2026-12-31 (#1276).
+export const ONLY_PUT_AWAY = false;

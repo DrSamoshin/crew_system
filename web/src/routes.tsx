@@ -93,6 +93,7 @@ export interface Flags {
   limitsTabAndCard: boolean;
   catalogueCardClear: boolean;
   selectOwnList: boolean;
+  onlyPutAway: boolean;
   deleteEmployee: boolean;
 }
 

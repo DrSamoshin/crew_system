@@ -288,6 +288,12 @@ const LimitsTabAndCard = false
 // Story #1244. Declared false 2026-12-31 (#1245).
 const CatalogueCardClear = false
 
+// SelectOwnList is the select_own_list flag: every drop-down list of the application opens a list
+// of its own in place of the browser's, with search for what the organisation has and for the long
+// lists of the system. Web only: nothing in the backend reads it. Story #1252. Declared false
+// 2026-12-31 (#1253).
+const SelectOwnList = false
+
 // Flags is the set of features a component runs with.
 type Flags struct {
 	SignIn                  bool
@@ -337,6 +343,7 @@ type Flags struct {
 	Sales                   bool
 	LimitsTabAndCard        bool
 	CatalogueCardClear      bool
+	SelectOwnList           bool
 }
 
 // Production returns the flags as declared in the constants above.
@@ -389,5 +396,6 @@ func Production() Flags {
 		Sales:                   Sales,
 		LimitsTabAndCard:        LimitsTabAndCard,
 		CatalogueCardClear:      CatalogueCardClear,
+		SelectOwnList:           SelectOwnList,
 	}
 }

@@ -29,6 +29,7 @@ import { CardConsumables } from "./CatalogueConsumables";
 import { CardLimits } from "./CatalogueLimits";
 import { CardPrices } from "./CataloguePrices";
 import { RecipeDialog } from "./CatalogueRecipe";
+import { holdsAt } from "./Stock";
 import { message, refused } from "../lib/errors";
 
 // A card of the catalogue (the catalogue feature), built from the mock-ups: its details, its recipe
@@ -730,7 +731,15 @@ export function CatalogueCard({
         <CardPrices orgId={orgId} card={data} editsAt={editsAt} />
       )}
       {limits && (p.ingredient || consumable) && (
-        <CardLimits orgId={orgId} productId={p.id} unit={p.base_unit} />
+        <CardLimits
+          orgId={orgId}
+          productId={p.id}
+          name={p.name}
+          unit={p.base_unit}
+          editsAt={(pointId) =>
+            holdsAt(access.data, pointId, "point.purchasing.edit")
+          }
+        />
       )}
       <div className="md:hidden">{hideButton(true)}</div>
       {editing && (

@@ -552,6 +552,21 @@ JOIN points p ON p.id = d.point_id
 WHERE p.org_id = @org_id
 GROUP BY d.point_id;
 
+-- name: MonthDiscounts :many
+-- What each discount took off at each point of an organisation between two days, with the month_economics feature
+-- (#1314): of the same orders as MonthRevenue, so the sums meet, by the name the discount had in the order. An order
+-- counts once for a discount on however many of its lines it stands; pieces are the quantity of those lines. Refund
+-- lines change none of it. See docs/operations/discounts/bearers.md.
+SELECT o.point_id, COALESCE(l.discount_name, '')::text AS name, count(DISTINCT o.id)::bigint AS orders,
+       sum(l.quantity)::text AS pieces, sum(l.discount_amount)::text AS amount
+FROM order_lines l
+JOIN orders o ON o.id = l.order_id
+JOIN points p ON p.id = o.point_id
+WHERE p.org_id = @org_id AND o.customer = 'guest' AND o.status <> 'cancelled' AND o.total IS NOT NULL
+  AND o.paid_on BETWEEN @from_day AND @to_day
+  AND NOT l.is_refund AND l.discount_amount IS NOT NULL
+GROUP BY o.point_id, COALESCE(l.discount_name, '');
+
 -- name: LockConversion :one
 -- A conversion at the point (#997): its converted_out, locked until the transaction ends, with the
 -- converted_in joined to it and the cancellation of the converted_out if any; the part of its amount from goods of

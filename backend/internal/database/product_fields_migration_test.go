@@ -139,8 +139,8 @@ func productFieldsUpAndDown(t *testing.T, seeded bool) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	if _, err := provider.UpTo(ctx, 39); err != nil {
-		t.Fatalf("UpTo(39): %v", err)
+	if _, err := provider.UpTo(ctx, 41); err != nil {
+		t.Fatalf("UpTo(41): %v", err)
 	}
 	if seeded {
 		exec(accessInsertOrg, peopleOrgID)
@@ -174,8 +174,8 @@ func productFieldsUpAndDown(t *testing.T, seeded bool) {
 			t.Errorf("%s: %d of the tables exist, want %d", when, n, tables)
 		}
 	}
-	if _, err := provider.UpTo(ctx, 40); err != nil {
-		t.Fatalf("UpTo(40): %v", err)
+	if _, err := provider.UpTo(ctx, 42); err != nil {
+		t.Fatalf("UpTo(42): %v", err)
 	}
 	check("after Up", len(productFieldTables))
 	if seeded {
@@ -184,12 +184,12 @@ func productFieldsUpAndDown(t *testing.T, seeded bool) {
 		exec(insertFieldOption, optionBrazilID, fieldCountryID, "Brazil")
 		exec(insertFieldValue, catalogueFlourID, fieldCountryID, optionBrazilID, nil)
 	}
-	if _, err := provider.DownTo(ctx, 39); err != nil {
-		t.Fatalf("DownTo(39): %v", err)
+	if _, err := provider.DownTo(ctx, 41); err != nil {
+		t.Fatalf("DownTo(41): %v", err)
 	}
 	check("after Down", 0)
-	if _, err := provider.UpTo(ctx, 40); err != nil {
-		t.Fatalf("UpTo(40) again: %v", err)
+	if _, err := provider.UpTo(ctx, 42); err != nil {
+		t.Fatalf("UpTo(42) again: %v", err)
 	}
 	check("after Up again", len(productFieldTables))
 	for _, table := range productFieldTables {

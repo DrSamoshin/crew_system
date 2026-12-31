@@ -78,7 +78,7 @@ function shortDay(locale: string, d: string): string {
 }
 
 /** `December 2026`: the month as named on its own, capitalised, and the year. */
-function monthLabel(locale: string, month: string): string {
+export function monthLabel(locale: string, month: string): string {
   const name = monthName(locale, month);
   return `${name.slice(0, 1).toLocaleUpperCase(locale)}${name.slice(1)} ${month.slice(0, 4)}`;
 }

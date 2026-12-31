@@ -92,6 +92,7 @@ export interface Flags {
   sales: boolean;
   limitsTabAndCard: boolean;
   catalogueCardClear: boolean;
+  selectOwnList: boolean;
   deleteEmployee: boolean;
 }
 
@@ -484,7 +485,7 @@ export function routes(flags: Flags): RouteObject[] {
                       consumables={flags.consumables}
                       sales={flags.sales}
                       limits={flags.limitsTabAndCard}
-                      clear={flags.catalogueCardClear}
+                      cardClear={flags.catalogueCardClear}
                     />
                   ),
                 },

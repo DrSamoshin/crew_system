@@ -271,6 +271,14 @@ export const catalogueEn = {
     phoneLimits: "{minimum}, up to {upTo}",
     phoneAvailable: "{quantity} available",
     loadFailed: "The limits could not be loaded",
+    change: "Change",
+    changeAt: "Change the limits at {point}",
+    dialogTitle: "Limits at {point}",
+    phoneNothingComing: "nothing coming",
+    minimumHint: "Less than this is low",
+    upToHint: "Empty both to remove the limits",
+    cancel: "Cancel",
+    save: "Save",
   },
 };
 
@@ -532,5 +540,13 @@ export const catalogueRu: typeof catalogueEn = {
     phoneLimits: "{minimum}, до {upTo}",
     phoneAvailable: "Доступно {quantity}",
     loadFailed: "Не удалось загрузить лимиты",
+    change: "Изменить",
+    changeAt: "Изменить лимиты в точке {point}",
+    dialogTitle: "Лимиты в точке {point}",
+    phoneNothingComing: "ничего не едет",
+    minimumHint: "Меньше этого — мало",
+    upToHint: "Очистите оба поля, чтобы убрать лимиты",
+    cancel: "Отмена",
+    save: "Сохранить",
   },
 };

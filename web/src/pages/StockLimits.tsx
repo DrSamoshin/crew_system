@@ -42,7 +42,7 @@ const VIEW = "point.purchasing.view";
 const EDIT = "point.purchasing.edit";
 
 /** A figure in the base unit as a field shows it: kilograms, litres or pieces. */
-function fieldOf(base: string | undefined, unit: Unit): string {
+export function fieldOf(base: string | undefined, unit: Unit): string {
   if (base === undefined) {
     return "";
   }
@@ -51,7 +51,7 @@ function fieldOf(base: string | undefined, unit: Unit): string {
 }
 
 /** A figure typed in kilograms, litres or pieces, in the base unit as the API takes it. */
-function baseOf(value: number, unit: Unit): string {
+export function baseOf(value: number, unit: Unit): string {
   return (unit === "pcs" ? value : value * 1000).toFixed(4);
 }
 

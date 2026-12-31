@@ -13,27 +13,28 @@ Agent-driven project. Process: the `agentic-development` topic of my_docs. Produ
 - **Language:** English in issues, comments, code and commits.
 - **Links to documentation** are clickable links to the file on `main`: `[rights-and-roles.md#rights](https://github.com/DrSamoshin/crew_system/blob/main/docs/operations/access/rights-and-roles.md#rights)`, never bare paths.
 - **No milestones.** Order comes from priority and blockers.
-- **Agents run no checks by hand.** In a session only `make generate`, `go mod tidy` and `npm install --ignore-scripts` are allowed: generation gives the interfaces and types to write against, the other two update lockfiles. The pre-commit hook runs the tests that need no database; build, linters and tests with a database run only in CI. Generated code (`sqlc`, `oapi-codegen`, web types) is never committed; lockfiles (`backend/go.sum`, `web/package-lock.json`) are, updated in the same commit as the dependency.
+- **Agents run no checks by hand.** In a session only `make generate`, `go mod tidy` and `npm install --ignore-scripts` are allowed: generation gives the interfaces and types to write against, the other two update lockfiles. The pre-commit hook checks the types of the web and runs the tests that need no database; build, linters and tests with a database run only in CI. Generated code (`sqlc`, `oapi-codegen`, web types) is never committed; lockfiles (`backend/go.sum`, `web/package-lock.json`) are, updated in the same commit as the dependency.
 
 ## Labels
 
 - **Task status** (one per open task): `status:idea`, `status:draft` (proposed, waits for the owner), `status:planned` (approved, waits for its blockers), `status:ready` (approved and free; adding it starts a developer), `status:in-progress`, `status:in-review`, `status:deployed`.
 - **Story status:** `status:draft`, `status:in-progress`, `status:deployed`, `status:released`.
-- **Overlays:** `ci-failed` (CI could not merge its pull request; adding it starts a repair), `pr-queue` (waits for its turn to open a pull request), `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
+- **Overlays:** `ci-failed` (CI could not merge its pull request; adding it starts a repair), `pr-queue` (written and pushed, waits for its pull request), `pr-turn` (its pull request is to be opened; adding it starts a developer), `needs-owner` (question waits for the owner), `owner-later`, `blocked`, `deploy-blocked` (a rollback happened; see Deploy).
 - **Type:** `type:story`, `type:feature`, `type:bug`, `type:chore`, `type:migration`, `type:docs-change` (documentation changed, work for the task planner), `type:clarification` (open documentation questions for the owner and the product agent).
 - **Other:** `docs-updated` (documentation changed since the last review), `support`, `release-ready`, priority `p0` / `p1` / `p2`.
 - `status:ready` is set by the task planner on every task it plans that has no open blocker, except a release; by CI on a `status:planned` task when its last blocker merges, and on a failed deploy; by the nightly cycle; by the owner's word; and by triage on a `type:bug` whose expected behaviour is clear from `docs/`. Never otherwise. The owner approves a feature in its documentation; the planner plans only what is fully clear there.
+- **A change of what exists waits for nobody**: the owner approved it with its documentation.
 - **A release waits for the owner**: the release task of a story, and the only task of a single-task story, whose flag is on from the start, stay in `status:draft` until the owner's word.
 
 ## Feature Flags
 
 Process: [principles](https://github.com/DrSamoshin/my_docs/blob/main/docs/wiki/topics/agentic-development/principles.md#feature-flags) in my_docs.
 
-- **Every feature has a flag**, a constant in the code; the feature's logic sits behind it. Flags are not configuration and are never switched in production without a deploy.
+- **Only new functionality has a flag**: something users could not do before. **A change of what exists has none**, whatever its size: the new way replaces the old in the same task, and it is in production as soon as it merges. Its task says that there is no flag. Which is which is in `/plan-tasks`.
+- **The flag is** a constant in the code; the feature's logic sits behind it. Flags are not configuration and are never switched in production without a deploy.
 - **A story of several tasks** starts with a chore that declares its flag `false` — it blocks every other task of the story — and ends with the **release task** that sets it `true`, blocked by all the others. The release task is the release: the owner releases by approving it.
 - **A single-task story** declares its flag `true` in that task.
 - **Flags are never deleted.** A released feature with a bug is fixed, never switched off. Retiring a feature (flag `false`, code removed by a separate task) is the owner's decision.
-- **Rewriting existing behaviour is a new feature** with its own flag; the old code is removed by a separate task.
 - Tests turn flags on themselves.
 
 ## Bugs and Deploy
@@ -89,14 +90,15 @@ In a local chat session, discuss with the owner in the chat first; anything that
 
 ## Checks
 
-- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, runs the tests that need no database for the staged part (`go test -short ./...` in `backend/`, `vitest related` in `web/`), refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
+- **Pre-commit** (`.githooks/pre-commit`, switched on by the `SessionStart` hook in `.claude/settings.json`): refuses a commit that changes `docs/`, checks the types of the web (`tsc`), runs the tests that need no database for the staged part (`go test -short ./...` in `backend/`, `vitest related` in `web/`), refuses a staged `go.mod`/`go.sum` or `package.json`/`package-lock.json` that is out of sync (run `go mod tidy` or `npm install --ignore-scripts`), and formats staged files. Never bypass it with `--no-verify`.
 - **Pull request** (CI): code generation, build, linters, unit and integration tests with a database, migrations and seeds, dependency audit, secret scanning.
 - A check is not repeated across pull request, merge and deploy. Pre-commit is the exception: it can be skipped and guarantees nothing, so it may repeat a pull request check to fail earlier. No end-to-end tests for now.
 
 ## Developer and CI
 
-- **One run, one task.** GitHub starts a developer when a task gets `status:ready` or `ci-failed`. It writes the code, waits until no other task's pull request is open, merges `main` into its branch, opens the pull request and ends. It does not wait for CI.
-- **One open pull request at a time**; tasks that do not depend on each other are written in parallel.
+- **One run, one task.** GitHub starts a developer when a task gets `status:ready`, `pr-turn` or `ci-failed`. It writes the code, pushes the branch and puts the task in the queue; when no pull request is open, it opens the first one of the queue, with the current `main` merged in. Then it ends: it waits neither for its turn nor for CI.
+- **After every merge CI wakes a developer** with `pr-turn` for the next pull request of the queue. Every half an hour it also starts again what an event did not start.
+- **One open pull request at a time**; tasks that do not depend on each other are written in parallel and open their pull requests in the order they were finished, `p0` first.
 - **CI merges a green pull request.** When a check fails or it conflicts with `main`, CI labels the task `ci-failed`, and a new run repairs it; after three repairs CI adds `needs-owner`.
 
 ## Skills
@@ -104,7 +106,7 @@ In a local chat session, discuss with the owner in the chat first; anything that
 - `/cycle` — the nightly safety net: runs `/plan-tasks`, releases claims older than 3 hours, starts again what no event started. It writes no code. The nightly cloud task runs only this.
 - `/plan-tasks` — task planner: reviews the `type:docs-change` issue, keeps the clarification issue current, plans when everything is clear. A cloud task of its own runs it as soon as that issue is opened or gets `docs-updated`; the nightly cycle is the fallback. Only the planner closes a `type:docs-change` issue. The rules for stories and tasks live in this skill.
 - `/review` — the owner's session: approves releases and other drafts (`status:ready`) and answers `needs-owner` questions. Local only; only the owner starts it (`disable-model-invocation`).
-- `/develop` — developer: one run, one task; takes the reviewer's notes, waits for its turn, opens the pull request and ends; repairs one that CI could not merge.
+- `/develop` — developer: one run, one task; takes the reviewer's notes, puts the task in the queue and ends; opens the next pull request of the queue; repairs one that CI could not merge.
 
 ## Subagents
 

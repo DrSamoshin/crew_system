@@ -279,8 +279,9 @@ const Sales = true
 
 // LimitsTabAndCard is the limits_tab_and_card flag: the limits of a point's stock are set in the
 // Stock tab Limits, which replaces the page opened from Purchasing, and those of one product at
-// every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230).
-const LimitsTabAndCard = false
+// every point on its catalogue card. Story #1229. Declared false 2026-12-31 (#1230);
+// released 2026-12-31 (#1236).
+const LimitsTabAndCard = true
 
 // CatalogueCardClear is the catalogue_card_clear flag: each thing is said once on a catalogue card
 // — the recipe has quantities only and no choice of a point, the details have the time to make and

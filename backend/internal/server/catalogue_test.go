@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -640,6 +641,76 @@ func TestAProductWithoutARecipeOverHTTP(t *testing.T) {
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &card); err != nil || rec.Code != http.StatusOK || card.Sale != c.want {
 			t.Errorf("sales %v: %d %s, want sale %s", c.sales, rec.Code, rec.Body, c.want)
+		}
+	}
+}
+
+// What a card goes into and with (#1246): with the catalogue_card_clear feature each entry says its category
+// and whether it is hidden, by name; without it the id and the name only, as before.
+func TestWhatACardGoesIntoOverHTTP(t *testing.T) {
+	pool, signer, bearer := costsFixture(t)
+	ctx := context.Background()
+	const id = "00000000-0000-0000-0000-0000000012"
+	for _, q := range []string{
+		`INSERT INTO product_categories (id, org_id, name, created_at, updated_at) VALUES
+			('` + id + `01', $1, 'Dairy', now(), now()), ('` + id + `02', $1, 'Drinks', now(), now()),
+			('` + id + `03', $1, 'Bakery', now(), now())`,
+		`INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, is_sold, is_consumable,
+			recipe_yield, is_active, created_at, updated_at) VALUES
+			('` + id + `11', $1, '` + id + `01', 'Milk', 'ml', true, false, false, NULL, true, now(), now()),
+			('` + id + `12', $1, '` + id + `01', 'Cup', 'pcs', false, false, true, NULL, true, now(), now()),
+			('` + id + `13', $1, '` + id + `02', 'Latte', 'pcs', false, true, false, 1, true, now(), now()),
+			('` + id + `14', $1, '` + id + `03', 'bun', 'pcs', false, true, false, 1, false, now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q, costsOrgID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO recipe_lines (id, product_id, input_product_id, quantity, created_at, updated_at) VALUES
+			(gen_random_uuid(), '` + id + `13', '` + id + `11', 200, now(), now()),
+			(gen_random_uuid(), '` + id + `14', '` + id + `11', 50, now(), now())`,
+		`INSERT INTO product_consumables (id, product_id, order_type, consumable_id, quantity, created_at,
+			updated_at) VALUES (gen_random_uuid(), '` + id + `13', 'takeaway', '` + id + `12', 1, now(), now()),
+			(gen_random_uuid(), '` + id + `14', 'takeaway', '` + id + `12', 1, now(), now())`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bun := map[string]any{"id": id + "14", "name": "bun"}
+	latte := map[string]any{"id": id + "13", "name": "Latte"}
+	clearBun := map[string]any{"id": id + "14", "name": "bun", "category_name": "Bakery", "hidden": true}
+	clearLatte := map[string]any{"id": id + "13", "name": "Latte", "category_name": "Drinks", "hidden": false}
+	for _, c := range []struct {
+		on   bool
+		want []map[string]any
+	}{{false, []map[string]any{bun, latte}}, {true, []map[string]any{clearBun, clearLatte}}} {
+		srv := New(pinger{}, "abc").WithOrgs(&Orgs{Pool: pool, Tokens: signer}).WithCatalogue().WithConsumables()
+		if c.on {
+			srv.WithCatalogueCardClear()
+		}
+		h := Handler(srv, web)
+		open := func(card string) (into, with []map[string]any) {
+			t.Helper()
+			r := httptest.NewRequest(http.MethodGet, "/v1/orgs/"+costsOrgID+"/products/"+card, nil)
+			r.Header.Set("Authorization", "Bearer "+bearer)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+			var got struct {
+				GoesInto []map[string]any `json:"goes_into"`
+				GoesWith []map[string]any `json:"goes_with"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("on %v: open %s: %d %s", c.on, card, rec.Code, rec.Body)
+			}
+			return got.GoesInto, got.GoesWith
+		}
+		if into, _ := open(id + "11"); !reflect.DeepEqual(into, c.want) {
+			t.Errorf("on %v: the milk goes into %v, want %v", c.on, into, c.want)
+		}
+		if _, with := open(id + "12"); !reflect.DeepEqual(with, c.want) {
+			t.Errorf("on %v: the cup goes with %v, want %v", c.on, with, c.want)
 		}
 	}
 }

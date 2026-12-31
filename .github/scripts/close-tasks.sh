@@ -70,14 +70,14 @@ for n in $closes; do
 
   if [ "$STAGE" = merged ]; then
     has_label "$issue" deploy-blocked && continue
-    drop_labels "$issue" status:in-review status:in-progress ci-failed pr-queue
+    drop_labels "$issue" status:in-review status:in-progress ci-failed pr-queue pr-turn
     close_issue "$issue"
     echo "#$n: closed"
     unblock "$n"
     continue
   fi
 
-  drop_labels "$issue" status:in-review status:in-progress ci-failed pr-queue
+  drop_labels "$issue" status:in-review status:in-progress ci-failed pr-queue pr-turn
   gh api -X POST "repos/$REPO/issues/$n/labels" -f "labels[]=status:deployed" --silent
   close_issue "$issue"
   echo "#$n: status:deployed"

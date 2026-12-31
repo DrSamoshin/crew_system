@@ -32,6 +32,7 @@ import { RowTitle, Table, TableCell, TableRow } from "../components/ui/Table";
 import { client } from "../lib/client";
 import type { Dictionary } from "../lib/dictionaries/en";
 import { message, refused } from "../lib/errors";
+import { browserTimezone, todayIn } from "../lib/hours";
 import {
   fill,
   type Language,
@@ -44,8 +45,10 @@ import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
 import type { Tab } from "../lib/sections";
+import { offeredOn, rateOf, useVat } from "../lib/vat";
 import { ConvertDialog } from "./StockConvert";
 import { AskToRestockDialog } from "./StockRestock";
+import { SumWithVat } from "./SumWithVat";
 
 // The Stock section (the stock feature), built from the mock-ups: the point is chosen at the top, and
 // whoever has one point sees it at once; Balances lists what the point holds — on hand, reserved,
@@ -1080,6 +1083,8 @@ export function SupplyDialog({
   const [kind, setKind] = useState<"total" | "price">("total");
   const [price, setPrice] = useState("");
   const [date, setDate] = useState("");
+  // The VAT rate as typed; null while it is the one offered (the vat feature, #1320).
+  const [vat, setVat] = useState<string | null>(null);
   const [added, setAdded] = useState("");
 
   const cards: Card[] = directory.data?.cards ?? [];
@@ -1103,7 +1108,14 @@ export function SupplyDialog({
       ? Number((Number(ordered.quantity) - q * factorOf(chosenUnit)).toFixed(4))
       : 0;
   const p = decimalOf(price, 2);
+  // The rate offered on the supply's date, today while none is typed; undefined when the organisation pays no VAT then.
+  const offered = offeredOn(
+    useVat(orgId),
+    date === "" ? todayIn(browserTimezone()) : date,
+  );
+  const rate = offered === undefined ? undefined : rateOf(vat ?? offered);
   const valid =
+    (offered === undefined || rate !== undefined) &&
     card !== undefined &&
     chosenUnit !== undefined &&
     q !== undefined &&
@@ -1153,6 +1165,7 @@ export function SupplyDialog({
             quantity: typed.trim().replace(",", "."),
             unit: chosenUnit,
             ...(kind === "total" ? { total: value } : { price: value }),
+            ...(rate !== undefined && { vat_rate: rate }),
             ...(date !== "" && { date }),
             ...(ordered !== undefined && {
               restock_line_id: ordered.lineId,
@@ -1176,6 +1189,7 @@ export function SupplyDialog({
         setAmount("");
         setUnit("");
         setPrice("");
+        setVat(null);
         return;
       }
       onClose();
@@ -1351,15 +1365,21 @@ export function SupplyDialog({
                 onChange={setKind}
               />
             </div>
-            <Input
-              aria-label={t.stock.supply.priceLabel}
-              inputMode="decimal"
+            <SumWithVat
+              bare
+              label={t.stock.supply.priceLabel}
               value={price}
-              maxLength={20}
-              onChange={(e) => setPrice(e.target.value)}
-              {...(price !== "" && p === undefined
-                ? { error: t.stock.supply.priceInvalid }
-                : hint !== undefined && { hint })}
+              hint={hint}
+              error={
+                price !== "" && p === undefined
+                  ? t.stock.supply.priceInvalid
+                  : undefined
+              }
+              onChange={setPrice}
+              offered={offered}
+              rate={vat}
+              onRate={setVat}
+              none={t.vat.sellerNone}
             />
           </div>
           <Input

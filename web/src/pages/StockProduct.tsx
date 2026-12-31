@@ -19,6 +19,7 @@ import { fill, useLanguage, useLocale, useT } from "../lib/language";
 import { backToList } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { rateOf } from "../lib/vat";
 import {
   decimalOf,
   holdsAt,
@@ -28,6 +29,7 @@ import {
   useStockPoints,
 } from "./Stock";
 import { ConvertDialog } from "./StockConvert";
+import { SumWithVat } from "./SumWithVat";
 
 // A product at a point (the stock feature), built from the mock-ups: on hand, reserved, available,
 // the sum at cost and the last count; its batches with their prices and since when each is there —
@@ -927,6 +929,12 @@ function PriceDialog({
     batch.unit_price === undefined ? "" : Number(batch.unit_price).toFixed(2),
   );
   const value = decimalOf(price, 2);
+  // The VAT rate as typed, null while it is the batch's own; a batch without one takes none (the vat feature, #1320).
+  const [vat, setVat] = useState<string | null>(null);
+  const rate =
+    batch.vat_rate === undefined ? undefined : rateOf(vat ?? batch.vat_rate);
+  const valid =
+    value !== undefined && (batch.vat_rate === undefined || rate !== undefined);
   const save = useMutation({
     mutationFn: async () => {
       const { data, error, response } = await client.PUT(
@@ -935,7 +943,10 @@ function PriceDialog({
           params: {
             path: { org_id: orgId, point_id: pointId, batch_id: batch.id },
           },
-          body: { price: price.trim().replace(",", ".") },
+          body: {
+            price: price.trim().replace(",", "."),
+            ...(rate !== undefined && { vat_rate: rate }),
+          },
         },
       );
       return data ?? refused(response, error);
@@ -962,7 +973,7 @@ function PriceDialog({
             className="md:h-9"
             type="submit"
             form={formId}
-            disabled={value === undefined || save.isPending}
+            disabled={!valid || save.isPending}
           >
             {t.stock.card.priceSave}
           </Button>
@@ -974,20 +985,25 @@ function PriceDialog({
         className="flex flex-col gap-4"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          if (value !== undefined) {
+          if (valid) {
             save.mutate();
           }
         }}
       >
-        <Input
+        <SumWithVat
           label={t.stock.card.priceLabel[unit]}
-          inputMode="decimal"
           value={price}
-          maxLength={20}
           hint={t.stock.card.priceHelp}
-          onChange={(e) => setPrice(e.target.value)}
-          {...(price !== "" &&
-            value === undefined && { error: t.stock.supply.priceInvalid })}
+          error={
+            price !== "" && value === undefined
+              ? t.stock.supply.priceInvalid
+              : undefined
+          }
+          onChange={setPrice}
+          offered={batch.vat_rate}
+          rate={vat}
+          onRate={setVat}
+          none={t.vat.sellerNone}
         />
         {save.error !== null && (
           <Banner tone="error">{message(save.error)}</Banner>

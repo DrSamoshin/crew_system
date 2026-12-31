@@ -12,7 +12,7 @@ stable: false
 
 **The purpose is to understand how each point works, not exact bookkeeping.** Decided with the owner 2026-12-30.
 
-**The second stage after sales: decided and [drawn](../../web/economics.md), not in the scope yet.** Until it is built, [costs](costs.md),
+**The second stage after sales: [drawn](../../web/economics.md) and [in the scope](../../first-feature.md#in-scope) since 2026-12-31, all but [VAT](#vat).** Until it is built, [costs](costs.md),
 [profit](profit.md), [pay](../staff/pay.md) and [pricing](../catalog/pricing.md) describe what the system does. Where they
 differ, this page says what replaces them.
 
@@ -60,7 +60,8 @@ The section shows the organisation and each point apart, with the same lines:
 profit are divided in proportion to the **hours each point worked in the month by its opening hours**. A point open 12 hours a
 day carries more than one open 8. It replaces the division [by working days](profit.md#shared-costs-are-distributed-by-working-days).
 
-**The pay of somebody who works at several points** is divided between those points by their hours too. It replaces an equal share.
+**A salary still follows the shifts** worked under it — see [where a salary is charged](../staff/pay.md#where-a-salary-is-charged). With no shift that month, the salary
+of a point role is divided between the points it is held at by their hours too, which replaces an equal share, and that of an organisation role is common.
 
 ## Taxes
 
@@ -80,6 +81,9 @@ A setting of the organisation, in force from a date, with its history; a change 
 - The rates are entered by the organisation. Which pairs the law allows is not checked
 
 ## VAT
+
+**Decided, not in the scope yet**: the forms where a rate is entered are not drawn. Until then there is no setting of VAT, and every sum is
+counted as entered.
 
 Shown only when the organisation pays it. **Every line of income and expense then holds three figures: the sum with VAT, the
 rate and the sum without it.** The sum is entered as on the receipt, the rate of the organisation is offered and may be changed on

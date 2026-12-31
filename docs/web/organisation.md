@@ -65,6 +65,8 @@ are sections of the side menu of their own, and Roles is a tab of the Employees 
 - **Tags** — the list for orders: Add, Rename, Hide, and Delete for an unused one. See
   [tags](../operations/selling/tags.md). Added 2026-12-30
 
+- **Tax** and **Card fee** — in force from a month, with their history. See [economics](economics.md#settings). Added 2026-12-31
+
 Deactivating an organisation is not here: the platform does it — see [platform](platform.md).
 
 ## Roles

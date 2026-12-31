@@ -354,8 +354,8 @@ GROUP BY product_id, type;
 -- returned on their own day. Not openings, what orders made, or what shipments moved to other points. By movement
 -- amounts, which carry the sign of the quantity: what left is the negated sum. With the consumables feature a
 -- consumable card is left out — its count differences, the only movements of these types it has, stand in
--- MonthConsumables (#1145).
-SELECT m.point_id, (-sum(m.amount))::text AS ingredients
+-- MonthConsumables (#1145). from_points is the part of it taken from batches of goods from own points (#1151).
+SELECT m.point_id, (-sum(m.amount))::text AS ingredients, (-sum(m.internal_amount))::text AS from_points
 FROM stock_movements m
 JOIN points p ON p.id = m.point_id
 JOIN products pr ON pr.id = m.product_id

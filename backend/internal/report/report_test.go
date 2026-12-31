@@ -944,3 +944,91 @@ func TestSalesToGuestsAreInTheMonthReport(t *testing.T) {
 		}
 	}
 }
+
+// Goods from own points (#1151): with the sales feature the internal part of what a point sold, delivered or found
+// missing stands apart from its ingredients and in what it costs; the organisation's ingredients hold both, and it
+// has no such line. What the point made of such goods is no expense. See
+// docs/operations/economics/costs.md#between-own-points.
+func TestGoodsFromOwnPointsAreApartFromIngredients(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var croissant string
+	if err := pool.QueryRow(ctx, `WITH c AS (INSERT INTO product_categories (id, org_id, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, 'Bakery', now(), now()) RETURNING id)
+		INSERT INTO products (id, org_id, category_id, name, base_unit, is_stored, created_at, updated_at)
+		SELECT gen_random_uuid(), $1, c.id, 'Croissant', 'pcs', true, now(), now() FROM c RETURNING id::text`,
+		orgID).Scan(&croissant); err != nil {
+		t.Fatal(err)
+	}
+	var cups string
+	if err := pool.QueryRow(ctx, `INSERT INTO products (id, org_id, category_id, name, base_unit, is_consumable,
+		created_at, updated_at) SELECT gen_random_uuid(), org_id, category_id, 'Cups', 'pcs', true, now(), now()
+		FROM products WHERE id = $1 RETURNING id::text`, croissant).Scan(&cups); err != nil {
+		t.Fatal(err)
+	}
+	move := func(product, kind, quantity, amount, internal, on string) {
+		t.Helper()
+		exec(`INSERT INTO stock_movements (id, point_id, product_id, type, quantity, amount, internal_amount,
+			occurred_on, created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, now())`,
+			pointB, product, kind, quantity, amount, internal, on)
+	}
+	// B sold croissants for 10.00 at cost, 6.00 of it from A's batches; a count found 4.00 missing, 1.00 of it A's.
+	move(croissant, "sale", "-5", "-10", "-6", "2026-11-10")
+	move(croissant, "inventory", "-2", "-4", "-1", "2026-11-11")
+	// A refund brought back 2.00, 1.00 of it into A's batches: both lines drop.
+	move(croissant, "refund", "1", "2", "1", "2026-11-13")
+	// What B put into a product of A's goods is still in stock: no expense. The made product is B's own and
+	// counts whole in Ingredients when it is sold: 3.00.
+	move(croissant, "used", "-1", "-2", "-2", "2026-11-12")
+	move(croissant, "sale", "-1", "-3", "0", "2026-11-14")
+	// Cups from A's batch found missing stay consumables, whatever batch they came from.
+	move(cups, "inventory", "-10", "-1.5", "-1.5", "2026-11-15")
+
+	text := func(d *decimal.Decimal) string {
+		if d == nil {
+			return "nil"
+		}
+		return d.StringFixed(2)
+	}
+	b := func(m Month) Point {
+		t.Helper()
+		for _, p := range m.Points {
+			if p.Name == "B" {
+				return p
+			}
+		}
+		t.Fatalf("no B in %+v", m.Points)
+		return Point{}
+	}
+	off, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without the feature consumables are not apart either: the cups' 1.50 is in Ingredients.
+	if p := b(off); text(p.Ingredients) != "16.50" || p.GoodsFromOwnPoints != nil {
+		t.Errorf("without the feature B = %+v", p)
+	}
+	m, err := Read(ctx, pool, subject(t, pool, owner), 2026, time.November, false, true, WithConsumables(),
+		WithSales())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := b(m)
+	// Ingredients: 4.00 + 3.00 - 1.00 + 3.00; goods from own points: 6.00 + 1.00 - 1.00; consumables 1.50.
+	if text(p.Ingredients) != "9.00" || text(p.GoodsFromOwnPoints) != "6.00" || text(p.Consumables) != "1.50" {
+		t.Errorf("B = %+v", p)
+	}
+	// The line is in what B costs: split, the three cost what the ingredients cost without the features.
+	if !p.Before.Equal(b(off).Before) {
+		t.Errorf("B's before = %s, without the features %s", p.Before, b(off).Before)
+	}
+	if text(m.Totals.Ingredients) != "15.00" {
+		t.Errorf("the organisation's ingredients = %s", text(m.Totals.Ingredients))
+	}
+}

@@ -187,7 +187,8 @@ func TestTheMonthReportToolNamesIngredientsWithItsFeature(t *testing.T) {
 	}
 }
 
-// get_month_report names the sales to guests and what was sold without a recipe only with the sales feature (#1150).
+// get_month_report names the sales to guests, what was sold without a recipe and the goods from own points only with
+// the sales feature (#1150, #1151).
 func TestTheMonthReportToolNamesSalesWithItsFeature(t *testing.T) {
 	pool := fixture(t)
 	for _, on := range []bool{false, true} {
@@ -209,7 +210,8 @@ func TestTheMonthReportToolNamesSalesWithItsFeature(t *testing.T) {
 				continue
 			}
 			names := strings.Contains(tool.Description, "sales to guests") &&
-				strings.Contains(tool.Description, "without a recipe")
+				strings.Contains(tool.Description, "without a recipe") &&
+				strings.Contains(tool.Description, "goods from own points")
 			if names != on {
 				t.Errorf("with the feature %v the description is %q", on, tool.Description)
 			}

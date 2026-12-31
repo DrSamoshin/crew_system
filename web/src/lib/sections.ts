@@ -230,6 +230,16 @@ export function menu(
   return result;
 }
 
+/** The pages of a point that belong to Stock, as its tabs name them (docs/web/stock.md). */
+const STOCK_PAGES: readonly string[] = [
+  "stock",
+  "requests",
+  "orders",
+  "shipments",
+  "counts",
+  "limits",
+];
+
 /** Which section a page of the organisation belongs to, by its address. */
 export function sectionOf(
   orgId: string,
@@ -264,7 +274,7 @@ export function sectionOf(
         ? "schedule"
         : path[2] === "sales"
           ? "sales"
-          : path[2] === "stock" || path[2] === "counts" || path[2] === "orders"
+          : STOCK_PAGES.includes(path[2] ?? "")
             ? "stock"
             : "points";
     case "settings":

@@ -58,7 +58,19 @@ export function SectionHeader({
   const found = useSection();
   const section =
     found === undefined || tabs === undefined ? found : { ...found, tabs };
-  const { search } = useLocation();
+  const { search, pathname } = useLocation();
+  // On a phone the tabs scroll sideways (docs/web/stock.md): the open one is brought into sight.
+  const strip = useRef<HTMLDivElement>(null);
+  const count = section?.tabs.length ?? 0;
+  useEffect(() => {
+    const open = strip.current?.querySelector<HTMLElement>(
+      '[aria-current="page"]',
+    );
+    if (strip.current !== null && open) {
+      strip.current.scrollLeft =
+        open.offsetLeft - (strip.current.clientWidth - open.offsetWidth) / 2;
+    }
+  }, [pathname, count]);
   if (section === undefined) {
     return null;
   }
@@ -84,27 +96,29 @@ export function SectionHeader({
         {action}
       </div>
       {section.tabs.length > 0 && (
-        <nav
-          aria-label={section.label}
-          className="flex gap-6 border-b border-border-default"
-        >
-          {section.tabs.map((tab) => (
-            <NavLink
-              key={tab.to}
-              to={tabTo(tab.to)}
-              end={tab.end === true}
-              className={({ isActive }) =>
-                `-mb-px border-b-2 pb-2 text-body ${
-                  isActive
-                    ? "border-accent-default text-accent-text"
-                    : "border-transparent text-text-secondary hover:text-text-primary"
-                }`
-              }
-            >
-              {tab.label}
-            </NavLink>
-          ))}
-        </nav>
+        <div ref={strip} className="relative max-md:overflow-x-auto">
+          <nav
+            aria-label={section.label}
+            className="flex gap-6 border-b border-border-default max-md:w-max max-md:min-w-full"
+          >
+            {section.tabs.map((tab) => (
+              <NavLink
+                key={tab.to}
+                to={tabTo(tab.to)}
+                end={tab.end === true}
+                className={({ isActive }) =>
+                  `-mb-px border-b-2 pb-2 text-body max-md:whitespace-nowrap ${
+                    isActive
+                      ? "border-accent-default text-accent-text"
+                      : "border-transparent text-text-secondary hover:text-text-primary"
+                  }`
+                }
+              >
+                {tab.label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
       )}
     </div>
   );

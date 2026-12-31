@@ -99,10 +99,12 @@ export function quantityOf(
 
 /**
  * The points the reader opens in Stock, by name; with the shipments feature each says whether it ships,
- * read from the stock directory (#972).
+ * read from the stock directory (#972). Where only purchasing is held a point opens with the
+ * limits_tab_and_card feature, which the API's `purchasing` is read behind (#1233).
  */
 export function useStockPoints(orgId: string) {
   const shipments = useShipments();
+  const limitsTab = useLimitsTab();
   const points = useQuery({
     queryKey: ["orgs", orgId, "stock", "points"],
     queryFn: async () => {
@@ -132,23 +134,27 @@ export function useStockPoints(orgId: string) {
   // Until the directory answers, which points ship is not known yet: the points are still loading, so
   // nothing redirects away from Orders too early. A directory refused reads as no point shipping.
   const data: StockPoint[] | undefined =
-    shipments && directory.isPending
+    points.data === undefined || (shipments && directory.isPending)
       ? undefined
-      : points.data?.map((p) => ({
-          ...p,
-          shipment: shipments && ships.has(p.id),
-        }));
+      : openedAt(
+          points.data.map((p) => ({
+            ...p,
+            shipment: shipments && ships.has(p.id),
+            purchasing: limitsTab && p.purchasing === true,
+          })),
+        );
   return { ...points, data };
 }
 
-/** The points Stock opens at: those where the reader holds stock or inventory. */
+/** The points Stock opens at: those where the reader holds stock, inventory or, for Limits, purchasing. */
 function openedAt(points: readonly StockPoint[]): StockPoint[] {
-  return points.filter((p) => p.stock || p.inventory);
+  return points.filter((p) => p.stock || p.inventory || p.purchasing === true);
 }
 
 const ShipmentsOn = createContext(false);
 const RestockingOn = createContext(false);
 const SalesOn = createContext(false);
+const LimitsTabOn = createContext(false);
 
 /**
  * The Stock pages under it show Requests while the shipments feature is on (#813): it reaches the tabs
@@ -158,12 +164,15 @@ export function ShipmentsScope({
   on,
   restocking = false,
   sales = false,
+  limitsTab = false,
 }: {
   on: boolean;
   // The restocking feature: the Purchasing tab on every page of the section (#1036).
   restocking?: boolean;
   // The sales feature: guests' orders are in Sales, and a guest's request is paid (#1136).
   sales?: boolean;
+  // The limits_tab_and_card feature: the Limits tab, and no button Limits in Purchasing (#1233).
+  limitsTab?: boolean;
 }) {
   // The frame's context — the section and its tabs — passes through to the pages.
   const context: unknown = useOutletContext();
@@ -171,7 +180,9 @@ export function ShipmentsScope({
     <ShipmentsOn.Provider value={on}>
       <RestockingOn.Provider value={restocking}>
         <SalesOn.Provider value={sales}>
-          <Outlet context={context} />
+          <LimitsTabOn.Provider value={limitsTab}>
+            <Outlet context={context} />
+          </LimitsTabOn.Provider>
         </SalesOn.Provider>
       </RestockingOn.Provider>
     </ShipmentsOn.Provider>
@@ -202,34 +213,38 @@ export function useSalesInStock(): boolean {
   return useContext(SalesOn);
 }
 
+/** Whether Limits is a tab of a point in Stock: the limits_tab_and_card feature (#1233). */
+export function useLimitsTab(): boolean {
+  return useContext(LimitsTabOn);
+}
+
 /** Whether the shipments feature is on for the Stock pages. */
 export function useShipments(): boolean {
   return useContext(ShipmentsOn);
 }
 
-export type StockTab = "stock" | "requests" | "orders" | "shipments" | "counts";
+export type StockTab =
+  "stock" | "requests" | "orders" | "shipments" | "counts" | "limits";
 
 /**
  * Where a point opens in Stock: the tab asked for when the reader holds it there, else Balances with
- * stock, else Counts.
+ * stock, else Counts with inventory, else Limits.
  */
 export function pathOf(
   orgId: string,
   point: StockPoint,
   tab: StockTab = "stock",
 ): string {
-  const chosen =
-    tab === "counts"
-      ? point.inventory
-        ? "counts"
-        : "stock"
-      : tab === "orders" && hasOrders(point)
-        ? "orders"
-        : (tab === "requests" || tab === "shipments") && point.stock
-          ? tab
-          : point.stock
-            ? "stock"
-            : "counts";
+  const held: Record<StockTab, boolean> = {
+    stock: point.stock,
+    requests: point.stock,
+    orders: hasOrders(point),
+    shipments: point.stock,
+    counts: point.inventory,
+    limits: point.purchasing === true,
+  };
+  const first = point.stock ? "stock" : point.inventory ? "counts" : "limits";
+  const chosen = held[tab] ? tab : first;
   return `/orgs/${orgId}/points/${point.id}/${chosen}`;
 }
 
@@ -242,7 +257,8 @@ export function hasOrders(point: StockPoint): boolean {
 
 /**
  * The tabs of a point in Stock: Balances with stock, Requests and Shipments with stock while the shipments
- * feature is on (`requests`), Orders where the point works to stock or ships, Counts with inventory.
+ * feature is on (`requests`), Orders where the point works to stock or ships, Counts with inventory, Limits
+ * with purchasing there.
  */
 export function stockTabs(
   t: Dictionary,
@@ -285,6 +301,13 @@ export function stockTabs(
       to: `/orgs/${orgId}/points/${pointId}/counts`,
     });
   }
+  // Limits with purchasing at the point, with the limits_tab_and_card feature (#1233).
+  if (point?.purchasing === true) {
+    tabs.push({
+      label: t.stock.tabs.limits,
+      to: `/orgs/${orgId}/points/${pointId}/limits`,
+    });
+  }
   // Purchasing, for all the reader's points, with the restocking feature (#1036).
   if (purchasing) {
     tabs.push({
@@ -324,7 +347,7 @@ export function PointChooser({
         }
       }}
     >
-      {openedAt(points).map((p) => (
+      {points.map((p) => (
         <option key={p.id} value={p.id}>
           {p.name}
         </option>
@@ -339,11 +362,14 @@ export function StockLanding() {
   const t = useT();
   const points = useStockPoints(orgId);
   const purchasing = usePurchasingTab(orgId);
-  // Whoever holds purchasing and opens no point opens Purchasing (#1036).
+  // Whoever holds purchasing and opens no point opens Purchasing (#1036); so does who holds neither stock nor
+  // inventory at any of several points: all of them are there at once (#1233).
   if (
     purchasing &&
     (points.isError ||
-      (points.data !== undefined && openedAt(points.data).length === 0))
+      (points.data !== undefined &&
+        points.data.length !== 1 &&
+        !points.data.some((p) => p.stock || p.inventory)))
   ) {
     return <Navigate to={`/orgs/${orgId}/purchasing`} replace />;
   }
@@ -366,7 +392,7 @@ export function StockLanding() {
       </section>
     );
   }
-  const list = openedAt(points.data);
+  const list = points.data;
   const only = list.length === 1 ? list[0] : undefined;
   if (only !== undefined) {
     return <Navigate to={pathOf(orgId, only)} replace />;
@@ -445,7 +471,7 @@ export function StockBalances({
       return data ?? refused(response, error);
     },
   });
-  const list = openedAt(points.data ?? []);
+  const list = points.data ?? [];
   const point = list.find((p) => p.id === pointId);
   const tabs = stockTabs(
     t,
@@ -502,7 +528,7 @@ export function StockBalances({
       />
     );
 
-  // A point where the reader holds inventory only opens at Counts.
+  // A point where the reader holds inventory only opens at Counts, purchasing only at Limits.
   if (point !== undefined && !point.stock) {
     return <Navigate to={pathOf(orgId, point, "counts")} replace />;
   }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import type { components } from "../api/schema";
 import { SectionHeader } from "../components/DesignFrame";
@@ -20,8 +20,9 @@ import {
 import { useListPlace, useListView } from "../lib/listView";
 import { type Money, useMoney } from "../lib/money";
 import { MonthSwitcher } from "./DesignCalendar";
-import { monthName, SHARED } from "./DesignCosts";
+import { monthName } from "./DesignCosts";
 import { Figure, sum } from "./DesignPayroll";
+import { costsAddress, CostsByCategory, Opens, th } from "./MonthCategories";
 import { useMonth } from "./Pay";
 import { refused } from "./Staff";
 
@@ -44,32 +45,6 @@ import { refused } from "./Staff";
 
 type MonthReport = components["schemas"]["MonthReport"];
 type ReportPoint = components["schemas"]["MonthReportPoint"];
-
-const th =
-  "h-10 border-b border-border-default px-4 text-caption font-semibold text-text-muted";
-
-const linkClass =
-  "rounded-control hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-default";
-
-/** An amount that opens what it is made of; a dash for nothing. */
-function Opens({
-  to,
-  amount,
-  money,
-}: {
-  to: string;
-  amount: string;
-  money: Money;
-}) {
-  if (Number(amount) === 0) {
-    return <span className="text-text-muted">—</span>;
-  }
-  return (
-    <Link to={to} className={linkClass}>
-      {money(amount)}
-    </Link>
-  );
-}
 
 /**
  * Labour with taxes, opened: the amount opens the month's payroll, and hovering or focusing it shows
@@ -167,16 +142,7 @@ export function DesignMonthReport({
 
   const base = `/orgs/${orgId}`;
   const payrollOf = `${base}/payroll?month=${month}`;
-  const costsOf = (point?: string, category?: string) => {
-    const query = new URLSearchParams({ month });
-    if (point !== undefined) {
-      query.set("point", point);
-    }
-    if (category !== undefined) {
-      query.set("category", category);
-    }
-    return `${base}/costs?${query.toString()}`;
-  };
+  const costsOf = (point: string) => costsAddress(orgId, month, { point });
   const equipmentOf = `${base}/equipment`;
 
   useListPlace(report.data !== undefined);
@@ -904,136 +870,6 @@ export function DesignMonthReport({
       </ul>
     );
 
-    // The table by category: a category opens the Costs tab filtered by it and the point, the
-    // write-off the Equipment tab. Labour is not in it.
-    const categoryName = (c: MonthReport["categories"][number]) =>
-      c.equipment ? t.report.writeOff : (c.category_name ?? "");
-    const cellOf = (
-      c: MonthReport["categories"][number],
-      amount: string,
-      point?: string,
-    ) => (
-      <Opens
-        to={c.equipment ? equipmentOf : costsOf(point, c.category_id)}
-        amount={amount}
-        money={money}
-      />
-    );
-    const byCategoryTable = (
-      <div className="overflow-x-auto rounded-card border border-border-default">
-        <table className="w-full border-collapse text-small text-text-primary">
-          <thead className="bg-bg-subtle">
-            <tr>
-              <th scope="col" className={`${th} text-left`}>
-                {t.report.category}
-              </th>
-              {data.points.map((p) => (
-                <th key={p.point_id} scope="col" className={`${th} text-right`}>
-                  {p.point_name}
-                </th>
-              ))}
-              {org && (
-                <th scope="col" className={`${th} text-right`}>
-                  {t.report.shared}
-                </th>
-              )}
-              <th scope="col" className={`${th} text-right`}>
-                {t.report.total}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.categories.map((c) => (
-              <tr
-                key={c.equipment ? "equipment" : c.category_id}
-                className="h-11 border-b border-border-default"
-              >
-                <th scope="row" className="px-4 text-left font-normal">
-                  {categoryName(c)}
-                </th>
-                {c.points.map((amount, i) => (
-                  <td key={i} className="px-4 text-right tabular-nums">
-                    {cellOf(c, amount, data.points[i]?.point_id)}
-                  </td>
-                ))}
-                {org && (
-                  <td className="px-4 text-right tabular-nums">
-                    {cellOf(c, c.shared ?? "0", SHARED)}
-                  </td>
-                )}
-                <td className="px-4 text-right font-semibold tabular-nums">
-                  {money(c.total)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot className="bg-bg-subtle">
-            <tr className="h-11">
-              <th scope="row" className="px-4 text-left font-normal">
-                {t.report.total}
-              </th>
-              {data.points.map((p, i) => (
-                <td
-                  key={p.point_id}
-                  className="px-4 text-right font-semibold tabular-nums"
-                >
-                  {money(sum(data.categories.map((c) => c.points[i])))}
-                </td>
-              ))}
-              {org && (
-                <td className="px-4 text-right font-semibold tabular-nums">
-                  {money(sum(data.categories.map((c) => c.shared)))}
-                </td>
-              )}
-              <td className="px-4 text-right font-semibold tabular-nums">
-                {money(sum(data.categories.map((c) => c.total)))}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    );
-    const categoryCards = (
-      <ul className="flex flex-col gap-3">
-        {data.categories.map((c) => (
-          <li
-            key={c.equipment ? "equipment" : c.category_id}
-            aria-label={categoryName(c)}
-            className="flex flex-col gap-2 rounded-card border border-border-default bg-bg-canvas px-4 py-3"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-h3 text-text-primary">
-                {categoryName(c)}
-              </span>
-              <span className="text-h3 text-text-primary tabular-nums">
-                {money(c.total)}
-              </span>
-            </div>
-            <dl className="flex flex-col gap-0.5 text-small text-text-secondary">
-              {data.points.map((p, i) =>
-                Number(c.points[i] ?? "0") === 0 ? null : (
-                  <div key={p.point_id} className="flex justify-between">
-                    <dt>{p.point_name}</dt>
-                    <dd className="tabular-nums">
-                      {cellOf(c, c.points[i] ?? "0", p.point_id)}
-                    </dd>
-                  </div>
-                ),
-              )}
-              {org && Number(c.shared ?? "0") !== 0 && (
-                <div className="flex justify-between">
-                  <dt>{t.report.shared}</dt>
-                  <dd className="tabular-nums">
-                    {cellOf(c, c.shared ?? "0", SHARED)}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </li>
-        ))}
-      </ul>
-    );
-
     body = (
       <div className="flex flex-col gap-6">
         <p className="text-small text-text-secondary max-md:hidden">
@@ -1115,8 +951,13 @@ export function DesignMonthReport({
               {t.report.withoutLabour}
             </span>
           </div>
-          <div className="max-md:hidden">{byCategoryTable}</div>
-          <div className="md:hidden">{categoryCards}</div>
+          <CostsByCategory
+            orgId={orgId}
+            month={month}
+            categories={data.categories}
+            points={data.points}
+            shared={org}
+          />
         </section>
       </div>
     );

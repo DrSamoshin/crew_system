@@ -144,6 +144,7 @@ export function Figure({
   note,
   main = false,
   display = main,
+  loss = false,
 }: {
   label: string;
   amount: string;
@@ -152,6 +153,8 @@ export function Figure({
   main?: boolean;
   // The page's main total, in the display size.
   display?: boolean;
+  // Below zero, in red.
+  loss?: boolean;
 }) {
   return (
     <div
@@ -167,7 +170,7 @@ export function Figure({
         {label}
       </span>
       <span
-        className={`tabular-nums text-text-primary ${display ? "text-display" : "text-h1"}`}
+        className={`tabular-nums ${loss ? "text-status-missed-text" : "text-text-primary"} ${display ? "text-display" : "text-h1"}`}
       >
         {amount}
       </span>

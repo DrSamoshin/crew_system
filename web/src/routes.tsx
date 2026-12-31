@@ -45,6 +45,7 @@ import { StockShipments } from "./pages/StockShipments";
 import { DesignOrgs, DesignSignIn, LegalPage } from "./pages/Welcome";
 import { DesignInvite, DesignRegister } from "./pages/WelcomeInvite";
 import { ClaudeConsent } from "./pages/ClaudeConsent";
+import { MonthProfit } from "./pages/MonthProfit";
 import { MyClaude, MyClaudeFrame } from "./pages/MyClaude";
 
 /** Which features the pages are built with; production passes the constants of lib/feature. */
@@ -189,6 +190,7 @@ export function routes(flags: Flags): RouteObject[] {
             stock={flags.stock}
             purchasing={flags.restocking}
             sales={flags.sales}
+            profit={flags.monthEconomics}
             claude={flags.claude}
           />
         ),
@@ -340,7 +342,9 @@ export function routes(flags: Flags): RouteObject[] {
                   ? [
                       {
                         path: "costs/report",
-                        element: (
+                        element: flags.monthEconomics ? (
+                          <MonthProfit />
+                        ) : (
                           <DesignMonthReport
                             taxes={flags.payTaxes}
                             ingredients={flags.ingredientsReport}

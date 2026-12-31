@@ -106,6 +106,19 @@ func (s *Server) GetOrganisationSettings(w http.ResponseWriter, r *http.Request,
 			out.CardFee = &current
 		}
 	}
+	if s.vat {
+		all, current, err := economics.VATSettings(r.Context(), s.orgs.Pool, subject, s.orgs.Now())
+		if err != nil {
+			failed(w, r, err)
+			return
+		}
+		changes := vatsOf(all)
+		out.VatChanges = &changes
+		if current != nil {
+			v := vatOf(*current)
+			out.Vat = &v
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -59,6 +59,8 @@ export function renderAt(path: string, flags: Partial<Flags> = {}) {
       selectOwnList: true,
       catalogueListScrolls: false,
       monthEconomics: false,
+      vat: false,
+      categoryFields: false,
       deleteEmployee: true,
       ...flags,
     }),

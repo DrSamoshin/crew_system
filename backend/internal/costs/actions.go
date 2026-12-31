@@ -12,6 +12,7 @@ import (
 
 	"github.com/DrSamoshin/crew_system/backend/internal/access"
 	"github.com/DrSamoshin/crew_system/backend/internal/audit"
+	"github.com/DrSamoshin/crew_system/backend/internal/economics"
 	"github.com/DrSamoshin/crew_system/backend/internal/gen/db"
 )
 
@@ -41,16 +42,20 @@ type stored struct {
 
 func storedCost(id, pointID pgtype.UUID, pointName pgtype.Text, equipmentID pgtype.UUID, equipmentName pgtype.Text,
 	categoryID pgtype.UUID, categoryName string, categoryActive bool, name, kind string, period pgtype.Int2,
-	amount string, startsOn, endsOn pgtype.Date) (stored, error) {
+	amount string, vatRate pgtype.Numeric, startsOn, endsOn pgtype.Date) (stored, error) {
 	a, err := decimal.NewFromString(amount)
 	if err != nil {
 		return stored{}, fmt.Errorf("costs: read the amount %q: %w", amount, err)
 	}
+	vat, err := economics.ReadRate(vatRate)
+	if err != nil {
+		return stored{}, err
+	}
 	return stored{Cost: Cost{ID: id, PointID: pointID, PointName: pointName.String, EquipmentID: equipmentID,
 		EquipmentName: equipmentName.String, CategoryID: categoryID,
 		CategoryName: categoryName,
-		Name:         name, Kind: kind, PeriodMonths: int(period.Int16), Amount: a, StartsOn: day(startsOn.Time),
-		EndsOn: date(endsOn)}, categoryActive: categoryActive}, nil
+		Name:         name, Kind: kind, PeriodMonths: int(period.Int16), Amount: a, VATRate: vat,
+		StartsOn: day(startsOn.Time), EndsOn: date(endsOn)}, categoryActive: categoryActive}, nil
 }
 
 // lockCost finds and locks the cost of the subject's organisation; another organisation's is not
@@ -64,7 +69,7 @@ func lockCost(ctx context.Context, q *db.Queries, s *access.Subject, id pgtype.U
 		return stored{}, fmt.Errorf("costs: find the cost: %w", err)
 	}
 	return storedCost(r.ID, r.PointID, r.PointName, r.EquipmentID, r.EquipmentName, r.CategoryID, r.CategoryName,
-		r.CategoryActive, r.Name, r.Kind, r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
+		r.CategoryActive, r.Name, r.Kind, r.PeriodMonths, r.Amount, r.VatRate, r.StartsOn, r.EndsOn)
 }
 
 // canEdit answers whether the subject holds costs.edit in a cost's reach: at its point, which
@@ -132,7 +137,7 @@ func fields(c Cost) audit.Fields {
 	return audit.Fields{"point_id": point, "equipment_id": c.EquipmentID, "category_id": c.CategoryID, "name": c.Name,
 		"kind":          c.Kind,
 		"period_months": pgtype.Int2{Int16: months, Valid: ok}, "amount": c.Amount.StringFixed(2),
-		"starts_on": c.StartsOn.Format(time.DateOnly), "ends_on": dateValue(c.EndsOn)}
+		"vat_rate": economics.RateText(c.VATRate), "starts_on": c.StartsOn.Format(time.DateOnly), "ends_on": dateValue(c.EndsOn)}
 }
 
 func numeric(a decimal.Decimal) (pgtype.Numeric, error) {
@@ -145,11 +150,12 @@ func numeric(a decimal.Decimal) (pgtype.Numeric, error) {
 
 // ChangeCost changes a recurring cost from a date: the row is closed the day before and a new row
 // takes the new amount from the date to the old row's end, so the months before the date are left
-// alone. For a closed point's cost the new row ends by the point's last day. It needs costs.edit in
+// alone. The new row has a rate of VAT when the old one has and the organisation pays VAT on the
+// date. For a closed point's cost the new row ends by the point's last day. It needs costs.edit in
 // the cost's reach and is recorded. Returns the new row. See
 // docs/operations/economics/costs.md#one-concept-two-kinds.
 func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID, from time.Time,
-	amount string, now time.Time) (Cost, error) {
+	amount string, vat economics.Entry, now time.Time) (Cost, error) {
 	if !amountFormat.MatchString(amount) {
 		return Cost{}, ErrAmount
 	}
@@ -159,8 +165,11 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 	}
 	from = day(from)
 	var changed Cost
-	err = write(ctx, conn, s, id, ActionChangeCost,
-		map[string]any{"cost_id": id, "from": from.Format(time.DateOnly), "amount": amount},
+	req := map[string]any{"cost_id": id, "from": from.Format(time.DateOnly), "amount": amount}
+	if vat.On && vat.Rate != nil {
+		req["vat_rate"] = *vat.Rate
+	}
+	err = write(ctx, conn, s, id, ActionChangeCost, req,
 		func(ctx context.Context, q *db.Queries, change *audit.Change, old stored) error {
 			if old.Kind != Recurring {
 				return ErrNotRecurring
@@ -173,6 +182,14 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 			if err != nil {
 				return err
 			}
+			rate, err := economics.RateOfRecurring(ctx, q, s.OrgID, from, vat, old.VATRate)
+			if err != nil {
+				return err
+			}
+			vatRate, err := economics.StoredRate(rate)
+			if err != nil {
+				return err
+			}
 			dayBefore := from.AddDate(0, 0, -1)
 			if err := q.EndCost(ctx, db.EndCostParams{ID: id, EndsOn: dateValue(&dayBefore), Now: ts(now)}); err != nil {
 				return fmt.Errorf("costs: close the row: %w", err)
@@ -182,7 +199,7 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 				return err
 			}
 			changed = old.Cost
-			changed.Amount, changed.StartsOn = a, from
+			changed.Amount, changed.VATRate, changed.StartsOn = a, rate, from
 			n, err := numeric(a)
 			if err != nil {
 				return err
@@ -190,7 +207,7 @@ func ChangeCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id 
 			months := periods[changed.PeriodMonths]
 			newID, err := q.InsertCost(ctx, db.InsertCostParams{OrgID: s.OrgID, PointID: changed.PointID,
 				EquipmentID: changed.EquipmentID, CategoryID: changed.CategoryID, Name: changed.Name, Kind: changed.Kind,
-				PeriodMonths: pgtype.Int2{Int16: months, Valid: true}, Amount: n,
+				PeriodMonths: pgtype.Int2{Int16: months, Valid: true}, Amount: n, VatRate: vatRate,
 				StartsOn: pgtype.Date{Time: from, Valid: true}, EndsOn: dateValue(changed.EndsOn), Now: ts(now)})
 			if err != nil {
 				return fmt.Errorf("costs: add the new row: %w", err)
@@ -307,6 +324,20 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 			if !category.IsActive && d.CategoryID != old.CategoryID {
 				return ErrCategoryHidden
 			}
+			var rate *decimal.Decimal
+			if old.Kind == Recurring {
+				rate, err = economics.RateOfRecurring(ctx, q, s.OrgID, d.StartsOn, d.VAT, old.VATRate)
+			} else {
+				rate, err = economics.RateFor(ctx, q, s.OrgID, d.StartsOn, d.VAT,
+					&economics.Entered{Rate: old.VATRate, On: old.StartsOn})
+			}
+			if err != nil {
+				return err
+			}
+			vatRate, err := economics.StoredRate(rate)
+			if err != nil {
+				return err
+			}
 			n, err := numeric(amount)
 			if err != nil {
 				return err
@@ -315,6 +346,7 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 			if err := q.CorrectCost(ctx, db.CorrectCostParams{ID: id, PointID: d.PointID, EquipmentID: d.EquipmentID,
 				CategoryID: d.CategoryID,
 				Name:       d.Name, Kind: d.Kind, PeriodMonths: pgtype.Int2{Int16: months, Valid: ok}, Amount: n,
+				VatRate:  vatRate,
 				StartsOn: pgtype.Date{Time: d.StartsOn, Valid: true}, EndsOn: dateValue(d.EndsOn),
 				Now: ts(now)}); err != nil {
 				return fmt.Errorf("costs: correct: %w", err)
@@ -322,8 +354,8 @@ func CorrectCost(ctx context.Context, conn audit.Beginner, s *access.Subject, id
 			corrected = Cost{ID: id, PointID: where.PointID, PointName: where.PointName, EquipmentID: d.EquipmentID,
 				EquipmentName: where.EquipmentName, CategoryID: d.CategoryID,
 				CategoryName: category.Name,
-				Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, StartsOn: d.StartsOn,
-				EndsOn: d.EndsOn}
+				Name:         d.Name, Kind: d.Kind, PeriodMonths: d.PeriodMonths, Amount: amount, VATRate: rate,
+				StartsOn: d.StartsOn, EndsOn: d.EndsOn}
 			return change.Updated("costs", id, fields(old.Cost), fields(corrected))
 		})
 	if err != nil {
@@ -455,7 +487,7 @@ func readForEdit(ctx context.Context, conn db.DBTX, s *access.Subject, id pgtype
 		return stored{}, fmt.Errorf("costs: find the cost: %w", err)
 	}
 	old, err := storedCost(r.ID, r.PointID, r.PointName, r.EquipmentID, r.EquipmentName, r.CategoryID, r.CategoryName,
-		r.CategoryActive, r.Name, r.Kind, r.PeriodMonths, r.Amount, r.StartsOn, r.EndsOn)
+		r.CategoryActive, r.Name, r.Kind, r.PeriodMonths, r.Amount, r.VatRate, r.StartsOn, r.EndsOn)
 	if err != nil {
 		return stored{}, err
 	}

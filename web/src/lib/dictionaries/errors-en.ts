@@ -127,6 +127,12 @@ const sentences: Sentences = {
 
   tax_base: "Choose what the tax is taken of: the revenue or the profit.",
   tax_rate: "A rate is from 0% to 100%, with up to 2 decimals.",
+  vat_month:
+    "VAT starts, stops and changes its rate only from a month to come. To stop it, choose a month to come.",
+  vat_rate_missing:
+    "The organisation pays VAT on this date: enter the rate, 0% for no VAT. If there is no field for it, reload the page.",
+  vat_not_taken:
+    "This sum takes no VAT rate: the organisation does not pay VAT on its date, or the sum was entered before it did.",
 
   pay_tax_list_empty:
     "A list of taxes holds at least one tax. To remove taxes entered by mistake, delete the list.",
@@ -433,6 +439,22 @@ const sentences: Sentences = {
     "The catalogue already has a category with this name.",
   product_category_has_products:
     "A card has this category, so it cannot be deleted. Hide it instead.",
+  product_field_name: "A field needs a name of 1 to 100 characters.",
+  product_field_name_taken:
+    "The organisation already has a field with this name.",
+  product_field_kind: "A field has one value, several values or a number.",
+  product_field_unit:
+    "A unit is up to 20 characters, and only a number has it.",
+  product_field_has_values:
+    "A product has a value of this field, so it cannot be deleted. It can be taken off the category.",
+  product_field_number: "A number has no list of values.",
+  product_field_option_name: "A value needs 1 to 100 characters.",
+  product_field_option_exists: (p, say) =>
+    `The field already has the value “${say.text(p.name)}”.`,
+  product_field_option_used:
+    "A product has this value, so it cannot be deleted.",
+  category_fields_order:
+    "The fields of the category have changed. Look at them and put them in order again.",
   discount_name: "A discount needs a name of 1 to 100 characters.",
   discount_name_taken:
     "The organisation already has a discount with this name.",

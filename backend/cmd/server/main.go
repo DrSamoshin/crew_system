@@ -96,6 +96,10 @@ func run() error {
 			if flags.MonthEconomics {
 				api.WithMonthEconomics()
 			}
+			// VAT in the settings, and the rate of a cost and of equipment.
+			if flags.VAT {
+				api.WithVAT()
+			}
 			if flags.Roles {
 				api.WithRoles()
 			}
@@ -113,6 +117,9 @@ func run() error {
 				}
 				if flags.CatalogueCardClear {
 					api.WithCatalogueCardClear()
+				}
+				if flags.CategoryFields {
+					api.WithCategoryFields()
 				}
 			}
 			if flags.DiscountsAndTags {

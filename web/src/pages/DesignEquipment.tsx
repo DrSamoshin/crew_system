@@ -26,10 +26,13 @@ import {
 import { useListPlace, useListView } from "../lib/listView";
 import { useMoney } from "../lib/money";
 import { useAccess } from "../lib/queries";
+import { offeredOn, rateOf, useVat } from "../lib/vat";
 import { amountOf, monthly, monthYear, type Place } from "./CostDialogs";
 import { SHARED } from "./DesignCosts";
 import { sum } from "./DesignPayroll";
+import { thisMonth } from "./SettingsTaxes";
 import { message, refused } from "./Staff";
+import { SumWithVat } from "./SumWithVat";
 
 // The Equipment tab of Economics, built from the mock-ups (the equipment feature): the items the
 // organisation bought — where each stands, its price, useful life, a month's write-off and what is
@@ -66,6 +69,10 @@ export function DesignEquipment() {
   const money = useMoney();
   const access = useAccess(orgId);
   const [adding, setAdding] = useState(false);
+  // While the organisation pays VAT the totals say that they are with it.
+  const withVat = offeredOn(useVat(orgId), thisMonth()) !== undefined;
+  const totalLabel = (label: string) =>
+    withVat ? fill(t.vat.labelWith, { label }) : label;
 
   const list = (out: boolean) => ({
     queryKey: ["orgs", orgId, "equipment", out],
@@ -234,7 +241,7 @@ export function DesignEquipment() {
                   colSpan={2}
                   className="px-4 text-left text-body-strong"
                 >
-                  {t.equipment.total}
+                  {totalLabel(t.equipment.total)}
                 </th>
                 <td className="px-4 text-right font-semibold tabular-nums">
                   {money(sum(shown.map((i) => i.price)))}
@@ -277,7 +284,7 @@ export function DesignEquipment() {
         </div>
         <div className="flex flex-col gap-3 md:hidden">
           <p className="flex items-baseline justify-between gap-3 text-small text-text-secondary">
-            <span>{t.equipment.writtenOffAMonth}</span>
+            <span>{totalLabel(t.equipment.writtenOffAMonth)}</span>
             <span className="text-body-strong text-text-primary tabular-nums">
               {money(monthTotal)}
             </span>
@@ -394,6 +401,8 @@ function AddEquipment({
     place: start,
     boughtOn: "",
     price: "",
+    // The VAT rate as typed; null while it is the one offered.
+    vat: null as string | null,
     life: "",
   });
   const add = useMutation({
@@ -420,6 +429,8 @@ function AddEquipment({
     add.reset();
   };
   const price = amountOf(draft.price);
+  const offered = offeredOn(useVat(orgId), draft.boughtOn);
+  const rate = offered === undefined ? undefined : rateOf(draft.vat ?? offered);
   const life =
     LIFE.test(draft.life.trim()) && Number(draft.life) <= 32767
       ? Number(draft.life)
@@ -429,6 +440,7 @@ function AddEquipment({
     draft.place === "" ||
     draft.boughtOn === "" ||
     price === undefined ||
+    (offered !== undefined && rate === undefined) ||
     life === undefined
       ? undefined
       : {
@@ -436,6 +448,7 @@ function AddEquipment({
           ...(draft.place !== SHARED && { point_id: draft.place }),
           bought_on: draft.boughtOn,
           price,
+          ...(rate !== undefined && { vat_rate: rate }),
           useful_life_months: life,
         };
   const placeName =
@@ -516,10 +529,15 @@ function AddEquipment({
             onChange={(e) => set({ boughtOn: e.target.value })}
           />
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <Input
+        <div
+          className={
+            offered === undefined
+              ? "grid grid-cols-2 gap-4"
+              : "flex flex-col gap-4"
+          }
+        >
+          <SumWithVat
             label={t.equipment.price}
-            inputMode="decimal"
             required
             value={draft.price}
             error={
@@ -527,7 +545,11 @@ function AddEquipment({
                 ? t.equipment.amountFormat
                 : undefined
             }
-            onChange={(e) => set({ price: e.target.value })}
+            onChange={(v) => set({ price: v })}
+            offered={offered}
+            rate={draft.vat}
+            onRate={(vat) => set({ vat })}
+            none={t.vat.sellerNone}
           />
           <Input
             label={t.equipment.usefulLifeMonths}

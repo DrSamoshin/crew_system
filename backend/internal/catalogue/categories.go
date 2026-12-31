@@ -208,7 +208,8 @@ func UpdateCategory(ctx context.Context, conn audit.Beginner, s *access.Subject,
 	return updated, nil
 }
 
-// DeleteCategory deletes a category no card has; one a card has is refused, to be hidden instead.
+// DeleteCategory deletes a category no card has, taking its fields off it (#1332); one a card has is refused,
+// to be hidden instead.
 // It needs org.catalog.edit and is recorded.
 func DeleteCategory(ctx context.Context, conn audit.Beginner, s *access.Subject, id pgtype.UUID) error {
 	g, err := s.Can(access.OrgCatalogEdit, access.OrgResource{ID: s.OrgID})
@@ -230,6 +231,9 @@ func DeleteCategory(ctx context.Context, conn audit.Beginner, s *access.Subject,
 		}
 		if before.Products > 0 {
 			return ErrCategoryHasProducts
+		}
+		if err := dropCategoryFields(ctx, q, change, id); err != nil {
+			return err
 		}
 		if err := q.DeleteProductCategory(ctx, id); err != nil {
 			return fmt.Errorf("catalogue: delete the category: %w", err)

@@ -10,9 +10,11 @@ import { Segmented } from "../components/ui/Segmented";
 import { named, Select } from "../components/ui/Select";
 import { client } from "../lib/client";
 import { fill, useLocale, useT } from "../lib/language";
+import { offeredForCorrection, offeredOn, rateOf, useVat } from "../lib/vat";
 import { amountOf, monthsText, type Place } from "./CostDialogs";
 import { SHARED } from "./DesignCosts";
 import { message, refused } from "./Staff";
+import { rateText, SumWithVat } from "./SumWithVat";
 
 // The Edit dialog of an item (the equipment feature): corrects a mistake — name, date bought, price,
 // useful life, where it stood and since when, and for an item out of use its date and sale price, or
@@ -84,6 +86,34 @@ export function EditItem({
   const lifeValue = lifeOf(life);
   const out = wasOut && !backInUse;
   const saleValue = sale.trim() === "" ? undefined : amountOf(sale);
+  // The VAT rates as typed, null while they are the ones offered: of the price by the date bought, of the sale price by
+  // the date out of use. The months the correction recalculates do not depend on them.
+  const typedOf = (rate: string | undefined) =>
+    rate === undefined ? null : rateText(rate, locale);
+  const [vat, setVat] = useState(() => typedOf(item.vat_rate));
+  const [saleVat, setSaleVat] = useState(() => typedOf(item.sale_vat_rate));
+  const changes = useVat(orgId);
+  const vatOffered = offeredForCorrection(
+    changes,
+    { rate: item.vat_rate, on: item.bought_on },
+    boughtOn,
+  );
+  const saleOffered =
+    !out || sale.trim() === ""
+      ? undefined
+      : item.sale_price === undefined || item.out_of_use_on === undefined
+        ? offeredOn(changes, outOn)
+        : offeredForCorrection(
+            changes,
+            { rate: item.sale_vat_rate, on: item.out_of_use_on },
+            outOn,
+          );
+  const rate = vatOffered === undefined ? undefined : rateOf(vat ?? vatOffered);
+  const saleRate =
+    saleOffered === undefined ? undefined : rateOf(saleVat ?? saleOffered);
+  const rateMissing =
+    (vatOffered !== undefined && rate === undefined) ||
+    (saleOffered !== undefined && saleRate === undefined);
   const body: EquipmentCorrection | undefined =
     name.trim() === "" ||
     boughtOn === "" ||
@@ -172,6 +202,7 @@ export function EditItem({
             disabled={
               save.isPending ||
               body === undefined ||
+              rateMissing ||
               save.error !== null ||
               months.isError
             }
@@ -187,7 +218,11 @@ export function EditItem({
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (body !== undefined) {
-            save.mutate(body);
+            save.mutate({
+              ...body,
+              ...(rate !== undefined && { vat_rate: rate }),
+              ...(saleRate !== undefined && { sale_vat_rate: saleRate }),
+            });
           }
         }}
       >
@@ -202,7 +237,13 @@ export function EditItem({
             touched();
           }}
         />
-        <div className="grid grid-cols-3 gap-4">
+        <div
+          className={
+            vatOffered === undefined
+              ? "grid grid-cols-3 gap-4"
+              : "flex flex-col gap-4"
+          }
+        >
           <Input
             label={t.equipment.boughtOn}
             type="date"
@@ -213,9 +254,8 @@ export function EditItem({
               touched();
             }}
           />
-          <Input
+          <SumWithVat
             label={t.equipment.price}
-            inputMode="decimal"
             required
             value={price}
             error={
@@ -223,10 +263,17 @@ export function EditItem({
                 ? t.equipment.amountFormat
                 : undefined
             }
-            onChange={(e) => {
-              setPrice(e.target.value);
+            onChange={(v) => {
+              setPrice(v);
               touched();
             }}
+            offered={vatOffered}
+            rate={vat}
+            onRate={(v) => {
+              setVat(v);
+              touched();
+            }}
+            none={t.vat.sellerNone}
           />
           <Input
             label={t.equipment.usefulLifeMonths}
@@ -323,7 +370,13 @@ export function EditItem({
               }}
             />
             {!backInUse && (
-              <div className="grid grid-cols-2 gap-4">
+              <div
+                className={
+                  saleOffered === undefined
+                    ? "grid grid-cols-2 gap-4"
+                    : "grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+                }
+              >
                 <Input
                   label={t.equipment.outOfUseOn}
                   type="date"
@@ -334,19 +387,25 @@ export function EditItem({
                     touched();
                   }}
                 />
-                <Input
+                <SumWithVat
                   label={t.equipment.soldFor}
-                  inputMode="decimal"
                   value={sale}
                   error={
                     sale.trim() !== "" && saleValue === undefined
                       ? t.equipment.amountFormat
                       : undefined
                   }
-                  onChange={(e) => {
-                    setSale(e.target.value);
+                  onChange={(v) => {
+                    setSale(v);
                     touched();
                   }}
+                  offered={saleOffered}
+                  rate={saleVat}
+                  onRate={(v) => {
+                    setSaleVat(v);
+                    touched();
+                  }}
+                  none={t.vat.saleNone}
                 />
               </div>
             )}

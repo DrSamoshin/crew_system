@@ -631,6 +631,130 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/vat:
+    get:
+      operationId: listVat
+      summary: Lists the changes of the organisation's VAT
+      description: >-
+        Needs costs.view, at the organisation or at any point: what a sum is entered by.
+        Every change, the latest first; the organisation pays VAT on a date by the
+        change with the latest month not after it, and does not before the first one.
+        Answers 404 until vat is on (#1319). See
+        docs/operations/economics/point-economics.md#vat.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: The changes, none when VAT was never set
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Vat"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/vat/{month}:
+    put:
+      operationId: saveVat
+      summary: Sets from a month to come whether the organisation pays VAT, and the rate offered
+      description: >-
+        Needs org.settings.edit. In force from the first day of the month until
+        the next change. Only a month to come is accepted, so no month is counted partly
+        with VAT. One already from that month is replaced.
+        Answers 404 until vat is on (#1319). See
+        docs/web/economics.md#settings.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewVat"
+      responses:
+        "200":
+          description: As saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Vat"
+        "400":
+          description: >-
+            The month is not YYYY-MM, the rate is not from 0 to 100 with up to
+            two decimals, or the body cannot be read. Codes: `month_format`, `tax_rate`,
+            `invalid_request`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Not found — no such organisation, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "The month has begun. Codes: `vat_month`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteVat
+      summary: Deletes a change of VAT whose month has not begun
+      description: >-
+        Needs org.settings.edit. The one before it then goes on. One whose month has
+        begun is refused: VAT is stopped from a month to come. Answers 404 until vat is on.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/FromMonth"
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: "The month is not YYYY-MM. Codes: `month_format`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, none from that month, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "The month has begun. Codes: `vat_month`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/card-fees/{month}:
     put:
       operationId: saveCardFee
@@ -933,7 +1057,7 @@ paths:
             lacks a field the schema requires, or names both a point and an
             item. Codes: `cost_name`,
             `cost_amount`, `cost_kind`, `cost_period`, `cost_dates`,
-            `invalid_request`
+            `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -957,7 +1081,7 @@ paths:
             names an item starts before the day it was bought, named as `date`.
             Codes: `cost_category_unknown`, `cost_category_hidden`,
             `cost_before_bought`,
-            `point_closed_that_day`, `cost_must_end_by`
+            `point_closed_that_day`, `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -999,7 +1123,7 @@ paths:
           description: >-
             As on adding, a point and an item both named included. Codes:
             `cost_name`, `cost_amount`, `cost_kind`, `cost_period`,
-            `cost_dates`, `invalid_request`
+            `cost_dates`, `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1023,7 +1147,7 @@ paths:
             point's last day; a cost that names an item starts before the day it
             was bought, named as `date`. Codes: `cost_category_unknown`,
             `cost_category_hidden`, `cost_before_bought`,
-            `point_closed_that_day`, `cost_must_end_by`
+            `point_closed_that_day`, `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1171,7 +1295,8 @@ paths:
         "400":
           description: >-
             The amount is not up to 10 digits and 2 decimals, or the body cannot
-            be read. Codes: `cost_amount`, `invalid_request`
+            be read. Codes: `cost_amount`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1192,7 +1317,7 @@ paths:
             its last; the point is closed on the date; the new row of a closed
             point's cost would run past the point's last day. Codes:
             `cost_not_recurring`, `cost_change_date`, `point_closed_that_day`,
-            `cost_must_end_by`
+            `cost_must_end_by`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1327,7 +1452,7 @@ paths:
             up to 10 digits and 2 decimals, the useful life is not a number of
             months above zero, or the body cannot be read. Codes:
             `equipment_name`, `equipment_price`, `equipment_useful_life`,
-            `invalid_request`
+            `invalid_request`, `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1345,8 +1470,8 @@ paths:
         "409":
           description: >-
             The point has a closing date, past or still ahead, whatever the
-            date bought; the date is named as `closes_on`. Code
-            `equipment_point_closing`
+            date bought; the date is named as `closes_on`. Codes
+            `equipment_point_closing`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1429,7 +1554,8 @@ paths:
           description: >-
             As on adding; no places, a sale price without a date out of use,
             or the body cannot be read. Codes: `equipment_name`,
-            `equipment_price`, `equipment_useful_life`, `invalid_request`
+            `equipment_price`, `equipment_useful_life`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1450,7 +1576,7 @@ paths:
             named as `date`; two places in a row are the same; a place at a
             point with a closing date that does not end before it, the date
             named as `closes_on`. Codes: `equipment_dates`, `equipment_same_place`,
-            `equipment_point_closing`
+            `equipment_point_closing`, `vat_not_taken`
           content:
             application/json:
               schema:
@@ -1701,7 +1827,8 @@ paths:
         "400":
           description: >-
             The sale price is not up to 10 digits and 2 decimals, or the body
-            cannot be read. Codes: `equipment_price`, `invalid_request`
+            cannot be read. Codes: `equipment_price`, `invalid_request`,
+            `tax_rate`, `vat_rate_missing`
           content:
             application/json:
               schema:
@@ -1722,7 +1849,8 @@ paths:
             The item is already out of use; the date is before the current
             place's first day, named as `date`; a cost named is one-off; a
             cost named starts after the date. Codes: `equipment_out_of_use`,
-            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`
+            `equipment_out_of_use_date`, `cost_not_recurring`, `cost_end_date`,
+            `vat_not_taken`
           content:
             application/json:
               schema:
@@ -2445,6 +2573,38 @@ paths:
         default:
           $ref: "#/components/responses/Failure"
   /v1/orgs/{org_id}/product-categories/{product_category_id}:
+    get:
+      operationId: getProductCategory
+      summary: Answers the card of a product category
+      description: >-
+        Needs org.catalog.view. The category with its fields in its order, and
+        its cards without the hidden ones by name, each with the first three
+        fields that are filled in. See docs/web/catalogue.md#a-category.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+      responses:
+        "200":
+          description: >-
+            The category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductCategoryCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
     put:
       operationId: updateProductCategory
       summary: Renames, hides or shows again a product category
@@ -2522,6 +2682,464 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: A card has the category. Code `product_category_has_products`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-categories/{product_category_id}/fields:
+    put:
+      operationId: orderCategoryFields
+      summary: Puts the fields of a category in an order
+      description: >-
+        Needs org.catalog.edit. The order on a product and among the filters:
+        every field of the category, each once. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryFieldsOrder"
+      responses:
+        "204":
+          description: Saved
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The fields named are not those the category has now, each once. Code
+            `category_fields_order`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-categories/{product_category_id}/fields/{product_field_id}:
+    put:
+      operationId: addCategoryField
+      summary: Switches a field on for a category
+      description: >-
+        Needs org.catalog.edit. The field stands last. The values the category's
+        cards already had are back. One the category has already stays where it
+        is. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "204":
+          description: The category has the field
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category or field in the organisation, no right,
+            or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: removeCategoryField
+      summary: Takes a field off a category
+      description: >-
+        Needs org.catalog.edit. The values of the cards are kept, unseen, and
+        are back when the field is switched on again. It is recorded in the
+        audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductCategoryId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "204":
+          description: Taken off
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation or it has not the
+            field, no right, or the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields:
+    get:
+      operationId: listProductFields
+      summary: Lists the fields of the organisation
+      description: >-
+        Needs org.catalog.view. By name, each with the categories that have it
+        and how many cards have a value of it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        "200":
+          description: >-
+            The fields
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductField"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such organisation, no right, or the feature is not
+            released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    post:
+      operationId: createProductField
+      summary: Creates a field and switches it on for a category
+      description: >-
+        Needs org.catalog.edit. The kind and the unit do not change afterwards.
+        A name is not repeated in the organisation, whatever its case. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProductField"
+      responses:
+        "201":
+          description: >-
+            The field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductField"
+        "400":
+          description: >-
+            Codes: `product_field_name` — a name of 1 to 100 characters is
+            missing; `product_field_kind` — not one of the three kinds;
+            `product_field_unit` — a unit longer than 20 characters, or on a
+            field that is not a number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such category in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another field of the organisation has the name, in any letter case.
+            Code `product_field_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields/{product_field_id}:
+    get:
+      operationId: getProductField
+      summary: Answers a field with its values
+      description: >-
+        Needs org.catalog.view. The values to choose from by name, each with how
+        many cards of the organisation have it; for a number the least and the
+        greatest instead. Hidden cards and values not seen are counted.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "200":
+          description: >-
+            The field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    put:
+      operationId: updateProductField
+      summary: Renames a field
+      description: >-
+        Needs org.catalog.edit. Its kind and its unit do not change. It is
+        recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductFieldName"
+      responses:
+        "200":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "400":
+          description: >-
+            A name of 1 to 100 characters is missing. Code `product_field_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another field of the organisation has the name, in any letter case.
+            Code `product_field_name_taken`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteProductField
+      summary: Deletes a field no card has a value of
+      description: >-
+        Needs org.catalog.edit. It goes with its unused values and from every
+        category that has it. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card has a value of it, one not seen included. Code
+            `product_field_has_values`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields/{product_field_id}/options:
+    post:
+      operationId: createProductFieldOption
+      summary: Enters a value to choose from
+      description: >-
+        Needs org.catalog.edit. No card has it yet. It is recorded in the audit
+        log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductFieldName"
+      responses:
+        "201":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "400":
+          description: >-
+            A value of 1 to 100 characters is missing. Code
+            `product_field_option_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field in the organisation, no right, or the
+            feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Codes: `product_field_option_exists`, with the parameters `name` and
+            `products` — the field has the value, in any letter case;
+            `product_field_number` — a number has no values to choose from
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+  /v1/orgs/{org_id}/product-fields/{product_field_id}/options/{product_field_option_id}:
+    put:
+      operationId: updateProductFieldOption
+      summary: Renames a value, or makes it another one that exists
+      description: >-
+        Needs org.catalog.edit. Every card that has the value shows the new
+        name. A name another value of the field has, in any letter case, is
+        refused with how many cards would change; sent again with merge the
+        value becomes that one: the cards of both have the one value, once each.
+        It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+        - $ref: "#/components/parameters/ProductFieldOptionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductFieldOptionChange"
+      responses:
+        "200":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "400":
+          description: >-
+            A value of 1 to 100 characters is missing. Code
+            `product_field_option_name`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field or value in the organisation, no right, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Without merge, another value of the field has the name, in any
+            letter case. Code `product_field_option_exists`, with the parameters
+            `name`, the value that exists, and `products`, how many cards would
+            change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Failure"
+    delete:
+      operationId: deleteProductFieldOption
+      summary: Deletes a value no card has
+      description: >-
+        Needs org.catalog.edit. It is recorded in the audit log.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/ProductFieldId"
+        - $ref: "#/components/parameters/ProductFieldOptionId"
+      responses:
+        "200":
+          description: >-
+            The field as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductFieldDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: >-
+            Not found — no such field or value in the organisation, no right, or
+            the feature is not released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            A card has the value. Code `product_field_option_used`
           content:
             application/json:
               schema:
@@ -10172,6 +10790,20 @@ components:
       schema:
         type: string
         format: uuid
+    ProductFieldId:
+      name: product_field_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProductFieldOptionId:
+      name: product_field_option_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProductId:
       name: product_id
       in: path
@@ -11199,6 +11831,8 @@ components:
           description: The write-off starts here, and so does the first place
         price:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         useful_life_months:
           type: integer
           minimum: 1
@@ -11240,6 +11874,10 @@ components:
         sale_price:
           type: string
           description: The price it was sold for; absent unless sold
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
     EquipmentPlace:
       type: object
       required: [starts_on]
@@ -11296,6 +11934,8 @@ components:
           description: The write-off starts here, and so does the first place
         price:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         useful_life_months:
           type: integer
           minimum: 1
@@ -11306,6 +11946,8 @@ components:
           description: The day the item went out of use; absent for an item in use, so one taken out of use by mistake is put back in use
         sale_price:
           $ref: "#/components/schemas/CostAmount"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
         places:
           type: array
           minItems: 1
@@ -11349,6 +11991,8 @@ components:
           description: The day the item goes out of use
         sale_price:
           $ref: "#/components/schemas/CostAmount"
+        sale_vat_rate:
+          $ref: "#/components/schemas/VatRate"
         end_costs:
           type: array
           description: >-
@@ -11407,6 +12051,8 @@ components:
           description: Recurring only; how often it repeats
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         starts_on:
           type: string
           format: date
@@ -11456,6 +12102,8 @@ components:
           description: Recurring only
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
         starts_on:
           type: string
           format: date
@@ -11473,6 +12121,8 @@ components:
           description: The first day of the new amount
         amount:
           $ref: "#/components/schemas/CostAmount"
+        vat_rate:
+          $ref: "#/components/schemas/VatRate"
     CostEnd:
       type: object
       required: ["on"]
@@ -11949,6 +12599,224 @@ components:
         hidden:
           type: boolean
           description: A hidden category is not offered for a card and stays on its cards
+    ProductCategoryCard:
+      type: object
+      required: [category, fields, products]
+      properties:
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        fields:
+          type: array
+          description: The fields of the category, in its order
+          items:
+            $ref: "#/components/schemas/CategoryField"
+        products:
+          type: array
+          description: Its cards without the hidden ones, by name
+          items:
+            $ref: "#/components/schemas/CategoryProduct"
+    ProductFieldKind:
+      type: string
+      enum: [one, many, number]
+      description: One value, several values or a number
+    CategoryRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    CategoryField:
+      type: object
+      required: [id, name, kind, options, filled, also_in]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+        options:
+          type: array
+          description: The values entered so far, by name; empty for a number
+          items:
+            type: string
+        least:
+          type: string
+          description: The least number of the field, four decimals; absent without one
+          example: "1100.0000"
+        greatest:
+          type: string
+          description: The greatest number of the field, four decimals; absent without one
+          example: "2100.0000"
+        filled:
+          type: integer
+          description: In how many cards of the category that are not hidden it is filled in
+        also_in:
+          type: array
+          description: The other categories that have the field, by name
+          items:
+            $ref: "#/components/schemas/CategoryRef"
+    CategoryProduct:
+      type: object
+      required: [id, name, base_unit, fields]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          type: string
+          enum: [g, ml, pcs]
+        content_quantity:
+          type: string
+          description: >-
+            What is inside one piece of an ingredient in pieces, in
+            content_unit, with four decimals; absent when not said
+          example: "250.0000"
+        content_unit:
+          type: string
+          enum: [g, ml]
+        on_hand:
+          type: string
+          description: >-
+            How much is on hand at all points together, in the base unit, four
+            decimals; absent for a card with the mark Product alone that has
+            nothing in stock and stands in no recipe
+          example: "34.0000"
+        fields:
+          type: array
+          description: The first three fields that are filled in, in the order of the category
+          items:
+            $ref: "#/components/schemas/FilledField"
+    FilledField:
+      type: object
+      required: [field_id, values]
+      properties:
+        field_id:
+          type: string
+          format: uuid
+        values:
+          type: array
+          description: The names of the values, by name; empty for a number
+          items:
+            type: string
+        number:
+          type: string
+          description: The number, four decimals; absent for a field that is not a number
+          example: "1900.0000"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+    ProductField:
+      type: object
+      required: [id, name, kind, categories, products]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          description: Of a number; absent when left empty
+        categories:
+          type: array
+          description: The categories that have the field, by name
+          items:
+            $ref: "#/components/schemas/CategoryRef"
+        products:
+          type: integer
+          description: How many cards have a value of it, hidden ones and values not seen included
+    ProductFieldDetail:
+      type: object
+      required: [field, options]
+      properties:
+        field:
+          $ref: "#/components/schemas/ProductField"
+        options:
+          type: array
+          description: The values to choose from, by name; empty for a number
+          items:
+            $ref: "#/components/schemas/ProductFieldOption"
+        least:
+          type: string
+          description: The least number, four decimals; absent without one
+          example: "1100.0000"
+        greatest:
+          type: string
+          description: The greatest number, four decimals; absent without one
+          example: "2100.0000"
+    ProductFieldOption:
+      type: object
+      required: [id, name, products]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        products:
+          type: integer
+          description: How many cards of the organisation have it, hidden ones included
+    NewProductField:
+      type: object
+      required: [name, kind, category_id]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        kind:
+          $ref: "#/components/schemas/ProductFieldKind"
+        unit:
+          type: string
+          maxLength: 20
+          description: For a number only; may be left out
+        category_id:
+          type: string
+          format: uuid
+          description: The category it is switched on for
+    ProductFieldName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+    ProductFieldOptionChange:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Stored and answered as entered, trimmed; the length counts after trimming
+        merge:
+          type: boolean
+          description: Whether the value may become another one that has the name; false when left out
+    CategoryFieldsOrder:
+      type: object
+      required: [field_ids]
+      properties:
+        field_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
     Product:
       type: object
       required:
@@ -16165,6 +17033,15 @@ components:
             (#1315). tax is the one in force this month, absent when none is
           items:
             $ref: "#/components/schemas/Tax"
+        vat:
+          $ref: "#/components/schemas/Vat"
+        vat_changes:
+          type: array
+          description: >-
+            Every change of VAT, the latest first; absent until vat is on
+            (#1319). vat is the one in force this month, absent when none is
+          items:
+            $ref: "#/components/schemas/Vat"
         card_fee:
           $ref: "#/components/schemas/CardFee"
         card_fees:
@@ -16210,6 +17087,50 @@ components:
           pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
           description: A percentage from 0 to 100, up to two decimals; 0 stops the tax from its month
           example: "5.00"
+    Vat:
+      type: object
+      required: [id, month, pays, rate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: In force from this month until the next one's
+          example: "2027-01"
+        pays:
+          type: boolean
+          description: Whether the organisation pays VAT
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: The percentage offered for new sums; 0.00 when VAT is not paid
+          example: "21.00"
+    NewVat:
+      type: object
+      required: [pays]
+      properties:
+        pays:
+          type: boolean
+          description: Whether the organisation pays VAT
+        rate:
+          type: string
+          pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+          description: >-
+            The percentage offered for new sums, from 0 to 100, up to two decimals; needed
+            when VAT is paid, and read only then
+          example: "21"
+    VatRate:
+      type: string
+      pattern: "^[0-9]{1,3}(\\.[0-9]{1,2})?$"
+      description: >-
+        The VAT within the sum, a percentage from 0 to 100, up to two decimals; 0 is no
+        VAT. Given when the organisation pays VAT on the date of the entry and only then;
+        a sum entered without a rate gets none while its date stays in months with VAT, and a
+        recurring cost gets none at all.
+        Absent until vat is on (#1319)
+      example: "21.00"
     CardFee:
       type: object
       required: [id, month, rate]
@@ -16678,7 +17599,8 @@ components:
         `requests` (each with id, status, other and needed_on, YYYY-MM-DD) and
         `shipments` (each with id, status and other) for transfers_after_closing,
         `date` (YYYY-MM-DD, the day of the product's last count) for
-        stock_before_count.
+        stock_before_count, `name` (the value that exists) and `products` (a
+        count) for product_field_option_exists.
       enum:
         - invalid_request
         - sign_in_again
@@ -16882,6 +17804,9 @@ components:
         - claude_nothing_to_allow
         - tax_base
         - tax_rate
+        - vat_month
+        - vat_rate_missing
+        - vat_not_taken
         - pay_tax_list_empty
         - pay_tax_name
         - pay_tax_kind
@@ -16898,6 +17823,16 @@ components:
         - product_category_name
         - product_category_name_taken
         - product_category_has_products
+        - product_field_name
+        - product_field_name_taken
+        - product_field_kind
+        - product_field_unit
+        - product_field_has_values
+        - product_field_number
+        - product_field_option_name
+        - product_field_option_exists
+        - product_field_option_used
+        - category_fields_order
         - product_name
         - product_name_taken
         - product_unit

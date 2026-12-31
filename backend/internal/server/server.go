@@ -36,6 +36,9 @@ type Server struct {
 	// monthEconomics turns on the month_economics feature: the profit and the discounts of a month, the tax
 	// and the card fee in the settings, and what goods from own points really cost (WithMonthEconomics).
 	monthEconomics bool
+	// vat turns on the vat feature: the VAT of the organisation in the settings, and the rate of a cost and of
+	// equipment.
+	vat bool
 	// roles turns on the roles endpoints (the roles feature).
 	roles bool
 	// staff turns on the employees endpoints (the staff feature).
@@ -76,6 +79,9 @@ type Server struct {
 	// catalogueCardClear turns on the catalogue_card_clear feature: the category and Hidden of each card a
 	// card goes into or with (#1246).
 	catalogueCardClear bool
+	// categoryFields turns on the category_fields feature: the card of a category, its fields and their
+	// values (#1332).
+	categoryFields bool
 	// restocking turns on the restocking feature: the limits of a point for the Limits screen (#1031).
 	restocking bool
 	// packContents turns on the pack_contents feature: what is inside one piece of a card in pieces,

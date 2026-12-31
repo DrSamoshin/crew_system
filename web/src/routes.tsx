@@ -3,6 +3,7 @@ import type { RouteObject } from "react-router";
 import { App } from "./App";
 import { LanguageScope } from "./lib/language";
 import { MoneyScope } from "./lib/money";
+import { VatScope } from "./lib/vat";
 import { DesignOrgFrame } from "./components/DesignFrame";
 import { OrgLanding } from "./components/Frame";
 import { Home } from "./pages/Home";
@@ -33,6 +34,7 @@ import { EquipmentCard } from "./pages/EquipmentCard";
 import { Catalogue } from "./pages/Catalogue";
 import { SalesLanding, SalesPage } from "./pages/Sales";
 import { CatalogueCard } from "./pages/CatalogueCard";
+import { CatalogueCategory } from "./pages/CatalogueCategory";
 import { ShipmentsScope, StockBalances, StockLanding } from "./pages/Stock";
 import { StockCount, StockCounts } from "./pages/StockCounts";
 import { StockNewOrder, StockOrder, StockOrders } from "./pages/StockOrders";
@@ -93,6 +95,8 @@ export interface Flags {
   selectOwnList: boolean;
   catalogueListScrolls: boolean;
   monthEconomics: boolean;
+  vat: boolean;
+  categoryFields: boolean;
   deleteEmployee: boolean;
 }
 
@@ -240,6 +244,7 @@ export function routes(flags: Flags): RouteObject[] {
                       payTaxes={flags.payTaxes}
                       discountsAndTags={flags.discountsAndTags}
                       monthEconomics={flags.monthEconomics}
+                      vat={flags.vat}
                     />
                   ),
                 },
@@ -465,9 +470,22 @@ export function routes(flags: Flags): RouteObject[] {
                       consumables={flags.consumables}
                       sales={flags.sales}
                       scrolls={flags.catalogueListScrolls}
+                      categoryCards={flags.categoryFields}
                     />
                   ),
                 },
+                ...(flags.categoryFields
+                  ? [
+                      {
+                        path: "catalogue/categories/:categoryId",
+                        element: (
+                          <CatalogueCategory
+                            packContents={flags.packContents}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   path: "catalogue/:productId",
                   element: (
@@ -512,7 +530,10 @@ export function routes(flags: Flags): RouteObject[] {
     {
       element: <LanguageScope on={flags.languages} />,
       children: [
-        { element: <MoneyScope on={flags.currency} />, children: pages },
+        {
+          element: <MoneyScope on={flags.currency} />,
+          children: [{ element: <VatScope on={flags.vat} />, children: pages }],
+        },
       ],
     },
   ];
